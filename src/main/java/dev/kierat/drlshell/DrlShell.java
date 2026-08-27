@@ -1,0 +1,135 @@
+package dev.kierat.drlshell;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.PrintWriter;
+import java.nio.file.Path;
+import java.util.Properties;
+import java.util.concurrent.Callable;
+
+import org.jline.reader.EndOfFileException;
+import org.jline.reader.LineReader;
+import org.jline.reader.LineReaderBuilder;
+import org.jline.reader.UserInterruptException;
+import org.jline.terminal.Terminal;
+import org.jline.terminal.TerminalBuilder;
+
+import picocli.CommandLine;
+import picocli.CommandLine.Command;
+import picocli.CommandLine.Option;
+
+/**
+ * Entry point of DRLShell.
+ *
+ * <p>This is the launcher skeleton only: it establishes the terminal, the prompt and the
+ * exit paths described by US-01 and US-02. Snippet compilation, working-memory commands
+ * and querying are not implemented yet.
+ *
+ * @see <a href="../../../../../../../docs/user-stories.adoc">docs/user-stories.adoc</a>
+ */
+@Command(
+        name = "drlshell",
+        mixinStandardHelpOptions = true,
+        versionProvider = DrlShell.VersionProvider.class,
+        description = "An interactive, stateful REPL for the Drools rule engine.")
+public final class DrlShell implements Callable<Integer> {
+
+    static final String PROMPT = "drl> ";
+    static final String CONTINUATION_PROMPT = "...> ";
+
+    @Option(names = "--drl", paramLabel = "<file>",
+            description = "Load definitions from a DRL file before the prompt appears (US-01).")
+    private Path drlFile;
+
+    @Option(names = "--classpath", paramLabel = "<path>", split = ":",
+            description = "Entries to add to the session classpath (US-04).")
+    private Path[] classpath = new Path[0];
+
+    @Option(names = {"-f", "--file"}, paramLabel = "<script>",
+            description = "Run a shell script non-interactively and exit (US-35).")
+    private Path scriptFile;
+
+    @Option(names = "--keep-going",
+            description = "In script mode, continue after a failing line (US-35).")
+    private boolean keepGoing;
+
+    @Option(names = "--quiet",
+            description = "Suppress per-command confirmations (US-36).")
+    private boolean quiet;
+
+    public static void main(String[] args) {
+        System.exit(new CommandLine(new DrlShell()).execute(args));
+    }
+
+    @Override
+    public Integer call() throws Exception {
+        try (Terminal terminal = TerminalBuilder.builder().system(scriptFile == null).build()) {
+            PrintWriter out = terminal.writer();
+            if (!quiet) {
+                out.println(banner());
+            }
+            LineReader reader = LineReaderBuilder.builder().terminal(terminal).build();
+            return readEvalPrintLoop(reader, out);
+        }
+    }
+
+    private int readEvalPrintLoop(LineReader reader, PrintWriter out) {
+        while (true) {
+            String line;
+            try {
+                line = reader.readLine(PROMPT);
+            } catch (UserInterruptException e) {
+                // Ctrl-C discards the pending snippet but never exits (US-02).
+                continue;
+            } catch (EndOfFileException e) {
+                // Ctrl-D behaves as /exit (US-02).
+                return 0;
+            }
+            String input = line.strip();
+            if (input.isEmpty()) {
+                continue;
+            }
+            if (input.equals("/exit")) {
+                return 0;
+            }
+            out.printf("Not implemented yet: %s%n", input);
+            out.flush();
+        }
+    }
+
+    public static String banner() {
+        return "DRLShell %s  |  Drools %s  |  Java %s%nType /help for a list of commands, /exit to quit."
+                .formatted(shellVersion(), droolsVersion(), Runtime.version().feature());
+    }
+
+    public static String shellVersion() {
+        String version = DrlShell.class.getPackage().getImplementationVersion();
+        return version == null ? "dev" : version;
+    }
+
+    /**
+     * Reads the engine version from {@code drools.versions.properties}, which drools-core
+     * ships on the classpath. Deliberately not taken from the {@code kie-api} package's
+     * implementation version: in the shaded jar every package resolves against the single
+     * merged manifest, which reports the shell's own version instead of the engine's.
+     */
+    public static String droolsVersion() {
+        Properties properties = new Properties();
+        try (InputStream in = DrlShell.class.getResourceAsStream("/drools.versions.properties")) {
+            if (in == null) {
+                return "unknown";
+            }
+            properties.load(in);
+        } catch (IOException e) {
+            return "unknown";
+        }
+        return properties.getProperty("drools.version", "unknown");
+    }
+
+    static final class VersionProvider implements CommandLine.IVersionProvider {
+        @Override
+        public String[] getVersion() {
+            return new String[] {"drlshell " + shellVersion(), "drools " + droolsVersion()};
+        }
+    }
+}

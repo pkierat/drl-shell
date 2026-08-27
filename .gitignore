@@ -1,0 +1,15 @@
+target/
+*.log
+
+# IDE
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.classpath
+.project
+.settings/
+
+# tooling
+.mvn/wrapper/maven-wrapper.jar
