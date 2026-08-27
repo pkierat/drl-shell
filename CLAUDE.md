@@ -9,6 +9,7 @@ authority, not this file.
 | --- | --- |
 | [`docs/constitution.adoc`](docs/constitution.adoc) | **How** work is done. 17 binding principles, a compliance checklist, and the amendment procedure. |
 | [`docs/user-stories.adoc`](docs/user-stories.adoc) | **What** the shell does. Stories `US-01`–`US-36` with Gherkin acceptance criteria, plus open technical questions in Appendix C. |
+| [`docs/solution-design.adoc`](docs/solution-design.adoc) | **How** it is built. Components, decisions `D-1`–`D-18`, and — most importantly — the constraints `C-1`–`C-6` that the Drools engine imposes and that were established by running it. |
 
 The constitution binds human and AI authors equally. Reporting a change as done asserts
 that its compliance checklist (Part II) is satisfied.
@@ -26,6 +27,35 @@ The full set is in the constitution. These are the ones that fail silently:
   what ships in the jar, against the jar.
 - **P-6 — failure never corrupts session state.** A rejected snippet or failed command
   leaves the rule base and working memory exactly as they were, and a test proves it.
+
+## Before touching the rule-base layer
+
+Read constraints `C-1`–`C-6` in the design document first. Each was found by experiment,
+usually after a plausible design had already been written down, and each is invisible until
+it bites:
+
+- A rule's **consequence** cannot see a global declared in a sibling resource — and the
+  incremental build reports success anyway (`C-1`, `C-5`).
+- **A clean `IncrementalResults` does not mean the snippet compiled.** The second error
+  channel is `updateToVersion`'s returned `Results`, read *after* promotion, so installing a
+  snippet needs a compensating rollback (`C-5`, `D-2`).
+- A snippet must hold **exactly one** definition (`C-2`).
+- Rewriting a `declare` resource is destructive **even byte-identical**, and
+  `FactType.getFactClass()` conceals it — so never compare `Class` identity to decide
+  whether facts need migrating (`C-6`, `D-13`).
+- A redefined `declare` makes the engine stop matching existing facts *silently* (`C-3`).
+- Diagnostic line numbers are offset by the generated preamble, and the offset varies
+  (`C-4`).
+
+Several claims in earlier versions of that document were wrong and are marked as corrections
+in place. Prefer the document's measurements to its prose where the two disagree, and prefer
+the tests to both.
+
+Those constraints are enforced by the characterization tests in
+`src/test/java/dev/kierat/drlshell/engine/`. They assert how *Drools* behaves,
+not how this project's code behaves, and they are the regression suite for every Drools
+upgrade. When one of them fails, the engine's behaviour has changed and the design needs
+revisiting — do not adjust the assertion to make it pass.
 
 ## Build
 

@@ -1,0 +1,1215 @@
+= DRLShell: Solution Design
+:doctype: book
+:toc: left
+:toclevels: 3
+:sectnums:
+:sectnumlevels: 3
+:icons: font
+:source-highlighter: rouge
+:revnumber: 1.4
+:revdate: 2026-08-27
+
+[abstract]
+--
+How DRLShell is put together: its components, the decisions that shape them, and
+the constraints the Drools engine imposes on those decisions.
+
+This document decides *structure*. `docs/user-stories.adoc` decides *behaviour* and
+`docs/constitution.adoc` decides *method*; where this document and one of those disagree,
+this one loses.
+
+Every claim here about how Drools behaves under incremental change was established by
+running it — see <<constraints>>. Nothing in that section is inference.
+--
+
+== Revision History
+
+[cols="1,1,4",options="header"]
+|===
+| Version | Date | Change
+
+| 1.0 | 2026-08-27 | Initial design, following a spike of the incremental-update strategy.
+| 1.4 | 2026-08-27
+| Every spike landed as a test under `src/test/java/…/engine/` (33 unit tests). Writing them
+  up surfaced three further engine behaviours, recorded below: the engine does log the
+  type-invalidation of C-3, activation order after a rule base update is not insertion
+  order, and resource paths must mirror the DRL package.
+
+| 1.3 | 2026-08-27
+| Command surface and notation made consistent, after reviewing all three documents
+  together. *D-5 is reversed:* fact-type redefinition now retracts and lists rather than
+  migrating. Added D-16 (two notations, one rendered), D-17 (operator discipline) and D-18
+  (`/set` separated from `/global`, no bare-expression evaluation). D-14's diff report
+  dropped in favour of echoing the new value. Depends on amendments to US-09, US-11, US-14,
+  US-16, US-17 and the new US-11a, US-11b.
+
+| 1.2 | 2026-08-27
+| Fact construction and mutation unified on expression evaluation (<<d14>>), and the MVEL
+  classloader pinned (<<d15>>). D-9's rationale corrected for the second time: one of its two
+  stated justifications was an incorrect inference, though the decision it reached stands.
+  Appendix C question 5 closed. Depends on the amendments made to US-17, US-19 and US-20.
+
+| 1.1 | 2026-08-27
+| Design review. A second round of spiking corrected C-1, which had the right conclusion
+  for the wrong reason, and found two further constraints — C-5 and C-6 — that invalidate
+  a claim made for D-2. Revised: D-2 (two-phase commit with compensation), D-3 (preamble
+  scope), D-9 (declared types are not loadable from the session classloader), D-11
+  (justification corrected). Added D-13. Confirmed by measurement: D-10. Open question 7
+  closed.
+|===
+
+== Design Drivers
+
+The architecture is shaped by five requirements that are unusual in combination. Each one
+rules out an otherwise obvious construction.
+
+[cols="1,3,2",options="header"]
+|===
+| Driver | Consequence | Source
+
+| The session is long-lived and precious
+| Definitions change repeatedly while working memory must survive. Rebuilding the world on
+  every edit is not acceptable, so the rule base must be updated in place.
+| US-14, P-6
+
+| Failure must be inert
+| A snippet is compiled *before* anything in force is replaced, and a rejected snippet
+  touches neither the rule base nor working memory.
+| US-15, P-6
+
+| The user's text is the unit of truth
+| Diagnostics, `/list`, `/save` and `/edit` all work in terms of what the user typed, not
+  what the engine was handed. A source mapping is required, not optional.
+| US-15, US-26, US-29, P-10
+
+| Two front ends, one core
+| Interactive terminal and non-interactive script must share every code path but the top
+  one, and the acceptance suite drives the core directly.
+| US-35, P-9
+
+| Reflection is inherent but must be contained
+| Facts are built from typed text against types that may not exist until runtime. That is
+  irreducibly dynamic, so it is confined to one component.
+| P-14
+|===
+
+== Architecture Overview
+
+Six layers. Dependencies point downward only; nothing below `shell` knows a terminal
+exists, and nothing below `render` produces a character of user-facing text.
+
+[source,text]
+----
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ launcher      DrlShell (picocli)                                          │
+│               chooses InteractiveDriver or ScriptDriver, owns exit codes      │
+└───────────────────────────────┬──────────────────────────────────────────────┘
+                                │
+┌───────────────────────────────▼──────────────────────────────────────────────┐
+│ io            InteractiveDriver ── TerminalIo (JLine) · SnippetBuffer         │
+│               ScriptDriver      ── LineSource · HistoryStore · ShellCompleter │
+└───────────────────────────────┬──────────────────────────────────────────────┘
+                                │  String line  ▲  Outcome
+┌───────────────────────────────▼──────────────────────────────────────────────┐
+│ shell         Shell.execute(String) → Outcome          ◄── the test seam      │
+│               InputClassifier · CommandRegistry · SnippetSubmitter            │
+└──────────────┬─────────────────────────────────────┬─────────────────────────┘
+               │                                     │
+┌──────────────▼──────────────────────┐ ┌────────────▼─────────────────────────┐
+│ definitions                         │ │ memory                               │
+│   SnippetStore     (repository)     │ │   FactHandleRegistry  ($1 ↔ handle)  │
+│   Snippet          (sealed record)  │ │   FactCodec           ◄── reflection  │
+│   PreambleBuilder                   │ │   GlobalRegistry                     │
+│   ResourceNamer                     │ │   QueryRunner                        │
+│   DiagnosticMapper                  │ │   AgendaInspector                    │
+└──────────────┬──────────────────────┘ └────────────┬─────────────────────────┘
+               │                                     │
+┌──────────────▼─────────────────────────────────────▼─────────────────────────┐
+│ engine        RuleBase        — KieFileSystem, KieBuilder, KieContainer       │
+│               SessionHolder   — the live KieSession                           │
+│               SessionClassLoader (append-only)                                │
+└──────────────────────────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ render        OutcomeRenderer ─┬─ TextRenderer (ascii-table, colour, caret)   │
+│  (used by io) │                └─ JsonRenderer                               │
+└──────────────────────────────────────────────────────────────────────────────┘
+----
+
+.The one rule that keeps this honest
+[NOTE]
+====
+`Shell.execute` returns data, never text, and never writes to a stream. Everything a
+command wants to tell the user is expressed as an `Outcome`. `--format json`
+(US-35), `--quiet` (US-36) and the acceptance suite are then all the same feature seen from
+three angles, rather than three separate code paths.
+====
+
+== Core Components
+
+=== launcher
+
+`DrlShell` — the picocli entry point that already exists. It resolves options into a
+`ShellConfig`, constructs the object graph once, and selects a driver:
+`InteractiveDriver` when standard input is a terminal and no `-f` was given,
+`ScriptDriver` otherwise. It owns the process exit code and nothing else.
+
+=== io
+
+[cols="1,3",options="header"]
+|===
+| Component | Responsibility
+
+| `TerminalIo`
+| The only class that touches JLine. Owns the `Terminal`, `LineReader`, prompt strings and
+  the four output channels (shell message, consequence output, warning, error).
+
+| `SnippetBuffer`
+| Accumulates a multi-line snippet. Asks `InputClassifier` after each line whether the text
+  is complete; switches the prompt to `   ...>` while it is not. Owns `/cancel` and the
+  `/edit` hand-off to `$EDITOR`. (US-12, US-13)
+
+| `ShellCompleter`
+| A JLine `Completer` fed by `CommandRegistry` (command names, syntax) and the
+  `definitions` layer (type names, field names, rule and query names, agenda groups).
+  Built on `picocli-shell-jline3`'s plumbing. Never mutates session state. (US-33)
+
+| `HistoryStore`
+| Persistent history file, bounded, overridable, degrading to memory-only on an unwritable
+  path. (US-31, US-34)
+
+| `ScriptDriver`
+| Reads lines from a file or pipe, skips comments and blanks, stops at the first failure
+  unless `--keep-going`, and maps outcomes to an exit status. (US-35)
+|===
+
+=== shell
+
+`Shell` is the facade and the seam. One method, `Outcome execute(String line)`, plus
+`SubmitResult submit(Snippet)` for buffered multi-line input.
+
+`InputClassifier` answers three questions about a line or buffer, without compiling
+anything:
+
+. Is this a `/command`, a DRL definition, or neither?
+. If DRL, which kind — import, global, declare, rule, query, function?
+. Is it syntactically complete, or should buffering continue?
+
+It is a hand-written scanner tracking the opening keyword, `end`, and brace, paren and
+quote nesting. It deliberately does not judge *validity* — that is the compiler's job, and
+a classifier that second-guesses the compiler will eventually disagree with it.
+
+`CommandRegistry` maps a command name to a `ShellCommand`. Each command declares its name,
+syntax, help text and completion hints, and implements
+`Outcome execute(Arguments, Session)`. `/help` and Tab completion are generated from the
+registry, so a command cannot ship without them.
+
+=== definitions
+
+`SnippetStore` is the repository of everything the user has defined — the model behind
+`/list`, `/drop`, `/save` and `/edit`. A `Snippet` is a sealed record carrying its id,
+kind, the *verbatim source the user typed*, its resource path, and its status:
+
+[source,text]
+----
+ACTIVE ──redefined──▶ OVERWRITTEN        (kept, shown by /list --all)
+   │
+   └────/drop───────▶ DROPPED
+REJECTED  ── never enters the store at all (P-6, US-15)
+----
+
+`PreambleBuilder` generates the `package`, `import` and `global` header prepended to every
+resource. This is not cosmetic; see <<c1>>.
+
+`DiagnosticMapper` translates an engine `Message` into a user-facing `Diagnostic`: it
+subtracts the preamble's line count, resolves the resource path back to a snippet id, and
+attaches the offending source line with a caret column. Without it every error is reported
+in coordinates the user has never seen. (US-15, P-10)
+
+=== memory
+
+[cols="1,3",options="header"]
+|===
+| Component | Responsibility
+
+| `FactHandleRegistry`
+| The bidirectional map between shell ids (`$1`) and Drools `FactHandle`s. Ids are
+  monotonic and never reused. Canonical: pattern addressing resolves *through* here, so
+  `/update` and `/delete` have exactly one implementation. (US-16–US-19)
+
+| `FactCodec`
+| **The reflection boundary (P-14).** Constructs facts from a value expression — the single
+  path shared by `/insert` and `/update` (<<d14>>) — and reads fields for rendering (<<d16>>)
+  and for the no-op comparison. It has no migration path: <<d5>> retracts instead.
+  Nothing else in the codebase calls `FactType.set` or touches a POJO setter. Resolves a
+  declared type's `Class` on every use and never caches it (<<c6>>). It carries the heaviest
+  tests in the project.
+
+| `GlobalRegistry`
+| Declared globals, their types and current values; evaluates `/global` expressions and
+  reports an unassigned global as a located error rather than an NPE. (US-11)
+
+| `QueryRunner`
+| Runs named queries and, for ad-hoc queries, synthesises a transient one. Also the engine
+  behind pattern addressing — see <<d10>>.
+
+| `AgendaInspector`
+| Pending activations for `/agenda`, and the per-rule firing breakdown for `/fire`.
+  (US-21, US-22)
+|===
+
+=== engine
+
+`RuleBase` owns the `KieFileSystem`, `KieBuilder` and `KieContainer` and exposes exactly
+four operations — `add`, `replace`, `remove`, `rebuildAll` — each of which either succeeds,
+or reports diagnostics having left the rule base as it found it. Achieving the second half
+requires a compensating rollback rather than mere abstention, so `RuleBase` also retains the
+previous content of each resource; see <<d2>>. It is also the component that must swallow the
+engine's unsolicited console output (<<c5>>). `SessionHolder` owns the single live
+`KieSession`. `SessionClassLoader` is an append-only `URLClassLoader` shared by every
+generation of the rule base.
+
+=== render
+
+`OutcomeRenderer` is a strategy over the `Outcome` hierarchy with two implementations.
+`TextRenderer` uses `ascii-table` for query results, applies the caret formatting for
+diagnostics, and respects `--quiet` and `NO_COLOR`. `JsonRenderer` is a hand-written writer
+over a small closed hierarchy — see <<d12>>.
+
+[#constraints]
+== Constraints Established by Experiment
+
+The incremental-update strategy in <<d2>> was validated by a spike before this document was
+written. It passed, but only after two failures that changed the design. These are recorded
+because each is invisible until it happens and expensive once it has.
+
+[#c1]
+=== C-1 A rule's consequence cannot see a global declared in a sibling resource
+
+A rule whose *consequence* references a global declared in a different resource builds
+cleanly, is installed into the `KieBase`, and then never fires. The engine prints, on its
+own initiative and outside any API:
+
+[source,text]
+----
+Rule Compilation error : [Rule name='r2']
+	fired cannot be resolved
+----
+
+The mechanism matters, because the first version of this document got it wrong. It is *not*
+that resources cannot see one another's declarations — pattern types resolve across
+resources, and during the initial `buildAll()` consequences resolve sibling globals
+perfectly well. It is narrower and nastier:
+
+* The DRL-level incremental build resolves the global from the *merged* package and reports
+  success.
+* The Java-dialect *consequence* compiler runs per resource and does not see it.
+* That failure is invisible to `IncrementalResults` — see <<c5>>.
+
+Placing the global in the rule's own resource fixes it, verified by running the identical
+scenario with the declaration moved. Imports were not observed failing this way, but they
+are included in the preamble on the same reasoning rather than on a distinction the engine
+does not document.
+
+*Therefore:* rule, query and function resources carry a generated preamble containing the
+`package` declaration and all active imports and globals. Adding or changing an import or a
+global invalidates those resources and rebuilds them.
+
+*But not declare resources* — rebuilding one of those is destructive (<<c6>>), so they are
+excluded from preamble invalidation. This is safe because a declaration cannot reference a
+global, and an import added after a type was declared cannot affect a type that already
+compiled. See <<d13>>.
+
+[#c2]
+=== C-2 A snippet must hold exactly one definition
+
+With a `declare Person` and a `rule "adult"` in the same resource, redefining the rule
+regenerates the declared type. Facts already in working memory are instances of the
+previous generation of the class, and the consequence dies on a cast that reads as a
+tautology:
+
+[source,text]
+----
+java.lang.ClassCastException: class shell.Person cannot be cast to class shell.Person
+  (… loader DynamicProjectClassLoader$DefaultInternalTypesClassLoader @21aa6d6c;
+   … loader DynamicProjectClassLoader$DefaultInternalTypesClassLoader @572e6fd9)
+----
+
+With one definition per resource, redefining a rule leaves the declared type's `Class`
+object *identical* and facts keep both their instance and their handle identity — verified.
+
+*Therefore:* `Snippet` is one definition, always. A pasted block containing several is
+split into several snippets before anything is written to the `KieFileSystem`.
+
+[#c3]
+=== C-3 Redefining a `declare` regenerates the type, and the engine fails silently
+
+When the declaration itself changes, type regeneration is unavoidable. The spike measured
+what happens to facts of the previous generation:
+
+[cols="3,1",options="header"]
+|===
+| Observation | Result
+
+| The declared type's `Class` object is replaced | yes
+| Pre-existing facts are instances of the new class | *no*
+| The session still counts those facts | yes — 2 of 2
+| `fireAllRules()` throws | *no*
+| Rules match those facts | *no* — 0 activations, silently
+|===
+
+The dangerous outcome is the last two together: working memory looks intact, nothing
+errors, and the user's rules simply stop matching. They will blame their rules.
+
+[NOTE]
+====
+The engine does notice. Promoting a changed declaration logs, at WARN through SLF4J:
+
+  Class shell.Person has been modified and therfore its old instances will no longer match
+
+(the misspelling is the engine's). So the signal exists — but as a log line, not as anything
+returned by an API, and not as an error. <<d5>> does not depend on it, and should not: a
+message matched by text is not a contract. It is recorded because it confirms the engine is
+aware of the situation it declines to report properly.
+====
+
+*Therefore:* the shell *must* act on a `declare` redefinition rather than leave the facts in
+place. As of version 1.3 it retracts every fact of the type and lists what it retracted
+(<<d5>>); through version 1.2 this section required migration instead. Either satisfies the
+constraint. What the constraint forbids is doing nothing — which is what the engine does
+unaided, and is the worst of the three.
+
+[#c4]
+=== C-4 Diagnostic line numbers are offset by the preamble
+
+A rejected snippet reports `line 3: Unable to resolve ObjectType 'Persn'` for text the user
+typed on line 1, the difference being the two-line preamble. `DiagnosticMapper` subtracts
+it. Confirmed with the preamble length varying.
+
+[#c5]
+=== C-5 A clean `IncrementalResults` does not mean the snippet compiled
+
+For the failure in <<c1>>, `IncrementalResults.getAddedMessages()` is *empty*. The build
+reports success. The error appears only in the `Results` returned by
+`KieContainer.updateToVersion`, and by then the version has already been promoted: the rule
+is present in the `KieBase` and contributes zero activations, silently.
+
+Measured, on the same session, over the error kinds a user actually makes:
+
+[cols="3,1,1",options="header"]
+|===
+| Error | Caught by the incremental build | Caught by `updateToVersion`
+
+| Unresolvable pattern type (`Persn()`) | yes | —
+| Unknown identifier in a consequence | yes | —
+| Java type error in a consequence | yes | —
+| Global visible to the package but not to the resource | *no* | yes
+|===
+
+So the incremental build catches ordinary mistakes, and the one case it misses is the one
+the preamble exists to prevent. Both channels must nonetheless be checked, because a
+single missed case is enough to install a rule that does nothing and report it as defined —
+which would breach P-6 and P-7 together.
+
+*Therefore:* installing a snippet is a two-phase commit with compensation. See <<d2>>.
+
+*Therefore also:* the engine writes compilation errors straight to the console, bypassing
+the API. The shell must capture or silence that output, or it will interleave with the
+prompt and contradict whatever the shell itself reports.
+
+[#c6]
+=== C-6 Rewriting a `declare` resource is destructive even when the content is identical
+
+Writing byte-identical content to the resource holding a `declare` and rebuilding it
+regenerates the type. Facts already in working memory then either fail with
+
+[source,text]
+----
+ClassCastException: class shell.Person cannot be cast to class shell.Person
+----
+
+or, in the case measured most recently, silently stop matching — `fireAllRules()` returns
+zero activations against facts that plainly satisfy the rule.
+
+Worse, the engine's own API conceals it: after the rewrite,
+`getFactType("shell", "Person").getFactClass()` returns *the same `Class` object as before*,
+so a consistency check built on `FactType` would report everything as fine while the
+recompiled rules test against a different class from a new internal loader.
+
+*Therefore:* the shell must never rewrite a resource containing a `declare` unless the
+declaration itself changed — and when it does change, it must treat the operation as the
+migrating, reporting path of <<d5>>, never as an ordinary rebuild. `FactType`-based
+equality is not an acceptable basis for deciding whether migration is needed; the snippet
+source is.
+
+=== What the spike confirmed
+
+Add, redefine, reject and remove were each exercised against a populated session:
+
+[cols="3,2",options="header"]
+|===
+| Operation | Working memory
+
+| Add a snippet in a new resource | intact; handle identity kept
+| Redefine a rule (declare untouched) | intact; handle identity kept; new behaviour active
+| Submit a snippet that does not compile | intact; located error; nothing installed
+| Remove a snippet | intact; rule gone from the `KieBase`
+| Add → run → remove a transient query | intact; `KieBase` clean afterwards
+| Roll back a snippet promoted with a phase-2 error | intact; rule removed; session usable
+|===
+
+=== What the spike measured
+
+Wall-clock per operation, 200 facts in working memory, Drools 10.2.0 on Java 21.
+
+[cols="3,1,3",options="header"]
+|===
+| Operation | Cost | Reading
+
+| Ad-hoc query: add, run, remove | 13.5 ms | imperceptible interactively; <<d10>> needs no cache
+| Ad-hoc query: rewrite one reserved resource | 10.4 ms | 23 % cheaper, not worth the semantics
+| Re-run an already registered query | 0.1 ms | caching is a ~100× lever if it is ever needed
+|===
+
+.Where these constraints are enforced
+[IMPORTANT]
+====
+Every constraint in this section is now a test under
+`src/test/java/dev/kierat/drlshell/engine/`. They are characterization tests of
+Drools rather than of this project, and they exist because <<d2>> leans on `kie-internal`,
+which carries no compatibility promise. They run under surefire, not failsafe: they need no
+packaged artifact, they complete in about a second, and `mvn test` is the loudest place for a
+Drools upgrade to break.
+
+[cols="2,3",options="header"]
+|===
+| Test | Pins
+
+| `IncrementalRuleBaseTest`
+| <<c2>>, <<c3>>, <<c6>>, and the add / redefine / remove / transient-query matrix of
+  <<d1>>, <<d2>>, <<d10>>
+
+| `BuildErrorPhaseTest`
+| <<c1>>, <<c5>>, the error-to-phase mapping, and <<d2>>'s compensating rollback
+
+| `DiagnosticOffsetTest`
+| <<c4>>, including that the offset is not a constant
+
+| `FactValueContractTest`
+| <<d9>>, <<d14>>, <<d15>>, <<d16>> — records matched natively, and every construction shape
+
+| `SessionUpdateContractTest`
+| <<d14>>'s update semantics and both of its guards
+|===
+====
+
+== Key Decisions
+
+[#d1]
+=== D-1 One resource per snippet in an in-memory KieFileSystem
+
+Each snippet becomes `src/main/resources/snippet-<id>.drl`. The `KieFileSystem` is the
+shell's persistent model of the rule base, and `ResourceNamer` owns the mapping so
+`DiagnosticMapper` can invert it.
+
+*Consequence:* redefinition is a single resource write; `/drop` is a delete. Both become
+O(one snippet), which is what makes <<d2>> worth having.
+
+*Detail that is easy to get wrong:* the resource path must mirror the DRL package, so a
+snippet declaring `package shell` belongs at `src/main/resources/shell/snippet-<id>.drl`.
+`KieBuilder` warns on every build otherwise, once per resource, which would bury the shell's
+own output. `ResourceNamer` owns this.
+
+[#d2]
+=== D-2 Incremental build, then `updateToVersion`
+
+A changed snippet is installed as a two-phase commit, because <<c5>> shows that phase one
+alone is not conclusive:
+
+[source,text]
+----
+phase 1   createFileSet(path).build()
+            └─ IncrementalResults has errors ──▶ reject; nothing was promoted
+phase 2   container.updateToVersion(releaseId)
+            └─ returned Results has errors ────▶ COMPENSATE:
+                                                  restore the resource's previous content
+                                                  rebuild it, promote again,
+                                                  then report the snippet as rejected
+----
+
+The compensating path is verified: after rolling back a snippet that had already been
+promoted with a phase-2 error, the offending rule is gone from the `KieBase`, working memory
+is intact, and subsequent snippets install and fire normally.
+
+*Correction to version 1.0 of this document,* which claimed that on errors nothing is
+promoted and that P-6 therefore held by construction. That was false. P-6 holds only because
+of the compensation above, which makes it a property of the implementation and so something
+that must be tested rather than assumed. `RuleBase` therefore keeps the previous content of
+every resource — a one-entry-deep journal — so that it has something to roll back to.
+
+*One behaviour not to rely on:* after a rule base update the engine recreates activations in
+an order unrelated to the order facts were inserted. US-21's per-rule firing report describes
+the order rules *did* fire, so nothing in the specification conflicts with this — but a test
+or a renderer that assumes insertion order will be intermittently wrong.
+
+*Why not a full rebuild instead,* now that incremental has turned out to need compensation?
+Because a full `buildAll` rebuilds the resources holding declarations, and <<c6>> shows that
+rebuilding those silently invalidates every fact of a declared type. Under full rebuild that
+would happen on *every* definition change, not only when a declaration changes. The
+measured behaviour makes this less of a close call than it looked in version 1.0, not more.
+
+*Cost, stated plainly:* `InternalKieBuilder`, `KieBuilderSet` and `IncrementalResults` live
+in `kie-internal`. This is not `kie-api` and carries no compatibility promise. It is
+accepted because the alternatives lose either fact identity or truth-maintenance state, and
+the risk is bounded by making the spike above a test that fails loudly on upgrade.
+
+[#d3]
+=== D-3 Every resource carries a generated preamble
+
+Forced by <<c1>>, and scoped by <<c6>>. `PreambleBuilder` composes `package` + all active
+imports + all active globals, and it is prepended to rule, query and function resources
+only. Changing an import or a global rebuilds exactly those, and never a declare resource
+(<<d13>>).
+
+`DiagnosticMapper` subtracts the preamble's line count per resource, so the offset varies
+with the number of active imports and globals rather than being a constant (<<c4>>).
+
+[#d4]
+=== D-4 One definition per snippet
+
+Forced by <<c2>>.
+
+[#d5]
+=== D-5 Declared-type redefinition retracts the affected facts
+
+[CAUTION]
+====
+*Reversed in version 1.3.* Through version 1.2 this decision was that facts are migrated
+field-by-field into the new type. That is now rejected.
+====
+
+Redeclaring a type retracts every fact of that type and lists the retracted values in the
+notation `/insert` accepts, so they can be copied back in.
+
+.Why the reversal
+Migration required the shell to construct fact values the author never wrote — defaulting
+added fields, guessing at retyped ones. That is the opposite of the discipline `/insert` and
+`/update` follow under <<d14>>, where the author always states a value in full and the shell
+never invents one. Retracting is also markedly simpler: <<c3>>'s silent-non-matching hazard
+is *removed* rather than *managed*, and `FactCodec` loses its migration path entirely.
+
+*Cost accepted:* re-inserting facts by hand mid-session is real work. It is bounded by the
+retraction list being copy-pasteable, and it happens only when a type changes, which is rare
+beside changing a rule. Whether it is needed at all is decided from snippet source, never
+from `FactType` identity — see <<d13>>.
+
+[#d6]
+=== D-6 Scanner for completeness, DRL parser for structure
+
+`InputClassifier` is hand-written: cheap enough to run on every line, and it never
+disagrees with the compiler because it never rules on validity. Once a snippet is complete,
+`drools-drl-parser` extracts names, parameters and field lists for `/list`, `/rules`,
+`/types` and completion, rather than re-deriving them by hand.
+
+*Consequence:* two things read DRL. The division is strict — the scanner answers
+"complete?" and "what kind?"; the parser answers "what is it called and what is in it?".
+
+[#d7]
+=== D-7 Structured `Outcome`, rendered separately
+
+[source,java]
+----
+sealed interface Outcome {
+    record Defined(SnippetId id, SnippetKind kind, String name)          implements Outcome {}
+    record Replaced(SnippetId id, SnippetId previous, String name,
+                    FactMigration migration)                            implements Outcome {}
+    record FactInserted(List<FactRef> facts)                             implements Outcome {}
+    record FactsChanged(List<FactRef> facts, ChangeKind kind)            implements Outcome {}
+    record FactReplaced(FactRef fact)                                    implements Outcome {}
+    record TypeRedefined(SnippetId id, String type, List<FactRef> retracted)
+                                                                         implements Outcome {}
+    record RulesFired(int total, List<RuleFiring> byRule, boolean limitReached)
+                                                                        implements Outcome {}
+    record QueryResult(List<String> columns, List<Row> rows,
+                       Truncation truncation)                            implements Outcome {}
+    record Listing(List<SnippetView> snippets)                           implements Outcome {}
+    record Rejected(List<Diagnostic> diagnostics)                        implements Outcome {}
+    record NoOp(String explanation)                                      implements Outcome {}
+    record Failed(String summary, Optional<Throwable> cause)             implements Outcome {}
+}
+----
+
+`NoOp` and `Truncation` are types rather than conventions, so P-7 and P-8
+cannot be forgotten — a command that changed nothing has nothing else to return, and a
+renderer that drops a truncation notice fails a test.
+
+[#d8]
+=== D-8 Command-object registry
+
+Each of the ~20 slash commands is a class in a `Map<String, ShellCommand>` exposing name,
+syntax, help and completion hints. `/help` and completion are generated from it.
+
+*Trade-off accepted:* no compile-time exhaustiveness, unlike a sealed hierarchy. Bought
+with a registry test that asserts every registered command has help text, syntax and at
+least one acceptance scenario.
+
+[#d9]
+=== D-9 Fact construction: engine instantiation, MVEL-evaluated values
+
+`/insert Person(name = "Ann", age = 30)` is realized in two steps, rather than as one
+`with (new Person()) { … }` expression as version 1.0 of this document proposed:
+
+. `FactCodec` obtains the target class — `FactType.newInstance()` for a declared type, the
+  `SessionClassLoader` for an imported POJO — and instantiates it.
+. MVEL evaluates each *value* expression, and the result is assigned through `FactType.set`
+  or the property setter.
+
+The reason is diagnostics. `with` applied to a type without setters fails as
+
+[source,text]
+----
+PropertyAccessException [Error: could not access property (name) in: java.lang.String]
+----
+
+which names the *value's* type rather than the target's and is close to useless. Evaluating
+values individually localizes a bad expression to one field, which is what P-10 wants.
+
+.Correction, for the second time
+[WARNING]
+====
+Version 1.1 justified this change by claiming that declared types cannot be resolved by MVEL
+at all. That was an incorrect inference from a true fact: they are not loadable from an
+*application-level* classloader, but MVEL resolves them perfectly well when given the
+engine's own loader. The decision that should have been recorded is <<d15>>. The choice above
+stands on the diagnostic argument alone.
+====
+
+`FactCodec` must resolve a declared type's `Class` afresh on every use and never cache it,
+since <<c6>> shows the class can be replaced underneath an unchanged `FactType`.
+
+MVEL is the engine's own expression language, so literals, enums, nested paths, collections
+and method calls behave exactly as they would in a DRL consequence — a correspondence users
+will assume and that a hand-written literal converter would break at the first
+`new BigDecimal("1.5")`. `FactCodec` owns the rewrite and translates MVEL failures into
+located diagnostics.
+
+Note the two grammars this creates, deliberately: `/insert` and `/update` take *value*
+expressions using `=` for field assignment, while `/facts`, `/delete` and `/update`
+targeting take *constraint* patterns using `==`. Values go to MVEL; constraints go to the
+engine via <<d10>>.
+
+[#d10]
+=== D-10 Ad-hoc queries and pattern addressing share a transient synthetic query
+
+An ad-hoc query becomes `query "$adhoc$<n>"() <LHS> end`, added incrementally, run, and
+removed. It never appears in `/list`, `/rules` or `/save`. Verified end to end in the spike,
+including that the `KieBase` is clean afterwards.
+
+The same machinery implements pattern addressing (US-19): `/delete Person(name == "Ann")`
+runs the pattern as a transient query, collects the matched facts, resolves them through
+`FactHandleRegistry`, and refuses to act on an ambiguous match. Constraint semantics are
+therefore the engine's, identical to a rule's, for free.
+
+*Cost, now measured:* 13.5 ms per ad-hoc query with 200 facts in working memory —
+imperceptible in an interactive shell, and it applies equally to `/facts` and `/delete` by
+pattern. The reserved-resource variant that avoids the add-and-remove pair saves 23 % and is
+not worth the weaker semantics. Caching is unnecessary and open question 7 is closed on that
+basis; the 0.1 ms cost of re-running a registered query is recorded so the lever is known
+should sessions ever get large enough to need it.
+
+[#d11]
+=== D-11 A single append-only session classloader
+
+`SessionClassLoader` extends `URLClassLoader`; `/classpath add` appends. Its identity is
+stable across every rule base generation, so *POJO* types loaded from the user's classpath
+are never reloaded and facts of those types never go stale for a reason unrelated to their
+own definition (US-04).
+
+*Correction to version 1.0,* which justified this by claiming engine-generated declared
+types stay loaded in it. They are not in it at all: declared types are generated into the
+engine's `DefaultInternalTypesClassLoader`, and an application-level `URLClassLoader`
+cannot load them — verified. Declared types are protected instead by <<d13>>, which keeps
+their resource from being rebuilt. The decision stands; only the reason does.
+
+*Cost:* an entry cannot be removed and a recompiled class on disk is not picked up.
+`/reset` is the documented escape hatch. If that proves too blunt, the reload variant is in
+<<open>>.
+
+[#d12]
+=== D-12 Hand-written JSON writer, not Jackson
+
+The `Outcome` hierarchy is small, closed and rendered by code that already switches over it
+exhaustively. A ~60-line writer inside `JsonRenderer` avoids Jackson's transitive weight
+and reflection for no loss of capability. Revisit if the shape ever stops being closed.
+
+[#d14]
+=== D-14 One construction path: `/insert` and `/update` both evaluate a value expression
+
+`/update` states the fact's new value in full, in the same notation `/insert` accepts, and
+the shell replaces the object behind the existing handle:
+
+[source,text]
+----
+/insert Person(name = "Ann", age = 30)
+/update $1 Person(name = "Ann", age = 31)
+----
+
+`FactCodec` therefore has exactly one entry point — text to object — and `/update` adds only
+a handle lookup, a type check and a diff.
+
+*Why this rather than field assignment.* Measured on `KieSession.update(handle, newInstance)`
+with an instance distinct from the one currently held:
+
+[cols="3,1",options="header"]
+|===
+| Property | Result
+
+| Handle preserved | yes
+| Object behind the handle replaced | yes
+| Previous instance removed from working memory | yes
+| Fact count unchanged | yes
+| Rules re-evaluated against the new value | yes
+|===
+
+The engine treats this as a modification, not a retraction plus an insertion, so truth
+maintenance, `no-loop` and `lock-on-active` behave as they would for a DRL `modify`. That
+removes the semantic objection to whole-value replacement, and with it the need for
+copy-with-change, for reading a builder's state back through its getters, and for the
+partial-mutation reporting P-7 would otherwise demand — a replacement is atomic.
+
+*Two guards, both mandatory.*
+
+. *Refuse a type change.* The engine does not: replacing a `Customer` with a declared
+  `Person` behind the same handle was accepted, and the `Person` rule then fired. Without
+  this check a fact can silently change type.
+. *Echo the fact's complete new value.* The hazard of a whole-value form is restating a
+  field wrongly and losing it silently; printing the resulting value in full makes the slip
+  visible on the next line. `Person(name = null, age = 31)` says everything a diff would have
+  said, and says it in the notation the user can paste back. `/update` therefore reports
+  exactly what `/insert` reports, which is one behaviour rather than two.
++
+An update that changes nothing is still a `NoOp` (P-7), and an echo alone cannot convey that,
+so the comparison remains — only its *reporting* is dropped. It must be field-by-field rather
+than `equals`: records compare by value, but a POJO without `equals` compares by identity, so
+every update would look like a change.
+
+*Consequence for rendering.* Every rendering of a fact must use the notation this path
+accepts, so a value can be inspected, copied, edited and pasted back (US-20). Without that
+the verbosity has no remedy. See <<d16>>.
+
+*Cost accepted:* restating a fifteen-field fact is unpleasant. A field-assignment shorthand
+is deferred, not avoided — implementing it later is exactly the copy-with-change this
+decision skips now.
+
+[#d15]
+=== D-15 MVEL is configured with the engine's internal types classloader
+
+`FactCodec` builds its `ParserContext` from a `ParserConfiguration` whose classloader is the
+one behind `FactType.getFactClass()` — the engine's `DefaultInternalTypesClassLoader` — and
+not the `SessionClassLoader` of <<d11>>.
+
+That loader resolves *both* declared types and types from the user's classpath, verified by
+loading a `/classpath`-supplied class through it. So one parser context serves declared
+types, records, builder-built values and plain POJOs, with no second code path.
+
+Getting this wrong produced the incorrect inference corrected in <<d9>>. It is recorded as a
+decision rather than left as an implementation detail because the failure it causes —
+`new Person(…)` raising `CompileException` for a type the shell has just declared — reads as
+an MVEL limitation rather than as a configuration mistake.
+
+[#d16]
+=== D-16 Two input notations, one output notation
+
+A value is written either as an assignment list or as a Java expression:
+
+[source,text]
+----
+Person(name = "Ann", age = 30)            assignment list
+new Person("Ann", 30)                     Java expression
+Invoice.builder().ref("A1").build()       Java expression
+Coord.of(7, 8)                            Java expression
+----
+
+The two are told apart by shape, with no ambiguity to resolve: `Type(field = value, …)` is
+not valid Java, and a Java expression never takes that form. `InputClassifier` dispatches on
+that; `FactCodec` keeps one entry point behind two parsers. A bare `Person("Ann", 30)` — the
+positional form version 1.0 specified — is now an error suggesting `new Person("Ann", 30)`,
+since dropping it removes a third way of saying one thing at no cost in capability.
+
+*The shell always prints the assignment form,* everywhere it prints a fact: `/facts`, query
+result cells, the `/insert` and `/update` echoes, and <<d5>>'s retraction list. It reads
+without knowing a constructor's parameter order, it makes a forgotten field visible as
+`name = null`, and it is the only form that can express a builder-built value, which has no
+constructor to render positionally. A row that would overflow the terminal truncates with a
+notice pointing at `/facts $1` (P-8).
+
+*Consequence:* one renderer, not two. `TextRenderer` has a single fact-rendering path, and
+US-20's round-trip requirement holds by construction rather than as a special case.
+
+[#d17]
+=== D-17 `=` and `==` are never interchanged
+
+Value positions take `=`; constraint positions take `==`. The wrong operator is a located
+error naming the expected one and the reason — never silently accepted, and never accepted
+with a warning.
+
+[source,text]
+----
+/insert Person(name = "Ann")                           value
+/facts  Person(name == "Ann")                          constraint
+/delete Person(name == "Ann")                          constraint
+/update Person(name == "Ann") Person(name = "Ann", age = 31)
+        └── constraint ──────┘ └──── value ──────────┘
+----
+
+.Why not be lenient
+The distinction is DRL's, not the shell's, and it will matter to the author inside a rule
+long before it matters at the prompt — where guessing would teach them the two are
+interchangeable. Accepting-with-a-warning was considered and rejected: a command that
+proceeds on input it has already judged wrong sits badly beside P-6's instinct to refuse
+rather than guess.
+
+`/update` is where this will actually be hit, since it carries both operators on one line.
+
+[#d18]
+=== D-18 Shell settings and rule-base state have different verbs
+
+`/global name = expr` assigns a DRL global and `/globals` lists them; both sit with the
+rule-base commands. `/set name value` changes a shell setting and bare `/set` lists them.
+
+The line is not stylistic. A global is a DRL declaration: `/reset` destroys it and `/save`
+exports it. A setting such as `table.max-width` is neither. One verb spanning both would hide
+which of the two a given command is about to discard.
+
+*Relatedly, there is no bare-expression evaluation.* An expression is evaluated where a value
+is expected — `/insert`, `/update`, `/global` — and by `/eval` for trying one out. Bare input
+is a DRL definition or an error, so a naked line means exactly one thing. `jshell` evaluates
+bare expressions, but `jshell` has no second thing a bare line could be; this shell does, and
+DRL definitions are much the commoner of the two.
+
+[#d13]
+=== D-13 Declare resources are written once and never rewritten
+
+Forced by <<c6>>. A resource holding a `declare` carries only `package` and the imports
+active at the moment the type was declared, and is thereafter immutable. It is excluded from
+the preamble invalidation of <<d3>>, and is rewritten only when the user redefines the
+declaration itself — which is by definition the migrating path of <<d5>>.
+
+*Consequence:* the shell decides whether migration is needed by comparing *snippet source*,
+never by comparing `FactType` or `Class` identity, both of which <<c6>> shows to be
+unreliable for this question.
+
+== Design Patterns
+
+Named because they are load-bearing, not for decoration.
+
+[cols="1,2,3",options="header"]
+|===
+| Pattern | Where | Why here
+
+| Facade
+| `Shell.execute`
+| Collapses the whole core to one entry point, which is what makes both drivers and the
+  acceptance suite share every path but the top one. (P-9)
+
+| Repository
+| `SnippetStore`
+| `/list`, `/drop`, `/save`, `/edit` and redefinition are all queries or commands over one
+  collection, rather than five kinds of bookkeeping.
+
+| Registry
+| `CommandRegistry`
+| Makes help text and completion derived data instead of a parallel list that rots.
+  (<<d8>>)
+
+| Adapter, isolated
+| `FactCodec`
+| The single place dynamic typing is allowed to exist, so the rest of the code is statically
+  checkable. (P-14)
+
+| Strategy
+| `OutcomeRenderer`
+| Text and JSON are two renderings of one result, not two features. (US-35)
+
+| Sealed hierarchy + exhaustive `switch`
+| `Outcome`, `Snippet`, `Diagnostic`
+| The compiler enforces that a new outcome is handled everywhere it must be — including by
+  both renderers. (P-12)
+
+| Builder
+| `PreambleBuilder`, `RuleBaseAssembler`
+| Resource text is assembled in exactly one place, which is the only reason <<c1>> and
+  <<c4>> stay fixed once fixed.
+
+| Null object
+| `Outcome.NoOp`
+| A command that changed nothing must say so; giving that a type removes the option of
+  staying quiet. (P-7)
+|===
+
+Patterns deliberately *not* used: no plugin/service-loader indirection for commands (one
+implementation each — P-4), no event bus (call stacks are legible and the shell is
+single-threaded), no interpreter of our own for DRL (the engine has one).
+
+== Third-Party Libraries
+
+Each entry states what it does and why the JDK is insufficient, per P-5.
+
+[cols="2,1,3,1",options="header"]
+|===
+| Library | Version | Justification | Status
+
+| `drools-engine-classic`
+| 10.2.0
+| The rule engine, in its runtime-DRL-parsing configuration. The product.
+| in use
+
+| `jline-reader`, `-terminal`, `-terminal-jni`, `-builtins`
+| 3.30.16
+| Line editing, completion, history, raw-mode terminal handling. Not reimplementable.
+| in use
+
+| `picocli`
+| 4.7.7
+| Launcher option parsing and generated usage.
+| in use
+
+| `picocli-shell-jline3`
+| 4.7.7
+| The JLine `Completer` plumbing for US-33. Adopted for the completion glue only; command
+  dispatch stays with <<d8>>.
+| *to add*
+
+| `mvel2`
+| 2.5.2
+| Fact-construction expressions (<<d9>>) and `/eval`. Already present transitively via
+  `drools-mvel`; P-5 requires declaring it, since the code depends on it directly.
+| *to promote*
+
+| `ascii-table`
+| 1.13.0
+| Query result tables with alignment and truncation (US-25). Replaces roughly 150 lines of
+  column-width arithmetic. Squarely in P-5's grey zone; adopted deliberately.
+| *to add*
+
+| `slf4j-api`, `slf4j-simple`
+| 2.0.18
+| The engine logs through SLF4J; binding it is how the shell keeps the terminal its own.
+| in use
+
+| `junit-jupiter`, `assertj-core`, `cucumber-*`
+| 5.14.4 / 3.27.7 / 7.34.7
+| Test stack, fixed by the constitution's testing discipline.
+| in use
+
+| Jackson
+| —
+| *Rejected.* <<d12>>.
+| —
+|===
+
+== Principal Flows
+
+=== Defining a rule
+
+[source,text]
+----
+line ─▶ InputClassifier: DRL, kind=RULE, complete
+     ─▶ SnippetBuffer completes ─▶ Shell.submit(snippet)
+     ─▶ SnippetStore: is a rule of this name active?  ── yes ─▶ mark for replacement
+     ─▶ PreambleBuilder: package + active imports + active globals        (C-1)
+     ─▶ RuleBase.replace(resource, preamble + source)
+          ├─ createFileSet(path).build()
+          ├─ errors?  ─▶ DiagnosticMapper (−preamble lines)  ─▶ Rejected     (C-4, P-6)
+          └─ clean    ─▶ updateToVersion  ─▶ SnippetStore commits
+     ─▶ Defined | Replaced ─▶ TextRenderer
+----
+
+=== Inserting and updating a fact
+
+Both commands run the same construction path (<<d14>>); only the tail differs.
+
+[source,text]
+----
+/insert Person(name = "Ann", age = 30)
+  ─▶ CommandRegistry → InsertCommand
+  ─▶ FactCodec.construct(text)                                      (D-9, D-15)
+       ├─ resolve the class: FactType, or SessionClassLoader for a POJO
+       ├─ instantiate, then MVEL-evaluate each value and assign
+       └─ failure ─▶ located Diagnostic, nothing inserted
+  ─▶ SessionHolder.insert ─▶ FactHandleRegistry assigns $1
+  ─▶ FactInserted   (no rules fire; /fire is explicit)
+
+/update $1 Person(name = "Ann", age = 31)
+  ─▶ FactHandleRegistry: $1 ─▶ handle, or Rejected if unknown
+  ─▶ FactCodec.construct(text)          ← the identical call
+  ─▶ new value's type != current type ─▶ Rejected            (guard 1)
+  ─▶ FactCodec.fieldsEqual(current, new)
+       ├─ equal     ─▶ NoOp, engine not notified
+       └─ differ    ─▶ session.update(handle, new)   ← handle survives
+  ─▶ FactReplaced($1) ─▶ echo the new value in full             (guard 2)
+----
+
+=== Ad-hoc query, and `/delete` by pattern
+
+[source,text]
+----
+/query Person($n : name) and Order(buyer == $n)
+  ─▶ QueryRunner: synthesise query "$adhoc$7"()          (D-10)
+  ─▶ RuleBase.add  ─▶ session.getQueryResults("$adhoc$7")
+  ─▶ RuleBase.remove                                     ← always, including on failure
+  ─▶ QueryResult ─▶ ascii-table
+
+/delete Person(name == "Ann")
+  ─▶ identical up to the results, then:
+  ─▶ FactHandleRegistry resolves rows to ids
+  ─▶ 0 matches ─▶ NoOp     1 ─▶ delete     >1 without --all ─▶ Rejected (ambiguous)
+----
+
+=== Redefining a declared type
+
+[source,text]
+----
+declare Person … end   (Person facts already in working memory)
+  ─▶ FactHandleRegistry: collect every fact of type Person
+  ─▶ render each in the assignment notation                              (D-16)
+  ─▶ RuleBase.replace(declare resource)  ─▶ type regenerated             (C-3)
+  ─▶ retract all of them                                                 (D-5)
+  ─▶ TypeRedefined(snippet, "Person", retracted)
+  ─▶ renderer lists the values so they can be pasted back        (US-14, P-7)
+----
+
+== Risks
+
+[cols="2,3,3",options="header"]
+|===
+| Risk | Impact | Mitigation
+
+| `kie-internal` incremental API changes or disappears
+| The central strategy (<<d2>>) breaks on a Drools upgrade
+| Land the spike as an integration test that fails loudly; the full-rebuild fallback in
+  <<open>> stays documented and costed
+
+| Declared-type regeneration has failure modes beyond <<c3>> and <<c6>>
+| Silent non-matching facts — the worst class of bug this product can have
+| `FactCodec` migration tests per US-14 scenario. Note that the obvious consistency
+  check — comparing `FactType` or `Class` identity — is measurably useless here (<<c6>>);
+  the check must fire a rule against a known fact and assert the expected activation
+
+| A phase-2 error escapes compensation, leaving a rule installed but inert
+| The shell reports a rule as defined while it silently never fires: P-6 and
+  P-7 breached together, and the user blames their own rules
+| Both error channels checked on every install (<<d2>>); one test per error class in
+  <<c5>>'s table; the compensating rollback exercised as a test rather than assumed
+
+| The engine's console output interleaves with the prompt
+| The shell contradicts itself on screen: an error appears for a snippet the shell has
+  just reported as accepted
+| `RuleBase` captures the engine's stdout and stderr around every build and routes whatever
+  it finds through `DiagnosticMapper` (<<c5>>)
+
+| A whole-value update silently drops a field the user restated wrongly
+| A fact changes in a way the user did not intend, and the rules that follow are blamed
+| The diff report of <<d14>> is not optional: it is the mechanism that makes the hazard
+  visible, so it is specified in US-17 and carries its own scenario
+
+| MVEL diagnostics are poor for malformed assignments
+| US-16 errors become unactionable, breaking P-10
+| `FactCodec` validates field names against the `FactType` before evaluating, so the common
+  errors never reach MVEL
+
+| Preamble invalidation makes imports and globals feel expensive
+| A rebuild of every rule, query and function resource on each `import`
+| Bounded by <<d13>>, which excludes declare resources, and by the fact that imports arrive
+  in a burst at session start. Batch consecutive preamble changes before rebuilding if
+  measurement says otherwise
+|===
+
+[#open]
+== Open Questions
+
+Carried forward from `docs/user-stories.adoc` Appendix C, updated by this design and by the
+spike.
+
+[cols="1,4",options="header"]
+|===
+| # | Question
+
+| 1
+| *Resolved.* Fact handle sigil stays `$1`; handles occupy only command-argument positions,
+  never DRL pattern positions.
+
+| 2
+| *Resolved.* Compilation strategy is the classic runtime DRL path with incremental updates
+  (<<d2>>). The `executable-model` Maven profile stays for benchmarking.
+
+| 3
+| *Resolved.* Incremental `KieBase` update, not rebuild-and-reinsert. Fact and handle
+  identity are preserved — verified.
+
+| 4
+| *Resolved and hardened.* Migration on declared-type redefinition is mandatory, because
+  the engine's own behaviour is to fail silently (<<c3>>).
+
+| 5
+| *Closed.* Records, builder-built values, static factories and plain POJOs are all covered
+  by evaluating a value expression (<<d14>>), verified for each shape. Drools matches records
+  natively — accessors, `==` constraints and bindings all work with no configuration — so the
+  engine imposes no cost here. Reflective builder detection was considered and rejected: it
+  works, but the space of builder conventions is open-ended whereas an expression covers all
+  of them.
+
+| 6
+| *Resolved.* MVEL for `/eval` and `/global`, consistent with <<d9>> and with DRL
+  consequences.
+
+| 7
+| *Closed by measurement.* Ad-hoc queries cost 13.5 ms with 200 facts in working memory; no
+  caching is warranted. Revisit only if a measurement, not an intuition, says otherwise.
+
+| 8
+| *Open.* Whether `/classpath` needs the reload variant that <<d11>> forgoes, or whether
+  `/reset` suffices in practice.
+
+| 9
+| *Open.* Whether the phase-2 error channel has cases beyond the single one in <<c5>>'s
+  table. The design is safe either way since it checks both channels, but the size of that
+  set determines how often the compensating path actually runs, and therefore how well
+  tested it will be in practice.
+
+| 10
+| *Open.* Whether a rule that uses a global should be required to declare it in its own
+  source, or whether the preamble should keep hiding that requirement. Hiding it matches
+  DRL-file semantics and is friendlier; surfacing it would make <<c1>> impossible to
+  reintroduce.
+|===
+
+== Component to Story Map
+
+[cols="2,4",options="header"]
+|===
+| Component | Stories
+
+| `DrlShell`, `ScriptDriver` | US-01, US-02, US-32, US-35
+| `TerminalIo`, `SnippetBuffer` | US-12, US-13, US-36
+| `ShellCompleter`, `HistoryStore` | US-31, US-33, US-34
+| `InputClassifier` | US-06 – US-12, US-24
+| `CommandRegistry` | US-05, and every `/command`
+| `SnippetStore`, `DiagnosticMapper` | US-14, US-15, US-26, US-27, US-29, US-30
+| `PreambleBuilder`, `RuleBase` | US-06, US-07, US-08, US-09, US-10, US-11, US-14, US-15
+| `FactCodec`, `FactHandleRegistry` | US-16 – US-20
+| `QueryRunner` | US-19, US-23, US-24
+| `AgendaInspector`, `SessionHolder` | US-21, US-22
+| `SessionClassLoader` | US-04
+| `OutcomeRenderer` | US-25, US-28, US-35, US-36
+|===
+
+[appendix]
+= References
+
+* `docs/constitution.adoc` — binding principles. P-2, P-3, P-4, P-5, P-6, P-7, P-8, P-9,
+  P-10, P-12 and P-14 are cited above.
+* `docs/user-stories.adoc` — behaviour, `US-01` … `US-36`.
+* Engine contract tests, in `src/test/java/dev/kierat/drlshell/engine/`. Every
+  constraint and measured claim in this document is asserted there; see the table in
+  <<constraints>> for the mapping. The exploratory spikes they came from — run 2026-08-27
+  against Drools 10.2.0 on Java 21 — have served their purpose and are not retained.

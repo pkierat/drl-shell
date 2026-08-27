@@ -54,13 +54,15 @@ module and running a test harness.
 | US-04 | Extend the session classpath | Must
 | US-05 | Discover the available commands | Must
 
-.10+.^| B. Defining the Rule Base
+.12+.^| B. Defining the Rule Base
 | US-06 | Add imports | Must
 | US-07 | Declare fact types | Must
 | US-08 | Define rules | Must
 | US-09 | Define functions | Must
 | US-10 | Define named queries | Must
 | US-11 | Declare and assign globals | Should
+| US-11a | Configure the shell | Should
+| US-11b | Distinguish assignment from comparison | Must
 | US-12 | Type multi-line snippets | Must
 | US-13 | Edit a snippet in an external editor | Should
 | US-14 | Redefine an existing snippet | Must
@@ -396,6 +398,13 @@ Scenario: Redefine a function
 Scenario: Call a function directly
   When I type "/eval discount(100, 0.2)"
   Then the expression is evaluated in the session context and its value is printed
+  And the session is not modified
+
+Scenario: A bare expression is not evaluated
+  When I type "2 + 2" with no command prefix
+  Then an error states that bare input must be a DRL definition
+  And it suggests "/eval 2 + 2"
+  And nothing is evaluated
 ----
 
 === US-10 Define named queries
@@ -442,7 +451,7 @@ Scenario: Declare a global
   And its value is null until assigned
 
 Scenario: Assign a global
-  When I type "/set global auditLog = new java.util.ArrayList()"
+  When I type "/global auditLog = new java.util.ArrayList()"
   Then the expression is evaluated and set on the session
   And the assignment is confirmed with the value's type
 
@@ -461,6 +470,74 @@ Scenario: Unassigned global at fire time
   Then the failure is reported as a rule-execution error naming the global
   And the session remains usable
 ----
+
+=== US-11a Configure the shell
+
+[quote]
+____
+*As a* rule author, *I want* shell preferences kept separate from rule-base state, *so that*
+I can tell what `/reset` will destroy and what it will not.
+____
+
+[source,gherkin]
+----
+Scenario: List settings
+  When I type "/set"
+  Then every shell setting is listed with its current value and its default
+
+Scenario: Change a setting
+  When I type "/set table.max-width 120"
+  Then the setting takes effect immediately and is confirmed
+
+Scenario: Settings survive a reset, globals do not
+  Given a shell setting has been changed and a global has been assigned
+  When I type "/reset"
+  Then the setting keeps its value
+  And the global is gone with the rest of the rule base
+
+Scenario: Reject an unknown setting
+  When I name a setting that does not exist
+  Then an error lists the settings that do
+----
+
+NOTE: `/set` is for the shell; `/global` is for the rule base. A global is a DRL
+declaration, is destroyed by `/reset` and is exported by `/save`; none of that is true of a
+setting such as the table width. Keeping both under one verb would hide that difference.
+
+=== US-11b Distinguish assignment from comparison
+
+[quote]
+____
+*As a* rule author, *I want* the shell to tell me when I have written `=` for `==` or the
+reverse, *so that* it never quietly does the opposite of what I asked.
+____
+
+[source,gherkin]
+----
+Scenario: Constraint slot given an assignment
+  When I type "/delete Person(name = "Ann")"
+  Then a located error states that `=` assigns and `==` matches
+  And it names /delete's argument as a constraint pattern
+  And nothing is deleted
+
+Scenario: Value slot given a comparison
+  When I type "/insert Person(name == "Ann")"
+  Then a located error states that a value position takes `=`
+  And nothing is inserted
+
+Scenario: Both operators in one command
+  Given "/update <target> <value>" takes a constraint then a value
+  When I type "/update Person(name == "Ann") Person(name = "Ann", age = 31)"
+  Then both are accepted, each in its own position
+
+Scenario: The shell never guesses
+  Then no command reads `=` as `==` or `==` as `=`, with or without a warning
+----
+
+NOTE: The distinction is real in DRL and will matter to the author inside a rule long
+before it matters here, so the shell teaches it rather than absorbing it. Which slot is
+which: `/insert` and `/update`'s value take `=`; `/facts`, `/delete` and `/update`'s target
+take `==`.
 
 === US-12 Type multi-line snippets
 
@@ -550,18 +627,20 @@ Scenario: Redefine a rule
   And all facts remain in working memory
   And the next /fire uses the new rule
 
-Scenario: Redefine a fact type compatibly
-  Given a declared type Person(name, age) with Person facts in working memory
-  When I redeclare Person adding a field
-  Then existing Person facts are migrated, with the new field left at its default
-  And the shell reports how many facts were migrated
-
-Scenario: Redefine a fact type incompatibly
-  Given Person facts are in working memory
-  When I redeclare Person removing or retyping a field that those facts rely on
-  Then the affected facts are retracted
-  And the shell warns which facts were dropped and why
+Scenario: Redefine a fact type
+  Given a declared type Person with Person facts in working memory
+  When I redeclare Person in any way
+  Then every fact of that type is retracted
+  And each retracted fact is listed in the notation /insert accepts, so it can be
+      re-inserted by copying it back
+  And the shell states that a type change invalidates facts of that type
+  And facts of other types are untouched
   And the session stays consistent with the new definition
+
+Scenario: The shell never invents a fact value
+  When a redeclaration adds a field
+  Then the shell does not migrate existing facts by defaulting the new field
+  And it retracts and lists them instead, leaving the values to me
 
 Scenario: Redefine an import
   When I import a different type under the same simple name
@@ -582,7 +661,23 @@ drl> rule "adult"
 ...>     System.out.println($p.getName() + " may drink");
 ...> end
 Replaced rule "adult"  [snippet 6, was snippet 4]. 4 fact(s) preserved.
+
+drl> declare Person
+...>     name  : String
+...>     age   : int
+...>     email : String
+...> end
+Replaced type Person  [snippet 7, was snippet 2].
+Retracted 2 Person fact(s) - a type change invalidates them:
+  Person(name = "Ann", age = 31)
+  Person(name = "Bob", age = 12)
+Copy the values above to re-insert them.
 ----
+
+NOTE: A rule, query or function may be redefined freely with working memory intact. A
+*type* may not: the engine regenerates the class, and facts of the previous generation
+stop matching without any error being raised. Rather than manage that by guessing at
+migrated values, the shell retracts and shows you what it retracted.
 
 === US-15 Recover from a compilation error
 
@@ -648,10 +743,26 @@ Scenario: Insert with named fields
   And the shell prints the assigned fact handle id and a summary of the fact
   And no rules fire yet
 
-Scenario: Insert with positional arguments
-  Given the type declares @position or is a POJO with a matching constructor
-  When I type "/insert Person("Ann", 30)"
-  Then the arguments are bound positionally
+Scenario: Insert from a Java expression
+  When I type "/insert new Person("Ann", 30)"
+  Then the expression is evaluated and the resulting object is inserted
+  And the same holds for any expression yielding an object, so that builder-built and
+      factory-built values work without special support:
+      "/insert Invoice.builder().ref("A1").cents(500).build()"
+      "/insert Coord.of(7, 8)"
+
+Scenario: The two notations are told apart by shape
+  Given "Person(name = "Ann")" is not valid Java and a Java expression never has that shape
+  Then input of the form Type(field = value, ...) is read as an assignment list
+  And anything else in a value position is read as a Java expression
+  And a bare "Person("Ann", 30)" is an error suggesting "new Person("Ann", 30)"
+
+Scenario: Assignment is the notation the shell prints
+  When the shell renders a fact anywhere - /facts, query results, /insert and /update
+      echoes, the retraction list of US-14
+  Then it uses the assignment notation, because it reads without knowing the order of a
+      constructor's parameters
+  And what it prints can be copied back into /insert or /update
 
 Scenario: Insert an imported POJO
   Given com.acme.pricing.Order is imported
@@ -683,32 +794,77 @@ $2  Person(name="Bob", age=12)
 
 [quote]
 ____
-*As a* rule author, *I want* to change a field on a fact already in working memory,
-*so that* I can watch how the rules react to the change.
+*As a* rule author, *I want* to replace a fact already in working memory, *so that* I can
+watch how the rules react to the change — including when the fact's type is immutable.
 ____
+
+An update states the fact's *new value in full*, in the same notation `/insert` accepts.
+The shell replaces the object behind the existing handle, so the engine sees a genuine
+modification rather than a retraction and a re-insertion, and the fact keeps its id.
 
 [source,gherkin]
 ----
 Scenario: Update by fact handle id
   Given fact $1 is a Person
-  When I type "/update $1 age = 31"
-  Then the field is set on the fact
+  When I type "/update $1 Person(name = "Ann", age = 31)"
+  Then the object behind handle $1 is replaced by the new one
+  And $1 continues to refer to that fact
   And the engine is notified so that dependent rules are re-evaluated
-  And the shell echoes the updated fact
+  And the shell echoes the fact's new value in full
 
-Scenario: Update several fields
-  When I type "/update $1 age = 31, name = "Anna""
-  Then both fields are set and the engine is notified once
+Scenario: Update an immutable fact
+  Given fact $1 is a record or another type with no setters
+  When I update it with a new value
+  Then the replacement succeeds exactly as it does for a mutable type
+
+Scenario: A field I forget to restate is visible in the echo
+  Given fact $1 is Person(name = "Ann", age = 30)
+  When I type "/update $1 Person(age = 31)"
+  Then the echo shows Person(name = null, age = 31)
+  And I can see the field I dropped without being told about it separately
+
+Scenario: An update that changes nothing is a no-op
+  When the new value equals the current one
+  Then the shell reports a no-op
+  And the engine is not notified
+
+Scenario: Refuse to change a fact's type
+  Given fact $1 is a Person
+  When I supply a value of any other type
+  Then an error states that an update may not change a fact's type
+  And suggests /delete followed by /insert
+  And nothing changes
 
 Scenario: Reject an unknown handle
   When I reference an id that is not in working memory
   Then an error states that the handle is unknown or has been retracted
   And nothing changes
 
-Scenario: Reject an invalid field or value
-  When the field does not exist or the value cannot be converted
-  Then an error is reported and the fact is left untouched
+Scenario: Reject a value that cannot be constructed
+  When the type, a field or a value is invalid
+  Then a located error is reported
+  And the existing fact is left untouched
 ----
+
+[source,text]
+----
+drl> /facts $1
+$1  Person(name = "Ann", age = 30)
+
+drl> /update $1 Person(name = "Ann", age = 31)
+$1  Person(name = "Ann", age = 31)
+
+drl> /update $1 Person(age = 31)
+$1  Person(name = null, age = 31)
+----
+
+NOTE: Stating the whole value is more typing than naming one field, and that is a
+deliberate v1 trade. It is what makes immutable types — records, builder-built values — work
+through the same path as mutable ones. The echo is what makes it safe: because the shell
+prints the fact's complete new value, a field dropped by mistake is visible on the next
+line. `/update` therefore reports exactly what `/insert` reports, and US-20's re-insertable
+rendering exists so a value can be copied, edited and pasted back. A field-assignment
+shorthand may be added later as sugar over this same path.
 
 === US-18 Delete a fact
 
@@ -756,8 +912,10 @@ Scenario: Unique pattern match
 
 Scenario: Pattern update
   Given exactly one fact matches
-  When I type "/update Person(name == "Ann") set age = 31"
-  Then the field is set on that fact and the engine is notified
+  When I type "/update Person(name == "Ann") Person(name = "Ann", age = 31)"
+  Then the matched fact is replaced by the new value, as in US-17
+  And the changed fields are reported
+  And the engine is notified
 
 Scenario: Ambiguous pattern is refused
   Given three facts match Person(age < 18)
@@ -806,6 +964,12 @@ Scenario: Filter by pattern
 Scenario: Inspect one fact in full
   When I type "/facts $1"
   Then every field of that fact is shown, one per line, with declared types
+
+Scenario: A rendered fact can be fed straight back in
+  When I type "/facts $1"
+  Then the fact is also shown in the notation /insert and /update accept
+  And copying that text into "/update $1 <value>" is a no-op
+  And copying it into "/insert <value>" adds an equivalent fact
 ----
 
 [source,text]
@@ -1414,11 +1578,12 @@ Scenario: Quiet mode
 | `/classpath [add <path>]`                 | Show or extend the session classpath      | US-04
 | `/cancel`                                 | Discard the pending snippet               | US-12
 | `/edit [id]`                              | Open a snippet in `$EDITOR`               | US-13
-| `/eval <expression>`                      | Evaluate an expression in session context | US-09
-| `/set global <name> = <expr>`             | Assign a declared global                  | US-11
+| `/eval <expression>`                      | Evaluate an expression; session untouched | US-09
+| `/global <name> = <expr>`                 | Assign a declared global                  | US-11
 | `/globals`                                | List globals with their values            | US-11
-| `/insert <pattern>[; <pattern>]`          | Construct and insert facts                | US-16
-| `/update <id\|pattern> [set] <f> = <v>`   | Modify a fact and notify the engine       | US-17, US-19
+| `/set [<name> <value>]`                   | List or change a shell setting             | US-11a
+| `/insert <value>[; <value>]`              | Construct and insert facts                | US-16
+| `/update <id\|pattern> <value>`           | Replace a fact and notify the engine      | US-17, US-19
 | `/delete <id...\|pattern> [--all]`        | Retract facts                             | US-18, US-19
 | `/facts [id\|type\|pattern]`              | Inspect working memory                    | US-20
 | `/fire [n] [--agenda-group <g>]`          | Run the engine                            | US-21, US-22
@@ -1461,11 +1626,13 @@ recorded here so that the design does not accidentally preclude them.
   `KieBase` (`KieBaseUpdater`) or rebuilds it and reinserts the facts. Both satisfy
   US-14; the choice determines how fact identity behaves for facts that rules hold
   references to.
-. *Fact migration on incompatible redeclaration* (US-14). Current stance is to retract
-  affected facts with a warning. An alternative is best-effort field-by-field migration,
-  which is friendlier but can produce facts the author did not expect.
-. *`/insert` construction for POJOs.* No-arg constructor plus setters is assumed. Types
-  that are immutable or built through a builder need either a documented limitation or
-  a constructor-matching strategy.
-. *Expression evaluation for `/eval` and `/set global`.* MVEL (consistent with DRL
+. *Resolved.* Any redeclaration of a type retracts every fact of that type and lists them
+  for re-insertion (US-14). Field-by-field migration was rejected: it would have the shell
+  invent values the author never wrote, which is the opposite of the whole-value discipline
+  `/insert` and `/update` follow.
+. *Resolved.* `/insert` and `/update` accept either an assignment list,
+  `Person(name = "Ann", age = 30)`, or any Java expression yielding an object —
+  `new Person("Ann", 30)`, `Invoice.builder()…build()`, `Coord.of(7, 8)`. Immutable types,
+  records and builder-built values therefore need no special support. See US-16, US-17.
+. *Expression evaluation for `/eval` and `/global`.* MVEL (consistent with DRL
   consequences) versus the JDK's `jshell` evaluator (fuller Java, heavier).

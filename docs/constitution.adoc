@@ -440,6 +440,7 @@ that a later reader can tell a considered retreat from an eroded one.
 
 | `docs/constitution.adoc` | How work is done. This document.
 | `docs/user-stories.adoc` | What the shell does. Behaviour, acceptance criteria, scope, open technical questions.
+| `docs/solution-design.adoc` | How it is built. Components, design decisions, and engine constraints established by experiment.
 | `CLAUDE.md`              | Entry point directing AI agents to the two documents above.
 | `README.md`              | How to build and run. Explains, never decides.
 | `pom.xml`                | The build. Comments there record why load-bearing settings exist.
