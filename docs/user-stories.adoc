@@ -1,0 +1,1471 @@
+= DRLShell: User Stories
+:toc: left
+:toclevels: 2
+:sectnums:
+:sectnumlevels: 2
+:icons: font
+:source-highlighter: rouge
+:revdate: 2026-08-27
+:revnumber: 1.0 (draft)
+
+== Purpose and Context
+
+`drlshell` is an interactive, stateful read-eval-print loop (REPL) for the Drools
+rule engine, in the spirit of `jshell` for Java.
+
+A rule author launches the shell, types DRL fragments (imports, fact type
+declarations, rules, queries, functions, globals) one at a time, populates working
+memory with `/insert`, fires the engine with `/fire`, and inspects the outcome with
+`/facts` and `/query`. Every fragment is compiled into a live in-memory
+`KieBase`; working memory survives across fragments, so the session behaves as one
+continuously evolving rule application rather than a series of one-shot runs.
+
+.Target platform
+[cols="1,3"]
+|===
+| Rule engine | Drools 10.x (`drools-engine`, `kie-api`)
+| Java        | 17 or newer
+| Rule base   | Built programmatically in memory; no `kmodule.xml`, no Maven module required
+| Session     | A single stateful `KieSession`, `RealtimeClock`
+| Terminal    | JLine-based line editing, completion and history
+|===
+
+== Persona
+
+All stories are written from one point of view.
+
+[.lead]
+*The rule author* — a developer or business-rules analyst who is comfortable with DRL
+and works on a real Drools-based project. They reach for the shell to try out a
+pattern, reproduce a misbehaving rule against a handful of facts, or check what a
+query actually returns, without the round-trip of editing a `.drl` file, rebuilding a
+module and running a test harness.
+
+== Story Index
+
+[cols="1,1,4,1",options="header"]
+|===
+| Epic | ID | Story | Priority
+
+.5+.^| A. Session Lifecycle
+| US-01 | Start an interactive session | Must
+| US-02 | End the session | Must
+| US-03 | Reset the session | Must
+| US-04 | Extend the session classpath | Must
+| US-05 | Discover the available commands | Must
+
+.10+.^| B. Defining the Rule Base
+| US-06 | Add imports | Must
+| US-07 | Declare fact types | Must
+| US-08 | Define rules | Must
+| US-09 | Define functions | Must
+| US-10 | Define named queries | Must
+| US-11 | Declare and assign globals | Should
+| US-12 | Type multi-line snippets | Must
+| US-13 | Edit a snippet in an external editor | Should
+| US-14 | Redefine an existing snippet | Must
+| US-15 | Recover from a compilation error | Must
+
+.7+.^| C. Working Memory
+| US-16 | Insert a fact | Must
+| US-17 | Update a fact | Must
+| US-18 | Delete a fact | Must
+| US-19 | Address facts by pattern instead of by id | Should
+| US-20 | List working memory | Must
+| US-21 | Fire the rules | Must
+| US-22 | Fire a single agenda group | Should
+
+.3+.^| D. Querying
+| US-23 | Run a named query | Must
+| US-24 | Run an ad-hoc query | Must
+| US-25 | Read results as a table | Must
+
+.6+.^| E. Introspection and Persistence
+| US-26 | List the session's snippets | Must
+| US-27 | Drop a snippet | Must
+| US-28 | Inspect the compiled rule base | Should
+| US-29 | Export the definitions as DRL | Must
+| US-30 | Load definitions from a file | Must
+| US-31 | Browse the command history | Should
+
+.5+.^| F. Ergonomics and Delivery
+| US-32 | Launch the shell with one command | Must
+| US-33 | Complete names with Tab | Should
+| US-34 | Keep history between sessions | Should
+| US-35 | Run a script non-interactively | Should
+| US-36 | Get concise feedback for every command | Must
+|===
+
+'''
+
+== Epic A: Session Lifecycle and Environment
+
+=== US-01 Start an interactive session
+
+[quote]
+____
+*As a* rule author, *I want* to start a shell that gives me a prompt with an empty rule
+base and empty working memory, *so that* I can begin experimenting immediately without
+creating a project.
+____
+
+[source,gherkin]
+----
+Scenario: Cold start
+  Given no session is running
+  When I launch the shell with no arguments
+  Then a banner shows the shell version and the Drools engine version
+  And a prompt "drl> " is displayed
+  And the rule base contains no rules, queries or declared types
+  And working memory contains no facts
+
+Scenario: Start with a DRL file preloaded
+  Given a file "rules.drl" that compiles cleanly
+  When I launch the shell with "--drl rules.drl"
+  Then each definition in the file is registered as a snippet
+  And the shell reports how many definitions were loaded
+  And the prompt is displayed
+----
+
+[source,text]
+----
+$ drlshell
+DRLShell 1.0  |  Drools 10.1.0  |  Java 17.0.11
+Type /help for a list of commands, /exit to quit.
+
+drl>
+----
+
+=== US-02 End the session
+
+[quote]
+____
+*As a* rule author, *I want* to leave the shell explicitly, *so that* I am not left
+guessing whether Ctrl-C discarded something I still needed.
+____
+
+[source,gherkin]
+----
+Scenario: Explicit exit
+  When I type "/exit"
+  Then the session is disposed
+  And the process terminates with exit code 0
+
+Scenario: End of input
+  When the input stream reaches end-of-file (Ctrl-D)
+  Then the shell behaves as if "/exit" had been typed
+
+Scenario: Interrupt does not exit
+  Given a snippet is partially typed
+  When I press Ctrl-C
+  Then the pending snippet is discarded
+  And a fresh "drl> " prompt is displayed
+  And the session, its rule base and its working memory are unchanged
+----
+
+=== US-03 Reset the session
+
+[quote]
+____
+*As a* rule author, *I want* to wipe the session back to its starting state, *so that*
+I can retry a scenario from scratch without restarting the process and losing my
+command history.
+____
+
+[source,gherkin]
+----
+Scenario: Full reset
+  Given the session has definitions and facts
+  When I type "/reset"
+  Then all snippets are discarded
+  And the KieBase is rebuilt empty
+  And working memory is empty
+  And the command history and the session classpath are preserved
+  And the shell reports "Session reset."
+
+Scenario: Reset working memory only
+  Given the session has definitions and facts
+  When I type "/reset --facts"
+  Then all facts are retracted and fact handle ids restart at $1
+  And every definition remains in force
+----
+
+=== US-04 Extend the session classpath
+
+[quote]
+____
+*As a* rule author, *I want* to add my project's classes and JARs to the session,
+*so that* I can write rules against my real domain model instead of retyping it as
+`declare` blocks.
+____
+
+[source,gherkin]
+----
+Scenario: Add a directory of compiled classes
+  When I type "/classpath add ./target/classes"
+  Then the entry is appended to the session classpath
+  And the entry is confirmed with its resolved absolute path
+  And types on that path become importable
+
+Scenario: Add a JAR after definitions already exist
+  Given the session has definitions and facts
+  When I add a classpath entry
+  Then the KieBase is rebuilt from the existing snippets against the new classpath
+  And working memory is preserved
+  And any snippet that no longer compiles is reported and marked in /list
+
+Scenario: Reject a missing entry
+  When I add a path that does not exist
+  Then an error names the path
+  And the session classpath is unchanged
+
+Scenario: Show the classpath
+  When I type "/classpath"
+  Then every entry is listed in resolution order
+----
+
+[source,text]
+----
+drl> /classpath add ./target/classes
+Added: /home/ann/projects/pricing/target/classes
+Rebuilt rule base: 3 rule(s), 1 query(-ies). 4 fact(s) preserved.
+
+drl> import com.acme.pricing.Order
+Imported com.acme.pricing.Order
+----
+
+=== US-05 Discover the available commands
+
+[quote]
+____
+*As a* rule author, *I want* built-in help, *so that* I can learn the command set
+without leaving the terminal.
+____
+
+[source,gherkin]
+----
+Scenario: Command overview
+  When I type "/help"
+  Then all commands are listed, grouped by topic, each with a one-line summary
+
+Scenario: Help for one command
+  When I type "/help insert"
+  Then the full syntax of /insert is shown with at least one example
+
+Scenario: Unknown command
+  When I type "/nonsense"
+  Then an error states that the command is unknown
+  And up to three similarly-spelled commands are suggested
+  And the session is otherwise unaffected
+----
+
+'''
+
+== Epic B: Defining the Rule Base
+
+Anything typed at the prompt that does not begin with `/` is DRL. The shell classifies
+it as an import, a type declaration, a rule, a query, a function or a global
+declaration, compiles it, and — on success — records it as a numbered *snippet*.
+
+=== US-06 Add imports
+
+[quote]
+____
+*As a* rule author, *I want* to import types the way I would at the top of a `.drl`
+file, *so that* I can refer to them by simple name in patterns.
+____
+
+[source,gherkin]
+----
+Scenario: Import a type
+  Given "com.acme.pricing.Order" is on the session classpath
+  When I type "import com.acme.pricing.Order"
+  Then the import is confirmed
+  And "Order" resolves in subsequent patterns
+
+Scenario: Import a static method
+  When I type "import static java.lang.Math.max"
+  Then "max(...)" is usable in constraints and consequences
+
+Scenario: Import an unresolvable type
+  When I import a type that is not on the classpath
+  Then an error states that the type cannot be resolved
+  And suggests "/classpath add <path>"
+  And no snippet is recorded
+
+Scenario: Java and Drools defaults are pre-imported
+  Given a fresh session
+  Then "java.lang.*" and the Drools built-ins are already available without an import
+----
+
+=== US-07 Declare fact types
+
+[quote]
+____
+*As a* rule author, *I want* to declare fact types inline, *so that* I can prototype
+rules before any Java classes exist.
+____
+
+[source,gherkin]
+----
+Scenario: Declare a type
+  When I enter a complete "declare ... end" block
+  Then the type is generated and confirmed with its field list
+  And it can be used in /insert and in patterns
+
+Scenario: Declare with metadata
+  When the declaration carries annotations such as @role or @key
+  Then the annotations are honoured by the generated type
+
+Scenario: Extend a declared or imported type
+  When I declare a type with "extends"
+  Then the supertype is resolved from declared types and imports
+  And an unresolvable supertype is reported as an error
+----
+
+[source,text]
+----
+drl> declare Person
+...>     name : String
+...>     age  : int
+...> end
+Declared type Person(name: String, age: int)
+----
+
+=== US-08 Define rules
+
+[quote]
+____
+*As a* rule author, *I want* to add a rule to the live rule base, *so that* I can see
+what it does against the facts already in working memory.
+____
+
+[source,gherkin]
+----
+Scenario: Add a rule
+  When I enter a complete "rule ... end" block
+  Then the rule is compiled into the KieBase and confirmed by name
+  And it becomes eligible to fire on the next /fire
+  And it is evaluated against facts already in working memory
+
+Scenario: Rule attributes are respected
+  When the rule declares salience, agenda-group, no-loop or lock-on-active
+  Then the attribute is applied as it would be in a compiled DRL file
+
+Scenario: Consequence output reaches the terminal
+  Given a rule whose consequence prints to standard output
+  When the rule fires
+  Then the printed text appears in the terminal, distinguishable from shell messages
+
+Scenario: Anonymous rule
+  When I enter a rule with no name
+  Then the shell assigns a stable generated name and reports it
+----
+
+[source,text]
+----
+drl> rule "adult"
+...> when
+...>     $p : Person(age >= 18)
+...> then
+...>     System.out.println($p.getName() + " is an adult");
+...> end
+Defined rule "adult"  [snippet 4]
+----
+
+=== US-09 Define functions
+
+[quote]
+____
+*As a* rule author, *I want* to define DRL functions, *so that* I can factor logic out
+of constraints and consequences.
+____
+
+[source,gherkin]
+----
+Scenario: Define a function
+  When I enter a complete DRL function declaration
+  Then it is compiled and confirmed with its signature
+  And it is callable from rules, queries and other functions
+
+Scenario: Redefine a function
+  When I define a function whose name already exists
+  Then the new definition replaces the old one
+  And rules that call it use the new behaviour on the next /fire
+
+Scenario: Call a function directly
+  When I type "/eval discount(100, 0.2)"
+  Then the expression is evaluated in the session context and its value is printed
+----
+
+=== US-10 Define named queries
+
+[quote]
+____
+*As a* rule author, *I want* to define named queries, *so that* I can re-run the same
+interrogation of working memory as facts change.
+____
+
+[source,gherkin]
+----
+Scenario: Define a query
+  When I enter a complete "query ... end" block
+  Then the query is compiled and confirmed with its name and parameter list
+  And it appears in /rules and in Tab completion after /query
+
+Scenario: Parameterless query
+  When the query declares no parameters
+  Then it is invocable as "/query name" and as "/query name()"
+----
+
+[source,text]
+----
+drl> query "adults"(int minAge)
+...>     $p : Person(age >= minAge)
+...> end
+Defined query "adults"(int minAge)  [snippet 5]
+----
+
+=== US-11 Declare and assign globals
+
+[quote]
+____
+*As a* rule author, *I want* to declare globals and give them values from the shell,
+*so that* I can exercise rules that collect results or call out to a collaborator.
+____
+
+[source,gherkin]
+----
+Scenario: Declare a global
+  When I type "global java.util.List auditLog"
+  Then the global is registered on the KieBase and confirmed
+  And its value is null until assigned
+
+Scenario: Assign a global
+  When I type "/set global auditLog = new java.util.ArrayList()"
+  Then the expression is evaluated and set on the session
+  And the assignment is confirmed with the value's type
+
+Scenario: Inspect globals
+  When I type "/globals"
+  Then every declared global is listed with its type and current value
+
+Scenario: Observe a mutation made by a rule
+  Given a rule whose consequence adds to auditLog
+  When the rule fires and I inspect the global again
+  Then the added element is visible
+
+Scenario: Unassigned global at fire time
+  Given a declared global with no value
+  When a rule that dereferences it fires
+  Then the failure is reported as a rule-execution error naming the global
+  And the session remains usable
+----
+
+=== US-12 Type multi-line snippets
+
+[quote]
+____
+*As a* rule author, *I want* the shell to recognise that a rule spans several lines,
+*so that* I can type DRL in its natural shape.
+____
+
+[source,gherkin]
+----
+Scenario: Continuation is detected automatically
+  When I type a line that opens a "rule", "query" or "declare" construct
+  Then the prompt changes to "   ...>"
+  And input is buffered until the matching "end" is read
+  And the buffered snippet is then compiled as a whole
+
+Scenario: Function bodies balance on braces
+  When I type a function declaration spanning several lines
+  Then buffering continues until braces and parentheses balance
+
+Scenario: Single-line snippet is submitted immediately
+  When I type a complete construct on one line
+  Then it is compiled on Enter with no continuation prompt
+
+Scenario: Abandon a pending snippet
+  Given a snippet is partially typed
+  When I type "/cancel" or press Ctrl-C
+  Then the buffer is discarded and nothing is compiled
+  And the shell reports that the snippet was cancelled
+
+Scenario: Commands are refused mid-snippet
+  Given a snippet is partially typed
+  When I type a command other than /cancel, /edit or /exit
+  Then the shell explains that a snippet is pending and offers those options
+  And the buffer is preserved
+----
+
+=== US-13 Edit a snippet in an external editor
+
+[quote]
+____
+*As a* rule author, *I want* to open a snippet in my editor, *so that* I can fix a
+long rule without retyping it line by line.
+____
+
+[source,gherkin]
+----
+Scenario: Edit a pending snippet
+  Given a snippet is partially typed
+  When I type "/edit"
+  Then the buffer opens in $EDITOR (falling back to a sensible default)
+  And saving and closing submits the edited text for compilation
+  And exiting without saving leaves the buffer as it was
+
+Scenario: Edit a recorded snippet
+  When I type "/edit 4"
+  Then snippet 4 opens in the editor
+  And saving replaces it under the redefinition rules of US-14
+
+Scenario: Compose a new snippet in the editor
+  When I type "/edit" with no pending buffer and no id
+  Then an empty editor opens and its contents are submitted on save
+
+Scenario: No editor available
+  Given neither $EDITOR nor a fallback can be launched
+  When I type "/edit"
+  Then the shell reports how to configure an editor
+  And the buffer is preserved
+----
+
+=== US-14 Redefine an existing snippet
+
+[quote]
+____
+*As a* rule author, *I want* to retype a rule or type to correct it, *so that* I can
+iterate on a definition while keeping the facts I have already set up.
+____
+
+[source,gherkin]
+----
+Scenario: Redefine a rule
+  Given a rule "adult" exists and facts are in working memory
+  When I define a rule named "adult" again
+  Then the old rule is replaced, not duplicated
+  And the shell reports that the rule was replaced
+  And all facts remain in working memory
+  And the next /fire uses the new rule
+
+Scenario: Redefine a fact type compatibly
+  Given a declared type Person(name, age) with Person facts in working memory
+  When I redeclare Person adding a field
+  Then existing Person facts are migrated, with the new field left at its default
+  And the shell reports how many facts were migrated
+
+Scenario: Redefine a fact type incompatibly
+  Given Person facts are in working memory
+  When I redeclare Person removing or retyping a field that those facts rely on
+  Then the affected facts are retracted
+  And the shell warns which facts were dropped and why
+  And the session stays consistent with the new definition
+
+Scenario: Redefine an import
+  When I import a different type under the same simple name
+  Then the later import wins and the shadowing is reported
+
+Scenario: History is retained
+  Given a snippet has been redefined
+  When I type "/list --all"
+  Then superseded versions are shown as overwritten, in order
+----
+
+[source,text]
+----
+drl> rule "adult"
+...> when
+...>     $p : Person(age >= 21)
+...> then
+...>     System.out.println($p.getName() + " may drink");
+...> end
+Replaced rule "adult"  [snippet 6, was snippet 4]. 4 fact(s) preserved.
+----
+
+=== US-15 Recover from a compilation error
+
+[quote]
+____
+*As a* rule author, *I want* a failed snippet to leave the session exactly as it was,
+*so that* a typo never costs me the state I spent minutes building.
+____
+
+[source,gherkin]
+----
+Scenario: Reject a malformed snippet
+  Given the session has definitions and facts
+  When I submit a snippet that does not compile
+  Then errors are printed with line and column mapped to the lines I typed
+  And each error line is quoted with a caret under the offending position
+  And the snippet is not recorded in /list
+  And the previous KieBase, its rules and all facts are untouched
+  And I can immediately resubmit a corrected version
+
+Scenario: Rejected redefinition keeps the old definition
+  Given rule "adult" compiles and is in force
+  When I submit a broken redefinition of "adult"
+  Then the error is reported
+  And the original rule "adult" is still in force
+
+Scenario: Errors are not silently truncated
+  Given a snippet with several independent errors
+  Then all of them are reported, or the count of suppressed errors is stated
+----
+
+[source,text]
+----
+drl> rule "broken"
+...> when
+...>     $p : Persn(age >= 18)
+...> then
+...> end
+Error: unable to resolve type 'Persn'
+  at line 3, column 12
+      $p : Persn(age >= 18)
+           ^
+Snippet rejected. Rule base and working memory unchanged.
+----
+
+'''
+
+== Epic C: Working Memory
+
+=== US-16 Insert a fact
+
+[quote]
+____
+*As a* rule author, *I want* to insert a fact by writing it the way I write a pattern,
+*so that* I can set up a scenario quickly.
+____
+
+[source,gherkin]
+----
+Scenario: Insert with named fields
+  When I type "/insert Person(name = "Ann", age = 30)"
+  Then the fact is constructed and inserted into working memory
+  And the shell prints the assigned fact handle id and a summary of the fact
+  And no rules fire yet
+
+Scenario: Insert with positional arguments
+  Given the type declares @position or is a POJO with a matching constructor
+  When I type "/insert Person("Ann", 30)"
+  Then the arguments are bound positionally
+
+Scenario: Insert an imported POJO
+  Given com.acme.pricing.Order is imported
+  When I insert an Order with field assignments
+  Then the instance is built via its no-arg constructor and setters
+  And a missing setter or constructor is reported as an error
+
+Scenario: Insert several facts at once
+  When I type "/insert" with two patterns separated by ";"
+  Then both facts are inserted and both ids are printed
+
+Scenario: Reject an unknown type or field
+  When the type is unknown, or a field does not exist, or a value is of the wrong type
+  Then an error names the type or field
+  And nothing is inserted
+  And no fact handle id is consumed
+----
+
+[source,text]
+----
+drl> /insert Person(name = "Ann", age = 30)
+$1  Person(name="Ann", age=30)
+
+drl> /insert Person(name = "Bob", age = 12)
+$2  Person(name="Bob", age=12)
+----
+
+=== US-17 Update a fact
+
+[quote]
+____
+*As a* rule author, *I want* to change a field on a fact already in working memory,
+*so that* I can watch how the rules react to the change.
+____
+
+[source,gherkin]
+----
+Scenario: Update by fact handle id
+  Given fact $1 is a Person
+  When I type "/update $1 age = 31"
+  Then the field is set on the fact
+  And the engine is notified so that dependent rules are re-evaluated
+  And the shell echoes the updated fact
+
+Scenario: Update several fields
+  When I type "/update $1 age = 31, name = "Anna""
+  Then both fields are set and the engine is notified once
+
+Scenario: Reject an unknown handle
+  When I reference an id that is not in working memory
+  Then an error states that the handle is unknown or has been retracted
+  And nothing changes
+
+Scenario: Reject an invalid field or value
+  When the field does not exist or the value cannot be converted
+  Then an error is reported and the fact is left untouched
+----
+
+=== US-18 Delete a fact
+
+[quote]
+____
+*As a* rule author, *I want* to retract a fact, *so that* I can check that rules stop
+matching once the fact is gone.
+____
+
+[source,gherkin]
+----
+Scenario: Delete by fact handle id
+  When I type "/delete $2"
+  Then the fact is retracted and the deletion is confirmed with the fact's summary
+  And the id is not reused
+
+Scenario: Delete several handles
+  When I type "/delete $1 $3"
+  Then both facts are retracted and each is confirmed
+
+Scenario: Delete everything
+  When I type "/delete --all"
+  Then working memory is emptied and the number of retracted facts is reported
+  And all definitions remain in force
+
+Scenario: Reject an unknown handle
+  When I reference an id that is not live
+  Then an error is reported and no other fact is affected
+----
+
+=== US-19 Address facts by pattern instead of by id
+
+[quote]
+____
+*As a* rule author, *I want* to name a fact by what it looks like, *so that* I do not
+have to look up its id first.
+____
+
+[source,gherkin]
+----
+Scenario: Unique pattern match
+  Given exactly one fact matches Person(name == "Ann")
+  When I type "/delete Person(name == "Ann")"
+  Then that fact is retracted and its id is reported
+
+Scenario: Pattern update
+  Given exactly one fact matches
+  When I type "/update Person(name == "Ann") set age = 31"
+  Then the field is set on that fact and the engine is notified
+
+Scenario: Ambiguous pattern is refused
+  Given three facts match Person(age < 18)
+  When I use that pattern in /delete or /update
+  Then the shell refuses to act
+  And it lists the matching ids and suggests --all
+  And working memory is unchanged
+
+Scenario: Explicit bulk operation
+  When I type "/delete --all Person(age < 18)"
+  Then every matching fact is retracted and the count is reported
+
+Scenario: Pattern matches nothing
+  Then the shell reports zero matches as a warning, not an error
+  And nothing changes
+----
+
+NOTE: Fact handle ids are canonical: `/facts` shows them, `/insert` returns them, and
+they are always unambiguous. Patterns are a convenience layer over them and reduce to
+one or more ids before any mutation is applied.
+
+=== US-20 List working memory
+
+[quote]
+____
+*As a* rule author, *I want* to see exactly what is in working memory, *so that* I can
+tell whether a rule failed to match or the fact was never there.
+____
+
+[source,gherkin]
+----
+Scenario: List all facts
+  When I type "/facts"
+  Then every live fact is listed with its handle id, type and field values
+  And the total count is printed
+  And an empty working memory is reported as "no facts"
+
+Scenario: Filter by type
+  When I type "/facts Person"
+  Then only Person facts are listed
+
+Scenario: Filter by pattern
+  When I type "/facts Person(age < 18)"
+  Then only matching facts are listed
+
+Scenario: Inspect one fact in full
+  When I type "/facts $1"
+  Then every field of that fact is shown, one per line, with declared types
+----
+
+[source,text]
+----
+drl> /facts
+ id   type      fact
+ $1   Person    Person(name="Anna", age=31)
+ $3   Order     Order(buyer="Anna", total=120.00)
+2 fact(s)
+----
+
+=== US-21 Fire the rules
+
+[quote]
+____
+*As a* rule author, *I want* rules to run only when I say so, *so that* I control
+exactly which state the engine sees and can set up a scenario in several steps.
+____
+
+[source,gherkin]
+----
+Scenario: Fire all rules
+  Given facts are in working memory and no /fire has run since the last change
+  When I type "/fire"
+  Then fireAllRules is called on the session
+  And the number of activations fired is reported, with a per-rule breakdown
+  And any output produced by consequences appears in the terminal
+
+Scenario: Nothing to fire
+  When I type "/fire" with no eligible activations
+  Then the shell reports "0 rule(s) fired"
+
+Scenario: Bound the number of activations
+  When I type "/fire 10"
+  Then at most 10 activations fire
+  And the shell states whether the limit was reached and activations remain
+
+Scenario: Runaway rules can be interrupted
+  Given a rule set that loops
+  When I press Ctrl-C during /fire
+  Then the engine is halted
+  And the shell reports the interruption and how many activations had fired
+  And the session remains usable
+
+Scenario: A consequence throws
+  When a consequence raises an exception
+  Then the rule name and the exception message are reported, with a stack trace on request
+  And the facts already modified by earlier activations keep their state
+  And the session remains usable
+
+Scenario: Pending work is visible
+  Given facts have changed since the last /fire
+  When I type "/facts" or press Enter on an empty line
+  Then the prompt or status line indicates that activations are pending
+----
+
+[source,text]
+----
+drl> /fire
+Anna is an adult
+2 rule(s) fired:
+  "adult"           1
+  "audit-customer"  1
+----
+
+=== US-22 Fire a single agenda group
+
+[quote]
+____
+*As a* rule author, *I want* to fire one agenda group at a time, *so that* I can step
+through a multi-phase rule flow and see the effect of each phase.
+____
+
+[source,gherkin]
+----
+Scenario: Focus one group
+  Given rules belong to agenda groups "validate" and "price"
+  When I type "/fire --agenda-group validate"
+  Then only rules in that group fire
+  And the shell reports which group was focused and what fired
+
+Scenario: Inspect the agenda
+  When I type "/agenda"
+  Then pending activations are listed, grouped by agenda group, in firing order
+  And each entry shows the rule name and the facts it matched
+
+Scenario: Unknown group
+  When I focus a group that no rule declares
+  Then a warning states that the group has no rules
+  And nothing fires
+
+Scenario: Salience is honoured
+  Given two eligible rules with different salience
+  When I type "/fire"
+  Then the per-rule report lists them in the order they actually fired
+----
+
+'''
+
+== Epic D: Querying
+
+=== US-23 Run a named query
+
+[quote]
+____
+*As a* rule author, *I want* to invoke a query I defined earlier, *so that* I can check
+that it returns what my application expects.
+____
+
+[source,gherkin]
+----
+Scenario: Invoke with arguments
+  Given a query "adults"(int minAge) is defined
+  When I type "/query adults(18)"
+  Then the query runs against current working memory
+  And results are shown as a table with one column per bound declaration
+  And the row count is printed
+
+Scenario: Invoke without arguments
+  Given a parameterless query
+  When I type "/query name" or "/query name()"
+  Then the query runs
+
+Scenario: Output holes are accepted
+  When I write an argument as "?out" or leave it as "_"
+  Then it is treated as an output position and appears as a result column
+
+Scenario: Wrong arity or argument type
+  Then an error states the expected signature
+  And no query is run
+
+Scenario: Queries never mutate
+  When a query runs
+  Then working memory is unchanged and no rule fires
+----
+
+[source,text]
+----
+drl> /query adults(18)
+ $p
+ Person(name="Anna", age=31)
+1 row(s)
+----
+
+=== US-24 Run an ad-hoc query
+
+[quote]
+____
+*As a* rule author, *I want* to type bare left-hand-side patterns and see what they
+match, *so that* I can debug a condition without wrapping it in a rule first.
+____
+
+[source,gherkin]
+----
+Scenario: Ad-hoc query over one pattern
+  When I type "/query Person($n : name, age > 25)"
+  Then the patterns are compiled into a temporary, unnamed query
+  And matches are shown as a table with a column per bound variable
+  And the temporary query is discarded, leaving no snippet behind
+
+Scenario: Joins and conjunctions
+  When I type "/query Person($n : name) and Order(buyer == $n, $t : total)"
+  Then the join is evaluated and both bound variables become columns
+
+Scenario: Full conditional-element support
+  When the patterns use or, not, exists, forall, accumulate or from
+  Then they are evaluated exactly as they would be inside a rule
+
+Scenario: No bound variables
+  When the patterns bind nothing
+  Then the shell binds each pattern's fact implicitly and shows those columns
+
+Scenario: Malformed patterns
+  When the patterns do not compile
+  Then the error is reported as in US-15
+  And the session and its snippets are unchanged
+
+Scenario: Named and ad-hoc forms are distinguished
+  When the argument to /query is a defined query name with an argument list
+  Then it is treated as a named-query invocation
+  Otherwise it is treated as ad-hoc patterns
+----
+
+[source,text]
+----
+drl> /query Person($n : name, $a : age) and Order(buyer == $n, $t : total)
+ $n       $a   $t
+ "Anna"   31   120.00
+1 row(s)
+----
+
+=== US-25 Read results as a table
+
+[quote]
+____
+*As a* rule author, *I want* query output that is easy to read in a terminal, *so that*
+I can scan many rows without reformatting anything by hand.
+____
+
+[source,gherkin]
+----
+Scenario: Aligned columns
+  Given a query returns several rows
+  Then columns are aligned, headed by the bound variable names, in declaration order
+  And values are rendered compactly, strings quoted and nulls shown as "null"
+
+Scenario: Empty result
+  Then the shell prints "0 row(s)" and the column headers, and no table body
+
+Scenario: Wide values
+  Given a value is too wide for the terminal
+  Then it is truncated with an ellipsis
+  And "/query --wrap" or "/query --vertical" shows it in full
+
+Scenario: One row per record
+  When I pass "--vertical"
+  Then each row is printed as "column: value" lines separated by a blank line
+
+Scenario: Deterministic ordering
+  When I run the same query twice against unchanged working memory
+  Then the rows appear in the same order both times
+----
+
+'''
+
+== Epic E: Introspection and Persistence
+
+=== US-26 List the session's snippets
+
+[quote]
+____
+*As a* rule author, *I want* to see everything I have defined, *so that* I can find the
+snippet I need to drop or edit.
+____
+
+[source,gherkin]
+----
+Scenario: List active snippets
+  When I type "/list"
+  Then every active snippet is listed with its id, kind and source text
+  And superseded and rejected snippets are omitted
+
+Scenario: List everything
+  When I type "/list --all"
+  Then superseded snippets are also shown, marked as overwritten or dropped
+
+Scenario: Filter by kind
+  When I type "/list rules" or "/list types"
+  Then only snippets of that kind are listed
+
+Scenario: Show one snippet
+  When I type "/list 4"
+  Then the full source of snippet 4 is printed verbatim, ready to copy
+
+Scenario: Empty session
+  Then "/list" reports that nothing is defined
+----
+
+=== US-27 Drop a snippet
+
+[quote]
+____
+*As a* rule author, *I want* to remove a definition, *so that* I can eliminate a rule
+from the scenario without resetting the whole session.
+____
+
+[source,gherkin]
+----
+Scenario: Drop by snippet id
+  When I type "/drop 4"
+  Then the definition is removed from the KieBase and the removal is confirmed
+  And working memory is preserved
+  And it no longer fires or appears in /rules
+
+Scenario: Drop by name
+  When I type "/drop rule "adult"" or "/drop query adults"
+  Then the named definition is dropped
+
+Scenario: Drop a type still in use
+  Given facts of a declared type exist, or a rule references it
+  When I drop the type declaration
+  Then the shell warns which facts will be retracted and which snippets will break
+  And requires confirmation, or "--force", before proceeding
+
+Scenario: Drop an unknown snippet
+  Then an error is reported and nothing changes
+----
+
+=== US-28 Inspect the compiled rule base
+
+[quote]
+____
+*As a* rule author, *I want* a summary of what the engine currently holds, *so that* I
+can confirm the rule base matches my mental model.
+____
+
+[source,gherkin]
+----
+Scenario: Overview
+  When I type "/rules"
+  Then rules are listed with their name, agenda group, salience and snippet id
+  And declared types, queries, functions, globals and imports are summarised by count
+
+Scenario: Detail for one rule
+  When I type "/rules adult"
+  Then that rule's attributes and source are shown
+
+Scenario: List types
+  When I type "/types"
+  Then declared and imported types are listed with their fields and their origin
+  (declared in session, or resolved from the classpath)
+----
+
+=== US-29 Export the definitions as DRL
+
+[quote]
+____
+*As a* rule author, *I want* to write the session's definitions to a `.drl` file,
+*so that* work that started as an experiment can go straight into my project.
+____
+
+[source,gherkin]
+----
+Scenario: Save to a file
+  When I type "/save rules.drl"
+  Then a valid DRL file is written containing every active definition
+  And it is ordered package, imports, globals, declares, functions, queries, rules
+  And the shell confirms the path and the number of definitions written
+  And the file compiles as a standalone DRL resource
+
+Scenario: Package declaration
+  Then the file carries a package declaration, taken from "/set package" if set,
+  and a documented default otherwise
+
+Scenario: Working memory is not persisted
+  Then facts, globals' values and fact handle ids are not written to the file
+  And the shell states that only definitions were saved
+
+Scenario: Save a subset
+  When I type "/save rules.drl 4 5 7"
+  Then only those snippets, plus the imports and types they need, are written
+
+Scenario: Do not clobber silently
+  Given the target file exists
+  When I save without "--force"
+  Then the shell asks for confirmation before overwriting
+
+Scenario: Unwritable target
+  Then the failure is reported with the path and the reason, and no partial file is left
+----
+
+=== US-30 Load definitions from a file
+
+[quote]
+____
+*As a* rule author, *I want* to pull definitions in from a file, *so that* I can start
+from my project's existing rules instead of retyping them.
+____
+
+[source,gherkin]
+----
+Scenario: Load a DRL file
+  When I type "/open rules.drl"
+  Then each definition becomes a snippet, as if I had typed it
+  And existing definitions with the same name are replaced under US-14's rules
+  And working memory is preserved
+  And a summary reports how many definitions were loaded
+
+Scenario: Load a shell script
+  Given a file of shell commands and DRL snippets
+  When I type "/open setup.dsh"
+  Then its lines are executed in order, as if typed
+
+Scenario: A definition in the file fails
+  Then the failure is reported with the file name and line number
+  And the remaining definitions still load
+  And a summary states how many succeeded and how many failed
+
+Scenario: Missing or unreadable file
+  Then an error names the path and the session is unchanged
+----
+
+=== US-31 Browse the command history
+
+[quote]
+____
+*As a* rule author, *I want* to recall and re-run what I typed, *so that* I can repeat
+a scenario without retyping it.
+____
+
+[source,gherkin]
+----
+Scenario: Show history
+  When I type "/history"
+  Then every input line of the session is listed with a sequence number,
+  including rejected snippets and commands
+
+Scenario: Re-run an entry
+  When I type "/! 12" (or "/history --rerun 12")
+  Then line 12 is re-submitted as if typed
+
+Scenario: Recall with the arrow keys
+  When I press Up and Down at the prompt
+  Then previous inputs are recalled, a multi-line snippet as a single editable unit
+
+Scenario: Reverse search
+  When I press Ctrl-R and type a fragment
+  Then matching history entries are offered
+----
+
+'''
+
+== Epic F: Ergonomics and Delivery
+
+=== US-32 Launch the shell with one command
+
+[quote]
+____
+*As a* rule author, *I want* to install and start the shell in one step, *so that*
+trying it out costs me nothing.
+____
+
+[source,gherkin]
+----
+Scenario: Self-contained artifact
+  Given a JDK 17+ is installed
+  When I run "java -jar drlshell.jar"
+  Then the shell starts with the Drools engine bundled
+  And no other installation step is required
+
+Scenario: Launch via JBang
+  When I run "jbang drlshell@<org>"
+  Then the shell is fetched and started
+
+Scenario: Startup options
+  Then "--drl <file>", "--classpath <path>", "-f/--file <script>", "--version"
+  and "--help" are all accepted, and unknown options are rejected with usage text
+
+Scenario: Fast enough to be disposable
+  Then the prompt appears in about a second on a warm machine
+  And "--version" and "--help" do not start an engine
+----
+
+=== US-33 Complete names with Tab
+
+[quote]
+____
+*As a* rule author, *I want* Tab completion, *so that* I do not have to remember exact
+names or command spellings.
+____
+
+[source,gherkin]
+----
+Scenario: Complete a command
+  When I type "/fi" and press Tab
+  Then "/fire" is completed, and ambiguous prefixes list the candidates
+
+Scenario: Complete a type name
+  When I press Tab in a position where a type is expected
+  Then declared types and imported types are offered
+
+Scenario: Complete a field name
+  When I press Tab inside a pattern or an /insert argument list
+  Then the fields of that type are offered, with their declared types
+
+Scenario: Complete a definition name
+  When I press Tab after /query, /drop, /rules or /fire --agenda-group
+  Then defined query names, snippet names, rule names or agenda groups are offered
+
+Scenario: Complete a path
+  When I press Tab after /open, /save or /classpath add
+  Then file system paths are completed
+
+Scenario: Completion never blocks
+  Then completion is computed without stalling the prompt, and never mutates the session
+----
+
+=== US-34 Keep history between sessions
+
+[quote]
+____
+*As a* rule author, *I want* my history to survive restarts, *so that* I can pick up
+yesterday's experiment where I left it.
+____
+
+[source,gherkin]
+----
+Scenario: Persist on exit
+  When the session ends normally
+  Then input lines are appended to a history file in the user's home directory
+
+Scenario: Restore on start
+  When I start a new session
+  Then Up-arrow and Ctrl-R reach lines from previous sessions
+  And no definitions or facts are restored: only the text of what was typed
+
+Scenario: Bounded and configurable
+  Then the file is capped at a documented number of entries, oldest dropped first
+  And the location can be overridden by an environment variable
+  And history can be disabled
+
+Scenario: Unwritable history file
+  Then the shell warns once at startup and runs normally with in-memory history only
+----
+
+=== US-35 Run a script non-interactively
+
+[quote]
+____
+*As a* rule author, *I want* to run a session from a file or a pipe, *so that* I can
+keep a reproducible scenario in version control and run it from CI.
+____
+
+[source,gherkin]
+----
+Scenario: Run a script file
+  When I run "drlshell -f scenario.dsh"
+  Then each line is executed in order, without a prompt or banner
+  And normal output goes to standard output
+  And the process exits 0 when every line succeeded
+
+Scenario: Read from a pipe
+  When input is piped on standard input and the terminal is not interactive
+  Then the shell runs in the same non-interactive mode
+
+Scenario: Failure is signalled
+  Given a line fails to compile or a rule throws
+  Then the error goes to standard error, naming the file and line
+  And execution stops at the first failure unless "--keep-going" is passed
+  And the process exits with a non-zero status
+
+Scenario: Comments and blank lines
+  Then lines starting with "//" or "#" and blank lines are ignored
+
+Scenario: Interactive-only commands degrade cleanly
+  When a script uses /edit or /history
+  Then the command is skipped with a warning rather than hanging on input
+
+Scenario: Machine-readable output
+  When "--format json" is passed
+  Then query results and command outcomes are emitted as JSON for downstream tooling
+----
+
+[source,text]
+----
+$ cat scenario.dsh
+declare Person name : String; age : int; end
+rule "adult" when $p : Person(age >= 18) then System.out.println($p.getName()); end
+/insert Person(name = "Ann", age = 30)
+/fire
+/query Person($n : name)
+
+$ drlshell -f scenario.dsh && echo OK
+Ann
+1 rule(s) fired: "adult" 1
+ $n
+ "Ann"
+1 row(s)
+OK
+----
+
+=== US-36 Get concise feedback for every command
+
+[quote]
+____
+*As a* rule author, *I want* each command to tell me plainly what it did, *so that* I
+always know the session's state without having to interrogate it.
+____
+
+[source,gherkin]
+----
+Scenario: Confirm every mutation
+  When any command changes definitions or working memory
+  Then a single line states what changed, in the past tense, with the affected
+  names, ids or counts
+
+Scenario: Distinguish channels
+  Then shell messages, rule consequence output, warnings and errors are visually
+  distinct, and colour is disabled when the output is not a terminal or NO_COLOR is set
+
+Scenario: Report a no-op as such
+  When a command matches nothing or changes nothing
+  Then that is reported as a no-op, not as a success and not as an error
+
+Scenario: Never claim more than happened
+  Given a command partially succeeded
+  Then the report states exactly what succeeded and what did not
+
+Scenario: Quiet mode
+  When "--quiet" is passed
+  Then confirmations are suppressed and only query results, consequence output
+  and errors are printed
+----
+
+'''
+
+== Appendix A: Command Summary
+
+[cols="2,3,1",options="header"]
+|===
+| Command | Purpose | Story
+
+| `/help [command]`                         | Command overview or detail                | US-05
+| `/exit`                                   | Dispose the session and quit              | US-02
+| `/reset [--facts]`                        | Clear everything, or only working memory  | US-03
+| `/classpath [add <path>]`                 | Show or extend the session classpath      | US-04
+| `/cancel`                                 | Discard the pending snippet               | US-12
+| `/edit [id]`                              | Open a snippet in `$EDITOR`               | US-13
+| `/eval <expression>`                      | Evaluate an expression in session context | US-09
+| `/set global <name> = <expr>`             | Assign a declared global                  | US-11
+| `/globals`                                | List globals with their values            | US-11
+| `/insert <pattern>[; <pattern>]`          | Construct and insert facts                | US-16
+| `/update <id\|pattern> [set] <f> = <v>`   | Modify a fact and notify the engine       | US-17, US-19
+| `/delete <id...\|pattern> [--all]`        | Retract facts                             | US-18, US-19
+| `/facts [id\|type\|pattern]`              | Inspect working memory                    | US-20
+| `/fire [n] [--agenda-group <g>]`          | Run the engine                            | US-21, US-22
+| `/agenda`                                 | List pending activations                  | US-22
+| `/query <name>(args) \| <patterns>`       | Named or ad-hoc query                     | US-23, US-24
+| `/list [--all\|kind\|id]`                 | List snippets                             | US-26
+| `/drop <id\|name>`                        | Remove a definition                       | US-27
+| `/rules [name]`, `/types`                 | Inspect the rule base                     | US-28
+| `/save <file> [ids...] [--force]`         | Export definitions as DRL                 | US-29
+| `/open <file>`                            | Load a `.drl` or a shell script           | US-30
+| `/history [--rerun n]`, `/! n`            | Browse and replay input                   | US-31
+|===
+
+== Appendix B: Out of Scope for v1
+
+The following are deliberately excluded so that the first version stays small. They are
+recorded here so that the design does not accidentally preclude them.
+
+* *CEP and temporal reasoning* — `@role(event)`, entry points, sliding windows, a
+  pseudo-clock and a `/advance <duration>` command. The session uses a realtime clock.
+* *Persisting working memory* — `/save` writes DRL only. Restoring a populated session
+  is done by re-running a shell script (US-35).
+* *Truth maintenance inspection* — logical insertions work as the engine implements
+  them, but there is no `/why` command explaining why a fact or activation exists.
+* *Decision tables and DMN* — spreadsheet, DSL/DSLR and DMN resources are not loadable.
+* *Multiple concurrent sessions* — one `KieSession` per shell process.
+* *Remote attach* — inspecting a running application's session over the network.
+* *Rule-level debugging* — breakpoints, stepping into a consequence.
+
+== Appendix C: Open Technical Questions
+
+. *Fact handle sigil.* Handle ids are written `$1`, `$2`. DRL already uses `$` for
+  variable bindings. The two never occupy the same syntactic position — handles appear
+  only as arguments to `/update`, `/delete` and `/facts` — but if the lexer proves
+  ambiguous in practice, switch to `#1` before the syntax is documented publicly.
+. *Compilation strategy.* Executable model versus the DRL parser at runtime. The
+  executable-model path is faster to fire but needs a code-generation step per
+  redefinition; the parser path is simpler for a REPL. Affects US-14 latency.
+. *Incremental rule base updates.* Whether a redefinition patches the existing
+  `KieBase` (`KieBaseUpdater`) or rebuilds it and reinserts the facts. Both satisfy
+  US-14; the choice determines how fact identity behaves for facts that rules hold
+  references to.
+. *Fact migration on incompatible redeclaration* (US-14). Current stance is to retract
+  affected facts with a warning. An alternative is best-effort field-by-field migration,
+  which is friendlier but can produce facts the author did not expect.
+. *`/insert` construction for POJOs.* No-arg constructor plus setters is assumed. Types
+  that are immutable or built through a builder need either a documented limitation or
+  a constructor-matching strategy.
+. *Expression evaluation for `/eval` and `/set global`.* MVEL (consistent with DRL
+  consequences) versus the JDK's `jshell` evaluator (fuller Java, heavier).

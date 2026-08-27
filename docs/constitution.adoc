@@ -1,0 +1,446 @@
+= DRLShell: Constitution
+:doctype: book
+:toc: left
+:toclevels: 3
+:sectnums:
+:sectnumlevels: 3
+:icons: font
+:source-highlighter: rouge
+:revnumber: 1.0.0
+:revdate: 2026-08-27
+
+[abstract]
+--
+This document states the principles that govern how DRLShell is built. It is
+normative, not aspirational: a change that violates a principle here is not finished,
+however well it works.
+
+It binds every author equally — human contributors and AI coding agents alike. An agent
+working in this repository is expected to have read this document and to be held to it in
+review exactly as a person would be.
+--
+
+== Status and Precedence
+
+*Version:* {revnumber} · *Ratified:* {revdate} · *Amendment procedure:* <<amendment>>
+
+The key words *MUST*, *MUST NOT*, *SHOULD*, *SHOULD NOT* and *MAY* are used as defined in
+RFC 2119.
+
+This constitution governs *how* work is done. `docs/user-stories.adoc` governs *what* is
+built. Where the two appear to conflict:
+
+[cols="1,3",options="header"]
+|===
+| Conflict | Resolution
+
+| About behaviour — what the shell should do
+| `docs/user-stories.adoc` wins. Change the story, then the code.
+
+| About method — how the change is made, tested, structured or reported
+| This document wins.
+
+| A principle here makes a story impossible to implement
+| Neither is quietly bent. Raise it, decide it, and amend the losing document.
+|===
+
+Below both: `README.md`, code comments, and prevailing habit. Convenience never outranks
+any of them.
+
+'''
+
+= Part I: Principles
+
+== Development Discipline
+
+[#p1]
+=== P-1 Specification precedes implementation
+
+Every behaviour of the shell *MUST* trace to a numbered user story in
+`docs/user-stories.adoc`. Code that implements behaviour no story describes *MUST NOT* be
+merged; the story is written or amended first.
+
+.Why
+The story document is the single description of what this product is. When code leads and
+the specification follows, the specification stops being true, and once it stops being
+true nobody reads it — which is how a project loses the ability to say what it does.
+
+.In practice
+* New behaviour: amend `docs/user-stories.adoc`, then implement.
+* A story's acceptance criteria are the definition of done for that behaviour, not a
+  starting suggestion.
+* Source and tests *SHOULD* cite the story id (`US-14`) where the connection is not
+  obvious from the name.
+* Refactoring, build configuration and tooling need no story. Behaviour does.
+
+[#p2]
+=== P-2 A failing test precedes production code
+
+Tests *MUST* be written before the code they test, and *MUST* be observed to fail for the
+intended reason before the implementation is written.
+
+.Why
+A test written after the code it validates tests what the code does, not what the
+requirement was. The two coincide only when the code is already correct — which is exactly
+the case where the test was least needed. Writing the test first is the only cheap way to
+know the test can fail at all.
+
+.In practice
+* Behaviour described by a story's Gherkin: transcribe the scenario into
+  `src/test/resources/features/` and let it fail before writing steps or production code.
+* Everything else: a JUnit 5 test, failing first.
+* Red → green → refactor, in that order, in that change.
+* A bug fix begins with a test that reproduces the bug.
+* A test that has never been seen to fail *MUST* be treated as untrusted until it has.
+
+[#p3]
+=== P-3 Verification is empirical
+
+A claim about the software *MUST* be backed by having run it. Reasoning about what the
+code will do is not verification, and *MUST NOT* be reported as if it were.
+
+.Why
+This project has already produced two defects that compiled cleanly and passed a green
+unit-test suite: a shade transformer merging a resource that Drools 10 no longer ships,
+and an engine version read from a package manifest that reports the shell's own version
+once shaded. Both were invisible to every form of inspection short of running the built
+artifact. Neither was a hard problem. Both would have shipped.
+
+.In practice
+* Test the artifact that is shipped, not only the classpath it was compiled against.
+  `ShadedJarIT` exists for this reason and *MUST NOT* be weakened.
+* Assumptions about a dependency's layout, resource names or defaults *MUST* be checked
+  against the dependency, not recalled.
+* Version numbers, coordinates and API shapes *MUST* be resolved from the registry or the
+  artifact, never from memory.
+* Report outcomes as they are. If a test fails, say so and show it. If a step was skipped,
+  say which.
+
+[#p4]
+=== P-4 Simplicity is the default
+
+The simplest construction that satisfies the story *MUST* be preferred. Abstraction is
+introduced in response to a second real caller, never in anticipation of one.
+
+.Why
+A REPL is a small program with a large surface. Complexity added for a future that has not
+arrived is complexity paid for now, forever, by everyone reading the code.
+
+.In practice
+* No interface with one implementation, no configuration with one value, no factory for a
+  constructor, no framework where a method suffices.
+* Unresolved design decisions belong in `docs/user-stories.adoc` Appendix C, not in code
+  hedged to accommodate every outcome.
+* Deleting code is a legitimate and preferred way to satisfy a requirement.
+* `SHOULD NOT` add a layer whose only justification is symmetry with another layer.
+
+[#p5]
+=== P-5 Dependencies are liabilities
+
+Every dependency *MUST* earn its place. Adding one *MUST* be accompanied by a comment in
+`pom.xml` stating what it does and why the JDK is insufficient.
+
+.Why
+Each dependency is transitive risk, shading surface, upgrade work and startup cost. This
+shell already carries a rule engine; it can afford little else.
+
+.In practice
+* Versions *MUST* be managed through a BOM where the ecosystem publishes one, and *MUST*
+  be pinned — never a range, never a snapshot.
+* A dependency *SHOULD NOT* be added for functionality achievable in roughly fifty lines
+  of straightforward Java.
+* Mutually exclusive dependencies *MUST* be expressed as such (see the engine profiles in
+  `pom.xml`), never left to classpath ordering.
+
+== Product Invariants
+
+These are properties of the shell that no change may erode. They are stated here rather
+than only in the stories because a story can be superseded and an invariant cannot.
+
+[#p6]
+=== P-6 Failure never corrupts session state
+
+A rejected snippet, an unknown command, a failed mutation or an exception thrown by a rule
+consequence *MUST* leave the rule base and working memory exactly as they were.
+
+.Why
+The session is the user's accumulated work. Losing it to a typo is the single worst thing
+this program can do, and the only failure mode that would make an experienced user stop
+trusting it.
+
+.In practice
+* Compile a candidate before it replaces anything in force.
+* A partially applied mutation *MUST* be reported precisely (see <<p7>>), never left
+  undescribed.
+* Every command that can fail *MUST* have a test asserting the session is unchanged
+  afterwards.
+
+[#p7]
+=== P-7 Every command reports honestly what it did
+
+Each command *MUST* state its effect in the past tense, with the affected names, ids or
+counts. A command that changed nothing *MUST* say so.
+
+.Why
+The user cannot see working memory. The confirmation line is the only thing standing
+between them and a wrong mental model of the session.
+
+.In practice
+* Never report a no-op as a success, and never report a partial success as a success.
+* Counts *MUST* be actual, not intended.
+* `--quiet` suppresses confirmations; it *MUST NOT* suppress errors.
+
+[#p8]
+=== P-8 Nothing is truncated or capped silently
+
+Where output is shortened, results are limited, or work is bounded, the shell *MUST* say
+so at the point it happens.
+
+.Why
+Silent truncation reads as completeness. A user who believes they have seen all matches
+when they have seen the first twenty will draw a false conclusion and blame their rules.
+
+.In practice
+* Truncated values indicate truncation and offer the way to see the whole thing.
+* `/fire n` states whether the limit was reached and activations remain.
+* Suppressed diagnostics are counted, not dropped.
+
+[#p9]
+=== P-9 Non-interactive use is a first-class path
+
+Script and pipe execution *MUST* be a supported mode with its own tests, not a degraded
+fallback of the interactive one. The shell *MUST NOT* block waiting on a terminal that is
+not there.
+
+.Why
+A scenario that can be committed and re-run is what makes the shell useful beyond a single
+sitting, and is the only way its own acceptance tests can drive it.
+
+.In practice
+* Failure *MUST* be signalled by a non-zero exit status and a message on standard error.
+* Interactive-only commands degrade with a warning; they *MUST NOT* hang.
+* Tests *MUST NOT* depend on a real TTY.
+
+[#p10]
+=== P-10 Errors are located and actionable
+
+An error *MUST* say where it happened, in terms of what the user typed, and *SHOULD* say
+what to do about it.
+
+.Why
+The user typed four lines; the engine saw a generated resource. An error reported in the
+engine's coordinates is an error the user cannot act on.
+
+.In practice
+* Compile diagnostics map line and column back to the submitted snippet, quoting the
+  offending line.
+* An unresolvable type names the type and points at `/classpath add`.
+* No stack trace reaches the terminal unless the user asked for one.
+
+[#p11]
+=== P-11 The command surface is a contract
+
+Once a command, option or output format ships, its meaning *MUST NOT* change silently.
+
+.Why
+Committed scripts depend on it. Silent semantic change turns them into confidently wrong
+tests.
+
+.In practice
+* Renaming or removing a command requires a deprecation period during which the old form
+  works and warns.
+* Adding an option is always safe; changing an existing option's default is not.
+* Machine-readable output (`--format json`) is versioned or additive only.
+
+== Code Craft
+
+[#p12]
+=== P-12 Java 21, written as Java 21
+
+Code *MUST* target Java 21 and *SHOULD* use its idioms where they make the intent clearer:
+records, sealed hierarchies, pattern-matching `switch`, text blocks, enhanced `instanceof`.
+
+.Why
+The language features that matter here — records for values, sealed types plus pattern
+matching for the snippet and command hierarchies — remove exactly the boilerplate a REPL
+would otherwise be full of.
+
+.In practice
+* Value types are `record`s unless they need identity.
+* A closed set of alternatives is a `sealed interface` matched exhaustively, not a
+  `String` tag with a chain of `if`s.
+* Multi-line strings, DRL fragments especially, are text blocks.
+
+[#p13]
+=== P-13 Immutable by default
+
+Fields *MUST* be `final` unless mutation is essential. Collections crossing an API
+boundary *MUST* be unmodifiable.
+
+.Why
+Session state is intricate enough on its own. Every mutable field elsewhere is another
+place a bug can hide.
+
+.In practice
+* Mutable state is confined to the few types that genuinely model the live session.
+* Defensive copies at boundaries, `List.copyOf` and friends over exposing internals.
+* No setters written to satisfy convention.
+
+[#p14]
+=== P-14 Reflection stays at the engine boundary
+
+Reflective and dynamically typed access — `FactType`, generated declared types, POJO
+field access — *MUST* be confined to a single, named adapter layer. The rest of the
+codebase *MUST* work against typed abstractions.
+
+.Why
+Building facts from typed text is inherently reflective, and reflection defeats every tool
+that would otherwise help. Contained, it is a manageable surface with heavy tests. Spread,
+it is the whole program.
+
+.In practice
+* One place converts a parsed pattern into an inserted fact; nowhere else calls
+  `FactType.set`.
+* That layer carries the most thorough tests in the project.
+* Errors from it are translated into located, user-facing diagnostics (see <<p10>>).
+
+[#p15]
+=== P-15 The vocabulary is Drools'
+
+Identifiers and user-facing text *MUST* use the domain's established terms: snippet, fact
+handle, working memory, agenda, activation, KieBase, consequence, left-hand side.
+
+.Why
+The users are Drools users. A shell that invents its own words for their concepts makes
+them translate, and makes the code and the stories drift apart.
+
+.In practice
+* The story document's terms are authoritative; if a term is missing there, add it there.
+* Do not rename a Drools concept to something more general.
+
+[#p16]
+=== P-16 Comments carry the why
+
+Comments *MUST* explain intent, constraint or consequence — never restate the code.
+Load-bearing configuration *MUST* carry a comment naming what breaks without it.
+
+.Why
+Every silent defect this project has produced lived in configuration that looked
+reasonable. A line saying what a setting protects against is the difference between a
+future maintainer keeping it and deleting it as clutter.
+
+.In practice
+* Non-obvious build configuration says what fails in its absence and how to re-check that
+  after an upgrade.
+* Workarounds cite the reason and the condition for removal.
+* Restating code in prose is worse than no comment; delete it.
+
+[#p17]
+=== P-17 Tests are documentation
+
+Tests *MUST* be readable as statements about behaviour. Names and `@DisplayName` describe
+the rule being asserted; assertions state expectations in domain terms.
+
+.Why
+The test suite is the only description of behaviour that cannot go stale. Written for a
+reader, it explains the system; written for a coverage number, it explains nothing.
+
+.In practice
+* AssertJ, with `as(...)` describing what the assertion protects when the failure would
+  otherwise be cryptic.
+* One behaviour per test.
+* Gherkin is transcribed from the story's acceptance criteria, not paraphrased.
+
+'''
+
+= Part II: Compliance
+
+== Before a change is proposed as done
+
+Every item *MUST* be true, or the change is not done. An agent reporting completion is
+asserting this list.
+
+[cols="1,6",options="header"]
+|===
+| ✓ | Check
+
+| ☐ | The behaviour traces to a story in `docs/user-stories.adoc`; new behaviour amended it first. (<<p1>>)
+| ☐ | Tests were written first and were seen to fail for the intended reason. (<<p2>>)
+| ☐ | `mvn clean verify` was actually run and passed; its result is reported truthfully. (<<p3>>)
+| ☐ | Behaviour that ships in the jar was exercised against the jar. (<<p3>>)
+| ☐ | Every dependency, version and API shape used was confirmed against the artifact or registry. (<<p3>>, <<p5>>)
+| ☐ | No abstraction, option or layer was added for a caller that does not exist. (<<p4>>)
+| ☐ | Failure paths leave the session unchanged, and a test proves it. (<<p6>>)
+| ☐ | Every new command reports its actual effect, including no-ops. (<<p7>>)
+| ☐ | Nothing new truncates, caps or suppresses without saying so. (<<p8>>)
+| ☐ | Nothing new requires a TTY or can block without one. (<<p9>>)
+| ☐ | New diagnostics are located in the user's own input. (<<p10>>)
+| ☐ | No existing command, option or output format changed meaning. (<<p11>>)
+| ☐ | New load-bearing configuration carries a comment saying what breaks without it. (<<p16>>)
+| ☐ | Any deviation from a principle is stated explicitly in the change description. (<<deviations>>)
+|===
+
+[#deviations]
+== Deviations
+
+A principle *MAY* be set aside when following it would produce a worse result. Doing so
+*MUST* be explicit: the change description names the principle, the reason, and what would
+have to be true to comply.
+
+An unstated deviation is a defect, regardless of the code's quality. Silence is the
+violation being ruled out here — not the deviation.
+
+== When a principle blocks you
+
+Do not route around it. Record what happened: if the obstruction is real, the principle is
+wrong and <<amendment>> exists for that. A principle quietly bypassed once is a principle
+that no longer constrains anything.
+
+'''
+
+[#amendment]
+= Part III: Amendment
+
+== Procedure
+
+The maintainer *MAY* amend this document at any time. Every amendment *MUST*:
+
+. bump the version below, and
+. add a row to the changelog stating what changed and why.
+
+Versioning of this document follows semantic versioning:
+
+[cols="1,4",options="header"]
+|===
+| Change | Increment
+
+| A principle is removed, reversed, or narrowed in force | MAJOR
+| A principle is added, or extended to new ground | MINOR
+| Wording, rationale, examples or checklist clarified | PATCH
+|===
+
+An amendment that removes or reverses a principle *SHOULD* record what it cost to hold, so
+that a later reader can tell a considered retreat from an eroded one.
+
+== Changelog
+
+[cols="1,1,4",options="header"]
+|===
+| Version | Date | Change
+
+| 1.0.0 | 2026-08-27 | Ratified. Seventeen principles across development discipline, product invariants and code craft. P-3 (verification is empirical) and P-16 (comments carry the why) were written in response to two silent defects found in the initial project setup.
+|===
+
+[appendix]
+= Document Map
+
+[cols="2,4",options="header"]
+|===
+| Document | Authority
+
+| `docs/constitution.adoc` | How work is done. This document.
+| `docs/user-stories.adoc` | What the shell does. Behaviour, acceptance criteria, scope, open technical questions.
+| `CLAUDE.md`              | Entry point directing AI agents to the two documents above.
+| `README.md`              | How to build and run. Explains, never decides.
+| `pom.xml`                | The build. Comments there record why load-bearing settings exist.
+|===
