@@ -414,5 +414,104 @@ class TextRendererTest {
 
             assertThat(TextRenderer.render(inspected, quiet)).isPresent();
         }
+
+        @Test
+        @DisplayName("does not suppress RulesFired, for the same reason (US-21 task T6)")
+        void doesNotSuppressRulesFired() {
+            Outcome.RulesFired fired = new Outcome.RulesFired(1, List.of(new Outcome.RuleFiring("adult", 1)), false);
+
+            assertThat(TextRenderer.render(fired, quiet)).isPresent();
+        }
+
+        @Test
+        @DisplayName("does not suppress FireFailed, for the same reason (US-21 task T6)")
+        void doesNotSuppressFireFailed() {
+            Outcome.FireFailed failed = new Outcome.FireFailed(0, List.of(), "boom", "kaboom", Optional.empty());
+
+            assertThat(TextRenderer.render(failed, quiet)).isPresent();
+        }
+    }
+
+    @Nested
+    @DisplayName("RulesFired (US-21 task T6)")
+    class RulesFiredRendering {
+
+        @Test
+        @DisplayName("T6's own first failing test: the story's own two-rule transcript block")
+        void rendersTheStorysOwnTwoRuleBlock() {
+            Outcome.RulesFired fired = new Outcome.RulesFired(2, List.of(
+                    new Outcome.RuleFiring("adult", 1),
+                    new Outcome.RuleFiring("audit-customer", 1)), false);
+
+            assertThat(TextRenderer.render(fired, PLAIN).orElseThrow()).isEqualTo("""
+                    2 rule(s) fired:
+                      "adult"           1
+                      "audit-customer"  1""");
+        }
+
+        @Test
+        @DisplayName("total == 0 renders the story's own literal wording, word for word")
+        void zeroRendersTheStorysOwnWording() {
+            Outcome.RulesFired fired = new Outcome.RulesFired(0, List.of(), false);
+
+            assertThat(TextRenderer.render(fired, PLAIN).orElseThrow()).isEqualTo("0 rule(s) fired");
+        }
+
+        @Test
+        @DisplayName("limitReached appends a line stating the bound was reached and activations remain")
+        void limitReachedAppendsALine() {
+            Outcome.RulesFired fired = new Outcome.RulesFired(1, List.of(new Outcome.RuleFiring("adult", 1)), true);
+
+            String rendered = TextRenderer.render(fired, PLAIN).orElseThrow();
+
+            assertThat(rendered).contains("1 rule(s) fired:").contains("\"adult\"");
+            assertThat(rendered).containsIgnoringCase("limit").containsIgnoringCase("reached");
+        }
+
+        @Test
+        @DisplayName("a rule firing more than once is counted correctly, not re-derived from byRule.size()")
+        void aRuleFiringMoreThanOnceIsCountedCorrectly() {
+            Outcome.RulesFired fired = new Outcome.RulesFired(3, List.of(new Outcome.RuleFiring("adult", 3)), false);
+
+            assertThat(TextRenderer.render(fired, PLAIN).orElseThrow())
+                    .isEqualTo("3 rule(s) fired:\n  \"adult\"  3");
+        }
+    }
+
+    @Nested
+    @DisplayName("FireFailed (US-21 task T6)")
+    class FireFailedRendering {
+
+        @Test
+        @DisplayName("names the rule and the exception's own message")
+        void namesTheRuleAndMessage() {
+            Outcome.FireFailed failed = new Outcome.FireFailed(0, List.of(), "boom", "kaboom", Optional.empty());
+
+            String rendered = TextRenderer.render(failed, PLAIN).orElseThrow();
+
+            assertThat(rendered).contains("boom").contains("kaboom");
+        }
+
+        @Test
+        @DisplayName("activations that fired before the throw are still reported, per-rule")
+        void activationsBeforeTheThrowAreStillReported() {
+            Outcome.FireFailed failed = new Outcome.FireFailed(
+                    1, List.of(new Outcome.RuleFiring("increment", 1)), "boom", "kaboom", Optional.empty());
+
+            String rendered = TextRenderer.render(failed, PLAIN).orElseThrow();
+
+            assertThat(rendered).contains("\"increment\"").contains("boom").contains("kaboom");
+        }
+
+        @Test
+        @DisplayName("is colourised like a Rejected diagnostic, under the same colorEnabled option")
+        void isColourisedLikeARejectedDiagnostic() {
+            Outcome.FireFailed failed = new Outcome.FireFailed(0, List.of(), "boom", "kaboom", Optional.empty());
+            TextRenderer.Options colorEnabled = new TextRenderer.Options(true, false);
+
+            String rendered = TextRenderer.render(failed, colorEnabled).orElseThrow();
+
+            assertThat(rendered).contains("[31m").contains("[0m");
+        }
     }
 }

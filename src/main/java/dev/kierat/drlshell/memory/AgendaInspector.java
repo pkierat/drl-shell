@@ -1,0 +1,115 @@
+package dev.kierat.drlshell.memory;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.OptionalInt;
+
+import org.kie.api.event.rule.AfterMatchFiredEvent;
+import org.kie.api.event.rule.AgendaEventListener;
+import org.kie.api.event.rule.DefaultAgendaEventListener;
+import org.kie.api.runtime.KieSession;
+import org.kie.api.runtime.rule.ConsequenceException;
+
+/**
+ * Fires a session's agenda and reports what happened (solution-design.adoc's component map:
+ * "Pending activations for {@code /agenda}, and the per-rule firing breakdown for {@code
+ * /fire}"). Built for {@code /fire} (US-21); {@code /agenda} (US-22) is its documented second
+ * caller, not built ahead of it (P-4).
+ *
+ * <p>Per-rule counting is done with an {@link AgendaEventListener} registered on the session
+ * for the duration of one {@link #fire} call only, and removed afterward (in a {@code finally})
+ * — nothing here needs it listening between calls, and a stray listener from an earlier call
+ * must not double-count a later one. {@code byRule} accumulates in the order {@code
+ * afterMatchFired} events actually arrive — firing order, never insertion or definition order
+ * (solution-design.adoc D-2's own warning that a rule-base update reorders activations
+ * unrelated to insertion) — a rule that fires more than once keeps the position of its first
+ * firing, with its count accumulated there, rather than being re-sorted.
+ *
+ * <h2>What was verified empirically before this class was written (P-3)</h2>
+ *
+ * <ul>
+ * <li><b>The bound signal.</b> {@code KieSession.fireAllRules(int)}'s returned {@code int} is
+ * the exact number of activations actually fired by that call — confirmed against this
+ * project's own {@code kie-api} version (a spike: {@code fireAllRules(1)} against 3 eligible
+ * returned {@code 1}; a following {@code fireAllRules(10)} against the 2 remaining returned
+ * {@code 2}; a further {@code fireAllRules(10)} against 0 remaining returned {@code 0}). The
+ * simplest signal survives: comparing the returned total against the requested bound is
+ * sufficient to know whether the bound was the reason firing stopped — no second, speculative
+ * probe is needed.
+ * <li><b>The thrown-consequence wrapper.</b> An ordinary {@code RuntimeException} raised inside
+ * a consequence surfaces from {@code fireAllRules} wrapped in {@link ConsequenceException},
+ * whose {@link ConsequenceException#getRule()} names the firing rule directly (no message
+ * parsing needed) and whose {@link ConsequenceException#getCause()} is the original exception —
+ * {@code getCause().getMessage()} is what this class reports, not {@code
+ * ConsequenceException.getMessage()} itself, which is Drools' own verbose "Exception executing
+ * consequence for rule ..." wrapper text, not the user's exception message. Also verified:
+ * {@code afterMatchFired} does <em>not</em> fire for the match whose consequence throws — only
+ * for matches that already completed — so {@code byRule}/the returned firing count at the
+ * moment of a {@link FireResult.Threw} already excludes it, with no separate adjustment needed;
+ * and a fact modified by an earlier, successfully-fired activation keeps its mutated state
+ * after the throw (spiked directly against a real session, not assumed).
+ * </ul>
+ */
+public final class AgendaInspector {
+
+    private AgendaInspector() {
+    }
+
+    /**
+     * Fires {@code session}'s agenda once: unbounded when {@code max} is empty ({@code /fire}),
+     * bounded to at most {@code max} activations otherwise ({@code /fire <n>}). Never throws for
+     * a consequence's own exception — that is reported as {@link FireResult.Threw}, not
+     * propagated, so a caller never needs its own {@code try/catch} around this call.
+     */
+    public static FireResult fire(KieSession session, OptionalInt max) {
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        AgendaEventListener listener = new DefaultAgendaEventListener() {
+            @Override
+            public void afterMatchFired(AfterMatchFiredEvent event) {
+                counts.merge(event.getMatch().getRule().getName(), 1, Integer::sum);
+            }
+        };
+        session.addEventListener(listener);
+        try {
+            int total = max.isPresent() ? session.fireAllRules(max.getAsInt()) : session.fireAllRules();
+            boolean limitReached = max.isPresent() && total == max.getAsInt();
+            return new FireResult.Completed(total, byRule(counts), limitReached);
+        } catch (ConsequenceException e) {
+            int firedBeforeFailure = counts.values().stream().mapToInt(Integer::intValue).sum();
+            String ruleName = e.getRule() != null ? e.getRule().getName() : "unknown";
+            Throwable cause = e.getCause() != null ? e.getCause() : e;
+            return new FireResult.Threw(firedBeforeFailure, byRule(counts), ruleName, cause.getMessage(), cause);
+        } finally {
+            session.removeEventListener(listener);
+        }
+    }
+
+    private static List<RuleFiring> byRule(Map<String, Integer> counts) {
+        List<RuleFiring> firings = new ArrayList<>(counts.size());
+        counts.forEach((name, count) -> firings.add(new RuleFiring(name, count)));
+        return firings;
+    }
+
+    /** One rule's contribution to a {@link FireResult}: its name and how many times it fired. */
+    public record RuleFiring(String ruleName, int count) {
+    }
+
+    /** What one {@link #fire} call produced — mapped to an {@code Outcome} by {@code Shell}. */
+    public sealed interface FireResult {
+
+        /** Firing ran to completion (bounded or not) without a consequence throwing. */
+        record Completed(int total, List<RuleFiring> byRule, boolean limitReached) implements FireResult {
+        }
+
+        /**
+         * A consequence threw. {@code firedBeforeFailure}/{@code byRule} count only activations
+         * that completed before the throw — the failing match itself is excluded, since {@code
+         * afterMatchFired} never fires for it (verified, see class Javadoc).
+         */
+        record Threw(int firedBeforeFailure, List<RuleFiring> byRule, String ruleName, String message,
+                Throwable cause) implements FireResult {
+        }
+    }
+}

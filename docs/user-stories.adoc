@@ -1118,6 +1118,48 @@ Anna is an adult
   "audit-customer"  1
 ----
 
+NOTE: *"Runaway rules can be interrupted"* is out of this story's build scope for now. No
+component in the current architecture owns halting a blocking `fireAllRules()` call from a
+second thread, and `InteractiveDriver`'s own Ctrl-C handling (`US-02`) only catches an
+interrupt raised by the blocking `reader.readLine()` call, never one raised while a command
+is already executing. Halting a genuinely runaway rule set needs `TerminalIo`
+(`solution-design.adoc`'s own `io` layer) to grow real signal handling, and something for
+`KieSession.halt()` to be called against from another thread while `/fire` blocks the first —
+genuine new architecture, not a `/fire` detail. Deferred to whichever story first builds that;
+see `docs/tasks/M1/us-21.adoc`.
+
+NOTE: *"Pending work is visible"* is deferred in full, not half-built. Its detection half is
+cheap — `AgendaInspector` (built for this story) can answer "is anything eligible to fire"
+with zero side effects. Its display half is not: it means changing the prompt string or
+`InteractiveDriver`'s empty-line handling, which no story before this one has touched.
+Reporting "pending" only through `/facts`'s own output, never through the prompt itself,
+would satisfy the letter of the scenario while missing its point — a glance at the prompt, not
+a second command. Left to whichever story next touches the prompt (`US-33`'s completion work
+is the likeliest home) or a small follow-up once `/agenda` (`US-22`) exists to make "pending"
+a richer answer than a boolean.
+
+NOTE: *"the number of activations fired is reported, with a per-rule breakdown"* — the
+breakdown's order is the order rules actually fired, never insertion or definition order.
+`solution-design.adoc` `D-2` records that a rule-base update reorders activations unrelated
+to insertion, so nothing in this story's implementation, or its tests, may assume otherwise.
+
+NOTE: *"states whether the limit was reached and activations remain"* is a boolean
+disclosure, not a count of what remains — the engine does not cheaply expose that number
+without a second, speculative fire, and `P-8` requires only that the bound be disclosed, not
+quantified.
+
+NOTE: *"with a stack trace on request"* — the exception itself is carried on the outcome so
+no information is lost, but this version's command surface has no flag or follow-up command
+that could make the request with. Deferred until one exists; until then only the rule name
+and the exception's message are shown, the same way `solution-design.adoc` Open Question 11
+defers a diagnostic caret it cannot yet locate reliably rather than inventing one.
+
+NOTE: This is the story that makes `solution-design.adoc`'s `C-10` (a fact inserted but never
+fired over is matched twice by the first rule later added for it) reachable by a real user
+for the first time — `/insert` (`US-16`) made the first half of the trigger sequence
+reachable, `/fire` is the second. Resolved for real callers as part of this story's own
+build, not merely documented further; see `docs/tasks/M1/us-21.adoc`.
+
 === US-22 Fire a single agenda group
 
 [quote]

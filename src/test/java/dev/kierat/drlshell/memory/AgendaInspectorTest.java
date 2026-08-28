@@ -1,0 +1,224 @@
+package dev.kierat.drlshell.memory;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.OptionalInt;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.kie.api.definition.type.FactType;
+import org.kie.api.runtime.KieSession;
+
+import dev.kierat.drlshell.engine.RuleBase;
+import dev.kierat.drlshell.memory.AgendaInspector.FireResult;
+import dev.kierat.drlshell.memory.AgendaInspector.RuleFiring;
+
+/**
+ * US-21 task T3. Pins the two {@code kie-api} behaviours {@link AgendaInspector} is built on —
+ * {@code fireAllRules(int)}'s returned count, and the {@link
+ * org.kie.api.runtime.rule.ConsequenceException} a thrown consequence surfaces as (see {@link
+ * AgendaInspector}'s own class Javadoc for the spike that found both) — through the component
+ * itself, rather than as a second, separate characterization.
+ *
+ * <p>Drives {@link RuleBase} directly rather than the {@code engine} package's own
+ * package-private {@code SessionFixture} rig — {@code AgendaInspector} lives in {@code memory}
+ * (solution-design.adoc's own architecture diagram), so its test cannot reach into a
+ * package-private test double of a sibling package. {@link RuleBase} is {@code public} exactly
+ * so a caller in a different package can drive a real, incrementally-built rule base — the
+ * same seam {@code Shell} itself uses.
+ */
+class AgendaInspectorTest {
+
+    private static final String DECLARE_PERSON = """
+            package shell;
+            declare Person
+                name : String
+                age  : int
+            end
+            """;
+
+    private static Object person(FactType type, String name, int age) throws Exception {
+        Object fact = type.newInstance();
+        type.set(fact, "name", name);
+        type.set(fact, "age", age);
+        return fact;
+    }
+
+    private static void addClean(RuleBase ruleBase, String path, String content) {
+        assertThat(ruleBase.add(path, content))
+                .as("test setup: %s must build cleanly", path)
+                .isInstanceOf(RuleBase.BuildResult.Success.class);
+    }
+
+    @Nested
+    @DisplayName("T3's own first failing test: two eligible rules of different salience")
+    class FiringOrder {
+
+        @Test
+        @DisplayName("byRule is in firing order, not insertion or definition order (D-2)")
+        void byRuleIsInFiringOrder() throws Exception {
+            try (RuleBase ruleBase = new RuleBase()) {
+                addClean(ruleBase, "src/main/resources/shell/declare-person.drl", DECLARE_PERSON);
+                addClean(ruleBase, "src/main/resources/shell/rule-low.drl", rule("low", 5));
+                addClean(ruleBase, "src/main/resources/shell/rule-high.drl", rule("high", 10));
+
+                KieSession session = ruleBase.session();
+                session.insert(person(ruleBase.factType("Person").orElseThrow(), "Ann", 30));
+
+                FireResult result = AgendaInspector.fire(session, OptionalInt.empty());
+
+                assertThat(result).isInstanceOf(FireResult.Completed.class);
+                FireResult.Completed completed = (FireResult.Completed) result;
+                assertThat(completed.total()).isEqualTo(2);
+                assertThat(completed.byRule())
+                        .as("\"high\" (salience 10) fired before \"low\" (salience 5), even "
+                                + "though \"low\" was written to the file system first")
+                        .containsExactly(new RuleFiring("high", 1), new RuleFiring("low", 1));
+                assertThat(completed.limitReached()).isFalse();
+            }
+        }
+
+        private String rule(String name, int salience) {
+            return """
+                    package shell;
+                    rule "%s"
+                        salience %d
+                    when
+                        $p : Person(age >= 18)
+                    then
+                        // no-op consequence: only the firing order matters here
+                    end
+                    """.formatted(name, salience);
+        }
+    }
+
+    @Nested
+    @DisplayName("nothing to fire")
+    class NothingToFire {
+
+        @Test
+        @DisplayName("Completed(0, [], false) — distinct from a bounded fire that reaches zero after exhaustion")
+        void noEligibleActivations() {
+            try (RuleBase ruleBase = new RuleBase()) {
+                addClean(ruleBase, "src/main/resources/shell/declare-person.drl", DECLARE_PERSON);
+
+                FireResult result = AgendaInspector.fire(ruleBase.session(), OptionalInt.empty());
+
+                assertThat(result).isEqualTo(new FireResult.Completed(0, java.util.List.of(), false));
+            }
+        }
+    }
+
+    @Nested
+    @DisplayName("bounded firing (P-8)")
+    class BoundedFiring {
+
+        @Test
+        @DisplayName("a bound reached mid-fire is reported as such, and a follow-up unbounded "
+                + "fire on the same session finds and fires the remainder")
+        void limitReachedThenRemainderFiresLater() throws Exception {
+            try (RuleBase ruleBase = new RuleBase()) {
+                addClean(ruleBase, "src/main/resources/shell/declare-person.drl", DECLARE_PERSON);
+                addClean(ruleBase, "src/main/resources/shell/rule-adult.drl", """
+                        package shell;
+                        rule "adult"
+                        when
+                            $p : Person(age >= 18)
+                        then
+                            // no-op
+                        end
+                        """);
+
+                KieSession session = ruleBase.session();
+                FactType type = ruleBase.factType("Person").orElseThrow();
+                session.insert(person(type, "Ann", 30));
+                session.insert(person(type, "Bob", 40));
+                session.insert(person(type, "Cid", 50));
+
+                FireResult first = AgendaInspector.fire(session, OptionalInt.of(1));
+                assertThat(first).isInstanceOf(FireResult.Completed.class);
+                FireResult.Completed firstCompleted = (FireResult.Completed) first;
+                assertThat(firstCompleted.total()).isEqualTo(1);
+                assertThat(firstCompleted.limitReached())
+                        .as("the returned total equalled the requested bound: activations may remain")
+                        .isTrue();
+
+                FireResult second = AgendaInspector.fire(session, OptionalInt.empty());
+                assertThat(second).isInstanceOf(FireResult.Completed.class);
+                FireResult.Completed secondCompleted = (FireResult.Completed) second;
+                assertThat(secondCompleted.total())
+                        .as("nothing was silently lost: the remaining two activations still fire")
+                        .isEqualTo(2);
+                assertThat(secondCompleted.limitReached()).isFalse();
+            }
+        }
+    }
+
+    @Nested
+    @DisplayName("a thrown consequence")
+    class ThrownConsequence {
+
+        @Test
+        @DisplayName("Threw names the rule and the exception's own message; facts modified by "
+                + "an earlier activation keep their state; a follow-up fire still works")
+        void threwNamesRuleAndMessageAndSessionStaysUsable() throws Exception {
+            try (RuleBase ruleBase = new RuleBase()) {
+                addClean(ruleBase, "src/main/resources/shell/declare-counter.drl", """
+                        package shell;
+                        declare Counter
+                            value : int
+                        end
+                        """);
+                addClean(ruleBase, "src/main/resources/shell/rule-increment.drl", """
+                        package shell;
+                        rule "increment"
+                            salience 20
+                        when
+                            $c : Counter(value == 0)
+                        then
+                            modify($c) { setValue(1) }
+                        end
+                        """);
+                addClean(ruleBase, "src/main/resources/shell/rule-boom.drl", """
+                        package shell;
+                        rule "boom"
+                            salience 10
+                        when
+                            Counter(value == 1)
+                        then
+                            throw new IllegalStateException("kaboom");
+                        end
+                        """);
+
+                KieSession session = ruleBase.session();
+                FactType counterType = ruleBase.factType("Counter").orElseThrow();
+                Object counter = counterType.newInstance();
+                counterType.set(counter, "value", 0);
+                session.insert(counter);
+
+                FireResult result = AgendaInspector.fire(session, OptionalInt.empty());
+
+                assertThat(result).isInstanceOf(FireResult.Threw.class);
+                FireResult.Threw threw = (FireResult.Threw) result;
+                assertThat(threw.ruleName()).isEqualTo("boom");
+                assertThat(threw.message())
+                        .as("the exception's own message, not Drools' verbose consequence-failure wrapper text")
+                        .isEqualTo("kaboom");
+                assertThat(threw.cause()).isInstanceOf(IllegalStateException.class);
+                assertThat(threw.firedBeforeFailure())
+                        .as("\"increment\" completed before \"boom\" threw")
+                        .isEqualTo(1);
+                assertThat(threw.byRule()).containsExactly(new RuleFiring("increment", 1));
+                assertThat(counterType.get(counter, "value"))
+                        .as("the fact modified by \"increment\" before the throw keeps its state")
+                        .isEqualTo(1);
+
+                FireResult followUp = AgendaInspector.fire(session, OptionalInt.empty());
+                assertThat(followUp)
+                        .as("the session remains usable after a thrown consequence")
+                        .isEqualTo(new FireResult.Completed(0, java.util.List.of(), false));
+            }
+        }
+    }
+}

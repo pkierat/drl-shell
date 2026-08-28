@@ -1,5 +1,8 @@
 package dev.kierat.drlshell.acceptance;
 
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -19,6 +22,7 @@ public class ShellFixture {
     private final List<Object> insertedFacts = new ArrayList<>();
     private final Shell shell = new Shell();
     private Optional<Outcome> lastOutcome = Optional.empty();
+    private String lastConsoleOutput = "";
 
     public void record(String line) {
         output.add(line);
@@ -37,9 +41,32 @@ public class ShellFixture {
      * of an already-buffered one — and records the resulting {@link Outcome}. Deliberately
      * does not swallow an exception: {@link Shell#execute} promising never to throw for user
      * input (task T8) is exactly the kind of claim a scenario should be free to disprove.
+     *
+     * <p>{@code System.out}/{@code System.err} are captured for the duration of the call and
+     * recorded ({@link #lastConsoleOutput}) — needed for US-21's own "any output produced by
+     * consequences appears in the terminal" scenario, since a consequence's own {@code
+     * println} reaches the real terminal directly (task T6: {@code TextRenderer} never
+     * captures it). This test fixture is the only place that would otherwise let it leak into
+     * the surefire/failsafe log.
      */
     public void submit(String snippet) {
-        lastOutcome = shell.execute(snippet);
+        PrintStream originalOut = System.out;
+        PrintStream originalErr = System.err;
+        ByteArrayOutputStream captured = new ByteArrayOutputStream();
+        try (PrintStream sink = new PrintStream(captured, true, StandardCharsets.UTF_8)) {
+            System.setOut(sink);
+            System.setErr(sink);
+            lastOutcome = shell.execute(snippet);
+        } finally {
+            System.setOut(originalOut);
+            System.setErr(originalErr);
+        }
+        lastConsoleOutput = captured.toString(StandardCharsets.UTF_8);
+    }
+
+    /** Whatever a consequence itself printed during the most recent {@link #submit}. */
+    public String lastConsoleOutput() {
+        return lastConsoleOutput;
     }
 
     public Outcome lastOutcome() {

@@ -58,6 +58,11 @@ public final class TextRenderer {
             // asked for.
             case Outcome.FactsListed listed -> Optional.of(factsListed(listed));
             case Outcome.FactInspected inspected -> Optional.of(factInspected(inspected));
+            // Neither is a confirmation of a mutation already visible some other way — each
+            // is /fire's entire answer, the same reasoning as FactsListed/FactInspected above
+            // (US-21 task T6) — not suppressed by --quiet.
+            case Outcome.RulesFired fired -> Optional.of(rulesFired(fired));
+            case Outcome.FireFailed failed -> Optional.of(fireFailed(failed, options));
         };
     }
 
@@ -177,6 +182,71 @@ public final class TextRenderer {
             case RULE -> "Replaced rule \"" + replaced.name() + "\"" + suffix;
             default -> throw new IllegalArgumentException("no confirmation wording for " + replaced.kind() + " yet");
         };
+    }
+
+    /**
+     * {@code /fire} (US-21 task T6): the story's own transcript block — {@code "N rule(s)
+     * fired:"} followed by one {@code  "name"  count} line per rule, in firing order (never
+     * re-sorted, per D-2). Any console output a consequence itself produced (the transcript's
+     * own {@code "Anna is an adult"} line) reaches the real terminal directly — {@code
+     * RuleBase}'s console capture (C-5) is scoped to <em>build</em> calls only, confirmed never
+     * to wrap {@code fireAllRules()}, so it is not this renderer's concern and not reproduced
+     * here. {@code total == 0} renders the story's own literal wording, {@code "0 rule(s)
+     * fired"}, word for word — not the general "no facts"-style fallback US-20 used, since the
+     * story specifies this exact text.
+     */
+    private static String rulesFired(Outcome.RulesFired fired) {
+        if (fired.total() == 0) {
+            return "0 rule(s) fired";
+        }
+        StringBuilder text = new StringBuilder().append(fired.total()).append(" rule(s) fired:\n");
+        text.append(ruleFiringLines(fired.byRule()));
+        if (fired.limitReached()) {
+            text.append("The limit was reached; activations remain.");
+        } else {
+            text.setLength(text.length() - 1);
+        }
+        return text.toString();
+    }
+
+    /**
+     * The rule-name column's own alignment: each quoted rule name padded to the widest one
+     * (plus a fixed gap), the same "widest value plus a fixed gap" rule US-20 task T6
+     * established for {@code /facts}, applied here to this column instead of inventing a
+     * second alignment convention. The gap that reproduces the story's own transcript exactly
+     * is narrower than {@link #COLUMN_GAP} ({@code /facts}'s own gap) — the two tables are not
+     * required to share one constant, only the same rule for computing a gap.
+     */
+    private static final int RULE_NAME_GAP = 2;
+
+    private static String ruleFiringLines(List<Outcome.RuleFiring> byRule) {
+        List<String> quotedNames =
+                byRule.stream().map(f -> "\"" + f.ruleName() + "\"").toList();
+        int width = widest(quotedNames) + RULE_NAME_GAP;
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < byRule.size(); i++) {
+            text.append("  ").append(padRight(quotedNames.get(i), width))
+                    .append(byRule.get(i).count()).append('\n');
+        }
+        return text.toString();
+    }
+
+    /**
+     * {@code /fire} (US-21 task T6): a thrown consequence, named by rule and message — the
+     * same visual register as a {@code Rejected} diagnostic (colourised the same way under
+     * {@code colorize}) but not {@link #rejected} itself: a thrown consequence is not a
+     * rejected snippet, and reusing that wording would claim the session was left untouched
+     * (P-6's own promise for {@code Rejected}) when here it was not.
+     */
+    private static String fireFailed(Outcome.FireFailed failed, Options options) {
+        StringBuilder text = new StringBuilder();
+        if (failed.firedBeforeFailure() > 0) {
+            text.append(failed.firedBeforeFailure()).append(" rule(s) fired:\n");
+            text.append(ruleFiringLines(failed.byRule()));
+        }
+        String header = "Error: rule \"" + failed.ruleName() + "\" threw: " + failed.message();
+        text.append(colorize(header, options));
+        return text.toString();
     }
 
     private static Optional<String> confirmation(Options options, String text) {

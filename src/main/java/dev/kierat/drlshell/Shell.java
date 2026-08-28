@@ -63,11 +63,12 @@ public final class Shell implements AutoCloseable {
 
     public Shell() {
         // /insert (US-16 task T7) is this registry's first real entry, /facts (US-20 task
-        // T5) its second — every other /command keeps returning today's "not implemented"
-        // NoOp until its own story lands.
+        // T5) its second, /fire (US-21 task T5) its third — every other /command keeps
+        // returning today's "not implemented" NoOp until its own story lands.
         this.commandRegistry = new CommandRegistry(List.of(
                 new InsertCommand(factCodec, factHandleRegistry, ruleBase.session()),
-                new FactsCommand(factHandleRegistry, factCodec, ruleBase.session(), ruleBase::factType)));
+                new FactsCommand(factHandleRegistry, factCodec, ruleBase.session(), ruleBase::factType),
+                new FireCommand(ruleBase.session())));
     }
 
     /** Test seam (US-16 task T2): inject a registry pre-populated with test doubles. */
@@ -241,6 +242,7 @@ public final class Shell implements AutoCloseable {
         Optional<Snippet> previousActive = snippetStore.activeByName(definedName);
         String path = ResourceNamer.path(candidateId);
 
+        primeAgendaIfSafe();
         RuleBase.BuildResult result = build(path, content, previousActive);
 
         return switch (result) {
@@ -252,6 +254,85 @@ public final class Shell implements AutoCloseable {
             case RuleBase.BuildResult.Rejected rejected ->
                     rejected(rejected, preamble.lineCount(), verbatimSource);
         };
+    }
+
+    // ------------------------------------------------------------------------------ C-10's fix
+
+    /**
+     * Closes {@code solution-design.adoc}'s {@code C-10}: a fact inserted but never fired over
+     * is matched <em>twice</em> by the first rule later added for it, unless {@code
+     * fireAllRules()} runs at least once, as a no-op, between the insert and that rule's
+     * addition. Called immediately before every rule installation ({@code add} or {@code
+     * replace}) — before the new rule ever reaches {@code RuleBase}, which the fix requires:
+     * spiking this empirically found that priming <em>after</em> a matching rule already exists
+     * does not merely fail to help, it silently discards the very match it was meant to
+     * preserve (confirmed against a real, unfiltered {@code fireAllRules()} call made after
+     * installation — the rule's own genuine first match vanished rather than surviving for a
+     * later real fire).
+     *
+     * <p><b>Why this is gated, not unconditional.</b> A real, unfiltered {@code
+     * fireAllRules()} is the only mechanism found that actually closes the defect — an {@code
+     * AgendaFilter} that rejects every match was tried first, on the theory that a call
+     * structurally incapable of executing a consequence must be safe by construction. Spiking
+     * it proved the opposite: a rejected match is not preserved for a later real fire, it is
+     * discarded outright, silently — worse than {@code C-10} itself, which at least
+     * double-counts a match rather than erasing one. A real fire, by contrast, only risks
+     * firing something the user has not asked for yet, which is visible (console output,
+     * mutated facts), not a silent loss.
+     *
+     * <p>That residual risk — firing a genuine, unrelated, already-pending activation early —
+     * is why this method checks {@link #safeToPrimeUnconditionally()} first: it only primes
+     * when no live fact could possibly match any rule already installed, which makes the call
+     * provably a true no-op for every existing rule, not merely a no-op in the one scenario
+     * tried. When it is not safe — some other rule genuinely has unfired work pending — priming
+     * is skipped and {@code C-10} is left open for that specific, narrow overlap (an unrelated
+     * new rule's own first match may still be double-counted). No side-effect-free way to
+     * detect "is anything currently pending" exists in the public {@code kie-api} — verified,
+     * not assumed: {@code AgendaGroup} exposes no size, and a {@code matchCreated} listener that
+     * calls {@code KieSession.halt()} the instant a match appears does not prevent that match's
+     * own consequence from running first. Reaching into {@code kie-internal}'s {@code
+     * InternalAgenda} for a precise pending-count was considered and rejected as
+     * disproportionate to this gap for a REPL feature, echoing {@code D-2}'s own stated
+     * wariness of {@code kie-internal} as a liability. "Never fire without being asked" is
+     * judged the more important invariant to hold unconditionally; "the fired count is exactly
+     * right in every interleaving" is not — see {@code docs/tasks/M1/us-21.adoc} task T2.
+     */
+    private void primeAgendaIfSafe() {
+        if (safeToPrimeUnconditionally()) {
+            ruleBase.session().fireAllRules();
+        }
+    }
+
+    /**
+     * True only when no live fact in working memory could possibly match any rule already
+     * installed — checked by testing each live fact's simple class name against every active
+     * rule's own verbatim source, the same lightweight whole-word text scan {@link
+     * #declaredName}/{@link #ruleName} already use elsewhere in this class rather than a real
+     * parse (D-6 reserves structural parsing for {@code drools-drl-parser}, not needed for this
+     * narrow a check). This can only ever be conservative in the safe direction: a live fact
+     * whose type is merely <em>mentioned</em> in a rule that does not actually match that
+     * instance's field values (e.g. {@code Order(fired == false)} against an {@code Order} that
+     * already has {@code fired == true}) is treated as unsafe even though priming would truly
+     * be harmless — over-cautious, never over-eager.
+     */
+    private boolean safeToPrimeUnconditionally() {
+        List<Snippet> activeRules = snippetStore.activeByKind(SnippetKind.RULE);
+        if (activeRules.isEmpty()) {
+            return true;
+        }
+        for (Object fact : ruleBase.session().getObjects()) {
+            String simpleName = fact.getClass().getSimpleName();
+            for (Snippet rule : activeRules) {
+                if (mentionsTypeName(rule.verbatimSource(), simpleName)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private static boolean mentionsTypeName(String source, String typeName) {
+        return Pattern.compile("\\b" + Pattern.quote(typeName) + "\\b").matcher(source).find();
     }
 
     /** The two-phase commit itself (D-2): identical for every kind, per {@code RuleBase}'s own design. */

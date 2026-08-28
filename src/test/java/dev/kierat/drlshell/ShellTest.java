@@ -297,6 +297,125 @@ class ShellTest {
     }
 
     @Nested
+    @DisplayName("C-10: a fact inserted before any matching rule exists fires exactly once "
+            + "(US-21 task T2)")
+    class FactNeverFiredBeforeAMatchingRuleIsAdded {
+
+        /**
+         * Observes a firing by having the consequence {@code insert} a fresh marker fact,
+         * counted afterward — not by {@code modify}-ing the matched fact itself. Found
+         * empirically (a scratch spike, not committed) that {@code modify} is unsafe as an
+         * observation mechanism for this exact defect: it invalidates every other pending
+         * tuple referencing the same fact as a side effect, which silently cancels C-10's own
+         * second, duplicate activation before it can fire — masking the very bug this test
+         * exists to catch. A rule name FQN-callback list (the pattern
+         * {@code RuleAttributeContractTest} uses) is not available here either: that pattern
+         * needs the holding class to be {@code public} for the consequence compiler to see it,
+         * and this class is package-private.
+         */
+        @Test
+        @DisplayName("T2's own first failing test: /insert, then define the first rule able "
+                + "to match it, then fire — exactly one match, not two")
+        void insertThenMatchingRuleThenFireMatchesExactlyOnce() {
+            declarePerson();
+            shell.execute("""
+                    declare Fired
+                    end
+                    """);
+            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+
+            shell.execute("""
+                    rule "adult"
+                    when
+                        $p : Person(age >= 18)
+                    then
+                        insert(new Fired());
+                    end
+                    """);
+
+            shell.session().fireAllRules();
+
+            assertThat(countFactsOfType("Fired")).isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("the fix must not fire an already-pending, unrelated activation merely "
+                + "because an unrelated new rule is installed afterward — even at the "
+                + "documented cost (see Shell.primeAgendaIfSafe's own Javadoc) of leaving "
+                + "C-10 open for that new rule in this specific overlap")
+        void installingAnUnrelatedRuleDoesNotFireAnAlreadyPendingActivation() {
+            shell.execute("""
+                    declare Order
+                    end
+                    """);
+            shell.execute("""
+                    declare OrderFired
+                    end
+                    """);
+            shell.execute("""
+                    rule "orderRule"
+                    when
+                        Order()
+                    then
+                        insert(new OrderFired());
+                    end
+                    """);
+            shell.execute("/insert Order()");
+            // "orderRule" now has a genuine pending activation the user has not asked to
+            // fire yet.
+
+            declarePerson();
+            shell.execute("""
+                    declare Fired
+                    end
+                    """);
+            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+            shell.execute("""
+                    rule "adult"
+                    when
+                        $p : Person(age >= 18)
+                    then
+                        insert(new Fired());
+                    end
+                    """);
+
+            assertThat(countFactsOfType("OrderFired"))
+                    .as("installing 'adult' must not have silently fired 'orderRule''s "
+                            + "pending activation before the user ever typed /fire — the "
+                            + "invariant this test exists to protect, unconditionally")
+                    .isZero();
+
+            shell.session().fireAllRules();
+
+            assertThat(countFactsOfType("OrderFired")).isEqualTo(1);
+            assertThat(countFactsOfType("Fired"))
+                    .as("the documented, accepted residual gap: because a live Order fact "
+                            + "already matched an existing rule, priming was correctly "
+                            + "skipped for safety (Shell.safeToPrimeUnconditionally), so "
+                            + "'adult' — an entirely unrelated rule — still double-counts "
+                            + "its own first match in this specific overlap. Never firing "
+                            + "without being asked is judged the more important invariant; "
+                            + "an exactly-right count in every interleaving is not")
+                    .isEqualTo(2);
+        }
+
+        private long countFactsOfType(String typeName) {
+            return shell.session().getObjects().stream()
+                    .filter(shell.factType(typeName).getFactClass()::isInstance)
+                    .count();
+        }
+
+        private void declarePerson() {
+            shell.execute("""
+                    declare Person
+                        name : String
+                        age  : int
+                    end
+                    """);
+        }
+    }
+
+    @Nested
     @DisplayName("buffering (the US-12 subset T8 needs)")
     class Buffering {
 

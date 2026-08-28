@@ -1,0 +1,81 @@
+package dev.kierat.drlshell;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.OptionalInt;
+
+import org.kie.api.runtime.KieSession;
+
+import dev.kierat.drlshell.memory.AgendaInspector;
+import dev.kierat.drlshell.memory.AgendaInspector.FireResult;
+import dev.kierat.drlshell.memory.AgendaInspector.RuleFiring;
+
+/**
+ * {@code /fire [n]} (US-21): runs the agenda through {@link AgendaInspector}, mapped to {@link
+ * Outcome.RulesFired} or {@link Outcome.FireFailed}. By the time this command can be reached,
+ * every rule installation has already been made safe by {@code Shell.primeAgendaIfSafe}
+ * (US-21 task T2) — this command is never the place C-10's workaround is reasoned about.
+ *
+ * <p>Never touches {@code FactHandleRegistry} or calls {@code session.insert} itself — any
+ * mutation this command causes is only whatever the fired consequences themselves do, which is
+ * the entire point of the command, not a side effect to guard against.
+ */
+final class FireCommand implements ShellCommand {
+
+    private final KieSession session;
+
+    FireCommand(KieSession session) {
+        this.session = session;
+    }
+
+    @Override
+    public String name() {
+        return "fire";
+    }
+
+    @Override
+    public String syntax() {
+        return "/fire [n]";
+    }
+
+    @Override
+    public String help() {
+        return "Fire eligible rule activations: all of them, or at most n.";
+    }
+
+    @Override
+    public Outcome execute(String arguments) {
+        String trimmed = arguments.strip();
+        OptionalInt bound = OptionalInt.empty();
+        if (!trimmed.isEmpty()) {
+            Optional<Integer> parsed = parseBound(trimmed);
+            if (parsed.isEmpty()) {
+                // A located NoOp naming the problem (P-10), not a silent fallback to unbounded.
+                return new Outcome.NoOp(
+                        "'" + trimmed + "' is not a valid activation bound — expected a non-negative integer");
+            }
+            bound = OptionalInt.of(parsed.get());
+        }
+
+        FireResult result = AgendaInspector.fire(session, bound);
+        return switch (result) {
+            case FireResult.Completed completed -> new Outcome.RulesFired(
+                    completed.total(), toOutcomeFirings(completed.byRule()), completed.limitReached());
+            case FireResult.Threw threw -> new Outcome.FireFailed(threw.firedBeforeFailure(),
+                    toOutcomeFirings(threw.byRule()), threw.ruleName(), threw.message(), Optional.of(threw.cause()));
+        };
+    }
+
+    private static Optional<Integer> parseBound(String text) {
+        try {
+            int value = Integer.parseInt(text);
+            return value < 0 ? Optional.empty() : Optional.of(value);
+        } catch (NumberFormatException e) {
+            return Optional.empty();
+        }
+    }
+
+    private static List<Outcome.RuleFiring> toOutcomeFirings(List<RuleFiring> firings) {
+        return firings.stream().map(f -> new Outcome.RuleFiring(f.ruleName(), f.count())).toList();
+    }
+}

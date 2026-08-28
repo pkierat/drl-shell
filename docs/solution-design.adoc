@@ -6,7 +6,7 @@
 :sectnumlevels: 3
 :icons: font
 :source-highlighter: rouge
-:revnumber: 1.8
+:revnumber: 1.10
 :revdate: 2026-08-28
 
 [abstract]
@@ -27,6 +27,25 @@ running it — see <<constraints>>. Nothing in that section is inference.
 [cols="1,1,4",options="header"]
 |===
 | Version | Date | Change
+
+| 1.10 | 2026-08-28
+| `US-21` (tasks T3–T7) lands `/fire [n]` end to end: `AgendaInspector` (built in the `memory`
+  package, per this document's own architecture diagram, not `engine`), `Outcome.RulesFired` /
+  `Outcome.FireFailed`, `FireCommand`, `TextRenderer`'s fire report, and the
+  `fire-rules.feature` acceptance suite. Added C-12: two `kie-api` facts `AgendaInspector`
+  depends on, verified rather than assumed — `fireAllRules(int)`'s returned count is the exact
+  number fired by that call, and a thrown consequence surfaces as `ConsequenceException`,
+  naming the rule and carrying the original exception as its cause, with `afterMatchFired`
+  never firing for the failing match itself.
+
+| 1.9 | 2026-08-28
+| `US-21` task T2 resolves C-10 for real callers: `Shell.submitRule` primes with a real,
+  unfiltered `fireAllRules()` immediately before installing any rule, gated by a whole-session
+  "nothing could possibly match" check, since a same-purpose `AgendaFilter`-based probe was
+  tried first and found to silently discard matches rather than defer them — worse than C-10
+  itself. A narrow, documented gap remains: an unrelated rule's own pending, unfired match
+  blocks priming for a brand new, otherwise-safe rule too, so C-10 can still occur in that one
+  overlap. See C-10's own amendment below.
 
 | 1.8 | 2026-08-28
 | Added C-10 and C-11, both found writing `US-08` task T7's engine-level attribute contract
@@ -664,15 +683,50 @@ by construction, not because single-firing from a cold start was ever verified.
 
 *Therefore:* every one-shot fire in this project's own tests calls `fireAllRules()` once,
 as a no-op, immediately after any insert that precedes a rule not yet added — see
-`RuleAttributeContractTest`'s own class Javadoc. No fix has been made in `RuleBase` itself:
-nothing in the shipped shell calls `fireAllRules()` today (no `/insert`, US-16; no `/fire`,
-US-21), so the defect is currently unreachable by any real session. Whichever of those two
-stories first needs to insert a fact and later add a rule that matches it must account for
-this — either by adopting the same no-op-fire discipline, or by resolving it in `RuleBase`
-directly once there is a real caller to design the fix against (P-4).
+`RuleAttributeContractTest`'s own class Javadoc.
 
-Where enforced: `IncrementalRuleBaseTest` (the characterization of the defect itself, and its
-workaround); `RuleAttributeContractTest` (applies the workaround throughout).
+.Resolved for real callers in US-21 (task T2)
+[IMPORTANT]
+====
+`Shell.submitRule` now primes automatically: immediately before installing any new rule
+(fresh or a redefinition), it calls `session.fireAllRules()` once, unfiltered — but only when
+`Shell.safeToPrimeUnconditionally()` finds that no live fact in working memory could possibly
+match any rule already installed. When that holds, the call is provably a true no-op for
+every existing rule, not merely a no-op in the one scenario this constraint's own spike
+tried, and it closes the defect for the rule about to be added.
+
+*A tried-and-rejected alternative, recorded because it is not obvious it would fail:* an
+`AgendaFilter` that rejects every match looks safe by construction — a call structurally
+incapable of executing a consequence must surely be harmless. It is not. Spiked while
+building this fix: a match rejected by such a filter is not deferred for a later, unfiltered
+fire, it is discarded outright — confirmed both for the very match `C-10` needs settled and,
+separately, for an ordinary, already-pending match belonging to an unrelated, already-fully
+-installed rule. This is *worse* than `C-10` itself, which merely double-counts a match
+rather than erasing one, and is why the shipped fix uses a real, unfiltered fire instead,
+gated by the safety check above rather than by rejection. Where pinned:
+`IncrementalRuleBaseTest`'s `RejectingAgendaFilterIsDestructive`.
+
+*The residual gap, accepted rather than chased further:* `safeToPrimeUnconditionally()` is a
+whole-session check — if *any* live fact could match *any* installed rule, priming is skipped
+entirely, even for a brand new rule whose own type was never referenced before and would
+otherwise be perfectly safe to prime for. In that specific overlap, `C-10` remains open: the
+new rule may still double-count its own first match. No side-effect-free way to check "is
+anything currently eligible to fire" exists in the public `kie-api` — `AgendaGroup` exposes
+no size, and a `matchCreated` listener that calls `KieSession.halt()` the instant a match
+appears does not prevent that match's own consequence from running first (both verified by
+spike, not assumed). Reaching into `kie-internal`'s `InternalAgenda` for a precise pending
+count was considered and rejected as disproportionate to this gap, echoing this document's
+own stated wariness of `kie-internal` as a liability (see the "Risks" section). Between "the
+fired count is exactly right in every interleaving" and "a rule never fires before the user
+asks," this project chooses the second, unconditionally — the first is given up only in this
+narrow, documented overlap. Where pinned: `ShellTest`'s
+`FactNeverFiredBeforeAMatchingRuleIsAdded` (both the core fix and the accepted overlap gap).
+====
+
+Where enforced: `IncrementalRuleBaseTest` (the characterization of the defect itself, its
+workaround, and the rejected `AgendaFilter` alternative); `RuleAttributeContractTest` (applies
+the manual workaround throughout, still needed for tests written before `Shell` existed to
+carry the fix); `ShellTest` (the real fix, through the real caller, `Shell.submitRule`).
 
 [#c11]
 === C-11 A rule's non-default agenda group crashes fireAllRules(), rather than merely staying inert
@@ -719,6 +773,43 @@ group), the first story that actually needs a working agenda group to do anythin
 
 Where enforced: `RuleAttributeContractTest` pins the crash itself; no passing agenda-group
 test exists, deliberately.
+
+[#c12]
+=== C-12 `fireAllRules`'s bound signal and its thrown-consequence wrapper
+
+Found building `AgendaInspector` (`US-21` task T3) — not a defect like `C-1`–`C-11`, but two
+claims about `kie-api` behaviour `AgendaInspector` depends on for correctness, verified against
+this project's own `kie-api` version rather than assumed, per the constitution's own
+verification discipline.
+
+**The bound signal.** `KieSession.fireAllRules(int max)`'s returned `int` is exactly the number
+of activations that call actually fired — not a running total across calls, not the number
+still eligible. Spiked directly: three eligible activations, `fireAllRules(1)` returns `1`;
+a following `fireAllRules(10)` against the two remaining returns `2`; a further
+`fireAllRules(10)` against zero remaining returns `0`. Comparing the returned total against the
+requested bound is therefore sufficient to know whether the bound is the reason firing
+stopped — equal means activations may remain, smaller means everything eligible fired — with
+no second, speculative probe needed. `/fire <n>`'s `limitReached` disclosure (`P-8`) rests on
+exactly this comparison.
+
+**The thrown-consequence wrapper.** An ordinary `RuntimeException` raised inside a
+consequence surfaces from `fireAllRules`/`fireAllRules(int)` wrapped in
+`org.kie.api.runtime.rule.ConsequenceException`. `getRule()` names the firing rule directly, no
+message parsing needed; `getCause()` is the original exception — `getCause().getMessage()` is
+what `/fire` reports, not `ConsequenceException.getMessage()` itself, which is Drools' own
+verbose "Exception executing consequence for rule ... in shell: ..." wrapper text, not the
+user's own exception message. Also verified: `afterMatchFired` does *not* fire for the match
+whose consequence throws — only for matches that already completed — so a per-rule firing
+count accumulated via that listener already excludes the failing match at the moment of the
+throw, with no separate adjustment needed; and a fact already modified by an earlier,
+successfully-fired activation keeps its mutated state after the throw (spiked directly against
+a real session: an `increment` rule sets a counter to `1`, a lower-salience `boom` rule then
+throws, and the counter reads `1` afterward, not reverted).
+
+Where enforced: `AgendaInspectorTest` (`memory` package) — both findings are exercised through
+the component itself rather than as a separate raw-session characterization, since
+`AgendaInspector` has no behaviour of its own beyond what these two `kie-api` facts make
+possible.
 
 === What the spike confirmed
 
@@ -795,6 +886,10 @@ for a Drools upgrade to break. `RuleBaseTest` is the exception: it tests this pr
   sequence); <<c11>> pinned as the crash it is, not exercised as a working attribute; also
   covers salience ordering, `no-loop`, and `lock-on-active` — the rest of the "Rule
   attributes are respected" scenario `US-08` still claims
+
+| `AgendaInspectorTest` (`memory` package, not `engine` — see <<c12>>'s own component)
+| <<c12>> — `fireAllRules(int)`'s bound signal and the `ConsequenceException` wrapper a
+  thrown consequence surfaces as, both through `AgendaInspector` itself
 |===
 ====
 
@@ -1397,6 +1492,28 @@ Both commands run the same construction path (<<d14>>); only the tail differs.
        ├─ equal     ─▶ NoOp, engine not notified
        └─ differ    ─▶ session.update(handle, new)   ← handle survives
   ─▶ FactReplaced($1) ─▶ echo the new value in full             (guard 2)
+----
+
+=== Firing rules
+
+[source,text]
+----
+/fire [n]
+  ─▶ CommandRegistry → FireCommand
+  ─▶ argument parsed: blank ─▶ unbounded, an integer ─▶ bound,
+       anything else ─▶ located NoOp (P-10), engine never touched
+  ─▶ AgendaInspector.fire(session, bound)                                (C-12)
+       ├─ AgendaEventListener registered for this call only, then removed
+       ├─ session.fireAllRules() | session.fireAllRules(bound)
+       ├─ clean    ─▶ Completed(total, byRule, limitReached)
+       │              limitReached ⟺ total == bound (C-12's own comparison)
+       └─ throws   ─▶ ConsequenceException caught, never propagated       (C-12)
+                      ─▶ Threw(firedBeforeFailure, byRule, ruleName, message, cause)
+  ─▶ RulesFired | FireFailed ─▶ TextRenderer
+
+By the time FireCommand can be reached, every rule installation has already primed the
+agenda when safe to (C-10's real fix, US-21 task T2, in Shell.submitRule) — /fire itself
+never reasons about C-10 at all.
 ----
 
 === Ad-hoc query, and `/delete` by pattern

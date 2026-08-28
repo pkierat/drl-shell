@@ -225,6 +225,75 @@ class IncrementalRuleBaseTest {
         }
     }
 
+    /**
+     * Found spiking `US-21` task T2 while looking for a side-effect-free way to check whether
+     * anything is currently eligible to fire, as a precondition for safely closing C-10
+     * without ever firing something the user has not asked for. An {@code AgendaFilter} that
+     * rejects every {@code Match} looked like exactly that: a call structurally incapable of
+     * executing a consequence must surely be a harmless probe. It is not — see below.
+     */
+    @Nested
+    @DisplayName("an AgendaFilter that rejects every match discards it, rather than "
+            + "deferring it for a later, unfiltered fire")
+    class RejectingAgendaFilterIsDestructive {
+
+        @Test
+        @DisplayName("a genuine, already-pending match is gone after a reject-all "
+                + "fireAllRules(AgendaFilter) call — a later real fireAllRules() no longer "
+                + "finds it, even though nothing was ever executed for it")
+        void rejectedMatchDoesNotSurviveForALaterRealFire() {
+            SessionFixture fixture = new SessionFixture();
+            fixture.write("declare-person", DECLARE_PERSON).write("rule-adult", RULE_ADULT_18);
+            assertThat(fixture.buildAll()).as("initial build must be clean").isEmpty();
+
+            KieSession session = fixture.newSession();
+            List<String> fired = new ArrayList<>();
+            session.setGlobal("fired", fired);
+
+            session.insert(person(fixture.factType("Person"), "Ann", 30));
+            // "adult" already exists and already matches Ann — a genuine pending activation,
+            // not C-10's own "first rule added after the fact" shape.
+
+            int rejectedCount = session.fireAllRules(match -> false);
+            assertThat(rejectedCount)
+                    .as("the filter accepted nothing, so nothing was executed by this call itself")
+                    .isZero();
+            assertThat(fired).as("no consequence ran during the filtered call").isEmpty();
+
+            session.fireAllRules();
+
+            assertThat(fired)
+                    .as("the match Ann's insert created was not merely skipped by the "
+                            + "filtered call, it was discarded outright: a genuinely "
+                            + "unfiltered fire immediately afterward still finds nothing to "
+                            + "fire for it")
+                    .isEmpty();
+
+            fixture.close();
+        }
+
+        @Test
+        @DisplayName("contrast: without the reject-all call, the same match fires normally — "
+                + "proving the discard above, not mere coincidence")
+        void withoutTheRejectAllCallTheSameMatchFiresNormally() {
+            SessionFixture fixture = new SessionFixture();
+            fixture.write("declare-person", DECLARE_PERSON).write("rule-adult", RULE_ADULT_18);
+            assertThat(fixture.buildAll()).as("initial build must be clean").isEmpty();
+
+            KieSession session = fixture.newSession();
+            List<String> fired = new ArrayList<>();
+            session.setGlobal("fired", fired);
+
+            session.insert(person(fixture.factType("Person"), "Ann", 30));
+
+            session.fireAllRules();
+
+            assertThat(fired).containsExactly("adult:Ann");
+
+            fixture.close();
+        }
+    }
+
     @Nested
     @DisplayName("rebuilding a resource that declares a type destroys its facts")
     class DeclaredTypeRegeneration {

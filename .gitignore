@@ -13,3 +13,5 @@ target/
 
 # tooling
 .mvn/wrapper/maven-wrapper.jar
+
+.claude

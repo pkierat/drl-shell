@@ -89,6 +89,31 @@ public sealed interface Outcome {
      */
     record FactField(String name, String declaredType, String value) {}
 
+    /**
+     * {@code /fire} (US-21): {@code fireAllRules()} (no argument) or {@code fireAllRules(n)}
+     * ({@code /fire <n>}) ran to completion without a consequence throwing. {@code total} is
+     * always the real fired count, never re-derived from {@code byRule.size()} alone — a rule
+     * firing more than once against different tuples must still be counted correctly.
+     * {@code byRule}'s order is firing order (D-2's own warning: post-update activation order
+     * is unrelated to insertion order), never re-sorted into insertion or definition order.
+     * {@code limitReached} is a boolean disclosure only (P-8) — the engine does not cheaply
+     * expose how many activations remain without a second, speculative fire.
+     */
+    record RulesFired(int total, List<RuleFiring> byRule, boolean limitReached) implements Outcome {}
+
+    /** One rule's contribution to a {@link RulesFired} or {@link FireFailed} breakdown. */
+    record RuleFiring(String ruleName, int count) {}
+
+    /**
+     * {@code /fire} (US-21): a consequence threw. {@code firedBeforeFailure}/{@code byRule}
+     * count only activations that completed before the throw — mirrors {@code
+     * AgendaInspector.FireResult.Threw} exactly. {@code cause} carries the underlying
+     * exception even though nothing renders more than its message yet — the story's own
+     * "stack trace on request" is deferred until a request mechanism exists, not lost.
+     */
+    record FireFailed(int firedBeforeFailure, List<RuleFiring> byRule, String ruleName, String message,
+            Optional<Throwable> cause) implements Outcome {}
+
     record FieldSpec(String name, String type) {}
 
     /**
