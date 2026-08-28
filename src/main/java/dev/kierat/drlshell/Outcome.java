@@ -114,6 +114,19 @@ public sealed interface Outcome {
     record FireFailed(int firedBeforeFailure, List<RuleFiring> byRule, String ruleName, String message,
             Optional<Throwable> cause) implements Outcome {}
 
+    /**
+     * {@code /query <patterns>} (US-24): an ad-hoc query's matches. {@code columns} is
+     * {@code QueryRunner}'s own declaration-order scan of the pattern text — never
+     * {@code QueryResults.getIdentifiers()}'s order, which solution-design.adoc D-10 records
+     * as tracking the identifier names rather than their position in the text. A basic,
+     * aligned rendering is all this story builds (`US-25` hardens it: wide-value handling,
+     * {@code --wrap}/{@code --vertical}, and the exact empty-result wording).
+     */
+    record QueryResult(List<String> columns, List<QueryRow> rows) implements Outcome {}
+
+    /** One row of a {@link QueryResult}: one cell per {@link QueryResult#columns} entry, in that order. */
+    record QueryRow(List<FieldValue> cells) {}
+
     record FieldSpec(String name, String type) {}
 
     /**

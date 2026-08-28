@@ -124,6 +124,18 @@
       <version>${slf4j.version}</version>
     </dependency>
 
+    <!--
+      D-6's own structural-parsing tool: QueryRunner (US-24) uses it to find each ad-hoc
+      query pattern's binding, if any, and its exact source position, for implicit binding.
+      Declared explicitly, not left to arrive transitively through drools-engine-classic —
+      both engine profiles below must carry it, and only one of the two pulls in
+      drools-compiler, which is where it would otherwise ride in unannounced.
+    -->
+    <dependency>
+      <groupId>org.drools</groupId>
+      <artifactId>drools-drl-parser</artifactId>
+    </dependency>
+
     <!-- ==================== test ==================== -->
 
     <dependency>

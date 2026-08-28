@@ -839,6 +839,90 @@ class ShellTest {
         }
     }
 
+    @Nested
+    @DisplayName("/query end to end (US-24 task T5)")
+    class Query {
+
+        @Test
+        @DisplayName("T5's own first failing test: one bound field, through the real command")
+        void oneBoundFieldThroughTheRealCommand() {
+            declarePerson();
+            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+
+            Outcome result = shell.execute("/query Person($n : name, age > 25)").orElseThrow();
+
+            assertThat(result).isInstanceOfSatisfying(Outcome.QueryResult.class, queryResult -> {
+                assertThat(queryResult.columns()).containsExactly("$n");
+                assertThat(queryResult.rows()).hasSize(1);
+                assertThat(queryResult.rows().get(0).cells())
+                        .containsExactly(new Outcome.FieldValue("$n", "\"Ann\""));
+            });
+        }
+
+        @Test
+        @DisplayName("a whole-fact binding renders as the same assignment-notation literal /insert and /facts use")
+        void wholeFactBindingRendersAsTheAssignmentLiteral() {
+            declarePerson();
+            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+
+            Outcome result = shell.execute("/query $p : Person(age > 25)").orElseThrow();
+
+            assertThat(result).isInstanceOfSatisfying(Outcome.QueryResult.class,
+                    queryResult -> assertThat(queryResult.rows().get(0).cells())
+                            .containsExactly(new Outcome.FieldValue("$p", "Person(name=\"Ann\", age=30)")));
+        }
+
+        @Test
+        @DisplayName("a blank argument is a located NoOp, never a silent unbounded query")
+        void aBlankArgumentIsALocatedNoOp() {
+            Outcome result = shell.execute("/query").orElseThrow();
+
+            assertThat(result).isInstanceOfSatisfying(Outcome.NoOp.class,
+                    noOp -> assertThat(noOp.explanation()).contains("/query"));
+        }
+
+        @Test
+        @DisplayName("a malformed pattern is rejected with a diagnostic located in the user's "
+                + "own text — not the engine's, which carries an extra header line /query itself generates")
+        void aMalformedPatternIsLocatedInTheUsersOwnText() {
+            declarePerson();
+
+            Outcome result = shell.execute("/query Persn(age > 25)").orElseThrow();
+
+            assertThat(result).isInstanceOfSatisfying(Outcome.Rejected.class, rejected -> {
+                assertThat(rejected.diagnostics()).singleElement().satisfies(d -> {
+                    assertThat(d.snippetId()).as("an ad-hoc query is never a Snippet (D-10)").isEmpty();
+                    assertThat(d.line()).isEqualTo(1);
+                    assertThat(d.sourceLine()).isEqualTo("Persn(age > 25)");
+                });
+            });
+        }
+
+        @Test
+        @DisplayName("no /query variant changes working memory, the rule base, or a following query (P-6, D-10)")
+        void queryNeverMutatesTheSessionOrLeavesResidue() {
+            declarePerson();
+            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+            long before = shell.session().getFactCount();
+
+            shell.execute("/query Person($n : name, age > 25)");
+            shell.execute("/query Persn(age > 25)");
+
+            assertThat(shell.session().getFactCount()).isEqualTo(before);
+            Outcome laterResult = shell.execute("/query Person($n : name)").orElseThrow();
+            assertThat(laterResult).isInstanceOf(Outcome.QueryResult.class);
+        }
+
+        private void declarePerson() {
+            shell.execute("""
+                    declare Person
+                        name : String
+                        age  : int
+                    end
+                    """);
+        }
+    }
+
     @Test
     @DisplayName("execute never throws for user input, even input that is neither a command "
             + "nor a recognised DRL construct")

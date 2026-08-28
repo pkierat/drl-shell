@@ -63,6 +63,8 @@ public final class TextRenderer {
             // (US-21 task T6) — not suppressed by --quiet.
             case Outcome.RulesFired fired -> Optional.of(rulesFired(fired));
             case Outcome.FireFailed failed -> Optional.of(fireFailed(failed, options));
+            // /query's entire answer (US-24 task T6) — same reasoning, not suppressed by --quiet.
+            case Outcome.QueryResult result -> Optional.of(queryResult(result));
         };
     }
 
@@ -246,6 +248,50 @@ public final class TextRenderer {
         }
         String header = "Error: rule \"" + failed.ruleName() + "\" threw: " + failed.message();
         text.append(colorize(header, options));
+        return text.toString();
+    }
+
+    /**
+     * {@code /query <patterns>} (US-24 task T6): the story's own transcript —
+     * {@code $n}/{@code $a}/{@code $t} headers, one row per match, then {@code "N row(s)"} —
+     * built to the depth this story's own scenarios need, per
+     * {@code docs/tasks/M1/us-24.adoc}'s own split with `US-25`: this is a basic, aligned
+     * table, the same "widest value plus a fixed gap" rule (and the same {@link #COLUMN_GAP})
+     * {@link #factsListed} already established, applied to the bound-variable columns instead
+     * of {@code id}/{@code type}/{@code fact}. Wide-value truncation, {@code --wrap}/
+     * {@code --vertical}, and the exact wording for zero rows are `US-25`'s own scope, not
+     * pinned by a test here.
+     */
+    private static String queryResult(Outcome.QueryResult result) {
+        List<String> columns = result.columns();
+        int columnCount = columns.size();
+        List<List<String>> columnCells = new ArrayList<>();
+        for (String column : columns) {
+            columnCells.add(new ArrayList<>(List.of(column)));
+        }
+        for (Outcome.QueryRow row : result.rows()) {
+            List<Outcome.FieldValue> cells = row.cells();
+            for (int i = 0; i < columnCount; i++) {
+                columnCells.get(i).add(cells.get(i).value());
+            }
+        }
+
+        int[] widths = new int[columnCount];
+        for (int i = 0; i < columnCount; i++) {
+            widths[i] = widest(columnCells.get(i)) + COLUMN_GAP;
+        }
+
+        StringBuilder text = new StringBuilder();
+        int lineCount = 1 + result.rows().size();
+        for (int lineIndex = 0; lineIndex < lineCount; lineIndex++) {
+            text.append(' ');
+            for (int col = 0; col < columnCount; col++) {
+                String value = columnCells.get(col).get(lineIndex);
+                text.append(col == columnCount - 1 ? value : padRight(value, widths[col]));
+            }
+            text.append('\n');
+        }
+        text.append(result.rows().size()).append(" row(s)");
         return text.toString();
     }
 

@@ -1,0 +1,138 @@
+package dev.kierat.drlshell;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.function.Supplier;
+
+import dev.kierat.drlshell.definitions.PreambleBuilder;
+import dev.kierat.drlshell.engine.RuleBase;
+import dev.kierat.drlshell.memory.FactCodec;
+import dev.kierat.drlshell.memory.FieldValue;
+import dev.kierat.drlshell.memory.QueryRunner;
+import dev.kierat.drlshell.memory.QueryRunner.QueryOutcome;
+
+/**
+ * {@code /query <patterns>} (US-24): compiles the argument into a transient, unnamed query
+ * (solution-design.adoc D-10, via {@link QueryRunner}) and reports its matches. The argument
+ * is always read as ad-hoc patterns — no named-query dispatch exists yet, since no query can
+ * be defined by name until `US-10` lands (`docs/tasks/M1/us-24.adoc` task `T1`).
+ *
+ * <p>Never touches {@code FactHandleRegistry}, {@code SnippetStore}, or calls
+ * {@code session.insert} — the same "no side effect to guard against" reasoning
+ * {@link FireCommand}'s own Javadoc states for firing, applied here to a command that reads
+ * working memory and nothing else.
+ */
+final class QueryCommand implements ShellCommand {
+
+    private final RuleBase ruleBase;
+    private final Runnable primeIfSafe;
+    private final Supplier<PreambleBuilder.Preamble> preambleSupplier;
+    private final FactCodec factCodec;
+
+    QueryCommand(RuleBase ruleBase, Runnable primeIfSafe, Supplier<PreambleBuilder.Preamble> preambleSupplier,
+            FactCodec factCodec) {
+        this.ruleBase = ruleBase;
+        this.primeIfSafe = primeIfSafe;
+        this.preambleSupplier = preambleSupplier;
+        this.factCodec = factCodec;
+    }
+
+    @Override
+    public String name() {
+        return "query";
+    }
+
+    @Override
+    public String syntax() {
+        return "/query <patterns>";
+    }
+
+    @Override
+    public String help() {
+        return "Run left-hand-side patterns as a one-off query and show what matches.";
+    }
+
+    @Override
+    public Outcome execute(String arguments) {
+        String patterns = arguments.strip();
+        if (patterns.isEmpty()) {
+            // A located NoOp naming the problem (P-10), the same shape FireCommand already
+            // established for a malformed argument — never a silent "nothing to query".
+            return new Outcome.NoOp("/query requires at least one pattern");
+        }
+
+        QueryOutcome result = QueryRunner.run(ruleBase, primeIfSafe, preambleSupplier.get(), patterns);
+        return switch (result) {
+            case QueryOutcome.Matched matched -> toQueryResult(matched);
+            case QueryOutcome.Rejected rejected -> toRejected(rejected, patterns);
+        };
+    }
+
+    private Outcome toQueryResult(QueryOutcome.Matched matched) {
+        List<Outcome.QueryRow> rows = new ArrayList<>();
+        for (var row : matched.rows()) {
+            List<Outcome.FieldValue> cells = new ArrayList<>();
+            for (String column : matched.columns()) {
+                cells.add(new Outcome.FieldValue(column, renderCell(row.get(column))));
+            }
+            rows.add(new Outcome.QueryRow(cells));
+        }
+        return new Outcome.QueryResult(matched.columns(), rows);
+    }
+
+    /**
+     * A bound value that resolves to a declared type's fields (a whole-fact binding, e.g.
+     * {@code $p : Person(...)}) renders as the full assignment-notation literal, the same
+     * {@code factLiteral} every other fact rendering uses; anything else (a scalar, a
+     * {@code String}, a collection) renders through {@code FactCodec}'s own quoting/{@code
+     * null} rule. Told apart the same way {@code FactCodec.fieldsOf} already does internally:
+     * a fact with no matching declared type reports no fields, which is exactly the signal
+     * used here rather than a second, independent type check (P-14).
+     */
+    private String renderCell(Object value) {
+        if (value == null) {
+            return FactCodec.renderValue(null);
+        }
+        List<FieldValue> fields = factCodec.fieldsOf(value);
+        if (fields.isEmpty()) {
+            return FactCodec.renderValue(value);
+        }
+        String fieldList = fields.stream()
+                .map(f -> f.name() + "=" + f.renderedValue())
+                .reduce((a, b) -> a + ", " + b)
+                .map(joined -> "(" + joined + ")")
+                .orElse("()");
+        return value.getClass().getSimpleName() + fieldList;
+    }
+
+    private Outcome toRejected(QueryOutcome.Rejected rejected, String patterns) {
+        List<Outcome.Diagnostic> diagnostics = rejected.failures().stream()
+                .map(failure -> mapDiagnostic(failure, rejected.preambleLineCount(), patterns))
+                .toList();
+        return new Outcome.Rejected(diagnostics);
+    }
+
+    /**
+     * {@code DiagnosticMapper.map} cannot be reused here: it inverts a failure's path back to
+     * a {@link dev.kierat.drlshell.definitions.SnippetId} via {@code
+     * ResourceNamer.idFor}, which throws for any path that is not a real snippet's — and an
+     * ad-hoc query is never a {@code Snippet} at all (D-10). This mirrors only its line-offset
+     * arithmetic (C-4), with {@code snippetId} left empty, and adds one more line to the
+     * offset than a rule/declare resource carries: the synthetic {@code query "$adhoc$n"()}
+     * header line {@link QueryRunner} prepends after the preamble, which the user never typed.
+     */
+    private static Outcome.Diagnostic mapDiagnostic(RuleBase.BuildFailure failure, int preambleLineCount,
+            String patterns) {
+        int offset = preambleLineCount + 1;
+        int line = failure.line() - offset;
+        List<String> lines = patterns.lines().toList();
+        boolean located = line >= 1 && line <= lines.size();
+
+        String sourceLine = located ? lines.get(line - 1) : "";
+        OptionalInt column = located ? failure.column() : OptionalInt.empty();
+
+        return new Outcome.Diagnostic(Optional.empty(), failure.message(), line, column, sourceLine);
+    }
+}

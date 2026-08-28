@@ -192,6 +192,16 @@ public final class FactCodec {
                 .filter(factType -> factType.getFactClass().isInstance(fact));
     }
 
+    /**
+     * The same quoting/{@code null} rule {@link #fieldsOf}/{@link #fieldDetailsOf} already
+     * apply to a fact's own fields, exposed for a caller that has a bound value of unknown
+     * shape and no fact of its own to read fields from — {@code QueryRunner}'s own scalar
+     * query-result cells (US-24), which are not necessarily a declared type's field at all.
+     */
+    public static String renderValue(Object value) {
+        return render(value);
+    }
+
     private static String render(Object value) {
         if (value == null) {
             return "null";

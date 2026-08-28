@@ -728,6 +728,31 @@ workaround, and the rejected `AgendaFilter` alternative); `RuleAttributeContract
 the manual workaround throughout, still needed for tests written before `Shell` existed to
 carry the fix); `ShellTest` (the real fix, through the real caller, `Shell.submitRule`).
 
+.Extended to ad-hoc queries in US-24 (task T2)
+[IMPORTANT]
+====
+Spiking `US-24` task `T2` found the identical defect for a *query*, not only a rule: two
+facts inserted, never fired over, then the first ad-hoc query added incrementally for their
+type returns **four** rows, not two — every matching fact double-counted, exactly `C-10`'s
+own shape. Calling `session.fireAllRules()` once between the insert and the query's addition
+— including, tried first, with an otherwise-unused *dummy* binding on the pattern, which
+does not avoid the doubling on its own — closes it, the identical workaround `C-10` already
+documents for a rule. The defect is therefore not specific to a rule's consequence or its
+agenda entry; it is a property of adding *any* new terminal node (rule or query) to a Rete
+network holding facts no prior construct has ever propagated through.
+
+*Therefore:* `QueryRunner` (`<<d10>>`) primes through the same call `Shell.submitRule` already
+uses — `Shell.safeToPrimeUnconditionally()` gates an unconditional `session.fireAllRules()`
+immediately before `RuleBase.add` installs the synthetic query — rather than a second,
+independently-maintained safety check. The residual gap this constraint's own "Resolved for
+real callers" block already accepts (priming skipped, `C-10` open, whenever *any* live fact
+could match *any* installed rule) applies identically to a query added in that same window.
+
+Where enforced: `AdHocQueryContractTest` (`engine` package) — the characterization of the
+defect for a query, and that priming with `fireAllRules()` closes it, mirroring
+`IncrementalRuleBaseTest`'s own coverage of the rule case.
+====
+
 [#c11]
 === C-11 A rule's non-default agenda group crashes fireAllRules(), rather than merely staying inert
 
@@ -1132,6 +1157,55 @@ pattern. The reserved-resource variant that avoids the add-and-remove pair saves
 not worth the weaker semantics. Caching is unnecessary and open question 7 is closed on that
 basis; the 0.1 ms cost of re-running a registered query is recorded so the lever is known
 should sessions ever get large enough to need it.
+
+.`getQueryResults().getIdentifiers()`'s order is not declaration order (found in US-24 task T2)
+[WARNING]
+====
+Spiked directly: `query "$q"() $p : Person($n : name, $a : age) end` reports identifiers in
+the order `[$n, $p, $a]`, not `[$p, $n, $a]` as written — confirmed stable for that exact set
+of identifier names across repeated builds, and confirmed to change when only the identifier
+*names* change (`$z` in place of `$p`, same textual position, reports `[$z, $n, $a]` —
+declaration order, coincidentally, but not because it is declaration order). The array's
+order tracks something keyed by the identifier strings themselves, not their position in the
+pattern text — consistent with an unordered, hash-keyed collection internally, though the
+exact mechanism was not chased further, per the constitution's own "verify what, not why"
+discipline where the *what* is enough to design against.
+
+*Therefore:* `QueryRunner` never reads column order from `getIdentifiers()`. It records each
+binding's own declaration order itself, from the same pattern-text scan `<<d10>>`'s implicit
+-binding rewrite already performs (`docs/tasks/M1/us-24.adoc` task `T2`), and looks each
+value up from a `QueryResultsRow` by name via that self-tracked order — `getIdentifiers()` is
+used only to confirm a name resolves, never to order the columns.
+
+Where enforced: `AdHocQueryContractTest` (`engine` package).
+====
+
+.A binding inside `not`/`exists` compiles but cannot be read back (found in US-24 task T2)
+[WARNING]
+====
+Spiked directly: `not $x : Order(total > 100)` (and identically for `exists`) installs and
+runs cleanly — `getAddedMessages()` empty — but `$x` is silently absent from
+`getQueryResults().getIdentifiers()`, and `QueryResultsRow.get("$x")` throws
+`IllegalArgumentException: identifier '$x' cannot be found`. Not a defect: `not` succeeds
+exactly when no such fact exists, and `exists` does not isolate a specific one, so there is
+genuinely nothing for a row to carry there — the engine's own semantics, not a gap this
+project's tooling could close by parsing harder.
+
+*Therefore:* `QueryRunner`'s implicit-binding scan never descends into a `NotDescr`/
+`ExistsDescr`/`ForallDescr` at all. No pattern inside one becomes a column — bound, explicit,
+or a synthetic binding this class might otherwise have injected — narrower than "every
+pattern, at any nesting depth" (an earlier draft of this section, corrected here) but for a
+reason the engine itself imposes, not one `drools-drl-parser`'s own reach imposes. A
+multi-branch `or` is collected instead — a binding used consistently across every branch reads
+back exactly like any other, verified directly — except that this class does not unify
+independently-numbered synthetic bindings across branches for an *unbound* pattern inside one,
+which may draw an honest compile rejection from `RuleBase.add` rather than a working column;
+accepted rather than chased further, mirroring `C-10`'s own "residual gap" precedent, and
+workable today by writing an explicit, consistently-named binding across branches oneself.
+
+Where enforced: `AdHocQueryContractTest` (`engine` package), `QueryRunnerTest` (`memory`
+package, through the real component).
+====
 
 [#d11]
 === D-11 A single append-only session classloader

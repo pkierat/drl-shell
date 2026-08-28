@@ -1,0 +1,240 @@
+package dev.kierat.drlshell.memory;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.List;
+import java.util.Map;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.kie.api.definition.type.FactType;
+import org.kie.api.runtime.KieSession;
+
+import dev.kierat.drlshell.definitions.PreambleBuilder;
+import dev.kierat.drlshell.engine.RuleBase;
+import dev.kierat.drlshell.memory.QueryRunner.QueryOutcome;
+
+/**
+ * US-24 task T3. Drives {@link QueryRunner} end to end (solution-design.adoc D-10) — synthesize,
+ * add, run, remove — against a real {@link RuleBase}, the same seam {@link AgendaInspectorTest}
+ * already established for a {@code memory}-package component.
+ *
+ * <p>{@code primeIfSafe} is a plain {@code Runnable} in every test here, never {@code
+ * Shell.primeAgendaIfSafe} itself — that gating heuristic is {@code Shell}'s own concern,
+ * covered by {@code ShellTest}. What this class proves is narrower and just as load-bearing:
+ * that {@link QueryRunner#run} actually calls whatever {@code Runnable} it is given, at the one
+ * point that closes the query-shaped extension of {@code C-10} (found in {@code
+ * AdHocQueryContractTest}), and does not second-guess it with a safety check of its own.
+ */
+class QueryRunnerTest {
+
+    private static final PreambleBuilder.Preamble PREAMBLE = PreambleBuilder.build(List.of(), List.of());
+    private static final Runnable ALWAYS_PRIME = () -> {
+    };
+    private static final String DECLARE_TYPES = """
+            package shell;
+            declare Person
+                name : String
+                age  : int
+            end
+            declare Order
+                buyer : String
+                total : double
+            end
+            """;
+
+    private static Object person(FactType type, String name, int age) throws Exception {
+        Object fact = type.newInstance();
+        type.set(fact, "name", name);
+        type.set(fact, "age", age);
+        return fact;
+    }
+
+    private static Object order(FactType type, String buyer, double total) throws Exception {
+        Object fact = type.newInstance();
+        type.set(fact, "buyer", buyer);
+        type.set(fact, "total", total);
+        return fact;
+    }
+
+    private static RuleBase declaredTypesRuleBase() {
+        RuleBase ruleBase = new RuleBase();
+        assertThat(ruleBase.add("src/main/resources/shell/declare-types.drl", DECLARE_TYPES))
+                .isInstanceOf(RuleBase.BuildResult.Success.class);
+        return ruleBase;
+    }
+
+    @Nested
+    @DisplayName("T3's own first failing test: one explicitly bound pattern")
+    class ExplicitBinding {
+
+        @Test
+        @DisplayName("returns the bound column and its rendered-back value")
+        void oneExplicitlyBoundPattern() throws Exception {
+            try (RuleBase ruleBase = declaredTypesRuleBase()) {
+                KieSession session = ruleBase.session();
+                session.insert(person(ruleBase.factType("Person").orElseThrow(), "Ann", 30));
+                session.fireAllRules(); // prime, as every other test in this project's own convention does
+
+                QueryOutcome result = QueryRunner.run(
+                        ruleBase, ALWAYS_PRIME, PREAMBLE, "Person($n : name, age > 25)");
+
+                assertThat(result).isInstanceOf(QueryOutcome.Matched.class);
+                QueryOutcome.Matched matched = (QueryOutcome.Matched) result;
+                assertThat(matched.columns()).containsExactly("$n");
+                assertThat(matched.rows()).hasSize(1);
+                assertThat(matched.rows().get(0)).containsEntry("$n", "Ann");
+            }
+        }
+    }
+
+    @Nested
+    @DisplayName("a join across two types (the story's own second scenario)")
+    class Join {
+
+        @Test
+        @DisplayName("both bound variables become columns, in declaration order")
+        void joinAcrossTwoTypes() throws Exception {
+            try (RuleBase ruleBase = declaredTypesRuleBase()) {
+                KieSession session = ruleBase.session();
+                session.insert(person(ruleBase.factType("Person").orElseThrow(), "Ann", 30));
+                session.insert(order(ruleBase.factType("Order").orElseThrow(), "Ann", 120.0));
+                session.fireAllRules();
+
+                QueryOutcome result = QueryRunner.run(ruleBase, ALWAYS_PRIME, PREAMBLE,
+                        "Person($n : name) and Order(buyer == $n, $t : total)");
+
+                assertThat(result).isInstanceOf(QueryOutcome.Matched.class);
+                QueryOutcome.Matched matched = (QueryOutcome.Matched) result;
+                assertThat(matched.columns()).containsExactly("$n", "$t");
+                assertThat(matched.rows()).hasSize(1);
+                assertThat(matched.rows().get(0)).containsEntry("$n", "Ann").containsEntry("$t", 120.0);
+            }
+        }
+    }
+
+    @Nested
+    @DisplayName("implicit binding (\"No bound variables\")")
+    class ImplicitBinding {
+
+        @Test
+        @DisplayName("a fully unbound pattern draws a synthetic column, and it resolves to the fact itself")
+        void unboundPatternGetsASyntheticColumn() throws Exception {
+            try (RuleBase ruleBase = declaredTypesRuleBase()) {
+                KieSession session = ruleBase.session();
+                Object ann = person(ruleBase.factType("Person").orElseThrow(), "Ann", 30);
+                session.insert(ann);
+                session.fireAllRules();
+
+                QueryOutcome result = QueryRunner.run(ruleBase, ALWAYS_PRIME, PREAMBLE, "Person(age > 25)");
+
+                assertThat(result).isInstanceOf(QueryOutcome.Matched.class);
+                QueryOutcome.Matched matched = (QueryOutcome.Matched) result;
+                assertThat(matched.columns()).hasSize(1);
+                assertThat(matched.rows()).hasSize(1);
+                assertThat(matched.rows().get(0).get(matched.columns().get(0))).isSameAs(ann);
+            }
+        }
+
+        @Test
+        @DisplayName("a pattern inside not/exists contributes no column at all, but the query still runs")
+        void patternInsideNotOrExistsContributesNoColumn() throws Exception {
+            try (RuleBase ruleBase = declaredTypesRuleBase()) {
+                KieSession session = ruleBase.session();
+                session.insert(person(ruleBase.factType("Person").orElseThrow(), "Ann", 30));
+                session.fireAllRules();
+
+                QueryOutcome result = QueryRunner.run(ruleBase, ALWAYS_PRIME, PREAMBLE,
+                        "Person($n : name) and not Order(buyer == $n)");
+
+                assertThat(result).isInstanceOf(QueryOutcome.Matched.class);
+                QueryOutcome.Matched matched = (QueryOutcome.Matched) result;
+                assertThat(matched.columns())
+                        .as("only $n is a column — the not-pattern contributes none, "
+                                + "explicit or synthetic (verified in AdHocQueryContractTest)")
+                        .containsExactly("$n");
+                assertThat(matched.rows()).hasSize(1);
+            }
+        }
+    }
+
+    @Nested
+    @DisplayName("a malformed pattern")
+    class MalformedPattern {
+
+        @Test
+        @DisplayName("is rejected, the KieBase gains no lingering query, and an unrelated later call still works")
+        void rejectedAndLeavesNoResidue() throws Exception {
+            try (RuleBase ruleBase = declaredTypesRuleBase()) {
+                int rulesBefore = ruleCount(ruleBase);
+
+                QueryOutcome result = QueryRunner.run(ruleBase, ALWAYS_PRIME, PREAMBLE, "Persn(age > 25)");
+
+                assertThat(result).isInstanceOf(QueryOutcome.Rejected.class);
+                QueryOutcome.Rejected rejected = (QueryOutcome.Rejected) result;
+                assertThat(rejected.failures()).isNotEmpty();
+                assertThat(ruleCount(ruleBase))
+                        .as("the malformed query left no lingering resource behind (D-10, P-6)")
+                        .isEqualTo(rulesBefore);
+
+                KieSession session = ruleBase.session();
+                session.insert(person(ruleBase.factType("Person").orElseThrow(), "Ann", 30));
+                session.fireAllRules();
+                QueryOutcome laterResult = QueryRunner.run(ruleBase, ALWAYS_PRIME, PREAMBLE, "Person(age > 25)");
+
+                assertThat(laterResult)
+                        .as("a rejected query does not poison a later, unrelated one (P-6)")
+                        .isInstanceOf(QueryOutcome.Matched.class);
+            }
+        }
+
+        private int ruleCount(RuleBase ruleBase) {
+            return ruleBase.session().getKieBase().getKiePackage("shell").getRules().size();
+        }
+    }
+
+    @Nested
+    @DisplayName("C-10 also affects the first query added for a type (found in AdHocQueryContractTest)")
+    class C10Priming {
+
+        @Test
+        @DisplayName("the given Runnable is called before RuleBase.add, closing the defect for a real caller")
+        void primingRunnableClosesTheDefect() throws Exception {
+            try (RuleBase ruleBase = declaredTypesRuleBase()) {
+                KieSession session = ruleBase.session();
+                FactType personType = ruleBase.factType("Person").orElseThrow();
+                session.insert(person(personType, "Ann", 30));
+                session.insert(person(personType, "Bob", 40));
+                // Deliberately no fireAllRules() here — the exact C-10 trigger sequence.
+
+                QueryOutcome result = QueryRunner.run(
+                        ruleBase, session::fireAllRules, PREAMBLE, "Person(age > 25)");
+
+                assertThat(result).isInstanceOf(QueryOutcome.Matched.class);
+                assertThat(((QueryOutcome.Matched) result).rows())
+                        .as("primed correctly: two facts, two rows, not four")
+                        .hasSize(2);
+            }
+        }
+
+        @Test
+        @DisplayName("QueryRunner defers entirely to the given Runnable — a no-op one leaves C-10 open")
+        void aNoOpRunnableLeavesTheDefectOpen() throws Exception {
+            try (RuleBase ruleBase = declaredTypesRuleBase()) {
+                KieSession session = ruleBase.session();
+                FactType personType = ruleBase.factType("Person").orElseThrow();
+                session.insert(person(personType, "Ann", 30));
+                session.insert(person(personType, "Bob", 40));
+
+                QueryOutcome result = QueryRunner.run(ruleBase, ALWAYS_PRIME, PREAMBLE, "Person(age > 25)");
+
+                assertThat(result).isInstanceOf(QueryOutcome.Matched.class);
+                assertThat(((QueryOutcome.Matched) result).rows())
+                        .as("proves QueryRunner does not implement its own safety check — it "
+                                + "relies entirely on the caller's Runnable, which here does nothing")
+                        .hasSize(4);
+            }
+        }
+    }
+}

@@ -430,6 +430,14 @@ class TextRendererTest {
 
             assertThat(TextRenderer.render(failed, quiet)).isPresent();
         }
+
+        @Test
+        @DisplayName("does not suppress QueryResult — it is /query's entire answer (US-24 task T6)")
+        void doesNotSuppressQueryResult() {
+            Outcome.QueryResult result = new Outcome.QueryResult(List.of("$n"), List.of());
+
+            assertThat(TextRenderer.render(result, quiet)).isPresent();
+        }
     }
 
     @Nested
@@ -512,6 +520,55 @@ class TextRendererTest {
             String rendered = TextRenderer.render(failed, colorEnabled).orElseThrow();
 
             assertThat(rendered).contains("[31m").contains("[0m");
+        }
+    }
+
+    @Nested
+    @DisplayName("QueryResult (US-24 task T6)")
+    class QueryResultRendering {
+
+        @Test
+        @DisplayName("T6's own first failing test: the story's own three-column transcript block")
+        void rendersTheStorysOwnTranscriptBlock() {
+            Outcome.QueryResult result = new Outcome.QueryResult(
+                    List.of("$n", "$a", "$t"),
+                    List.of(new Outcome.QueryRow(List.of(
+                            new Outcome.FieldValue("$n", "\"Anna\""),
+                            new Outcome.FieldValue("$a", "31"),
+                            new Outcome.FieldValue("$t", "120.00")))));
+
+            assertThat(TextRenderer.render(result, PLAIN).orElseThrow()).isEqualTo("""
+                     $n       $a   $t
+                     "Anna"   31   120.00
+                    1 row(s)""");
+        }
+
+        @Test
+        @DisplayName("columns are aligned to the widest value each holds, header included")
+        void columnsAlignToTheWidestValue() {
+            Outcome.QueryResult result = new Outcome.QueryResult(
+                    List.of("$n"),
+                    List.of(new Outcome.QueryRow(List.of(new Outcome.FieldValue("$n", "\"Christopher\""))),
+                            new Outcome.QueryRow(List.of(new Outcome.FieldValue("$n", "\"Bo\"")))));
+
+            String rendered = TextRenderer.render(result, PLAIN).orElseThrow();
+
+            assertThat(rendered).isEqualTo("""
+                     $n
+                     "Christopher"
+                     "Bo"
+                    2 row(s)""");
+        }
+
+        @Test
+        @DisplayName("the row count is the real row count, printed as \"N row(s)\"")
+        void theRowCountIsTheRealRowCount() {
+            Outcome.QueryResult result = new Outcome.QueryResult(List.of("$n"),
+                    List.of(new Outcome.QueryRow(List.of(new Outcome.FieldValue("$n", "1"))),
+                            new Outcome.QueryRow(List.of(new Outcome.FieldValue("$n", "2"))),
+                            new Outcome.QueryRow(List.of(new Outcome.FieldValue("$n", "3")))));
+
+            assertThat(TextRenderer.render(result, PLAIN).orElseThrow()).endsWith("3 row(s)");
         }
     }
 }

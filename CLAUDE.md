@@ -30,15 +30,15 @@ The full set is in the constitution. These are the ones that fail silently:
 
 ## Current work
 
-`docs/tasks/` holds per-story task plans — working material, not authority, and deletable
-once the story ships. `docs/tasks/us-07.adoc` (US-07 Declare fact types) and
-`docs/tasks/us-08.adoc` (US-08 Define rules) both shipped in full and are kept only for
-reference. The active plan is
-[`docs/tasks/milestone-working-memory.adoc`](docs/tasks/milestone-working-memory.adoc): the
-smallest set of stories that makes the shell usable end to end — insert a fact, fire the
-rules, read a query's results. Its first story has its own breakdown,
-[`docs/tasks/us-16.adoc`](docs/tasks/us-16.adoc) (US-16 Insert a fact, nine tasks, none
-started yet); `US-20`, `US-21`, `US-24` and `US-25` follow once it lands.
+`docs/tasks/M1/` holds per-story task plans — working material, not authority, and deletable
+once the story ships. `us-07.adoc`, `us-08.adoc`, `us-16.adoc`, `us-20.adoc`, `us-21.adoc` and
+`us-24.adoc` all shipped in full and are kept only for reference. The active plan is
+[`docs/tasks/M1/milestone-working-memory.adoc`](docs/tasks/M1/milestone-working-memory.adoc):
+the smallest set of stories that makes the shell usable end to end — insert a fact, fire the
+rules, read a query's results. `US-25` (read results as a table) is the one story left in it —
+`/query` (`US-24`) already renders a basic aligned table sufficient for its own scenarios;
+`US-25` hardens it (wide-value truncation, `--wrap`/`--vertical`, the exact empty-result
+wording, and a deterministic-ordering proof).
 
 ## Before touching the rule-base layer
 

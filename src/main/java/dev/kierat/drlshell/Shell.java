@@ -63,12 +63,14 @@ public final class Shell implements AutoCloseable {
 
     public Shell() {
         // /insert (US-16 task T7) is this registry's first real entry, /facts (US-20 task
-        // T5) its second, /fire (US-21 task T5) its third — every other /command keeps
-        // returning today's "not implemented" NoOp until its own story lands.
+        // T5) its second, /fire (US-21 task T5) its third, /query (US-24 task T5) its fourth
+        // — every other /command keeps returning today's "not implemented" NoOp until its
+        // own story lands.
         this.commandRegistry = new CommandRegistry(List.of(
                 new InsertCommand(factCodec, factHandleRegistry, ruleBase.session()),
                 new FactsCommand(factHandleRegistry, factCodec, ruleBase.session(), ruleBase::factType),
-                new FireCommand(ruleBase.session())));
+                new FireCommand(ruleBase.session()),
+                new QueryCommand(ruleBase, this::primeAgendaIfSafe, this::rulePreamble, factCodec)));
     }
 
     /** Test seam (US-16 task T2): inject a registry pre-populated with test doubles. */
@@ -260,10 +262,13 @@ public final class Shell implements AutoCloseable {
 
     /**
      * Closes {@code solution-design.adoc}'s {@code C-10}: a fact inserted but never fired over
-     * is matched <em>twice</em> by the first rule later added for it, unless {@code
-     * fireAllRules()} runs at least once, as a no-op, between the insert and that rule's
-     * addition. Called immediately before every rule installation ({@code add} or {@code
-     * replace}) — before the new rule ever reaches {@code RuleBase}, which the fix requires:
+     * is matched <em>twice</em> by the first rule — or, found spiking {@code US-24} task
+     * {@code T2}, the first ad-hoc query — later added for it, unless {@code fireAllRules()}
+     * runs at least once, as a no-op, between the insert and that addition. Called immediately
+     * before every rule installation ({@code add} or {@code replace}), and passed to {@link
+     * QueryCommand} as a {@code Runnable} for {@link dev.kierat.drlshell.memory.QueryRunner}
+     * to call immediately before installing a transient query — before the new construct ever
+     * reaches {@code RuleBase} either way, which the fix requires:
      * spiking this empirically found that priming <em>after</em> a matching rule already exists
      * does not merely fail to help, it silently discards the very match it was meant to
      * preserve (confirmed against a real, unfiltered {@code fireAllRules()} call made after

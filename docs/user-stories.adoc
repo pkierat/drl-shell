@@ -1286,6 +1286,29 @@ drl> /query Person($n : name, $a : age) and Order(buyer == $n, $t : total)
 1 row(s)
 ----
 
+NOTE: *"Named and ad-hoc forms are distinguished"* has no named form to distinguish from
+until `US-10` (define named queries) exists — no query can be defined by name yet, so the
+"defined query name" branch of this scenario is currently unreachable, not merely untested.
+`/query`'s entire argument is read as ad-hoc patterns for as long as that remains true;
+`US-23` picks the dispatch back up once a named query can actually be typed.
+
+NOTE: *"Matches are shown as a table with a column per bound variable"* is built here only
+to the depth this story's own transcript needs: an aligned table with a `"N row(s)"` footer.
+Wide-value truncation, `--wrap`/`--vertical`, the exact wording for an empty result, and a
+test proving row order is stable across two runs of the same query are `US-25`'s own scope —
+see that story's "Wide values" and "Empty result" scenarios.
+
+NOTE: *"The shell binds each pattern's fact implicitly"* reaches an unbound base pattern
+anywhere in the LHS except inside `not`, `exists` or `forall` — verified that a binding there,
+explicit or synthetic, compiles but cannot be read back at all (`QueryResultsRow.get` throws),
+because `not`/`exists`/`forall` semantically have nothing to bind, not because
+`drools-drl-parser` cannot reach that far. See `solution-design.adoc` `D-10` and
+`docs/tasks/M1/us-24.adoc` task `T2`.
+
+NOTE: *"The error is reported as in US-15"* still means a located `Outcome.Diagnostic`, but
+an ad-hoc query is never a `Snippet` (`solution-design.adoc` `D-10`) — it has no snippet id
+for the diagnostic to carry, unlike every other rejection this shell reports.
+
 === US-25 Read results as a table
 
 [quote]
