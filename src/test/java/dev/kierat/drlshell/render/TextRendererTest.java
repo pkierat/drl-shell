@@ -23,7 +23,8 @@ import dev.kierat.drlshell.definitions.SnippetKind;
  */
 class TextRendererTest {
 
-    private static final TextRenderer.Options PLAIN = new TextRenderer.Options(false, false);
+    private static final TextRenderer.Options PLAIN =
+            new TextRenderer.Options(false, false, TextRenderer.DEFAULT_TABLE_WIDTH);
 
     @Nested
     @DisplayName("Defined")
@@ -175,7 +176,7 @@ class TextRendererTest {
                     1, OptionalInt.empty(), "x");
 
             assertThat(TextRenderer.render(new Outcome.Rejected(List.of(diagnostic)),
-                    new TextRenderer.Options(false, true)))
+                    new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH)))
                     .isPresent();
         }
 
@@ -188,7 +189,7 @@ class TextRendererTest {
             String plain = TextRenderer.render(new Outcome.Rejected(List.of(diagnostic)), PLAIN)
                     .orElseThrow();
             String coloured = TextRenderer.render(new Outcome.Rejected(List.of(diagnostic)),
-                    new TextRenderer.Options(true, false)).orElseThrow();
+                    new TextRenderer.Options(true, false, TextRenderer.DEFAULT_TABLE_WIDTH)).orElseThrow();
 
             assertThat(plain).doesNotContain("[");
             assertThat(coloured).contains("[").contains("broken");
@@ -353,7 +354,7 @@ class TextRendererTest {
     @DisplayName("--quiet (P-7: suppresses confirmations, never errors)")
     class QuietMode {
 
-        private final TextRenderer.Options quiet = new TextRenderer.Options(false, true);
+        private final TextRenderer.Options quiet = new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH);
 
         @Test
         @DisplayName("suppresses Defined")
@@ -434,7 +435,7 @@ class TextRendererTest {
         @Test
         @DisplayName("does not suppress QueryResult — it is /query's entire answer (US-24 task T6)")
         void doesNotSuppressQueryResult() {
-            Outcome.QueryResult result = new Outcome.QueryResult(List.of("$n"), List.of());
+            Outcome.QueryResult result = new Outcome.QueryResult(List.of("$n"), List.of(), Outcome.Layout.TABLE);
 
             assertThat(TextRenderer.render(result, quiet)).isPresent();
         }
@@ -515,7 +516,7 @@ class TextRendererTest {
         @DisplayName("is colourised like a Rejected diagnostic, under the same colorEnabled option")
         void isColourisedLikeARejectedDiagnostic() {
             Outcome.FireFailed failed = new Outcome.FireFailed(0, List.of(), "boom", "kaboom", Optional.empty());
-            TextRenderer.Options colorEnabled = new TextRenderer.Options(true, false);
+            TextRenderer.Options colorEnabled = new TextRenderer.Options(true, false, TextRenderer.DEFAULT_TABLE_WIDTH);
 
             String rendered = TextRenderer.render(failed, colorEnabled).orElseThrow();
 
@@ -535,7 +536,8 @@ class TextRendererTest {
                     List.of(new Outcome.QueryRow(List.of(
                             new Outcome.FieldValue("$n", "\"Anna\""),
                             new Outcome.FieldValue("$a", "31"),
-                            new Outcome.FieldValue("$t", "120.00")))));
+                            new Outcome.FieldValue("$t", "120.00")))),
+                    Outcome.Layout.TABLE);
 
             assertThat(TextRenderer.render(result, PLAIN).orElseThrow()).isEqualTo("""
                      $n       $a   $t
@@ -549,7 +551,8 @@ class TextRendererTest {
             Outcome.QueryResult result = new Outcome.QueryResult(
                     List.of("$n"),
                     List.of(new Outcome.QueryRow(List.of(new Outcome.FieldValue("$n", "\"Christopher\""))),
-                            new Outcome.QueryRow(List.of(new Outcome.FieldValue("$n", "\"Bo\"")))));
+                            new Outcome.QueryRow(List.of(new Outcome.FieldValue("$n", "\"Bo\"")))),
+                    Outcome.Layout.TABLE);
 
             String rendered = TextRenderer.render(result, PLAIN).orElseThrow();
 
@@ -566,9 +569,109 @@ class TextRendererTest {
             Outcome.QueryResult result = new Outcome.QueryResult(List.of("$n"),
                     List.of(new Outcome.QueryRow(List.of(new Outcome.FieldValue("$n", "1"))),
                             new Outcome.QueryRow(List.of(new Outcome.FieldValue("$n", "2"))),
-                            new Outcome.QueryRow(List.of(new Outcome.FieldValue("$n", "3")))));
+                            new Outcome.QueryRow(List.of(new Outcome.FieldValue("$n", "3")))),
+                    Outcome.Layout.TABLE);
 
             assertThat(TextRenderer.render(result, PLAIN).orElseThrow()).endsWith("3 row(s)");
+        }
+
+        @Test
+        @DisplayName("an empty result (TABLE) renders the column headers, then \"0 row(s)\", no data rows "
+                + "(US-25 task T6)")
+        void anEmptyTableResultRendersHeadersThenZeroRows() {
+            Outcome.QueryResult result = new Outcome.QueryResult(
+                    List.of("$n", "$a"), List.of(), Outcome.Layout.TABLE);
+
+            assertThat(TextRenderer.render(result, PLAIN).orElseThrow()).isEqualTo("""
+                     $n   $a
+                    0 row(s)""");
+        }
+    }
+
+    @Nested
+    @DisplayName("QueryResult truncation and layouts (US-25 task T6)")
+    class QueryResultLayouts {
+
+        private static final TextRenderer.Options NARROW = new TextRenderer.Options(false, false, 20);
+
+        @Test
+        @DisplayName("TABLE: a value cell wider than the table width is truncated with an ellipsis")
+        void tableTruncatesAnOverlongValue() {
+            String longValue = "\"" + "x".repeat(30) + "\"";
+            Outcome.QueryResult result = new Outcome.QueryResult(
+                    List.of("$n"),
+                    List.of(new Outcome.QueryRow(List.of(new Outcome.FieldValue("$n", longValue)))),
+                    Outcome.Layout.TABLE);
+
+            String rendered = TextRenderer.render(result, NARROW).orElseThrow();
+
+            assertThat(rendered)
+                    .as("truncated to tableWidth - 3 (17) characters plus \"...\"")
+                    .contains("\"" + "x".repeat(16) + "...")
+                    .doesNotContain(longValue);
+        }
+
+        @Test
+        @DisplayName("TABLE: a header cell is never truncated, only value cells")
+        void tableNeverTruncatesAHeaderCell() {
+            Outcome.QueryResult result = new Outcome.QueryResult(
+                    List.of("$n"),
+                    List.of(new Outcome.QueryRow(List.of(new Outcome.FieldValue("$n", "\"short\"")))),
+                    Outcome.Layout.TABLE);
+
+            String rendered = TextRenderer.render(result, NARROW).orElseThrow();
+
+            assertThat(rendered).contains("$n").contains("\"short\"").doesNotContain("...");
+        }
+
+        @Test
+        @DisplayName("WRAP: the same aligned table, but an overlong value is rendered in full")
+        void wrapRendersAnOverlongValueInFull() {
+            String longValue = "\"" + "x".repeat(30) + "\"";
+            Outcome.QueryResult result = new Outcome.QueryResult(
+                    List.of("$n"),
+                    List.of(new Outcome.QueryRow(List.of(new Outcome.FieldValue("$n", longValue)))),
+                    Outcome.Layout.WRAP);
+
+            String rendered = TextRenderer.render(result, NARROW).orElseThrow();
+
+            assertThat(rendered).contains(longValue).doesNotContain("...").contains("1 row(s)");
+        }
+
+        @Test
+        @DisplayName("VERTICAL: one \"column: value\" line per cell, a blank line between rows, "
+                + "values never truncated")
+        void verticalRendersColumnValueBlocksSeparatedByABlankLine() {
+            String longValue = "\"" + "x".repeat(30) + "\"";
+            Outcome.QueryResult result = new Outcome.QueryResult(
+                    List.of("$n", "$a"),
+                    List.of(new Outcome.QueryRow(List.of(
+                                    new Outcome.FieldValue("$n", longValue),
+                                    new Outcome.FieldValue("$a", "31"))),
+                            new Outcome.QueryRow(List.of(
+                                    new Outcome.FieldValue("$n", "\"Bo\""),
+                                    new Outcome.FieldValue("$a", "12")))),
+                    Outcome.Layout.VERTICAL);
+
+            String rendered = TextRenderer.render(result, NARROW).orElseThrow();
+
+            assertThat(rendered).isEqualTo(
+                    "$n: " + longValue + "\n"
+                            + "$a: 31\n"
+                            + "\n"
+                            + "$n: \"Bo\"\n"
+                            + "$a: 12\n"
+                            + "\n"
+                            + "2 row(s)");
+        }
+
+        @Test
+        @DisplayName("VERTICAL: an empty result renders \"0 row(s)\" alone, no header")
+        void verticalEmptyResultRendersZeroRowsAlone() {
+            Outcome.QueryResult result = new Outcome.QueryResult(
+                    List.of("$n"), List.of(), Outcome.Layout.VERTICAL);
+
+            assertThat(TextRenderer.render(result, PLAIN).orElseThrow()).isEqualTo("0 row(s)");
         }
     }
 }

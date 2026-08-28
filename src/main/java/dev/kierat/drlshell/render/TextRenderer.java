@@ -36,6 +36,16 @@ public final class TextRenderer {
      */
     private static final int COLUMN_GAP = 3;
 
+    /**
+     * Fallback table width (US-25 task T1) when the real terminal reports none — a dumb
+     * terminal, or output piped to a file. {@code DrlShell} reads {@code
+     * Terminal.getWidth()} and falls back to this constant rather than this pure renderer
+     * ever touching a {@code Terminal} itself (D-7).
+     */
+    public static final int DEFAULT_TABLE_WIDTH = 80;
+
+    private static final String ELLIPSIS = "...";
+
     private static final String RED = "[31m";
     private static final String RESET = "[0m";
 
@@ -64,7 +74,7 @@ public final class TextRenderer {
             case Outcome.RulesFired fired -> Optional.of(rulesFired(fired));
             case Outcome.FireFailed failed -> Optional.of(fireFailed(failed, options));
             // /query's entire answer (US-24 task T6) — same reasoning, not suppressed by --quiet.
-            case Outcome.QueryResult result -> Optional.of(queryResult(result));
+            case Outcome.QueryResult result -> Optional.of(queryResult(result, options));
         };
     }
 
@@ -252,17 +262,19 @@ public final class TextRenderer {
     }
 
     /**
-     * {@code /query <patterns>} (US-24 task T6): the story's own transcript —
-     * {@code $n}/{@code $a}/{@code $t} headers, one row per match, then {@code "N row(s)"} —
-     * built to the depth this story's own scenarios need, per
-     * {@code docs/tasks/M1/us-24.adoc}'s own split with `US-25`: this is a basic, aligned
-     * table, the same "widest value plus a fixed gap" rule (and the same {@link #COLUMN_GAP})
-     * {@link #factsListed} already established, applied to the bound-variable columns instead
-     * of {@code id}/{@code type}/{@code fact}. Wide-value truncation, {@code --wrap}/
-     * {@code --vertical}, and the exact wording for zero rows are `US-25`'s own scope, not
-     * pinned by a test here.
+     * {@code /query <patterns>} (US-24 task T6, hardened by US-25 task T6): dispatches on
+     * {@link Outcome.QueryResult#layout()} — {@code TABLE} is the story's own transcript,
+     * {@code $n}/{@code $a}/{@code $t} headers, one row per match, then {@code "N row(s)"},
+     * the same "widest value plus a fixed gap" rule (and the same {@link #COLUMN_GAP})
+     * {@link #factsListed} already established; {@code WRAP} is the identical table with
+     * truncation skipped; {@code VERTICAL} is {@link #queryResultVertical}.
      */
-    private static String queryResult(Outcome.QueryResult result) {
+    private static String queryResult(Outcome.QueryResult result, Options options) {
+        if (result.layout() == Outcome.Layout.VERTICAL) {
+            return queryResultVertical(result);
+        }
+        boolean truncate = result.layout() == Outcome.Layout.TABLE;
+
         List<String> columns = result.columns();
         int columnCount = columns.size();
         List<List<String>> columnCells = new ArrayList<>();
@@ -272,7 +284,8 @@ public final class TextRenderer {
         for (Outcome.QueryRow row : result.rows()) {
             List<Outcome.FieldValue> cells = row.cells();
             for (int i = 0; i < columnCount; i++) {
-                columnCells.get(i).add(cells.get(i).value());
+                String value = cells.get(i).value();
+                columnCells.get(i).add(truncate ? truncate(value, options.tableWidth()) : value);
             }
         }
 
@@ -288,6 +301,41 @@ public final class TextRenderer {
             for (int col = 0; col < columnCount; col++) {
                 String value = columnCells.get(col).get(lineIndex);
                 text.append(col == columnCount - 1 ? value : padRight(value, widths[col]));
+            }
+            text.append('\n');
+        }
+        text.append(result.rows().size()).append(" row(s)");
+        return text.toString();
+    }
+
+    /**
+     * A single value cell wider than {@code tableWidth} is shortened to {@code tableWidth - 3}
+     * characters plus {@link #ELLIPSIS} (US-25 task T1) — never a header cell, and column
+     * widths are never redistributed to squeeze a table narrower than its columns' combined
+     * width; only an individual overlong value is shortened.
+     */
+    private static String truncate(String value, int tableWidth) {
+        int budget = tableWidth - ELLIPSIS.length();
+        if (value.length() <= tableWidth || budget <= 0) {
+            return value;
+        }
+        return value.substring(0, budget) + ELLIPSIS;
+    }
+
+    /**
+     * {@code --vertical} (US-25 task T6): one {@code "column: value"} line per cell, in column
+     * order, values never truncated, a blank line between rows and none after the last, then
+     * the story's own count footer. An empty result renders {@code "0 row(s)"} alone — this
+     * layout has no header row of its own, since each row already carries its own column names
+     * beside its values, so there is nothing to print when there are no rows.
+     */
+    private static String queryResultVertical(Outcome.QueryResult result) {
+        StringBuilder text = new StringBuilder();
+        List<String> columns = result.columns();
+        for (Outcome.QueryRow row : result.rows()) {
+            List<Outcome.FieldValue> cells = row.cells();
+            for (int i = 0; i < columns.size(); i++) {
+                text.append(columns.get(i)).append(": ").append(cells.get(i).value()).append('\n');
             }
             text.append('\n');
         }
@@ -338,6 +386,11 @@ public final class TextRenderer {
         return options.colorEnabled() ? RED + text + RESET : text;
     }
 
-    public record Options(boolean colorEnabled, boolean quiet) {
+    /**
+     * @param tableWidth the real terminal's width (US-25 task T1/T5), never read by this class
+     *         from a {@code Terminal} itself — {@code DrlShell} resolves it once, the same
+     *         boundary already kept for {@code colorEnabled} (US-36)
+     */
+    public record Options(boolean colorEnabled, boolean quiet, int tableWidth) {
     }
 }

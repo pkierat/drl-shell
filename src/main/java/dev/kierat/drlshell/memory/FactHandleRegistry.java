@@ -1,10 +1,12 @@
 package dev.kierat.drlshell.memory;
 
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.Set;
 
 import org.kie.api.runtime.rule.FactHandle;
 
@@ -28,6 +30,15 @@ import org.kie.api.runtime.rule.FactHandle;
  * to its handle. Resolving an ambiguous pattern to one or more ids is {@code US-19}'s job
  * (D-10), and the reverse (handle-to-id) lookup is built when {@code /update}/{@code /delete}
  * need it — not before (P-4).
+ *
+ * <p>{@link #reconcile} is this class's one addition past what {@code US-16} originally
+ * needed (US-20 amendment, found running the shell rather than reading the spec): a rule's
+ * own consequence can call {@code insert} or {@code insertLogical} and get back a real,
+ * live {@code FactHandle} that never passes through {@link #assign} — the engine hands it to
+ * the consequence, not to the shell. Left unreconciled, such a fact is counted by {@code
+ * KieSession.getFactCount()} and returned by {@code getObjects()}, yet invisible to every
+ * command built on this registry, {@code /facts} included — exactly the gap this class exists
+ * to prevent for shell-driven inserts, just not yet closed for engine-driven ones.
  *
  * <p>Not thread-safe, for the same reason {@code SnippetStore} is not: the shell is
  * single-threaded by design.
@@ -56,6 +67,26 @@ public final class FactHandleRegistry {
 
     /** One {@code (id, handle)} pair, as returned by {@link #entries()}. */
     public record Entry(int id, FactHandle handle) {}
+
+    /**
+     * Assigns an id to every handle in {@code liveHandles} this registry does not already
+     * hold — the same monotonic id space {@link #assign} hands out, so a handle reconciled
+     * here today keeps that exact id on every later call, whether the caller reconciles again
+     * or the handle later comes back through {@link #resolve}. A handle already known (because
+     * {@link #assign} was called for it directly, by {@code /insert} or {@code /update}, or by
+     * an earlier {@code reconcile} call) is left untouched — never reassigned, never
+     * duplicated. Order among newly discovered handles follows {@code liveHandles}' own
+     * iteration order, which is all a single reconciling caller needs: nothing here promises
+     * an order stable across two different {@code KieSession} states.
+     */
+    public void reconcile(Iterable<FactHandle> liveHandles) {
+        Set<FactHandle> known = new HashSet<>(byId.values());
+        for (FactHandle handle : liveHandles) {
+            if (known.add(handle)) {
+                assign(handle);
+            }
+        }
+    }
 
     /**
      * The handle behind {@code id} (e.g. {@code "$2"}), if any. Malformed input — no leading

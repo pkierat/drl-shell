@@ -92,9 +92,20 @@ public final class DrlShell implements Callable<Integer> {
             LineReader reader = LineReaderBuilder.builder().terminal(terminal).build();
             boolean colorEnabled = !Terminal.TYPE_DUMB.equals(terminal.getType())
                     && System.getenv("NO_COLOR") == null;
-            TextRenderer.Options renderOptions = new TextRenderer.Options(colorEnabled, quiet);
+            TextRenderer.Options renderOptions =
+                    new TextRenderer.Options(colorEnabled, quiet, resolveTableWidth(terminal));
             return new InteractiveDriver(shell, reader, out, renderOptions).run();
         }
+    }
+
+    /**
+     * A dumb terminal, or output piped to a file, reports width {@code 0} — confirmed against
+     * a real dumb terminal (US-25 task T5, P-3), not assumed from JLine's own documentation.
+     * {@link TextRenderer#DEFAULT_TABLE_WIDTH} is the documented fallback; the pure renderer
+     * itself never reads a {@link Terminal} (D-7).
+     */
+    static int resolveTableWidth(Terminal terminal) {
+        return terminal.getWidth() > 0 ? terminal.getWidth() : TextRenderer.DEFAULT_TABLE_WIDTH;
     }
 
     public static String banner() {

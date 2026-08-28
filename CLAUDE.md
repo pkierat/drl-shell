@@ -31,14 +31,14 @@ The full set is in the constitution. These are the ones that fail silently:
 ## Current work
 
 `docs/tasks/M1/` holds per-story task plans — working material, not authority, and deletable
-once the story ships. `us-07.adoc`, `us-08.adoc`, `us-16.adoc`, `us-20.adoc`, `us-21.adoc` and
-`us-24.adoc` all shipped in full and are kept only for reference. The active plan is
-[`docs/tasks/M1/milestone-working-memory.adoc`](docs/tasks/M1/milestone-working-memory.adoc):
-the smallest set of stories that makes the shell usable end to end — insert a fact, fire the
-rules, read a query's results. `US-25` (read results as a table) is the one story left in it —
-`/query` (`US-24`) already renders a basic aligned table sufficient for its own scenarios;
-`US-25` hardens it (wide-value truncation, `--wrap`/`--vertical`, the exact empty-result
-wording, and a deterministic-ordering proof).
+once the story ships. `us-07.adoc`, `us-08.adoc`, `us-16.adoc`, `us-20.adoc`, `us-21.adoc`,
+`us-24.adoc` and `us-25.adoc` all shipped in full and are kept only for reference.
+[`docs/tasks/M1/milestone-working-memory.adoc`](docs/tasks/M1/milestone-working-memory.adoc)
+— the smallest set of stories that makes the shell usable end to end: insert a fact, fire the
+rules, read a query's results — is complete: all five of its stories, `US-16` through `US-25`,
+have shipped. The next milestone is not yet planned;
+`milestone-working-memory.adoc`'s own "Explicitly deferred" table (`US-06`/`US-04`, `US-10`,
+`US-17`–`US-19`, `US-22`) is the natural starting point for scoping it.
 
 ## Before touching the rule-base layer
 

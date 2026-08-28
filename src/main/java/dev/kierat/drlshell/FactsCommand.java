@@ -15,10 +15,14 @@ import dev.kierat.drlshell.memory.FieldValue;
 
 /**
  * {@code /facts [<TypeName> | $N]} (US-20): reads working memory back, in three shapes —
- * every live fact, every fact of one type, or one fact in full. Never mutates anything:
- * every branch reads through {@link FactHandleRegistry#entries()} and {@link KieSession
- * #getObject}, none calls {@code session.insert}, {@code assign} or any retraction, so
- * {@code P-6} holds structurally rather than needing a rollback path.
+ * every live fact, every fact of one type, or one fact in full. Never mutates working memory
+ * or the rule base: every branch reads through {@link FactHandleRegistry#entries()} and
+ * {@link KieSession#getObject}, none calls {@code session.insert} or any retraction, so
+ * {@code P-6} holds structurally rather than needing a rollback path. It does call {@link
+ * FactHandleRegistry#reconcile} first (US-20 amendment) — pure bookkeeping that assigns a
+ * {@code $N} to a handle a rule's own consequence created (via {@code insert} or {@code
+ * insertLogical}) and the shell never saw, so such a fact is listed like any other rather than
+ * silently omitted; it never touches the session or a fact's identity.
  *
  * <p>Argument dispatch (US-20 task T1's own amendment): {@code $N} inspects one fact in
  * full; an argument containing {@code (} is the deferred "filter by pattern" shape
@@ -58,6 +62,7 @@ final class FactsCommand implements ShellCommand {
 
     @Override
     public Outcome execute(String arguments) {
+        factHandleRegistry.reconcile(session.getFactHandles());
         String trimmed = arguments.strip();
         if (trimmed.isEmpty()) {
             return listAll(Optional.empty());

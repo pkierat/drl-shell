@@ -11,8 +11,10 @@ import dev.kierat.drlshell.render.TextRenderer;
  * Steps for {@code features/list-working-memory.feature} (US-20, task T7).
  *
  * <p>Reuses {@code InsertFactsSteps}' {@code "I type {string}"} and {@code "the shell prints
- * {string}"} steps, and {@code DeclareFactTypesSteps}' {@code "a type {string} has already
- * been declared:"} step — none of those are this story's own concern to re-implement.
+ * {string}"} steps, {@code DeclareFactTypesSteps}' {@code "a type {string} has already
+ * been declared:"} step, and — for the logical-insert amendment below — {@code
+ * DefineRulesSteps}' {@code "a rule {string} already exists:"} step — none of those are this
+ * story's own concern to re-implement.
  *
  * <p>Written after {@code Shell} already dispatches {@code /facts} for real (US-20 tasks
  * T2–T6): the same deviation from P-2's own "written first" discipline that {@code
@@ -100,7 +102,17 @@ public class FactsSteps {
                 noOp -> assertThat(noOp.explanation()).contains("$99"));
     }
 
+    @Then("the logically-inserted fact is listed, with a handle id of its own")
+    public void theLogicallyInsertedFactIsListedWithAHandleIdOfItsOwn() {
+        assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.FactsListed.class, listed -> {
+            assertThat(listed.rows()).extracting(Outcome.FactRow::typeName).contains("Adult");
+            assertThat(listed.rows()).extracting(Outcome.FactRow::handleId)
+                    .as("ids stay unique even for a handle the registry did not create")
+                    .doesNotHaveDuplicates();
+        });
+    }
+
     private String rendered() {
-        return TextRenderer.render(fixture.lastOutcome(), new TextRenderer.Options(false, false)).orElseThrow();
+        return TextRenderer.render(fixture.lastOutcome(), new TextRenderer.Options(false, false, TextRenderer.DEFAULT_TABLE_WIDTH)).orElseThrow();
     }
 }

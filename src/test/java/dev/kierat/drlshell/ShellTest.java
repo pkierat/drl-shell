@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.kie.api.definition.type.FactType;
 
 import dev.kierat.drlshell.definitions.SnippetKind;
+import dev.kierat.drlshell.render.TextRenderer;
 
 /**
  * T8: {@code Shell.execute} is the single seam (D-7) — every assertion here is on the
@@ -829,6 +830,67 @@ class ShellTest {
                     listed -> assertThat(listed.rows()).isEmpty());
         }
 
+        @Test
+        @DisplayName("US-20 amendment: a fact a rule's own consequence inserts logically is "
+                + "listed too, not only facts the shell itself inserted — reproduces the bug "
+                + "reported live: getObjects() counts it, /facts used to silently omit it "
+                + "because FactHandleRegistry never saw a handle it did not create itself")
+        void aLogicallyInsertedFactIsListedToo() {
+            declarePerson();
+            shell.execute("""
+                    declare Adult
+                    end
+                    """);
+            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+            shell.execute("""
+                    rule "adult"
+                    when
+                        $p : Person(age >= 18)
+                    then
+                        insertLogical(new Adult());
+                    end
+                    """);
+
+            shell.session().fireAllRules();
+
+            Outcome result = shell.execute("/facts").orElseThrow();
+
+            assertThat(result).isInstanceOfSatisfying(Outcome.FactsListed.class,
+                    listed -> assertThat(listed.rows()).extracting(Outcome.FactRow::typeName)
+                            .containsExactlyInAnyOrder("Person", "Adult"));
+        }
+
+        @Test
+        @DisplayName("a logically-inserted fact's assigned id is stable across repeated "
+                + "/facts calls, the same monotonic-and-never-reused discipline explicit "
+                + "/insert ids already carry")
+        void aLogicallyInsertedFactKeepsTheSameIdAcrossRepeatedCalls() {
+            declarePerson();
+            shell.execute("""
+                    declare Adult
+                    end
+                    """);
+            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+            shell.execute("""
+                    rule "adult"
+                    when
+                        $p : Person(age >= 18)
+                    then
+                        insertLogical(new Adult());
+                    end
+                    """);
+            shell.session().fireAllRules();
+
+            Outcome.FactsListed first = (Outcome.FactsListed) shell.execute("/facts").orElseThrow();
+            Outcome.FactsListed second = (Outcome.FactsListed) shell.execute("/facts").orElseThrow();
+
+            int adultIdFirst = first.rows().stream()
+                    .filter(row -> row.typeName().equals("Adult")).findFirst().orElseThrow().handleId();
+            int adultIdSecond = second.rows().stream()
+                    .filter(row -> row.typeName().equals("Adult")).findFirst().orElseThrow().handleId();
+            assertThat(adultIdSecond).isEqualTo(adultIdFirst);
+        }
+
         private void declarePerson() {
             shell.execute("""
                     declare Person
@@ -923,6 +985,91 @@ class ShellTest {
         }
     }
 
+    @Nested
+    @DisplayName("/query [--wrap|--vertical] <patterns> (US-25 task T4)")
+    class QueryLayoutFlags {
+
+        @Test
+        @DisplayName("no flag selects Layout.TABLE, today's own behaviour, byte for byte")
+        void noFlagSelectsTable() {
+            declarePerson();
+            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+
+            Outcome result = shell.execute("/query Person($n : name, age > 25)").orElseThrow();
+
+            assertThat(result).isInstanceOfSatisfying(Outcome.QueryResult.class,
+                    queryResult -> assertThat(queryResult.layout()).isEqualTo(Outcome.Layout.TABLE));
+        }
+
+        @Test
+        @DisplayName("--wrap selects Layout.WRAP")
+        void wrapSelectsWrap() {
+            declarePerson();
+            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+
+            Outcome result = shell.execute("/query --wrap Person($n : name, age > 25)").orElseThrow();
+
+            assertThat(result).isInstanceOfSatisfying(Outcome.QueryResult.class,
+                    queryResult -> assertThat(queryResult.layout()).isEqualTo(Outcome.Layout.WRAP));
+        }
+
+        @Test
+        @DisplayName("--vertical selects Layout.VERTICAL")
+        void verticalSelectsVertical() {
+            declarePerson();
+            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+
+            Outcome result = shell.execute("/query --vertical Person($n : name, age > 25)").orElseThrow();
+
+            assertThat(result).isInstanceOfSatisfying(Outcome.QueryResult.class,
+                    queryResult -> assertThat(queryResult.layout()).isEqualTo(Outcome.Layout.VERTICAL));
+        }
+
+        @Test
+        @DisplayName("both flags together is a located NoOp naming the conflict, never \"last one wins\"")
+        void bothFlagsTogetherIsANoOp() {
+            declarePerson();
+
+            Outcome result = shell.execute("/query --wrap --vertical Person(age > 25)").orElseThrow();
+
+            assertThat(result).isInstanceOfSatisfying(Outcome.NoOp.class,
+                    noOp -> assertThat(noOp.explanation()).contains("--wrap").contains("--vertical"));
+        }
+
+        @Test
+        @DisplayName("a flag with no patterns following is still a located NoOp naming the problem, "
+                + "not a silent re-run of anything")
+        void aFlagWithNoPatternsIsStillANoOp() {
+            Outcome result = shell.execute("/query --wrap").orElseThrow();
+
+            assertThat(result).isInstanceOfSatisfying(Outcome.NoOp.class,
+                    noOp -> assertThat(noOp.explanation()).contains("/query"));
+        }
+
+        @Test
+        @DisplayName("a malformed pattern under --vertical is still rejected, and the session is unchanged (P-6)")
+        void aMalformedPatternUnderVerticalIsStillRejected() {
+            declarePerson();
+
+            Outcome result = shell.execute("/query --vertical Persn(age > 25)").orElseThrow();
+
+            assertThat(result).isInstanceOf(Outcome.Rejected.class);
+            Outcome laterResult = shell.execute("/query Person(age > 25)").orElseThrow();
+            assertThat(laterResult)
+                    .as("the rejected, flagged query did not poison a later, unrelated one (P-6)")
+                    .isInstanceOf(Outcome.QueryResult.class);
+        }
+
+        private void declarePerson() {
+            shell.execute("""
+                    declare Person
+                        name : String
+                        age  : int
+                    end
+                    """);
+        }
+    }
+
     @Test
     @DisplayName("execute never throws for user input, even input that is neither a command "
             + "nor a recognised DRL construct")
@@ -975,5 +1122,45 @@ class ShellTest {
                 """).orElseThrow());
 
         assertThat(outcomes).allSatisfy(o -> assertThat(o).isInstanceOf(Outcome.Defined.class));
+    }
+
+    @Test
+    @DisplayName("milestone-working-memory.adoc's own end-to-end scenario: declare a type, "
+            + "insert two facts, define a rule, fire, and read the query results as a table — "
+            + "entirely through the public command surface, no test-only seam")
+    void milestoneEndToEndThroughThePublicCommandSurface() {
+        shell.execute("""
+                declare Person
+                    name : String
+                    age  : int
+                end
+                """);
+        shell.execute("/insert Person(name = \"Ann\", age = 30)");
+        shell.execute("/insert Person(name = \"Bob\", age = 12)");
+        Outcome ruleOutcome = shell.execute("""
+                rule "adult"
+                when
+                    $p : Person(age >= 18)
+                then
+                    System.out.println($p.getName() + " is an adult");
+                end
+                """).orElseThrow();
+        assertThat(ruleOutcome).isInstanceOf(Outcome.Defined.class);
+
+        Outcome fireOutcome = shell.execute("/fire").orElseThrow();
+        assertThat(fireOutcome).isInstanceOfSatisfying(Outcome.RulesFired.class,
+                fired -> assertThat(fired.total()).isEqualTo(1));
+
+        Outcome queryOutcome = shell.execute("/query Person($n : name, $a : age)").orElseThrow();
+        assertThat(queryOutcome).isInstanceOfSatisfying(Outcome.QueryResult.class, result -> {
+            assertThat(result.columns()).containsExactly("$n", "$a");
+            assertThat(result.rows()).hasSize(2);
+        });
+
+        String rendered = TextRenderer.render(queryOutcome,
+                new TextRenderer.Options(false, false, TextRenderer.DEFAULT_TABLE_WIDTH))
+                .orElseThrow();
+        assertThat(rendered).as("a readable, aligned table")
+                .contains("$n").contains("$a").contains("2 row(s)");
     }
 }

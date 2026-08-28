@@ -113,4 +113,42 @@ class FactHandleRegistryTest {
     void entriesOnAFreshRegistryIsEmpty() {
         assertThat(new FactHandleRegistry().entries()).isEmpty();
     }
+
+    @Test
+    @DisplayName("US-20 amendment: reconcile() assigns an id to a handle the registry never "
+            + "saw through assign() — the shape a rule's own consequence leaves behind, "
+            + "insertLogical included, since the engine hands that handle to the consequence "
+            + "rather than to the shell")
+    void reconcileAssignsIdsToHandlesNeverPassedToAssign() {
+        FactHandleRegistry registry = new FactHandleRegistry();
+        FactHandle insertedByShell = shell.session().insert("ann");
+        registry.assign(insertedByShell);
+        FactHandle insertedByEngine = shell.session().insert("bob");
+
+        registry.reconcile(shell.session().getFactHandles());
+
+        assertThat(registry.entries())
+                .extracting(FactHandleRegistry.Entry::handle)
+                .containsExactlyInAnyOrder(insertedByShell, insertedByEngine);
+    }
+
+    @Test
+    @DisplayName("reconcile() never reassigns a handle's existing id, and never hands the "
+            + "same id to two handles")
+    void reconcileKeepsExistingIdsStableAndUnique() {
+        FactHandleRegistry registry = new FactHandleRegistry();
+        FactHandle insertedByShell = shell.session().insert("ann");
+        int shellAssignedId = registry.assign(insertedByShell);
+        FactHandle insertedByEngine = shell.session().insert("bob");
+
+        registry.reconcile(shell.session().getFactHandles());
+        registry.reconcile(shell.session().getFactHandles());
+
+        assertThat(registry.resolve("$" + shellAssignedId)).contains(insertedByShell);
+        assertThat(registry.entries()).extracting(FactHandleRegistry.Entry::id).doesNotHaveDuplicates();
+        assertThat(registry.entries()).hasSize(2);
+        assertThat(registry.entries())
+                .filteredOn(entry -> entry.handle().equals(insertedByEngine))
+                .hasSize(1);
+    }
 }

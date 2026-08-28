@@ -92,7 +92,7 @@ public class InsertFactsSteps {
 
     @Then("the shell prints {string}")
     public void theShellPrints(String expected) {
-        String rendered = TextRenderer.render(fixture.lastOutcome(), new TextRenderer.Options(false, false))
+        String rendered = TextRenderer.render(fixture.lastOutcome(), new TextRenderer.Options(false, false, TextRenderer.DEFAULT_TABLE_WIDTH))
                 .orElseThrow();
         assertThat(rendered).isEqualTo(expected);
     }

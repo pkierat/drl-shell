@@ -46,7 +46,7 @@ final class QueryCommand implements ShellCommand {
 
     @Override
     public String syntax() {
-        return "/query <patterns>";
+        return "/query [--wrap|--vertical] <patterns>";
     }
 
     @Override
@@ -56,7 +56,34 @@ final class QueryCommand implements ShellCommand {
 
     @Override
     public Outcome execute(String arguments) {
-        String patterns = arguments.strip();
+        String remainder = arguments.strip();
+        boolean wrap = false;
+        boolean vertical = false;
+        // Flags are /query's argument's own leading tokens (US-25 task T1) — not trailing
+        // ones, since patterns are free-form DRL that may legitimately contain anything after
+        // the first token, which would make a trailing flag ambiguous with pattern text. Both
+        // may appear, in either order, so each leading token is stripped in a loop rather than
+        // checked once at a fixed position.
+        while (true) {
+            if (hasLeadingFlag(remainder, "--wrap")) {
+                wrap = true;
+                remainder = stripLeadingFlag(remainder, "--wrap");
+            } else if (hasLeadingFlag(remainder, "--vertical")) {
+                vertical = true;
+                remainder = stripLeadingFlag(remainder, "--vertical");
+            } else {
+                break;
+            }
+        }
+        if (wrap && vertical) {
+            // A located NoOp naming the conflict (P-10) — never "last one wins", which would
+            // silently discard half of what the user typed (US-25 task T1).
+            return new Outcome.NoOp("--wrap and --vertical cannot both be given");
+        }
+        Outcome.Layout layout = vertical ? Outcome.Layout.VERTICAL
+                : wrap ? Outcome.Layout.WRAP : Outcome.Layout.TABLE;
+        String patterns = remainder.strip();
+
         if (patterns.isEmpty()) {
             // A located NoOp naming the problem (P-10), the same shape FireCommand already
             // established for a malformed argument — never a silent "nothing to query".
@@ -65,12 +92,20 @@ final class QueryCommand implements ShellCommand {
 
         QueryOutcome result = QueryRunner.run(ruleBase, primeIfSafe, preambleSupplier.get(), patterns);
         return switch (result) {
-            case QueryOutcome.Matched matched -> toQueryResult(matched);
+            case QueryOutcome.Matched matched -> toQueryResult(matched, layout);
             case QueryOutcome.Rejected rejected -> toRejected(rejected, patterns);
         };
     }
 
-    private Outcome toQueryResult(QueryOutcome.Matched matched) {
+    private static boolean hasLeadingFlag(String remainder, String flag) {
+        return remainder.equals(flag) || remainder.startsWith(flag + " ") || remainder.startsWith(flag + "\t");
+    }
+
+    private static String stripLeadingFlag(String remainder, String flag) {
+        return remainder.equals(flag) ? "" : remainder.substring(flag.length()).strip();
+    }
+
+    private Outcome toQueryResult(QueryOutcome.Matched matched, Outcome.Layout layout) {
         List<Outcome.QueryRow> rows = new ArrayList<>();
         for (var row : matched.rows()) {
             List<Outcome.FieldValue> cells = new ArrayList<>();
@@ -79,7 +114,7 @@ final class QueryCommand implements ShellCommand {
             }
             rows.add(new Outcome.QueryRow(cells));
         }
-        return new Outcome.QueryResult(matched.columns(), rows);
+        return new Outcome.QueryResult(matched.columns(), rows, layout);
     }
 
     /**

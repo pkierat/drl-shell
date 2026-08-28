@@ -118,11 +118,24 @@ public sealed interface Outcome {
      * {@code /query <patterns>} (US-24): an ad-hoc query's matches. {@code columns} is
      * {@code QueryRunner}'s own declaration-order scan of the pattern text — never
      * {@code QueryResults.getIdentifiers()}'s order, which solution-design.adoc D-10 records
-     * as tracking the identifier names rather than their position in the text. A basic,
-     * aligned rendering is all this story builds (`US-25` hardens it: wide-value handling,
-     * {@code --wrap}/{@code --vertical}, and the exact empty-result wording).
+     * as tracking the identifier names rather than their position in the text. {@code layout}
+     * is `US-25`'s own addition, picking up `solution-design.adoc` D-7's original sketch of a
+     * {@code Truncation} marker on this record — resolved as a three-valued layout selector
+     * (`TextRenderer` needs three renderings, not a present/absent flag) rather than the
+     * `Truncation` type itself, which nothing else in this record needs.
      */
-    record QueryResult(List<String> columns, List<QueryRow> rows) implements Outcome {}
+    record QueryResult(List<String> columns, List<QueryRow> rows, Layout layout) implements Outcome {}
+
+    /**
+     * {@code TextRenderer}'s own three renderings of a {@link QueryResult} (US-25): {@code
+     * TABLE} is the default, aligned table, with an overlong value truncated; {@code WRAP} is
+     * the same table with truncation skipped, so the terminal's own line-wrapping shows a
+     * value in full; {@code VERTICAL} is one {@code "column: value"} block per row. Selected
+     * by {@code QueryCommand} from `/query`'s own leading {@code --wrap}/{@code --vertical}
+     * flag — never decided inside {@code TextRenderer}, which stays a pure function of an
+     * {@code Outcome} and its render {@code Options} (D-7).
+     */
+    enum Layout { TABLE, WRAP, VERTICAL }
 
     /** One row of a {@link QueryResult}: one cell per {@link QueryResult#columns} entry, in that order. */
     record QueryRow(List<FieldValue> cells) {}

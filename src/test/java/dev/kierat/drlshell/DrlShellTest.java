@@ -2,10 +2,26 @@ package dev.kierat.drlshell;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.IOException;
+
+import org.jline.terminal.Terminal;
+import org.jline.terminal.TerminalBuilder;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import dev.kierat.drlshell.render.TextRenderer;
+
 class DrlShellTest {
+
+    @Test
+    @DisplayName("a dumb terminal (width 0) falls back to TextRenderer.DEFAULT_TABLE_WIDTH "
+            + "(US-25 task T5) — verified against a real dumb terminal, not assumed (P-3)")
+    void aDumbTerminalFallsBackToTheDefaultTableWidth() throws IOException {
+        try (Terminal dumb = TerminalBuilder.builder().dumb(true).build()) {
+            assertThat(dumb.getWidth()).as("this project's own real-terminal check").isZero();
+            assertThat(DrlShell.resolveTableWidth(dumb)).isEqualTo(TextRenderer.DEFAULT_TABLE_WIDTH);
+        }
+    }
 
     @Test
     @DisplayName("the banner names the shell, the engine and the running Java release (US-01)")

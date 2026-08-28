@@ -169,15 +169,21 @@ Beyond each story's own task plan and its own Definition of Done:
 |===
 | ✓ | Check
 
-| ☐ | A rule author can, in one session: declare a type, insert two facts, define a rule,
-      fire, and see the query results as a readable table — end to end, no test-only seam
-| ☐ | `C-10` is resolved for real callers, not just documented — `/insert` then `/fire` never
+| ☑ | A rule author can, in one session: declare a type, insert two facts, define a rule,
+      fire, and see the query results as a readable table — end to end, no test-only seam.
+      Proven by `ShellTest.milestoneEndToEndThroughThePublicCommandSurface` (US-25), driving
+      only `Shell.execute` and `TextRenderer.render` — the same public surface a real session
+      uses.
+| ☑ | `C-10` is resolved for real callers, not just documented — `/insert` then `/fire` never
       double-fires a rule added after the fact, without the user ever needing to know why
-| ☐ | Every command this milestone adds (`/insert`, `/facts`, `/fire`, `/query`) is a
+| ☑ | Every command this milestone adds (`/insert`, `/facts`, `/fire`, `/query`) is a
       `CommandRegistry` entry with name, syntax and help text — not a special case in `Shell`
-| ☐ | `FactCodec` carries this project's heaviest tests, per `P-14` — no other class calls
+| ☑ | `FactCodec` carries this project's heaviest tests, per `P-14` — no other class calls
       `FactType.set`, a POJO setter, or a POJO getter for these purposes
-| ☐ | Every command that can fail leaves the session exactly as it was, proven by a test
+| ☑ | Every command that can fail leaves the session exactly as it was, proven by a test
       (`P-6`) — an unresolvable type, a bad field, an ambiguous input all covered
-| ☐ | `mvn clean verify` is green, including the acceptance suite, for the whole milestone
+| ☑ | `mvn clean verify` is green, including the acceptance suite, for the whole milestone —
+      confirmed under both the default and `-Pexecutable-model` engine profiles (`US-25`)
 |===
+
+This milestone is complete: `US-16`, `US-20`, `US-21`, `US-24` and `US-25` have all shipped.

@@ -195,6 +195,41 @@ class QueryRunnerTest {
     }
 
     @Nested
+    @DisplayName("Deterministic ordering (US-25 task T2)")
+    class DeterministicOrdering {
+
+        @Test
+        @DisplayName("row order is stable across repeated calls against unchanged working memory")
+        void rowOrderIsStableAcrossRepeatedCalls() throws Exception {
+            try (RuleBase ruleBase = declaredTypesRuleBase()) {
+                KieSession session = ruleBase.session();
+                FactType personType = ruleBase.factType("Person").orElseThrow();
+                // A deliberately non-obvious insertion order (not alphabetical, not
+                // insertion-order-friendly) so a coincidental sort could not pass this test.
+                for (String name : new String[] {"Zed", "Ann", "Mia", "Bob", "Cal", "Deb", "Eve", "Fay", "Gus",
+                        "Hal"}) {
+                    session.insert(person(personType, name, 30));
+                }
+                session.fireAllRules();
+
+                QueryOutcome first = QueryRunner.run(ruleBase, ALWAYS_PRIME, PREAMBLE, "$p : Person(age > 25)");
+                QueryOutcome second = QueryRunner.run(ruleBase, ALWAYS_PRIME, PREAMBLE, "$p : Person(age > 25)");
+                QueryOutcome third = QueryRunner.run(ruleBase, ALWAYS_PRIME, PREAMBLE, "$p : Person(age > 25)");
+
+                assertThat(order(second)).as("a second run against unchanged working memory")
+                        .isEqualTo(order(first));
+                assertThat(order(third)).as("a third run against unchanged working memory")
+                        .isEqualTo(order(first));
+            }
+        }
+
+        private List<Object> order(QueryOutcome outcome) {
+            QueryOutcome.Matched matched = (QueryOutcome.Matched) outcome;
+            return matched.rows().stream().map(row -> row.get("$p")).toList();
+        }
+    }
+
+    @Nested
     @DisplayName("C-10 also affects the first query added for a type (found in AdHocQueryContractTest)")
     class C10Priming {
 

@@ -91,3 +91,30 @@ Feature: List working memory
   Scenario: Inspect a fact id that does not exist
     When I type "/facts $99"
     Then the shell reports that no such fact exists
+
+  Scenario: A fact inserted by a rule's own consequence is listed too
+    Given a type "Person" has already been declared:
+      """
+      declare Person
+          name : String
+          age  : int
+      end
+      """
+    And a type "Adult" has already been declared:
+      """
+      declare Adult
+      end
+      """
+    And a rule "adult" already exists:
+      """
+      rule "adult"
+      when
+          $p : Person(age >= 18)
+      then
+          insertLogical(new Adult());
+      end
+      """
+    And I type "/insert Person(name = \"Ann\", age = 30)"
+    And I type "/fire"
+    When I type "/facts"
+    Then the logically-inserted fact is listed, with a handle id of its own

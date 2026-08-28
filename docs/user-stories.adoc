@@ -1026,6 +1026,12 @@ Scenario: A rendered fact can be fed straight back in
 Scenario: Inspect a fact id that does not exist
   When I type "/facts $99" and no fact $99 was ever assigned, or it is no longer live
   Then the shell reports that no such fact exists
+
+Scenario: A fact inserted by a rule's own consequence is listed too
+  Given a rule inserts a fact logically from its consequence (insertLogical)
+  When that rule fires
+  And I type "/facts"
+  Then the logically-inserted fact is listed, with a handle id of its own
 ----
 
 [source,text]
@@ -1063,6 +1069,21 @@ predicted and which the engine does not actually allow. This does not migrate or
 fact, or reconcile the resulting undercount against the working-memory total — that remains
 `US-14`'s job — it only keeps `/facts` from turning an existing, already-documented gap into
 a crash.
+
+NOTE: *"A fact inserted by a rule's own consequence"* is this amendment's own addition,
+found running the shell rather than reading the spec: `FactHandleRegistry` (US-16 task T3)
+was built to assign an id only when the shell itself calls `session.insert` — from
+`/insert` or `/update` — because at the time no story yet had a rule whose consequence
+inserted anything. `US-21`'s own examples do exactly that (`insert(new Fired())`), and
+`insertLogical` is the same gap by the same mechanism: either way, the engine hands the new
+`FactHandle` to the *consequence*, not to the shell, so it was never registered and `/facts`
+silently omitted a fact `getObjects()` plainly still counted. Fixed by having `/facts`
+reconcile against `session.getFactHandles()` before listing, assigning a `$N` id to any live
+handle the registry does not yet recognize (`FactHandleRegistry`, extended, not replaced —
+ids stay monotonic and, once assigned, stable across repeated `/facts` calls). This is a
+conformance fix to this story's own first scenario ("every live fact is listed"), not new
+behaviour: nothing about *what* `/facts` promises changes, only which facts it actually
+finds.
 
 === US-21 Fire the rules
 
@@ -1340,6 +1361,36 @@ Scenario: Deterministic ordering
   When I run the same query twice against unchanged working memory
   Then the rows appear in the same order both times
 ----
+
+NOTE: *Flag placement.* A flag, when present, is `/query`'s argument's leading token —
+`"/query --wrap <patterns>"`, `"/query --vertical <patterns>"` — the same position
+`"/reset --facts"` already uses for a leading option. Not trailing: patterns are free-form DRL
+and may contain anything after the first token, so a flag appearing after them would be
+ambiguous with pattern text. `--wrap` and `--vertical` are mutually exclusive; both together
+is refused with a located error naming the conflict, never "last one wins". Neither flag
+changes how the ad-hoc query itself is compiled or matched — only how `TextRenderer` lays out
+what `QueryRunner` already found.
+
+NOTE: *Table width.* Read from the real terminal (`Terminal.getWidth()`), the same way the
+shell already decides whether colour is enabled (`US-36`) — never a `/set table.max-width`
+override, since `US-11a` is not built in this milestone. A terminal reporting width `0` (a
+dumb terminal, or output piped to a file) falls back to a fixed default of `80`.
+
+NOTE: *Truncation is per value, not per table.* "A value is too wide for the terminal" is
+read literally: a single rendered cell longer than the table width is shortened to
+`width - 3` characters plus three ASCII dots, `"..."` — this project's plain-ASCII register,
+the same one the diagnostic caret already uses. Column widths are never redistributed to
+squeeze a table narrower than its columns' combined width; only an individual overlong value
+is shortened. `--wrap` renders every value in full at the cost of a line the terminal itself
+must wrap; `--vertical` renders every value in full because its own layout has no column
+width to exceed.
+
+NOTE: *Empty result under each layout.* The default and `--wrap` layouts print the column
+headers, then `"0 row(s)"`, exactly as the "Empty result" scenario states. `--vertical` has no
+header row of its own — each row already carries its own column names beside its values — so
+an empty result there is `"0 row(s)"` alone.
+
+See `docs/tasks/M1/us-25.adoc` for the task breakdown that built the above.
 
 '''
 
