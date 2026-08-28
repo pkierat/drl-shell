@@ -1,0 +1,323 @@
+package dev.kierat.drlshell.memory;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.function.Function;
+import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import org.kie.api.definition.type.FactType;
+import org.mvel2.MVEL;
+import org.mvel2.ParserConfiguration;
+import org.mvel2.ParserContext;
+
+/**
+ * The single reflection boundary (P-14): constructs a fact of a declared type from either
+ * input notation (D-16) and reads one back for rendering. Nothing else in the codebase may
+ * call {@link FactType#set} or a generated declared type's getters/setters once this exists.
+ *
+ * <p>{@link #constructFromAssignments} realizes {@code Person(name = "Ann", age = 30)} in two
+ * steps, per D-9: {@link FactType#newInstance()} for the target class, then each <em>value</em>
+ * expression evaluated through MVEL and assigned via {@link FactType#set}. Evaluating values
+ * individually — rather than as one {@code with { … }} block — localizes a bad expression to
+ * one field, which is what P-10 wants; a hand-written literal parser was rejected for the same
+ * reason D-9 gives: it would break at the first {@code new BigDecimal("1.5")}.
+ *
+ * <p>{@link #constructFromExpression} realizes {@code new Person("Ann", 30)},
+ * {@code Invoice.builder()....build()} or {@code Coord.of(7, 8)} — any expression yielding an
+ * object — by handing the whole text to MVEL with a {@code ParserContext} built from the
+ * engine's own classloader (D-15): the same one every declared type's generated class is
+ * loaded through, verified to resolve the user's classpath too, so one {@code ParserContext}
+ * serves both.
+ *
+ * <p>{@link #construct} is D-16's "one entry point behind two parsers": it tells the two
+ * notations apart by shape — {@code Type(field = value, …)} is not valid Java, and a Java
+ * expression never takes that form, so there is no ambiguity to resolve — and rejects a bare,
+ * non-{@code new} constructor call such as {@code Person("Ann", 30)} with the exact
+ * correction, rather than guessing.
+ *
+ * <p>Every target reachable through this class is a {@code declare}d type — a POJO built via
+ * a no-arg constructor and setters is US-06's own scenario, out of scope until an import can
+ * resolve one (docs/user-stories.adoc US-16 task T1). {@code GeneratedDeclaredType}'s own
+ * characterization test confirms a declared type always has a no-arg constructor, so only the
+ * per-field evaluation can fail — never {@link FactType#newInstance()} itself. The classloader
+ * and every declared type's {@link Class} are resolved afresh on every call, never cached
+ * (C-6): redeclaring a type replaces its generated {@code Class} underneath an unchanged
+ * {@code FactType}, and a cached reference here would reproduce that defect one layer up.
+ */
+public final class FactCodec {
+
+    // A single non-dotted identifier followed by a parenthesized argument list spanning to
+    // the end of the (stripped) input — the shape shared by an assignment list and a bare,
+    // "new"-less constructor call. "new Person(...)" never matches: the space after "new"
+    // breaks the identifier immediately before the required "(". Nor does "Coord.of(...)" or
+    // "Invoice.builder()....build()": a dot, or trailing content after the first matching
+    // ")", breaks the match — both correctly fall through to the Java-expression path.
+    private static final Pattern BARE_CALL_SHAPE = Pattern.compile("^([A-Za-z_]\\w*)\\s*\\((.*)\\)$", Pattern.DOTALL);
+    private static final Pattern FIELD_NAME = Pattern.compile("^[A-Za-z_]\\w*$");
+
+    // Every declared type is generated into this one DRL package (RuleBase, ResourceNamer)
+    // — verified empirically: FactType.getPackageName() reads "shell" for any declare, never
+    // configurable. MVEL does not resolve a simple name through the classloader alone (it
+    // reported "could not resolve class: Person" with the classloader correctly wired but no
+    // import); a package import is what actually makes every declared type's simple name
+    // resolvable, with no need to enumerate them one by one.
+    private static final String DECLARED_TYPE_PACKAGE = "shell";
+
+    private final Function<String, Optional<FactType>> typeResolver;
+    private final Supplier<ClassLoader> classLoaderSupplier;
+
+    /**
+     * @param typeResolver looks a declared (or, later, imported) type up by simple name
+     * @param classLoaderSupplier the engine's own classloader (D-15) — supplied lazily and
+     *         re-fetched on every use, never cached, so a redeclaration's new generation is
+     *         reachable immediately (C-6)
+     */
+    public FactCodec(Function<String, Optional<FactType>> typeResolver, Supplier<ClassLoader> classLoaderSupplier) {
+        this.typeResolver = typeResolver;
+        this.classLoaderSupplier = classLoaderSupplier;
+    }
+
+    /**
+     * D-16's single entry point: dispatches {@code value} to {@link #constructFromAssignments}
+     * or {@link #constructFromExpression} by shape, or rejects a bare constructor call with
+     * the exact {@code new} correction.
+     */
+    public FactConstructionResult construct(String value) {
+        Optional<ParsedAssignmentList> assignments = parseAssignmentList(value);
+        if (assignments.isPresent()) {
+            return constructFromAssignments(assignments.get().typeName(), assignments.get().fields());
+        }
+        if (BARE_CALL_SHAPE.matcher(value.strip()).matches()) {
+            return new FactConstructionResult.Rejected(
+                    "'" + value.strip() + "' is not a valid expression — did you mean 'new "
+                            + value.strip() + "'?");
+        }
+        return constructFromExpression(value);
+    }
+
+    /**
+     * {@code Type(field = value, …)}. Every field name is validated against the {@link
+     * FactType}, and every value expression evaluated, before anything is constructed — a
+     * rejection at either point leaves nothing half-built (P-6).
+     */
+    public FactConstructionResult constructFromAssignments(String typeName, Map<String, String> assignments) {
+        Optional<FactType> resolved = typeResolver.apply(typeName);
+        if (resolved.isEmpty()) {
+            return new FactConstructionResult.Rejected("unknown type '" + typeName + "'");
+        }
+        FactType factType = resolved.get();
+        ClassLoader classLoader = classLoaderSupplier.get();
+
+        Map<String, Object> evaluated = new LinkedHashMap<>();
+        for (Map.Entry<String, String> assignment : assignments.entrySet()) {
+            String field = assignment.getKey();
+            if (factType.getField(field) == null) {
+                return new FactConstructionResult.Rejected(
+                        "type '" + typeName + "' has no field '" + field + "'");
+            }
+            Object value;
+            try {
+                value = evaluate(assignment.getValue(), classLoader);
+            } catch (RuntimeException e) {
+                return new FactConstructionResult.Rejected(
+                        "field '" + field + "': " + e.getMessage());
+            }
+            evaluated.put(field, value);
+        }
+
+        Object instance = newInstance(factType);
+        evaluated.forEach((field, value) -> factType.set(instance, field, value));
+        return new FactConstructionResult.Constructed(instance);
+    }
+
+    /**
+     * The reverse direction of {@link #construct} (D-16): every field of {@code fact}, in
+     * declaration order, rendered in the assignment notation a user could paste back into
+     * {@code /insert} — {@code TextRenderer} must never itself call a getter or
+     * {@link FactType#get} (P-14), so this is the only place that reads a fact's fields for
+     * display anywhere in the shell.
+     *
+     * <p>{@code fact}'s declared type is found by its runtime class's simple name — the same
+     * name {@link FactType#getSimpleName()} reports for every declared type — so no caller
+     * needs to state it separately.
+     *
+     * <p>{@code construct}/{@code constructFromExpression} (task T5) can hand back <em>any</em>
+     * object a Java expression evaluates to, declared type or not — {@code
+     * java.util.List.of(...)} is exactly as constructible as {@code new Person(...)}. A fact
+     * with no matching declared type has no fields this class can honestly read, so it
+     * reports none, rather than throwing: {@code Shell.execute} promises never to throw for
+     * user input, and a fact {@code /insert} just accepted is exactly that.
+     */
+    public List<FieldValue> fieldsOf(Object fact) {
+        return typeResolver.apply(fact.getClass().getSimpleName())
+                .map(factType -> factType.getFields().stream()
+                        .map(field -> new FieldValue(field.getName(), render(factType.get(fact, field.getName()))))
+                        .toList())
+                .orElseGet(List::of);
+    }
+
+    private static String render(Object value) {
+        if (value == null) {
+            return "null";
+        }
+        if (value instanceof String s) {
+            return "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
+        }
+        return String.valueOf(value);
+    }
+
+    /**
+     * Any Java expression yielding an object — {@code new Person("Ann", 30)},
+     * {@code Invoice.builder()....build()}, {@code Coord.of(7, 8)} — evaluated through MVEL
+     * with a {@code ParserContext} built from the engine's own classloader (D-15), exactly the
+     * recipe {@code FactValueContractTest.JavaExpression} pins.
+     */
+    public FactConstructionResult constructFromExpression(String expression) {
+        Object value;
+        try {
+            value = evaluate(expression, classLoaderSupplier.get());
+        } catch (RuntimeException e) {
+            return new FactConstructionResult.Rejected("'" + expression.strip() + "': " + e.getMessage());
+        }
+        return new FactConstructionResult.Constructed(value);
+    }
+
+    private static Object newInstance(FactType factType) {
+        try {
+            return factType.newInstance();
+        } catch (InstantiationException | IllegalAccessException e) {
+            // A declared type always has a no-arg constructor (GeneratedDeclaredType's own
+            // characterization test) — reaching here means that guarantee broke. A project
+            // bug, not user input, so it is not translated into a FactConstructionResult.
+            throw new IllegalStateException(
+                    "declared type '" + factType.getName() + "' has no no-arg constructor", e);
+        }
+    }
+
+    private static Object evaluate(String expression, ClassLoader classLoader) {
+        ParserConfiguration configuration = new ParserConfiguration();
+        configuration.setClassLoader(classLoader);
+        configuration.addPackageImport(DECLARED_TYPE_PACKAGE);
+        ParserContext context = new ParserContext(configuration);
+        return MVEL.executeExpression(MVEL.compileExpression(expression, context), new LinkedHashMap<>());
+    }
+
+    // -------------------------------------------------------------------- assignment-list shape
+
+    private record ParsedAssignmentList(String typeName, Map<String, String> fields) {}
+
+    /**
+     * Recognises {@code Type(field = value, …)}: {@link #BARE_CALL_SHAPE} for the outer
+     * shape, then every top-level comma-separated segment must itself be
+     * {@code identifier = expression} (a bare {@code =}, never {@code ==}/{@code !=}/
+     * {@code <=}/{@code >=}). Any segment that fails either check means this is not an
+     * assignment list at all — not a partial one — so {@link #construct} falls through to the
+     * bare-call check next.
+     */
+    private static Optional<ParsedAssignmentList> parseAssignmentList(String value) {
+        Matcher shape = BARE_CALL_SHAPE.matcher(value.strip());
+        if (!shape.matches()) {
+            return Optional.empty();
+        }
+        String typeName = shape.group(1);
+        String body = shape.group(2);
+
+        Map<String, String> fields = new LinkedHashMap<>();
+        for (String segment : splitTopLevel(body, ',')) {
+            int eq = bareEqualsIndex(segment);
+            if (eq < 0) {
+                return Optional.empty();
+            }
+            String field = segment.substring(0, eq).strip();
+            if (!FIELD_NAME.matcher(field).matches()) {
+                return Optional.empty();
+            }
+            fields.put(field, segment.substring(eq + 1).strip());
+        }
+        return Optional.of(new ParsedAssignmentList(typeName, fields));
+    }
+
+    /**
+     * Splits on {@code separator} outside quotes and outside nested parens/brackets/braces.
+     * Package-private-in-spirit but {@code public}: {@code InsertCommand} (US-16 task T7)
+     * reuses it verbatim to split {@code /insert}'s own argument list on top-level {@code ;}
+     * — the identical scanning discipline, not a second, independently-maintained copy of it.
+     */
+    public static List<String> splitTopLevel(String content, char separator) {
+        if (content.isBlank()) {
+            return List.of();
+        }
+        List<String> parts = new ArrayList<>();
+        int depth = 0;
+        boolean inString = false;
+        char quote = 0;
+        int start = 0;
+        int i = 0;
+        while (i < content.length()) {
+            char c = content.charAt(i);
+            if (inString) {
+                if (c == '\\') {
+                    i += 2;
+                    continue;
+                }
+                if (c == quote) {
+                    inString = false;
+                }
+                i++;
+                continue;
+            }
+            if (c == '"' || c == '\'') {
+                inString = true;
+                quote = c;
+            } else if (c == '(' || c == '[' || c == '{') {
+                depth++;
+            } else if (c == ')' || c == ']' || c == '}') {
+                depth--;
+            } else if (c == separator && depth == 0) {
+                parts.add(content.substring(start, i));
+                start = i + 1;
+            }
+            i++;
+        }
+        parts.add(content.substring(start));
+        return parts;
+    }
+
+    /** The index of a bare {@code =} in {@code segment} — never part of {@code ==}/{@code !=}/{@code <=}/{@code >=}. */
+    private static int bareEqualsIndex(String segment) {
+        boolean inString = false;
+        char quote = 0;
+        for (int i = 0; i < segment.length(); i++) {
+            char c = segment.charAt(i);
+            if (inString) {
+                if (c == '\\') {
+                    i++;
+                    continue;
+                }
+                if (c == quote) {
+                    inString = false;
+                }
+                continue;
+            }
+            if (c == '"' || c == '\'') {
+                inString = true;
+                quote = c;
+                continue;
+            }
+            if (c == '=') {
+                char prev = i > 0 ? segment.charAt(i - 1) : '\0';
+                char next = i + 1 < segment.length() ? segment.charAt(i + 1) : '\0';
+                boolean partOfRelational = next == '=' || prev == '=' || prev == '!' || prev == '<' || prev == '>';
+                if (!partOfRelational) {
+                    return i;
+                }
+            }
+        }
+        return -1;
+    }
+}

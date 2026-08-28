@@ -1,0 +1,279 @@
+package dev.kierat.drlshell.memory;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.kie.api.definition.type.FactType;
+
+import dev.kierat.drlshell.Shell;
+
+/**
+ * T4/T5 (US-16): {@link FactCodec#constructFromAssignments} — {@code Person(name = "Ann", age =
+ * 30)} realized against a declared type, per D-9 — and {@link FactCodec#constructFromExpression}
+ * / {@link FactCodec#construct} — {@code new Person("Ann", 30)}, and the shape dispatch between
+ * the two notations (D-16). Every target here is a {@code declare}d type; a POJO built through
+ * a no-arg constructor and setters is US-06's own scenario (docs/user-stories.adoc US-16 T1),
+ * out of scope until an import can resolve one.
+ */
+class FactCodecTest {
+
+    private final Shell shell = new Shell();
+    private final FactCodec codec = new FactCodec(
+            name -> Optional.ofNullable(shell.factType(name)),
+            () -> shell.factType("Person").getFactClass().getClassLoader());
+
+    @AfterEach
+    void closeShell() {
+        shell.close();
+    }
+
+    @Test
+    @DisplayName("T4's own first failing test: named fields construct a Person with both "
+            + "fields set")
+    void constructsADeclaredTypeFromNamedFields() {
+        declarePerson();
+
+        FactConstructionResult result =
+                codec.constructFromAssignments("Person", Map.of("name", "\"Ann\"", "age", "30"));
+
+        assertThat(result).isInstanceOfSatisfying(FactConstructionResult.Constructed.class, constructed -> {
+            FactType person = shell.factType("Person");
+            assertThat(person.get(constructed.fact(), "name")).isEqualTo("Ann");
+            assertThat(person.get(constructed.fact(), "age")).isEqualTo(30);
+        });
+    }
+
+    @Test
+    @DisplayName("an unknown type is rejected, naming it, and nothing is constructed")
+    void unknownTypeIsRejected() {
+        FactConstructionResult result = codec.constructFromAssignments("Ghost", Map.of("x", "1"));
+
+        assertThat(result).isInstanceOfSatisfying(FactConstructionResult.Rejected.class,
+                rejected -> assertThat(rejected.message()).contains("Ghost"));
+    }
+
+    @Test
+    @DisplayName("an unknown field is rejected, naming it and the type, and nothing is constructed")
+    void unknownFieldIsRejected() {
+        declarePerson();
+
+        FactConstructionResult result =
+                codec.constructFromAssignments("Person", Map.of("nickname", "\"Ann\""));
+
+        assertThat(result).isInstanceOfSatisfying(FactConstructionResult.Rejected.class,
+                rejected -> assertThat(rejected.message()).contains("Person").contains("nickname"));
+    }
+
+    @Test
+    @DisplayName("a value expression that fails to evaluate is rejected, naming the field, "
+            + "not the whole snippet")
+    void aFailingValueExpressionIsRejected() {
+        declarePerson();
+
+        FactConstructionResult result =
+                codec.constructFromAssignments("Person", Map.of("age", "((("));
+
+        assertThat(result).isInstanceOfSatisfying(FactConstructionResult.Rejected.class,
+                rejected -> assertThat(rejected.message()).contains("age"));
+    }
+
+    @Test
+    @DisplayName("a field validated as unknown before any value is evaluated: an earlier, "
+            + "valid field is not enough to construct a half-built fact")
+    void fieldValidationHappensBeforeConstruction() {
+        declarePerson();
+
+        FactConstructionResult result = codec.constructFromAssignments(
+                "Person", Map.of("name", "\"Ann\"", "nickname", "\"Annie\""));
+
+        assertThat(result).isInstanceOf(FactConstructionResult.Rejected.class);
+    }
+
+    @Test
+    @DisplayName("T5's own first failing test: a Java expression constructs a declared type, "
+            + "proving the classloader wiring reaches FactCodec, not just raw MVEL")
+    void constructsADeclaredTypeFromAJavaExpression() {
+        declarePerson();
+
+        FactConstructionResult result = codec.constructFromExpression("new Person(\"Ann\", 30)");
+
+        assertThat(result).isInstanceOfSatisfying(FactConstructionResult.Constructed.class, constructed -> {
+            FactType person = shell.factType("Person");
+            assertThat(person.get(constructed.fact(), "name")).isEqualTo("Ann");
+            assertThat(person.get(constructed.fact(), "age")).isEqualTo(30);
+        });
+    }
+
+    @Test
+    @DisplayName("a value expression that fails to evaluate is rejected rather than throwing")
+    void aFailingExpressionIsRejected() {
+        declarePerson();
+
+        FactConstructionResult result = codec.constructFromExpression("((( not valid");
+
+        assertThat(result).isInstanceOf(FactConstructionResult.Rejected.class);
+    }
+
+    @Nested
+    @DisplayName("the two notations are told apart by shape (D-16, US-16 task T5)")
+    class ShapeDispatch {
+
+        @Test
+        @DisplayName("Type(field = value, ...) dispatches to the assignment-list path")
+        void assignmentListShapeDispatchesToAssignments() {
+            declarePerson();
+
+            FactConstructionResult result = codec.construct("Person(name = \"Ann\", age = 30)");
+
+            assertThat(result).isInstanceOfSatisfying(FactConstructionResult.Constructed.class, constructed -> {
+                FactType person = shell.factType("Person");
+                assertThat(person.get(constructed.fact(), "name")).isEqualTo("Ann");
+                assertThat(person.get(constructed.fact(), "age")).isEqualTo(30);
+            });
+        }
+
+        @Test
+        @DisplayName("new Type(...) dispatches to the Java-expression path")
+        void newExpressionDispatchesToExpressionPath() {
+            declarePerson();
+
+            FactConstructionResult result = codec.construct("new Person(\"Ann\", 30)");
+
+            assertThat(result).isInstanceOf(FactConstructionResult.Constructed.class);
+        }
+
+        @Test
+        @DisplayName("a builder chain dispatches to the Java-expression path")
+        void builderChainDispatchesToExpressionPath() {
+            declarePerson();
+
+            FactConstructionResult result =
+                    codec.construct("java.util.List.of(\"A1\", \"A2\")");
+
+            assertThat(result).isInstanceOf(FactConstructionResult.Constructed.class);
+        }
+
+        @Test
+        @DisplayName("a static factory call dispatches to the Java-expression path")
+        void staticFactoryCallDispatchesToExpressionPath() {
+            declarePerson();
+
+            FactConstructionResult result = codec.construct("java.util.Optional.of(\"Ann\")");
+
+            assertThat(result).isInstanceOf(FactConstructionResult.Constructed.class);
+        }
+
+        @Test
+        @DisplayName("a bare, non-'new' constructor-shaped input is rejected, suggesting the "
+                + "exact 'new' correction")
+        void bareConstructorShapeIsRejectedWithSuggestion() {
+            declarePerson();
+
+            FactConstructionResult result = codec.construct("Person(\"Ann\", 30)");
+
+            assertThat(result).isInstanceOfSatisfying(FactConstructionResult.Rejected.class,
+                    rejected -> assertThat(rejected.message()).contains("new Person(\"Ann\", 30)"));
+        }
+    }
+
+    @Test
+    @DisplayName("C-6: FactCodec resolves the classloader afresh on every call, so a redeclared "
+            + "type's new generation is reachable through a Java expression right away")
+    void classLoaderIsResolvedAfreshAfterARedeclaration() {
+        declarePerson();
+        Class<?> before = shell.factType("Person").getFactClass();
+
+        shell.execute("""
+                declare Person
+                    name  : String
+                    age   : int
+                    email : String
+                end
+                """);
+        Class<?> after = shell.factType("Person").getFactClass();
+        assertThat(after).as("redeclaring regenerates the class (C-6)").isNotSameAs(before);
+
+        FactConstructionResult result = codec.constructFromExpression("new Person(\"Ann\", 30, \"a@x.com\")");
+
+        assertThat(result).isInstanceOfSatisfying(FactConstructionResult.Constructed.class,
+                constructed -> assertThat(constructed.fact()).isInstanceOf(after));
+    }
+
+    @Nested
+    @DisplayName("reading a fact back for rendering (D-16, US-16 task T6)")
+    class FieldsOf {
+
+        @Test
+        @DisplayName("T6's own first failing test: fieldsOf reads name and age back, in "
+                + "declaration order, in the notation /insert accepts")
+        void readsFieldsBackInDeclarationOrderAndInsertNotation() {
+            declarePerson();
+            Object ann = constructedFact("Person", Map.of("name", "\"Ann\"", "age", "30"));
+
+            List<FieldValue> fields = codec.fieldsOf(ann);
+
+            assertThat(fields).containsExactly(
+                    new FieldValue("name", "\"Ann\""),
+                    new FieldValue("age", "30"));
+        }
+
+        @Test
+        @DisplayName("a field never assigned renders as the literal text 'null', not an empty "
+                + "string or an exception")
+        void aNullFieldRendersAsLiteralNull() {
+            declarePerson();
+            Object ann = constructedFact("Person", Map.of("age", "30"));
+
+            List<FieldValue> fields = codec.fieldsOf(ann);
+
+            assertThat(fields).containsExactly(
+                    new FieldValue("name", "null"),
+                    new FieldValue("age", "30"));
+        }
+
+        @Test
+        @DisplayName("a fact with no matching declared type reports no fields, rather than "
+                + "throwing — /insert accepts any Java expression's result (task T5), declared "
+                + "type or not, and Shell.execute must never throw for it")
+        void aFactWithNoMatchingDeclaredTypeReportsNoFieldsRatherThanThrowing() {
+            Object notADeclaredType = java.util.List.of("A1", "A2");
+
+            List<FieldValue> fields = codec.fieldsOf(notADeclaredType);
+
+            assertThat(fields).isEmpty();
+        }
+
+        @Test
+        @DisplayName("a string value's embedded quote is escaped, so the rendering can still "
+                + "be pasted back into /insert (D-16's round-trip)")
+        void anEmbeddedQuoteIsEscapedInTheRendering() {
+            declarePerson();
+            Object ann = constructedFact("Person", Map.of("name", "\"She said \\\"hi\\\"\""));
+
+            List<FieldValue> fields = codec.fieldsOf(ann);
+
+            assertThat(fields.get(0)).isEqualTo(new FieldValue("name", "\"She said \\\"hi\\\"\""));
+        }
+
+        private Object constructedFact(String typeName, Map<String, String> assignments) {
+            FactConstructionResult result = codec.constructFromAssignments(typeName, assignments);
+            return ((FactConstructionResult.Constructed) result).fact();
+        }
+    }
+
+    private void declarePerson() {
+        shell.execute("""
+                declare Person
+                    name : String
+                    age  : int
+                end
+                """);
+    }
+}

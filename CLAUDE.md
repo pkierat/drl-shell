@@ -9,7 +9,7 @@ authority, not this file.
 | --- | --- |
 | [`docs/constitution.adoc`](docs/constitution.adoc) | **How** work is done. 17 binding principles, a compliance checklist, and the amendment procedure. |
 | [`docs/user-stories.adoc`](docs/user-stories.adoc) | **What** the shell does. Stories `US-01`–`US-36` with Gherkin acceptance criteria, plus open technical questions in Appendix C. |
-| [`docs/solution-design.adoc`](docs/solution-design.adoc) | **How** it is built. Components, decisions `D-1`–`D-18`, and — most importantly — the constraints `C-1`–`C-6` that the Drools engine imposes and that were established by running it. |
+| [`docs/solution-design.adoc`](docs/solution-design.adoc) | **How** it is built. Components, decisions `D-1`–`D-18`, and — most importantly — the constraints `C-1`–`C-11` that the Drools engine imposes and that were established by running it. |
 
 The constitution binds human and AI authors equally. Reporting a change as done asserts
 that its compliance checklist (Part II) is satisfied.
@@ -31,15 +31,18 @@ The full set is in the constitution. These are the ones that fail silently:
 ## Current work
 
 `docs/tasks/` holds per-story task plans — working material, not authority, and deletable
-once the story ships. `docs/tasks/us-07.adoc` (US-07 Declare fact types) shipped and is kept
-only for reference. The active one is
-[`docs/tasks/us-08.adoc`](docs/tasks/us-08.adoc): US-08 Define rules, the second behavioural
-story, in nine tasks. T1 (amend the story so its criteria are testable now) is done; T2
-(generalize `Snippet`/`SnippetStore`/`Outcome` for a second definition kind) is next.
+once the story ships. `docs/tasks/us-07.adoc` (US-07 Declare fact types) and
+`docs/tasks/us-08.adoc` (US-08 Define rules) both shipped in full and are kept only for
+reference. The active plan is
+[`docs/tasks/milestone-working-memory.adoc`](docs/tasks/milestone-working-memory.adoc): the
+smallest set of stories that makes the shell usable end to end — insert a fact, fire the
+rules, read a query's results. Its first story has its own breakdown,
+[`docs/tasks/us-16.adoc`](docs/tasks/us-16.adoc) (US-16 Insert a fact, nine tasks, none
+started yet); `US-20`, `US-21`, `US-24` and `US-25` follow once it lands.
 
 ## Before touching the rule-base layer
 
-Read constraints `C-1`–`C-6` in the design document first. Each was found by experiment,
+Read constraints `C-1`–`C-11` in the design document first. Each was found by experiment,
 usually after a plausible design had already been written down, and each is invisible until
 it bites:
 
@@ -55,6 +58,14 @@ it bites:
 - A redefined `declare` makes the engine stop matching existing facts *silently* (`C-3`).
 - Diagnostic line numbers are offset by the generated preamble, and the offset varies
   (`C-4`).
+- **A fact inserted but never fired over is matched *twice*** by the first rule later added
+  for it, unless `fireAllRules()` is called once, as a no-op, in between (`C-10`). Currently
+  unreachable in production — nothing calls `fireAllRules()` yet — but `US-21` (`/fire`) must
+  resolve it before a real user can trigger it.
+- **A rule's non-default `agenda-group`/`ruleflow-group` crashes `fireAllRules()` outright,**
+  not merely stays inert — added, as every rule is, after this project's one long-lived
+  session already exists. No workaround found (`C-11`); `agenda-group` is unusable until
+  `US-22` resolves it.
 
 Several claims in earlier versions of that document were wrong and are marked as corrections
 in place. Prefer the document's measurements to its prose where the two disagree, and prefer

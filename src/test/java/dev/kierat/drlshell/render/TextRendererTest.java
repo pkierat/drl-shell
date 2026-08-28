@@ -15,9 +15,11 @@ import dev.kierat.drlshell.definitions.SnippetId;
 import dev.kierat.drlshell.definitions.SnippetKind;
 
 /**
- * T7's US-07 subset: {@code TextRenderer} turns each of the four {@code Outcome} cases into
- * exactly what the stories transcribe, with no stream writes (D-7) — every assertion here is
- * on the returned {@code String}, never on captured output.
+ * {@code TextRenderer} turns each {@code Outcome} case into exactly what the stories
+ * transcribe, with no stream writes (D-7) — every assertion here is on the returned
+ * {@code String}, never on captured output. {@code Defined}/{@code Replaced}/{@code Rejected}/
+ * {@code NoOp} are US-07's/US-08's own subset (task T7); {@code Inserted}/{@code InsertedMany}
+ * are US-16's (task T8).
  */
 class TextRendererTest {
 
@@ -203,6 +205,59 @@ class TextRendererTest {
     }
 
     @Nested
+    @DisplayName("Inserted (US-16 task T8)")
+    class InsertedRendering {
+
+        @Test
+        @DisplayName("T8's own first failing test: renders exactly the US-16 transcript line")
+        void rendersTheUs16TranscriptLine() {
+            Outcome.Inserted inserted = new Outcome.Inserted(1, "Person", List.of(
+                    new Outcome.FieldValue("name", "\"Ann\""),
+                    new Outcome.FieldValue("age", "30")));
+
+            assertThat(TextRenderer.render(inserted, PLAIN).orElseThrow())
+                    .isEqualTo("$1  Person(name=\"Ann\", age=30)");
+        }
+
+        @Test
+        @DisplayName("fields render in the order FactCodec.fieldsOf reports them, not sorted")
+        void fieldsRenderInDeclarationOrder() {
+            Outcome.Inserted inserted = new Outcome.Inserted(2, "Person", List.of(
+                    new Outcome.FieldValue("age", "12"),
+                    new Outcome.FieldValue("name", "\"Bob\"")));
+
+            assertThat(TextRenderer.render(inserted, PLAIN).orElseThrow())
+                    .isEqualTo("$2  Person(age=12, name=\"Bob\")");
+        }
+
+        @Test
+        @DisplayName("a null field renders as the literal text null, not blank (D-16)")
+        void aNullFieldRendersAsLiteralNull() {
+            Outcome.Inserted inserted = new Outcome.Inserted(3, "Person",
+                    List.of(new Outcome.FieldValue("name", "null")));
+
+            assertThat(TextRenderer.render(inserted, PLAIN).orElseThrow())
+                    .isEqualTo("$3  Person(name=null)");
+        }
+    }
+
+    @Nested
+    @DisplayName("InsertedMany (US-16 task T7/T8: several facts from one \"/insert a; b\")")
+    class InsertedManyRendering {
+
+        @Test
+        @DisplayName("renders one Inserted-shaped line per fact, in order")
+        void rendersOneLinePerFact() {
+            Outcome.InsertedMany many = new Outcome.InsertedMany(List.of(
+                    new Outcome.Inserted(1, "Person", List.of(new Outcome.FieldValue("name", "\"Ann\""))),
+                    new Outcome.Inserted(2, "Person", List.of(new Outcome.FieldValue("name", "\"Bob\"")))));
+
+            assertThat(TextRenderer.render(many, PLAIN).orElseThrow())
+                    .isEqualTo("$1  Person(name=\"Ann\")\n$2  Person(name=\"Bob\")");
+        }
+    }
+
+    @Nested
     @DisplayName("NoOp")
     class NoOpRendering {
 
@@ -242,6 +297,24 @@ class TextRendererTest {
         @DisplayName("suppresses NoOp")
         void suppressesNoOp() {
             assertThat(TextRenderer.render(new Outcome.NoOp("nothing changed"), quiet)).isEmpty();
+        }
+
+        @Test
+        @DisplayName("suppresses Inserted, exactly as it does Defined/Replaced (US-16 task T8)")
+        void suppressesInserted() {
+            Outcome.Inserted inserted = new Outcome.Inserted(1, "Person",
+                    List.of(new Outcome.FieldValue("name", "\"Ann\"")));
+
+            assertThat(TextRenderer.render(inserted, quiet)).isEmpty();
+        }
+
+        @Test
+        @DisplayName("suppresses InsertedMany")
+        void suppressesInsertedMany() {
+            Outcome.InsertedMany many = new Outcome.InsertedMany(
+                    List.of(new Outcome.Inserted(1, "Person", List.of())));
+
+            assertThat(TextRenderer.render(many, quiet)).isEmpty();
         }
     }
 }

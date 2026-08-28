@@ -1120,6 +1120,21 @@ decision rather than left as an implementation detail because the failure it cau
 `new Person(…)` raising `CompileException` for a type the shell has just declared — reads as
 an MVEL limitation rather than as a configuration mistake.
 
+.The classloader alone is not enough (found in US-16 task T5)
+[WARNING]
+====
+The correct classloader still leaves a bare `new Person(...)` unresolvable — MVEL reports
+`could not resolve class: Person` — because MVEL never scans a classloader for a simple name;
+it only resolves one that is either fully qualified or explicitly imported.
+`ParserConfiguration.addPackageImport("shell")` is the second, equally necessary half of this
+decision: every declared type is generated into that one fixed DRL package (verified:
+`FactType.getPackageName()` reads `"shell"` for any `declare`, the same literal `RuleBase` and
+`ResourceNamer` already hardcode), so one package import — not one import per type, and no
+enumeration of currently-declared types — makes every declared type's simple name resolvable
+at once. An imported POJO (`US-06`) needs no such treatment: its own package is already on the
+classpath the shared classloader resolves.
+====
+
 [#d16]
 === D-16 Two input notations, one output notation
 
@@ -1134,10 +1149,22 @@ Coord.of(7, 8)                            Java expression
 ----
 
 The two are told apart by shape, with no ambiguity to resolve: `Type(field = value, …)` is
-not valid Java, and a Java expression never takes that form. `InputClassifier` dispatches on
-that; `FactCodec` keeps one entry point behind two parsers. A bare `Person("Ann", 30)` — the
-positional form version 1.0 specified — is now an error suggesting `new Person("Ann", 30)`,
-since dropping it removes a third way of saying one thing at no cost in capability.
+not valid Java, and a Java expression never takes that form. `FactCodec` keeps one entry
+point behind two parsers. A bare `Person("Ann", 30)` — the positional form version 1.0
+specified — is now an error suggesting `new Person("Ann", 30)`, since dropping it removes a
+third way of saying one thing at no cost in capability.
+
+.Correction
+[WARNING]
+====
+An earlier draft of this decision said `InputClassifier` dispatches on the shape. It does
+not, and never needs to: `/insert <anything>` is already classified `Command` by
+`InputClassifier`'s existing rule that any input starting with `/` is one — confirmed by the
+existing case `"/insert Person(name = \"Ann\")"` in `InputClassifierTest`, not assumed
+(`US-16` task `T1`). The assignment-list/Java-expression dispatch happens entirely inside
+`FactCodec`, once `/insert`'s argument string reaches it; `InputClassifier` never sees inside
+that string at all.
+====
 
 *The shell always prints the assignment form,* everywhere it prints a fact: `/facts`, query
 result cells, the `/insert` and `/update` echoes, and <<d5>>'s retraction list. It reads

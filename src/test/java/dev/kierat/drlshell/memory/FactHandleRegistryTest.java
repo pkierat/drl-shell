@@ -1,0 +1,72 @@
+package dev.kierat.drlshell.memory;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.kie.api.runtime.rule.FactHandle;
+
+import dev.kierat.drlshell.Shell;
+
+/**
+ * T3 (US-16): {@link FactHandleRegistry} in isolation — the bidirectional map between a shell
+ * id ({@code $1}, {@code $2}, …) and a Drools {@link FactHandle}. Real {@link FactHandle}
+ * instances are sourced from a live {@link Shell}'s session (no mocking library is on this
+ * project's classpath, and a hand-rolled fake would not be a genuine {@code FactHandle}
+ * anyway); the registry itself has no dependency on {@code Shell} or {@code RuleBase}.
+ */
+class FactHandleRegistryTest {
+
+    private final Shell shell = new Shell();
+
+    @AfterEach
+    void closeShell() {
+        shell.close();
+    }
+
+    @Test
+    @DisplayName("T3's own first failing test: three assign calls hand out 1, 2, 3 in order; "
+            + "resolve(\"$2\") returns the second handle; resolve(\"$99\") is empty")
+    void assignHandsOutMonotonicIdsAndResolveFindsThem() {
+        FactHandleRegistry registry = new FactHandleRegistry();
+        FactHandle first = shell.session().insert("first");
+        FactHandle second = shell.session().insert("second");
+        FactHandle third = shell.session().insert("third");
+
+        assertThat(registry.assign(first)).isEqualTo(1);
+        assertThat(registry.assign(second)).isEqualTo(2);
+        assertThat(registry.assign(third)).isEqualTo(3);
+
+        assertThat(registry.resolve("$2")).contains(second);
+        assertThat(registry.resolve("$99")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("ids are monotonic across the registry's whole lifetime (same shape as "
+            + "SnippetStoreTest's idsAreMonotonicAndNeverReused)")
+    void idsAreMonotonicAndNeverReused() {
+        FactHandleRegistry registry = new FactHandleRegistry();
+        FactHandle ann = shell.session().insert("ann");
+        FactHandle bob = shell.session().insert("bob");
+
+        int annId = registry.assign(ann);
+        int bobId = registry.assign(bob);
+
+        assertThat(annId).isEqualTo(1);
+        assertThat(bobId).isEqualTo(2);
+        assertThat(registry.resolve("$" + annId)).contains(ann);
+        assertThat(registry.resolve("$" + bobId)).contains(bob);
+    }
+
+    @Test
+    @DisplayName("an id with no leading '$', or that is not a number, resolves to nothing "
+            + "rather than throwing")
+    void aMalformedTokenResolvesToNothing() {
+        FactHandleRegistry registry = new FactHandleRegistry();
+
+        assertThat(registry.resolve("2")).isEmpty();
+        assertThat(registry.resolve("$abc")).isEmpty();
+        assertThat(registry.resolve("")).isEmpty();
+    }
+}

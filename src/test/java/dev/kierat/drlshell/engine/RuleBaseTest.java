@@ -460,6 +460,37 @@ class RuleBaseTest {
         }
     }
 
+    @Nested
+    @DisplayName("D-15: declaredTypeClassLoader (US-16 task T7)")
+    class DeclaredTypeClassLoader {
+
+        @Test
+        @DisplayName("before any type is declared, a harmless placeholder is returned rather "
+                + "than throwing or returning null")
+        void beforeAnyDeclarationAPlaceholderIsReturned() {
+            ruleBase = new RuleBase();
+
+            assertThat(ruleBase.declaredTypeClassLoader()).isNotNull();
+        }
+
+        @Test
+        @DisplayName("once a type is declared, this is the classloader that can actually load "
+                + "it — unlike classLoader() (D-11), which cannot (C-11's own correction)")
+        void resolvesTheDeclaredTypeItself() throws ClassNotFoundException {
+            ruleBase = new RuleBase();
+            ruleBase.add("src/main/resources/shell/snippet-1.drl", DECLARE_PERSON);
+            Class<?> personClass = ruleBase.factType("Person").orElseThrow().getFactClass();
+
+            ClassLoader declaredTypeLoader = ruleBase.declaredTypeClassLoader();
+
+            assertThat(declaredTypeLoader.loadClass(personClass.getName())).isSameAs(personClass);
+            assertThat(declaredTypeLoader)
+                    .as("D-11's SessionClassLoader is documented as unable to see declared "
+                            + "types at all — using it here would silently reproduce that")
+                    .isNotSameAs(ruleBase.classLoader());
+        }
+    }
+
     @Test
     @DisplayName("an unknown type name has no FactType, rather than throwing")
     void unknownTypeHasNoFactType() {

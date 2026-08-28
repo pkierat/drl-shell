@@ -19,6 +19,7 @@ import java.util.regex.Pattern;
 
 import org.kie.api.KieServices;
 import org.kie.api.builder.KieFileSystem;
+import org.kie.api.definition.KiePackage;
 import org.kie.api.builder.Message;
 import org.kie.api.builder.ReleaseId;
 import org.kie.api.builder.Results;
@@ -166,6 +167,23 @@ public final class RuleBase implements AutoCloseable {
 
     public ClassLoader classLoader() {
         return classLoader;
+    }
+
+    /**
+     * The classloader every declared type's generated class is actually loaded through — D-15's
+     * "{@code DefaultInternalTypesClassLoader}" — deliberately not {@link #classLoader()}: D-11
+     * documents that the append-only {@code SessionClassLoader} returned there cannot load a
+     * declared type at all. Derived from whichever declared type happens to be found first,
+     * since D-15 verified every declared type shares the one instance. Before any type is
+     * declared there is nothing for a caller to resolve by simple name anyway, so any
+     * classloader that can still see the JDK is a harmless placeholder.
+     */
+    public ClassLoader declaredTypeClassLoader() {
+        KiePackage kiePackage = session.getKieBase().getKiePackage(PACKAGE);
+        if (kiePackage == null || kiePackage.getFactTypes().isEmpty()) {
+            return RuleBase.class.getClassLoader();
+        }
+        return kiePackage.getFactTypes().iterator().next().getFactClass().getClassLoader();
     }
 
     @Override

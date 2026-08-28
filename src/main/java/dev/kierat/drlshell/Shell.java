@@ -17,6 +17,8 @@ import dev.kierat.drlshell.definitions.SnippetId;
 import dev.kierat.drlshell.definitions.SnippetKind;
 import dev.kierat.drlshell.definitions.SnippetStore;
 import dev.kierat.drlshell.engine.RuleBase;
+import dev.kierat.drlshell.memory.FactCodec;
+import dev.kierat.drlshell.memory.FactHandleRegistry;
 
 /**
  * The single entry point of the shell's core (solution-design.adoc D-7 — "the test seam").
@@ -55,8 +57,20 @@ public final class Shell implements AutoCloseable {
     private final SnippetStore snippetStore = new SnippetStore();
     private final RuleBase ruleBase = new RuleBase();
     private final SnippetBuffer buffer = new SnippetBuffer();
+    private final FactCodec factCodec = new FactCodec(ruleBase::factType, ruleBase::declaredTypeClassLoader);
+    private final FactHandleRegistry factHandleRegistry = new FactHandleRegistry();
+    private final CommandRegistry commandRegistry;
 
     public Shell() {
+        // /insert (US-16 task T7) is this registry's first real entry — every other
+        // /command keeps returning today's "not implemented" NoOp until its own story lands.
+        this.commandRegistry = new CommandRegistry(
+                List.of(new InsertCommand(factCodec, factHandleRegistry, ruleBase.session())));
+    }
+
+    /** Test seam (US-16 task T2): inject a registry pre-populated with test doubles. */
+    Shell(CommandRegistry commandRegistry) {
+        this.commandRegistry = commandRegistry;
     }
 
     public Optional<Outcome> execute(String line) {
@@ -141,7 +155,26 @@ public final class Shell implements AutoCloseable {
         if (stripped.equals("/cancel")) {
             return new Outcome.NoOp("Nothing to cancel.");
         }
-        return new Outcome.NoOp("'" + stripped + "' is not implemented in this version.");
+        return commandName(stripped)
+                .flatMap(commandRegistry::find)
+                .map(command -> command.execute(argumentsOf(stripped)))
+                .orElseGet(() -> new Outcome.NoOp("'" + stripped + "' is not implemented in this version."));
+    }
+
+    /** The token right after the leading {@code /}, up to the first space — {@code CommandRegistry}'s key. */
+    private static Optional<String> commandName(String stripped) {
+        if (stripped.length() < 2) {
+            return Optional.empty();
+        }
+        String withoutSlash = stripped.substring(1);
+        int spaceIndex = withoutSlash.indexOf(' ');
+        return Optional.of(spaceIndex == -1 ? withoutSlash : withoutSlash.substring(0, spaceIndex));
+    }
+
+    /** Everything after the command name, unparsed (T2: no argument-parsing framework here). */
+    private static String argumentsOf(String stripped) {
+        int spaceIndex = stripped.indexOf(' ');
+        return spaceIndex == -1 ? "" : stripped.substring(spaceIndex + 1).strip();
     }
 
     // ------------------------------------------------------------------------------- submission

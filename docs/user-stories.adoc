@@ -802,12 +802,6 @@ Scenario: Assignment is the notation the shell prints
       constructor's parameters
   And what it prints can be copied back into /insert or /update
 
-Scenario: Insert an imported POJO
-  Given com.acme.pricing.Order is imported
-  When I insert an Order with field assignments
-  Then the instance is built via its no-arg constructor and setters
-  And a missing setter or constructor is reported as an error
-
 Scenario: Insert several facts at once
   When I type "/insert" with two patterns separated by ";"
   Then both facts are inserted and both ids are printed
@@ -827,6 +821,26 @@ $1  Person(name="Ann", age=30)
 drl> /insert Person(name = "Bob", age = 12)
 $2  Person(name="Bob", age=12)
 ----
+
+NOTE: *"Insert an imported POJO"* moves to `US-06` (add imports) and `US-04` (extend the
+session classpath): building a fact via a no-arg constructor and setters is not testable
+until a classpath type can be resolved by simple name, and neither story exists yet. Every
+scenario above concerns a `declare`d type, which needs no import at all.
+
+NOTE: *"The two notations are told apart by shape"* is `FactCodec`'s own concern, not
+`InputClassifier`'s. `/insert <anything>` is already a `Command` under `InputClassifier`'s
+existing rule that any input starting with `/` is one — confirmed by the existing case
+`"/insert Person(name = \"Ann\")"` (`InputClassifierTest`), not assumed. Nothing in that
+class changes for this story; the dispatch between an assignment list and a Java expression
+happens entirely inside `FactCodec`, once `/insert`'s argument string reaches it.
+
+NOTE: *"Assignment is the notation the shell prints"* is built here because `/insert` is the
+first command that needs to print a fact at all. `US-20`'s `/facts` is its second caller,
+reusing the same renderer unchanged.
+
+NOTE: *"No rules fire yet"* stays true until `US-21` (`/fire`) exists to call
+`fireAllRules()`. This story's own tests therefore assert only on `FactHandleRegistry` and
+working-memory state, never on a fired consequence.
 
 === US-17 Update a fact
 

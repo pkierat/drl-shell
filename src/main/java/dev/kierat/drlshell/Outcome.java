@@ -11,8 +11,9 @@ import dev.kierat.drlshell.definitions.SnippetKind;
  * What a completed submission produced (solution-design.adoc D-7): {@link Shell#execute}
  * returns data, never text, and never writes to a stream.
  *
- * <p>The four cases here are exactly the US-07 subset D-7 and task T7 specify; later stories
- * add the rest of D-7's full sketch (fact outcomes, query results, listings and so on).
+ * <p>{@code Defined}, {@code Replaced}, {@code Rejected} and {@code NoOp} are the US-07 subset
+ * D-7 and task T7 specify; {@code Inserted}/{@code InsertedMany} are US-16's own addition.
+ * Later stories add the rest of D-7's full sketch (query results, listings and so on).
  * {@code snippetId}/{@code previousSnippetId} are raw {@code int}s rather than
  * {@code SnippetId} deliberately: an {@code Outcome} is what {@code Shell} hands back to a
  * caller that has no reason to depend on the {@code definitions} package's types.
@@ -38,7 +39,30 @@ public sealed interface Outcome {
     /** The command was well-formed but changed nothing; P-7 requires this be said explicitly. */
     record NoOp(String explanation) implements Outcome {}
 
+    /**
+     * A fact was constructed and inserted into working memory (US-16); {@code fields} are
+     * rendered in the assignment notation D-16 makes canonical, read back through {@code
+     * FactCodec.fieldsOf} rather than a second, ad-hoc reflective read (P-14). No rule fires
+     * as a result — {@code /insert} never calls {@code fireAllRules()}; that is {@code
+     * /fire}'s job (US-21).
+     */
+    record Inserted(int handleId, String typeName, List<FieldValue> fields) implements Outcome {}
+
+    /**
+     * Several facts inserted from one {@code /insert a; b} command (US-16); each element is
+     * exactly what a single-value insert of that fact alone would have reported.
+     */
+    record InsertedMany(List<Inserted> inserted) implements Outcome {}
+
     record FieldSpec(String name, String type) {}
+
+    /**
+     * One field of an inserted fact, name paired with its rendered value — deliberately its
+     * own record rather than reusing {@link FieldSpec}, whose second component is a *type*
+     * (a declaration's field list), not a *value*; conflating the two would make one of the
+     * two record's own field name a lie at every call site that reads it.
+     */
+    record FieldValue(String name, String value) {}
 
     /**
      * Located in the user's own input, never the engine's generated coordinates (P-10) —

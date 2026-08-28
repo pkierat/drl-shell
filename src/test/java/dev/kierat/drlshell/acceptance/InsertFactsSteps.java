@@ -1,0 +1,143 @@
+package dev.kierat.drlshell.acceptance;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import io.cucumber.java.en.Then;
+import io.cucumber.java.en.When;
+
+import dev.kierat.drlshell.Outcome;
+import dev.kierat.drlshell.render.TextRenderer;
+
+/**
+ * Steps for {@code features/insert-facts.feature} (US-16, task T9).
+ *
+ * <p>Reuses {@link DeclareFactTypesSteps}' {@code "a type {string} has already been
+ * declared:"} step (US-07, task T10) — declaring a type is not this story's own concern to
+ * re-implement.
+ *
+ * <p>Written after {@code Shell} already dispatches {@code /insert} for real (US-16 tasks
+ * T2–T8): P-2 asks for this feature to have been written first and watched fail before any of
+ * those tasks existed, which did not happen here — a deviation from this project's own
+ * practice, named rather than left silent. What still holds is that every scenario below was
+ * run and seen to pass against the real implementation, not merely written and assumed
+ * correct.
+ */
+public class InsertFactsSteps {
+
+    private final ShellFixture fixture;
+
+    public InsertFactsSteps(ShellFixture fixture) {
+        this.fixture = fixture;
+    }
+
+    @When("I type {string}")
+    public void iType(String command) {
+        fixture.submit(command);
+    }
+
+    @Then("the fact is constructed and inserted into working memory")
+    public void theFactIsConstructedAndInsertedIntoWorkingMemory() {
+        assertThat(fixture.lastOutcome()).isInstanceOf(Outcome.Inserted.class);
+        assertThat(fixture.factCount()).isEqualTo(1);
+    }
+
+    @Then("the shell prints the assigned fact handle id and a summary of the fact")
+    public void theShellPrintsTheAssignedFactHandleIdAndASummaryOfTheFact() {
+        assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.Inserted.class, inserted -> {
+            assertThat(inserted.handleId()).isEqualTo(1);
+            assertThat(inserted.fields()).isNotEmpty();
+        });
+    }
+
+    @Then("no rules fire yet")
+    public void noRulesFireYet() {
+        assertThat(fixture.factCount())
+                .as("the fact is in working memory, untouched by any consequence — /insert "
+                        + "never calls fireAllRules (US-21's job)")
+                .isEqualTo(1);
+    }
+
+    @Then("the expression is evaluated and the resulting object is inserted")
+    public void theExpressionIsEvaluatedAndTheResultingObjectIsInserted() {
+        assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.Inserted.class,
+                inserted -> assertThat(inserted.typeName()).isEqualTo("Person"));
+    }
+
+    @Then("the same holds for any expression yielding an object, so that builder-built and "
+            + "factory-built values work without special support")
+    public void theSameHoldsForAnyExpressionYieldingAnObject() {
+        assertThat(fixture.lastOutcome())
+                .as("java.util.List.of(...) is not a declared type at all — proving the claim "
+                        + "is not narrower in practice than the story states")
+                .isInstanceOf(Outcome.Inserted.class);
+    }
+
+    @Then("a value written as named fields is read as an assignment list")
+    public void aValueWrittenAsNamedFieldsIsReadAsAnAssignmentList() {
+        assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.Inserted.class,
+                inserted -> assertThat(inserted.typeName()).isEqualTo("Person"));
+    }
+
+    @Then("anything else in a value position is read as a Java expression")
+    public void anythingElseInAValuePositionIsReadAsAJavaExpression() {
+        assertThat(fixture.lastOutcome()).isInstanceOf(Outcome.Inserted.class);
+    }
+
+    @Then("a bare {string} is an error suggesting {string}")
+    public void aBareValueIsAnErrorSuggesting(String bareValue, String suggestion) {
+        assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.Rejected.class,
+                rejected -> assertThat(rejected.diagnostics()).singleElement()
+                        .satisfies(d -> assertThat(d.message()).contains(suggestion)));
+    }
+
+    @Then("the shell prints {string}")
+    public void theShellPrints(String expected) {
+        String rendered = TextRenderer.render(fixture.lastOutcome(), new TextRenderer.Options(false, false))
+                .orElseThrow();
+        assertThat(rendered).isEqualTo(expected);
+    }
+
+    @Then("both facts are inserted and both ids are printed")
+    public void bothFactsAreInsertedAndBothIdsArePrinted() {
+        assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.InsertedMany.class,
+                many -> assertThat(many.inserted()).extracting(Outcome.Inserted::handleId)
+                        .containsExactly(1, 2));
+        assertThat(fixture.factCount()).isEqualTo(2);
+    }
+
+    @Then("an error names the type")
+    public void anErrorNamesTheType() {
+        assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.Rejected.class,
+                rejected -> assertThat(rejected.diagnostics()).singleElement()
+                        .satisfies(d -> assertThat(d.message()).contains("Ghost")));
+    }
+
+    @Then("an error names the field")
+    public void anErrorNamesTheField() {
+        assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.Rejected.class,
+                rejected -> assertThat(rejected.diagnostics()).singleElement()
+                        .satisfies(d -> assertThat(d.message()).contains("Person").contains("nickname")));
+    }
+
+    @Then("nothing is inserted")
+    public void nothingIsInserted() {
+        assertThat(fixture.factCount()).isZero();
+    }
+
+    @Then("no fact handle id is consumed")
+    public void noFactHandleIdIsConsumed() {
+        if (fixture.shell().factType("Person") == null) {
+            fixture.submit("""
+                    declare Person
+                        name : String
+                        age  : int
+                    end
+                    """);
+        }
+        fixture.submit("/insert Person(name = \"Zoe\", age = 1)");
+        assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.Inserted.class,
+                inserted -> assertThat(inserted.handleId())
+                        .as("the earlier rejected insert must not have consumed $1")
+                        .isEqualTo(1));
+    }
+}

@@ -339,6 +339,234 @@ class ShellTest {
         }
     }
 
+    @Nested
+    @DisplayName("command dispatch through CommandRegistry (US-16 task T2)")
+    class CommandDispatch {
+
+        @Test
+        @DisplayName("T2's own first failing test: a registered command's execute is reached, "
+                + "not the 'not implemented' fallback")
+        void aRegisteredCommandIsReached() {
+            RecordingCommand insert = new RecordingCommand("insert");
+            Shell registryShell = new Shell(new CommandRegistry(List.of(insert)));
+            try {
+                Optional<Outcome> result = registryShell.execute("/insert Person(name = \"Ann\")");
+
+                assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.NoOp.class,
+                        noOp -> assertThat(noOp.explanation())
+                                .isEqualTo("executed insert with [Person(name = \"Ann\")]"));
+            } finally {
+                registryShell.close();
+            }
+        }
+
+        @Test
+        @DisplayName("a command with no registry entry still returns a NoOp naming it, never "
+                + "throws (/facts is not registered until US-20)")
+        void anUnregisteredCommandIsANamedNoOp() {
+            Optional<Outcome> result = shell.execute("/facts");
+
+            assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.NoOp.class,
+                    noOp -> assertThat(noOp.explanation()).contains("/facts"));
+        }
+
+        private record RecordingCommand(String name) implements ShellCommand {
+
+            @Override
+            public String syntax() {
+                return "/" + name + " <arguments>";
+            }
+
+            @Override
+            public String help() {
+                return "stub command " + name;
+            }
+
+            @Override
+            public Outcome execute(String arguments) {
+                return new Outcome.NoOp("executed " + name + " with [" + arguments + "]");
+            }
+        }
+    }
+
+    @Nested
+    @DisplayName("/insert end to end (US-16 task T7)")
+    class Insert {
+
+        @Test
+        @DisplayName("T7's own first failing test: named fields insert a Person as $1; a "
+                + "second insert of the same shape gets $2")
+        void namedFieldInsertReturnsIncrementingHandles() {
+            declarePerson();
+
+            Outcome first = shell.execute("/insert Person(name = \"Ann\", age = 30)").orElseThrow();
+            Outcome second = shell.execute("/insert Person(name = \"Bob\", age = 12)").orElseThrow();
+
+            assertThat(first).isInstanceOfSatisfying(Outcome.Inserted.class, inserted -> {
+                assertThat(inserted.handleId()).isEqualTo(1);
+                assertThat(inserted.typeName()).isEqualTo("Person");
+                assertThat(inserted.fields()).containsExactly(
+                        new Outcome.FieldValue("name", "\"Ann\""),
+                        new Outcome.FieldValue("age", "30"));
+            });
+            assertThat(second).isInstanceOfSatisfying(Outcome.Inserted.class,
+                    inserted -> assertThat(inserted.handleId()).isEqualTo(2));
+            assertThat(shell.session().getFactCount()).isEqualTo(2);
+        }
+
+        @Test
+        @DisplayName("a Java expression inserts exactly as a named-field list does")
+        void javaExpressionInsertWorksTooAndReportsTheSameShapeOfOutcome() {
+            declarePerson();
+
+            Outcome result = shell.execute("/insert new Person(\"Ann\", 30)").orElseThrow();
+
+            assertThat(result).isInstanceOfSatisfying(Outcome.Inserted.class, inserted -> {
+                assertThat(inserted.handleId()).isEqualTo(1);
+                assertThat(inserted.typeName()).isEqualTo("Person");
+            });
+        }
+
+        @Test
+        @DisplayName("a Java expression yielding an object with no matching declared type "
+                + "still inserts, reporting an empty field list rather than throwing")
+        void aJavaExpressionYieldingANonDeclaredTypeStillInserts() {
+            Outcome result = shell.execute("/insert java.util.List.of(\"A1\", \"A2\")").orElseThrow();
+
+            assertThat(result).isInstanceOfSatisfying(Outcome.Inserted.class, inserted -> {
+                assertThat(inserted.handleId()).isEqualTo(1);
+                assertThat(inserted.fields()).isEmpty();
+            });
+        }
+
+        @Test
+        @DisplayName("a bare, non-'new' constructor-shaped value is rejected end to end, "
+                + "through Shell.execute")
+        void bareConstructorShapeIsRejectedThroughShell() {
+            declarePerson();
+
+            Outcome result = shell.execute("/insert Person(\"Ann\", 30)").orElseThrow();
+
+            assertThat(result).isInstanceOfSatisfying(Outcome.Rejected.class,
+                    rejected -> assertThat(rejected.diagnostics()).singleElement()
+                            .satisfies(d -> assertThat(d.message()).contains("new Person(\"Ann\", 30)")));
+        }
+
+        @Test
+        @DisplayName("no rules fire on insert — fireAllRules is never called (US-21's job)")
+        void noRulesFireOnInsert() {
+            declarePerson();
+            shell.execute("""
+                    rule "adult"
+                    when
+                        $p : Person(age >= 18)
+                    then
+                        modify($p) { setAge(999) }
+                    end
+                    """);
+
+            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+
+            assertThat(shell.factType("Person")).isNotNull();
+            Object onlyFact = shell.session().getObjects().iterator().next();
+            assertThat(shell.factType("Person").get(onlyFact, "age"))
+                    .as("the rule would have fired if /insert had called fireAllRules")
+                    .isEqualTo(30);
+        }
+
+        @Test
+        @DisplayName("/insert several facts at once via ';' inserts and reports both")
+        void multiInsertViaSemicolonInsertsAndReportsBoth() {
+            declarePerson();
+
+            Outcome result = shell.execute(
+                    "/insert Person(name = \"Ann\", age = 30); Person(name = \"Bob\", age = 12)").orElseThrow();
+
+            assertThat(result).isInstanceOfSatisfying(Outcome.InsertedMany.class, many -> {
+                assertThat(many.inserted()).extracting(Outcome.Inserted::handleId).containsExactly(1, 2);
+                assertThat(many.inserted()).extracting(i -> i.fields().get(0).value())
+                        .containsExactly("\"Ann\"", "\"Bob\"");
+            });
+            assertThat(shell.session().getFactCount()).isEqualTo(2);
+        }
+
+        @Nested
+        @DisplayName("P-6: a rejected insert leaves the session exactly as it was")
+        class Pristine {
+
+            @Test
+            @DisplayName("an unknown type is rejected, naming it, and consumes no fact handle id")
+            void unknownTypeConsumesNoHandleId() {
+                Outcome rejection = shell.execute("/insert Ghost(x = 1)").orElseThrow();
+                assertThat(rejection).isInstanceOfSatisfying(Outcome.Rejected.class,
+                        rejected -> assertThat(rejected.diagnostics()).singleElement()
+                                .satisfies(d -> assertThat(d.message()).contains("Ghost")));
+
+                declarePerson();
+                Outcome firstRealInsert = shell.execute("/insert Person(name = \"Ann\", age = 30)").orElseThrow();
+                assertThat(firstRealInsert).isInstanceOfSatisfying(Outcome.Inserted.class,
+                        inserted -> assertThat(inserted.handleId())
+                                .as("the rejected Ghost insert must not have consumed $1")
+                                .isEqualTo(1));
+            }
+
+            @Test
+            @DisplayName("an unknown field is rejected, naming it and the type, and nothing is inserted")
+            void unknownFieldRejectsAndInsertsNothing() {
+                declarePerson();
+
+                Outcome rejection = shell.execute("/insert Person(nickname = \"Ann\")").orElseThrow();
+
+                assertThat(rejection).isInstanceOfSatisfying(Outcome.Rejected.class,
+                        rejected -> assertThat(rejected.diagnostics()).singleElement()
+                                .satisfies(d -> assertThat(d.message()).contains("Person").contains("nickname")));
+                assertThat(shell.session().getFactCount()).isZero();
+            }
+
+            @Test
+            @DisplayName("a value that fails to evaluate is rejected, naming the field, and "
+                    + "nothing is inserted")
+            void failingValueRejectsAndInsertsNothing() {
+                declarePerson();
+
+                Outcome rejection = shell.execute("/insert Person(age = (((not valid)))").orElseThrow();
+
+                assertThat(rejection).isInstanceOf(Outcome.Rejected.class);
+                assertThat(shell.session().getFactCount()).isZero();
+            }
+
+            @Test
+            @DisplayName("in a multi-insert, one bad value rejects the whole command and "
+                    + "inserts nothing, not even the good ones before it")
+            void oneBadValueInAMultiInsertRejectsAllOfThem() {
+                declarePerson();
+
+                Outcome rejection = shell.execute(
+                        "/insert Person(name = \"Ann\", age = 30); Ghost(x = 1)").orElseThrow();
+
+                assertThat(rejection).isInstanceOf(Outcome.Rejected.class);
+                assertThat(shell.session().getFactCount())
+                        .as("the valid Person before the bad Ghost must not have been inserted either")
+                        .isZero();
+
+                Outcome firstRealInsert = shell.execute("/insert Person(name = \"Ann\", age = 30)").orElseThrow();
+                assertThat(firstRealInsert).isInstanceOfSatisfying(Outcome.Inserted.class,
+                        inserted -> assertThat(inserted.handleId())
+                                .as("the rejected multi-insert must not have consumed $1")
+                                .isEqualTo(1));
+            }
+        }
+
+        private void declarePerson() {
+            shell.execute("""
+                    declare Person
+                        name : String
+                        age  : int
+                    end
+                    """);
+        }
+    }
+
     @Test
     @DisplayName("execute never throws for user input, even input that is neither a command "
             + "nor a recognised DRL construct")

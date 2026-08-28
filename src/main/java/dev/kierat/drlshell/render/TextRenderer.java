@@ -35,7 +35,27 @@ public final class TextRenderer {
             case Outcome.Replaced replaced -> confirmation(options, replaced(replaced));
             case Outcome.Rejected rejected -> Optional.of(rejected(rejected, options));
             case Outcome.NoOp noOp -> confirmation(options, noOp.explanation());
+            case Outcome.Inserted inserted -> confirmation(options, inserted(inserted));
+            case Outcome.InsertedMany many -> confirmation(options, many.inserted().stream()
+                    .map(TextRenderer::inserted)
+                    .collect(Collectors.joining("\n")));
         };
+    }
+
+    /**
+     * {@code $1  Person(name="Ann", age=30)} (US-16 task T7/T8) — the transcript's own
+     * spacing exactly: two spaces after the handle id, no space around each field's {@code =}.
+     * Field values come from {@code FactCodec.fieldsOf} (via {@code Outcome.Inserted}), never
+     * a second reflective read here (P-14).
+     */
+    private static String inserted(Outcome.Inserted inserted) {
+        return "$" + inserted.handleId() + "  " + inserted.typeName() + fieldValueList(inserted.fields());
+    }
+
+    private static String fieldValueList(List<Outcome.FieldValue> fields) {
+        return fields.stream()
+                .map(f -> f.name() + "=" + f.value())
+                .collect(Collectors.joining(", ", "(", ")"));
     }
 
     /**
