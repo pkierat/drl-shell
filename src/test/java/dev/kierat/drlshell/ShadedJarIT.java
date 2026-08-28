@@ -59,6 +59,49 @@ class ShadedJarIT {
     }
 
     @Test
+    @DisplayName("T9's first failing test: declaring a type through the packaged jar prints "
+            + "the US-07 confirmation and exits 0 — the continuation prompt while buffering, "
+            + "the ordinary prompt once submitted")
+    void declaringATypePrintsTheUs07ConfirmationThroughTheJar() throws Exception {
+        Result result = launch("declare Person\n    name : String\n    age  : int\nend\n/exit\n");
+
+        assertThat(result.exitCode()).isZero();
+        assertThat(result.output())
+                .contains(DrlShell.CONTINUATION_PROMPT.strip())
+                .contains("Declared type Person(name: String, age: int)");
+    }
+
+    @Test
+    @DisplayName("a rejected snippet reports the error and the session is still usable "
+            + "afterwards — P-6, exercised against the jar, not only the classpath")
+    void aRejectedSnippetReportsTheErrorAndTheJarKeepsRunning() throws Exception {
+        Result result = launch("""
+                declare Dog extends Mammal
+                    breed : String
+                end
+                declare Person
+                    name : String
+                end
+                /exit
+                """);
+
+        assertThat(result.exitCode()).isZero();
+        assertThat(result.output())
+                .contains("Error:")
+                .contains("Declared type Person(name: String)");
+    }
+
+    @Test
+    @DisplayName("--drl is accepted but not implemented, and fails rather than being "
+            + "silently ignored (P-7, P-11)")
+    void unimplementedOptionsFailRatherThanBeingIgnored() throws Exception {
+        Result result = launch("", "--drl", "irrelevant.drl");
+
+        assertThat(result.exitCode()).isNotZero();
+        assertThat(result.output()).contains("--drl").contains("not implemented");
+    }
+
+    @Test
     @DisplayName("the ComponentsSupplier service files of every wiring module are merged")
     void componentsSupplierServicesAreMerged() throws Exception {
         List<String> providers = readEntry("META-INF/services/org.drools.wiring.api.ComponentsSupplier")

@@ -1,0 +1,191 @@
+package dev.kierat.drlshell.definitions;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+
+/**
+ * The definitions layer's repository (solution-design.adoc D-1, "shell" architecture
+ * overview). Pure domain code: no engine, no I/O — every test here runs in well under a
+ * millisecond, which is the point of keeping this layer free of {@code kie-*}.
+ *
+ * <p>What this store deliberately does <em>not</em> cover: whether a submitted declaration
+ * compiles. That decision belongs to {@code RuleBase} (task T5) and {@code Shell} (task T8),
+ * which call {@link SnippetStore#installDeclaration} only once the engine has already
+ * accepted the snippet. A rejected snippet therefore never reaches this class at all — P-6's
+ * "leaves the session unchanged" is satisfied by never calling in, not by this store having
+ * a rollback path of its own. Every method here either succeeds outright or throws before
+ * touching any state; there is no partial-failure code path to test.
+ */
+class SnippetStoreTest {
+
+    @Test
+    @DisplayName("redefining a name marks the previous snippet overwritten, leaving exactly "
+            + "one active snippet for that name (US-14)")
+    void redefiningMarksThePreviousSnippetOverwritten() {
+        SnippetStore store = new SnippetStore();
+
+        SnippetStore.InstallResult first = store.installDeclaration(
+                "Person", "declare Person\n    age : int\nend\n", "shell/snippet-1.drl");
+        assertThat(first.previous()).as("nothing existed before the first declaration").isEmpty();
+
+        SnippetStore.InstallResult second = store.installDeclaration(
+                "Person", "declare Person\n    age : int\n    name : String\nend\n",
+                "shell/snippet-2.drl");
+
+        assertThat(second.previous())
+                .as("the redefinition names what it replaced")
+                .contains(first.installed());
+        assertThat(store.byId(first.installed().id()))
+                .as("the old snippet is retained, not deleted, so /list --all can show it")
+                .contains(first.installed().withStatus(SnippetStatus.OVERWRITTEN));
+        assertThat(store.activeByName("Person"))
+                .as("exactly one ACTIVE snippet remains for the name")
+                .contains(second.installed());
+        assertThat(second.installed().status()).isEqualTo(SnippetStatus.ACTIVE);
+    }
+
+    @Test
+    @DisplayName("a chain of redefinitions overwrites only the currently active snippet at "
+            + "each step, never re-touching earlier ones")
+    void chainedRedefinitionsOverwriteOnlyTheCurrentlyActiveSnippet() {
+        SnippetStore store = new SnippetStore();
+
+        var s1 = store.installDeclaration("Person", "v1", "shell/snippet-1.drl").installed();
+        var s2 = store.installDeclaration("Person", "v2", "shell/snippet-2.drl").installed();
+        var s3 = store.installDeclaration("Person", "v3", "shell/snippet-3.drl").installed();
+
+        assertThat(store.byId(s1.id())).contains(s1.withStatus(SnippetStatus.OVERWRITTEN));
+        assertThat(store.byId(s2.id())).contains(s2.withStatus(SnippetStatus.OVERWRITTEN));
+        assertThat(store.byId(s3.id())).contains(s3);
+        assertThat(store.activeByName("Person")).contains(s3);
+    }
+
+    @Nested
+    @DisplayName("snippet ids")
+    class Ids {
+
+        @Test
+        @DisplayName("are monotonic and never reused, including across different names")
+        void idsAreMonotonicAndNeverReused() {
+            SnippetStore store = new SnippetStore();
+
+            var person = store.installDeclaration("Person", "v1", "shell/snippet-1.drl").installed();
+            var order = store.installDeclaration("Order", "v1", "shell/snippet-2.drl").installed();
+            var personAgain =
+                    store.installDeclaration("Person", "v2", "shell/snippet-3.drl").installed();
+
+            assertThat(person.id().value()).isEqualTo(1);
+            assertThat(order.id().value()).isEqualTo(2);
+            assertThat(personAgain.id().value())
+                    .as("the id superseded by this redefinition is never handed out again")
+                    .isEqualTo(3);
+        }
+
+        @Test
+        @DisplayName("start at 1; a non-positive id is rejected at construction")
+        void idsStartAtOneAndRejectNonPositiveValues() {
+            assertThatThrownBy(() -> new SnippetId(0)).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> new SnippetId(-1)).isInstanceOf(IllegalArgumentException.class);
+        }
+
+        @Test
+        @DisplayName("previewNextId names the id the next install will actually get, without "
+                + "reserving it (task T8: a caller needs the id before it knows a build "
+                + "will succeed)")
+        void previewNextIdMatchesTheNextInstall() {
+            SnippetStore store = new SnippetStore();
+
+            assertThat(store.previewNextId()).isEqualTo(new SnippetId(1));
+            var first = store.installDeclaration("Person", "v1", "shell/snippet-1.drl").installed();
+            assertThat(first.id()).isEqualTo(new SnippetId(1));
+
+            assertThat(store.previewNextId())
+                    .as("a preview never consulted again leaves no trace")
+                    .isEqualTo(new SnippetId(2));
+            assertThat(store.previewNextId())
+                    .as("previewing twice without installing does not advance the sequence")
+                    .isEqualTo(new SnippetId(2));
+        }
+    }
+
+    @Test
+    @DisplayName("verbatim source is preserved byte for byte, unusual whitespace included "
+            + "(US-26 /list, US-29 /save depend on this)")
+    void verbatimSourceIsPreservedByteForByte() {
+        SnippetStore store = new SnippetStore();
+        String source = "declare  Person\n\tname : String   \n    age  :   int\nend\n\n";
+
+        SnippetStore.InstallResult result =
+                store.installDeclaration("Person", source, "shell/snippet-1.drl");
+
+        assertThat(result.installed().verbatimSource())
+                .as("not reformatted, not trimmed, not normalised")
+                .isEqualTo(source);
+        assertThat(store.byId(result.installed().id()))
+                .get()
+                .extracting(Snippet::verbatimSource)
+                .isEqualTo(source);
+    }
+
+    @Test
+    @DisplayName("looking up a name or id that was never installed finds nothing, and leaves "
+            + "no trace of the attempt")
+    void unknownLookupsReturnEmpty() {
+        SnippetStore store = new SnippetStore();
+        store.installDeclaration("Person", "v1", "shell/snippet-1.drl");
+
+        assertThat(store.activeByName("Order")).isEmpty();
+        assertThat(store.byId(new SnippetId(999))).isEmpty();
+        assertThat(store.activeByKind(SnippetKind.DECLARE)).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("lookup by kind returns only currently active snippets of that kind, in id order")
+    void lookupByKindReturnsOnlyActiveSnippetsOfThatKind() {
+        SnippetStore store = new SnippetStore();
+        var person = store.installDeclaration("Person", "v1", "shell/snippet-1.drl").installed();
+        var order = store.installDeclaration("Order", "v1", "shell/snippet-2.drl").installed();
+        store.installDeclaration("Person", "v2", "shell/snippet-3.drl"); // overwrites `person`
+
+        assertThat(store.activeByKind(SnippetKind.DECLARE))
+                .as("the overwritten Person snippet is excluded; the redefinition and Order remain")
+                .extracting(Snippet::id)
+                .containsExactly(order.id(), new SnippetId(3));
+        assertThat(store.activeByKind(SnippetKind.DECLARE))
+                .as("a returned list is a snapshot, not a live view callers could corrupt")
+                .isUnmodifiable();
+        assertThat(person.status()).isEqualTo(SnippetStatus.ACTIVE); // the value returned, unaffected
+    }
+
+    @Nested
+    @DisplayName("dropping a snippet")
+    class Dropping {
+
+        @Test
+        @DisplayName("removes it from active lookups but keeps it retrievable by id (US-27)")
+        void dropRemovesFromActiveLookupsButKeepsItRetrievableById() {
+            SnippetStore store = new SnippetStore();
+            var person = store.installDeclaration("Person", "v1", "shell/snippet-1.drl").installed();
+
+            Snippet dropped = store.drop(person.id());
+
+            assertThat(dropped.status()).isEqualTo(SnippetStatus.DROPPED);
+            assertThat(store.activeByName("Person")).isEmpty();
+            assertThat(store.activeByKind(SnippetKind.DECLARE)).isEmpty();
+            assertThat(store.byId(person.id())).contains(dropped);
+        }
+
+        @Test
+        @DisplayName("an unknown id cannot be dropped")
+        void droppingAnUnknownIdThrows() {
+            SnippetStore store = new SnippetStore();
+
+            assertThatThrownBy(() -> store.drop(new SnippetId(1)))
+                    .isInstanceOf(java.util.NoSuchElementException.class);
+        }
+    }
+}

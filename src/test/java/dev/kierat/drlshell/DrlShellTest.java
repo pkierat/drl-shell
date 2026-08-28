@@ -8,13 +8,16 @@ import org.junit.jupiter.api.Test;
 class DrlShellTest {
 
     @Test
-    @DisplayName("the banner names the shell, the engine and the Java release (US-01)")
+    @DisplayName("the banner names the shell, the engine and the running Java release (US-01)")
     void bannerNamesShellEngineAndJava() {
         assertThat(DrlShell.banner())
                 .contains("DRLShell")
-                .contains("Java 21")
                 .contains("/help")
-                .contains("/exit");
+                .contains("/exit")
+                // the running JVM, not the compilation target: the project needs 21 or newer
+                // (maven.compiler.release plus the enforcer), so pinning a literal here would
+                // fail on any newer JDK without anything actually being wrong
+                .contains("Java " + Runtime.version().feature());
     }
 
     @Test

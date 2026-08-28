@@ -40,6 +40,7 @@ java -jar target/drlshell.jar
 docs/constitution.adoc                  binding development principles
 docs/user-stories.adoc                  behavioural specification
 docs/solution-design.adoc               architecture and design decisions
+docs/tasks/                             per-story task plans (working material)
 CLAUDE.md                               agent entry point
 pom.xml
 src/main/java/                          shell implementation

@@ -1,0 +1,54 @@
+package dev.kierat.drlshell.definitions;
+
+/**
+ * A definition the user has submitted, exactly as they typed it (solution-design.adoc D-1,
+ * D-4 — one definition per snippet). Sealed so that a new kind is a compiler-enforced
+ * addition everywhere a {@code Snippet} is matched (P-12), and a record so that a snippet's
+ * content is immutable once installed (P-13); a status change produces a new instance via
+ * {@link #withStatus}, it does not mutate the original.
+ */
+public sealed interface Snippet {
+
+    SnippetId id();
+
+    SnippetKind kind();
+
+    /** The name redefinition keys on: a declared type's name, a rule's name, and so on. */
+    String definedName();
+
+    /** Exactly what the user typed — not reformatted, not normalised. */
+    String verbatimSource();
+
+    /** Where this snippet lives in the in-memory {@code KieFileSystem} (D-1). */
+    String resourcePath();
+
+    SnippetStatus status();
+
+    Snippet withStatus(SnippetStatus status);
+
+    record Declaration(
+            SnippetId id,
+            String definedName,
+            String verbatimSource,
+            String resourcePath,
+            SnippetStatus status) implements Snippet {
+
+        public Declaration {
+            java.util.Objects.requireNonNull(id, "id");
+            java.util.Objects.requireNonNull(definedName, "definedName");
+            java.util.Objects.requireNonNull(verbatimSource, "verbatimSource");
+            java.util.Objects.requireNonNull(resourcePath, "resourcePath");
+            java.util.Objects.requireNonNull(status, "status");
+        }
+
+        @Override
+        public SnippetKind kind() {
+            return SnippetKind.DECLARE;
+        }
+
+        @Override
+        public Snippet withStatus(SnippetStatus newStatus) {
+            return new Declaration(id, definedName, verbatimSource, resourcePath, newStatus);
+        }
+    }
+}

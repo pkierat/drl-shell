@@ -1,0 +1,508 @@
+package dev.kierat.drlshell.engine;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Optional;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.kie.api.definition.type.FactType;
+
+/**
+ * Tests {@link RuleBase} — this project's own code, built on top of the Drools behaviour the
+ * characterization tests in this package already pin (C-1 through C-8). Where those tests
+ * assert what the engine does, these assert what {@code RuleBase} does about it.
+ *
+ * <p>The most important property tested here was not in the original plan: a phase-one
+ * failure — whether a thrown exception (C-7) or ordinary compile errors (C-1/C-5) — leaves
+ * stale content sitting in the {@code KieFileSystem} unless it is explicitly compensated.
+ * Left alone, that stale content is silently reprocessed by the very next unrelated build
+ * and poisons it (verified against raw Drools before writing this class). Every rejection
+ * path here is therefore followed by a second, unrelated install, to prove recovery rather
+ * than assume it.
+ */
+class RuleBaseTest {
+
+    private RuleBase ruleBase;
+
+    @AfterEach
+    void closeRuleBase() {
+        if (ruleBase != null) {
+            ruleBase.close();
+        }
+    }
+
+    private static final String DECLARE_PERSON = """
+            package shell;
+            declare Person
+                name : String
+                age  : int
+            end
+            """;
+
+    private static final String SIBLING_GLOBAL_RULE = """
+            package shell;
+            rule "sibling"
+            when $p : Person(age >= 18)
+            then fired.add("sibling:" + $p.getName());
+            end
+            """;
+
+    @Test
+    @DisplayName("adding a clean resource succeeds and the type is reachable")
+    void addingACleanResourceSucceeds() {
+        ruleBase = new RuleBase();
+
+        RuleBase.BuildResult result = ruleBase.add("src/main/resources/shell/snippet-1.drl", DECLARE_PERSON);
+
+        assertThat(result).isInstanceOf(RuleBase.BuildResult.Success.class);
+        assertThat(ruleBase.factType("Person")).isPresent();
+    }
+
+    @Nested
+    @DisplayName("T5's first failing test: a consequence using a sibling resource's global")
+    class SiblingGlobalRejection {
+
+        @Test
+        @DisplayName("is rejected, and the rule is absent from the KieBase afterward (C-1, C-5)")
+        void isRejectedAndTheRuleIsAbsentAfterward() {
+            ruleBase = new RuleBase();
+            ruleBase.add("src/main/resources/shell/snippet-1.drl", DECLARE_PERSON);
+            ruleBase.add("src/main/resources/shell/snippet-2.drl",
+                    "package shell;\nglobal java.util.List fired;\n");
+
+            RuleBase.BuildResult result = ruleBase.add("src/main/resources/shell/snippet-3.drl", """
+                    package shell;
+                    rule "sibling"
+                    when $p : Person(age >= 18)
+                    then fired.add("sibling:" + $p.getName());
+                    end
+                    """);
+
+            assertThat(result).isInstanceOfSatisfying(RuleBase.BuildResult.Rejected.class,
+                    rejected -> assertThat(rejected.failures())
+                            .as("the incremental build reports success (C-5) — only updateToVersion "
+                                    + "catches this, so RuleBase must check both channels")
+                            .isNotEmpty());
+            assertThat(ruleBase.hasRule("sibling"))
+                    .as("the broken rule must not remain in the KieBase merely because phase one "
+                            + "was clean")
+                    .isFalse();
+        }
+
+        @Test
+        @DisplayName("does not prevent a later, unrelated, valid install from succeeding")
+        void doesNotPreventALaterUnrelatedInstall() {
+            ruleBase = new RuleBase();
+            ruleBase.add("src/main/resources/shell/snippet-1.drl", DECLARE_PERSON);
+            ruleBase.add("src/main/resources/shell/snippet-2.drl",
+                    "package shell;\nglobal java.util.List fired;\n");
+            ruleBase.add("src/main/resources/shell/snippet-3.drl", """
+                    package shell;
+                    rule "sibling"
+                    when $p : Person(age >= 18)
+                    then fired.add("sibling:" + $p.getName());
+                    end
+                    """);
+
+            RuleBase.BuildResult result = ruleBase.add("src/main/resources/shell/snippet-4.drl", """
+                    package shell;
+                    global java.util.List fired;
+                    rule "self-contained"
+                    when $p : Person(age >= 18)
+                    then fired.add("ok:" + $p.getName());
+                    end
+                    """);
+
+            assertThat(result).isInstanceOf(RuleBase.BuildResult.Success.class);
+            assertThat(ruleBase.hasRule("self-contained")).isTrue();
+        }
+    }
+
+    @Nested
+    @DisplayName("an ordinary compile error (unresolvable pattern type)")
+    class OrdinaryCompileErrorRejection {
+
+        @Test
+        @DisplayName("is rejected, reported by phase one, and the rule base stays intact")
+        void isRejectedAndTheRuleBaseStaysIntact() {
+            ruleBase = new RuleBase();
+            ruleBase.add("src/main/resources/shell/snippet-1.drl", DECLARE_PERSON);
+
+            RuleBase.BuildResult result = ruleBase.add("src/main/resources/shell/snippet-2.drl", """
+                    package shell;
+                    rule "broken"
+                    when $p : Persn()
+                    then end
+                    """);
+
+            assertThat(result).isInstanceOfSatisfying(RuleBase.BuildResult.Rejected.class,
+                    rejected -> assertThat(rejected.failures())
+                            .anySatisfy(f -> {
+                                assertThat(f.message()).contains("Persn");
+                                assertThat(f.path())
+                                        .as("attributed to the resource that actually has "
+                                                + "the error, not the sibling declare "
+                                                + "resource also touched by this build — in "
+                                                + "the short form Message.getPath() actually "
+                                                + "reports, without the src/main/resources "
+                                                + "prefix ResourceNamer.path() produces "
+                                                + "(BuildFailure carries raw engine "
+                                                + "coordinates by design)")
+                                        .isEqualTo("shell/snippet-2.drl");
+                            }));
+            assertThat(ruleBase.hasRule("broken")).isFalse();
+        }
+
+        @Test
+        @DisplayName("does not prevent a later, unrelated, valid install from succeeding (the "
+                + "poisoning this class exists to prevent)")
+        void doesNotPoisonALaterUnrelatedInstall() {
+            ruleBase = new RuleBase();
+            ruleBase.add("src/main/resources/shell/snippet-1.drl", DECLARE_PERSON);
+            ruleBase.add("src/main/resources/shell/snippet-2.drl", """
+                    package shell;
+                    rule "broken"
+                    when $p : Persn()
+                    then end
+                    """);
+
+            RuleBase.BuildResult result = ruleBase.add("src/main/resources/shell/snippet-3.drl", """
+                    package shell;
+                    global java.util.List fired;
+                    rule "later"
+                    when $p : Person(age >= 18)
+                    then fired.add($p.getName());
+                    end
+                    """);
+
+            assertThat(result).isInstanceOf(RuleBase.BuildResult.Success.class);
+            assertThat(ruleBase.hasRule("later")).isTrue();
+        }
+    }
+
+    @Nested
+    @DisplayName("C-7: an unresolvable supertype")
+    class UnresolvableSupertype {
+
+        @Test
+        @DisplayName("is caught before the engine ever sees it, with a diagnostic naming the "
+                + "actual missing type — the raw engine exception names nothing")
+        void isCaughtWithAUsefulDiagnosticBeforeReachingTheEngine() {
+            ruleBase = new RuleBase();
+
+            RuleBase.BuildResult result = ruleBase.add("src/main/resources/shell/snippet-1.drl", """
+                    package shell;
+                    declare Dog extends Mammal
+                        breed : String
+                    end
+                    """);
+
+            assertThat(result).isInstanceOfSatisfying(RuleBase.BuildResult.Rejected.class,
+                    rejected -> assertThat(rejected.failures())
+                            .as("the pre-check must name the type the raw NullPointerException "
+                                    + "never mentions")
+                            .anySatisfy(f -> assertThat(f.message()).contains("Mammal")));
+            assertThat(ruleBase.hasDeclaredType("Dog")).isFalse();
+        }
+
+        @Test
+        @DisplayName("the diagnostic carries the exact position of the offending name, not a "
+                + "guess — unlike a Message-based failure, this one is computed from the "
+                + "regex match itself")
+        void carriesTheExactPositionOfTheOffendingName() {
+            ruleBase = new RuleBase();
+
+            RuleBase.BuildResult result = ruleBase.add("src/main/resources/shell/snippet-1.drl", """
+                    package shell;
+                    declare Dog extends Mammal
+                        breed : String
+                    end
+                    """);
+
+            assertThat(result).isInstanceOfSatisfying(RuleBase.BuildResult.Rejected.class,
+                    rejected -> assertThat(rejected.failures())
+                            .singleElement()
+                            .satisfies(f -> {
+                                assertThat(f.line()).as("'Mammal' is on line 2").isEqualTo(2);
+                                assertThat(f.column())
+                                        .as("'Mammal' starts at column 21 on that line")
+                                        .hasValue(21);
+                                assertThat(f.path())
+                                        .as("the new resource, since that is where the "
+                                                + "extends clause lives")
+                                        .isEqualTo("src/main/resources/shell/snippet-1.drl");
+                            }));
+        }
+
+        @Test
+        @DisplayName("a supertype that is a declared type resolves and compiles")
+        void aDeclaredSupertypeResolves() {
+            ruleBase = new RuleBase();
+            ruleBase.add("src/main/resources/shell/snippet-1.drl", """
+                    package shell;
+                    declare Animal
+                        name : String
+                    end
+                    """);
+
+            RuleBase.BuildResult result = ruleBase.add("src/main/resources/shell/snippet-2.drl", """
+                    package shell;
+                    declare Dog extends Animal
+                        breed : String
+                    end
+                    """);
+
+            assertThat(result).isInstanceOf(RuleBase.BuildResult.Success.class);
+        }
+
+        @Test
+        @DisplayName("a supertype resolvable only via java.lang's default visibility resolves, "
+                + "with no /import command exercised (US-06 is out of scope here)")
+        void aJavaLangSupertypeResolvesWithoutAnyImport() {
+            ruleBase = new RuleBase();
+
+            RuleBase.BuildResult result = ruleBase.add("src/main/resources/shell/snippet-1.drl", """
+                    package shell;
+                    declare MyError extends RuntimeException
+                        code : int
+                    end
+                    """);
+
+            assertThat(result).isInstanceOf(RuleBase.BuildResult.Success.class);
+        }
+
+        @Test
+        @DisplayName("a fully-qualified supertype name resolves directly")
+        void aFullyQualifiedSupertypeResolves() {
+            ruleBase = new RuleBase();
+
+            RuleBase.BuildResult result = ruleBase.add("src/main/resources/shell/snippet-1.drl", """
+                    package shell;
+                    declare MyError extends java.lang.RuntimeException
+                        code : int
+                    end
+                    """);
+
+            assertThat(result).isInstanceOf(RuleBase.BuildResult.Success.class);
+        }
+
+        @Test
+        @DisplayName("does not prevent a later, unrelated, valid install (the pre-check never "
+                + "touches the KieFileSystem, so there is nothing to compensate)")
+        void doesNotPreventALaterUnrelatedInstall() {
+            ruleBase = new RuleBase();
+            ruleBase.add("src/main/resources/shell/snippet-1.drl", """
+                    package shell;
+                    declare Dog extends Mammal
+                        breed : String
+                    end
+                    """);
+
+            RuleBase.BuildResult result = ruleBase.add("src/main/resources/shell/snippet-2.drl", DECLARE_PERSON);
+
+            assertThat(result).isInstanceOf(RuleBase.BuildResult.Success.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("D-13: declare resources are never rewritten by an unrelated install")
+    class DeclareResourceStability {
+
+        @Test
+        @DisplayName("a declared type's Class identity survives an unrelated rule being added")
+        void aDeclaredTypesClassIdentitySurvivesAnUnrelatedInstall() {
+            ruleBase = new RuleBase();
+            ruleBase.add("src/main/resources/shell/snippet-1.drl", DECLARE_PERSON);
+            Class<?> before = ruleBase.factType("Person").orElseThrow().getFactClass();
+
+            ruleBase.add("src/main/resources/shell/snippet-2.drl", """
+                    package shell;
+                    global java.util.List fired;
+                    rule "adult"
+                    when $p : Person(age >= 18)
+                    then fired.add($p.getName());
+                    end
+                    """);
+
+            assertThat(ruleBase.factType("Person").orElseThrow().getFactClass())
+                    .as("C-6: rebuilding a declare resource — even unrelated changes must not "
+                            + "touch it — silently invalidates every fact of that type")
+                    .isSameAs(before);
+        }
+    }
+
+    @Nested
+    @DisplayName("replace: redefinition via remove-old-path + add-new-path")
+    class Replace {
+
+        @Test
+        @DisplayName("preserves fact and handle identity, and only one rule of that name exists "
+                + "afterward (verified equivalent to same-path rewrite before writing this)")
+        void preservesIdentityAndLeavesExactlyOneRule() throws Exception {
+            ruleBase = new RuleBase();
+            ruleBase.add("src/main/resources/shell/snippet-1.drl", DECLARE_PERSON);
+            ruleBase.add("src/main/resources/shell/snippet-2.drl", """
+                    package shell;
+                    global java.util.List fired;
+                    rule "adult"
+                    when $p : Person(age >= 18)
+                    then fired.add("v1:" + $p.getName());
+                    end
+                    """);
+            ruleBase.session().setGlobal("fired", new java.util.ArrayList<String>());
+            FactType personType = ruleBase.factType("Person").orElseThrow();
+            Object ann = newPerson(personType, "Ann", 30);
+            var handle = ruleBase.session().insert(ann);
+            ruleBase.session().fireAllRules();
+
+            RuleBase.BuildResult result = ruleBase.replace(
+                    "src/main/resources/shell/snippet-2.drl",
+                    "src/main/resources/shell/snippet-3.drl", """
+                            package shell;
+                            global java.util.List fired;
+                            rule "adult"
+                            when $p : Person(age >= 21)
+                            then fired.add("v2:" + $p.getName());
+                            end
+                            """);
+
+            assertThat(result).isInstanceOf(RuleBase.BuildResult.Success.class);
+            assertThat(ruleBase.session().getFactHandle(ann)).isEqualTo(handle);
+            assertThat(ruleBase.hasRule("adult")).isTrue();
+        }
+
+        private Object newPerson(FactType type, String name, int age) throws Exception {
+            Object fact = type.newInstance();
+            type.set(fact, "name", name);
+            type.set(fact, "age", age);
+            return fact;
+        }
+
+        @Test
+        @DisplayName("C-8: redeclaring a type with a different field count succeeds, even "
+                + "through a fresh path exactly as D-1/D-13 prescribe — a same-instance "
+                + "incremental KieBuilder was found to cache the old field shape by name and "
+                + "reject this; a fresh KieBuilder per attempt does not")
+        void redeclaringWithADifferentFieldCountSucceeds() {
+            ruleBase = new RuleBase();
+            ruleBase.add("src/main/resources/shell/snippet-1.drl", """
+                    package shell;
+                    declare Person
+                        name : String
+                    end
+                    """);
+
+            RuleBase.BuildResult result = ruleBase.replace(
+                    "src/main/resources/shell/snippet-1.drl",
+                    "src/main/resources/shell/snippet-2.drl", """
+                            package shell;
+                            declare Person
+                                name : String
+                                age  : int
+                            end
+                            """);
+
+            assertThat(result).isInstanceOf(RuleBase.BuildResult.Success.class);
+            assertThat(ruleBase.factType("Person").orElseThrow().getFields())
+                    .extracting(field -> field.getName())
+                    .containsExactly("name", "age");
+        }
+    }
+
+    @Nested
+    @DisplayName("remove")
+    class Remove {
+
+        @Test
+        @DisplayName("deletes a rule from the KieBase")
+        void deletesARuleFromTheKieBase() {
+            ruleBase = new RuleBase();
+            ruleBase.add("src/main/resources/shell/snippet-1.drl", DECLARE_PERSON);
+            ruleBase.add("src/main/resources/shell/snippet-2.drl", """
+                    package shell;
+                    rule "temp"
+                    when Person()
+                    then end
+                    """);
+
+            RuleBase.BuildResult result = ruleBase.remove("src/main/resources/shell/snippet-2.drl");
+
+            assertThat(result).isInstanceOf(RuleBase.BuildResult.Success.class);
+            assertThat(ruleBase.hasRule("temp")).isFalse();
+        }
+    }
+
+    @Nested
+    @DisplayName("D-11: the session classloader")
+    class SessionClassLoaderStability {
+
+        @Test
+        @DisplayName("is append-only in identity — the same instance across every operation")
+        void isTheSameInstanceAcrossEveryOperation() {
+            ruleBase = new RuleBase();
+            ClassLoader before = ruleBase.classLoader();
+
+            ruleBase.add("src/main/resources/shell/snippet-1.drl", DECLARE_PERSON);
+            ruleBase.add("src/main/resources/shell/snippet-2.drl", """
+                    package shell;
+                    rule "r" when Person() then end
+                    """);
+            ruleBase.remove("src/main/resources/shell/snippet-2.drl");
+
+            assertThat(ruleBase.classLoader()).isSameAs(before);
+        }
+    }
+
+    @Test
+    @DisplayName("an unknown type name has no FactType, rather than throwing")
+    void unknownTypeHasNoFactType() {
+        ruleBase = new RuleBase();
+
+        assertThat(ruleBase.factType("NoSuchType")).isEmpty();
+    }
+
+    @Nested
+    @DisplayName("console capture (C-5): the engine prints straight to the console, bypassing "
+            + "any API, on exactly the failure this class already handles through Messages")
+    class ConsoleCapture {
+
+        @Test
+        @DisplayName("does not leak onto the real stdout or stderr during a rejected install")
+        void doesNotLeakOntoTheRealConsoleDuringARejectedInstall() {
+            ruleBase = new RuleBase();
+            ruleBase.add("src/main/resources/shell/snippet-1.drl", DECLARE_PERSON);
+            ruleBase.add("src/main/resources/shell/snippet-2.drl",
+                    "package shell;\nglobal java.util.List fired;\n");
+
+            PrintStream originalOut = System.out;
+            PrintStream originalErr = System.err;
+            ByteArrayOutputStream captured = new ByteArrayOutputStream();
+            RuleBase.BuildResult result;
+            try (PrintStream sink = new PrintStream(captured, true, StandardCharsets.UTF_8)) {
+                System.setOut(sink);
+                System.setErr(sink);
+                result = ruleBase.add("src/main/resources/shell/snippet-3.drl", SIBLING_GLOBAL_RULE);
+            } finally {
+                System.setOut(originalOut);
+                System.setErr(originalErr);
+            }
+
+            assertThat(result)
+                    .as("precondition: this is genuinely the C-1/C-5 case that prints to the console")
+                    .isInstanceOf(RuleBase.BuildResult.Rejected.class);
+            assertThat(captured.toString(StandardCharsets.UTF_8))
+                    .as("RuleBase must capture the engine's own console output around every "
+                            + "build, or it reaches the real terminal unpredictably and "
+                            + "contradicts whatever the shell itself reports")
+                    .doesNotContain("Rule Compilation error")
+                    .doesNotContain("fired cannot be resolved");
+        }
+    }
+}

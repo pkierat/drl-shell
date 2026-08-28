@@ -6,7 +6,7 @@
 :sectnumlevels: 3
 :icons: font
 :source-highlighter: rouge
-:revnumber: 1.4
+:revnumber: 1.6
 :revdate: 2026-08-27
 
 [abstract]
@@ -29,6 +29,26 @@ running it — see <<constraints>>. Nothing in that section is inference.
 | Version | Date | Change
 
 | 1.0 | 2026-08-27 | Initial design, following a spike of the incremental-update strategy.
+| 1.6 | 2026-08-27
+| `RuleBase` (T5) built. D-2 extended with a finding not in the original design: a
+  phase-one failure — thrown exception (C-7) or ordinary returned errors (C-5) alike —
+  must be compensated exactly as a phase-two failure already was, or the content it wrote
+  to the `KieFileSystem` is silently reprocessed by the next unrelated build and poisons
+  it, even though nothing was ever promoted. Verified against raw Drools before writing
+  `RuleBase`, then covered by `RuleBaseTest`. C-7's pre-check is a narrow regex, not a
+  parser: declared types, java.lang defaults and fully-qualified names, verified for each.
+  `SessionHolder`'s minimal session-lifecycle role is absorbed into `RuleBase` for this
+  task set, since no task was ever allocated to build it separately — disclosed below
+  rather than left implicit.
+
+| 1.5 | 2026-08-27
+| Added C-7, found while writing T10 (the US-07 acceptance suite): `declare X extends Y`
+  for an unresolvable `Y` throws an uncaught `NullPointerException` from inside the
+  compiler, through both `buildAll` and the incremental path, rather than returning a
+  `Message`. The exception names neither the missing type nor a line. `RuleBase` (T5) must
+  therefore wrap phase one in its own `try/catch`, and D-2 is amended to record a third
+  failure channel alongside C-5's two. Not yet covered by a test.
+
 | 1.4 | 2026-08-27
 | Every spike landed as a test under `src/test/java/…/engine/` (33 unit tests). Writing them
   up surfaced three further engine behaviours, recorded below: the engine does log the
@@ -125,8 +145,8 @@ exists, and nothing below `render` produces a character of user-facing text.
 └──────────────┬──────────────────────┘ └────────────┬─────────────────────────┘
                │                                     │
 ┌──────────────▼─────────────────────────────────────▼─────────────────────────┐
-│ engine        RuleBase        — KieFileSystem, KieBuilder, KieContainer       │
-│               SessionHolder   — the live KieSession                           │
+│ engine        RuleBase        — KieFileSystem, KieBuilder, KieContainer,      │
+│                                 and (absorbed) SessionHolder's live KieSession │
 │               SessionClassLoader (append-only)                                │
 └──────────────────────────────────────────────────────────────────────────────┘
 ┌──────────────────────────────────────────────────────────────────────────────┐
@@ -222,8 +242,14 @@ resource. This is not cosmetic; see <<c1>>.
 
 `DiagnosticMapper` translates an engine `Message` into a user-facing `Diagnostic`: it
 subtracts the preamble's line count, resolves the resource path back to a snippet id, and
-attaches the offending source line with a caret column. Without it every error is reported
-in coordinates the user has never seen. (US-15, P-10)
+attaches the offending source line — with a caret under the column, when the engine reports
+one. Verified: `Message.getColumn()` is always `0` for an ordinary compile error (ObjectType
+resolution, field resolution); a real column is only ever available for `RuleBase`'s own
+manufactured `C-7` diagnostic, computed from the regex match rather than read from the
+engine. `DiagnosticMapper` therefore degrades to a positionless caret rather than inventing
+one — see Open Question 11 on recovering a column by locating the message's quoted token in
+the source line, deliberately not built yet. Without the line mapping alone, every error is
+still reported in coordinates the user has never seen. (US-15, P-10, C-7)
 
 === memory
 
@@ -259,14 +285,28 @@ in coordinates the user has never seen. (US-15, P-10)
 
 === engine
 
-`RuleBase` owns the `KieFileSystem`, `KieBuilder` and `KieContainer` and exposes exactly
-four operations — `add`, `replace`, `remove`, `rebuildAll` — each of which either succeeds,
-or reports diagnostics having left the rule base as it found it. Achieving the second half
-requires a compensating rollback rather than mere abstention, so `RuleBase` also retains the
-previous content of each resource; see <<d2>>. It is also the component that must swallow the
-engine's unsolicited console output (<<c5>>). `SessionHolder` owns the single live
-`KieSession`. `SessionClassLoader` is an append-only `URLClassLoader` shared by every
-generation of the rule base.
+`RuleBase` owns the `KieFileSystem`, `KieBuilder` and `KieContainer` and exposes `add`,
+`replace` and `remove` — each of which either succeeds, or reports diagnostics having left
+the rule base as it found it. Achieving the second half requires a compensating rollback
+rather than mere abstention, on *every* failure channel, not only phase two's — see <<d2>>.
+It is also the component that must swallow the engine's unsolicited console output (<<c5>>).
+`SessionClassLoader` is an append-only `URLClassLoader` shared by every generation of the
+rule base.
+
+.`SessionHolder`, absorbed
+[NOTE]
+====
+No task was ever allocated to build `SessionHolder` separately, so `RuleBase` (task T5)
+absorbs its minimal role for this story: owning the single live `KieSession`'s lifecycle
+(creation, disposal) and answering read-only "does this type/rule/query exist" queries. It
+does *not* implement insert, fire or agenda inspection — those remain unbuilt, and whether
+they belong on `RuleBase` or a class of their own is still open, to be settled by whichever
+of `US-16` (`FactCodec`, working memory) or `US-21` (`/fire`) is built first.
+
+`rebuildAll` is likewise not yet built: nothing in `US-07`'s scope changes an import or a
+global, so nothing yet needs it. It remains specified for `US-06`/`US-11`, whichever adds
+the first caller.
+====
 
 === render
 
@@ -441,6 +481,77 @@ migrating, reporting path of <<d5>>, never as an ordinary rebuild. `FactType`-ba
 equality is not an acceptable basis for deciding whether migration is needed; the snippet
 source is.
 
+[#c7]
+=== C-7 An unresolvable supertype crashes the compiler instead of reporting an error
+
+`declare Dog extends Mammal`, where `Mammal` is neither a declared type nor an import,
+does not produce a `Message`. It throws, uncaught, from inside the compiler's type
+hierarchy resolution:
+
+[source,text]
+----
+java.lang.NullPointerException: Cannot invoke "Object.hashCode()" because "key" is null
+	at org.drools.compiler.builder.impl.PackageRegistryManagerImpl.getPackageRegistry(...)
+	at org.drools.compiler.builder.impl.ClassHierarchyManager.mergeFields(...)
+	at org.drools.compiler.builder.impl.ClassHierarchyManager.mergeInheritedFields(...)
+	at org.drools.compiler.builder.impl.ClassHierarchyManager.inheritFields(...)
+	at org.drools.compiler.builder.impl.TypeDeclarationBuilder.createBean(...)
+----
+
+Confirmed both through `newKieBuilder(kfs).buildAll()` and through the incremental path
+`((InternalKieBuilder) builder).createFileSet(path).build()` — the one `RuleBase` (D-2)
+actually uses. Neither call returns; both throw. The exception carries no mention of
+`Mammal`, `Dog`, or a line number: "key is null" is an internal-compiler artifact, not a
+diagnostic.
+
+This is narrower than C-5. An unresolvable *pattern* type in a rule LHS (`Persn()`) is
+still reported cleanly as a `Message` — verified in earlier work and unaffected by this
+finding. Only `declare … extends <unresolvable>` crashes rather than reports.
+
+*Therefore:* `RuleBase` cannot treat phase one (<<d2>>) as merely "returns a
+possibly-nonempty message list." It must wrap the call itself in a `try/catch`, translate
+any exception into a `Diagnostic` naming the resource and, since the exception itself
+names nothing useful, `RuleBase` must identify the unresolvable supertype itself — by
+checking a `declare … extends X` clause's `X` against known declared types and imports
+*before* handing the resource to the builder, so the diagnostic it reports names the
+actual problem rather than paraphrasing an internal NPE.
+
+[#c8]
+=== C-8 A reused incremental `KieBuilder` caches a declared type's field shape by name
+
+Found while building `T8` (`Shell`, the facade over `RuleBase`): redeclaring a type with a
+*different number of fields* — through a fresh resource path, exactly as `D-1`/`D-13`
+prescribe, never a same-path rewrite — is rejected:
+
+[source,text]
+----
+Error creating field accessors for TypeDeclaration 'Person' for type 'Person :
+Field/method 'age' not found for class 'shell.Person''
+----
+
+Renaming a field's *type* (`String` → `Object`, same field count) redefines cleanly. Only a
+changed field *count* triggers this. Verified not to be about one combined incremental build
+covering both the removal and the addition: a fully separate `remove()` call followed by a
+separate `add()` call, as two independent incremental builds, reproduces it identically. The
+single `KieBuilder` `RuleBase` reused across every install — updated incrementally via
+`((InternalKieBuilder) builder).createFileSet(paths).build()`, per the original `D-2` — retains
+an internal cache of "Person"'s field layout keyed by type name alone, independent of which
+resource path last defined it, and tries to reconcile the new field list against that stale
+shape rather than starting fresh.
+
+This falsifies `D-2`'s original claim, carried in `RuleBase`'s own Javadoc until this was
+found, that remove-old-path-plus-add-new-path was "verified equivalent to rewriting a single
+path in place, for both rules and declared types." That was true for rules, and for a
+declared type whose field count is unchanged — never checked for the general declared-type
+case until `T8` needed a real redefinition to work.
+
+*Therefore:* phase one (`D-2`) is a **brand new `KieBuilder`'s `buildAll()`** over the whole
+`KieFileSystem` on every attempt, not the one incrementally-updated builder reused across the
+session's lifetime. Verified to fix it — a fresh `KieBuilder` carries no incremental cache
+forward. The cost is a full rebuild, not an incremental one, on every submission; acceptable
+at the snippet counts a REPL session realistically holds, revisit only with a measurement
+per the constitution, not an intuition.
+
 === What the spike confirmed
 
 Add, redefine, reject and remove were each exercised against a populated session:
@@ -473,12 +584,12 @@ Wall-clock per operation, 200 facts in working memory, Drools 10.2.0 on Java 21.
 .Where these constraints are enforced
 [IMPORTANT]
 ====
-Every constraint in this section is now a test under
-`src/test/java/dev/kierat/drlshell/engine/`. They are characterization tests of
-Drools rather than of this project, and they exist because <<d2>> leans on `kie-internal`,
-which carries no compatibility promise. They run under surefire, not failsafe: they need no
-packaged artifact, they complete in about a second, and `mvn test` is the loudest place for a
-Drools upgrade to break.
+Every constraint in this section is a test under
+`src/test/java/dev/kierat/drlshell/engine/`. Most are characterization tests of
+Drools itself rather than of this project — they exist because <<d2>> leans on
+`kie-internal`, which carries no compatibility promise, and `mvn test` is the loudest place
+for a Drools upgrade to break. `RuleBaseTest` is the exception: it tests this project's own
+`RuleBase`, built on top of what the characterization tests already established.
 
 [cols="2,3",options="header"]
 |===
@@ -490,6 +601,13 @@ Drools upgrade to break.
 
 | `BuildErrorPhaseTest`
 | <<c1>>, <<c5>>, the error-to-phase mapping, and <<d2>>'s compensating rollback
+
+| `RuleBaseTest`
+| <<c7>>'s pre-check and the try/catch behind it; that every rejection — phase one's or
+  phase two's — is compensated, not only the ones `BuildErrorPhaseTest` characterizes; the
+  engine's console output never reaching the real terminal (<<c5>>); <<d11>>'s classloader
+  stability; <<d13>> — a declared type's `Class` identity surviving an unrelated install; and
+  <<c8>> — redeclaring a type with a changed field count, through a fresh path
 
 | `DiagnosticOffsetTest`
 | <<c4>>, including that the offset is not a constant
@@ -527,14 +645,29 @@ alone is not conclusive:
 
 [source,text]
 ----
-phase 1   createFileSet(path).build()
-            └─ IncrementalResults has errors ──▶ reject; nothing was promoted
+phase 1   a fresh KieBuilder's buildAll() over the whole KieFileSystem       (C-8)
+            ├─ throws ─────────────────────────▶ reject; nothing was attempted    (C-7)
+            └─ Results has errors ─────────────▶ reject; nothing was promoted
 phase 2   container.updateToVersion(releaseId)
             └─ returned Results has errors ────▶ COMPENSATE:
                                                   restore the resource's previous content
                                                   rebuild it, promote again,
                                                   then report the snippet as rejected
 ----
+
+*A third failure channel, alongside C-5's two:* phase one does not only return errors, it
+can throw one uncaught, as C-7 shows for an unresolvable `declare … extends`. Phase one
+must therefore be wrapped in its own `try/catch`; the compensating rollback above is
+phase two's concern and is unaffected, since a phase-one exception means nothing was ever
+promoted.
+
+*Revised by C-8:* phase one was originally the single incremental `KieBuilder`, updated via
+`createFileSet(paths).build()`, reused for the whole session's lifetime — believed equivalent
+to a fresh, whole-project build for every case that matters. `T8` found a case where it is
+not: redeclaring a type with a changed field count. Phase one is therefore a brand new
+`KieBuilder`'s `buildAll()` on every attempt, not the reused incremental one; `paths` still
+identifies which resource an internal-error fallback should blame, but no longer scopes what
+gets built. See <<c8>>.
 
 The compensating path is verified: after rolling back a snippet that had already been
 promoted with a phase-2 error, the offending rule is gone from the `KieBase`, working memory
@@ -550,6 +683,17 @@ every resource — a one-entry-deep journal — so that it has something to roll
 an order unrelated to the order facts were inserted. US-21's per-rule firing report describes
 the order rules *did* fire, so nothing in the specification conflicts with this — but a test
 or a renderer that assumes insertion order will be intermittently wrong.
+
+*Compensation is not phase two's concern alone.* This was found while building `RuleBase`
+(task T5), after the design above was already written: a phase-one failure — a thrown
+exception (<<c7>>) or an ordinary returned error (<<c5>>) — still leaves whatever was written
+to the `KieFileSystem` sitting there uncommitted. Verified directly: an uncompensated
+phase-one failure is silently *reprocessed* by the very next unrelated incremental build,
+which then fails for a problem that has nothing to do with it. `RuleBase` therefore
+compensates every rejection, not only phase two's — restoring each touched path's previous
+content (or deleting it, if the path was new) and rebuilding that restoration, so the
+builder's own internal state forgets the failed attempt as completely as the `KieFileSystem`
+does.
 
 *Why not a full rebuild instead,* now that incremental has turned out to need compensation?
 Because a full `buildAll` rebuilds the resources holding declarations, and <<c6>> shows that
@@ -936,9 +1080,10 @@ Named because they are load-bearing, not for decoration.
   both renderers. (P-12)
 
 | Builder
-| `PreambleBuilder`, `RuleBaseAssembler`
+| `PreambleBuilder`
 | Resource text is assembled in exactly one place, which is the only reason <<c1>> and
-  <<c4>> stay fixed once fixed.
+  <<c4>> stay fixed once fixed. No separate assembler ever proved necessary: `RuleBase`
+  (T5) takes fully-assembled content and stays content-agnostic (<<d1>>).
 
 | Null object
 | `Outcome.NoOp`
@@ -1086,8 +1231,12 @@ declare Person … end   (Person facts already in working memory)
 
 | `kie-internal` incremental API changes or disappears
 | The central strategy (<<d2>>) breaks on a Drools upgrade
-| Land the spike as an integration test that fails loudly; the full-rebuild fallback in
-  <<open>> stays documented and costed
+| *Largely resolved by <<c8>>.* Phase one moved from `kie-internal`'s
+  `InternalKieBuilder`/`IncrementalResults` to a fresh `KieBuilder`'s `buildAll()` — public
+  `kie-api`, not internal — so this risk no longer applies to phase one at all. Phase two's
+  `KieContainer.updateToVersion` was always public `kie-api`, unaffected either way. Land the
+  spike as an integration test that fails loudly regardless, since a public API is still an
+  API a major version can change.
 
 | Declared-type regeneration has failure modes beyond <<c3>> and <<c6>>
 | Silent non-matching facts — the worst class of bug this product can have
@@ -1095,11 +1244,15 @@ declare Person … end   (Person facts already in working memory)
   check — comparing `FactType` or `Class` identity — is measurably useless here (<<c6>>);
   the check must fire a rule against a known fact and assert the expected activation
 
-| A phase-2 error escapes compensation, leaving a rule installed but inert
-| The shell reports a rule as defined while it silently never fires: P-6 and
-  P-7 breached together, and the user blames their own rules
+| A rejection of either phase escapes compensation, leaving a rule installed but inert, or
+  the `KieFileSystem` holding stale content that poisons a later, unrelated build
+| The shell reports a rule as defined while it silently never fires (P-6 and P-7 breached
+  together, blaming the user's own rules), or an unrelated later install fails for a
+  problem that has nothing to do with it — the second is a real, verified failure mode,
+  not a hypothetical one
 | Both error channels checked on every install (<<d2>>); one test per error class in
-  <<c5>>'s table; the compensating rollback exercised as a test rather than assumed
+  <<c5>>'s table; every rejection compensates, not only phase two's; each recovery path
+  proven by a follow-up install in `RuleBaseTest`, not assumed
 
 | The engine's console output interleaves with the prompt
 | The shell contradicts itself on screen: an error appears for a snippet the shell has
@@ -1181,6 +1334,17 @@ spike.
   source, or whether the preamble should keep hiding that requirement. Hiding it matches
   DRL-file semantics and is friendlier; surfacing it would make <<c1>> impossible to
   reintroduce.
+
+| 11
+| *Open, deliberately deferred.* `Message.getColumn()` is verified always `0` for an
+  ordinary compile error — unresolved type, unresolved field — so `DiagnosticMapper` (`T6`)
+  ships reporting only a line for these, no caret. A column could plausibly be recovered by
+  extracting the message's quoted identifier (e.g. `'Persn'`) and locating that token in the
+  actual source line, the same technique `RuleBase.checkExtendsClause` already uses for
+  `C-7`'s manufactured diagnostic. Deferred rather than built with `T6`: reliability across
+  message shapes (unresolved type vs. unresolved field vs. syntax error) is unverified, and
+  US-15's acceptance criteria do not require a caret when the engine gives no position.
+  Revisit if a caret becomes load-bearing for UX, not before.
 |===
 
 == Component to Story Map

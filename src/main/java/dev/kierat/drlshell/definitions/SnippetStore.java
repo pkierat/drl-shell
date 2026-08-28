@@ -1,0 +1,97 @@
+package dev.kierat.drlshell.definitions;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.NoSuchElementException;
+import java.util.Optional;
+
+/**
+ * The repository of everything the user has defined (solution-design.adoc, "definitions"
+ * layer) — the model behind {@code /list}, {@code /drop}, {@code /save} and redefinition.
+ *
+ * <p>Pure domain code: no engine, no I/O. It has no concept of whether a snippet compiles —
+ * that decision is made upstream, by {@code RuleBase} (task T5) and {@code Shell} (task T8),
+ * which call {@link #installDeclaration} only once the engine has already accepted the
+ * snippet. A rejected snippet therefore never reaches this class (P-6, US-15): there is
+ * nothing here to roll back, because nothing was ever written.
+ *
+ * <p>Not thread-safe. The shell is single-threaded by design (solution-design.adoc, Design
+ * Patterns — "no event bus"), so this class adds no synchronization a real caller would
+ * never exercise (P-4).
+ */
+public final class SnippetStore {
+
+    private final Map<SnippetId, Snippet> byId = new LinkedHashMap<>();
+    private int nextId = 1;
+
+    /**
+     * Installs a declaration as the new {@code ACTIVE} snippet for {@code definedName},
+     * moving whatever was previously active under that name to {@code OVERWRITTEN}. The
+     * returned id is fresh; the superseded id, if any, is never reused.
+     */
+    public InstallResult installDeclaration(String definedName, String verbatimSource, String resourcePath) {
+        Optional<Snippet> previous = activeByName(definedName);
+        previous.ifPresent(old -> byId.put(old.id(), old.withStatus(SnippetStatus.OVERWRITTEN)));
+
+        SnippetId id = new SnippetId(nextId++);
+        Snippet installed = new Snippet.Declaration(
+                id, definedName, verbatimSource, resourcePath, SnippetStatus.ACTIVE);
+        byId.put(id, installed);
+
+        return new InstallResult(installed, previous);
+    }
+
+    /**
+     * The id {@link #installDeclaration} will hand out next, without reserving it. Exists so
+     * a caller — {@code Shell}, task T8 — can compute a snippet's permanent resource path
+     * (via {@code ResourceNamer}) to try a build with, before knowing whether that build will
+     * succeed; {@code installDeclaration} is only ever called after it has (this class's own
+     * class Javadoc). Safe only because the shell is single-threaded by design (no caller
+     * between the preview and the matching {@code installDeclaration} call could observe or
+     * advance {@code nextId} in between) — see solution-design.adoc's Design Patterns, "no
+     * event bus". A preview that is never followed by the matching install simply leaves a
+     * gap in the id sequence, which {@link SnippetId}'s own contract already allows.
+     */
+    public SnippetId previewNextId() {
+        return new SnippetId(nextId);
+    }
+
+    /** The currently active snippet by this name, regardless of kind, if any. */
+    public Optional<Snippet> activeByName(String definedName) {
+        return byId.values().stream()
+                .filter(s -> s.status() == SnippetStatus.ACTIVE)
+                .filter(s -> s.definedName().equals(definedName))
+                .findFirst();
+    }
+
+    /** A snippet by id, whatever its current status — an id is permanent once assigned. */
+    public Optional<Snippet> byId(SnippetId id) {
+        return Optional.ofNullable(byId.get(id));
+    }
+
+    /** Every currently active snippet of this kind, in the order their ids were assigned. */
+    public List<Snippet> activeByKind(SnippetKind kind) {
+        return byId.values().stream()
+                .filter(s -> s.status() == SnippetStatus.ACTIVE)
+                .filter(s -> s.kind() == kind)
+                .toList();
+    }
+
+    /** Marks a snippet dropped. It stops appearing in active lookups but remains by id. */
+    public Snippet drop(SnippetId id) {
+        Snippet current = byId(id).orElseThrow(
+                () -> new NoSuchElementException("no snippet with id " + id.value()));
+        Snippet dropped = current.withStatus(SnippetStatus.DROPPED);
+        byId.put(id, dropped);
+        return dropped;
+    }
+
+    /**
+     * The outcome of {@link #installDeclaration}: the snippet just installed, and — when
+     * this call was a redefinition — the snippet it superseded, needed to report "was
+     * snippet N" (US-14).
+     */
+    public record InstallResult(Snippet installed, Optional<Snippet> previous) {
+    }
+}

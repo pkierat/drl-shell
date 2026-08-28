@@ -1,0 +1,386 @@
+package dev.kierat.drlshell.engine;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.PrintStream;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import org.kie.api.KieServices;
+import org.kie.api.builder.KieFileSystem;
+import org.kie.api.builder.Message;
+import org.kie.api.builder.ReleaseId;
+import org.kie.api.builder.Results;
+import org.kie.api.definition.type.FactType;
+import org.kie.api.runtime.KieContainer;
+import org.kie.api.runtime.KieSession;
+
+/**
+ * Owns the {@code KieFileSystem}, {@code KieBuilder}, {@code KieContainer} and the one live
+ * {@code KieSession} for a session (solution-design.adoc D-1, D-2). Every mutation either
+ * succeeds, or reports diagnostics having left the rule base — and the {@code KieFileSystem}
+ * itself, not only what is promoted — exactly as it found it.
+ *
+ * <p>Deliberately knows nothing about {@code Snippet}, {@code SnippetKind}, or preamble
+ * policy: callers pass a path and fully-assembled content (package declaration and whatever
+ * imports/globals belong in it already prepended, per {@code PreambleBuilder}), and decide
+ * for themselves — per D-13 — what a declare resource's preamble should contain. This keeps
+ * the {@code engine} layer with no dependency on {@code definitions} at all.
+ *
+ * <h2>The commit protocol (D-2)</h2>
+ *
+ * <pre>
+ * phase 1   a brand new KieBuilder's buildAll() over the whole KieFileSystem
+ *             throws            → reject                                        (C-7)
+ *             returns errors    → reject                                    (C-1, C-5)
+ * phase 2   container.updateToVersion(releaseId)
+ *             returns errors    → reject                                    (C-1, C-5)
+ * </pre>
+ *
+ * <p><b>Phase one is a fresh, whole-project {@code buildAll()}, not an incremental
+ * {@code createFileSet(paths).build()} — C-8.</b> The original design reused one
+ * {@code KieBuilder} across every install, updating it incrementally, on the strength of D-2's
+ * own claim that this was "verified equivalent to rewriting a single path in place, for both
+ * rules and declared types." That claim was true for rules and for a declared type whose
+ * field <em>count</em> stays the same, but not beyond: redeclaring a type with a different
+ * number of fields — through a fresh path, exactly as D-1 prescribes, never a same-path
+ * rewrite — still failed, with the engine unable to create field accessors because it reused
+ * a stale, incrementally-cached shape of the type by name. Verified not to be about combined
+ * versus sequential builds: a fully separate {@code remove()} then {@code add()} reproduced it
+ * identically. A fresh {@code KieBuilder} doing a full {@code buildAll()} over the current
+ * {@code KieFileSystem} on every attempt does not carry that cache forward and was verified to
+ * fix it, at the cost of a full rebuild — not an incremental one — on every submission. Left
+ * for whoever hits it that this trades some performance at large snippet counts for
+ * correctness; revisit only with a measurement, not an intuition, per the constitution.
+ *
+ * <p><b>Every rejection compensates, not just phase two's.</b> This was not in the original
+ * design and was found empirically while building this class: content written to the
+ * {@code KieFileSystem} for a phase-one failure — whether the build threw or merely returned
+ * errors — is not automatically withdrawn. Left alone, it is silently reprocessed by the
+ * next unrelated build and poisons it, even though nothing was ever promoted.
+ * {@link #compensate} therefore runs after every failure, not only phase two's: it restores
+ * whatever the {@code KieFileSystem} held before the attempt and rebuilds that restoration,
+ * so a subsequent fresh {@code KieBuilder} sees only the restored content, never the bad
+ * attempt.
+ *
+ * <h2>C-7: an unresolvable {@code extends} clause</h2>
+ *
+ * {@code declare X extends Y} for an unresolvable {@code Y} does not return a {@code Message}
+ * from either phase — it throws an uncaught {@code NullPointerException} naming neither
+ * {@code X}, {@code Y}, nor a line. {@link #checkExtendsClause} is a narrow, regex-based
+ * pre-check — not a parser (D-6 leaves structure-reading to {@code drools-drl-parser}) — that
+ * catches exactly this one pattern before the resource ever reaches the builder, so the
+ * reported diagnostic names the actual problem. It only recognises declared types and
+ * java.lang's default visibility; once imports are real (US-06) this check needs the active
+ * import list too. Phase one's {@code try/catch} remains as defence in depth regardless.
+ */
+public final class RuleBase implements AutoCloseable {
+
+    private static final String PACKAGE = "shell";
+    private static final AtomicInteger SEQUENCE = new AtomicInteger();
+    private static final Pattern EXTENDS_CLAUSE =
+            Pattern.compile("\\bdeclare\\s+\\w+\\s+extends\\s+([\\w.]+)");
+
+    private final KieServices kieServices = KieServices.get();
+    private final ReleaseId releaseId;
+    private final KieFileSystem fileSystem;
+    private final KieContainer container;
+    private final KieSession session;
+    private final URLClassLoader classLoader;
+    private final Map<String, String> currentContent = new LinkedHashMap<>();
+
+    public RuleBase() {
+        this.releaseId = kieServices.newReleaseId(
+                "dev.kierat.shell", "session-" + SEQUENCE.incrementAndGet(), "1.0.0");
+        this.classLoader = new URLClassLoader(new URL[0], RuleBase.class.getClassLoader());
+        this.fileSystem = kieServices.newKieFileSystem();
+        this.fileSystem.generateAndWritePomXML(releaseId);
+        kieServices.newKieBuilder(fileSystem).buildAll();
+        this.container = kieServices.newKieContainer(releaseId, classLoader);
+        this.session = container.newKieSession();
+    }
+
+    /** Writes a brand new resource. */
+    public BuildResult add(String path, String content) {
+        return install(List.of(), path, content);
+    }
+
+    /**
+     * Replaces {@code supersededPath}'s content with a resource at {@code newPath}, as one
+     * atomic build (C-8: a fresh {@code KieBuilder}'s {@code buildAll()}, not an incremental
+     * one — needed for a declared type whose field count changes, see the class Javadoc).
+     * Every snippet gets its own permanent path (D-1), so redefinition is a fresh path
+     * superseding an old one, never a rewrite of the same file.
+     */
+    public BuildResult replace(String supersededPath, String newPath, String content) {
+        return install(List.of(supersededPath), newPath, content);
+    }
+
+    public BuildResult remove(String path) {
+        String previous = currentContent.get(path);
+        fileSystem.delete(path);
+        currentContent.remove(path);
+
+        Attempt attempt = build(List.of(path));
+        if (!attempt.failures().isEmpty()) {
+            if (previous != null) {
+                fileSystem.write(path, previous);
+                currentContent.put(path, previous);
+            }
+            compensate();
+            return new BuildResult.Rejected(attempt.failures());
+        }
+        return new BuildResult.Success();
+    }
+
+    public Optional<FactType> factType(String simpleName) {
+        return Optional.ofNullable(session.getKieBase().getFactType(PACKAGE, simpleName));
+    }
+
+    public boolean hasDeclaredType(String simpleName) {
+        return factType(simpleName).isPresent();
+    }
+
+    public boolean hasRule(String name) {
+        return session.getKieBase().getRule(PACKAGE, name) != null;
+    }
+
+    public boolean hasQuery(String name) {
+        return session.getKieBase().getQuery(PACKAGE, name) != null;
+    }
+
+    public KieSession session() {
+        return session;
+    }
+
+    public ClassLoader classLoader() {
+        return classLoader;
+    }
+
+    @Override
+    public void close() {
+        session.dispose();
+        try {
+            classLoader.close();
+        } catch (IOException e) {
+            // nothing meaningful to recover: the session is already disposed and the process
+            // is done with this class loader either way.
+        }
+    }
+
+    // ------------------------------------------------------------------------- the protocol
+
+    private BuildResult install(List<String> pathsToRemove, String newPath, String newContent) {
+        Optional<BuildFailure> supertypeProblem = checkExtendsClause(newPath, newContent);
+        if (supertypeProblem.isPresent()) {
+            // nothing has touched the KieFileSystem yet — nothing to compensate.
+            return new BuildResult.Rejected(List.of(supertypeProblem.get()));
+        }
+
+        Map<String, String> previousContent = new LinkedHashMap<>();
+        for (String path : pathsToRemove) {
+            previousContent.put(path, currentContent.get(path));
+            fileSystem.delete(path);
+            currentContent.remove(path);
+        }
+        previousContent.put(newPath, currentContent.get(newPath));
+        fileSystem.write(newPath, newContent);
+        currentContent.put(newPath, newContent);
+
+        List<String> touchedPaths = new ArrayList<>(pathsToRemove);
+        touchedPaths.add(newPath);
+
+        Attempt attempt = build(touchedPaths);
+        if (!attempt.failures().isEmpty()) {
+            restore(newPath, previousContent, pathsToRemove);
+            compensate();
+            return new BuildResult.Rejected(attempt.failures());
+        }
+        return new BuildResult.Success();
+    }
+
+    /**
+     * Phase one and two, guarded against every failure shape (C-5, C-7) — and with the
+     * engine's own console output captured for the duration, never let through to the real
+     * {@code System.out}/{@code System.err}. The engine prints compilation errors on its own
+     * initiative, outside any API (C-5); left alone, that print can surface at an
+     * unpredictable point relative to whatever the shell itself is reporting for a different,
+     * unrelated operation, and contradicts it on screen. The actual failure information is
+     * read from the {@code Message} API regardless — this capture exists purely to keep the
+     * engine off the terminal, not as a diagnostic source.
+     *
+     * <p>Phase one is a brand new {@code KieBuilder}'s {@code buildAll()} over the whole
+     * {@code KieFileSystem}, not the single, reused, incrementally-updated builder the
+     * original design used (C-8, class Javadoc). {@code paths} is no longer what phase one
+     * builds — {@code buildAll()} always covers everything currently in the file system — but
+     * callers still pass it, both to name the resource an internal-error fallback should
+     * blame and because phase two's compensation still needs to know what it touched.
+     */
+    private Attempt build(List<String> paths) {
+        return withConsoleCaptured(() -> {
+            Results phase1;
+            try {
+                phase1 = kieServices.newKieBuilder(fileSystem).buildAll().getResults();
+            } catch (RuntimeException e) {
+                // C-7: the message itself names nothing useful — that is exactly why
+                // checkExtendsClause exists. This catch is defence in depth for whatever
+                // pattern it does not anticipate.
+                return new Attempt(List.of(new BuildFailure(
+                        "an internal error occurred compiling this snippet",
+                        paths.get(paths.size() - 1), 0, OptionalInt.empty())));
+            }
+            List<BuildFailure> phase1Failures = toFailures(phase1.getMessages(Message.Level.ERROR));
+            if (!phase1Failures.isEmpty()) {
+                return new Attempt(phase1Failures);
+            }
+
+            Results phase2 = container.updateToVersion(releaseId);
+            List<BuildFailure> phase2Failures =
+                    phase2 == null ? List.of() : toFailures(phase2.getMessages(Message.Level.ERROR));
+            return new Attempt(phase2Failures);
+        });
+    }
+
+    private <T> T withConsoleCaptured(Supplier<T> action) {
+        PrintStream originalOut = System.out;
+        PrintStream originalErr = System.err;
+        ByteArrayOutputStream sink = new ByteArrayOutputStream();
+        try (PrintStream captured = new PrintStream(sink, true, StandardCharsets.UTF_8)) {
+            System.setOut(captured);
+            System.setErr(captured);
+            return action.get();
+        } finally {
+            System.setOut(originalOut);
+            System.setErr(originalErr);
+        }
+    }
+
+    /** Undoes the {@code KieFileSystem} writes of a failed attempt, before compensating. */
+    private void restore(String newPath, Map<String, String> previousContent, List<String> removedPaths) {
+        fileSystem.delete(newPath);
+        currentContent.remove(newPath);
+        for (String removedPath : removedPaths) {
+            String restored = previousContent.get(removedPath);
+            fileSystem.write(removedPath, restored);
+            currentContent.put(removedPath, restored);
+        }
+    }
+
+    /**
+     * Rebuilds and promotes the restoration performed by {@link #restore}, so the next fresh
+     * {@code KieBuilder} (C-8) sees only that restoration, never the failed attempt — not only
+     * the {@code KieFileSystem}'s staged content. Without this, the next unrelated build
+     * silently reprocesses the failed resource and is rejected for a problem that has nothing
+     * to do with it (verified against raw Drools before this method was written).
+     */
+    private void compensate() {
+        withConsoleCaptured(() -> {
+            kieServices.newKieBuilder(fileSystem).buildAll();
+            container.updateToVersion(releaseId);
+            return null;
+        });
+    }
+
+    /**
+     * {@code Message.getColumn()} is part of the API but is not useful: verified to always
+     * return 0 for every real error class this project produces. No column is reported here;
+     * {@code DiagnosticMapper} (task T6) omits the caret entirely for these rather than
+     * drawing one in the wrong place — recovering a column heuristically from the message
+     * text is deferred (solution-design.adoc Open Question 11), not built.
+     */
+    private List<BuildFailure> toFailures(List<Message> messages) {
+        return messages.stream()
+                .map(m -> new BuildFailure(m.getText(), m.getPath(), m.getLine(), OptionalInt.empty()))
+                .toList();
+    }
+
+    // ------------------------------------------------------------------- C-7's narrow pre-check
+
+    private Optional<BuildFailure> checkExtendsClause(String path, String content) {
+        Matcher matcher = EXTENDS_CLAUSE.matcher(content);
+        if (!matcher.find()) {
+            return Optional.empty();
+        }
+        String supertype = matcher.group(1);
+        if (isResolvableSupertype(supertype)) {
+            return Optional.empty();
+        }
+
+        // Unlike a Message-based failure, the exact position of the offending name is known
+        // here — it is what the regex just matched — so the diagnostic can carry a real
+        // column, not a heuristic one (DiagnosticMapper, task T6, computes those instead).
+        int nameStart = matcher.start(1);
+        String beforeName = content.substring(0, nameStart);
+        int line = 1 + (int) beforeName.chars().filter(c -> c == '\n').count();
+        int lastNewline = beforeName.lastIndexOf('\n');
+        int column = nameStart - lastNewline;
+
+        return Optional.of(new BuildFailure(
+                "cannot resolve supertype '" + supertype
+                        + "': it is not a declared type and is not resolvable on the classpath",
+                path, line, OptionalInt.of(column)));
+    }
+
+    private boolean isResolvableSupertype(String name) {
+        if (hasDeclaredType(name)) {
+            return true;
+        }
+        if (name.contains(".")) {
+            return classExists(name);
+        }
+        return classExists(name) || classExists("java.lang." + name);
+    }
+
+    private boolean classExists(String fullyQualifiedName) {
+        try {
+            Class.forName(fullyQualifiedName, false, classLoader);
+            return true;
+        } catch (ClassNotFoundException e) {
+            return false;
+        }
+    }
+
+    // ------------------------------------------------------------------------------- results
+
+    private record Attempt(List<BuildFailure> failures) {
+    }
+
+    public sealed interface BuildResult {
+        record Success() implements BuildResult {}
+
+        record Rejected(List<BuildFailure> failures) implements BuildResult {}
+    }
+
+    /**
+     * A build failure in the engine's own coordinates — not yet located in the user's text.
+     * {@code DiagnosticMapper} (task T6) subtracts the preamble's line count (C-4) and
+     * inverts {@code path} back to a {@code SnippetId} (via {@code ResourceNamer}) to
+     * produce a diagnostic the user can act on; this type deliberately does not attempt
+     * either translation.
+     *
+     * <p>{@code path} is read from {@code Message.getPath()} for an engine-reported
+     * failure — verified accurate even when one incremental build touches several
+     * resources (a {@link #replace} spans two) — or is the new resource's own path for
+     * {@link #checkExtendsClause}'s manufactured diagnostic, since that is where the
+     * offending {@code extends} clause lives.
+     *
+     * <p>{@code column} is present only for that same manufactured diagnostic, where the
+     * offending name's exact position is known rather than guessed. Every other failure
+     * carries {@code OptionalInt.empty()} — verified that {@code Message.getColumn()}
+     * always reports 0, so reporting it as a real column would be inventing one, which
+     * P-10 and this class's Javadoc both rule out.
+     */
+    public record BuildFailure(String message, String path, int line, OptionalInt column) {
+    }
+}

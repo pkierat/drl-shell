@@ -312,8 +312,10 @@ ____
 ----
 Scenario: Declare a type
   When I enter a complete "declare ... end" block
-  Then the type is generated and confirmed with its field list
-  And it can be used in /insert and in patterns
+  Then the type is generated and confirmed with its field list, in declaration order
+  And the type is registered in the rule base under its declared name
+  And an instance of it can be constructed, with its fields set, through the generated
+      type itself, independently of any other command
 
 Scenario: Declare with metadata
   When the declaration carries annotations such as @role or @key
@@ -323,6 +325,13 @@ Scenario: Extend a declared or imported type
   When I declare a type with "extends"
   Then the supertype is resolved from declared types and imports
   And an unresolvable supertype is reported as an error
+
+Scenario: Redeclaring a type is a type change, not an edit
+  Given a type Person has already been declared
+  When I declare Person again, in any way
+  Then the type is regenerated and registered as before
+  And any working memory of the previous generation is handled as US-14 specifies, which
+      retracts and lists rather than migrating - see that story for the full behaviour
 ----
 
 [source,text]
@@ -692,8 +701,9 @@ ____
 Scenario: Reject a malformed snippet
   Given the session has definitions and facts
   When I submit a snippet that does not compile
-  Then errors are printed with line and column mapped to the lines I typed
-  And each error line is quoted with a caret under the offending position
+  Then errors are printed with the line mapped to the lines I typed
+  And each error line is quoted, with a caret under the offending position when the engine
+      reports one
   And the snippet is not recorded in /list
   And the previous KieBase, its rules and all facts are untouched
   And I can immediately resubmit a corrected version
@@ -717,11 +727,16 @@ drl> rule "broken"
 ...> then
 ...> end
 Error: unable to resolve type 'Persn'
-  at line 3, column 12
+  at line 3
       $p : Persn(age >= 18)
-           ^
 Snippet rejected. Rule base and working memory unchanged.
 ----
+
+NOTE: This example has no caret. Verified: the engine reports column `0` for this class of
+error (unresolved type, unresolved field), so a caret would have to be invented rather than
+read — ruled out by P-10. A caret does appear for errors where the engine (or the shell's own
+pre-check, as for an unresolvable `declare … extends` supertype) reports a real position. See
+solution-design.adoc's Open Question 11 for a possible future improvement.
 
 '''
 

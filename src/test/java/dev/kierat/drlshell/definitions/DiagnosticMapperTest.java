@@ -1,0 +1,93 @@
+package dev.kierat.drlshell.definitions;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.util.OptionalInt;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import dev.kierat.drlshell.Outcome;
+import dev.kierat.drlshell.engine.RuleBase;
+
+/**
+ * T6: turns {@code RuleBase.BuildFailure} — raw engine coordinates, by that class's own
+ * design — into an {@code Outcome.Diagnostic} located in the text the user actually typed.
+ * The fixture values below are not invented: they mirror the exact line/column pairs
+ * {@code RuleBaseTest} independently verified the engine (and {@code RuleBase}'s own C-7
+ * pre-check) actually produce, so this test is pinned to observed behaviour, not a guess.
+ */
+class DiagnosticMapperTest {
+
+    @Test
+    @DisplayName("a Message-based failure's line is translated by subtracting the preamble's "
+            + "line count (C-4); its path resolves through ResourceNamer's short form, since "
+            + "that is what Message.getPath() actually reports")
+    void translatesAMessageBasedFailureByThePreambleCount() {
+        // Mirrors RuleBaseTest's "Persn" fixture: package (1 line) + this text, engine
+        // reports line 3 for the pattern on the snippet's own line 2.
+        RuleBase.BuildFailure failure = new RuleBase.BuildFailure(
+                "Unable to resolve ObjectType 'Persn'", "shell/snippet-2.drl", 3, OptionalInt.empty());
+        String verbatimSource = "rule \"broken\"\nwhen $p : Persn()\nthen end\n";
+
+        Outcome.Diagnostic diagnostic = DiagnosticMapper.map(failure, 1, verbatimSource);
+
+        assertThat(diagnostic.snippetId()).contains(new SnippetId(2));
+        assertThat(diagnostic.message()).isEqualTo("Unable to resolve ObjectType 'Persn'");
+        assertThat(diagnostic.line()).isEqualTo(2);
+        assertThat(diagnostic.sourceLine()).isEqualTo("when $p : Persn()");
+        assertThat(diagnostic.column()).as("Message.getColumn() is verified always 0 for this "
+                + "class of error — unusable, so it must not reach the user as a real column")
+                .isEmpty();
+    }
+
+    @Test
+    @DisplayName("RuleBase's manufactured C-7 diagnostic reports line 1 when the user typed "
+            + "the bad text on line 1, with a two-line preamble in the resource — and its "
+            + "column, unlike a Message-based failure's, survives the translation intact")
+    void translatesTheManufacturedSupertypeDiagnostic() {
+        // Mirrors RuleBaseTest.carriesTheExactPositionOfTheOffendingName: "Mammal" is the
+        // 21st column of "declare Dog extends Mammal", the resource's line 3 once a
+        // two-line preamble (package + one import) precedes it.
+        RuleBase.BuildFailure failure = new RuleBase.BuildFailure(
+                "cannot resolve supertype 'Mammal': it is not a declared type and is not "
+                        + "resolvable on the classpath",
+                "src/main/resources/shell/snippet-5.drl", 3, OptionalInt.of(21));
+        String verbatimSource = "declare Dog extends Mammal\n    breed : String\nend\n";
+
+        Outcome.Diagnostic diagnostic = DiagnosticMapper.map(failure, 2, verbatimSource);
+
+        assertThat(diagnostic.snippetId()).contains(new SnippetId(5));
+        assertThat(diagnostic.line()).isEqualTo(1);
+        assertThat(diagnostic.sourceLine()).isEqualTo("declare Dog extends Mammal");
+        assertThat(diagnostic.column()).as("a column computed from the regex match itself, "
+                + "not read from the engine, and unaffected by the line offset since it is "
+                + "intra-line").hasValue(21);
+    }
+
+    @Test
+    @DisplayName("a mapped line outside the snippet's own text degrades to no source line and "
+            + "no column, rather than inventing either")
+    void degradesGracefullyWhenTheMappedLineIsOutOfRange() {
+        RuleBase.BuildFailure failure = new RuleBase.BuildFailure(
+                "some obscure engine complaint", "shell/snippet-9.drl", 1, OptionalInt.of(4));
+
+        Outcome.Diagnostic diagnostic = DiagnosticMapper.map(failure, 5, "declare Ghost\nend\n");
+
+        assertThat(diagnostic.message()).isEqualTo("some obscure engine complaint");
+        assertThat(diagnostic.sourceLine()).isEmpty();
+        assertThat(diagnostic.column()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("a path this shell never wrote is an internal invariant violation, not "
+            + "user input to degrade gracefully around")
+    void rejectsAPathOutsideTheResourceNamerConvention() {
+        RuleBase.BuildFailure failure = new RuleBase.BuildFailure(
+                "irrelevant", "not/a/shell/resource.drl", 1, OptionalInt.empty());
+
+        assertThatThrownBy(() -> DiagnosticMapper.map(failure, 0, ""))
+                .isInstanceOf(IllegalStateException.class);
+    }
+}

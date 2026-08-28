@@ -4,13 +4,13 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.PrintWriter;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Properties;
 import java.util.concurrent.Callable;
 
-import org.jline.reader.EndOfFileException;
 import org.jline.reader.LineReader;
 import org.jline.reader.LineReaderBuilder;
-import org.jline.reader.UserInterruptException;
 import org.jline.terminal.Terminal;
 import org.jline.terminal.TerminalBuilder;
 
@@ -18,12 +18,15 @@ import picocli.CommandLine;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 
+import dev.kierat.drlshell.render.TextRenderer;
+
 /**
  * Entry point of DRLShell.
  *
- * <p>This is the launcher skeleton only: it establishes the terminal, the prompt and the
- * exit paths described by US-01 and US-02. Snippet compilation, working-memory commands
- * and querying are not implemented yet.
+ * <p>Establishes the terminal, the prompt and the exit paths described by US-01 and US-02,
+ * and — for an interactive session — hands off to {@link InteractiveDriver}, the seam between
+ * this launcher and {@link Shell#execute} (task T9). Script mode ({@code -f}, US-35) and
+ * working-memory commands are not implemented yet.
  *
  * @see <a href="../../../../../../../docs/user-stories.adoc">docs/user-stories.adoc</a>
  */
@@ -63,37 +66,34 @@ public final class DrlShell implements Callable<Integer> {
 
     @Override
     public Integer call() throws Exception {
-        try (Terminal terminal = TerminalBuilder.builder().system(scriptFile == null).build()) {
+        List<String> unimplemented = new ArrayList<>();
+        if (drlFile != null) {
+            unimplemented.add("--drl");
+        }
+        if (classpath.length > 0) {
+            unimplemented.add("--classpath");
+        }
+        if (keepGoing) {
+            unimplemented.add("--keep-going");
+        }
+        if (!unimplemented.isEmpty()) {
+            // An accepted-but-ignored option is a false statement about the command surface
+            // (P-7, P-11) — refusing beats silently doing nothing.
+            System.err.println(String.join(", ", unimplemented) + ": not implemented in this version");
+            return 2;
+        }
+
+        try (Terminal terminal = TerminalBuilder.builder().system(scriptFile == null).build();
+                Shell shell = new Shell()) {
             PrintWriter out = terminal.writer();
             if (!quiet) {
                 out.println(banner());
             }
             LineReader reader = LineReaderBuilder.builder().terminal(terminal).build();
-            return readEvalPrintLoop(reader, out);
-        }
-    }
-
-    private int readEvalPrintLoop(LineReader reader, PrintWriter out) {
-        while (true) {
-            String line;
-            try {
-                line = reader.readLine(PROMPT);
-            } catch (UserInterruptException e) {
-                // Ctrl-C discards the pending snippet but never exits (US-02).
-                continue;
-            } catch (EndOfFileException e) {
-                // Ctrl-D behaves as /exit (US-02).
-                return 0;
-            }
-            String input = line.strip();
-            if (input.isEmpty()) {
-                continue;
-            }
-            if (input.equals("/exit")) {
-                return 0;
-            }
-            out.printf("Not implemented yet: %s%n", input);
-            out.flush();
+            boolean colorEnabled = !Terminal.TYPE_DUMB.equals(terminal.getType())
+                    && System.getenv("NO_COLOR") == null;
+            TextRenderer.Options renderOptions = new TextRenderer.Options(colorEnabled, quiet);
+            return new InteractiveDriver(shell, reader, out, renderOptions).run();
         }
     }
 

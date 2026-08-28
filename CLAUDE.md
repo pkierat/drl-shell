@@ -28,6 +28,13 @@ The full set is in the constitution. These are the ones that fail silently:
 - **P-6 — failure never corrupts session state.** A rejected snippet or failed command
   leaves the rule base and working memory exactly as they were, and a test proves it.
 
+## Current work
+
+`docs/tasks/` holds per-story task plans — working material, not authority, and deletable
+once the story ships. The active one is
+[`docs/tasks/us-07.adoc`](docs/tasks/us-07.adoc): US-07 Declare fact types, the first
+behavioural story, in eleven tasks.
+
 ## Before touching the rule-base layer
 
 Read constraints `C-1`–`C-6` in the design document first. Each was found by experiment,
