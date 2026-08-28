@@ -31,12 +31,38 @@ public final class SnippetStore {
      * returned id is fresh; the superseded id, if any, is never reused.
      */
     public InstallResult installDeclaration(String definedName, String verbatimSource, String resourcePath) {
+        return install(SnippetKind.DECLARE, definedName, verbatimSource, resourcePath);
+    }
+
+    /**
+     * Installs a rule as the new {@code ACTIVE} snippet for {@code definedName} — the
+     * redefinition bookkeeping (US-14) is identical to {@link #installDeclaration}'s; only the
+     * {@link Snippet} subtype constructed differs (US-08 task T2).
+     */
+    public InstallResult installRule(String definedName, String verbatimSource, String resourcePath) {
+        return install(SnippetKind.RULE, definedName, verbatimSource, resourcePath);
+    }
+
+    /**
+     * The redefinition bookkeeping shared by every installable kind: mark whatever was
+     * previously {@code ACTIVE} under this name {@code OVERWRITTEN}, assign a fresh id, never
+     * reuse one. Only the {@link Snippet} subtype constructed varies by {@code kind} — stops at
+     * the two kinds a real caller exists for (P-4); a third arrives only when a third caller
+     * does.
+     */
+    private InstallResult install(SnippetKind kind, String definedName, String verbatimSource,
+            String resourcePath) {
         Optional<Snippet> previous = activeByName(definedName);
         previous.ifPresent(old -> byId.put(old.id(), old.withStatus(SnippetStatus.OVERWRITTEN)));
 
         SnippetId id = new SnippetId(nextId++);
-        Snippet installed = new Snippet.Declaration(
-                id, definedName, verbatimSource, resourcePath, SnippetStatus.ACTIVE);
+        Snippet installed = switch (kind) {
+            case DECLARE -> new Snippet.Declaration(
+                    id, definedName, verbatimSource, resourcePath, SnippetStatus.ACTIVE);
+            case RULE -> new Snippet.Rule(
+                    id, definedName, verbatimSource, resourcePath, SnippetStatus.ACTIVE);
+            default -> throw new IllegalArgumentException("no Snippet subtype installable for " + kind);
+        };
         byId.put(id, installed);
 
         return new InstallResult(installed, previous);

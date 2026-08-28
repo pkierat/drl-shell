@@ -1,0 +1,495 @@
+= Task Plan: US-08 Define Rules
+:doctype: book
+:toc: left
+:toclevels: 2
+:sectnums:
+:sectnumlevels: 2
+:icons: font
+:source-highlighter: rouge
+:revnumber: 1.0
+:revdate: 2026-08-28
+
+[abstract]
+--
+The work needed to deliver `US-08 Define rules`, the second behavioural story, broken into
+nine commit-sized tasks.
+
+This is working material, not authority. `docs/constitution.adoc` governs *how*,
+`docs/user-stories.adoc` governs *what*, and `docs/solution-design.adoc` governs *how it is
+built*; where this plan disagrees with any of them, this plan is wrong. It may be deleted
+once the story is delivered.
+--
+
+== Why This Story Next
+
+`US-07` (declare fact types) is done — six Cucumber scenarios green through `mvn clean
+verify`, including `ShadedJarIT` — and `US-08` is the natural next slice, for reasons `US-07`'s
+own plan already named:
+
+[cols="1,4",options="header"]
+|===
+| Reason | Detail
+
+| It is the second real caller
+| Every US-07 component that took a shortcut because it had exactly one caller —
+  `Snippet`, `SnippetStore.installDeclaration`, `Outcome.Defined`/`Replaced` — now has a
+  second kind to support. `US-08` is where P-4's "no abstraction before a second caller"
+  actually gets to pay off, or shows that the shortcut was premature.
+
+| It closes the gap US-07 opened
+| US-07's own `T1` split off the criterion *"and it can be used in `/insert` and in
+  patterns"* because neither existed yet. Patterns now exist, the moment a rule's LHS can
+  reference a declared type — this story is where that claim first becomes checkable, even
+  though `/insert` still does not exist.
+
+| It is needed before `/fire` and `/query` are worth building
+| `US-21`, `US-22`, `US-23` and `US-24` all presuppose a rule or a query is already in the
+  `KieBase`. This story is what gives them something to act on.
+|===
+
+=== Scope
+
+.In scope
+* Entering a `rule … end` block, over one or several lines, compiled into the live rule base
+  as a second `Snippet` kind alongside `declare`.
+* The confirmation line for a new rule and for a redefined rule.
+* Anonymous rules: a `rule` block with no name gets a stable generated one, reported to the
+  user.
+* Rule attributes (`salience`, `agenda-group`, `no-loop`, `lock-on-active`) taking effect
+  exactly as they would in a compiled `.drl` file — proved at the engine level, the same way
+  `US-07`'s `T10` proved type construction through `FactType` independently of `/insert`.
+* Redefining a rule (`US-14`'s *non-destructive* path): the old rule is replaced, not
+  duplicated, and the replacement leaves declared types and their facts untouched (`C-2`).
+* Rejecting a malformed or unresolvable rule with a located diagnostic, leaving the session
+  untouched — reusing `RuleBase`'s two-phase commit and `DiagnosticMapper` unchanged.
+* Multi-line buffering and `/cancel` for a rule snippet — `InputClassifier` and
+  `SnippetBuffer` are already generic over `SnippetKind`; this story adds the test that
+  proves it, not new buffering logic.
+
+.Out of scope, and why
+[cols="2,3",options="header"]
+|===
+| Excluded | Belongs to
+
+| `/insert`, `/fire`, `/facts`, working memory | US-16, US-20, US-21
+| Consequence output reaching a real terminal, distinguishable from shell messages | US-21,
+  US-36 — there is no `/fire` yet to trigger a consequence outside a test, and no `io` layer
+  wired to a real terminal for runtime output capture
+| `/rules`, `/list`, `/drop`, `/save` | US-26 – US-29
+| Imports and globals actually populated in the preamble | US-06, US-11 — `PreambleBuilder`
+  is called with empty lists today and stays that way here; this story only adds a second
+  *consumer* of the preamble (rule resources need one per `C-1`; declare resources still must
+  not, per `D-13`), not new content for it
+| `CommandRegistry` | US-05, same reasoning as `US-07`'s scope table — no new command exists
+  yet for it to serve (P-4)
+|===
+
+== A Problem With the Story As Written
+
+`US-08`'s third scenario ends *"Then the printed text appears in the terminal, distinguishable
+from shell messages."* Two things this story does not build make that unverifiable as
+written: there is no `/fire` to trigger the consequence outside a test, and no terminal —
+`T9`'s `InteractiveDriver` exists, but nothing in `US-08`'s scope adds runtime console capture
+to it (`RuleBase` today only captures output *around a build*, per `C-5`; firing is a
+different operation and is untouched).
+
+<<t1>> resolves this before any code is written, per P-1, the same way `US-07`'s `T1` did for
+its own unverifiable criterion. The engine-level claim — the consequence executes, provable
+by its side effect, when the session is fired directly — stays in `US-08`. The terminal-level
+claim — visible on screen, and visually distinct from a shell confirmation — moves to
+`US-21`/`US-36`, where `/fire` and real console capture will actually exist to exercise it.
+
+A second, smaller gap: the illustrative transcripts of `US-07` and `US-08` render a fresh
+*`Defined`* confirmation inconsistently — `US-07`'s carries no snippet id
+(`Declared type Person(name: String, age: int)`), `US-08`'s does
+(`Defined rule "adult"  [snippet 4]`). Both are illustrative prose, not Gherkin, so neither
+is binding the way an acceptance scenario is, but `T1` should note the discrepancy explicitly
+rather than let one task quietly resolve it by accident. This plan's `T6` follows each
+story's own transcript literally: no bracket for `Defined type`, a bracket for `Defined rule`.
+Revisit only if a future story needs the two to agree.
+
+== Order and Dependencies
+
+[source,text]
+----
+T1  amend US-08
+ │
+ ├──▶ T9  Cucumber feature ───────────────────────────────────┐  (written FIRST, goes green LAST)
+ │
+ ├──▶ T2  Generalize Snippet / SnippetStore / Outcome ────┐
+ │         │                                              │
+ │         ├──▶ T3  Rule-name extraction, anonymous rules │
+ │         ├──▶ T5  Shell.submitRule                      │
+ │         └──▶ T6  TextRenderer rule confirmations       │
+ │                    │                                   │
+ └──▶ T4  Preamble policy for rule resources ─────────────┤
+                       │                                  │
+                       ├──▶ T7  Engine-level firing/attribute contract test
+                       └──▶ T8  Rule redefinition regression
+                                                           │
+                                          T9 goes green ◀──┘
+----
+
+`T2` is the pivot: nothing that touches `Outcome` or `SnippetStore` can be written until it
+lands. `T3` and `T4` may proceed in parallel once `T2` is done; `T7` and `T8` are pure test
+tasks and need only `T5` (something to submit rules through).
+
+.T9 is numbered last but written first
+IMPORTANT: P-2 requires the acceptance feature to be written before the implementation and
+*seen to fail for the intended reason*. It appears at the end of this list only because it is
+what finally goes green — exactly the convention `US-07`'s plan used.
+
+'''
+
+= The Tasks
+
+[#t1]
+== T1 Amend US-08 so its acceptance criteria are testable on completion
+
+*Goal.* Make the story's own criteria verifiable by the end of this task set, per P-1. Must
+happen before any code, exactly as `US-07`'s `T1` did.
+
+*Do.*
+
+* Split the *"distinguishable from shell messages"* criterion as described in
+  <<_a_problem_with_the_story_as_written>>: the engine-level claim (the consequence executes)
+  stays; the terminal-rendering claim moves to `US-21`/`US-36`, cited there.
+* Add what this plan's design work establishes and the story does not yet say:
+** a rule with no name gets a generated name of a documented, stable shape (this plan
+   proposes `$anon$<snippet-id>`, consistent with `D-10`'s `$adhoc$<n>` naming for synthetic
+   queries — a precedent worth reusing rather than inventing a second scheme);
+** redefining a rule is governed by `US-14`'s *non-destructive* path, as opposed to a
+   declared type's retracting one — the story already says this in its own Gherkin
+   ("Redefine a rule" in `US-14`), so this is a cross-reference to add, not new prose;
+** whether a bare (unquoted) rule name is supported — this plan's position is *no*: every
+   `US-08` example uses `rule "name"`, so only the quoted-string form is in scope, and this
+   should be stated rather than left to be discovered as a gap later.
+
+*Done when.* `docs/user-stories.adoc` amended; every `US-08` scenario is verifiable by the
+end of this plan; `asciidoctor` renders clean; the design document's component-to-story map
+still agrees (`PreambleBuilder`/`RuleBase` already lists `US-08` — confirm it still does).
+
+*References.* P-1, P-2. `C-1`, `C-2`. `US-08`, `US-14`, `US-21`, `US-36`.
+
+[#t2]
+== T2 Generalize `Snippet`, `SnippetStore` and `Outcome` for a second definition kind
+
+*Goal.* `US-07` built these three around a single caller (`declare`) by design (P-4: no
+abstraction in anticipation of a caller that does not exist). That caller now exists. This
+task is where the shortcut is either confirmed cheap to generalize, or shown to need more
+thought — decide by writing the second case, not by guessing.
+
+*Do.*
+
+* Add `Snippet.Rule`, a record shaped like `Snippet.Declaration` (`id`, `definedName`,
+  `verbatimSource`, `resourcePath`, `status`) — no extra fields: rule attributes
+  (`salience`, `agenda-group`, …) live in the DRL text itself and the engine reads them
+  directly; the shell has no need to parse or store them separately for anything this story
+  or the ones after it require (`/rules`, which would want them, is `US-28`, out of scope).
+  Sealed, so `SnippetStore` and any future exhaustive `switch` are compiler-checked when a
+  third kind arrives (P-12).
+* Generalize `SnippetStore.installDeclaration` into a private `install(SnippetKind, ...)`
+  shared by two thin public methods, `installDeclaration` and `installRule` — the
+  redefinition bookkeeping (mark the previous `ACTIVE` snippet `OVERWRITTEN`, assign a fresh
+  id, never reuse one) is identical for both kinds; only the `Snippet` subtype constructed
+  differs. Do not go further than two named methods over one private one — a fully generic
+  `install(Function<SnippetId, Snippet> factory)` would be an abstraction for a third caller
+  that does not exist yet (P-4).
+* Generalize `Outcome.Defined` and `Outcome.Replaced`: rename `typeName` to `name` and add
+  `SnippetKind kind`, so `TextRenderer` can switch on kind for wording (<<t6>>). `fields`
+  stays on `Defined` (used for declare's field list) but is `List.of()` for a rule. Confirm
+  whether `Replaced.fields()` — currently present but unused by any renderer or test — earns
+  its place for a second kind or should be dropped now that a real second caller exists to
+  judge it against (P-4); do not carry it forward unexamined.
+
+*First failing test.* `SnippetStore.installRule("adult", "...", "shell/snippet-1.drl")`
+followed by a second `installRule("adult", …)` marks the first `OVERWRITTEN` and leaves
+exactly one `ACTIVE` rule named `"adult"` — the same property `SnippetStoreTest` already
+proves for declarations, now proved for rules without duplicating the whole test class
+(parameterize by kind, or extend the existing test — whichever keeps one behaviour per test,
+per P-17).
+
+*Done when.*
+
+* `SnippetStoreTest` covers both kinds without duplicating its assertions wholesale.
+* `Outcome`'s two generalized records compile against every existing `US-07` caller
+  (`DeclareFactTypesSteps`, `TextRenderer`, `Shell`) with only mechanical rewrites
+  (`typeName()` → `name()`), asserted by `mvn clean verify` staying green for the existing
+  suite before any rule-specific code is added.
+* No `Snippet` subtype gained a field only a hypothetical third kind would use.
+
+*References.* P-4, P-12, P-13. `D-4`, `D-7`. `C-2`. `US-07`, `US-08`, `US-14`.
+
+[#t3]
+== T3 Rule-name extraction and anonymous rules
+
+*Goal.* `Shell` already extracts a declared type's name with a hand-rolled `DECLARE_NAME`
+regex (`Shell.java`); this task adds the rule equivalent, plus the one behaviour declaration
+never needed: a rule can legitimately have no name at all.
+
+*Do.*
+
+* Add a `RULE_NAME` pattern matching `rule\s+"([^"]*)"` — the quoted form every `US-08`
+  example uses (see <<t1>>'s scope decision).
+* *Verify empirically, before relying on it either way* (P-3): does Drools DRL accept
+  `rule when … then … end` with no name and no quoted string at all? If the compiler
+  rejects it outright, that is a new constraint for `solution-design.adoc` (candidate `C-9`)
+  and the generated name must be *injected into the resource content* before it reaches
+  `RuleBase`, not left for the engine to default. If the compiler silently accepts an
+  unnamed rule under some internal name, that internal name must not be trusted (same
+  reasoning as `C-6`'s warning against trusting engine-internal identity) — the shell still
+  injects its own, because it is what `/list`, `/drop` and redefinition will key on later.
+* Whichever the spike finds, the generated name must be injected only into the *content sent
+  to `RuleBase`* — never into `Snippet.verbatimSource`, which stays exactly what the user
+  typed (`Snippet`'s own contract, `D-1`). `definedName` is the generated name in this case,
+  supplied to `SnippetStore.installRule` directly rather than parsed back out of the source.
+* The generated name must be stable in the sense the story asks for: the same submission,
+  submitted once, gets one name and reports it — not regenerated on every render. Since a
+  snippet's id is already assigned once and never reused, `"$anon$" + candidateId.value()`
+  satisfies this for free and needs no new state.
+
+*First failing test.* A characterization test in `engine/` (mirroring `IncrementalRuleBaseTest`'s
+style) pins whatever the spike above finds about an unnamed rule — this is the "first failing
+test" for the constraint, before `Shell` is changed to rely on it either way.
+
+*Done when.*
+
+* The empirical finding is recorded in `solution-design.adoc` if it is a new constraint,
+  per the project's own established practice (`C-7`, `C-8` were both found exactly this way,
+  mid-task, and documented rather than silently worked around.
+* `rule "adult" when … end` and an anonymous `rule when … end` both classify as `RULE` by
+  `InputClassifier` with no change to that class — confirmed by a test, not assumed, since
+  the story's own scope table for `US-07` warns that an untested assumption here is exactly
+  how a defect like this project's first two shipped.
+* An anonymous rule's generated name never collides with a name the user could type (the
+  `$` prefix, unavailable to a DRL identifier's first character, guarantees this — confirm
+  against the DRL identifier grammar rather than assuming, consistent with `D-10`'s identical
+  choice for ad-hoc queries).
+
+*References.* P-3, P-6. `D-1`, `D-10`. `C-6` (the reasoning against trusting engine-internal
+identity, applied here to an engine-internal name). `US-08`.
+
+[#t4]
+== T4 Preamble policy for rule resources
+
+*Goal.* `C-1` requires every rule resource to carry the active imports and globals in its own
+preamble, never just the package line `declare` resources get (`D-13`). `PreambleBuilder`
+already takes arbitrary import/global lists and is kind-agnostic by design; what is missing
+is `Shell` actually calling it with the *rule* policy instead of the *declare* one when
+submitting a rule.
+
+*Do.*
+
+* `Shell.submitRule` (<<t5>>) calls `PreambleBuilder.build(activeImports, activeGlobals)` —
+  today that is `build(List.of(), List.of())`, identical to declare's call, because `US-06`
+  and `US-11` have not landed yet. The two calls are identical in *value* right now but must
+  not be identical in *code path*: a declare resource's preamble must never be rebuilt when
+  an import or global changes later (`D-13`), while a rule resource's must (`C-1`) — collapse
+  them into one call today and a future story has no seam to tell them apart without
+  revisiting this one.
+* Confirm — by reading, not by assumption — that `RuleBase.replace`/`add` remain unaware of
+  which policy produced the content handed to them (`RuleBase`'s own class Javadoc already
+  claims this; this task's job is to keep it true, not to add a special case there).
+
+*First failing test.* A `ShellTest` asserting that submitting a rule and a declare each
+produce a resource whose preamble came from a policy-specific call — observable today only as
+"both currently build with empty lists," which is why this task is mostly a seam, not new
+runtime behaviour, and is cheap to get right before `US-06`/`US-11` give it something to
+differ on.
+
+*Done when.*
+
+* Rule and declare submission paths call `PreambleBuilder.build` from two distinct call
+  sites (even though the arguments are identical today), so `US-06`/`US-11` can change one
+  without touching the other.
+* No behavioural change observable by any existing test — this task is purely about not
+  accidentally welding two policies together while they happen to look the same.
+
+*References.* `C-1`, `D-3`, `D-13`. `US-06`, `US-08`, `US-11`.
+
+[#t5]
+== T5 `Shell.submitRule`
+
+*Goal.* Wire the second kind into `Shell.execute`'s dispatch, mirroring `submitDeclaration`
+but sharing whatever `T2` factored out.
+
+*Do.*
+
+* `Shell.submit(SnippetKind, String)`'s `if (kind != SnippetKind.DECLARE)` guard becomes a
+  `switch` over `DECLARE` and `RULE`, each dispatching to its own `submit*` method; every
+  other kind (`IMPORT`, `GLOBAL`, `QUERY`, `FUNCTION`) remains `NoOp`, unchanged from `US-07`.
+* `submitRule` extracts the name (<<t3>>), builds the preamble (<<t4>>), asks
+  `SnippetStore.activeByName` whether this is a redefinition, calls `RuleBase.add` or
+  `.replace` exactly as `submitDeclaration` does, and maps a rejection through the same
+  `DiagnosticMapper` — none of `RuleBase`'s two-phase commit changes for a second kind, by
+  its own class Javadoc's design (it "knows nothing about `Snippet`, `SnippetKind`, or
+  preamble policy").
+* Factor the shared shape of `submitDeclaration`/`submitRule` (build preamble → resolve
+  previous-active → call `RuleBase` → branch on `BuildResult`) into one private helper
+  parameterized by what differs: the name-extraction function and the `SnippetStore` install
+  call. Only do this if it removes real duplication without adding a layer neither call site
+  needs alone (P-4) — write both methods first, then decide whether the shared shape is worth
+  naming.
+
+*First failing test.* `Shell.execute("rule \"adult\" when $p : Person(age >= 18) then end")`
+against a session with `Person` already declared returns `Outcome.Defined` naming `"adult"`.
+
+*Done when.*
+
+* A rule referencing an undeclared type is `Rejected` with a located diagnostic, exactly as
+  an unresolvable `declare … extends` is today (reusing `DiagnosticMapper`, not a new path).
+* Redefining a rule returns `Outcome.Replaced`, never a second `Defined` — `SnippetStore`'s
+  redefinition bookkeeping (<<t2>>) is exercised, not bypassed.
+* `execute` still never throws for user input — every new branch returns an `Outcome`.
+
+*References.* `D-2`, `D-7`. P-4, P-6. `US-08`, `US-14`, `US-15`.
+
+[#t6]
+== T6 `TextRenderer` confirmations for rules
+
+*Goal.* Render the two new `Outcome` shapes for `kind == RULE`, per <<_a_problem_with_the_story_as_written>>'s
+decision to follow each story's transcript literally.
+
+*Do.*
+
+[source,text]
+----
+Defined rule "adult"  [snippet 4]
+Replaced rule "adult"  [snippet 6, was snippet 4]
+----
+
+* `Defined` switches on `kind`: `DECLARE` keeps `US-07`'s exact wording (no bracket);
+  `RULE` adds the `[snippet N]` suffix, per `US-08`'s own transcript.
+* `Replaced` gains the same `kind`-based name (`"type"` vs `"rule"`) in its existing
+  `[snippet N, was snippet M]` wording, already present for declare.
+* An anonymous rule's `Defined`/`Replaced` line reports the generated name exactly as any
+  other rule's would — no special-cased wording; the point of giving it a real name (<<t3>>)
+  is precisely that nothing downstream needs to know it was anonymous.
+
+*First failing test.* `TextRenderer.render(new Outcome.Defined(4, SnippetKind.RULE, "adult",
+List.of()), …)` renders exactly `Defined rule "adult"  [snippet 4]`.
+
+*Done when.* Every existing `TextRendererTest` case for declare still passes unchanged
+(confirms the `kind` switch is additive, not a rewrite of `US-07`'s behaviour — P-11).
+
+*References.* `D-7`, `D-16`. P-11, P-12. `US-08`, `US-36`.
+
+[#t7]
+== T7 Engine-level contract test: firing and rule attributes
+
+*Goal.* Prove the story's *"eligible to fire,"* *"evaluated against facts already in working
+memory,"* and *"rule attributes are respected"* criteria the same way `US-07`'s `T10` proved
+fact construction — directly against the engine, independent of `/insert` and `/fire`, which
+do not exist yet.
+
+*Do.*
+
+* Add a test (in `engine/`, alongside `IncrementalRuleBaseTest`, or as a new
+  `RuleAttributeContractTest` if the assertions do not fit that file's existing structure)
+  that, via `Shell.execute` for submission and `RuleBase.session()`/direct `KieSession` calls
+  for the parts `/insert` and `/fire` would otherwise do: inserts a fact directly, fires
+  directly, and asserts the consequence's side effect occurred.
+* Salience: two eligible rules with different salience fire in salience order when both are
+  triggered by the same `fireAllRules()` call.
+* `no-loop`: a rule whose consequence would re-trigger itself does not loop forever when
+  fired directly — bound the assertion by counting activations, not by a timeout, so a
+  regression fails fast rather than hanging the build (P-6's spirit applied to test
+  authoring, not just production code).
+* `agenda-group`: a rule declaring one is inert against a plain `fireAllRules()` unless that
+  group has focus — provable today only via `KieSession.getAgenda()` directly, since
+  `/fire --agenda-group` is `US-22`, out of scope. Assert what the engine actually does, not
+  what the future command will report.
+
+*First failing test.* A rule with `salience 10` and a rule with `salience 5`, both eligible on
+the same fact, fire in that order when `session.fireAllRules()` is called once.
+
+*Done when.* Each attribute in the story's *"Rule attributes are respected"* scenario has its
+own assertion, not one combined test — P-17's "one behaviour per test."
+
+*References.* P-3, P-17. `US-08`, `US-21`, `US-22`.
+
+[#t8]
+== T8 Rule redefinition regression at the `Shell` level
+
+*Goal.* `IncrementalRuleBaseTest` already characterizes that redefining a rule preserves fact
+and handle identity and the declared type's `Class` (`C-2`) — this is Drools' behaviour, not
+this project's code, and is not retested here. What is missing is the same guarantee proved
+through `Shell.execute`, the seam a real session actually uses.
+
+*Do.*
+
+* A `ShellTest` (or extension of one) that declares a type, inserts a fact directly (via
+  `RuleBase`/`KieSession`, not `/insert` — still out of scope), defines a rule, redefines it
+  with a behavioural change, and asserts: the declared type's `FactType` is unchanged
+  (`Shell.factType(name)` returns a `FactType` whose `getFactClass()` is the same object —
+  the same check `US-07`'s own constraints warn is otherwise unreliable, used here for what
+  it actually is safe to assert: identity survives an *unrelated* rule change, not a type
+  redefinition), the fact is still present, and the new rule's behaviour is what fires.
+
+*First failing test.* Redefining rule `"adult"` with a different consequence, then firing,
+runs the *new* consequence — proved through `Shell.execute` end to end, not through
+`RuleBase` directly.
+
+*Done when.* The test fails for the intended reason before `T5` exists (P-2), and passes
+without any change to `RuleBase` once `T5` is done — since `C-2`'s guarantee is the engine's,
+`Shell`'s job here is only to not get in its way.
+
+*References.* P-2, P-6. `C-2`. `US-08`, `US-14`.
+
+[#t9]
+== T9 Cucumber acceptance suite for US-08
+
+*Goal.* The story is not done until its own scenarios run — written *first*, before <<t2>> to
+<<t8>>, and watched failing, exactly as `US-07`'s `T10` was.
+
+*Do.*
+
+* Transcribe `US-08`'s amended scenarios (post-<<t1>>) into
+  `src/test/resources/features/define-rules.feature`, verbatim rather than paraphrased
+  (P-17).
+* Step definitions drive `Shell.execute` directly (`D-7`), sharing state through the existing
+  `ShellFixture`. Where a scenario needs to insert a fact or fire directly — since `/insert`
+  and `/fire` are not yet commands — extend `ShellFixture` with a narrow, test-only helper
+  (e.g. `insertAndFire(Object fact)` reaching into `Shell`'s `RuleBase`) rather than reaching
+  around it ad hoc per step class. This mirrors `US-07`'s own steps calling `FactType`
+  directly for the same reason.
+* Scenarios: define a rule; rule attributes respected (salience ordering, at minimum — the
+  full attribute matrix is `T7`'s job as JUnit tests, not necessarily all repeated in
+  Gherkin); anonymous rule; redefine a rule (facts and declared types survive); reject an
+  unresolvable rule with the session unchanged.
+
+*Done when.*
+
+* The feature was seen failing for the intended reason before the implementation existed
+  (P-2).
+* Assertions are on `Outcome` values, not scraped text, except where a scenario is
+  specifically about rendering (`T6`'s confirmations).
+* `mvn verify` green; `RunCucumberIT` picks the feature up automatically, same as `US-07`'s.
+
+*References.* P-1, P-2, P-17. `D-7`. `US-08`.
+
+'''
+
+[appendix]
+= Definition of Done for the Story
+
+Beyond each task's own criteria, `US-08` is done only when Part II of the constitution is
+satisfied. The items most at risk here, following `US-07`'s own template:
+
+[cols="1,6",options="header"]
+|===
+| ✓ | Check
+
+| ☐ | Every `US-08` scenario runs and passes, and each was seen failing first (P-1, P-2)
+| ☐ | `mvn clean verify` was actually run; the result is reported as it was (P-3)
+| ☐ | The `US-08` transcript was exercised against the shaded jar, not only the classpath (P-3)
+| ☐ | A rejected rule leaves store and rule base untouched, proven by a test (P-6)
+| ☐ | Redefining a rule leaves declared types and their facts untouched, proven by a test, not
+      inferred from `C-2` alone (P-6, `C-2`)
+| ☐ | Whether DRL requires a rule name was verified empirically before the anonymous-rule
+      naming scheme was built on top of an assumption (P-3)
+| ☐ | No option is accepted and silently ignored (P-7, P-11)
+| ☐ | No abstraction added for a caller that does not exist — the `install`/`Outcome`
+      generalization in `T2` stops at two kinds, not a fully generic caller-agnostic form (P-4)
+| ☐ | Any deviation from a principle is stated in the change description
+|===

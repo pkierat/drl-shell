@@ -109,6 +109,44 @@ class IncrementalRuleBaseTest {
         }
 
         @Test
+        @DisplayName("C-10: a fact inserted but never fired over is matched twice by the "
+                + "first rule that can match it, once that rule is added incrementally")
+        void factNeverFiredOverIsMatchedTwiceByTheFirstRuleAddedForIt() {
+            SessionFixture fixture = new SessionFixture();
+            fixture.write("declare-person", DECLARE_PERSON);
+            assertThat(fixture.buildAll()).as("initial build must be clean").isEmpty();
+
+            KieSession session = fixture.newSession();
+            List<String> fired = new ArrayList<>();
+
+            FactType type = fixture.factType("Person");
+            Object ann = person(type, "Ann", 30);
+            session.insert(ann);
+            // Deliberately no fireAllRules() here yet — this is the one step addingARule()
+            // above never takes on its own, because populated() already fired once (with
+            // "adult" already installed) before this method's own facts ever existed.
+
+            // RULE_ADULT_18 carries PREAMBLE's "global java.util.List fired;" — the global
+            // does not exist in the KieBase until this incremental build lands, so it can
+            // only be set on the session afterward.
+            fixture.write("rule-adult", RULE_ADULT_18);
+            assertThat(fixture.incrementalBuild("rule-adult").getAddedMessages()).isEmpty();
+            fixture.promote();
+            session.setGlobal("fired", fired);
+
+            session.fireAllRules();
+
+            assertThat(fired)
+                    .as("not a single match — the same tuple is matched twice. Found "
+                            + "empirically: calling fireAllRules() at least once between an "
+                            + "insert and the next incremental rule addition — even as a "
+                            + "no-op, before any rule exists to match the fact — avoids this")
+                    .containsExactly("adult:Ann", "adult:Ann");
+
+            fixture.close();
+        }
+
+        @Test
         @DisplayName("redefining a rule keeps fact and handle identity, and the declared type's class")
         void redefiningARule() {
             Populated state = populated();

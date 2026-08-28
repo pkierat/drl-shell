@@ -16,6 +16,7 @@ import dev.kierat.drlshell.Shell;
 public class ShellFixture {
 
     private final List<String> output = new ArrayList<>();
+    private final List<Object> insertedFacts = new ArrayList<>();
     private final Shell shell = new Shell();
     private Optional<Outcome> lastOutcome = Optional.empty();
 
@@ -45,5 +46,35 @@ public class ShellFixture {
         return lastOutcome.orElseThrow(() -> new IllegalStateException(
                 "no Outcome yet: the last submission is still being buffered, or nothing "
                         + "has been submitted"));
+    }
+
+    /**
+     * Reaches into {@link Shell#session} to insert a fact directly — the narrow, test-only
+     * substitute for {@code /insert} (US-16), which does not exist yet (US-08 task T9).
+     * Kept centralized here, rather than each step class reaching into {@code Shell}
+     * ad hoc, so there is exactly one seam to revisit once {@code /insert} lands for real.
+     */
+    public Object insertFact(Object fact) {
+        shell.session().insert(fact);
+        insertedFacts.add(fact);
+        return fact;
+    }
+
+    /** The most recently inserted fact — every US-08 scenario inserts exactly one. */
+    public Object lastInsertedFact() {
+        if (insertedFacts.isEmpty()) {
+            throw new IllegalStateException("no fact has been inserted yet");
+        }
+        return insertedFacts.get(insertedFacts.size() - 1);
+    }
+
+    /** The test-only substitute for {@code /fire} (US-21), which does not exist yet. */
+    public void fireAllRules() {
+        shell.session().fireAllRules();
+    }
+
+    /** How many facts working memory currently holds — used to prove US-14's "facts survive". */
+    public long factCount() {
+        return shell.session().getFactCount();
     }
 }

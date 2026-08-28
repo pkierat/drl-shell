@@ -360,17 +360,18 @@ Scenario: Add a rule
   And it is evaluated against facts already in working memory
 
 Scenario: Rule attributes are respected
-  When the rule declares salience, agenda-group, no-loop or lock-on-active
+  When the rule declares salience, no-loop or lock-on-active
   Then the attribute is applied as it would be in a compiled DRL file
 
-Scenario: Consequence output reaches the terminal
-  Given a rule whose consequence prints to standard output
-  When the rule fires
-  Then the printed text appears in the terminal, distinguishable from shell messages
+Scenario: A consequence executes when the rule fires
+  Given a rule whose consequence has an observable effect
+  When the engine fires all rules
+  Then the effect has occurred
 
 Scenario: Anonymous rule
   When I enter a rule with no name
-  Then the shell assigns a stable generated name and reports it
+  Then the shell assigns a name of a stable, documented shape that the user could never
+      type by hand, and reports it
 ----
 
 [source,text]
@@ -383,6 +384,28 @@ drl> rule "adult"
 ...> end
 Defined rule "adult"  [snippet 4]
 ----
+
+NOTE: *"Consequence output reaches the terminal, distinguishable from shell messages"* is
+`US-21`'s and `US-36`'s criterion to meet, not this story's: `/fire` (`US-21`) and channel
+distinction (`US-36`) do not exist yet. What this story proves is narrower and testable now —
+that the consequence *executes* — independently of `/fire`, exactly as `US-07`'s own criteria
+were proved independent of `/insert`.
+
+NOTE: A rule's name is written as a quoted string, `rule "adult"`, as in every example above.
+An unquoted bare name, if the DRL grammar even permits one, is exercised by no scenario here.
+
+NOTE: Redefining a rule follows `US-14`'s *non-destructive* path — the old rule is replaced
+and working memory is left exactly as it was. This is deliberately the opposite of
+redeclaring a fact type (`US-07`), which retracts every fact of the changed type; see
+`US-14`'s "Redefine a rule" scenario for the full behaviour.
+
+NOTE: *"Rule attributes are respected"* originally listed `agenda-group` alongside the other
+three. Found empirically (task T7, `solution-design.adoc` `C-11`): a rule carrying a
+non-default `agenda-group` — or its replacement, `ruleflow-group` — crashes `fireAllRules()`
+outright the moment a matching fact is fired, because it is necessarily added to the
+`KieBase` after this shell's one long-lived session already exists. No workaround was found.
+`agenda-group` is dropped from this story's scope until whichever story first needs a working
+agenda group — `US-22`, "fire a single agenda group" — resolves the underlying issue.
 
 === US-09 Define functions
 

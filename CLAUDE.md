@@ -31,9 +31,11 @@ The full set is in the constitution. These are the ones that fail silently:
 ## Current work
 
 `docs/tasks/` holds per-story task plans — working material, not authority, and deletable
-once the story ships. The active one is
-[`docs/tasks/us-07.adoc`](docs/tasks/us-07.adoc): US-07 Declare fact types, the first
-behavioural story, in eleven tasks.
+once the story ships. `docs/tasks/us-07.adoc` (US-07 Declare fact types) shipped and is kept
+only for reference. The active one is
+[`docs/tasks/us-08.adoc`](docs/tasks/us-08.adoc): US-08 Define rules, the second behavioural
+story, in nine tasks. T1 (amend the story so its criteria are testable now) is done; T2
+(generalize `Snippet`/`SnippetStore`/`Outcome` for a second definition kind) is next.
 
 ## Before touching the rule-base layer
 

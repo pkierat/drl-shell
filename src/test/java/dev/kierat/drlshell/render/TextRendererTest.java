@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 
 import dev.kierat.drlshell.Outcome;
 import dev.kierat.drlshell.definitions.SnippetId;
+import dev.kierat.drlshell.definitions.SnippetKind;
 
 /**
  * T7's US-07 subset: {@code TextRenderer} turns each of the four {@code Outcome} cases into
@@ -29,7 +30,7 @@ class TextRendererTest {
         @Test
         @DisplayName("renders exactly the US-07 transcript line for a two-field declaration")
         void rendersTheUs07TranscriptLine() {
-            Outcome.Defined defined = new Outcome.Defined(1, "Person", List.of(
+            Outcome.Defined defined = new Outcome.Defined(1, SnippetKind.DECLARE, "Person", List.of(
                     new Outcome.FieldSpec("name", "String"),
                     new Outcome.FieldSpec("age", "int")));
 
@@ -40,12 +41,32 @@ class TextRendererTest {
         @Test
         @DisplayName("the field list renders in declaration order, not sorted")
         void fieldsRenderInDeclarationOrder() {
-            Outcome.Defined defined = new Outcome.Defined(1, "Person", List.of(
+            Outcome.Defined defined = new Outcome.Defined(1, SnippetKind.DECLARE, "Person", List.of(
                     new Outcome.FieldSpec("zip", "String"),
                     new Outcome.FieldSpec("age", "int")));
 
             assertThat(TextRenderer.render(defined, PLAIN).orElseThrow())
                     .contains("Person(zip: String, age: int)");
+        }
+
+        @Test
+        @DisplayName("T6's own first failing test: a rule renders the US-08 transcript line, "
+                + "quoted name and snippet id, no field list")
+        void rendersTheUs08TranscriptLineForARule() {
+            Outcome.Defined defined = new Outcome.Defined(4, SnippetKind.RULE, "adult", List.of());
+
+            assertThat(TextRenderer.render(defined, PLAIN).orElseThrow())
+                    .isEqualTo("Defined rule \"adult\"  [snippet 4]");
+        }
+
+        @Test
+        @DisplayName("an anonymous rule's generated name renders exactly like any other "
+                + "rule's — nothing here knows it was generated (task T3)")
+        void anAnonymousRulesGeneratedNameRendersLikeAnyOther() {
+            Outcome.Defined defined = new Outcome.Defined(4, SnippetKind.RULE, "$anon$4", List.of());
+
+            assertThat(TextRenderer.render(defined, PLAIN).orElseThrow())
+                    .isEqualTo("Defined rule \"$anon$4\"  [snippet 4]");
         }
     }
 
@@ -56,11 +77,20 @@ class TextRendererTest {
         @Test
         @DisplayName("names both the new and the previous snippet")
         void namesBothSnippets() {
-            Outcome.Replaced replaced = new Outcome.Replaced(7, 2, "Person", List.of(
+            Outcome.Replaced replaced = new Outcome.Replaced(7, 2, SnippetKind.DECLARE, "Person", List.of(
                     new Outcome.FieldSpec("name", "String")));
 
             assertThat(TextRenderer.render(replaced, PLAIN).orElseThrow())
                     .contains("Replaced type Person  [snippet 7, was snippet 2]");
+        }
+
+        @Test
+        @DisplayName("a rule renders the US-14 transcript line, with a quoted name")
+        void rendersTheUs14TranscriptLineForARule() {
+            Outcome.Replaced replaced = new Outcome.Replaced(6, 4, SnippetKind.RULE, "adult", List.of());
+
+            assertThat(TextRenderer.render(replaced, PLAIN).orElseThrow())
+                    .isEqualTo("Replaced rule \"adult\"  [snippet 6, was snippet 4]");
         }
     }
 
@@ -193,7 +223,7 @@ class TextRendererTest {
         @Test
         @DisplayName("suppresses Defined")
         void suppressesDefined() {
-            Outcome.Defined defined = new Outcome.Defined(1, "Person",
+            Outcome.Defined defined = new Outcome.Defined(1, SnippetKind.DECLARE, "Person",
                     List.of(new Outcome.FieldSpec("name", "String")));
 
             assertThat(TextRenderer.render(defined, quiet)).isEmpty();
@@ -202,7 +232,7 @@ class TextRendererTest {
         @Test
         @DisplayName("suppresses Replaced")
         void suppressesReplaced() {
-            Outcome.Replaced replaced = new Outcome.Replaced(7, 2, "Person",
+            Outcome.Replaced replaced = new Outcome.Replaced(7, 2, SnippetKind.DECLARE, "Person",
                     List.of(new Outcome.FieldSpec("name", "String")));
 
             assertThat(TextRenderer.render(replaced, quiet)).isEmpty();

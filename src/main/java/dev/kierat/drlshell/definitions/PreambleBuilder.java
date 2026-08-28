@@ -11,9 +11,10 @@ import java.util.List;
  * <p>Stateless and kind-agnostic on purpose. This class does not know what a "declare
  * resource" is, and must not: D-13 requires a declare resource's preamble to carry a
  * one-time snapshot of imports and never any globals, but deciding <em>which</em> lists to
- * pass for a declare resource versus a rule resource is {@code RuleBase}'s policy (task T5),
- * not something baked in here. Callers pass exactly the lines they want; this class only
- * concatenates and counts them.
+ * pass for a declare resource versus a rule resource is {@code Shell}'s policy (US-08 task
+ * T4 — its own {@code declarePreamble}/{@code rulePreamble} call sites), not something baked
+ * in here. Callers pass exactly the lines they want; this class only concatenates and counts
+ * them.
  *
  * <p>The reported {@link Preamble#lineCount()} is measured from the assembled text, never a
  * separate calculation that could drift from it — {@code DiagnosticMapper} (task T6)

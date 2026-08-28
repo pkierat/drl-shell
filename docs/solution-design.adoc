@@ -6,8 +6,8 @@
 :sectnumlevels: 3
 :icons: font
 :source-highlighter: rouge
-:revnumber: 1.6
-:revdate: 2026-08-27
+:revnumber: 1.8
+:revdate: 2026-08-28
 
 [abstract]
 --
@@ -27,6 +27,27 @@ running it — see <<constraints>>. Nothing in that section is inference.
 [cols="1,1,4",options="header"]
 |===
 | Version | Date | Change
+
+| 1.8 | 2026-08-28
+| Added C-10 and C-11, both found writing `US-08` task T7's engine-level attribute contract
+  tests. C-10: a fact inserted but never fired over is matched twice, not once, by the first
+  rule added afterward that can match it — a real double-firing defect in the incremental
+  strategy this whole design rests on (D-1, D-2), currently unreachable only because nothing
+  yet calls `fireAllRules()` in production (no `/insert`, no `/fire`). C-11: a rule carrying a
+  non-default `agenda-group` or `ruleflow-group` crashes `fireAllRules()` outright — not
+  merely stays inert — because it was necessarily added after this project's one long-lived
+  session was created (D-1, D-2 again); no workaround was found. `US-08`'s "Rule attributes
+  are respected" scenario is amended to drop `agenda-group` from what this story proves.
+
+| 1.7 | 2026-08-28
+| Added C-9, found while spiking `US-08` task T3 (anonymous rules): a rule with no name
+  token at all is rejected outright by the compiler, not defaulted; an empty quoted name
+  is accepted but unusable; and a `$`-prefixed name compiles whether quoted or bare,
+  which corrects an assumption an earlier draft of this constraint would have made — a
+  bare DRL rule name is a single lexer token that may itself start with `$`, so the
+  anonymous-name scheme's safety from collision rests on convention (as <<d10>> already
+  states for ad-hoc queries), not on a grammar restriction. Covered by
+  `AnonymousRuleNameContractTest`.
 
 | 1.0 | 2026-08-27 | Initial design, following a spike of the incremental-update strategy.
 | 1.6 | 2026-08-27
@@ -552,6 +573,135 @@ forward. The cost is a full rebuild, not an incremental one, on every submission
 at the snippet counts a REPL session realistically holds, revisit only with a measurement
 per the constitution, not an intuition.
 
+[#c9]
+=== C-9 A rule's name token is mandatory; DRL silently accepts an empty one
+
+Found spiking `US-08` task T3 (anonymous rules): `rule` with nothing between the keyword
+and `when` is rejected by the compiler outright, not defaulted to some internal name:
+
+[source,text]
+----
+[ERR 102] Line 7:0 mismatched input 'when' in rule
+----
+
+A name token — bare or quoted — is grammatically required. An empty quoted string
+(`rule ""`) is nonetheless accepted, and installs a rule literally named `""` —
+`KieBase`'s own `Rule.getName()` returns the empty string. Neither shape gives the shell
+a usable "no name was given" signal after the fact: the first is an outright build
+failure and the second is a name nothing could sensibly display or key on.
+
+A bare (unquoted) rule name is a single lexer token, not free text — `rule this is not
+one identifier` fails at the first space with the same "mismatched input" error a bare
+name ever produces elsewhere in DRL — and that token may itself start with `$`:
+`rule $anon$1` compiles cleanly and names the rule `$anon$1`, exactly as the quoted
+`rule "$anon$1"` does.
+
+*Correction:* an assumption this constraint would otherwise have carried forward — that a
+`$`-prefixed name is safe from user collision because `$` cannot start a bare DRL
+identifier — is wrong; DRL's identifier grammar accepts `$` in any position, the same
+reason `$p` works as a pattern binding throughout every DRL example in this project. The
+actual justification is the one <<d10>> already gives for `$adhoc$<n>` query names:
+convention, not grammar. Nothing stops a user from typing `rule "$anon$3"` verbatim, the
+same as nothing stops one from typing `query "$adhoc$7"()` — both are accepted as a
+deliberate, documented risk, not a guaranteed impossibility.
+
+*Therefore:* an anonymous rule's name is never left to the engine to default, and an
+empty quoted name is treated exactly like no name at all. `Shell` recognises the absence
+of a usable name in the user's own text and injects a generated `"$anon$<n>"` — using the
+snippet's own about-to-be-assigned id, needing no state of its own, the same scheme
+<<d10>> already uses — into the *content* handed to `RuleBase`, before the resource ever
+reaches the compiler. `Snippet.verbatimSource` keeps exactly what the user typed,
+unrewritten (<<d1>>).
+
+Where enforced: `AnonymousRuleNameContractTest`.
+
+[#c10]
+=== C-10 A fact inserted but never fired over is matched twice by the first rule later added for it
+
+Found spiking `US-08` task T7 (rule attribute contract tests). The sequence: insert a fact,
+*do not* call `fireAllRules()`, then incrementally add the first rule able to match that
+fact, then call `fireAllRules()` once. The rule's consequence runs **twice**, not once, for
+the same single tuple:
+
+[source,text]
+----
+insert(ann)                          // no fire yet
+incrementalBuild("rule-adult")       // "adult" is the first rule that can match Ann
+promote()
+session.fireAllRules()               // fired: ["adult:Ann", "adult:Ann"]
+----
+
+Confirmed at three levels — raw `RuleBase` (this project's own production class), a genuine
+Drools incremental build (`createFileSet(path).build()`), and a full `buildAll()` on every
+attempt (C-8's own fix) — all three double-fire identically. Not about C-8's fresh-rebuild
+strategy specifically, then: it reproduces under true incremental compilation too.
+
+Isolated by direct experiment: calling `fireAllRules()` **once**, immediately after the
+insert and before the rule is ever added — even though at that point no rule exists to match
+anything, so the call is a pure no-op — prevents the later double match entirely. Skipping
+that call is what causes it. `IncrementalRuleBaseTest`'s own `addingARule` test (which predates
+this finding) never caught this because its own setup already fires once, with an earlier
+rule installed, before the facts this test cares about are ever inserted — it dodges the bug
+by construction, not because single-firing from a cold start was ever verified.
+
+*Therefore:* every one-shot fire in this project's own tests calls `fireAllRules()` once,
+as a no-op, immediately after any insert that precedes a rule not yet added — see
+`RuleAttributeContractTest`'s own class Javadoc. No fix has been made in `RuleBase` itself:
+nothing in the shipped shell calls `fireAllRules()` today (no `/insert`, US-16; no `/fire`,
+US-21), so the defect is currently unreachable by any real session. Whichever of those two
+stories first needs to insert a fact and later add a rule that matches it must account for
+this — either by adopting the same no-op-fire discipline, or by resolving it in `RuleBase`
+directly once there is a real caller to design the fix against (P-4).
+
+Where enforced: `IncrementalRuleBaseTest` (the characterization of the defect itself, and its
+workaround); `RuleAttributeContractTest` (applies the workaround throughout).
+
+[#c11]
+=== C-11 A rule's non-default agenda group crashes fireAllRules(), rather than merely staying inert
+
+Found alongside C-10, also spiking task T7. A rule carrying `agenda-group "name"` (or its
+modern replacement, `ruleflow-group "name"` — both produce the identical failure) builds and
+installs cleanly, exactly as C-1/C-5 would predict for an ordinary rule. But the moment a
+fact matching that rule's pattern is present and `fireAllRules()` is called — with no call to
+`getAgendaGroup` or `setFocus` anywhere in the picture — the engine throws, from inside its
+own activation bookkeeping, not this project's code:
+
+[source,text]
+----
+java.lang.NullPointerException: Cannot invoke
+  "org.drools.core.common.InternalAgendaGroup.add(org.drools.core.phreak.RuleAgendaItem)"
+  because "ag" is null
+    at org.drools.core.reteoo.PathMemory.queueRuleAgendaItem(PathMemory.java:169)
+----
+
+`session.getAgenda().getAgendaGroup(name)` itself returns `null` from the moment the rule is
+added — not merely late, but at every point checked, before and after insert, before and
+after an intervening no-op fire. The group is never registered.
+
+Isolated to one specific condition: it reproduces only when the rule declaring the group is
+added to a `KieBase` **after** the `KieSession` that will fire it already exists. That is
+every rule this project ever installs — `RuleBase`'s constructor creates its one long-lived
+session from an empty `KieBase` before any snippet exists at all (D-1, D-2's whole design),
+so there is no ordering available that avoids this. Tried and failed as workarounds: firing
+once immediately after the rule is added, before any fact exists (C-10's own fix, tried here
+on the chance it primed the same internal registration — it does not); giving the declared
+type and the agenda-group-bearing rule the same initial build (works only when the *session
+itself* is also created from that same already-complete `KieBase`, which `RuleBase` never
+does).
+
+*Therefore:* `agenda-group`/`ruleflow-group` are not usable in this project's current
+architecture at all — not a documented limitation on wording or a corner case, an outright
+crash on the ordinary path. `US-08`'s "Rule attributes are respected" scenario is amended to
+drop this attribute from what the story proves; `lock-on-active` is proved instead against
+the default `MAIN` group, which every session already has focus on and needs no
+`getAgendaGroup` call at all. Resolving C-11 for real — most plausibly by not sharing one
+session across a KieBase that introduces a new agenda group, though that cuts against D-1/D-2's
+whole "session is long-lived and precious" driver — is left to `US-22` (fire a single agenda
+group), the first story that actually needs a working agenda group to do anything.
+
+Where enforced: `RuleAttributeContractTest` pins the crash itself; no passing agenda-group
+test exists, deliberately.
+
 === What the spike confirmed
 
 Add, redefine, reject and remove were each exercised against a populated session:
@@ -596,7 +746,7 @@ for a Drools upgrade to break. `RuleBaseTest` is the exception: it tests this pr
 | Test | Pins
 
 | `IncrementalRuleBaseTest`
-| <<c2>>, <<c3>>, <<c6>>, and the add / redefine / remove / transient-query matrix of
+| <<c2>>, <<c3>>, <<c6>>, <<c10>>, and the add / redefine / remove / transient-query matrix of
   <<d1>>, <<d2>>, <<d10>>
 
 | `BuildErrorPhaseTest`
@@ -617,6 +767,16 @@ for a Drools upgrade to break. `RuleBaseTest` is the exception: it tests this pr
 
 | `SessionUpdateContractTest`
 | <<d14>>'s update semantics and both of its guards
+
+| `AnonymousRuleNameContractTest`
+| <<c9>> — a nameless rule rejected, an empty name accepted but unusable, and a
+  `$`-prefixed name compiling whether quoted or bare
+
+| `RuleAttributeContractTest`
+| <<c10>>'s workaround applied throughout (a no-op fire before any insert-then-add-a-rule
+  sequence); <<c11>> pinned as the crash it is, not exercised as a working attribute; also
+  covers salience ordering, `no-loop`, and `lock-on-active` — the rest of the "Rule
+  attributes are respected" scenario `US-08` still claims
 |===
 ====
 

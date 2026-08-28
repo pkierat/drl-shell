@@ -51,4 +51,30 @@ public sealed interface Snippet {
             return new Declaration(id, definedName, verbatimSource, resourcePath, newStatus);
         }
     }
+
+    record Rule(
+            SnippetId id,
+            String definedName,
+            String verbatimSource,
+            String resourcePath,
+            SnippetStatus status) implements Snippet {
+
+        public Rule {
+            java.util.Objects.requireNonNull(id, "id");
+            java.util.Objects.requireNonNull(definedName, "definedName");
+            java.util.Objects.requireNonNull(verbatimSource, "verbatimSource");
+            java.util.Objects.requireNonNull(resourcePath, "resourcePath");
+            java.util.Objects.requireNonNull(status, "status");
+        }
+
+        @Override
+        public SnippetKind kind() {
+            return SnippetKind.RULE;
+        }
+
+        @Override
+        public Snippet withStatus(SnippetStatus newStatus) {
+            return new Rule(id, definedName, verbatimSource, resourcePath, newStatus);
+        }
+    }
 }

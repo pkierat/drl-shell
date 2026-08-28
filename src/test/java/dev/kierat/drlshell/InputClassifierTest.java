@@ -103,6 +103,22 @@ class InputClassifierTest {
                             java.util.List<String> xs = new java.util.ArrayList<>() {};
                         end
                         """, ruleComplete),
+                Arguments.of("an anonymous rule with no name at all classifies as RULE just "
+                        + "like a named one (US-08 task T3) - naming it is Shell's job, not "
+                        + "the classifier's", """
+                        rule
+                        when
+                            $p : Person(age >= 18)
+                        then
+                        end
+                        """, ruleComplete),
+                Arguments.of("an anonymous rule with no end yet is incomplete, same as a "
+                        + "named one", """
+                        rule
+                        when
+                            $p : Person(age >= 18)
+                        then
+                        """, ruleIncomplete),
 
                 // ---- query: end-terminated ----
                 Arguments.of("a complete query", """

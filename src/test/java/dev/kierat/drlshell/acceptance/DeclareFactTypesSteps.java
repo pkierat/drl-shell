@@ -30,7 +30,7 @@ public class DeclareFactTypesSteps {
         assertThat(fixture.lastOutcome())
                 .as("precondition: %s must exist before the scenario's real action", typeName)
                 .isInstanceOfSatisfying(Outcome.Defined.class,
-                        defined -> assertThat(defined.typeName()).isEqualTo(typeName));
+                        defined -> assertThat(defined.name()).isEqualTo(typeName));
     }
 
     @When("I enter a complete {string} block:")
@@ -56,7 +56,7 @@ public class DeclareFactTypesSteps {
     @Then("the type is registered in the rule base under its declared name")
     public void theTypeIsRegisteredInTheRuleBaseUnderItsDeclaredName() {
         assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.Defined.class,
-                defined -> assertThat(defined.typeName()).isEqualTo("Person"));
+                defined -> assertThat(defined.name()).isEqualTo("Person"));
         assertThat(fixture.shell().factType("Person"))
                 .as("the generated type is reachable by name through the rule base")
                 .isNotNull();
@@ -105,7 +105,7 @@ public class DeclareFactTypesSteps {
     @Then("an instance of the new type is also an instance of the supertype")
     public void anInstanceOfTheNewTypeIsAlsoAnInstanceOfTheSupertype() throws Exception {
         Outcome.Defined defined = (Outcome.Defined) fixture.lastOutcome();
-        FactType subType = fixture.shell().factType(defined.typeName());
+        FactType subType = fixture.shell().factType(defined.name());
         Object instance = subType.newInstance();
 
         Class<?> superclass = subType.getFactClass().getSuperclass();
@@ -134,7 +134,7 @@ public class DeclareFactTypesSteps {
     @Then("the type is regenerated and registered as before")
     public void theTypeIsRegeneratedAndRegisteredAsBefore() {
         assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.Replaced.class,
-                replaced -> assertThat(replaced.typeName()).isEqualTo("Person"));
+                replaced -> assertThat(replaced.name()).isEqualTo("Person"));
     }
 
     @Then("the confirmation names the snippet it replaced")

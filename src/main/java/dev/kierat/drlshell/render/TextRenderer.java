@@ -5,6 +5,7 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 
 import dev.kierat.drlshell.Outcome;
+import dev.kierat.drlshell.definitions.SnippetKind;
 
 /**
  * Turns an {@link Outcome} into the text a terminal shows, and nothing else: no stream is
@@ -30,15 +31,36 @@ public final class TextRenderer {
 
     public static Optional<String> render(Outcome outcome, Options options) {
         return switch (outcome) {
-            case Outcome.Defined defined ->
-                    confirmation(options, "Declared type " + defined.typeName()
-                            + fieldList(defined.fields()));
-            case Outcome.Replaced replaced ->
-                    confirmation(options, "Replaced type " + replaced.typeName()
-                            + "  [snippet " + replaced.snippetId() + ", was snippet "
-                            + replaced.previousSnippetId() + "]");
+            case Outcome.Defined defined -> confirmation(options, defined(defined));
+            case Outcome.Replaced replaced -> confirmation(options, replaced(replaced));
             case Outcome.Rejected rejected -> Optional.of(rejected(rejected, options));
             case Outcome.NoOp noOp -> confirmation(options, noOp.explanation());
+        };
+    }
+
+    /**
+     * Follows each story's own transcript literally, brackets and all, rather than forcing
+     * the two kinds to agree (US-08's task plan, "A Problem With the Story As Written"):
+     * US-07's {@code Defined} carries no snippet id, US-08's does. An anonymous rule's name
+     * (task T3) renders exactly like any other rule's — the point of giving it a real name is
+     * that nothing downstream, including this method, needs to know it was generated.
+     */
+    private static String defined(Outcome.Defined defined) {
+        return switch (defined.kind()) {
+            case DECLARE -> "Declared type " + defined.name() + fieldList(defined.fields());
+            case RULE -> "Defined rule \"" + defined.name() + "\"  [snippet " + defined.snippetId() + "]";
+            default -> throw new IllegalArgumentException("no confirmation wording for " + defined.kind() + " yet");
+        };
+    }
+
+    /** The existing {@code [snippet N, was snippet M]} wording (US-07), now shared by kind. */
+    private static String replaced(Outcome.Replaced replaced) {
+        String suffix = "  [snippet " + replaced.snippetId() + ", was snippet "
+                + replaced.previousSnippetId() + "]";
+        return switch (replaced.kind()) {
+            case DECLARE -> "Replaced type " + replaced.name() + suffix;
+            case RULE -> "Replaced rule \"" + replaced.name() + "\"" + suffix;
+            default -> throw new IllegalArgumentException("no confirmation wording for " + replaced.kind() + " yet");
         };
     }
 

@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * The definitions layer's repository (solution-design.adoc D-1, "shell" architecture
@@ -22,19 +24,18 @@ import org.junit.jupiter.api.Test;
  */
 class SnippetStoreTest {
 
-    @Test
+    @ParameterizedTest
+    @EnumSource(value = SnippetKind.class, names = {"DECLARE", "RULE"})
     @DisplayName("redefining a name marks the previous snippet overwritten, leaving exactly "
-            + "one active snippet for that name (US-14)")
-    void redefiningMarksThePreviousSnippetOverwritten() {
+            + "one active snippet for that name, for every installable kind (US-08 task T2, "
+            + "US-14)")
+    void redefiningMarksThePreviousSnippetOverwritten(SnippetKind kind) {
         SnippetStore store = new SnippetStore();
 
-        SnippetStore.InstallResult first = store.installDeclaration(
-                "Person", "declare Person\n    age : int\nend\n", "shell/snippet-1.drl");
-        assertThat(first.previous()).as("nothing existed before the first declaration").isEmpty();
+        SnippetStore.InstallResult first = install(store, kind, "adult", "v1", "shell/snippet-1.drl");
+        assertThat(first.previous()).as("nothing existed before the first installation").isEmpty();
 
-        SnippetStore.InstallResult second = store.installDeclaration(
-                "Person", "declare Person\n    age : int\n    name : String\nend\n",
-                "shell/snippet-2.drl");
+        SnippetStore.InstallResult second = install(store, kind, "adult", "v2", "shell/snippet-2.drl");
 
         assertThat(second.previous())
                 .as("the redefinition names what it replaced")
@@ -42,10 +43,20 @@ class SnippetStoreTest {
         assertThat(store.byId(first.installed().id()))
                 .as("the old snippet is retained, not deleted, so /list --all can show it")
                 .contains(first.installed().withStatus(SnippetStatus.OVERWRITTEN));
-        assertThat(store.activeByName("Person"))
+        assertThat(store.activeByName("adult"))
                 .as("exactly one ACTIVE snippet remains for the name")
                 .contains(second.installed());
         assertThat(second.installed().status()).isEqualTo(SnippetStatus.ACTIVE);
+        assertThat(second.installed().kind()).isEqualTo(kind);
+    }
+
+    private static SnippetStore.InstallResult install(SnippetStore store, SnippetKind kind,
+            String definedName, String verbatimSource, String resourcePath) {
+        return switch (kind) {
+            case DECLARE -> store.installDeclaration(definedName, verbatimSource, resourcePath);
+            case RULE -> store.installRule(definedName, verbatimSource, resourcePath);
+            default -> throw new IllegalArgumentException("no install method for " + kind + " yet");
+        };
     }
 
     @Test

@@ -7,6 +7,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.kie.api.definition.type.FactType;
+import org.kie.api.runtime.KieSession;
 
 import dev.kierat.drlshell.definitions.DiagnosticMapper;
 import dev.kierat.drlshell.definitions.PreambleBuilder;
@@ -31,10 +32,10 @@ import dev.kierat.drlshell.engine.RuleBase;
  * throws for user input (task T8's own done-when) — a construct this shell does not yet
  * support becomes {@link Outcome.NoOp}, never an exception.
  *
- * <p>Only {@code DECLARE} snippets reach {@link RuleBase} today — {@link SnippetStore} has no
- * install method for the others yet (see {@link SnippetKind}'s Javadoc), so a recognised but
- * unsupported construct (a rule, a query, an import, a global) is reported as a no-op rather
- * than pretended into an outcome it cannot honestly produce.
+ * <p>Only {@code DECLARE} and {@code RULE} snippets reach {@link RuleBase} so far —
+ * {@link SnippetStore} has no install method for the rest yet (see {@link SnippetKind}'s
+ * Javadoc), so a recognised but still-unsupported construct (a query, an import, a global) is
+ * reported as a no-op rather than pretended into an outcome it cannot honestly produce.
  */
 public final class Shell implements AutoCloseable {
 
@@ -43,6 +44,13 @@ public final class Shell implements AutoCloseable {
     // or a field line's leading identifier — be mistaken for the type name (found via
     // ShellTest, where \s+ matched "end" itself as the "name").
     private static final Pattern DECLARE_NAME = Pattern.compile("\\bdeclare[ \\t]+([A-Za-z_][\\w.]*)");
+
+    // Quoted form only (US-08 task T1). Same-line requirement as DECLARE_NAME, for the same
+    // reason: a rule name is always written on the "rule" keyword's own line in every US-08
+    // example.
+    private static final Pattern RULE_NAME = Pattern.compile("\\brule[ \\t]+\"([^\"]*)\"");
+    private static final Pattern LEADING_RULE_KEYWORD = Pattern.compile("^[ \\t]*\\brule\\b");
+    private static final String ANONYMOUS_RULE_PREFIX = "$anon$";
 
     private final SnippetStore snippetStore = new SnippetStore();
     private final RuleBase ruleBase = new RuleBase();
@@ -57,6 +65,16 @@ public final class Shell implements AutoCloseable {
 
     public FactType factType(String name) {
         return ruleBase.factType(name).orElse(null);
+    }
+
+    /**
+     * The live {@code KieSession}, exposed for the same reason {@link #factType} is: until
+     * {@code /insert} and {@code /fire} (US-16, US-21) exist as commands, a test needs a way
+     * to insert a fact and fire the engine directly to observe a rule's effect (US-08 task
+     * T9), the same seam T7's engine-level contract tests already use.
+     */
+    public KieSession session() {
+        return ruleBase.session();
     }
 
     /** Whether a multi-line snippet is being buffered — lets a driver switch its prompt. */
@@ -129,10 +147,11 @@ public final class Shell implements AutoCloseable {
     // ------------------------------------------------------------------------------- submission
 
     private Outcome submit(SnippetKind kind, String verbatimSource) {
-        if (kind != SnippetKind.DECLARE) {
-            return new Outcome.NoOp(kind + " is not supported yet");
-        }
-        return submitDeclaration(verbatimSource);
+        return switch (kind) {
+            case DECLARE -> submitDeclaration(verbatimSource);
+            case RULE -> submitRule(verbatimSource);
+            default -> new Outcome.NoOp(kind + " is not supported yet");
+        };
     }
 
     private Outcome submitDeclaration(String verbatimSource) {
@@ -143,35 +162,78 @@ public final class Shell implements AutoCloseable {
                     1, OptionalInt.empty(), "")));
         }
 
-        PreambleBuilder.Preamble preamble = PreambleBuilder.build(List.of(), List.of());
+        PreambleBuilder.Preamble preamble = declarePreamble();
         String content = preamble.text() + verbatimSource;
 
         Optional<Snippet> previousActive = snippetStore.activeByName(definedName.get());
         SnippetId candidateId = snippetStore.previewNextId();
         String path = ResourceNamer.path(candidateId);
 
-        RuleBase.BuildResult result = previousActive.isPresent()
-                ? ruleBase.replace(previousActive.get().resourcePath(), path, content)
-                : ruleBase.add(path, content);
+        RuleBase.BuildResult result = build(path, content, previousActive);
 
         return switch (result) {
-            case RuleBase.BuildResult.Success ignored ->
-                    installed(definedName.get(), verbatimSource, path, previousActive);
+            case RuleBase.BuildResult.Success ignored -> {
+                SnippetStore.InstallResult install =
+                        snippetStore.installDeclaration(definedName.get(), verbatimSource, path);
+                yield toOutcome(install, SnippetKind.DECLARE, definedName.get(),
+                        fieldsOf(definedName.get()), previousActive);
+            }
             case RuleBase.BuildResult.Rejected rejected ->
                     rejected(rejected, preamble.lineCount(), verbatimSource);
         };
     }
 
-    private Outcome installed(String definedName, String verbatimSource, String path,
-            Optional<Snippet> previousActive) {
-        SnippetStore.InstallResult install =
-                snippetStore.installDeclaration(definedName, verbatimSource, path);
-        List<Outcome.FieldSpec> fields = fieldsOf(definedName);
+    /**
+     * Mirrors {@link #submitDeclaration}: build the rule policy's preamble (task T4), resolve
+     * whether this is a redefinition, submit under {@link RuleBase}'s two-phase commit, and
+     * install on success. Differs only where a rule genuinely differs from a declaration — its
+     * name may be absent from the user's own text, and it carries no fields.
+     */
+    private Outcome submitRule(String verbatimSource) {
+        SnippetId candidateId = snippetStore.previewNextId();
+        Optional<String> parsedName = ruleName(verbatimSource);
+        String definedName = parsedName.orElseGet(
+                () -> ANONYMOUS_RULE_PREFIX + candidateId.value());
+        // The generated name is injected only into what RuleBase compiles, never into
+        // Snippet.verbatimSource (C-9, D-1) — the user's own text is preserved byte for byte
+        // regardless of whether a name had to be invented for it.
+        String contentSource =
+                parsedName.isPresent() ? verbatimSource : withGeneratedRuleName(verbatimSource, definedName);
 
+        PreambleBuilder.Preamble preamble = rulePreamble();
+        String content = preamble.text() + contentSource;
+
+        Optional<Snippet> previousActive = snippetStore.activeByName(definedName);
+        String path = ResourceNamer.path(candidateId);
+
+        RuleBase.BuildResult result = build(path, content, previousActive);
+
+        return switch (result) {
+            case RuleBase.BuildResult.Success ignored -> {
+                SnippetStore.InstallResult install =
+                        snippetStore.installRule(definedName, verbatimSource, path);
+                yield toOutcome(install, SnippetKind.RULE, definedName, List.of(), previousActive);
+            }
+            case RuleBase.BuildResult.Rejected rejected ->
+                    rejected(rejected, preamble.lineCount(), verbatimSource);
+        };
+    }
+
+    /** The two-phase commit itself (D-2): identical for every kind, per {@code RuleBase}'s own design. */
+    private RuleBase.BuildResult build(String path, String content, Optional<Snippet> previousActive) {
+        return previousActive.isPresent()
+                ? ruleBase.replace(previousActive.get().resourcePath(), path, content)
+                : ruleBase.add(path, content);
+    }
+
+    /** Whether this install is a fresh definition or a redefinition, per {@code SnippetStore}'s bookkeeping. */
+    private Outcome toOutcome(SnippetStore.InstallResult install, SnippetKind kind, String definedName,
+            List<Outcome.FieldSpec> fields, Optional<Snippet> previousActive) {
         return previousActive
                 .map(prev -> (Outcome) new Outcome.Replaced(install.installed().id().value(),
-                        prev.id().value(), definedName, fields))
-                .orElseGet(() -> new Outcome.Defined(install.installed().id().value(), definedName, fields));
+                        prev.id().value(), kind, definedName, fields))
+                .orElseGet(() -> new Outcome.Defined(
+                        install.installed().id().value(), kind, definedName, fields));
     }
 
     private Outcome rejected(RuleBase.BuildResult.Rejected rejected, int preambleLineCount,
@@ -193,5 +255,59 @@ public final class Shell implements AutoCloseable {
     private static Optional<String> declaredName(String verbatimSource) {
         Matcher matcher = DECLARE_NAME.matcher(verbatimSource);
         return matcher.find() ? Optional.of(matcher.group(1)) : Optional.empty();
+    }
+
+    /**
+     * The quoted form only (US-08 task T1: no story exercises a bare rule name). An empty
+     * quoted name (C-9: {@code rule ""} compiles, naming the rule {@code ""}) is treated the
+     * same as no name at all — neither is a name any tooling could later resolve or display.
+     */
+    private static Optional<String> ruleName(String verbatimSource) {
+        Matcher matcher = RULE_NAME.matcher(verbatimSource);
+        if (!matcher.find() || matcher.group(1).isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(matcher.group(1));
+    }
+
+    /**
+     * Rewrites the buffer's own leading {@code rule} keyword to carry a generated name (C-9:
+     * DRL rejects a rule with no name token at all, so one must be supplied before the
+     * resource ever reaches the compiler). {@code verbatimSource} is guaranteed to start with
+     * {@code rule} — {@link InputClassifier} would not have classified it {@code RULE}
+     * otherwise — so the leading match always succeeds.
+     */
+    private static String withGeneratedRuleName(String verbatimSource, String generatedName) {
+        Matcher matcher = LEADING_RULE_KEYWORD.matcher(verbatimSource);
+        if (!matcher.find()) {
+            throw new IllegalStateException(
+                    "not a rule snippet, contradicting InputClassifier: " + verbatimSource);
+        }
+        return verbatimSource.substring(0, matcher.end()) + " \"" + generatedName + "\""
+                + verbatimSource.substring(matcher.end());
+    }
+
+    // ------------------------------------------------------------------------- preamble policy
+
+    /**
+     * A declare resource's preamble (D-13): a one-time snapshot of imports, never rebuilt
+     * once written — redeclaring a type is what changes it, not a later {@code /import}.
+     * Kept as its own call site, never shared with {@link #rulePreamble}, so the two
+     * policies can diverge the moment `US-06`/`US-11` give them something to diverge on
+     * (US-08 task T4).
+     */
+    private PreambleBuilder.Preamble declarePreamble() {
+        return PreambleBuilder.build(List.of(), List.of());
+    }
+
+    /**
+     * A rule resource's preamble (C-1): every active import and global, rebuilt whenever
+     * either changes, since a rule's consequence cannot see a global declared in a sibling
+     * resource. Identical to {@link #declarePreamble} in value until `US-06`/`US-11` exist —
+     * deliberately not identical in code path, so that day does not require revisiting this
+     * one (US-08 task T4). Called by {@code submitRule} (task T5).
+     */
+    private PreambleBuilder.Preamble rulePreamble() {
+        return PreambleBuilder.build(List.of(), List.of());
     }
 }
