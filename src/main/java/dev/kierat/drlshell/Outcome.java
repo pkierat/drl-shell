@@ -54,6 +54,41 @@ public sealed interface Outcome {
      */
     record InsertedMany(List<Inserted> inserted) implements Outcome {}
 
+    /**
+     * {@code /facts}, with no argument or filtered to a bare type name (US-20): every live
+     * fact this command found, in {@code FactHandleRegistry}'s own assignment order. An empty
+     * {@code rows} is what "no facts" (the story's own wording) renders from — the emptiness
+     * is carried here as data, not as a separate outcome case.
+     */
+    record FactsListed(List<FactRow> rows) implements Outcome {}
+
+    /**
+     * One row of a {@link FactsListed} table: a fact's handle id, type and its fields —
+     * the same shape {@link Inserted} already carries, read once here (via {@code
+     * FactCodec}, by whichever command builds this outcome) so {@code TextRenderer} never
+     * has to read a fact's fields itself (P-14). {@code TextRenderer} builds the printed
+     * literal from {@code typeName}/{@code fields} with the same helper {@link Inserted}'s
+     * own echo already uses (D-16) — this record carries the pieces, not the finished text.
+     */
+    record FactRow(int handleId, String typeName, List<FieldValue> fields) {}
+
+    /**
+     * {@code /facts $N} (US-20): one fact's fields in full, each paired with its declared
+     * type — the richer read {@code FactCodec.fieldDetailsOf} produces, carried through
+     * unchanged so the story's "every field ... with declared types" scenario has something
+     * to render.
+     */
+    record FactInspected(int handleId, String typeName, List<FactField> fields) implements Outcome {}
+
+    /**
+     * One field of a {@link FactInspected} fact: name, declared type and rendered value —
+     * {@code FactCodec.fieldDetailsOf}'s own shape, carried through rather than reusing
+     * {@link FieldValue} (which has no declared type) or {@link FieldSpec} (whose second
+     * component is a type, not a value — the same reasoning {@link FieldValue}'s own Javadoc
+     * already gives for not conflating the two).
+     */
+    record FactField(String name, String declaredType, String value) {}
+
     record FieldSpec(String name, String type) {}
 
     /**

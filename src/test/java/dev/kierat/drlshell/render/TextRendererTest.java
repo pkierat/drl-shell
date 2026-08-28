@@ -270,6 +270,86 @@ class TextRendererTest {
     }
 
     @Nested
+    @DisplayName("FactsListed (US-20 task T6)")
+    class FactsListedRendering {
+
+        @Test
+        @DisplayName("T6's own first failing test: an aligned table, id/type/fact columns "
+                + "each padded to their own widest value plus a fixed gap, followed by the "
+                + "count — the story's own example data, though not its exact hand-typed "
+                + "spacing (its two columns are not reproducible from a single uniform gap; "
+                + "see the code comment on COLUMN_GAP)")
+        void rendersAnAlignedTable() {
+            Outcome.FactsListed listed = new Outcome.FactsListed(List.of(
+                    new Outcome.FactRow(1, "Person", List.of(
+                            new Outcome.FieldValue("name", "\"Anna\""),
+                            new Outcome.FieldValue("age", "31"))),
+                    new Outcome.FactRow(3, "Order", List.of(
+                            new Outcome.FieldValue("buyer", "\"Anna\""),
+                            new Outcome.FieldValue("total", "120.00")))));
+
+            assertThat(TextRenderer.render(listed, PLAIN).orElseThrow()).isEqualTo(
+                    " id   type     fact\n"
+                            + " $1   Person   Person(name=\"Anna\", age=31)\n"
+                            + " $3   Order    Order(buyer=\"Anna\", total=120.00)\n"
+                            + "2 fact(s)");
+        }
+
+        @Test
+        @DisplayName("an empty listing renders the literal text 'no facts', not an empty table "
+                + "(the story's own scenario)")
+        void anEmptyListingRendersNoFacts() {
+            assertThat(TextRenderer.render(new Outcome.FactsListed(List.of()), PLAIN).orElseThrow())
+                    .isEqualTo("no facts");
+        }
+
+        @Test
+        @DisplayName("the count printed is the real row count, never truncated (P-8)")
+        void theCountIsTheRealRowCount() {
+            Outcome.FactsListed listed = new Outcome.FactsListed(List.of(
+                    new Outcome.FactRow(1, "Person", List.of()),
+                    new Outcome.FactRow(2, "Person", List.of()),
+                    new Outcome.FactRow(3, "Person", List.of())));
+
+            assertThat(TextRenderer.render(listed, PLAIN).orElseThrow()).endsWith("3 fact(s)");
+        }
+    }
+
+    @Nested
+    @DisplayName("FactInspected (US-20 task T6)")
+    class FactInspectedRendering {
+
+        @Test
+        @DisplayName("every field renders on its own line, with its declared type")
+        void everyFieldRendersWithItsDeclaredType() {
+            Outcome.FactInspected inspected = new Outcome.FactInspected(1, "Person", List.of(
+                    new Outcome.FactField("name", "String", "\"Ann\""),
+                    new Outcome.FactField("age", "int", "30")));
+
+            String rendered = TextRenderer.render(inspected, PLAIN).orElseThrow();
+
+            assertThat(rendered)
+                    .contains("$1  Person")
+                    .contains("name: String = \"Ann\"")
+                    .contains("age: int = 30");
+        }
+
+        @Test
+        @DisplayName("D-16's round trip: the trailing line is the bare value notation "
+                + "/insert <value> and /update $N <value> accept — no '$N  ' handle prefix, "
+                + "since that prefix is not itself part of a pasteable value")
+        void trailingLineIsThePasteBackNotation() {
+            Outcome.FactInspected inspected = new Outcome.FactInspected(1, "Person", List.of(
+                    new Outcome.FactField("name", "String", "\"Ann\""),
+                    new Outcome.FactField("age", "int", "30")));
+
+            String rendered = TextRenderer.render(inspected, PLAIN).orElseThrow();
+
+            assertThat(rendered.lines().toList()).last().isEqualTo("Person(name=\"Ann\", age=30)");
+        }
+    }
+
+    @Nested
     @DisplayName("--quiet (P-7: suppresses confirmations, never errors)")
     class QuietMode {
 
@@ -315,6 +395,24 @@ class TextRendererTest {
                     List.of(new Outcome.Inserted(1, "Person", List.of())));
 
             assertThat(TextRenderer.render(many, quiet)).isEmpty();
+        }
+
+        @Test
+        @DisplayName("does not suppress FactsListed — it is /facts' entire answer, not a "
+                + "confirmation of a mutation (US-20 task T6)")
+        void doesNotSuppressFactsListed() {
+            Outcome.FactsListed listed = new Outcome.FactsListed(
+                    List.of(new Outcome.FactRow(1, "Person", List.of())));
+
+            assertThat(TextRenderer.render(listed, quiet)).isPresent();
+        }
+
+        @Test
+        @DisplayName("does not suppress FactInspected, for the same reason")
+        void doesNotSuppressFactInspected() {
+            Outcome.FactInspected inspected = new Outcome.FactInspected(1, "Person", List.of());
+
+            assertThat(TextRenderer.render(inspected, quiet)).isPresent();
         }
     }
 }

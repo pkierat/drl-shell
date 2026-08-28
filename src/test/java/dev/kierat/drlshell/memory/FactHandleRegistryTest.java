@@ -1,6 +1,7 @@
 package dev.kierat.drlshell.memory;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -68,5 +69,48 @@ class FactHandleRegistryTest {
         assertThat(registry.resolve("2")).isEmpty();
         assertThat(registry.resolve("$abc")).isEmpty();
         assertThat(registry.resolve("")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("T2's own first failing test: entries() returns three (id, handle) pairs "
+            + "in assignment order, each pairing the id assign() returned with the exact "
+            + "handle passed to it")
+    void entriesReflectsAssignmentOrder() {
+        FactHandleRegistry registry = new FactHandleRegistry();
+        FactHandle first = shell.session().insert("first");
+        FactHandle second = shell.session().insert("second");
+        FactHandle third = shell.session().insert("third");
+
+        int firstId = registry.assign(first);
+        int secondId = registry.assign(second);
+        int thirdId = registry.assign(third);
+
+        assertThat(registry.entries())
+                .extracting(FactHandleRegistry.Entry::id, FactHandleRegistry.Entry::handle)
+                .containsExactly(
+                        tuple(firstId, first),
+                        tuple(secondId, second),
+                        tuple(thirdId, third));
+    }
+
+    @Test
+    @DisplayName("an id, once assigned, keeps its position in entries() — the same "
+            + "monotonic discipline idsAreMonotonicAndNeverReused already proves for assign")
+    void entriesKeepsIdsInTheOrderTheyWereAssigned() {
+        FactHandleRegistry registry = new FactHandleRegistry();
+        FactHandle ann = shell.session().insert("ann");
+        FactHandle bob = shell.session().insert("bob");
+
+        registry.assign(ann);
+        registry.assign(bob);
+
+        assertThat(registry.entries()).extracting(FactHandleRegistry.Entry::id)
+                .containsExactly(1, 2);
+    }
+
+    @Test
+    @DisplayName("entries() on a fresh registry is empty, not null")
+    void entriesOnAFreshRegistryIsEmpty() {
+        assertThat(new FactHandleRegistry().entries()).isEmpty();
     }
 }

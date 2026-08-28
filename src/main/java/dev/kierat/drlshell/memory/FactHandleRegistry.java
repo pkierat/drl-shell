@@ -1,6 +1,7 @@
 package dev.kierat.drlshell.memory;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -42,6 +43,19 @@ public final class FactHandleRegistry {
         byId.put(id, handle);
         return id;
     }
+
+    /**
+     * Every {@code (id, handle)} pair this registry holds, in the order ids were assigned —
+     * the order {@link LinkedHashMap} already preserves internally (US-20 task T2). No
+     * reverse (handle-to-id) lookup yet: nothing calls for one until {@code /update}/
+     * {@code /delete} need it (US-17/US-18), per this class's own stated deferral.
+     */
+    public List<Entry> entries() {
+        return byId.entrySet().stream().map(e -> new Entry(e.getKey(), e.getValue())).toList();
+    }
+
+    /** One {@code (id, handle)} pair, as returned by {@link #entries()}. */
+    public record Entry(int id, FactHandle handle) {}
 
     /**
      * The handle behind {@code id} (e.g. {@code "$2"}), if any. Malformed input — no leading

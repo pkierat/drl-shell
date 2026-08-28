@@ -362,12 +362,12 @@ class ShellTest {
 
         @Test
         @DisplayName("a command with no registry entry still returns a NoOp naming it, never "
-                + "throws (/facts is not registered until US-20)")
+                + "throws (/query is not registered until US-24)")
         void anUnregisteredCommandIsANamedNoOp() {
-            Optional<Outcome> result = shell.execute("/facts");
+            Optional<Outcome> result = shell.execute("/query");
 
             assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.NoOp.class,
-                    noOp -> assertThat(noOp.explanation()).contains("/facts"));
+                    noOp -> assertThat(noOp.explanation()).contains("/query"));
         }
 
         private record RecordingCommand(String name) implements ShellCommand {
@@ -555,6 +555,159 @@ class ShellTest {
                                 .as("the rejected multi-insert must not have consumed $1")
                                 .isEqualTo(1));
             }
+        }
+
+        private void declarePerson() {
+            shell.execute("""
+                    declare Person
+                        name : String
+                        age  : int
+                    end
+                    """);
+        }
+    }
+
+    @Nested
+    @DisplayName("/facts end to end (US-20 task T5)")
+    class Facts {
+
+        @Test
+        @DisplayName("T5's own first failing test: /facts with no argument lists every live "
+                + "fact, in insertion order")
+        void listsAllFactsInInsertionOrder() {
+            declarePerson();
+            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+            shell.execute("/insert Person(name = \"Bob\", age = 12)");
+
+            Outcome result = shell.execute("/facts").orElseThrow();
+
+            assertThat(result).isInstanceOfSatisfying(Outcome.FactsListed.class, listed -> {
+                assertThat(listed.rows()).extracting(Outcome.FactRow::handleId).containsExactly(1, 2);
+                assertThat(listed.rows()).extracting(Outcome.FactRow::typeName).containsOnly("Person");
+                assertThat(listed.rows().get(0).fields()).containsExactly(
+                        new Outcome.FieldValue("name", "\"Ann\""),
+                        new Outcome.FieldValue("age", "30"));
+            });
+        }
+
+        @Test
+        @DisplayName("an empty working memory lists zero rows")
+        void emptyWorkingMemoryListsZeroRows() {
+            Outcome result = shell.execute("/facts").orElseThrow();
+
+            assertThat(result).isInstanceOfSatisfying(Outcome.FactsListed.class,
+                    listed -> assertThat(listed.rows()).isEmpty());
+        }
+
+        @Test
+        @DisplayName("filtering by type returns only facts of that type")
+        void filterByTypeReturnsOnlyThatType() {
+            declarePerson();
+            shell.execute("""
+                    declare Order
+                        buyer : String
+                    end
+                    """);
+            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+            shell.execute("/insert Order(buyer = \"Ann\")");
+
+            Outcome result = shell.execute("/facts Person").orElseThrow();
+
+            assertThat(result).isInstanceOfSatisfying(Outcome.FactsListed.class,
+                    listed -> assertThat(listed.rows()).extracting(Outcome.FactRow::typeName)
+                            .containsExactly("Person"));
+        }
+
+        @Test
+        @DisplayName("filtering by an unknown type names the type, rather than an empty result")
+        void filterByUnknownTypeNamesIt() {
+            Outcome result = shell.execute("/facts Ghost").orElseThrow();
+
+            assertThat(result).isInstanceOfSatisfying(Outcome.NoOp.class,
+                    noOp -> assertThat(noOp.explanation()).contains("Ghost"));
+        }
+
+        @Test
+        @DisplayName("inspecting one fact in full shows every field with its declared type")
+        void inspectOneFactInFull() {
+            declarePerson();
+            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+
+            Outcome result = shell.execute("/facts $1").orElseThrow();
+
+            assertThat(result).isInstanceOfSatisfying(Outcome.FactInspected.class, inspected -> {
+                assertThat(inspected.handleId()).isEqualTo(1);
+                assertThat(inspected.typeName()).isEqualTo("Person");
+                assertThat(inspected.fields()).containsExactly(
+                        new Outcome.FactField("name", "String", "\"Ann\""),
+                        new Outcome.FactField("age", "int", "30"));
+            });
+        }
+
+        @Test
+        @DisplayName("inspecting an id that was never assigned reports it, rather than throwing")
+        void inspectingAnUnknownIdReportsIt() {
+            Outcome result = shell.execute("/facts $99").orElseThrow();
+
+            assertThat(result).isInstanceOfSatisfying(Outcome.NoOp.class,
+                    noOp -> assertThat(noOp.explanation()).contains("$99"));
+        }
+
+        @Test
+        @DisplayName("filtering by a pattern is not supported yet, and says so rather than "
+                + "misreading the pattern as a type name (US-24)")
+        void patternFilterIsNotSupportedYet() {
+            declarePerson();
+
+            Outcome result = shell.execute("/facts Person(age < 18)").orElseThrow();
+
+            assertThat(result).isInstanceOfSatisfying(Outcome.NoOp.class,
+                    noOp -> assertThat(noOp.explanation()).contains("/facts <TypeName>"));
+        }
+
+        @Test
+        @DisplayName("no /facts variant changes working memory or the rule base (P-6)")
+        void factsNeverMutatesTheSession() {
+            declarePerson();
+            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+            long before = shell.session().getFactCount();
+
+            shell.execute("/facts");
+            shell.execute("/facts Person");
+            shell.execute("/facts $1");
+            shell.execute("/facts Ghost");
+            shell.execute("/facts $99");
+
+            assertThat(shell.session().getFactCount()).isEqualTo(before);
+        }
+
+        @Test
+        @DisplayName("US-20 T1: a fact left behind by a declare redefinition does not crash "
+                + "/facts (C-3, C-6) — measured, not assumed: KieSession.getObject(handle) "
+                + "returns null for it even though getFactCount() still counts it, so the row "
+                + "is silently omitted rather than shown; reconciling the two is US-14's job")
+        void aStaleGenerationFactDoesNotCrashFacts() {
+            declarePerson();
+            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+
+            shell.execute("""
+                    declare Person
+                        name  : String
+                        age   : int
+                        email : String
+                    end
+                    """);
+
+            assertThat(shell.session().getFactCount())
+                    .as("the engine still counts the stale fact (C-3) — the gap this test "
+                            + "documents is that /facts cannot show it, not that it vanished "
+                            + "from working memory altogether")
+                    .isEqualTo(1);
+
+            Outcome result = shell.execute("/facts").orElseThrow();
+
+            assertThat(result).isInstanceOfSatisfying(Outcome.FactsListed.class,
+                    listed -> assertThat(listed.rows()).isEmpty());
         }
 
         private void declarePerson() {

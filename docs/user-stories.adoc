@@ -1009,9 +1009,9 @@ Scenario: Filter by type
   When I type "/facts Person"
   Then only Person facts are listed
 
-Scenario: Filter by pattern
-  When I type "/facts Person(age < 18)"
-  Then only matching facts are listed
+Scenario: Filter by an unknown type
+  When I type "/facts Ghost" and no type named "Ghost" has been declared
+  Then an error names the type
 
 Scenario: Inspect one fact in full
   When I type "/facts $1"
@@ -1022,6 +1022,10 @@ Scenario: A rendered fact can be fed straight back in
   Then the fact is also shown in the notation /insert and /update accept
   And copying that text into "/update $1 <value>" is a no-op
   And copying it into "/insert <value>" adds an equivalent fact
+
+Scenario: Inspect a fact id that does not exist
+  When I type "/facts $99" and no fact $99 was ever assigned, or it is no longer live
+  Then the shell reports that no such fact exists
 ----
 
 [source,text]
@@ -1032,6 +1036,33 @@ drl> /facts
  $3   Order     Order(buyer="Anna", total=120.00)
 2 fact(s)
 ----
+
+NOTE: *"Filter by pattern"* (`/facts Person(age < 18)`) moves to `US-24`: matching a full
+constraint, not just a bare type name, needs the transient-synthetic-query technique
+`solution-design.adoc` D-10 describes, and `QueryRunner` — the component that runs it — is
+`US-24`'s to build, with no dependency on this story. `/facts` becomes a second caller of
+that machinery once `US-24` exists; until then, `/facts <TypeName>` is as far as filtering
+goes.
+
+NOTE: *"Filter by an unknown type"* and *"Inspect a fact id that does not exist"* are this
+amendment's own addition — the story as first written covered only the successful paths.
+Both name what went wrong rather than returning an empty or misleading result, and neither
+throws: `Shell.execute` promising never to throw for user input (`US-16` task `T8`) applies
+to this story exactly as it did to that one.
+
+NOTE: *"A rendered fact can be fed straight back in"* reuses the assignment-notation
+renderer `US-16` built for `/insert`'s own echo, unchanged — this story is that renderer's
+second caller, exactly as `US-16`'s own cross-reference to this story already anticipated.
+
+NOTE: A fact left behind by a `declare` redefinition (`US-14`'s own remaining scenario,
+`solution-design.adoc` D-5 — not yet built) does not crash `/facts` — measured, not assumed
+(`solution-design.adoc` C-3's own amendment records it): the engine still counts such a fact,
+but the session no longer resolves it through its own handle, so `/facts` silently omits the
+row rather than showing one with unreadable fields, which earlier drafts of this note
+predicted and which the engine does not actually allow. This does not migrate or retract the
+fact, or reconcile the resulting undercount against the working-memory total — that remains
+`US-14`'s job — it only keeps `/facts` from turning an existing, already-documented gap into
+a crash.
 
 === US-21 Fire the rules
 

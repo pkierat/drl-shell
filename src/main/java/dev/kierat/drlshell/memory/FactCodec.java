@@ -154,11 +154,42 @@ public final class FactCodec {
      * user input, and a fact {@code /insert} just accepted is exactly that.
      */
     public List<FieldValue> fieldsOf(Object fact) {
-        return typeResolver.apply(fact.getClass().getSimpleName())
+        return matchingFactType(fact)
                 .map(factType -> factType.getFields().stream()
                         .map(field -> new FieldValue(field.getName(), render(factType.get(fact, field.getName()))))
                         .toList())
                 .orElseGet(List::of);
+    }
+
+    /**
+     * The richer read {@code /facts $N} needs (US-20 task T3): every field of {@code fact},
+     * in declaration order, paired with both its declared type and its rendered value.
+     * Shares {@link #fieldsOf}'s reflection boundary (P-14) and its "no matching declared
+     * type reports no fields" fallback — the same class, read two ways for two callers.
+     */
+    public List<FieldDetail> fieldDetailsOf(Object fact) {
+        return matchingFactType(fact)
+                .map(factType -> factType.getFields().stream()
+                        .map(field -> new FieldDetail(field.getName(), field.getType().getSimpleName(),
+                                render(factType.get(fact, field.getName()))))
+                        .toList())
+                .orElseGet(List::of);
+    }
+
+    /**
+     * The {@link FactType} for {@code fact}'s simple name, but only if {@code fact} is
+     * actually an instance of that type's <em>current</em> generated class. A {@code declare}
+     * redefinition regenerates the class under an unchanged type name (C-6); a fact built
+     * against the previous generation still carries that old name, and {@code FactType.get}
+     * against the new generation's {@code ClassDefinition} throws {@code ClassCastException}
+     * for it (C-3) — a hazard {@code fieldsOf} could not reach until {@code /facts} (US-20)
+     * became the first caller able to read a fact back some time after it was built, rather
+     * than in the same call that just constructed it. Falling through to {@link #fieldsOf}'s
+     * existing "no matching declared type" path is the same fallback, not a second one.
+     */
+    private Optional<FactType> matchingFactType(Object fact) {
+        return typeResolver.apply(fact.getClass().getSimpleName())
+                .filter(factType -> factType.getFactClass().isInstance(fact));
     }
 
     private static String render(Object value) {

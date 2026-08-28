@@ -62,10 +62,12 @@ public final class Shell implements AutoCloseable {
     private final CommandRegistry commandRegistry;
 
     public Shell() {
-        // /insert (US-16 task T7) is this registry's first real entry — every other
-        // /command keeps returning today's "not implemented" NoOp until its own story lands.
-        this.commandRegistry = new CommandRegistry(
-                List.of(new InsertCommand(factCodec, factHandleRegistry, ruleBase.session())));
+        // /insert (US-16 task T7) is this registry's first real entry, /facts (US-20 task
+        // T5) its second — every other /command keeps returning today's "not implemented"
+        // NoOp until its own story lands.
+        this.commandRegistry = new CommandRegistry(List.of(
+                new InsertCommand(factCodec, factHandleRegistry, ruleBase.session()),
+                new FactsCommand(factHandleRegistry, factCodec, ruleBase.session(), ruleBase::factType)));
     }
 
     /** Test seam (US-16 task T2): inject a registry pre-populated with test doubles. */

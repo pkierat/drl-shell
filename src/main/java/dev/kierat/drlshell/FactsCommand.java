@@ -1,0 +1,139 @@
+package dev.kierat.drlshell;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.function.Function;
+
+import org.kie.api.definition.type.FactType;
+import org.kie.api.runtime.KieSession;
+import org.kie.api.runtime.rule.FactHandle;
+
+import dev.kierat.drlshell.memory.FactCodec;
+import dev.kierat.drlshell.memory.FactHandleRegistry;
+import dev.kierat.drlshell.memory.FieldDetail;
+import dev.kierat.drlshell.memory.FieldValue;
+
+/**
+ * {@code /facts [<TypeName> | $N]} (US-20): reads working memory back, in three shapes —
+ * every live fact, every fact of one type, or one fact in full. Never mutates anything:
+ * every branch reads through {@link FactHandleRegistry#entries()} and {@link KieSession
+ * #getObject}, none calls {@code session.insert}, {@code assign} or any retraction, so
+ * {@code P-6} holds structurally rather than needing a rollback path.
+ *
+ * <p>Argument dispatch (US-20 task T1's own amendment): {@code $N} inspects one fact in
+ * full; an argument containing {@code (} is the deferred "filter by pattern" shape
+ * ({@code US-24}'s job, not this command's — reported rather than misread as a type name);
+ * anything else is taken as a bare type name, filtering the listing if it resolves and
+ * naming it as unknown if it does not.
+ */
+final class FactsCommand implements ShellCommand {
+
+    private final FactHandleRegistry factHandleRegistry;
+    private final FactCodec factCodec;
+    private final KieSession session;
+    private final Function<String, Optional<FactType>> typeResolver;
+
+    FactsCommand(FactHandleRegistry factHandleRegistry, FactCodec factCodec, KieSession session,
+            Function<String, Optional<FactType>> typeResolver) {
+        this.factHandleRegistry = factHandleRegistry;
+        this.factCodec = factCodec;
+        this.session = session;
+        this.typeResolver = typeResolver;
+    }
+
+    @Override
+    public String name() {
+        return "facts";
+    }
+
+    @Override
+    public String syntax() {
+        return "/facts [<TypeName> | $N]";
+    }
+
+    @Override
+    public String help() {
+        return "List working memory, filtered to one type, or inspect one fact by id in full.";
+    }
+
+    @Override
+    public Outcome execute(String arguments) {
+        String trimmed = arguments.strip();
+        if (trimmed.isEmpty()) {
+            return listAll(Optional.empty());
+        }
+        if (trimmed.startsWith("$")) {
+            return inspect(trimmed);
+        }
+        if (trimmed.contains("(")) {
+            // The deferred "filter by pattern" shape (US-24, US-20 task T1's amendment) —
+            // named rather than silently mistaken for an unknown type (P-10).
+            return new Outcome.NoOp("filtering /facts by a pattern is not supported yet — "
+                    + "use /facts <TypeName> instead");
+        }
+        if (typeResolver.apply(trimmed).isEmpty()) {
+            return new Outcome.NoOp("unknown type '" + trimmed + "'");
+        }
+        return listAll(Optional.of(trimmed));
+    }
+
+    private Outcome listAll(Optional<String> typeFilter) {
+        List<Outcome.FactRow> rows = factHandleRegistry.entries().stream()
+                .map(this::toRow)
+                .flatMap(Optional::stream)
+                .filter(row -> typeFilter.isEmpty() || typeFilter.get().equals(row.typeName()))
+                .toList();
+        return new Outcome.FactsListed(rows);
+    }
+
+    /**
+     * {@link Optional#empty()} for a handle {@code KieSession.getObject} no longer resolves.
+     * Measured, not hypothetical: a {@code declare} redefinition (C-3, C-6) leaves the old
+     * handle counted by {@code getFactCount()} and still returned by {@code
+     * getFactHandles()}, yet {@code getObject} against that exact handle returns {@code
+     * null} — even though the same fact instance is still reachable through {@code
+     * getObjects()}. The row is silently omitted rather than shown empty: with no object in
+     * hand, this command has no type name to report either, and the fix for that gap is
+     * {@code US-14}'s retraction work, not this command's job (US-20 task T1's own scope
+     * cut). A future {@code /delete} (US-18) would reach the same {@code null} for the same
+     * reason once it exists.
+     */
+    private Optional<Outcome.FactRow> toRow(FactHandleRegistry.Entry entry) {
+        Object fact = session.getObject(entry.handle());
+        if (fact == null) {
+            return Optional.empty();
+        }
+        return Optional.of(new Outcome.FactRow(entry.id(), fact.getClass().getSimpleName(), asOutcomeFields(fact)));
+    }
+
+    private Outcome inspect(String token) {
+        Optional<FactHandle> handle = factHandleRegistry.resolve(token);
+        if (handle.isEmpty()) {
+            return new Outcome.NoOp("no such fact " + token);
+        }
+        Object fact = session.getObject(handle.get());
+        if (fact == null) {
+            return new Outcome.NoOp("no such fact " + token);
+        }
+        // token is exactly what /facts $N accepts and FactHandleRegistry just resolved
+        // successfully, so its numeric suffix is guaranteed present and valid — the same
+        // shape FactHandleRegistry.resolve itself already validated.
+        int handleId = Integer.parseInt(token.substring(1));
+        List<Outcome.FactField> fields = factCodec.fieldDetailsOf(fact).stream()
+                .map(FactsCommand::asOutcomeField)
+                .toList();
+        return new Outcome.FactInspected(handleId, fact.getClass().getSimpleName(), fields);
+    }
+
+    private List<Outcome.FieldValue> asOutcomeFields(Object fact) {
+        return factCodec.fieldsOf(fact).stream().map(FactsCommand::asOutcomeField).toList();
+    }
+
+    private static Outcome.FieldValue asOutcomeField(FieldValue field) {
+        return new Outcome.FieldValue(field.name(), field.renderedValue());
+    }
+
+    private static Outcome.FactField asOutcomeField(FieldDetail field) {
+        return new Outcome.FactField(field.name(), field.declaredType(), field.renderedValue());
+    }
+}

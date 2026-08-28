@@ -1,5 +1,6 @@
 package dev.kierat.drlshell.render;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -23,6 +24,18 @@ import dev.kierat.drlshell.definitions.SnippetKind;
  */
 public final class TextRenderer {
 
+    /**
+     * The gap, in spaces, between two adjacent {@code /facts} table columns (US-20 task T6):
+     * each column is padded to the widest value it holds (header included) plus this many
+     * spaces. Chosen to match the {@code id}→{@code type} gap in the story's own example
+     * table; that example's {@code type}→{@code fact} gap turns out one space wider and is
+     * not reproducible from any single uniform-gap rule (the two gaps imply different
+     * constants), so this renders one space narrower there than the story's own hand-typed
+     * illustration — a deliberate, minor deviation from that specific transcript in favour of
+     * one consistent, general rule, not a second special case per column.
+     */
+    private static final int COLUMN_GAP = 3;
+
     private static final String RED = "[31m";
     private static final String RESET = "[0m";
 
@@ -39,6 +52,12 @@ public final class TextRenderer {
             case Outcome.InsertedMany many -> confirmation(options, many.inserted().stream()
                     .map(TextRenderer::inserted)
                     .collect(Collectors.joining("\n")));
+            // Neither is a confirmation of a mutation — each is the command's entire answer,
+            // so neither goes through confirmation()/--quiet (US-20 task T6): there is
+            // nothing here for --quiet to suppress that isn't the very thing /facts was
+            // asked for.
+            case Outcome.FactsListed listed -> Optional.of(factsListed(listed));
+            case Outcome.FactInspected inspected -> Optional.of(factInspected(inspected));
         };
     }
 
@@ -49,13 +68,89 @@ public final class TextRenderer {
      * a second reflective read here (P-14).
      */
     private static String inserted(Outcome.Inserted inserted) {
-        return "$" + inserted.handleId() + "  " + inserted.typeName() + fieldValueList(inserted.fields());
+        return "$" + inserted.handleId() + "  " + factLiteral(inserted.typeName(), inserted.fields());
+    }
+
+    /**
+     * D-16's one output notation, built once and shared: {@code Type(field=value, ...)}.
+     * {@link #inserted} was its first caller (US-16); {@link #factsListed} and
+     * {@link #factInspected} are its second and third (US-20 task T6) — the literal always
+     * reads the same way regardless of which command produced the fields.
+     */
+    private static String factLiteral(String typeName, List<Outcome.FieldValue> fields) {
+        return typeName + fieldValueList(fields);
     }
 
     private static String fieldValueList(List<Outcome.FieldValue> fields) {
         return fields.stream()
                 .map(f -> f.name() + "=" + f.value())
                 .collect(Collectors.joining(", ", "(", ")"));
+    }
+
+    /**
+     * {@code /facts}, with no argument or filtered to a type (US-20): an aligned table —
+     * {@code id}/{@code type}/{@code fact} columns, each padded to the widest value it holds
+     * (header included) plus a fixed gap, left-aligned — followed by {@code "N fact(s)"}. An
+     * empty listing renders the literal text {@code "no facts"} (the story's own wording),
+     * not an empty table. {@code P-8}: the count printed is always the real row count, and
+     * nothing here bounds the listing, so there is nothing to disclose as truncated.
+     */
+    private static String factsListed(Outcome.FactsListed listed) {
+        if (listed.rows().isEmpty()) {
+            return "no facts";
+        }
+
+        List<String> ids = new ArrayList<>(List.of("id"));
+        List<String> types = new ArrayList<>(List.of("type"));
+        List<String> facts = new ArrayList<>(List.of("fact"));
+        for (Outcome.FactRow row : listed.rows()) {
+            ids.add("$" + row.handleId());
+            types.add(row.typeName());
+            facts.add(factLiteral(row.typeName(), row.fields()));
+        }
+
+        int idWidth = widest(ids) + COLUMN_GAP;
+        int typeWidth = widest(types) + COLUMN_GAP;
+
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < ids.size(); i++) {
+            text.append(' ').append(padRight(ids.get(i), idWidth))
+                    .append(padRight(types.get(i), typeWidth))
+                    .append(facts.get(i))
+                    .append('\n');
+        }
+        text.append(listed.rows().size()).append(" fact(s)");
+        return text.toString();
+    }
+
+    private static int widest(List<String> values) {
+        return values.stream().mapToInt(String::length).max().orElse(0);
+    }
+
+    private static String padRight(String value, int width) {
+        return value + " ".repeat(Math.max(0, width - value.length()));
+    }
+
+    /**
+     * {@code /facts $N} (US-20): every field in full, one per line with its declared type,
+     * followed by the same assignment-notation literal every other rendering uses — the
+     * story's own "fed straight back in" scenario, true by construction because it is
+     * literally the same {@link #factLiteral} call {@link #inserted} and {@link
+     * #factsListed} make.
+     */
+    private static String factInspected(Outcome.FactInspected inspected) {
+        StringBuilder text = new StringBuilder("$").append(inspected.handleId()).append("  ")
+                .append(inspected.typeName()).append('\n');
+        for (Outcome.FactField field : inspected.fields()) {
+            text.append("  ").append(field.name()).append(": ").append(field.declaredType())
+                    .append(" = ").append(field.value()).append('\n');
+        }
+        text.append('\n').append(factLiteral(inspected.typeName(), asFieldValues(inspected.fields())));
+        return text.toString();
+    }
+
+    private static List<Outcome.FieldValue> asFieldValues(List<Outcome.FactField> fields) {
+        return fields.stream().map(f -> new Outcome.FieldValue(f.name(), f.value())).toList();
     }
 
     /**

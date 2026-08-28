@@ -262,6 +262,77 @@ class FactCodecTest {
             assertThat(fields.get(0)).isEqualTo(new FieldValue("name", "\"She said \\\"hi\\\"\""));
         }
 
+        @Test
+        @DisplayName("US-20 T3: a fact left behind by a declare redefinition (C-3, C-6) "
+                + "reports no fields rather than throwing ClassCastException")
+        void aStaleGenerationFactReportsNoFieldsRatherThanThrowing() {
+            declarePerson();
+            Object staleAnn = constructedFact("Person", Map.of("name", "\"Ann\"", "age", "30"));
+
+            shell.execute("""
+                    declare Person
+                        name  : String
+                        age   : int
+                        email : String
+                    end
+                    """);
+
+            List<FieldValue> fields = codec.fieldsOf(staleAnn);
+
+            assertThat(fields).isEmpty();
+        }
+
+        private Object constructedFact(String typeName, Map<String, String> assignments) {
+            FactConstructionResult result = codec.constructFromAssignments(typeName, assignments);
+            return ((FactConstructionResult.Constructed) result).fact();
+        }
+    }
+
+    @Nested
+    @DisplayName("reading a fact's fields with their declared types (US-20 task T3)")
+    class FieldDetailsOf {
+
+        @Test
+        @DisplayName("T3's own first failing test: fieldDetailsOf reads name and age back, in "
+                + "declaration order, each paired with its declared type")
+        void readsFieldsBackWithDeclaredTypes() {
+            declarePerson();
+            Object ann = constructedFact("Person", Map.of("name", "\"Ann\"", "age", "30"));
+
+            List<FieldDetail> fields = codec.fieldDetailsOf(ann);
+
+            assertThat(fields).containsExactly(
+                    new FieldDetail("name", "String", "\"Ann\""),
+                    new FieldDetail("age", "int", "30"));
+        }
+
+        @Test
+        @DisplayName("a fact with no matching declared type reports no fields, rather than "
+                + "throwing")
+        void aFactWithNoMatchingDeclaredTypeReportsNoFieldDetails() {
+            Object notADeclaredType = java.util.List.of("A1", "A2");
+
+            assertThat(codec.fieldDetailsOf(notADeclaredType)).isEmpty();
+        }
+
+        @Test
+        @DisplayName("US-20 T3: a fact left behind by a declare redefinition (C-3, C-6) "
+                + "reports no fields rather than throwing ClassCastException")
+        void aStaleGenerationFactReportsNoFieldDetailsRatherThanThrowing() {
+            declarePerson();
+            Object staleAnn = constructedFact("Person", Map.of("name", "\"Ann\"", "age", "30"));
+
+            shell.execute("""
+                    declare Person
+                        name  : String
+                        age   : int
+                        email : String
+                    end
+                    """);
+
+            assertThat(codec.fieldDetailsOf(staleAnn)).isEmpty();
+        }
+
         private Object constructedFact(String typeName, Map<String, String> assignments) {
             FactConstructionResult result = codec.constructFromAssignments(typeName, assignments);
             return ((FactConstructionResult.Constructed) result).fact();

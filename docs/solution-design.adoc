@@ -433,6 +433,24 @@ message matched by text is not a contract. It is recorded because it confirms th
 aware of the situation it declines to report properly.
 ====
 
+.A sharper edge, found building US-20's own `/facts`
+[WARNING]
+====
+The table above says the session "still counts" a stale-generation fact — true, but
+incomplete: `KieSession.getObject(handle)`, called with the *exact* `FactHandle` returned by
+the original `insert` (confirmed equal by `FactHandle.equals`, still enumerated by
+`getFactHandles()`), returns `null` after the redefinition — even though `getFactCount()`
+still reports the fact and `getObjects()` still returns the instance itself. The handle is
+counted and enumerated, but no longer resolves to its object through the one API a caller
+addressing a fact *by handle* — which is what every command built so far does, via
+`FactHandleRegistry` — actually has. `/facts` (US-20 task T5) never reaches `FactCodec`'s own
+C-3/C-6 guard for this reason: the engine withholds the object before that guard would ever
+see it, so the row is silently omitted rather than shown with unreadable fields. Recorded
+here rather than only in the US-20 task plan because it sharpens this section's own table for
+whichever story reconciles the gap next (`US-14`): the fact is not merely stale, it is
+unreachable by the one handle a caller was given for it.
+====
+
 *Therefore:* the shell *must* act on a `declare` redefinition rather than leave the facts in
 place. As of version 1.3 it retracts every fact of the type and lists what it retracted
 (<<d5>>); through version 1.2 this section required migration instead. Either satisfies the

@@ -1,0 +1,390 @@
+= Task Plan: US-20 List Working Memory
+:doctype: book
+:toc: left
+:toclevels: 2
+:sectnums:
+:sectnumlevels: 2
+:icons: font
+:source-highlighter: rouge
+:revnumber: 1.0
+:revdate: 2026-08-28
+
+[abstract]
+--
+The work needed to deliver `US-20 List working memory`, the second story of the
+`milestone-working-memory` plan, broken into seven commit-sized tasks.
+
+This is working material, not authority. `docs/constitution.adoc` governs *how*,
+`docs/user-stories.adoc` governs *what*, and `docs/solution-design.adoc` governs *how it is
+built*; where this plan disagrees with any of them, this plan is wrong. It may be deleted
+once the story is delivered.
+--
+
+== Why This Story Next
+
+`docs/tasks/M1/milestone-working-memory.adoc` names `US-20` the fastest way to sanity-check
+an `/insert` before writing a query: cheap, because the assignment-notation renderer `US-16`
+already built for `/insert`'s own echo is exactly what `/facts` needs a second caller for.
+Nothing here waits on `/fire` or `/query` — the milestone's own dependency diagram shows
+`US-20` branching directly off `US-16`, in parallel with `US-21`.
+
+=== Scope
+
+.In scope
+* `/facts` with no argument: every live fact, one row per line — handle id, type, and the
+  fact rendered in the same assignment notation `/insert`'s echo already uses — followed by
+  the total count; an empty working memory reported as `"no facts"` (the story's own scenario,
+  word for word).
+* `/facts <TypeName>`: the listing filtered to facts of exactly that declared type.
+* `/facts $N`: one fact's fields shown in full, one per line with its declared type, followed
+  by the same paste-back-ready assignment notation the plain listing already uses for that
+  fact — the story's own "fed straight back in" scenario.
+* `FactHandleRegistry` gains the one thing it does not have yet: a way to enumerate what it
+  holds, in the order ids were assigned. Nothing else about it changes.
+* `FactCodec` gains a fields-with-declared-types read for the full-inspection view, and a
+  fix to a latent gap `<<t1>>` and `<<t3>>` explain below — `US-20` is what first makes it
+  reachable, not what introduces it.
+
+.Out of scope, and why
+[cols="2,3",options="header"]
+|===
+| Excluded | Belongs to
+
+| `/facts Person(age < 18)` — filtering by a full constraint pattern, not just a bare type
+  name
+| `US-24`. `solution-design.adoc` D-10 names the transient-synthetic-query technique this
+  needs, and the milestone plan's own component table assigns `QueryRunner` — the thing that
+  runs that query — to `US-24`, built with no dependency on `US-20`. Building it here would
+  pull `US-24`'s own component forward out of turn. Split off in `<<t1>>`.
+
+| `/update`, `/delete`, addressing a fact by pattern instead of by id or bare type
+| `US-17`, `US-18`, `US-19` — none of them is "list."
+
+| Retracting or otherwise reconciling a fact left behind by a `declare` redefinition
+| `US-14`'s own remaining scenario (`D-5`), already flagged as unbuilt by `US-16`'s task
+  plan. `<<t3>>` below only makes sure `/facts` does not *crash* on what that gap leaves
+  behind — it does not clean the gap up.
+
+| `/query`, `/fire`
+| `US-21`, `US-24` — this story reads working memory; it does not run anything against it.
+|===
+
+== Order and Dependencies
+
+[source,text]
+----
+T1  amend US-20
+ │
+ ├──▶ T7  Cucumber feature ─────────────────────────────────────────┐  (written FIRST, goes green LAST)
+ │
+ ├──▶ T2  FactHandleRegistry.entries() ──────────────┐
+ │                                                    │
+ ├──▶ T3  FactCodec: fieldDetailsOf + stale-fact fix ─┼──▶ T5  FactsCommand ──▶ T6  TextRenderer
+ └──▶ T4  Outcome: FactsListed / FactInspected ───────┘                              │
+                                                                                      └──▶ T7 goes green
+----
+
+`T2`–`T4` have no dependency on one another and may proceed in parallel; `T5` needs all
+three. `T6` needs `T4`'s shapes to compile against and `T3`'s richer field data, but not
+`T5` itself — its own first failing test can render a hand-built `Outcome` directly, the
+same way `US-16`'s `T8` did for `Outcome.Inserted`.
+
+'''
+
+= The Tasks
+
+[#t1]
+== T1 Amend US-20 so its acceptance criteria are testable now
+
+*Goal.* Make the story's own criteria verifiable by the end of this task set (`P-1`), the
+same discipline `US-07`, `US-08` and `US-16` already established for this project — and
+resolve what the story's Gherkin leaves silent before code is written to guess at it.
+
+*Do.*
+
+* Split off *"Filter by pattern"* (`/facts Person(age < 18)`) into a forward reference to
+  `US-24`, with the reasoning `<<scope>>` above states: `D-10`'s own transient-synthetic-query
+  technique is what constraint matching needs, `QueryRunner` is `US-24`'s component to build,
+  and the milestone's dependency diagram has nothing pointing from `US-20` toward it. Record
+  that `/facts` should become a second `QueryRunner` caller once `US-24` exists, not that
+  pattern filtering is abandoned.
+* Decide, and write into the story, the two things its scenarios do not say:
+. `/facts <name>` where `<name>` resolves to no declared type is reported as an error naming
+  the type (`P-10`) — never silently treated as "no facts of this type." A rule author who
+  mistypes a type name must be able to tell the difference from an honest empty result
+  (`P-7`).
+. `/facts $N` for an id `FactHandleRegistry` never assigned, or no longer live, is reported
+  by name, not thrown as an exception — `Shell.execute` still never throws for user input
+  (`US-16` task `T8`'s own done-when, unchanged by this story).
+* Cross-reference the hazard `<<t3>>` fixes: `/facts` is the first command able to read a
+  fact back some time after it was inserted, rather than in the same call that just built
+  it. `C-3`/`C-6` (`solution-design.adoc`) record that a `declare` redefinition leaves facts
+  of the previous generation in working memory — the session still counts them — while
+  `FactType.get` against the *current* generation's class can throw `ClassCastException`
+  against an instance of the old one. `US-16`'s own task plan already named the actual fix
+  (retracting those facts, `US-14`'s remaining scenario) as unbuilt; this story does not
+  build it either, but it is the first one that can *reach* the crash that gap leaves behind,
+  so `Shell.execute`'s "never throws" invariant needs defending here, not assumed to still
+  hold.
+
+*Done when.* `docs/user-stories.adoc` amended; every `US-20` scenario in scope is verifiable
+by the end of this plan; `asciidoctor` renders clean; `solution-design.adoc`'s component map
+(`FactCodec`, `FactHandleRegistry` → `US-16`–`US-20`) still agrees.
+
+*References.* `P-1`, `P-7`, `P-10`. `D-10`. `C-3`, `C-6`. `US-14`, `US-16`, `US-19`, `US-24`.
+
+[#t2]
+== T2 `FactHandleRegistry`: enumerating what it holds
+
+*Goal.* `assign` and `resolve` are all `US-16` needed. `/facts` needs the third thing this
+class was always going to grow into: listing every `(id, handle)` pair it has, in the order
+ids were handed out — the same order `LinkedHashMap` already preserves internally, now
+exposed rather than left private.
+
+*Do.*
+
+* `entries()` → an ordered, unmodifiable `List` of a small local `Entry(int id, FactHandle
+  handle)` record — read-only, no reverse (handle-to-id) lookup yet, since nothing in this
+  story needs one (`P-4`; that lookup is `/update`/`/delete`'s to add when `US-17`/`US-18`
+  need it, per `US-16` task `T3`'s own stated deferral).
+* No change to `assign` or `resolve`; no new state.
+
+*First failing test.* Three `assign` calls followed by `entries()` return three entries in
+assignment order, each pairing the id `assign` returned with the exact `FactHandle` passed
+to it.
+
+*Done when.* `entries()` reflects the same monotonic-id discipline `FactHandleRegistryTest`
+already proves for `assign`/`resolve` — an id, once assigned, keeps its position — proven by
+a test the same shape as that class's existing `idsAreMonotonicAndNeverReused`.
+
+*References.* `P-4`, `P-13` (the returned list is unmodifiable). `US-16` (task `T3`,
+precedent). `US-20`.
+
+[#t3]
+== T3 `FactCodec`: reading a fact's fields with their declared types, safely
+
+*Goal.* Two things, both reads: `/facts $N`'s "every field, with declared types" scenario
+needs a field's declared type alongside its rendered value, which `fieldsOf` (`US-16` task
+`T6`) does not carry; and `<<t1>>`'s flagged hazard needs closing before either read method
+can be trusted against a fact `/facts` did not just construct itself.
+
+*Do.*
+
+* `fieldDetailsOf(Object fact)` → an ordered `List<FieldDetail>` (`name`, `declaredType`,
+  `renderedValue`), mirroring `fieldsOf`'s own declaration-order guarantee and its value
+  rendering (`render(Object)`, unchanged), adding only the declared type name — read from
+  the same `FactType.getFields()` walk, via `field.getType().getSimpleName()`, exactly the
+  convention `Shell.fieldsOf` already uses for `Outcome.FieldSpec`.
+* Fix the gap `<<t1>>` names: both `fieldsOf` and the new `fieldDetailsOf` must confirm
+  `factType.getFactClass().isInstance(fact)` before reading a single field, not merely that
+  a `FactType` of the right *name* resolves. A fact whose runtime class no longer matches
+  its current generation's class (`C-3`, `C-6`) falls back to the same empty list `fieldsOf`
+  already returns for a fact with no matching declared type at all — one guard, one fallback,
+  not a second code path.
+* No change to `construct`, `constructFromAssignments`, `constructFromExpression`, or the
+  rendering of an individual value (`render(Object)`) — this task only touches the two
+  field-*reading* methods.
+
+*First failing test.* Declare `Person(name, age)`, insert one, redeclare `Person` with a
+different field shape (still named `Person`), then call `fieldsOf` on the *original*
+instance: today this throws `ClassCastException` from `FactType.get`; after this task it
+returns `List.of()`.
+
+*Done when.*
+
+* The existing `fieldsOf` contract (`US-16` task `T6`'s own tests: declaration order, `null`
+  renders as the literal `null`) is unchanged for every fact of the *current* generation.
+* `fieldDetailsOf(ann)` for `Person(name="Ann", age=30)` returns
+  `[("name", "String", "\"Ann\""), ("age", "int", "30")]`, in that order.
+* The stale-generation case above returns an empty list from both methods rather than
+  throwing, proven by a test.
+
+*References.* `D-9`, `D-16`. `C-3`, `C-6`. `P-6`, `P-14`. `US-16` (task `T6`), `US-20`.
+
+[#t4]
+== T4 `Outcome`: `FactsListed` and `FactInspected`
+
+*Goal.* Two new closed cases, following `Inserted`/`InsertedMany`'s own shape (`US-16` task
+`T7`) rather than inventing a new one.
+
+*Do.*
+
+* `Outcome.FactsListed(List<FactRow> rows)`, `FactRow(int handleId, String typeName, String
+  rendered)` — `rendered` is the same assignment-notation literal `/insert`'s echo already
+  produces for a fact (`typeName` plus its field list), computed once here so `<<t6>>` never
+  has to call back into `FactCodec` itself (`P-14` — `TextRenderer` must not read a fact's
+  fields; `FactsCommand` does that once, through `FactCodec`, same as `InsertCommand`
+  already does).
+* `Outcome.FactInspected(int handleId, String typeName, List<FactField> fields)`,
+  `FactField(String name, String declaredType, String value)` — the richer shape `<<t3>>`'s
+  `fieldDetailsOf` produces, carried through unchanged.
+* Both are sealed cases of `Outcome`, in the same file, alongside `Inserted`/`InsertedMany` —
+  no `permits` clause to edit; the compiler now requires `<<t6>>`'s `TextRenderer` switch to
+  cover them (`P-12`).
+
+*First failing test.* None on its own — these are data shapes. Compilation failing in
+`TextRenderer`'s existing exhaustive `switch` the moment this lands *is* the signal, exactly
+as `P-12`'s own reasoning for a sealed hierarchy intends; `<<t6>>` is what turns that
+compile error into a real case.
+
+*Done when.* `Outcome.java` compiles; every existing `Outcome`-consuming `switch` in the
+codebase fails to compile until `<<t6>>` completes it (confirms the two new cases are real
+sealed members, not an unused addition).
+
+*References.* `D-7`, `D-16`. `P-12`, `P-13`. `US-16` (task `T7`, precedent). `US-20`.
+
+[#t5]
+== T5 `FactsCommand`: wiring `/facts` end to end
+
+*Goal.* The command itself, registered as `CommandRegistry`'s second entry (`US-16` task
+`T2` built the registry for exactly this second caller) — dispatches on its one argument by
+shape, per `<<t1>>`'s amendment.
+
+*Do.*
+
+* No argument → every entry from `FactHandleRegistry.entries()` (`<<t2>>`), each resolved
+  to its live object via `KieSession.getObject(handle)`, rendered through `FactCodec.fieldsOf`
+  (`<<t3>>`) into a `FactRow`, wrapped in `Outcome.FactsListed`.
+* Argument shaped `$N` → `FactHandleRegistry.resolve` (`US-16` task `T3`); found, resolve the
+  live object and its declared-type field list via `fieldDetailsOf` (`<<t3>>`) into
+  `Outcome.FactInspected`; not found, `Outcome.NoOp` naming the id (`<<t1>>`'s decision 2).
+* Argument containing `(` → `Outcome.NoOp` stating pattern filtering is not available yet in
+  this version, pointing at `/facts <TypeName>` as what works today (`P-10`'s "should say
+  what to do about it") — the story's own deferred scenario, `<<t1>>`.
+* Any other non-blank argument → treated as a bare type name: if `typeResolver` (the same
+  `ruleBase::factType` reference `FactCodec` already holds — passed to this command the same
+  way it is passed to `FactCodec`) resolves it, filter `entries()` to facts whose type
+  matches; otherwise `Outcome.NoOp` naming the unresolved type (`<<t1>>`'s decision 1).
+* Read-only throughout: no call touches `FactHandleRegistry.assign`, `session.insert`, or
+  any mutation. Nothing here can violate `P-6` because nothing here changes state — worth a
+  test asserting exactly that (`session.getFactCount()` unchanged before/after every `/facts`
+  variant), the same discipline `P-6` demands of every command that *can* fail, applied here
+  to one that structurally cannot.
+
+*First failing test.* `Shell.execute("/facts")` against a session with two inserted facts
+returns `Outcome.FactsListed` with two rows, in insertion order.
+
+*Done when.*
+
+* Every `US-20` scenario in scope (per `<<t1>>`'s amendment) passes through `Shell.execute`.
+* The stale-generation case `<<t3>>` fixed is exercised through `/facts` itself, not only
+  through `FactCodec` directly — proving the guard is reachable from the command a user
+  actually types.
+* `execute` never throws for user input.
+
+*References.* `D-8`, `D-16`. `P-6`, `P-7`, `P-10`, `P-14`. `US-16` (tasks `T2`, `T7`,
+precedent). `US-20`.
+
+[#t6]
+== T6 `TextRenderer`: the facts table and the single-fact view
+
+*Goal.* Render `FactsListed` as the story's own aligned table, and `FactInspected` as one
+line per field plus the same paste-back echo — reusing, not duplicating, the literal
+`/insert`'s own confirmation already builds.
+
+*Do.*
+
+* Extract the private literal-building logic already inline in `inserted()` (`typeName` plus
+  a parenthesized field list) into a shared helper, called by `Inserted`, `InsertedMany`
+  (unchanged behaviour, proven by the existing tests still passing), and now `FactsListed`'s
+  per-row `fact` column and `FactInspected`'s trailing echo line — `D-16`'s "one output
+  notation," now with a third and fourth caller rather than a second copy of it.
+* `FactsListed`: column widths computed from the widest value in each of `id`/`type`/`fact`
+  (header included), left-aligned, matching the story's own transcript byte for byte —
+  pinned by a test copying that exact block. An empty `rows` renders the literal text
+  `"no facts"`, not an empty table (the story's own scenario, word for word). The trailing
+  count line reads `"N fact(s)"`, `N` always the real row count — no cap, no truncation
+  (`P-8`; nothing in this story bounds the listing, so nothing needs to say it was bounded,
+  but the wording leaves room for `P-8` if a later story adds one).
+* `FactInspected`: one line per field, `"  <name>: <declaredType> = <value>"`, in the order
+  `fieldDetailsOf` returns, followed by a blank line and the same assignment-notation literal
+  the shared helper produces — this is what makes the story's own "copying that text into
+  `/update $1 <value>` is a no-op" claim true by construction, the identical reasoning
+  `US-16`'s own `<<d16>>` cross-reference already relied on.
+* `--quiet` suppresses neither: both are the command's entire answer, not a confirmation of a
+  mutation, so there is nothing for `P-7`'s suppression rule to apply to — a listing is not a
+  confirmation. Recorded here since it is the first read-only `Outcome` this renderer has
+  handled; `<<t1>>`'s two `NoOp` error cases *do* still respect `--quiet`'s existing rule
+  (`--quiet` never suppresses errors — `P-7` — and a `NoOp` naming an unresolved id or type
+  is exactly the kind of thing `--quiet` must not hide).
+
+*First failing test.* `TextRenderer.render(new Outcome.FactsListed(List.of(new
+Outcome.FactRow(1, "Person", "Person(name=\"Anna\", age=31)"), new Outcome.FactRow(3,
+"Order", "Order(buyer=\"Anna\", total=120.00)"))), PLAIN)` renders exactly the story's own
+transcript block.
+
+*Done when.*
+
+* Every existing `TextRendererTest` case for `Defined`/`Replaced`/`Inserted`/`InsertedMany`
+  still passes unchanged (`P-11`: additive, not a rewrite).
+* An empty `FactsListed` renders `"no facts"`.
+* A `FactInspected` round-trip test: render one, extract its trailing assignment-notation
+  line, feed that exact text into `/update $N <that text>` (once `US-17` exists) or, until
+  then, into a second `/insert` of the same shape, and confirm it constructs an equivalent
+  fact — the story's own scenario, proven rather than assumed.
+
+*References.* `D-16`. `P-7`, `P-8`, `P-11`, `P-14`. `US-16` (task `T8`, precedent). `US-20`.
+
+[#t7]
+== T7 Cucumber acceptance suite for US-20
+
+*Goal.* The story is not done until its own scenarios run — written *first*, before `<<t2>>`
+to `<<t6>>`, and watched failing, exactly as `US-07`'s, `US-08`'s and `US-16`'s own suites
+were.
+
+*Do.*
+
+* Transcribe `US-20`'s amended scenarios (post-`<<t1>>`) into
+  `src/test/resources/features/list-working-memory.feature`, verbatim rather than paraphrased
+  (`P-17`), following `insert-facts.feature`'s own header convention: a short note explaining
+  that "Filter by pattern" is not transcribed here, cross-referenced to `US-24`, the same way
+  that feature's header explains its own "Insert an imported POJO" omission.
+* Step definitions drive `Shell.execute` directly (`D-7`), sharing state through
+  `ShellFixture` — `factCount()` already exists there (`US-16`/`US-14`'s own addition) and is
+  reused to assert a `/facts` variant changed nothing (`<<t5>>`'s `P-6` test, restated at the
+  acceptance level).
+* Scenarios: list all facts with their count; empty working memory reported as `"no facts"`;
+  filter by type; inspect one fact in full, including the round-trip paste-back into
+  `/insert`; `<<t1>>`'s two amendments — unknown type name, unresolved `$N` — each reported
+  by name rather than crashing or silently returning nothing.
+
+*Done when.*
+
+* The feature was seen failing for the intended reason before the implementation existed
+  (`P-2`).
+* `mvn verify` green; `RunCucumberIT` picks the feature up automatically, same as the three
+  existing feature files.
+
+*References.* `P-1`, `P-2`, `P-17`. `D-7`. `US-20`.
+
+'''
+
+[appendix]
+= Definition of Done for the Story
+
+Beyond each task's own criteria, `US-20` is done only when Part II of the constitution is
+satisfied. The items most at risk here, following `US-16`'s own template:
+
+[cols="1,6",options="header"]
+|===
+| ✓ | Check
+
+| ☐ | Every `US-20` scenario in scope runs and passes, and each was seen failing first
+      (`P-1`, `P-2`)
+| ☐ | `mvn clean verify` was actually run; the result is reported as it was (`P-3`)
+| ☐ | No `/facts` variant changes working memory or the rule base — proven by a test, not
+      merely true by inspection (`P-6`)
+| ☐ | An unresolved `$N` and an unrecognised type name are each reported by name, never as a
+      thrown exception or a silent empty result (`P-7`, `P-10`)
+| ☐ | The stale-generation hazard `<<t1>>` names (`C-3`, `C-6`) is closed for both
+      `FactCodec` read paths, and the closure is exercised through `/facts` itself, not only
+      through `FactCodec` in isolation
+| ☐ | `FactCodec` remains the *only* class touching `FactType.get` for these purposes —
+      confirmed by a grep across the codebase, not assumed (`P-14`)
+| ☐ | The assignment-notation literal is built in exactly one place, reused by `/insert`'s
+      echo, `/facts`'s table and `/facts $N`'s trailing line — not three independent copies
+      (`D-16`)
+| ☐ | "Filter by pattern" is flagged as deferred to `US-24`, not silently dropped or
+      silently half-implemented
+| ☐ | Any deviation from a principle is stated in the change description
+|===
