@@ -55,6 +55,31 @@ public sealed interface Outcome {
     record InsertedMany(List<Inserted> inserted) implements Outcome {}
 
     /**
+     * A fact named by {@code $N} was retracted from working memory (US-18); {@code fields}
+     * are its value at the moment of deletion, read through {@code FactCodec.fieldsOf}
+     * <em>before</em> the session-level delete — a handle's object cannot be read back once
+     * retracted (the same ordering constraint C-13, solution-design.adoc, forces on US-14's
+     * redeclare-retraction). Definitions are never touched by a {@code /delete}.
+     */
+    record Retracted(int handleId, String typeName, List<FieldValue> fields) implements Outcome {}
+
+    /**
+     * Several facts retracted from one {@code /delete $1 $3} command (US-18); each element is
+     * exactly what deleting that one fact alone would have reported, mirroring {@link
+     * InsertedMany}.
+     */
+    record RetractedMany(List<Retracted> retracted) implements Outcome {}
+
+    /**
+     * {@code /delete --all} (US-18): every live fact retracted, count only — no per-fact
+     * listing, unlike {@link Retracted}/{@link RetractedMany}, per the story's own wording
+     * ("the number of retracted facts is reported"). Definitions remain in force; this
+     * outcome only ever follows a {@code KieSession.delete} loop, never a {@code RuleBase}
+     * mutation.
+     */
+    record AllRetracted(int count) implements Outcome {}
+
+    /**
      * {@code /facts}, with no argument or filtered to a bare type name (US-20): every live
      * fact this command found, in {@code FactHandleRegistry}'s own assignment order. An empty
      * {@code rows} is what "no facts" (the story's own wording) renders from — the emptiness

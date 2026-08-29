@@ -259,6 +259,58 @@ class TextRendererTest {
     }
 
     @Nested
+    @DisplayName("Retracted (US-18 task T4)")
+    class RetractedRendering {
+
+        @Test
+        @DisplayName("T4's own first failing test: renders the retracted fact prefixed "
+                + "\"Retracted\", same field-value shape as Inserted")
+        void rendersTheRetractedFactPrefixed() {
+            Outcome.Retracted retracted = new Outcome.Retracted(2, "Person", List.of(
+                    new Outcome.FieldValue("name", "\"Bob\""),
+                    new Outcome.FieldValue("age", "12")));
+
+            assertThat(TextRenderer.render(retracted, PLAIN).orElseThrow())
+                    .isEqualTo("Retracted $2  Person(name=\"Bob\", age=12)");
+        }
+    }
+
+    @Nested
+    @DisplayName("RetractedMany (US-18 task T4: several facts from one \"/delete $1 $3\")")
+    class RetractedManyRendering {
+
+        @Test
+        @DisplayName("renders one Retracted-shaped line per fact, in order")
+        void rendersOneLinePerFact() {
+            Outcome.RetractedMany many = new Outcome.RetractedMany(List.of(
+                    new Outcome.Retracted(1, "Person", List.of(new Outcome.FieldValue("name", "\"Ann\""))),
+                    new Outcome.Retracted(3, "Person", List.of(new Outcome.FieldValue("name", "\"Cid\"")))));
+
+            assertThat(TextRenderer.render(many, PLAIN).orElseThrow())
+                    .isEqualTo("Retracted $1  Person(name=\"Ann\")\nRetracted $3  Person(name=\"Cid\")");
+        }
+    }
+
+    @Nested
+    @DisplayName("AllRetracted (US-18 task T4: \"/delete --all\")")
+    class AllRetractedRendering {
+
+        @Test
+        @DisplayName("renders the count only, in the same \"N fact(s)\" convention /facts uses")
+        void rendersTheCountOnly() {
+            assertThat(TextRenderer.render(new Outcome.AllRetracted(2), PLAIN).orElseThrow())
+                    .isEqualTo("Retracted 2 fact(s).");
+        }
+
+        @Test
+        @DisplayName("zero facts still renders, not suppressed")
+        void rendersZeroToo() {
+            assertThat(TextRenderer.render(new Outcome.AllRetracted(0), PLAIN).orElseThrow())
+                    .isEqualTo("Retracted 0 fact(s).");
+        }
+    }
+
+    @Nested
     @DisplayName("NoOp")
     class NoOpRendering {
 

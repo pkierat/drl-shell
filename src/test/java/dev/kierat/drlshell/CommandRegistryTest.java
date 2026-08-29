@@ -50,7 +50,7 @@ class CommandRegistryTest {
     }
 
     @Test
-    @DisplayName("the real Shell() registry — not a stub — carries all four milestone commands, "
+    @DisplayName("the real Shell() registry — not a stub — carries all five milestone commands, "
             + "each with non-blank metadata (milestone review F7: the test above only ever "
             + "proved this of RecordingCommand stubs)")
     void theRealShellRegistryHasAllMilestoneCommandsWithNonBlankMetadata() {
@@ -58,7 +58,7 @@ class CommandRegistryTest {
             CommandRegistry registry = shell.commandRegistry();
 
             assertThat(registry.all()).extracting(ShellCommand::name)
-                    .contains("insert", "facts", "fire", "query");
+                    .contains("insert", "facts", "fire", "query", "delete");
             assertThat(registry.all()).allSatisfy(command -> {
                 assertThat(command.name()).isNotBlank();
                 assertThat(command.syntax()).isNotBlank();

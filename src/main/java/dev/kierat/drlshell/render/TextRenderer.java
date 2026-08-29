@@ -62,6 +62,12 @@ public final class TextRenderer {
             case Outcome.InsertedMany many -> confirmation(options, many.inserted().stream()
                     .map(TextRenderer::inserted)
                     .collect(Collectors.joining("\n")));
+            case Outcome.Retracted retracted -> confirmation(options, retracted(retracted));
+            case Outcome.RetractedMany many -> confirmation(options, many.retracted().stream()
+                    .map(TextRenderer::retracted)
+                    .collect(Collectors.joining("\n")));
+            case Outcome.AllRetracted allRetracted ->
+                    confirmation(options, "Retracted " + allRetracted.count() + " fact(s).");
             // Neither is a confirmation of a mutation — each is the command's entire answer,
             // so neither goes through confirmation()/--quiet (US-20 task T6): there is
             // nothing here for --quiet to suppress that isn't the very thing /facts was
@@ -86,6 +92,17 @@ public final class TextRenderer {
      */
     private static String inserted(Outcome.Inserted inserted) {
         return "$" + inserted.handleId() + "  " + factLiteral(inserted.typeName(), inserted.fields());
+    }
+
+    /**
+     * {@code Retracted $2  Person(name="Bob", age=12)} (US-18 task T4) — the same {@code
+     * "$N  "} + {@link #factLiteral} shape {@link #inserted} already uses, prefixed with the
+     * verb so a retraction is not misread as an insert. Fields come from {@code
+     * FactCodec.fieldsOf}, read by {@code DeleteCommand} before the handle was retracted
+     * (P-14).
+     */
+    private static String retracted(Outcome.Retracted retracted) {
+        return "Retracted $" + retracted.handleId() + "  " + factLiteral(retracted.typeName(), retracted.fields());
     }
 
     /**

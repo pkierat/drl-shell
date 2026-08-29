@@ -947,6 +947,17 @@ Scenario: Reject an unknown handle
   Then an error is reported and no other fact is affected
 ----
 
+NOTE: *"Delete several handles"* — this and the "reject an unknown handle" scenario compose:
+a multi-id `/delete` validates every id first and mutates nothing until every one resolves,
+the same all-or-nothing discipline `US-16`'s own multi-insert already established for `;`.
+One unknown id among several therefore rejects the whole command, retracting none of the
+others — not a partial delete. An id repeated in the same command is deduplicated rather
+than rejected or double-processed. Confirmation wording is this story's own design choice,
+since it has no worked transcript: each retracted fact echoes in the notation `/insert` and
+`/facts` already print, prefixed `Retracted`, e.g. `Retracted $2  Person(name="Bob",
+age=12)`; `/delete --all` reports only the count, per its own scenario's wording, since no
+story text asks for every value to be listed there.
+
 === US-19 Address facts by pattern instead of by id
 
 [quote]

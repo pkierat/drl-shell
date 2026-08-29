@@ -3,6 +3,9 @@ package dev.kierat.drlshell.memory;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
+import java.util.List;
+import java.util.Optional;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -150,5 +153,105 @@ class FactHandleRegistryTest {
         assertThat(registry.entries())
                 .filteredOn(entry -> entry.handle().equals(insertedByEngine))
                 .hasSize(1);
+    }
+
+    @Test
+    @DisplayName("T2's (US-18) own first failing test: release($2) removes only that "
+            + "mapping and returns the handle that was there")
+    void releaseRemovesOnlyTheNamedMappingAndReturnsItsHandle() {
+        FactHandleRegistry registry = new FactHandleRegistry();
+        FactHandle first = shell.session().insert("first");
+        FactHandle second = shell.session().insert("second");
+        FactHandle third = shell.session().insert("third");
+        registry.assign(first);
+        registry.assign(second);
+        registry.assign(third);
+
+        Optional<FactHandle> released = registry.release("$2");
+
+        assertThat(released).contains(second);
+        assertThat(registry.resolve("$2")).isEmpty();
+        assertThat(registry.resolve("$1")).contains(first);
+        assertThat(registry.resolve("$3")).contains(third);
+    }
+
+    @Test
+    @DisplayName("release() on an id never assigned returns empty and changes nothing")
+    void releaseOnAnUnassignedIdReturnsEmpty() {
+        FactHandleRegistry registry = new FactHandleRegistry();
+        FactHandle first = shell.session().insert("first");
+        registry.assign(first);
+
+        assertThat(registry.release("$99")).isEmpty();
+        assertThat(registry.entries()).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("release() on an id already released returns empty the second time")
+    void releaseOnAnAlreadyReleasedIdReturnsEmptyTheSecondTime() {
+        FactHandleRegistry registry = new FactHandleRegistry();
+        FactHandle first = shell.session().insert("first");
+        registry.assign(first);
+
+        assertThat(registry.release("$1")).contains(first);
+        assertThat(registry.release("$1")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("a release() never frees a slot for reuse: the next assign() still hands "
+            + "out an id strictly greater than any ever assigned")
+    void releaseNeverFreesAnIdForReuse() {
+        FactHandleRegistry registry = new FactHandleRegistry();
+        FactHandle first = shell.session().insert("first");
+        FactHandle second = shell.session().insert("second");
+        registry.assign(first);
+        registry.assign(second);
+        registry.release("$1");
+        registry.release("$2");
+
+        FactHandle third = shell.session().insert("third");
+        assertThat(registry.assign(third)).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("releaseAll() on an empty registry returns an empty list, and is idempotent")
+    void releaseAllOnAnEmptyRegistryReturnsEmpty() {
+        FactHandleRegistry registry = new FactHandleRegistry();
+
+        assertThat(registry.releaseAll()).isEmpty();
+        assertThat(registry.releaseAll()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("releaseAll() clears every mapping and returns every (id, handle) pair it "
+            + "held, in assignment order")
+    void releaseAllClearsEveryMappingAndReturnsThemInAssignmentOrder() {
+        FactHandleRegistry registry = new FactHandleRegistry();
+        FactHandle first = shell.session().insert("first");
+        FactHandle second = shell.session().insert("second");
+        registry.assign(first);
+        registry.assign(second);
+
+        List<FactHandleRegistry.Entry> released = registry.releaseAll();
+
+        assertThat(released).extracting(FactHandleRegistry.Entry::id, FactHandleRegistry.Entry::handle)
+                .containsExactly(tuple(1, first), tuple(2, second));
+        assertThat(registry.entries()).isEmpty();
+        assertThat(registry.resolve("$1")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("releaseAll() followed by assign() continues the same monotonic sequence, "
+            + "not restarting at $1")
+    void releaseAllThenAssignContinuesTheMonotonicSequence() {
+        FactHandleRegistry registry = new FactHandleRegistry();
+        FactHandle first = shell.session().insert("first");
+        FactHandle second = shell.session().insert("second");
+        registry.assign(first);
+        registry.assign(second);
+        registry.releaseAll();
+
+        FactHandle third = shell.session().insert("third");
+        assertThat(registry.assign(third)).isEqualTo(3);
     }
 }

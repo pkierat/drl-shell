@@ -730,6 +730,164 @@ class ShellTest {
     }
 
     @Nested
+    @DisplayName("/delete end to end (US-18 task T5)")
+    class Delete {
+
+        @Test
+        @DisplayName("T5's own first failing test: /delete $1 retracts the fact, working "
+                + "memory drops to zero, and a following /facts reports \"no facts\"")
+        void deleteByIdRetractsTheFact() {
+            declarePerson();
+            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+
+            Outcome outcome = shell.execute("/delete $1").orElseThrow();
+
+            assertThat(outcome).isInstanceOfSatisfying(Outcome.Retracted.class, retracted -> {
+                assertThat(retracted.handleId()).isEqualTo(1);
+                assertThat(retracted.typeName()).isEqualTo("Person");
+                assertThat(retracted.fields()).containsExactly(
+                        new Outcome.FieldValue("name", "\"Ann\""),
+                        new Outcome.FieldValue("age", "30"));
+            });
+            assertThat(shell.session().getFactCount()).isZero();
+            assertThat(shell.execute("/facts").orElseThrow()).isInstanceOfSatisfying(
+                    Outcome.FactsListed.class, listed -> assertThat(listed.rows()).isEmpty());
+        }
+
+        @Test
+        @DisplayName("/delete $1 $3 retracts both, in the order given, and leaves the fact "
+                + "named by neither id untouched")
+        void deleteSeveralHandlesRetractsBothInOrder() {
+            declarePerson();
+            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+            shell.execute("/insert Person(name = \"Bob\", age = 12)");
+            shell.execute("/insert Person(name = \"Cid\", age = 40)");
+
+            Outcome outcome = shell.execute("/delete $1 $3").orElseThrow();
+
+            assertThat(outcome).isInstanceOfSatisfying(Outcome.RetractedMany.class,
+                    many -> assertThat(many.retracted()).extracting(Outcome.Retracted::handleId)
+                            .containsExactly(1, 3));
+            assertThat(shell.session().getFactCount()).isEqualTo(1);
+            assertThat(shell.execute("/facts $2").orElseThrow()).isInstanceOf(Outcome.FactInspected.class);
+        }
+
+        @Test
+        @DisplayName("/delete --all on an empty working memory reports zero, not an error")
+        void deleteAllOnEmptyWorkingMemoryReportsZero() {
+            Outcome outcome = shell.execute("/delete --all").orElseThrow();
+
+            assertThat(outcome).isEqualTo(new Outcome.AllRetracted(0));
+        }
+
+        @Test
+        @DisplayName("/delete --all empties working memory, reports the count, and leaves "
+                + "every definition in force — a following /insert and /fire still work")
+        void deleteAllPreservesDefinitions() {
+            declarePersonAndAdultRule();
+            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+            shell.execute("/insert Person(name = \"Bob\", age = 12)");
+
+            Outcome outcome = shell.execute("/delete --all").orElseThrow();
+
+            assertThat(outcome).isEqualTo(new Outcome.AllRetracted(2));
+            assertThat(shell.session().getFactCount()).isZero();
+
+            shell.execute("/insert Person(name = \"Cid\", age = 40)");
+            Outcome fired = shell.execute("/fire").orElseThrow();
+            assertThat(fired).isInstanceOfSatisfying(Outcome.RulesFired.class,
+                    rulesFired -> assertThat(rulesFired.total()).isEqualTo(1));
+        }
+
+        @Nested
+        @DisplayName("P-6: a rejected /delete leaves the session exactly as it was")
+        class Pristine {
+
+            @Test
+            @DisplayName("an id never assigned is rejected naming the handle, and changes nothing")
+            void anUnassignedIdIsRejectedAndChangesNothing() {
+                declarePerson();
+                shell.execute("/insert Person(name = \"Ann\", age = 30)");
+
+                Outcome rejection = shell.execute("/delete $99").orElseThrow();
+
+                assertThat(rejection).isInstanceOfSatisfying(Outcome.Rejected.class,
+                        rejected -> assertThat(rejected.diagnostics()).singleElement()
+                                .satisfies(d -> assertThat(d.message()).contains("$99")));
+                assertThat(shell.session().getFactCount()).isEqualTo(1);
+            }
+
+            @Test
+            @DisplayName("an already-deleted id is rejected the same way a never-assigned one is")
+            void anAlreadyDeletedIdIsRejected() {
+                declarePerson();
+                shell.execute("/insert Person(name = \"Ann\", age = 30)");
+                shell.execute("/delete $1");
+
+                Outcome rejection = shell.execute("/delete $1").orElseThrow();
+
+                assertThat(rejection).isInstanceOfSatisfying(Outcome.Rejected.class,
+                        rejected -> assertThat(rejected.diagnostics()).singleElement()
+                                .satisfies(d -> assertThat(d.message()).contains("$1")));
+            }
+
+            @Test
+            @DisplayName("in a multi-id delete, one bad id rejects the whole command and "
+                    + "retracts neither, not even the good one before it")
+            void oneBadIdInAMultiDeleteRejectsAllOfThem() {
+                declarePerson();
+                shell.execute("/insert Person(name = \"Ann\", age = 30)");
+
+                Outcome rejection = shell.execute("/delete $1 $99").orElseThrow();
+
+                assertThat(rejection).isInstanceOf(Outcome.Rejected.class);
+                assertThat(shell.session().getFactCount())
+                        .as("the valid $1 alongside the bad $99 must not have been retracted")
+                        .isEqualTo(1);
+                assertThat(shell.execute("/facts $1").orElseThrow()).isInstanceOf(Outcome.FactInspected.class);
+            }
+        }
+
+        @Test
+        @DisplayName("/delete with no argument is a located NoOp, never an exception")
+        void noArgumentIsANoOp() {
+            assertThat(shell.execute("/delete ").orElseThrow()).isInstanceOf(Outcome.NoOp.class);
+        }
+
+        @Test
+        @DisplayName("/delete with a pattern-shaped argument is a NoOp naming the deferred "
+                + "shape (US-19), never misread as a malformed handle")
+        void patternShapedArgumentIsANoOp() {
+            declarePerson();
+
+            Outcome outcome = shell.execute("/delete Person(name == \"Ann\")").orElseThrow();
+
+            assertThat(outcome).isInstanceOf(Outcome.NoOp.class);
+        }
+
+        private void declarePerson() {
+            shell.execute("""
+                    declare Person
+                        name : String
+                        age  : int
+                    end
+                    """);
+        }
+
+        private void declarePersonAndAdultRule() {
+            declarePerson();
+            shell.execute("""
+                    rule "adult"
+                    when
+                        $p : Person(age >= 18)
+                    then
+                        // no-op consequence: only the firing count matters here
+                    end
+                    """);
+        }
+    }
+
+    @Nested
     @DisplayName("/facts end to end (US-20 task T5)")
     class Facts {
 

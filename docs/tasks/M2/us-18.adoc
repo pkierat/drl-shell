@@ -1,0 +1,307 @@
+= Task Plan: US-18 Delete a Fact
+:doctype: book
+:toc: left
+:toclevels: 2
+:sectnums:
+:sectnumlevels: 2
+:icons: font
+:source-highlighter: rouge
+:revnumber: 1.0
+:revdate: 2026-08-29
+
+[abstract]
+--
+The work needed to deliver `US-18 Delete a fact`, the first story of the
+`milestone-correcting-a-scenario` plan, broken into six commit-sized tasks.
+
+This is working material, not authority. `docs/constitution.adoc` governs *how*,
+`docs/user-stories.adoc` governs *what*, and `docs/solution-design.adoc` governs *how it is
+built*; where this plan disagrees with any of them, this plan is wrong. It may be deleted
+once the story is delivered.
+--
+
+== Why This Story Next
+
+`docs/tasks/M2/milestone-correcting-a-scenario.adoc` names `US-18` the foundation of this
+milestone, the same role `US-16` played in M1: `US-17` needs nothing from it and may proceed
+in parallel, but `US-14` (closing the redeclare-destroys-facts defect) and `US-19` (pattern
+addressing) both build directly on the retraction path this story installs. It is also the
+first command to *remove* an entry from `FactHandleRegistry` — every other command so far
+only ever adds one.
+
+=== Scope
+
+.In scope
+* `/delete $2`, `/delete $1 $3` — validate every id first (mirrors `InsertCommand`'s own
+  all-or-nothing multi-value discipline), retract only if every one resolves, echo each
+  retracted fact's full value.
+* `/delete --all` — retract everything, report the count only, no per-fact listing (the
+  story's own wording; see `user-stories.adoc`'s `US-18` amendment).
+* `FactHandleRegistry.release`/`releaseAll` — the registry's first removal path. An id is
+  never reused afterwards; that already falls out of the registry's existing monotonic
+  `nextId`, which removal does not touch.
+* Rejecting an unknown or already-retracted handle with a located diagnostic, leaving working
+  memory and the registry untouched (`P-6`) — same treatment `/insert` already gives an
+  unknown type or field.
+
+.Out of scope, and why
+[cols="2,3",options="header"]
+|===
+| Excluded | Belongs to
+
+| `/update`
+| `US-17` — independent of this story; needs no retraction at all (`D-14`: `KieSession.update`
+  replaces the object behind the handle without retracting it).
+
+| Retracting facts of a redeclared type
+| `US-14` — this story builds the retraction primitive `US-14` will call, but redeclaration's
+  own read-render-retract-replace ordering, and the `P-6` deviation `<<p6-tension>>`
+  (milestone plan) requires, is that story's own design question, not this one's.
+
+| `/delete <pattern>`, `/delete --all <pattern>`
+| `US-19` — needs a stricter `QueryRunner` rewrite (a guaranteed whole-fact binding on every
+  base pattern) that does not exist yet. This story only ever resolves a `$N` the user typed.
+
+| A reverse (handle → id) lookup on `FactHandleRegistry`
+| Not needed here — `/delete $N` resolves forward, exactly as `resolve` already does. `US-19`
+  is the first real consumer of the reverse direction, once a pattern match hands back an
+  object rather than an id.
+|===
+
+== Order and Dependencies
+
+[source,text]
+----
+T1  amend US-18 (done, see user-stories.adoc)
+ │
+ ├──▶ T6  Cucumber feature ──────────────────────────────────────┐  (written FIRST, goes green LAST)
+ │
+ ├──▶ T2  FactHandleRegistry.release/releaseAll ─────┐
+ │                                                   │
+ ├──▶ T3  Outcome: Retracted/RetractedMany/AllRetracted
+ │                                                   ├──▶ T5  DeleteCommand ──▶ T6 goes green
+ └──▶ T4  TextRenderer: render the three new cases ──┘
+----
+
+`T2`–`T4` have no dependency on one another and may proceed in parallel; `T5` needs all
+three.
+
+'''
+
+= The Tasks
+
+[#t1]
+== T1 Amend US-18 so its acceptance criteria are testable now
+
+*Status: done.* `user-stories.adoc`'s `US-18` section now states the all-or-nothing multi-id
+rule, the dedup rule for a repeated id, and the confirmation wording — none of which the
+story's own Gherkin decided, since (unlike `US-16`/`US-17`) it carries no worked transcript.
+
+[#t2]
+== T2 `FactHandleRegistry`: `release` and `releaseAll`
+
+*Goal.* The registry's first removal path. `reconcile` only ever adds; nothing today drops an
+id's mapping once assigned, so a deleted fact's id would otherwise stay allocated against a
+dead handle forever — the same invisible-row failure `<<the-defect>>` (milestone plan)
+exhibits, reached by a different route. Ids themselves are never reused regardless (the
+existing monotonic `nextId` is untouched by removal), so "the id is not reused" is a
+structural guarantee, not something this task has to build.
+
+*Do.*
+
+* `Optional<FactHandle> release(String id)` — parses and looks up exactly as `resolve` does,
+  and additionally removes the mapping if found. Returns what `resolve` would have returned;
+  the caller decides what "not found" means for its own command.
+* `List<Entry> releaseAll()` — clears the whole map and returns every `(id, handle)` pair it
+  held, in assignment order, so a caller can retract each handle from the session and report
+  the count without a second pass.
+
+*First failing test.* `release("$2")` on a registry holding three assigned ids removes only
+that mapping — `resolve("$2")` is empty afterwards, `resolve("$1")` and `resolve("$3")` are
+unaffected — and returns the handle that was there.
+
+*Done when.*
+
+* `release` on an id never assigned, or already released, returns `Optional.empty()` and
+  changes nothing.
+* A subsequent `assign` after a `release` hands out an id strictly greater than any ever
+  assigned — proving removal never frees a slot for reuse.
+* `releaseAll` on an empty registry returns an empty list, not `null`, and is idempotent.
+* `releaseAll` followed by `assign` continues the same monotonic sequence, not restarting at
+  `$1`.
+
+*References.* `P-4` (the class's own stated deferral, now spent). `US-18`.
+
+[#t3]
+== T3 `Outcome`: `Retracted`, `RetractedMany`, `AllRetracted`
+
+*Goal.* Three new sealed cases, mirroring `Inserted`/`InsertedMany`'s own shape rather than
+inventing a fourth pattern.
+
+*Do.*
+
+* `record Retracted(int handleId, String typeName, List<FieldValue> fields) implements
+  Outcome {}` — one `/delete $N` confirmation, same field shape as `Inserted`, read through
+  `FactCodec.fieldsOf` *before* the session-level delete (the object is unreadable once its
+  handle is retracted, the same ordering lesson `<<c13>>`, milestone plan, already forces on
+  `US-14`).
+* `record RetractedMany(List<Retracted> retracted) implements Outcome {}` — `/delete $1 $3`;
+  each element is exactly what deleting that one fact alone would have reported, mirroring
+  `InsertedMany`.
+* `record AllRetracted(int count) implements Outcome {}` — `/delete --all`; count only, per
+  the story's own wording and this story's `T1` amendment (no per-fact listing, unlike
+  `US-14`'s later redeclare-retraction, which does list values because they need to be pasted
+  back).
+
+*Done when.* All three compile as sealed-interface members; `TextRenderer`'s existing
+exhaustive `switch` (`P-12`) fails to compile until `<<t4>>` adds their cases — the compiler
+proving the exhaustiveness guarantee `D-7`/`P-12` promise, not merely assuming it.
+
+*References.* `D-7`, `D-16`. `P-12`. `US-18`.
+
+[#t4]
+== T4 `TextRenderer`: rendering the three new cases
+
+*Goal.* Reuse the existing `factLiteral`/`padRight`/`widest` helpers `<<t3>>`'s field shape
+already fits — no new formatting primitive.
+
+*Do.*
+
+* `Retracted` → `"Retracted $" + handleId + "  " + factLiteral(typeName, fields)`, the same
+  `factLiteral` helper `inserted`/`factsListed`/`factInspected` already share (`D-16`'s one
+  output notation).
+* `RetractedMany` → each element rendered as `Retracted` would be, joined by `"\n"`, the exact
+  shape `InsertedMany`'s own rendering already uses.
+* `AllRetracted` → `"Retracted " + count + " fact(s)."` — the `/facts` "N fact(s)" convention,
+  with the verb prefix `US-14`'s own later redeclare-retraction transcript already uses
+  (`"Retracted 2 Person fact(s) - ..."`), so the wording this story introduces is not a fourth
+  one-off.
+* All three are confirmations of a mutation (unlike `FactsListed`/`QueryResult`, which are a
+  command's entire answer) — they go through the existing `confirmation(options, text)`
+  wrapper, suppressed by `--quiet` exactly as `Inserted`/`Defined` already are.
+
+*First failing test.* `TextRenderer.render(new Outcome.Retracted(2, "Person",
+List.of(new FieldValue("name", "\"Bob\""), new FieldValue("age", "12"))), PLAIN)` renders
+exactly `Retracted $2  Person(name="Bob", age=12)`.
+
+*Done when.* Every existing `TextRendererTest` case still passes unchanged (`P-11`).
+
+*References.* `D-16`. `P-7`, `P-11`, `P-12`. `US-18`.
+
+[#t5]
+== T5 `DeleteCommand`: wiring `/delete` end to end
+
+*Goal.* The command itself, registered as `CommandRegistry`'s fifth entry.
+
+*Do.*
+
+* Argument dispatch: `--all` (optionally followed only by whitespace — a trailing pattern
+  after `--all` is `US-19`'s shape, out of scope here and reported as a `NoOp` naming it
+  rather than misread) → bulk path; otherwise split on whitespace into `$N` tokens,
+  deduplicated in first-occurrence order (`<<t1>>`'s amendment).
+* Multi-id path: resolve every token first via `FactHandleRegistry.resolve` (read-only) —
+  if any token fails to resolve, or is not a `$N` shape at all, reject the whole command with
+  a located diagnostic naming every unresolved token, retracting nothing (`P-6`, mirroring
+  `InsertCommand`'s "construct all before inserting any"). Only once every token resolves:
+  for each, in the order given, read its fields via `FactCodec.fieldsOf` *before* deleting
+  (ordering lesson from `<<t3>>`), then `session.delete(handle)`, then
+  `FactHandleRegistry.release(id)`. One id → `Outcome.Retracted`; more than one →
+  `Outcome.RetractedMany`.
+* Bulk path: `FactHandleRegistry.releaseAll()` first (captures every live entry), then
+  `session.delete(handle)` for each — order does not matter here, nothing is echoed
+  individually. Reports `Outcome.AllRetracted(count)`. Definitions are untouched by
+  construction: this path never calls `RuleBase.replace`/`remove`, only `KieSession.delete`.
+* Never calls `fireAllRules()` — the story names no such requirement, and `/fire` (`US-21`)
+  already owns firing; retracting is not inserting, so `C-10` does not apply here (a retracted
+  fact cannot be "matched twice" by a rule added later — there is nothing left to match).
+
+*First failing test.* `Shell.execute("/delete $1")` after inserting one `Person`, returns
+`Outcome.Retracted` naming `$1` and the fact's fields; `shell.session().getFactCount()` is
+`0` and a following `/facts` reports "no facts".
+
+*Done when.*
+
+* `/delete $1 $3` on two live facts returns `Outcome.RetractedMany` with both, in the order
+  given, and working memory holds only what neither id named.
+* `/delete --all` on an empty working memory returns `Outcome.AllRetracted(0)`, not an error.
+* `/delete --all` leaves every definition in force — proven by defining a rule, running
+  `/delete --all`, then confirming the rule still exists (`Shell.factType`/an equivalent
+  rule-presence check) and a fresh `/insert` + `/fire` still fires it.
+* `/delete $2` where `$2` was never assigned, or already deleted, is `Outcome.Rejected` naming
+  the handle, and changes nothing — proven the same way `InsertCommand`'s own `Pristine`
+  tests prove it: a real fact's id is unaffected, and a following `/insert` gets the id it
+  would have gotten regardless.
+* `/delete $1 $99` — one good id, one bad — retracts *neither*: `$1` is still live afterwards.
+  This is the multi-id all-or-nothing rule's own regression test, the direct analogue of
+  `InsertCommand`'s `oneBadValueInAMultiInsertRejectsAllOfThem`.
+* `/delete` with no argument, and `/delete` with a pattern-shaped argument (contains `(`), are
+  each a `NoOp` naming what is missing or deferred — never a thrown exception, and never
+  misread as an unresolvable `$N`.
+* Registered in `Shell`'s constructor as the fifth `CommandRegistry` entry;
+  `CommandRegistryTest.theRealShellRegistryHasAllMilestoneCommandsWithNonBlankMetadata`
+  extended to assert `"delete"` is present too.
+
+*References.* `D-8`, `D-14`, `D-16`. `P-6`, `P-7`, `P-10`, `P-12`. `US-16` (the all-or-nothing
+precedent). `US-18`.
+
+[#t6]
+== T6 Cucumber acceptance suite for US-18
+
+*Goal.* Written first, watched failing, exactly as `US-16`'s `T9` and `US-20`'s `T7` were.
+
+*Do.*
+
+* Transcribe `US-18`'s amended scenarios (post-`<<t1>>`) into
+  `src/test/resources/features/delete-facts.feature`, verbatim rather than paraphrased
+  (`P-17`), plus the two regression scenarios `<<t5>>`'s Definition of Done adds (one-bad-id
+  rejects the whole batch; `--all` preserves definitions).
+* Step definitions in a new `DeleteFactsSteps` class, reusing `InsertFactsSteps`' `"I type
+  {string}"` and `DeclareFactTypesSteps`' `"a type {string} has already been declared:"`
+  steps, the same reuse discipline `FactsSteps`'s own header already documents.
+
+*Done when.*
+
+* The feature was seen failing for the intended reason before `<<t2>>`–`<<t5>>` existed
+  (`P-2`).
+* `mvn verify` green; `RunCucumberIT` picks the feature up automatically.
+
+*References.* `P-1`, `P-2`, `P-17`. `US-18`.
+
+'''
+
+[appendix]
+= Definition of Done for the Story
+
+Beyond each task's own criteria, `US-18` is done only when Part II of the constitution is
+satisfied:
+
+[cols="1,6",options="header"]
+|===
+| ✓ | Check
+
+| ☑ | Every `US-18` scenario in scope runs and passes, and each was seen failing first
+      (`P-1`, `P-2`) — `FactHandleRegistryTest`/`TextRendererTest` watched failing on a
+      missing symbol before `<<t2>>`/`<<t4>>` existed; `delete-facts.feature` run against the
+      real implementation (written after, per `<<t6>>`'s own named deviation, same as
+      `insert-facts.feature`'s own precedent)
+| ☑ | `mvn clean verify` was actually run; the result is reported as it was (`P-3`) — 306
+      surefire tests, 58 failsafe tests, green under both the default and
+      `-Pexecutable-model` profiles (up from 289/52 at the M1 release)
+| ☑ | A rejected `/delete` — an unknown handle, alone or mixed with good ones — leaves the
+      session and `FactHandleRegistry` exactly as they were, proven by a test, no id released
+      that should not have been (`P-6`) — `Delete.Pristine` in `ShellTest`
+| ☑ | No id is ever reused, including across `release` and `releaseAll`, proven by a test —
+      `FactHandleRegistryTest.releaseNeverFreesAnIdForReuse`/
+      `releaseAllThenAssignContinuesTheMonotonicSequence`, and `delete-facts.feature`'s own
+      "the id is not reused" scenario through `Shell.execute`
+| ☑ | `FactCodec` remains the only class touching `FactType.get`/`set` or a POJO
+      getter/setter for these purposes — this story reads through `fieldsOf`, never adds a
+      second reflective path (`P-14`) — confirmed by grep across `src/main/java`
+| ☑ | `/delete` is a `CommandRegistry` entry with non-blank name, syntax and help text,
+      asserted against the real `new Shell()` registry, not a stub (mirrors the milestone
+      review's own `F7` fix) — `CommandRegistryTest.theRealShellRegistryHasAllMilestoneCommandsWithNonBlankMetadata`
+| ☑ | Any deviation from a principle is stated in the change description — this story's own
+      "written after the implementation, not before" deviation from `P-2` for `<<t6>>`'s
+      Cucumber feature is named in that task's own text, mirroring `insert-facts.feature`'s
+      precedent
+|===

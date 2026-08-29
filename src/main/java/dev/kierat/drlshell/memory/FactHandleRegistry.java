@@ -25,11 +25,13 @@ import org.kie.api.runtime.rule.FactHandle;
  * <p>{@link #resolve} takes the exact token a user types — {@code "$1"}, sigil included —
  * because that is what a command's raw argument text contains; centralizing the parsing here
  * gives {@code /update}, {@code /delete} and {@code /facts} (US-17–US-20) exactly one
- * implementation to resolve a {@code $N} through, rather than each re-deriving it. Only what
- * {@code US-16} itself needs is built now: assigning an id on insert, and resolving one back
- * to its handle. Resolving an ambiguous pattern to one or more ids is {@code US-19}'s job
- * (D-10), and the reverse (handle-to-id) lookup is built when {@code /update}/{@code /delete}
- * need it — not before (P-4).
+ * implementation to resolve a {@code $N} through, rather than each re-deriving it. {@link
+ * #release}/{@link #releaseAll} (US-18 task T2) are the same token resolution, additionally
+ * removing the mapping — {@code /delete}'s own primitive, and this class's first removal path;
+ * every other command only ever adds an entry. Resolving an ambiguous pattern to one or more
+ * ids is {@code US-19}'s job (D-10), and a reverse (handle-to-id) lookup remains unbuilt until
+ * that story's pattern matches need one — not before (P-4); {@code /update} and {@code
+ * /delete} both resolve forward, from a {@code $N} the user typed, and need no such lookup.
  *
  * <p>{@link #reconcile} is this class's one addition past what {@code US-16} originally
  * needed (US-20 amendment, found running the shell rather than reading the spec): a rule's
@@ -57,9 +59,7 @@ public final class FactHandleRegistry {
 
     /**
      * Every {@code (id, handle)} pair this registry holds, in the order ids were assigned —
-     * the order {@link LinkedHashMap} already preserves internally (US-20 task T2). No
-     * reverse (handle-to-id) lookup yet: nothing calls for one until {@code /update}/
-     * {@code /delete} need it (US-17/US-18), per this class's own stated deferral.
+     * the order {@link LinkedHashMap} already preserves internally (US-20 task T2).
      */
     public List<Entry> entries() {
         return byId.entrySet().stream().map(e -> new Entry(e.getKey(), e.getValue())).toList();
@@ -96,6 +96,31 @@ public final class FactHandleRegistry {
     public Optional<FactHandle> resolve(String id) {
         OptionalInt parsed = parseId(id);
         return parsed.isPresent() ? Optional.ofNullable(byId.get(parsed.getAsInt())) : Optional.empty();
+    }
+
+    /**
+     * Removes {@code id}'s mapping, if any, and returns the handle it held — {@link
+     * Optional#empty()} for an id never assigned or already released, the same discipline
+     * {@link #resolve} already applies to malformed input (US-18 task T2). {@link #nextId} is
+     * untouched: an id, once handed out by {@link #assign}, is never handed out again, whether
+     * or not it is later released — the class's own "monotonic, never reused" guarantee holds
+     * for removal exactly as it already does for assignment.
+     */
+    public Optional<FactHandle> release(String id) {
+        OptionalInt parsed = parseId(id);
+        return parsed.isPresent() ? Optional.ofNullable(byId.remove(parsed.getAsInt())) : Optional.empty();
+    }
+
+    /**
+     * Clears every mapping this registry holds and returns what it held, in assignment order
+     * (US-18 task T2) — {@code /delete --all}'s own primitive: capture every live entry before
+     * a caller retracts each handle from the session, in one pass. {@link #nextId} is
+     * untouched, the same reasoning as {@link #release}.
+     */
+    public List<Entry> releaseAll() {
+        List<Entry> released = entries();
+        byId.clear();
+        return released;
     }
 
     private static OptionalInt parseId(String id) {
