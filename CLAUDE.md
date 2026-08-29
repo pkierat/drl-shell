@@ -85,25 +85,55 @@ memory or the rule-base layer:
 [`milestone-knowing-the-session.adoc`](docs/tasks/M3/milestone-knowing-the-session.adoc)
 scopes `US-05` `/help`, `US-26` `/list`, `US-28` `/rules`+`/types`, `US-27` `/drop` and
 `US-29` `/save` — the session becomes legible where M1 made it buildable and M2 made it
-correctable. `US-05` has shipped (`docs/tasks/M3/us-05.adoc`): `/help`, grouped by topic in
-Story Index order, `/help <command>` with a worked example, and an honest unknown-command
-error (up to three edit-distance suggestions) in place of the old "not implemented in this
-version" fallback that used to claim `/lst` was a real, merely-unbuilt command.
-`CommandRegistry` now preserves registration order (`LinkedHashMap`, not
-`Collectors.toUnmodifiableMap`) and owns the suggestion lookup; `ShellCommand` grew
-`topic()`/`example()`, required on every implementation, not defaulted. Four stories remain.
-Two things to know before starting the next one:
+correctable. `US-05`, `US-26` and `US-28` have shipped. Two stories remain — `US-27`,
+`US-29`. Load-bearing decisions so far:
 
-* Unlike M2 — and unlike `US-05` — `US-28` and `US-27` are **not** satisfied by the existing
-  stories as written. `US-28` promises columns (`salience`, `agenda group`, `snippet id`)
-  that `kie-api`'s `Rule` does not expose, and `US-27` specifies an outcome the engine will
-  not produce (dropping a type a rule uses is *rejected*, not warned about). Both need
-  `docs/user-stories.adoc` amended **before** implementation, not alongside it.
-* Two constraints proposed by the plan's own measurements, to be pinned as tests when the
-  owning story lands: **`C-15`** — `kie-api` exposes neither salience nor agenda group, and
-  `KiePackage.getRules()` silently includes queries; **`C-16`** — removing a `declare` is
+* `US-05` (`docs/tasks/M3/us-05.adoc`): `/help`, grouped by topic in Story Index order,
+  `/help <command>` with a worked example, and an honest unknown-command error (up to three
+  edit-distance suggestions) in place of the old "not implemented in this version" fallback
+  that used to claim `/lst` was a real, merely-unbuilt command. `CommandRegistry` now
+  preserves registration order (`LinkedHashMap`, not `Collectors.toUnmodifiableMap`) and owns
+  the suggestion lookup; `ShellCommand` grew `topic()`/`example()`, required on every
+  implementation, not defaulted.
+* `US-26` (`docs/tasks/M3/us-26.adoc`): `/list`, `/list --all`, `/list <kind>`, `/list <id>` —
+  the first production reader of `SnippetStore`, which had called itself "the model behind
+  `/list`, `/drop` and `/save`" since `US-07` with nobody calling it. `SnippetStore` grew one
+  new method, `all()` (every snippet ever installed, in id order, whatever its status) —
+  resolving the milestone plan's own "one method with a filter, or four named ones" question
+  in favour of one enumeration, filtered by the caller. `SnippetKind` grew `label()` (the
+  singular noun a listing row shows — `"type"` for `DECLARE`, not `"declare"`) and
+  `filterKeyword()`/`fromFilterKeyword()` (the plural `/list <kind>` argument — `"types"` for
+  `DECLARE`, deliberately breaking the otherwise-regular "add an s" pattern, per the story's
+  own Gherkin). The default listing shows each snippet's own first line ("headline"), not its
+  full body; `/list <id>` alone shows the complete verbatim text — mirroring `/facts` vs.
+  `/facts $N` (US-20) rather than inventing a new split, and recorded as a `NOTE` on `US-26`
+  itself since the story's own Gherkin didn't fix that shape.
+* `US-28` (`docs/tasks/M3/us-28.adoc`): `/rules`, `/rules <name>`, `/types`. Unlike
+  `US-05`/`US-26`, this story genuinely could not proceed as written — `kie-api`'s own `Rule`
+  exposes none of salience, agenda group or snippet id. Resolved by measuring, not guessing:
+  a two-profile spike (`classic-engine` and `-Pexecutable-model`) confirmed the runtime `Rule`
+  object is always `org.drools.base.definitions.rule.impl.RuleImpl`, with identical
+  `getSalienceValue()`/`getAgendaGroup()`/`isMainAgendaGroup()` behaviour under both — pinned
+  as **`C-15`** in `solution-design.adoc`, with `RuleIntrospectionContractTest` running it
+  under both `mvn verify` and `mvn -Pexecutable-model verify`. `RuleBaseInspector` (new,
+  `engine` package) is the one place this project casts to `RuleImpl`, guarded by
+  `instanceof`, never an unchecked cast; `drools-base` is now a declared, not merely
+  transitive, dependency (`pom.xml`, `P-5`). `RuleBase` grew `kiePackage()`, the same
+  centralising accessor `factType`/`hasRule`/`hasQuery` already provide. An agenda group a
+  rule never wrote renders `(default)`, never the engine's own literal `"MAIN"`. `D-19`
+  records the resulting split: `RuleBaseInspector` reads the `KieBase` alone; `RulesCommand`
+  alone joins it with `SnippetStore` for a rule's id and source; `TypesCommand` needs no join.
+  A second, unplanned finding while writing `RulesCommand`'s tests: `KiePackage.
+  getFactTypes()` does not preserve declaration order (unlike `getRules()`), caught by a
+  failing test, not by inspection — `RuleBaseInspector.types()` now sorts by name to give
+  `/types` a deterministic order the raw API does not.
+* `US-27`, next in the milestone plan's own recommended order, also could not proceed as
+  written: it specifies an outcome the engine will not produce (dropping a type a rule uses
+  is *rejected*, not warned about). Needs `docs/user-stories.adoc` amended **before**
+  implementation, not alongside it, the same discipline `US-28` just followed. Also still
+  carries a constraint proposed but not yet pinned: **`C-16`** — removing a `declare` is
   *not* the destructive operation replacing one is (facts survive, stay readable and stay
-  retractable), which is the opposite of what `C-13`/`C-14`'s neighbourhood suggests.
+  retractable), the opposite of what `C-13`/`C-14`'s neighbourhood suggests.
 * `US-27`/`US-29` both need the shell to ask for confirmation, which `P-9` forbids solving
   with a blocking read. The plan's recommended shape reuses `SnippetBuffer`'s pending-state
   precedent so `Shell.execute` stays a pure function of one line.

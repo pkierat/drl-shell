@@ -919,6 +919,50 @@ matters for a redeclaration that changes nothing in the first place.
 
 Where enforced: `IncrementalRuleBaseTest`'s `DeclaredTypeRegeneration`, alongside `C-13`.
 
+[#c15]
+=== C-15 `kie-api`'s own `Rule` exposes neither salience nor agenda group, and `getRules()` includes queries
+
+Found preparing `US-28`'s "Overview" scenario, which asks `/rules` to report a rule's name,
+agenda group, salience and snippet id.
+
+`org.kie.api.definition.rule.Rule` (via its own supertype, `KieDefinition`) declares exactly
+`getKnowledgeType()`, `getPackageName()`, `getName()`, `getMetaData()`, `getLoadOrder()`,
+`getNamespace()`, `getId()`. Neither salience nor agenda group is there. Both exist on the
+runtime object every `Rule` actually is —
+`org.drools.base.definitions.rule.impl.RuleImpl`, in `drools-base`, not `kie-api` — and read
+correctly: `getSalienceValue()` returns the declared `int` (`0` for a rule that names none),
+`getAgendaGroup()` returns the literal `"MAIN"` for a rule that declares no group, and the
+same object's own `isMainAgendaGroup()` says so directly rather than making a caller compare
+strings against an internal default it would otherwise have to know by heart.
+
+*Measured under both engine profiles this project ships* (`classic-engine` swaps in
+`drools-engine-classic`, `-Pexecutable-model` swaps in `drools-engine`) — the risk this
+constraint's own resolution turned on. Three rules (plain, salient, agenda-grouped) and one
+query, spiked identically under each: same implementation class
+(`org.drools.base.definitions.rule.impl.RuleImpl`), same `getSalienceValue()`/
+`getAgendaGroup()`/`isMainAgendaGroup()` values, same `getKnowledgeType()` split. The two
+profiles differ in how a `KieBase` is *built* from DRL text, not in what a compiled `Rule`
+*is* at runtime, so a cast that holds under one holds under the other.
+
+A second, independent finding from the same spike: `KiePackage.getRules()` returns queries
+too. A `KieBase` holding one rule and one query reports `getRules().size() == 2`; `r
+instanceof org.kie.api.definition.rule.Query` is *not* a reliable way to tell them apart — it
+returned `true` for a plain rule in this spike, an implementation detail this project does not
+rely on either way. `getKnowledgeType() == KieDefinition.KnowledgeType.RULE` is the one
+`kie-api`-only, verified-reliable filter.
+
+*Therefore:* `RuleBaseInspector` (`US-28`) is the one place this project casts to
+`RuleImpl` — a declared dependency on `drools-base` (`P-5`, the same "declared explicitly,
+not left to arrive transitively" discipline `drools-drl-parser` already follows), guarded by
+`instanceof` rather than an unchecked cast, so a future Drools upgrade that changes this
+internal shape degrades to reporting nothing for salience/agenda group rather than throwing
+for user input. `getKnowledgeType()` filters rules from queries everywhere this project reads
+`KiePackage.getRules()`; no code compares runtime types against `Query` to make that decision.
+
+Where enforced: `RuleIntrospectionContractTest`, alongside `C-1`–`C-14`, run under both
+engine profiles by the same `mvn verify`/`mvn -Pexecutable-model verify` pair every other
+constraint's test already is.
+
 === What the spike confirmed
 
 Add, redefine, reject and remove were each exercised against a populated session:
@@ -1587,6 +1631,26 @@ declaration itself — which is by definition the migrating path of <<d5>>.
 never by comparing `FactType` or `Class` identity, both of which <<c6>> shows to be
 unreliable for this question.
 
+[#d19]
+=== D-19 `RuleBaseInspector` reads the `KieBase`; the command joins it with `SnippetStore`
+
+`US-28`'s own columns split cleanly along an existing boundary: a rule's name, salience,
+agenda group, `no-loop`/`lock-on-active`/dialect and a declared type's fields all come from
+the compiled `KieBase` alone (<<c15>>); a snippet id and its verbatim source come from
+`SnippetStore` alone. `RuleBaseInspector`, new with this story, therefore knows nothing of
+`SnippetStore` — it is `KiePackage`/`Rule`/`FactType` in, plain records out — and `RuleImpl`
+is cast nowhere else in this project (<<c15>>'s own boundary).
+
+`RulesCommand` performs the one join this needs: `RuleBaseInspector.rules()` for the engine's
+half, `SnippetStore.activeByName` for the store's half, matched by rule name — the same name
+`SnippetStore` already keys redefinition on (`SnippetStore`'s own class Javadoc). `TypesCommand`
+needs no join at all; `/types` has no snippet-id column, so it reads `RuleBaseInspector`
+alone.
+
+*Consequence:* neither command reaches into the other's data source directly, and a future
+story that changes how snippets are stored, or how the `KieBase` is queried, touches at most
+one of the two.
+
 == Design Patterns
 
 Named because they are load-bearing, not for decoration.
@@ -1976,6 +2040,7 @@ rather than merely scoping it.
 | `FactCodec`, `FactHandleRegistry` | US-16 – US-20
 | `QueryRunner` | US-19, US-23, US-24
 | `AgendaInspector`, `SessionHolder` | US-21, US-22
+| `RuleBaseInspector` | US-28
 | `SessionClassLoader` | US-04
 | `OutcomeRenderer` | US-25, US-28, US-35, US-36
 |===

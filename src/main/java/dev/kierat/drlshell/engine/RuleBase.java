@@ -161,6 +161,17 @@ public final class RuleBase implements AutoCloseable {
         return session.getKieBase().getQuery(PACKAGE, name) != null;
     }
 
+    /**
+     * This project's one {@code KiePackage} (US-28), for {@code RuleBaseInspector} — the same
+     * centralising role {@link #factType}/{@link #hasRule}/{@link #hasQuery} already play, so
+     * no other class needs to know the literal package name. {@code null} (an empty session)
+     * becomes {@link Optional#empty()}, the same handling {@link #declaredTypeClassLoader}
+     * already gives it.
+     */
+    public Optional<KiePackage> kiePackage() {
+        return Optional.ofNullable(session.getKieBase().getKiePackage(PACKAGE));
+    }
+
     public KieSession session() {
         return session;
     }

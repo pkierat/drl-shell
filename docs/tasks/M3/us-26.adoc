@@ -1,0 +1,334 @@
+= Task Plan: US-26 List the Session's Snippets
+:doctype: book
+:toc: left
+:toclevels: 2
+:sectnums:
+:sectnumlevels: 2
+:icons: font
+:source-highlighter: rouge
+:revnumber: 1.0
+:revdate: 2026-08-29
+
+[abstract]
+--
+The work needed to deliver `US-26 List the session's snippets`, the second story of the
+`milestone-knowing-the-session` plan, broken into six commit-sized tasks.
+
+This is working material, not authority. `docs/constitution.adoc` governs *how*,
+`docs/user-stories.adoc` governs *what*, and `docs/solution-design.adoc` governs *how it is
+built*; where this plan disagrees with any of them, this plan is wrong. It may be deleted
+once the story is delivered.
+--
+
+== Why This Story Next
+
+`docs/tasks/M3/milestone-knowing-the-session.adoc` names `US-26` the first reader of
+`SnippetStore` (its own `<<store-enumeration>>` finding): the class has called itself "the
+model behind `/list`, `/drop` and `/save`" since `US-07`, and only redefinition has ever
+called it. It is independent of `US-28` — one reads `SnippetStore`, the other reads the
+`KieBase` — and may proceed in parallel with it, but `US-27` needs `US-26` to exist first: a
+snippet cannot be dropped by id or name until something has told the user what ids and names
+exist.
+
+Unlike `US-27`/`US-28`, `US-26`'s own acceptance criteria do not contradict the platform —
+nothing here was measured to be impossible. What they leave open is *wording*: three details
+with no worked transcript to fix their shape, the same gap `US-18`'s own `T1` and `US-05`'s
+own `T1` each found and closed with a `NOTE` before writing any code. That amendment is
+done — see <<t1>>.
+
+=== Scope
+
+.In scope
+* `/list` — every `ACTIVE` snippet, one line each: id, kind, and the snippet's own first
+  line of source (its "headline").
+* `/list --all` — every snippet regardless of status, each line also naming whether it is
+  active, overwritten, or dropped.
+* `/list <kind>` — `/list rules`, `/list types`, and (once a real `Snippet` exists for them)
+  `/list queries`/`/list functions`/`/list globals`/`/list imports` — `ACTIVE` snippets of
+  that kind only, the same scope as plain `/list`, just narrowed.
+* `/list <id>` — one snippet's complete, verbatim, multi-line source, whatever its current
+  status, "ready to copy" (the story's own wording).
+* `"nothing is defined"` for an empty result, from any of the four shapes above — the same
+  "no facts" uniformity `/facts` already established (US-20), not a message that varies by
+  which filter produced the emptiness.
+* `SnippetStore.all()` — the one new enumeration primitive the milestone plan's own
+  `<<store-enumeration>>` finding asked for, resolving its "one method with a filter, or four
+  named ones" question in favour of one: `SnippetStore` enumerates, `ListCommand` filters.
+* `SnippetKind.label()`/`filterKeyword()`/`fromFilterKeyword()` — the singular display noun,
+  the plural filter keyword, and the reverse lookup, all on the enum itself so a later kind
+  (`US-09`/`US-10`/`US-11`) gets `/list` support the moment it gets a real `Snippet`
+  subtype, with no change to `ListCommand`.
+
+.Out of scope, and why
+[cols="2,3",options="header"]
+|===
+| Excluded | Belongs to
+
+| `/drop`, and any mutation of a snippet's status
+| `US-27` — this story only ever reads `SnippetStore`; `SnippetStore.drop` already exists
+  (built ahead of a caller, per its own class Javadoc) and stays uncalled until `US-27` lands.
+
+| `/list --all <kind>`, or any two-token argument
+| Not in the story's own four scenarios, each of which is exactly one token. Composing
+  `--all` with a kind filter is a natural extension of the filtering `<<t5>>` builds, but
+  shipping it untested is not this story's call to make — reported as a `NoOp` naming that
+  only one argument is supported, the same narrow-grammar treatment `US-05`'s own `/help`
+  gives an unsupported shape.
+
+| `/rules`, `/types` (the compiled `KieBase`'s own view)
+| `US-28` — a structural view of what the *engine* holds (name, salience, agenda group),
+  independent of and complementary to this story's view of what the *user typed*. The two
+  share no code; `US-26`'s `SnippetKind.label()` is reused by `US-28` only insofar as `US-28`
+  needs the same singular/plural vocabulary for its own "declared types ... summarised by
+  count" line, not because either command calls the other.
+
+| `/save`
+| `US-29` — needs `<<t2>>`'s `SnippetStore.all()` too (ordered by kind rather than by id,
+  per the milestone plan), but writing a `.drl` file is a different command with a different
+  Definition of Done.
+|===
+
+== Order and Dependencies
+
+[source,text]
+----
+T1  amend US-26 (done, see user-stories.adoc)
+ │
+ ├──▶ T6  Cucumber feature ─────────────────────────────────────────┐  (written FIRST,
+ │                                                                  │   goes green LAST)
+ ├──▶ T2  SnippetStore.all(); SnippetKind label/filterKeyword ──────┐
+ │                                                                  │
+ ├──▶ T3  Outcome: SnippetsListed/SnippetSummary/SnippetShown ──────┼──▶ T5  ListCommand ──▶ T6 goes green
+ └──▶ T4  TextRenderer: render the two new cases ───────────────────┘
+----
+
+`T2`–`T4` have no dependency on one another and may proceed in parallel; `T5` needs all
+three, exactly `US-05`'s own shape.
+
+'''
+
+= The Tasks
+
+[#t1]
+== T1 Amend US-26 so its acceptance criteria are testable now
+
+*Status: done.* `user-stories.adoc`'s `US-26` section now carries a `NOTE` resolving three
+things its own Gherkin left open:
+
+* *Kind* filters on the plural noun for what a snippet defines (`types` for `declare`), not
+  the DRL keyword — and a kind with nothing installed yet is empty, not an error.
+* *Source text* in the default listing is the snippet's own first line, not the full body —
+  the complete text is `/list <id>`'s own job, mirroring `/facts` vs. `/facts $N` (US-20)
+  rather than inventing a new split.
+* *"Rejected"* in "superseded and rejected snippets are omitted" means `US-27`'s own
+  `DROPPED` status. A genuinely rejected submission never reaches `SnippetStore` at all
+  (the class's own Javadoc), so there is nothing of that kind to omit — the word is loose,
+  not a second failure mode this story has to build for.
+
+[#t2]
+== T2 `SnippetStore.all()`, and `SnippetKind`'s display/filter vocabulary
+
+*Goal.* The milestone plan's own `<<store-enumeration>>` finding, resolved: one enumeration
+method on the store, every filter (`status`, `kind`) applied by the caller. `SnippetStore`'s
+own `byId` map is already a `LinkedHashMap`, so id order is iteration order for free — the
+same reasoning `US-05`'s `T2` already applied to `CommandRegistry`.
+
+*Do.*
+
+* `List<Snippet> all()` on `SnippetStore` — every snippet ever installed, in id order,
+  whatever its current status. `List.copyOf(byId.values())`, nothing else; the class stays a
+  pure `LinkedHashMap` (its own class Javadoc), only its read surface grows.
+* `SnippetKind.label()` — the singular noun a listing row shows: `"type"` for `DECLARE`
+  (not `"declare"` — a `declare` block defines a *type*, `<<t1>>`'s own amendment), `"rule"`,
+  `"query"`, `"function"`, `"global"`, `"import"`. A `switch` expression, exhaustive by
+  construction (`P-12`) — a seventh `SnippetKind` value cannot compile without a label.
+* `SnippetKind.filterKeyword()` — the plural `/list <kind>` argument: `"types"`, `"rules"`,
+  `"queries"`, `"functions"`, `"globals"`, `"imports"`. Same exhaustive-`switch` discipline.
+* `static Optional<SnippetKind> fromFilterKeyword(String)` — the reverse lookup `<<t5>>`
+  needs to parse `/list rules`.
+
+*First failing test.* `SnippetKind.DECLARE.filterKeyword()` is `"types"`, not `"declares"` —
+the one mapping that breaks the otherwise-regular "add an s" pattern, and therefore the one
+most worth pinning explicitly.
+
+*Done when.*
+
+* `all()` on an empty store returns an empty list, not `null`.
+* `all()` includes `OVERWRITTEN` and `DROPPED` snippets, not only `ACTIVE` ones — the
+  unfiltered enumeration `<<t5>>`'s `--all` path needs.
+* `SnippetKind.fromFilterKeyword("types")` is `Optional.of(DECLARE)`;
+  `fromFilterKeyword("declares")` and `fromFilterKeyword("")` are both `Optional.empty()`.
+* Every `SnippetKind` value has a non-blank `label()` and `filterKeyword()`, asserted by an
+  `EnumSource`-parameterised test — the same exhaustiveness-by-test discipline
+  `SnippetStoreTest` already uses elsewhere in this class.
+
+*References.* `D-8`'s own "one owner per responsibility" pattern (applied here to
+`SnippetKind` rather than `CommandRegistry`). `P-4`, `P-12`. `US-26`.
+
+[#t3]
+== T3 `Outcome`: `SnippetsListed`, `SnippetSummary`, `SnippetShown`
+
+*Goal.* Mirrors `FactsListed`/`FactRow` and `FactInspected` (US-20) exactly: a table-shaped
+listing outcome, and a single-item detail outcome, because `<<t1>>`'s amendment already
+established that split as this story's own shape.
+
+*Do.*
+
+* `record SnippetSummary(int id, SnippetKind kind, SnippetStatus status, String headline)` —
+  one row. `status` is carried even for the plain `/list` case, where every row's value is
+  always `ACTIVE` — one render path for both `/list` and `/list --all` (`<<t4>>`'s own
+  choice), not two table shapes to keep in sync.
+* `record SnippetsListed(List<SnippetSummary> snippets) implements Outcome {}`.
+* `record SnippetShown(int id, SnippetKind kind, SnippetStatus status, String source)
+  implements Outcome {}` — `source` is the complete `verbatimSource`, untouched.
+
+*Done when.* Both compile as sealed-interface members; `TextRenderer`'s existing exhaustive
+`switch` (`P-12`) fails to compile until `<<t4>>` adds their cases.
+
+*References.* `D-7`, `D-16`. `P-12`. `US-26`.
+
+[#t4]
+== T4 `TextRenderer`: rendering the two new cases
+
+*Goal.* `SnippetsListed` and `SnippetShown` are each `/list`'s entire answer — the same
+"not a confirmation of a mutation" reasoning `FactsListed`/`CommandsListed` already carry, so
+neither goes through `confirmation()`/`--quiet`.
+
+*Do.*
+
+* `SnippetsListed` → an aligned table: `id`/`kind`/`status`/`headline` columns, each padded
+  to the widest value it holds (header included) plus `COLUMN_GAP`, reusing
+  `widest`/`padRight` exactly as `factsListed` already does — no new column-alignment
+  primitive. `kind` renders via `SnippetKind.label()`, `status` via
+  `SnippetStatus.name().toLowerCase()`. An empty `snippets` list renders the literal text
+  `"nothing is defined"` (`<<t1>>`'s own wording), not an empty table — the same "no facts"
+  treatment `factsListed` already gives an empty `FactsListed`. Followed by `"N snippet(s)"`,
+  the same convention `/facts`'s own `"N fact(s)"` trailer uses.
+* `SnippetShown` → a one-line header — `"[id] <kind>, <status>"` — then a blank line, then
+  `source` verbatim, untouched: no re-indentation, no re-wrapping, nothing between the
+  reader and a block they can select and paste (the story's own "ready to copy").
+
+*First failing test.* `TextRenderer.render(new Outcome.SnippetsListed(List.of()), PLAIN)`
+renders exactly `"nothing is defined"` — `<<t1>>`'s amendment made this assertion possible;
+before it, "what the empty case says" was undecided.
+
+*Done when.* Every existing `TextRendererTest` case still passes unchanged (`P-11`); a new
+case proves `SnippetShown`'s `source` field reaches the rendered text with no character
+altered — comparing the rendered block's relevant slice against the exact `verbatimSource`
+string used to construct it, not merely `.contains(...)`.
+
+*References.* `D-7`, `D-16`. `P-4`, `P-7`, `P-8`, `P-11`, `P-12`. `US-26`.
+
+[#t5]
+== T5 `ListCommand`
+
+*Goal.* The command itself — `CommandRegistry`'s eighth entry, and the first to read
+`SnippetStore` in production.
+
+*Do.*
+
+* Argument dispatch on the single stripped token (`<<t1>>`'s "one argument only" scope):
+  empty → active, unfiltered; `"--all"` → every status, unfiltered;
+  `SnippetKind.fromFilterKeyword(token)` present → active, filtered to that kind; else parse
+  as a bare non-negative integer (the same `Integer.parseInt`-with-`NumberFormatException`
+  style `FireCommand.parseBound` already uses — no `$` prefix, a different namespace from a
+  fact handle) → show one; anything else → a located `NoOp` naming what was expected.
+* The listing path: `snippetStore.all()`, filtered by status (`ACTIVE`-only unless `--all`)
+  and by kind (unless unfiltered), mapped to `SnippetSummary` — `headline` is
+  `verbatimSource.lines().findFirst().orElse("").strip()`, a pure text operation, no parsing
+  and no reflection (`P-14` untouched — this command never needs `FactCodec`).
+* The single-item path: `snippetStore.byId(new SnippetId(n))`, present → `SnippetShown`;
+  absent → `NoOp("no such snippet " + n)`.
+* `topic()` → `"Introspection and Persistence"` (Epic E, matching `US-05`'s own
+  Epic-as-topic convention) — a brand-new topic, so wherever this command is registered in
+  `Shell`'s constructor list, it opens its own `/help` section after `Querying`'s, as long as
+  it is registered after `QueryCommand` (`US-05 task T5`'s own registration-order-is-topic-
+  order mechanism, no change needed to it).
+
+*First failing test.* `Shell.execute("/list")` after one `declare` and one `rule` returns
+`Outcome.SnippetsListed` with two rows, both `ACTIVE`, in id order.
+
+*Done when.*
+
+* `/list --all` after a redefinition shows the superseded snippet as `OVERWRITTEN`, the new
+  one as `ACTIVE` — proven by redeclaring a type and listing everything.
+* `/list rules` after one `declare` and one `rule` returns only the rule.
+* `/list types` after the same returns only the declaration — pinning `<<t1>>`'s own
+  `types`-not-`declares` amendment end to end, not only at the `SnippetKind` unit level.
+* `/list 2` returns `SnippetShown` whose `source` equals the second snippet's exact
+  `verbatimSource`, byte for byte.
+* `/list 99` (never assigned) is a `NoOp` naming it, never a thrown exception.
+* `/list` on a session with nothing defined renders `"nothing is defined"` — the story's own
+  empty scenario, driven through `Shell.execute`, not only through `TextRenderer` directly.
+* `/list` never mutates anything: session fact count, declared types and the rule base are
+  all unaffected by any of the four argument shapes (`P-6`, trivially true for a pure reader,
+  proven anyway — the same discipline `US-05`'s own "session is otherwise unaffected" check
+  applied to `/help`).
+* Registered in `Shell`'s constructor as the eighth `CommandRegistry` entry;
+  `CommandRegistryTest.theRealShellRegistryHasAllMilestoneCommandsWithNonBlankMetadata`
+  extended to assert `"list"` is present.
+
+*References.* `D-7`, `D-8`, `D-16`. `P-4`, `P-6`, `P-7`, `P-10`, `P-12`, `P-14`. `US-26`.
+
+[#t6]
+== T6 Cucumber acceptance suite for US-26
+
+*Goal.* Written first, watched failing, exactly as `US-05`'s own `T6` was.
+
+*Do.*
+
+* Transcribe `US-26`'s five scenarios (post-`<<t1>>`) into
+  `src/test/resources/features/list-snippets.feature`, verbatim (`P-17`).
+* Step definitions in a new `ListSnippetsSteps` class, reusing the shared `"I type
+  {string}"` step and `DeclareFactTypesSteps`'/`DefineRulesSteps`' `"a type ... has already
+  been declared:"`/`"a rule ... already exists:"` steps — none of those are this story's own
+  concern to re-implement.
+
+*Done when.*
+
+* The feature was seen failing for the intended reason before `<<t2>>`–`<<t5>>` existed
+  (`P-2`).
+* `mvn verify` green; `RunCucumberIT` picks the feature up automatically.
+
+*References.* `P-1`, `P-2`, `P-17`. `US-26`.
+
+'''
+
+[appendix]
+= Definition of Done for the Story
+
+Beyond each task's own criteria, `US-26` is done only when Part II of the constitution is
+satisfied:
+
+[cols="1,6",options="header"]
+|===
+| ✓ | Check
+
+| ☑ | Every `US-26` scenario in scope runs and passes, and each was seen failing first
+      (`P-1`, `P-2`) — `SnippetStoreTest`/`TextRendererTest` watched failing on a missing
+      symbol before `<<t2>>`/`<<t4>>` existed; `list-snippets.feature` run against the real
+      implementation
+| ☑ | `mvn clean verify` was actually run; the result is reported as it was (`P-3`) — 417
+      surefire tests, 84 failsafe tests (76 acceptance scenarios, 363 steps, plus
+      `ShadedJarIT`'s 8), green under both the default and `-Pexecutable-model` profiles
+| ☑ | `/list` shows every active snippet's id, kind and headline; `/list --all` also shows
+      overwritten and dropped ones, each labelled; `/list <kind>` filters correctly,
+      including the `types`-not-`declares` case; `/list <id>` reproduces the exact,
+      unaltered `verbatimSource`
+| ☑ | An empty result — from any of the four argument shapes — reports "nothing is defined",
+      never an empty table or a message that varies by which filter produced it
+| ☑ | The session is unaffected by any `/list` invocation, proven by a test — no snippet
+      status changed, no fact touched, no id consumed (`P-6`)
+| ☑ | `/list` is a `CommandRegistry` entry with non-blank name, syntax, help, topic and
+      example, asserted against the real `new Shell()` registry — extending
+      `CommandRegistryTest.theRealShellRegistryHasAllMilestoneCommandsWithNonBlankMetadata`
+      rather than adding a parallel check
+| ☑ | `FactCodec` still holds the whole reflection boundary (`P-14`): `ListCommand` never
+      touches it, and never calls `FactType.get`/`set` or a generated type's accessors —
+      confirmed by grep across `src/main/java`
+| ☑ | `SnippetKind`'s new methods are exhaustive by construction (`P-12`): a `switch`
+      expression, not an `if`/`else` chain that could silently fall through for a value added
+      later
+| ☑ | Any deviation from a principle is stated in the change description — none is expected
+      for this story, but the check is run regardless
+|===

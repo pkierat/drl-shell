@@ -1,5 +1,8 @@
 package dev.kierat.drlshell.definitions;
 
+import java.util.Arrays;
+import java.util.Optional;
+
 /**
  * The six top-level DRL construct kinds the shell recognises, in the order
  * {@code docs/user-stories.adoc} Epic B and solution-design.adoc D-6 introduce them.
@@ -20,5 +23,43 @@ public enum SnippetKind {
     DECLARE,
     RULE,
     QUERY,
-    FUNCTION
+    FUNCTION;
+
+    /**
+     * The singular noun a listing row shows (US-26): {@code "type"} for {@code DECLARE} — a
+     * {@code declare} block defines a <em>type</em>, not a "declare" — {@code "rule"} for
+     * every other kind's own DRL keyword. A {@code switch} expression, exhaustive by
+     * construction (P-12): a seventh {@code SnippetKind} cannot compile without a label.
+     */
+    public String label() {
+        return switch (this) {
+            case IMPORT -> "import";
+            case GLOBAL -> "global";
+            case DECLARE -> "type";
+            case RULE -> "rule";
+            case QUERY -> "query";
+            case FUNCTION -> "function";
+        };
+    }
+
+    /**
+     * The plural {@code /list <kind>} filter keyword (US-26): {@code "types"} for {@code
+     * DECLARE}, not {@code "declares"} — the one mapping that breaks the otherwise-regular
+     * "add an s" pattern the other five kinds follow.
+     */
+    public String filterKeyword() {
+        return switch (this) {
+            case IMPORT -> "imports";
+            case GLOBAL -> "globals";
+            case DECLARE -> "types";
+            case RULE -> "rules";
+            case QUERY -> "queries";
+            case FUNCTION -> "functions";
+        };
+    }
+
+    /** The reverse of {@link #filterKeyword()} — what {@code ListCommand} parses {@code /list <kind>} through. */
+    public static Optional<SnippetKind> fromFilterKeyword(String keyword) {
+        return Arrays.stream(values()).filter(kind -> kind.filterKeyword().equals(keyword)).findFirst();
+    }
 }

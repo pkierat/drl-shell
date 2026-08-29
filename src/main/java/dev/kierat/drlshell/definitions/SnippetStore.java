@@ -96,6 +96,17 @@ public final class SnippetStore {
         return Optional.ofNullable(byId.get(id));
     }
 
+    /**
+     * Every snippet ever installed, in id order, whatever its current status (US-26) — the
+     * whole record, where {@link #activeByName}/{@link #byId}/{@link #activeByKind} each
+     * answer a narrower question. Filtering by status or kind is the caller's job ({@code
+     * ListCommand}); this class stays the plain {@code LinkedHashMap} its own class Javadoc
+     * describes, only its read surface grows.
+     */
+    public List<Snippet> all() {
+        return List.copyOf(byId.values());
+    }
+
     /** Every currently active snippet of this kind, in the order their ids were assigned. */
     public List<Snippet> activeByKind(SnippetKind kind) {
         return byId.values().stream()

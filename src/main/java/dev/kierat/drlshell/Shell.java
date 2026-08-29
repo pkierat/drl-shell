@@ -18,6 +18,7 @@ import dev.kierat.drlshell.definitions.SnippetId;
 import dev.kierat.drlshell.definitions.SnippetKind;
 import dev.kierat.drlshell.definitions.SnippetStore;
 import dev.kierat.drlshell.engine.RuleBase;
+import dev.kierat.drlshell.engine.RuleBaseInspector;
 import dev.kierat.drlshell.memory.FactCodec;
 import dev.kierat.drlshell.memory.FactHandleRegistry;
 
@@ -68,14 +69,21 @@ public final class Shell implements AutoCloseable {
         // registration order with no second, separately-maintained ordering table. /insert
         // (US-16 task T7) is this registry's second real entry, /facts (US-20 task T5) its
         // third, /fire (US-21 task T5) its fourth, /query (US-24 task T5) its fifth, /delete
-        // (US-18 task T5) its sixth, /update (US-17 task T5) its seventh — every other
-        // /command is reported as unknown (US-05) until its own story lands.
+        // (US-18 task T5) its sixth, /update (US-17 task T5) its seventh, /list (US-26 task
+        // T5) its eighth, /rules and /types (US-28 task T6) its ninth and tenth — every other
+        // /command is reported as unknown (US-05) until its own story lands. /list, /rules
+        // and /types are registered last, after /query: the first of the three opens its own
+        // /help section (Epic E, "Introspection and Persistence") only once Querying's
+        // already exists, keeping /help's topic order Session Lifecycle, Working Memory,
+        // Querying, Introspection and Persistence — the same registration-order-is-topic-
+        // order mechanism US-05 task T5 built, unchanged.
         //
         // HelpCommand is handed a Supplier<CommandRegistry>, not commandRegistry itself: it
         // is one of the commands this very registry is built from, so the registry does not
         // exist yet at this point. `this::commandRegistry` is resolved lazily, exactly as
         // `this::primeAgendaIfSafe` below already is — never called before the constructor
         // that assigns commandRegistry has returned.
+        RuleBaseInspector ruleBaseInspector = new RuleBaseInspector(ruleBase::kiePackage);
         this.commandRegistry = new CommandRegistry(List.of(
                 new HelpCommand(this::commandRegistry),
                 new InsertCommand(factCodec, factHandleRegistry, ruleBase.session()),
@@ -85,7 +93,10 @@ public final class Shell implements AutoCloseable {
                 new DeleteCommand(factHandleRegistry, factCodec, ruleBase.session(),
                         ruleBase, this::primeAgendaIfSafe, this::rulePreamble),
                 new UpdateCommand(factHandleRegistry, factCodec, ruleBase.session(),
-                        ruleBase, this::primeAgendaIfSafe, this::rulePreamble)));
+                        ruleBase, this::primeAgendaIfSafe, this::rulePreamble),
+                new ListCommand(snippetStore),
+                new RulesCommand(ruleBaseInspector, snippetStore),
+                new TypesCommand(ruleBaseInspector)));
     }
 
     /** Test seam (US-16 task T2): inject a registry pre-populated with test doubles. */

@@ -172,6 +172,27 @@ class SnippetStoreTest {
         assertThat(person.status()).isEqualTo(SnippetStatus.ACTIVE); // the value returned, unaffected
     }
 
+    @Test
+    @DisplayName("T2 (US-26): all() enumerates every snippet ever installed, in id order, "
+            + "regardless of status")
+    void allEnumeratesEverySnippetInIdOrderRegardlessOfStatus() {
+        SnippetStore store = new SnippetStore();
+        store.installDeclaration("Person", "v1", "shell/snippet-1.drl"); // becomes OVERWRITTEN
+        store.installRule("adult", "v1", "shell/snippet-2.drl");
+        store.installDeclaration("Person", "v2", "shell/snippet-3.drl"); // supersedes snippet 1
+
+        assertThat(store.all()).extracting(Snippet::id)
+                .containsExactly(new SnippetId(1), new SnippetId(2), new SnippetId(3));
+        assertThat(store.all()).extracting(Snippet::status)
+                .containsExactly(SnippetStatus.OVERWRITTEN, SnippetStatus.ACTIVE, SnippetStatus.ACTIVE);
+    }
+
+    @Test
+    @DisplayName("T2 (US-26): all() on an empty store returns an empty list, never null")
+    void allOnAnEmptyStoreIsEmpty() {
+        assertThat(new SnippetStore().all()).isEmpty();
+    }
+
     @Nested
     @DisplayName("dropping a snippet")
     class Dropping {

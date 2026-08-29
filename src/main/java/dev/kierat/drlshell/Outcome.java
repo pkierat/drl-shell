@@ -6,6 +6,7 @@ import java.util.OptionalInt;
 
 import dev.kierat.drlshell.definitions.SnippetId;
 import dev.kierat.drlshell.definitions.SnippetKind;
+import dev.kierat.drlshell.definitions.SnippetStatus;
 
 /**
  * What a completed submission produced (solution-design.adoc D-7): {@link Shell#execute}
@@ -241,6 +242,86 @@ public sealed interface Outcome {
      * Rejected} already gets.
      */
     record UnknownCommand(String attempted, List<String> suggestions) implements Outcome {}
+
+    /**
+     * {@code /list}, {@code /list --all} or {@code /list <kind>} (US-26): every snippet the
+     * request matched, one {@link SnippetSummary} each, in {@code SnippetStore.all()}'s own
+     * id order. An empty {@code snippets} is what the story's own "nothing is defined"
+     * renders from — the emptiness is carried here as data, the same discipline {@link
+     * FactsListed#rows} already follows.
+     */
+    record SnippetsListed(List<SnippetSummary> snippets) implements Outcome {}
+
+    /**
+     * One row of a {@link SnippetsListed} listing: a snippet's id, kind, current status and
+     * its own first line of source ("headline") — the compact identification the default
+     * listing needs, not the full body {@link SnippetShown} alone carries (US-26's own
+     * `/facts`-vs-`/facts $N`-shaped split). {@code status} is carried even when every row is
+     * {@code ACTIVE} (plain {@code /list}) so {@code TextRenderer} has one table shape for
+     * both that case and {@code --all}, not two to keep in sync.
+     */
+    record SnippetSummary(int id, SnippetKind kind, SnippetStatus status, String headline) {}
+
+    /**
+     * {@code /list <id>} (US-26): one snippet's complete, verbatim, multi-line {@code source}
+     * — untouched, "ready to copy" (the story's own wording) — whatever its current {@code
+     * status}. Never mutates anything; {@code SnippetStore.byId} already returns a snippet
+     * regardless of status, an id being permanent once assigned.
+     */
+    record SnippetShown(int id, SnippetKind kind, SnippetStatus status, String source) implements Outcome {}
+
+    /**
+     * {@code /rules} (US-28): every compiled rule (never a query — `RuleBaseInspector`'s own
+     * `getKnowledgeType()` filter), joined with its {@code SnippetStore} id (D-19), followed
+     * by declared types/queries/functions/globals/imports summarised by count. {@code
+     * importCount} comes from {@code SnippetStore} alone — {@code kie-api}'s own {@code
+     * KiePackage} has no concept of an import at all — and is always {@code 0} until
+     * {@code US-06} ships.
+     */
+    record RulesOverview(List<RuleSummary> rules, int typeCount, int queryCount,
+            int functionCount, int globalCount, int importCount) implements Outcome {}
+
+    /**
+     * One row of a {@link RulesOverview} listing: a rule's snippet id (the join can in
+     * principle miss, even though every real caller installs a rule into {@code RuleBase} and
+     * {@code SnippetStore} together and it never should in practice — {@code OptionalInt}
+     * says so honestly), name, salience and agenda group. {@code agendaGroup} is {@link
+     * Optional#empty()} whenever the rule declared none — never the engine's own default
+     * literal (C-15), so a rule is never shown as though its author assigned a group they did
+     * not.
+     */
+    record RuleSummary(OptionalInt snippetId, String name, int salience, Optional<String> agendaGroup) {}
+
+    /**
+     * {@code /rules <name>} (US-28): one rule's full attributes — salience, agenda group
+     * (same {@code Optional.empty()}-for-default treatment as {@link RuleSummary}), {@code
+     * no-loop}, {@code lock-on-active}, dialect — and its verbatim source, the same {@code
+     * SnippetStore} join {@code /list <id>} (US-26) already reads.
+     */
+    record RuleDetailShown(OptionalInt snippetId, String name, int salience, Optional<String> agendaGroup,
+            boolean noLoop, boolean lockOnActive, String dialect, String source) implements Outcome {}
+
+    /**
+     * {@code /types} (US-28): every declared type, its fields and its origin. An empty {@code
+     * types} is what "no types" renders from — the emptiness carried as data, the same
+     * discipline {@link FactsListed#rows}/{@link SnippetsListed#snippets} already follow.
+     */
+    record TypesListed(List<TypeSummary> types) implements Outcome {}
+
+    /**
+     * One row of a {@link TypesListed} listing: a declared type's simple name, its fields
+     * ({@link FieldSpec}, the same record {@link Defined}/{@link Replaced} already carry —
+     * name paired with declared type, not a fourth near-identical pair record) and its
+     * origin.
+     */
+    record TypeSummary(String name, List<FieldSpec> fields, TypeOrigin origin) {}
+
+    /**
+     * Where a type came from (US-28). {@code IMPORTED} is unreachable until {@code US-06}
+     * ships an import mechanism — declared anyway so {@code /types}'s eventual second origin
+     * needs no {@code Outcome} change when it arrives.
+     */
+    enum TypeOrigin { DECLARED, IMPORTED }
 
     record FieldSpec(String name, String type) {}
 

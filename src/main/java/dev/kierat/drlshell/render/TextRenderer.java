@@ -98,6 +98,15 @@ public final class TextRenderer {
             // An error (US-05, P-7's "--quiet ... MUST NOT suppress errors"), never suppressed —
             // the same treatment Rejected/TypeRedefinitionFailed/FireFailed already get.
             case Outcome.UnknownCommand unknown -> Optional.of(unknownCommand(unknown));
+            // /list's entire answer (US-26 task T4) — same reasoning as FactsListed/CommandsListed,
+            // not suppressed by --quiet.
+            case Outcome.SnippetsListed listed -> Optional.of(snippetsListed(listed));
+            case Outcome.SnippetShown shown -> Optional.of(snippetShown(shown));
+            // /rules and /types' entire answer (US-28 task T5) — same reasoning, not
+            // suppressed by --quiet.
+            case Outcome.RulesOverview overview -> Optional.of(rulesOverview(overview));
+            case Outcome.RuleDetailShown detail -> Optional.of(ruleDetailShown(detail));
+            case Outcome.TypesListed listed -> Optional.of(typesListed(listed));
         };
     }
 
@@ -272,6 +281,146 @@ public final class TextRenderer {
                 .map(name -> "/" + name)
                 .collect(Collectors.joining(", "));
         return message + " Did you mean: " + suggestions + "?";
+    }
+
+    /**
+     * {@code /list}/{@code /list --all}/{@code /list <kind>} (US-26): an aligned table —
+     * {@code id}/{@code kind}/{@code status}/{@code headline} columns, each padded to the
+     * widest value it holds (header included) plus {@link #COLUMN_GAP}, reusing {@code
+     * widest}/{@code padRight} exactly as {@link #factsListed} already does. An empty
+     * listing renders the literal text {@code "nothing is defined"} (the story's own
+     * wording), not an empty table — the same treatment {@link #factsListed} gives an empty
+     * {@code FactsListed}. {@code status} is shown even when every row is {@code ACTIVE}
+     * (plain {@code /list}), so this is the one render path for both that case and {@code
+     * --all}.
+     */
+    private static String snippetsListed(Outcome.SnippetsListed listed) {
+        if (listed.snippets().isEmpty()) {
+            return "nothing is defined";
+        }
+
+        List<String> ids = new ArrayList<>(List.of("id"));
+        List<String> kinds = new ArrayList<>(List.of("kind"));
+        List<String> statuses = new ArrayList<>(List.of("status"));
+        List<String> headlines = new ArrayList<>(List.of("headline"));
+        for (Outcome.SnippetSummary snippet : listed.snippets()) {
+            ids.add(String.valueOf(snippet.id()));
+            kinds.add(snippet.kind().label());
+            statuses.add(snippet.status().name().toLowerCase());
+            headlines.add(snippet.headline());
+        }
+
+        int idWidth = widest(ids) + COLUMN_GAP;
+        int kindWidth = widest(kinds) + COLUMN_GAP;
+        int statusWidth = widest(statuses) + COLUMN_GAP;
+
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < ids.size(); i++) {
+            text.append(' ').append(padRight(ids.get(i), idWidth))
+                    .append(padRight(kinds.get(i), kindWidth))
+                    .append(padRight(statuses.get(i), statusWidth))
+                    .append(headlines.get(i))
+                    .append('\n');
+        }
+        text.append(listed.snippets().size()).append(" snippet(s)");
+        return text.toString();
+    }
+
+    /**
+     * {@code /list <id>} (US-26): a one-line header naming the id, kind and status, then the
+     * complete {@code source} untouched — no re-indentation, no re-wrapping, nothing between
+     * the reader and a block they can select and paste (the story's own "ready to copy").
+     */
+    private static String snippetShown(Outcome.SnippetShown shown) {
+        return "[" + shown.id() + "] " + shown.kind().label() + ", " + shown.status().name().toLowerCase()
+                + "\n\n" + shown.source();
+    }
+
+    /**
+     * {@code /rules} (US-28): an aligned {@code id}/{@code name}/{@code salience}/{@code
+     * agenda-group} table — blank agenda-group cell for {@link Optional#empty()}, never the
+     * engine's own default literal (C-15) — or the literal text {@code "no rules"} if empty,
+     * the same treatment {@link #factsListed}/{@link #snippetsListed} give an empty listing.
+     * Followed by a properly-pluralised summary line: the one place this story writes real
+     * English plurals rather than reusing the {@code "(s)"} suffix convention {@link
+     * #factsListed}/{@link #snippetsListed} use, because {@code query}/{@code queries} cannot
+     * be made to fit that convention honestly.
+     */
+    private static String rulesOverview(Outcome.RulesOverview overview) {
+        StringBuilder text = new StringBuilder();
+        if (overview.rules().isEmpty()) {
+            text.append("no rules");
+        } else {
+            List<String> ids = new ArrayList<>(List.of("id"));
+            List<String> names = new ArrayList<>(List.of("name"));
+            List<String> saliences = new ArrayList<>(List.of("salience"));
+            List<String> agendaGroups = new ArrayList<>(List.of("agenda-group"));
+            for (Outcome.RuleSummary rule : overview.rules()) {
+                ids.add(rule.snippetId().isPresent() ? String.valueOf(rule.snippetId().getAsInt()) : "?");
+                names.add("\"" + rule.name() + "\"");
+                saliences.add(String.valueOf(rule.salience()));
+                agendaGroups.add(rule.agendaGroup().orElse(""));
+            }
+
+            int idWidth = widest(ids) + COLUMN_GAP;
+            int nameWidth = widest(names) + COLUMN_GAP;
+            int salienceWidth = widest(saliences) + COLUMN_GAP;
+            for (int i = 0; i < ids.size(); i++) {
+                text.append(' ').append(padRight(ids.get(i), idWidth))
+                        .append(padRight(names.get(i), nameWidth))
+                        .append(padRight(saliences.get(i), salienceWidth))
+                        .append(agendaGroups.get(i))
+                        .append('\n');
+            }
+        }
+        text.append('\n').append(countPhrase(overview.typeCount(), "declared type", "declared types"))
+                .append(", ").append(countPhrase(overview.queryCount(), "query", "queries"))
+                .append(", ").append(countPhrase(overview.functionCount(), "function", "functions"))
+                .append(", ").append(countPhrase(overview.globalCount(), "global", "globals"))
+                .append(", ").append(countPhrase(overview.importCount(), "import", "imports"));
+        return text.toString();
+    }
+
+    private static String countPhrase(int count, String singular, String plural) {
+        return count + " " + (count == 1 ? singular : plural);
+    }
+
+    /**
+     * {@code /rules <name>} (US-28): one attribute per line, then the verbatim source
+     * untouched — the same "header then unaltered block" shape {@link #snippetShown} (US-26)
+     * already established.
+     */
+    private static String ruleDetailShown(Outcome.RuleDetailShown detail) {
+        StringBuilder text = new StringBuilder();
+        text.append('"').append(detail.name()).append('"');
+        detail.snippetId().ifPresent(id -> text.append("  [snippet ").append(id).append(']'));
+        text.append('\n');
+        text.append("  salience: ").append(detail.salience()).append('\n');
+        text.append("  agenda-group: ").append(detail.agendaGroup().orElse("(default)")).append('\n');
+        text.append("  no-loop: ").append(detail.noLoop()).append('\n');
+        text.append("  lock-on-active: ").append(detail.lockOnActive()).append('\n');
+        text.append("  dialect: ").append(detail.dialect()).append('\n');
+        text.append('\n').append(detail.source());
+        return text.toString();
+    }
+
+    /**
+     * {@code /types} (US-28): one stanza per declared type — name and origin, then each field
+     * on its own line, mirroring {@link #factInspected}'s own per-field-per-line shape — or
+     * the literal text {@code "no types"} if empty.
+     */
+    private static String typesListed(Outcome.TypesListed listed) {
+        if (listed.types().isEmpty()) {
+            return "no types";
+        }
+        StringBuilder text = new StringBuilder();
+        for (Outcome.TypeSummary type : listed.types()) {
+            text.append(type.name()).append(" (").append(type.origin().name().toLowerCase()).append(")\n");
+            for (Outcome.FieldSpec field : type.fields()) {
+                text.append("  ").append(field.name()).append(" : ").append(field.type()).append('\n');
+            }
+        }
+        return text.substring(0, text.length() - 1);
     }
 
     /**

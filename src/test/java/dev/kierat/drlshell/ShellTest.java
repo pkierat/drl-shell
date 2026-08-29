@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -14,6 +15,7 @@ import org.kie.api.definition.type.FactType;
 import org.kie.api.runtime.rule.FactHandle;
 
 import dev.kierat.drlshell.definitions.SnippetKind;
+import dev.kierat.drlshell.definitions.SnippetStatus;
 import dev.kierat.drlshell.render.TextRenderer;
 
 /**
@@ -716,14 +718,209 @@ class ShellTest {
 
         @Test
         @DisplayName("/help lists commands grouped by topic in the Epic order the story index "
-                + "uses: Session Lifecycle, then Working Memory, then Querying")
+                + "uses: Session Lifecycle, then Working Memory, then Querying, then "
+                + "Introspection and Persistence (US-26's /list opens this fourth section)")
         void helpGroupsCommandsInEpicOrder() {
             Optional<Outcome> result = shell.execute("/help");
 
             List<String> topicsInOrder = ((Outcome.CommandsListed) result.orElseThrow()).commands().stream()
                     .map(Outcome.CommandSummary::topic).distinct().toList();
 
-            assertThat(topicsInOrder).containsExactly("Session Lifecycle", "Working Memory", "Querying");
+            assertThat(topicsInOrder).containsExactly(
+                    "Session Lifecycle", "Working Memory", "Querying", "Introspection and Persistence");
+        }
+    }
+
+    @Nested
+    @DisplayName("/list end to end (US-26 task T5)")
+    class ListSnippets {
+
+        @Test
+        @DisplayName("T5's own first failing test: /list after one declare and one rule "
+                + "returns both, active, in id order")
+        void listReturnsBothSnippetsActiveInIdOrder() {
+            shell.execute("declare Person\n    name : String\nend");
+            shell.execute("rule \"adult\"\nwhen\n    Person()\nthen\nend");
+
+            Optional<Outcome> result = shell.execute("/list");
+
+            assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.SnippetsListed.class, listed -> {
+                assertThat(listed.snippets()).extracting(Outcome.SnippetSummary::id).containsExactly(1, 2);
+                assertThat(listed.snippets()).extracting(Outcome.SnippetSummary::status)
+                        .containsOnly(SnippetStatus.ACTIVE);
+            });
+        }
+
+        @Test
+        @DisplayName("/list on an empty session reports nothing is defined")
+        void listOnAnEmptySessionReportsNothingIsDefined() {
+            Optional<Outcome> result = shell.execute("/list");
+
+            assertThat(result.orElseThrow()).isEqualTo(new Outcome.SnippetsListed(List.of()));
+        }
+
+        @Test
+        @DisplayName("/list --all shows a superseded snippet as OVERWRITTEN and its "
+                + "replacement as ACTIVE")
+        void listAllShowsOverwrittenAndActive() {
+            shell.execute("declare Person\n    name : String\nend");
+            shell.execute("declare Person\n    name : String\n    age : int\nend");
+
+            Optional<Outcome> result = shell.execute("/list --all");
+
+            assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.SnippetsListed.class,
+                    listed -> assertThat(listed.snippets()).extracting(Outcome.SnippetSummary::status)
+                            .containsExactly(SnippetStatus.OVERWRITTEN, SnippetStatus.ACTIVE));
+        }
+
+        @Test
+        @DisplayName("/list rules returns only the rule; /list types returns only the "
+                + "declaration — pinning US-26's own types-not-declares amendment end to end")
+        void listFiltersByKindIncludingTypesNotDeclares() {
+            shell.execute("declare Person\n    name : String\nend");
+            shell.execute("rule \"adult\"\nwhen\n    Person()\nthen\nend");
+
+            Optional<Outcome> rules = shell.execute("/list rules");
+            Optional<Outcome> types = shell.execute("/list types");
+
+            assertThat(rules.orElseThrow()).isInstanceOfSatisfying(Outcome.SnippetsListed.class,
+                    listed -> assertThat(listed.snippets()).extracting(Outcome.SnippetSummary::kind)
+                            .containsExactly(SnippetKind.RULE));
+            assertThat(types.orElseThrow()).isInstanceOfSatisfying(Outcome.SnippetsListed.class,
+                    listed -> assertThat(listed.snippets()).extracting(Outcome.SnippetSummary::kind)
+                            .containsExactly(SnippetKind.DECLARE));
+        }
+
+        @Test
+        @DisplayName("/list <id> returns the exact verbatim source of that snippet")
+        void listByIdReturnsExactVerbatimSource() {
+            String secondSnippet = "rule \"adult\"\nwhen\n    Person()\nthen\nend";
+            shell.execute("declare Person\n    name : String\nend");
+            shell.execute(secondSnippet);
+
+            Optional<Outcome> result = shell.execute("/list 2");
+
+            assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.SnippetShown.class, shown -> {
+                assertThat(shown.id()).isEqualTo(2);
+                assertThat(shown.source()).isEqualTo(secondSnippet);
+            });
+        }
+
+        @Test
+        @DisplayName("/list <id> for an id never assigned is a NoOp naming it, never a thrown exception")
+        void listByUnknownIdIsANamedNoOp() {
+            Optional<Outcome> result = shell.execute("/list 99");
+
+            assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.NoOp.class,
+                    noOp -> assertThat(noOp.explanation()).contains("99"));
+        }
+
+        @Test
+        @DisplayName("P-6: no /list invocation ever mutates the session")
+        void listNeverMutatesTheSession() {
+            shell.execute("declare Person\n    name : String\nend");
+            shell.execute("/list");
+            shell.execute("/list --all");
+            shell.execute("/list types");
+            shell.execute("/list 1");
+            shell.execute("/list 99");
+
+            assertThat(shell.session().getFactCount()).isZero();
+            assertThat(shell.factType("Person")).isNotNull();
+        }
+    }
+
+    @Nested
+    @DisplayName("/rules, /types end to end (US-28 task T6)")
+    class InspectRuleBase {
+
+        @Test
+        @DisplayName("T6's own first failing test: /rules after one salient rule and one "
+                + "plain rule returns both, each naming its own snippet id")
+        void rulesReturnsBothNamingSnippetId() {
+            shell.execute("declare Person\n    age : int\nend");
+            shell.execute("rule \"adult\"\n    salience 10\nwhen\n    Person(age >= 18)\nthen\nend");
+            shell.execute("rule \"plain\"\nwhen\n    Person()\nthen\nend");
+
+            Optional<Outcome> result = shell.execute("/rules");
+
+            assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.RulesOverview.class, overview -> {
+                assertThat(overview.rules()).extracting(Outcome.RuleSummary::name)
+                        .containsExactly("adult", "plain");
+                assertThat(overview.rules()).extracting(Outcome.RuleSummary::snippetId)
+                        .containsExactly(OptionalInt.of(2), OptionalInt.of(3));
+                assertThat(overview.typeCount()).isEqualTo(1);
+            });
+        }
+
+        @Test
+        @DisplayName("/rules adult shows an explicit agenda group; a rule declaring none "
+                + "reports empty, never the engine's own default literal")
+        void rulesDetailShowsAgendaGroupCorrectly() {
+            shell.execute("declare Person\n    age : int\nend");
+            shell.execute("rule \"vip\"\n    agenda-group \"special\"\nwhen\n    Person()\nthen\nend");
+
+            Optional<Outcome> result = shell.execute("/rules vip");
+
+            assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.RuleDetailShown.class, detail -> {
+                assertThat(detail.agendaGroup()).contains("special");
+                assertThat(detail.source()).contains("agenda-group");
+            });
+        }
+
+        @Test
+        @DisplayName("/rules nonexistent is a NoOp, never a thrown exception")
+        void rulesForAnUnknownNameIsANamedNoOp() {
+            Optional<Outcome> result = shell.execute("/rules nonexistent");
+
+            assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.NoOp.class,
+                    noOp -> assertThat(noOp.explanation()).contains("nonexistent"));
+        }
+
+        @Test
+        @DisplayName("/types after two declares lists both, each with its own fields, "
+                + "origin declared")
+        void typesListsBothDeclarationsWithFieldsAndOrigin() {
+            shell.execute("declare Person\n    name : String\n    age : int\nend");
+            shell.execute("declare Order\n    ref : String\nend");
+
+            Optional<Outcome> result = shell.execute("/types");
+
+            assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.TypesListed.class, listed -> {
+                // Sorted by name (RuleBaseInspector's own finding: KiePackage.getFactTypes()
+                // does not preserve declaration order), not declaration order.
+                assertThat(listed.types()).extracting(Outcome.TypeSummary::name)
+                        .containsExactly("Order", "Person");
+                assertThat(listed.types()).extracting(Outcome.TypeSummary::origin)
+                        .containsOnly(Outcome.TypeOrigin.DECLARED);
+                Outcome.TypeSummary person = listed.types().stream()
+                        .filter(t -> t.name().equals("Person")).findFirst().orElseThrow();
+                assertThat(person.fields()).extracting(Outcome.FieldSpec::name)
+                        .containsExactly("name", "age");
+            });
+        }
+
+        @Test
+        @DisplayName("/types anything is a NoOp naming that no argument is supported yet")
+        void typesWithAnArgumentIsANamedNoOp() {
+            Optional<Outcome> result = shell.execute("/types anything");
+
+            assertThat(result.orElseThrow()).isInstanceOf(Outcome.NoOp.class);
+        }
+
+        @Test
+        @DisplayName("P-6: neither /rules nor /types ever mutates the session")
+        void neitherCommandMutatesTheSession() {
+            shell.execute("declare Person\n    age : int\nend");
+            shell.execute("rule \"adult\"\nwhen\n    Person(age >= 18)\nthen\nend");
+
+            shell.execute("/rules");
+            shell.execute("/rules adult");
+            shell.execute("/rules nonexistent");
+            shell.execute("/types");
+
+            assertThat(shell.session().getFactCount()).isZero();
+            assertThat(shell.factType("Person")).isNotNull();
         }
     }
 

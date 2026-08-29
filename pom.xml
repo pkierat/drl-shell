@@ -136,6 +136,18 @@
       <artifactId>drools-drl-parser</artifactId>
     </dependency>
 
+    <!--
+      RuleBaseInspector (US-28) reads a compiled rule's salience and agenda group through
+      RuleImpl, since kie-api's own Rule exposes neither (C-15) — measured identical under
+      both engine profiles below, but still an internal class, not kie-api. Declared
+      explicitly for the same reason drools-drl-parser is above: both profiles must carry it,
+      and only one of the two pulls it in unannounced otherwise.
+    -->
+    <dependency>
+      <groupId>org.drools</groupId>
+      <artifactId>drools-base</artifactId>
+    </dependency>
+
     <!-- ==================== test ==================== -->
 
     <dependency>

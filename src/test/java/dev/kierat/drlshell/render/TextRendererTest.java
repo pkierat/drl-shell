@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import dev.kierat.drlshell.Outcome;
 import dev.kierat.drlshell.definitions.SnippetId;
 import dev.kierat.drlshell.definitions.SnippetKind;
+import dev.kierat.drlshell.definitions.SnippetStatus;
 
 /**
  * {@code TextRenderer} turns each {@code Outcome} case into exactly what the stories
@@ -985,6 +986,190 @@ class TextRendererTest {
             TextRenderer.Options quiet = new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH);
 
             assertThat(TextRenderer.render(unknown, quiet)).isPresent();
+        }
+    }
+
+    @Nested
+    @DisplayName("SnippetsListed (US-26 task T4)")
+    class SnippetsListedRendering {
+
+        @Test
+        @DisplayName("T4's own first failing test: an empty listing renders exactly "
+                + "\"nothing is defined\", not an empty table")
+        void emptyListingRendersNothingIsDefined() {
+            Outcome.SnippetsListed listed = new Outcome.SnippetsListed(List.of());
+
+            assertThat(TextRenderer.render(listed, PLAIN).orElseThrow()).isEqualTo("nothing is defined");
+        }
+
+        @Test
+        @DisplayName("an aligned table with id, kind, status and headline columns, followed "
+                + "by the row count")
+        void rendersAnAlignedTableFollowedByTheCount() {
+            Outcome.SnippetsListed listed = new Outcome.SnippetsListed(List.of(
+                    new Outcome.SnippetSummary(1, SnippetKind.DECLARE, SnippetStatus.ACTIVE, "declare Person"),
+                    new Outcome.SnippetSummary(2, SnippetKind.RULE, SnippetStatus.ACTIVE, "rule \"adult\"")));
+
+            String rendered = TextRenderer.render(listed, PLAIN).orElseThrow();
+
+            assertThat(rendered)
+                    .contains("1").contains("type").contains("active").contains("declare Person")
+                    .contains("2").contains("rule").contains("rule \"adult\"")
+                    .contains("2 snippet(s)");
+        }
+
+        @Test
+        @DisplayName("--all shows overwritten and dropped snippets, each labelled")
+        void allShowsOverwrittenAndDroppedSnippetsLabelled() {
+            Outcome.SnippetsListed listed = new Outcome.SnippetsListed(List.of(
+                    new Outcome.SnippetSummary(1, SnippetKind.DECLARE, SnippetStatus.OVERWRITTEN, "declare Person"),
+                    new Outcome.SnippetSummary(2, SnippetKind.DECLARE, SnippetStatus.DROPPED, "declare Order"),
+                    new Outcome.SnippetSummary(3, SnippetKind.DECLARE, SnippetStatus.ACTIVE, "declare Person")));
+
+            String rendered = TextRenderer.render(listed, PLAIN).orElseThrow();
+
+            assertThat(rendered).contains("overwritten").contains("dropped").contains("active");
+        }
+
+        @Test
+        @DisplayName("never suppressed by --quiet — this is the command's entire answer")
+        void neverSuppressedByQuiet() {
+            Outcome.SnippetsListed listed = new Outcome.SnippetsListed(List.of());
+            TextRenderer.Options quiet = new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH);
+
+            assertThat(TextRenderer.render(listed, quiet)).isPresent();
+        }
+    }
+
+    @Nested
+    @DisplayName("SnippetShown (US-26 task T4)")
+    class SnippetShownRendering {
+
+        @Test
+        @DisplayName("T4's own first failing test: the source reaches the rendered text "
+                + "verbatim, character for character")
+        void sourceReachesTheRenderedTextVerbatim() {
+            String source = "declare Person\n    name : String\n    age  : int\nend";
+            Outcome.SnippetShown shown = new Outcome.SnippetShown(4, SnippetKind.DECLARE, SnippetStatus.ACTIVE, source);
+
+            String rendered = TextRenderer.render(shown, PLAIN).orElseThrow();
+
+            assertThat(rendered).as("the exact source block, unaltered").endsWith(source);
+        }
+
+        @Test
+        @DisplayName("a header identifies the snippet's id, kind and status")
+        void headerIdentifiesIdKindAndStatus() {
+            Outcome.SnippetShown shown = new Outcome.SnippetShown(4, SnippetKind.RULE, SnippetStatus.OVERWRITTEN, "rule \"adult\"\nwhen\nthen\nend");
+
+            String rendered = TextRenderer.render(shown, PLAIN).orElseThrow();
+
+            assertThat(rendered).contains("4").contains("rule").contains("overwritten");
+        }
+    }
+
+    @Nested
+    @DisplayName("RulesOverview (US-28 task T5)")
+    class RulesOverviewRendering {
+
+        @Test
+        @DisplayName("T5's own first failing test: an empty rule list renders \"no rules\" "
+                + "plus the (all-zero) summary line")
+        void emptyRuleListRendersNoRulesPlusSummary() {
+            Outcome.RulesOverview overview = new Outcome.RulesOverview(List.of(), 0, 0, 0, 0, 0);
+
+            String rendered = TextRenderer.render(overview, PLAIN).orElseThrow();
+
+            assertThat(rendered).contains("no rules");
+        }
+
+        @Test
+        @DisplayName("a rule with an explicit agenda group shows it; one with none never "
+                + "shows the engine's own default literal")
+        void explicitAgendaGroupShownDefaultNever() {
+            Outcome.RulesOverview overview = new Outcome.RulesOverview(List.of(
+                    new Outcome.RuleSummary(OptionalInt.of(2), "adult", 10, Optional.empty()),
+                    new Outcome.RuleSummary(OptionalInt.of(3), "vip", 0, Optional.of("special"))),
+                    2, 1, 0, 0, 0);
+
+            String rendered = TextRenderer.render(overview, PLAIN).orElseThrow();
+
+            assertThat(rendered).contains("adult").contains("vip").contains("special");
+            assertThat(rendered).doesNotContain("MAIN");
+        }
+
+        @Test
+        @DisplayName("the summary line reports declared types, queries, functions, globals "
+                + "and imports with correct English plurals")
+        void summaryLineReportsCountsWithCorrectPlurals() {
+            Outcome.RulesOverview overview = new Outcome.RulesOverview(List.of(), 1, 2, 0, 0, 1);
+
+            String rendered = TextRenderer.render(overview, PLAIN).orElseThrow();
+
+            assertThat(rendered).contains("1 declared type").contains("2 queries").contains("1 import");
+        }
+
+        @Test
+        @DisplayName("never suppressed by --quiet — this is the command's entire answer")
+        void neverSuppressedByQuiet() {
+            Outcome.RulesOverview overview = new Outcome.RulesOverview(List.of(), 0, 0, 0, 0, 0);
+            TextRenderer.Options quiet = new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH);
+
+            assertThat(TextRenderer.render(overview, quiet)).isPresent();
+        }
+    }
+
+    @Nested
+    @DisplayName("RuleDetailShown (US-28 task T5)")
+    class RuleDetailShownRendering {
+
+        @Test
+        @DisplayName("T5's own first failing test: shows the attributes and the verbatim source")
+        void showsAttributesAndVerbatimSource() {
+            String source = "rule \"adult\"\nwhen\n    Person(age >= 18)\nthen\nend";
+            Outcome.RuleDetailShown shown = new Outcome.RuleDetailShown(
+                    OptionalInt.of(2), "adult", 10, Optional.empty(), false, true, "java", source);
+
+            String rendered = TextRenderer.render(shown, PLAIN).orElseThrow();
+
+            assertThat(rendered).contains("adult").contains("10").contains("java").endsWith(source);
+        }
+
+        @Test
+        @DisplayName("an explicit agenda group is shown; none never shows the engine's own "
+                + "default literal")
+        void explicitAgendaGroupShownDefaultNever() {
+            Outcome.RuleDetailShown shown = new Outcome.RuleDetailShown(
+                    OptionalInt.of(3), "vip", 0, Optional.of("special"), false, false, "java", "rule \"vip\"\nend");
+
+            assertThat(TextRenderer.render(shown, PLAIN).orElseThrow()).contains("special");
+        }
+    }
+
+    @Nested
+    @DisplayName("TypesListed (US-28 task T5)")
+    class TypesListedRendering {
+
+        @Test
+        @DisplayName("T5's own first failing test: an empty listing renders \"no types\"")
+        void emptyListingRendersNoTypes() {
+            Outcome.TypesListed listed = new Outcome.TypesListed(List.of());
+
+            assertThat(TextRenderer.render(listed, PLAIN).orElseThrow()).contains("no types");
+        }
+
+        @Test
+        @DisplayName("each type's fields render one per line, with its origin")
+        void eachTypesFieldsRenderOnePerLineWithOrigin() {
+            Outcome.TypesListed listed = new Outcome.TypesListed(List.of(new Outcome.TypeSummary(
+                    "Person",
+                    List.of(new Outcome.FieldSpec("name", "String"), new Outcome.FieldSpec("age", "int")),
+                    Outcome.TypeOrigin.DECLARED)));
+
+            String rendered = TextRenderer.render(listed, PLAIN).orElseThrow();
+
+            assertThat(rendered).contains("Person").contains("name").contains("String")
+                    .contains("age").contains("int").containsIgnoringCase("declared");
         }
     }
 }

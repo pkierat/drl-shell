@@ -65,6 +65,20 @@ class RuleBaseTest {
         assertThat(ruleBase.factType("Person")).isPresent();
     }
 
+    @Test
+    @DisplayName("T3 (US-28): kiePackage() is empty for a fresh session, present and named "
+            + "'shell' once a declaration exists")
+    void kiePackageIsEmptyThenPresentOnceADeclarationExists() {
+        ruleBase = new RuleBase();
+
+        assertThat(ruleBase.kiePackage()).isEmpty();
+
+        ruleBase.add("src/main/resources/shell/snippet-1.drl", DECLARE_PERSON);
+
+        assertThat(ruleBase.kiePackage()).isPresent();
+        assertThat(ruleBase.kiePackage().orElseThrow().getName()).isEqualTo("shell");
+    }
+
     @Nested
     @DisplayName("T5's first failing test: a consequence using a sibling resource's global")
     class SiblingGlobalRejection {
