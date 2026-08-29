@@ -1255,4 +1255,72 @@ class TextRendererTest {
             assertThat(TextRenderer.render(refused, quiet)).isPresent();
         }
     }
+
+    @Nested
+    @DisplayName("Saved (US-29 task T4)")
+    class SavedRendering {
+
+        @Test
+        @DisplayName("T4's own first failing test: names the path, the count, and states "
+                + "plainly that only definitions were saved")
+        void namesPathCountAndStatesOnlyDefinitionsWereSaved() {
+            Outcome.Saved saved = new Outcome.Saved("rules.drl", 3);
+
+            String rendered = TextRenderer.render(saved, PLAIN).orElseThrow();
+
+            assertThat(rendered).contains("rules.drl").contains("3")
+                    .containsIgnoringCase("working memory not included");
+        }
+    }
+
+    @Nested
+    @DisplayName("SaveFailed (US-29 task T4)")
+    class SaveFailedRendering {
+
+        @Test
+        @DisplayName("T4's own first failing test: names the path and the reason")
+        void namesPathAndReason() {
+            Outcome.SaveFailed failed = new Outcome.SaveFailed("/no/such/dir/x.drl", "No such file or directory");
+
+            String rendered = TextRenderer.render(failed, PLAIN).orElseThrow();
+
+            assertThat(rendered).contains("/no/such/dir/x.drl").contains("No such file or directory");
+        }
+
+        @Test
+        @DisplayName("never suppressed by --quiet (P-7) — an error, not a confirmation")
+        void neverSuppressedByQuiet() {
+            Outcome.SaveFailed failed = new Outcome.SaveFailed("x.drl", "reason");
+            TextRenderer.Options quiet = new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH);
+
+            assertThat(TextRenderer.render(failed, quiet)).isPresent();
+        }
+    }
+
+    @Nested
+    @DisplayName("OverwriteConfirmationRequired (US-29 task T4)")
+    class OverwriteConfirmationRequiredRendering {
+
+        @Test
+        @DisplayName("T4's own first failing test: names the path and asks yes/no/cancel")
+        void namesPathAndAsksYesNoCancel() {
+            Outcome.OverwriteConfirmationRequired confirmation =
+                    new Outcome.OverwriteConfirmationRequired("rules.drl");
+
+            String rendered = TextRenderer.render(confirmation, PLAIN).orElseThrow();
+
+            assertThat(rendered).contains("rules.drl").contains("yes").contains("no").contains("/cancel");
+        }
+
+        @Test
+        @DisplayName("never suppressed by --quiet — a question, not a confirmation of a "
+                + "mutation that already happened")
+        void neverSuppressedByQuiet() {
+            Outcome.OverwriteConfirmationRequired confirmation =
+                    new Outcome.OverwriteConfirmationRequired("rules.drl");
+            TextRenderer.Options quiet = new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH);
+
+            assertThat(TextRenderer.render(confirmation, quiet)).isPresent();
+        }
+    }
 }

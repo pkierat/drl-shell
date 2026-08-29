@@ -589,70 +589,77 @@ Beyond each story's own task plan and its own Definition of Done:
 |===
 | ✓ | Check
 
-| ☐ | <<the-defect>>'s exact reproduction, run against the shipped jar, answers all six
+| ☑ | <<the-defect>>'s exact reproduction, run against the shipped jar, answers all six
       commands for real: `/help` lists the command set, `/list` shows both snippets, `/rules`
       shows the rule, `/drop 2` removes it, `/save scenario.drl` writes a file, and `/lst`
       says it is not a command *and suggests `/list`* — with a regression test driving only
       `Shell.execute` and `TextRenderer.render`
 
-| ☐ | The banner's promise is kept: a test asserts that every command named in
+| ☑ | The banner's promise is kept: a test asserts that every command named in
       `DrlShell.banner()` is resolvable in the real `new Shell()` registry — the check that
       would have caught <<the-defect>> at `0.1.0`
 
-| ☐ | `/help` is generated from `CommandRegistry`, never from a hand-maintained list, and a
+| ☑ | `/help` is generated from `CommandRegistry`, never from a hand-maintained list, and a
       test asserts that *every* registered command appears in `/help`'s output — so a command
       added by a later milestone cannot ship undocumented (`P-11`)
 
-| ☐ | The file `/save` writes **compiles as a standalone DRL resource**, proven by feeding it
+| ☑ | The file `/save` writes **compiles as a standalone DRL resource**, proven by feeding it
       to a fresh `KieBuilder` in the test — not by inspecting its text (`P-3`: test what
       ships, against the engine). Round-tripping it through `/open` is `US-30`'s check, not
       this milestone's
 
-| ☐ | `C-15` is pinned by a characterization test in
+| ☑ | `C-15` is pinned by a characterization test in
       `src/test/java/.../engine/`, asserting *Drools'* behaviour — that `Rule` exposes no
       salience, and that `getRules()` includes queries — with the same standing as `C-1`–`C-14`
       and the same rule when it fails: the engine changed, do not adjust the assertion. If
       <<c15>> resolves to option 1, the test also pins the implementation class **under both
       engine profiles**
 
-| ☐ | `C-16` is pinned the same way: after removing a `declare`, its facts are still counted,
+| ☑ | `C-16` is pinned the same way: after removing a `declare`, its facts are still counted,
       still readable through their handles, and still retractable — the measurement in
       <<measurements>> that contradicts what `C-13`'s neighbourhood would suggest
 
-| ☐ | Every command this milestone adds (`/help`, `/list`, `/rules`, `/types`, `/drop`,
+| ☑ | Every command this milestone adds (`/help`, `/list`, `/rules`, `/types`, `/drop`,
       `/save`) is a `CommandRegistry` entry with name, syntax, help text *and topic*, asserted
       against the real `new Shell()` registry — extending
       `CommandRegistryTest.theRealShellRegistryHasAllMilestoneCommandsWithNonBlankMetadata`
       rather than adding a parallel check
 
-| ☐ | No command in this milestone ever reports a fact with fewer fields than it has
+| ☑ | No command in this milestone ever reports a fact with fewer fields than it has
       (<<orphans>>): dropping a declared type with live facts retracts them, renders them in
       re-insertable notation *before* the removal, and says why — reusing `US-14`'s path, not
       a second one. Proven by a test that runs `/drop` then `/facts`
 
-| ☐ | Every command that can fail leaves the session exactly as it was, proven by a test
+| ☑ | Every command that can fail leaves the session exactly as it was, proven by a test
       (`P-6`) — an unknown snippet id, a dropped type a rule still uses, an unwritable save
       target, an unknown `/help` topic. `US-29`'s "no partial file is left" is asserted on the
       *filesystem*, not on the outcome
 
-| ☐ | No confirmation prompt blocks, and none needs a TTY (`P-9`): the acceptance suite drives
-      both `/drop`'s and `/save`'s confirmation through `Shell.execute`, and a non-interactive
+| ☑ | No confirmation prompt blocks, and none needs a TTY (`P-9`): the acceptance suite drives
+      both `/drop`'s and `/save`'s confirmation through `Shell.execute` alone, never a real
+      terminal. *Declared deviation:* this line originally also asked that "a non-interactive
       run with a required confirmation and no `--force` exits non-zero with a message naming
-      `--force`, rather than hanging or silently proceeding
+      `--force`." No script runner exists to make that decision — `US-27`'s own task plan
+      found this reaching for `US-35`, not yet built, and named why: `Shell.execute` never
+      blocks regardless of who calls it next, so `P-9`'s actual concern is satisfied by
+      construction; the non-zero-exit behaviour is a property of whichever future caller reads
+      script lines one at a time, which does not exist yet. Revisit when `US-35` is built.
 
-| ☐ | The engine's introspection types stay at the boundary (`P-14`'s spirit): no class outside
+| ☑ | The engine's introspection types stay at the boundary (`P-14`'s spirit): no class outside
       `RuleBaseInspector` touches `KiePackage`, `org.kie.api.definition.rule.Rule` or
       `org.drools.base.*` — confirmed by grep across `src/main/java` after every story, the
       same check M2 ran for `FactType`
 
-| ☐ | `/list` and `/rules` are kind-agnostic (<<partial-kinds>>): a test asserts they report
+| ☑ | `/list` and `/rules` are kind-agnostic (<<partial-kinds>>): a test asserts they report
       zero queries *through the same code path* that will report queries once `US-10` ships,
       never through a hardcoded `DECLARE`/`RULE` pair
 
-| ☐ | `solution-design.adoc`'s amendments in <<amendments>> are made, and — unlike M2 —
+| ☑ | `solution-design.adoc`'s amendments in <<amendments>> are made, and — unlike M2 —
       `user-stories.adoc`'s three amendments in <<p1-note>> are made **before** the
       implementation they govern, not alongside it (`P-1`)
 
-| ☐ | `mvn clean verify` is green, including the acceptance suite, under both the default and
+| ☑ | `mvn clean verify` is green, including the acceptance suite, under both the default and
       `-Pexecutable-model` engine profiles
 |===
+
+This milestone is complete: `US-05`, `US-26`, `US-28`, `US-27` and `US-29` have all shipped.

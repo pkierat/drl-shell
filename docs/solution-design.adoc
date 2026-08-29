@@ -1186,6 +1186,14 @@ only. Changing an import or a global rebuilds exactly those, and never a declare
 `DiagnosticMapper` subtracts the preamble's line count per resource, so the offset varies
 with the number of active imports and globals rather than being a constant (<<c4>>).
 
+*`DrlWriter` (US-29) is this preamble's inverse, not a second copy of it.* Every installed
+resource carries its own repeated copy of the active imports and globals, forced by
+<<c1>>'s sibling-resource isolation; an *exported* file has no such isolation to work
+around, so `DrlWriter` emits the package line, the imports and the globals exactly once,
+followed by each selected snippet's own verbatim body, never `PreambleBuilder`'s
+per-resource repetition. A future reader comparing the two should not mistake one for a bug
+in the other — they solve different problems for different consumers of the same text.
+
 [#d4]
 === D-4 One definition per snippet
 
@@ -2132,6 +2140,7 @@ rather than merely scoping it.
 | `QueryRunner` | US-19, US-23, US-24
 | `AgendaInspector`, `SessionHolder` | US-21, US-22
 | `RuleBaseInspector` | US-28
+| `DrlWriter` | US-29
 | `SessionClassLoader` | US-04
 | `OutcomeRenderer` | US-25, US-28, US-35, US-36
 |===

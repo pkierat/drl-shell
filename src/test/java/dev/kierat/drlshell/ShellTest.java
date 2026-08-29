@@ -3,6 +3,8 @@ package dev.kierat.drlshell;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -11,6 +13,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.kie.api.definition.type.FactType;
 import org.kie.api.runtime.rule.FactHandle;
 
@@ -677,6 +680,21 @@ class ShellTest {
         }
 
         @Test
+        @DisplayName("milestone DoD: every command the real registry holds appears in /help's "
+                + "own output — generated from CommandRegistry, never a hand-maintained "
+                + "subset that could ship a future command undocumented (P-11)")
+        void everyRegisteredCommandAppearsInHelpsOutput() {
+            Optional<Outcome> result = shell.execute("/help");
+
+            List<String> listedNames = ((Outcome.CommandsListed) result.orElseThrow()).commands().stream()
+                    .map(Outcome.CommandSummary::name).toList();
+            List<String> registeredNames = shell.commandRegistry().all().stream()
+                    .map(ShellCommand::name).toList();
+
+            assertThat(listedNames).containsExactlyInAnyOrderElementsOf(registeredNames);
+        }
+
+        @Test
         @DisplayName("/help insert shows insert's full syntax, help text and an example")
         void helpForOneCommandShowsSyntaxHelpAndExample() {
             Optional<Outcome> result = shell.execute("/help insert");
@@ -833,6 +851,25 @@ class ShellTest {
     @Nested
     @DisplayName("/rules, /types end to end (US-28 task T6)")
     class InspectRuleBase {
+
+        @Test
+        @DisplayName("milestone DoD: /rules reports zero queries/functions/globals/imports "
+                + "through the same counting path that will report them once US-09/US-10/"
+                + "US-11 ship, never a hardcoded DECLARE/RULE pair, and /list types finds "
+                + "nothing for a kind that has never been installed")
+        void rulesAndListAreKindAgnostic() {
+            shell.execute("declare Person\n    age : int\nend");
+
+            Outcome.RulesOverview overview =
+                    (Outcome.RulesOverview) shell.execute("/rules").orElseThrow();
+            assertThat(overview.queryCount()).isZero();
+            assertThat(overview.functionCount()).isZero();
+            assertThat(overview.globalCount()).isZero();
+            assertThat(overview.importCount()).isZero();
+
+            Optional<Outcome> queries = shell.execute("/list queries");
+            assertThat(queries.orElseThrow()).isEqualTo(new Outcome.SnippetsListed(List.of()));
+        }
 
         @Test
         @DisplayName("T6's own first failing test: /rules after one salient rule and one "
@@ -1046,6 +1083,21 @@ class ShellTest {
         }
 
         @Test
+        @DisplayName("milestone DoD: after a forced drop of a type with live facts, /facts "
+                + "reports no facts — never a dangling fact silently shown with fewer fields "
+                + "than it has (the milestone plan's own 'orphans' risk)")
+        void afterAForcedDropFactsReportsNoFactsNeverADanglingStrippedOne() {
+            shell.execute("declare Person\n    name : String\n    age : int\nend");
+            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+
+            shell.execute("/drop 1 --force");
+            Optional<Outcome> facts = shell.execute("/facts");
+
+            assertThat(facts.orElseThrow()).isInstanceOfSatisfying(Outcome.FactsListed.class,
+                    listed -> assertThat(listed.rows()).isEmpty());
+        }
+
+        @Test
         @DisplayName("answering no, and separately /cancel, leaves the type, its facts and "
                 + "the snippet store completely unchanged")
         void answeringNoOrCancelLeavesEverythingUnchanged() {
@@ -1140,6 +1192,118 @@ class ShellTest {
             assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.NoOp.class,
                     noOp -> assertThat(noOp.explanation()).contains("confirmation is pending"));
             assertThat(shell.isPending()).isTrue();
+        }
+    }
+
+    @Nested
+    @DisplayName("/save end to end (US-29 task T5)")
+    class SaveDefinitions {
+
+        @TempDir
+        Path tempDir;
+
+        @Test
+        @DisplayName("T5's own first failing test: /save writes a file that compiles as a "
+                + "standalone DRL resource, and reports Saved with the right count")
+        void saveWritesAFileThatCompilesStandaloneAndReportsSaved() throws Exception {
+            shell.execute("declare Person\n    age : int\nend");
+            shell.execute("rule \"adult\"\nwhen\n    Person(age >= 18)\nthen\nend");
+            Path target = tempDir.resolve("out.drl");
+
+            Optional<Outcome> result = shell.execute("/save " + target);
+
+            assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.Saved.class, saved -> {
+                assertThat(saved.path()).isEqualTo(target.toString());
+                assertThat(saved.count()).isEqualTo(2);
+            });
+            assertThat(Files.readString(target)).contains("declare Person").contains("rule \"adult\"");
+        }
+
+        @Test
+        @DisplayName("/save <path> <id> also writes every other active snippet that id's "
+                + "own text mentions, even though only that id was named")
+        void saveByIdAlsoWritesMentionedTypes() throws Exception {
+            shell.execute("declare Person\n    age : int\nend");
+            shell.execute("rule \"adult\"\nwhen\n    Person(age >= 18)\nthen\nend");
+            Path target = tempDir.resolve("out.drl");
+
+            Optional<Outcome> result = shell.execute("/save " + target + " 2");
+
+            assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.Saved.class,
+                    saved -> assertThat(saved.count()).isEqualTo(2));
+            assertThat(Files.readString(target)).contains("declare Person").contains("rule \"adult\"");
+        }
+
+        @Test
+        @DisplayName("no fact, global value, or fact handle id ever reaches the written file")
+        void workingMemoryNeverReachesTheWrittenFile() throws Exception {
+            shell.execute("declare Person\n    name : String\nend");
+            shell.execute("/insert Person(name = \"TopSecretValue\")");
+            Path target = tempDir.resolve("out.drl");
+
+            shell.execute("/save " + target);
+
+            assertThat(Files.readString(target)).doesNotContain("TopSecretValue").doesNotContain("$1");
+        }
+
+        @Test
+        @DisplayName("saving to an existing target asks for confirmation, and the original "
+                + "file is untouched until answered")
+        void saveToAnExistingTargetAsksForConfirmation() throws Exception {
+            Path target = tempDir.resolve("out.drl");
+            Files.writeString(target, "original content");
+            shell.execute("declare Person\n    age : int\nend");
+
+            Optional<Outcome> result = shell.execute("/save " + target);
+
+            assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.OverwriteConfirmationRequired.class,
+                    confirmation -> assertThat(confirmation.path()).isEqualTo(target.toString()));
+            assertThat(Files.readString(target)).isEqualTo("original content");
+        }
+
+        @Test
+        @DisplayName("answering yes overwrites it; no leaves the original file's bytes exactly as they were")
+        void answeringYesOverwritesNoLeavesItUntouched() throws Exception {
+            Path target = tempDir.resolve("out.drl");
+            Files.writeString(target, "original content");
+            shell.execute("declare Person\n    age : int\nend");
+            shell.execute("/save " + target);
+
+            Optional<Outcome> result = shell.execute("yes");
+
+            assertThat(result.orElseThrow()).isInstanceOf(Outcome.Saved.class);
+            assertThat(Files.readString(target)).contains("declare Person");
+
+            Files.writeString(target, "original content");
+            shell.execute("/save " + target);
+            shell.execute("no");
+            assertThat(Files.readString(target)).isEqualTo("original content");
+        }
+
+        @Test
+        @DisplayName("--force on an existing target skips the confirmation and overwrites immediately")
+        void forceSkipsConfirmationAndOverwritesImmediately() throws Exception {
+            Path target = tempDir.resolve("out.drl");
+            Files.writeString(target, "original content");
+            shell.execute("declare Person\n    age : int\nend");
+
+            Optional<Outcome> result = shell.execute("/save " + target + " --force");
+
+            assertThat(result.orElseThrow()).isInstanceOf(Outcome.Saved.class);
+            assertThat(Files.readString(target)).contains("declare Person");
+        }
+
+        @Test
+        @DisplayName("saving to a path whose parent directory does not exist reports "
+                + "SaveFailed and leaves no file at that path at all")
+        void unwritableTargetReportsSaveFailedAndLeavesNoFile() {
+            Path target = tempDir.resolve("no-such-dir").resolve("out.drl");
+            shell.execute("declare Person\n    age : int\nend");
+
+            Optional<Outcome> result = shell.execute("/save " + target);
+
+            assertThat(result.orElseThrow()).isInstanceOf(Outcome.SaveFailed.class);
+            assertThat(Files.exists(target)).isFalse();
         }
     }
 

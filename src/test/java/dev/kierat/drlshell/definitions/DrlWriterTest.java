@@ -1,0 +1,70 @@
+package dev.kierat.drlshell.definitions;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.List;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.kie.api.KieServices;
+import org.kie.api.builder.KieBuilder;
+import org.kie.api.builder.KieFileSystem;
+import org.kie.api.builder.Message;
+
+/**
+ * {@code DrlWriter} (US-29 task T2): {@code PreambleBuilder}'s inverse (solution-design.adoc
+ * D-3's own amendment) — one package line, then each selected snippet's own verbatim body, in
+ * the story's own file order (package, imports, globals, declares, functions, queries,
+ * rules), never {@code PreambleBuilder}'s per-resource repetition.
+ */
+class DrlWriterTest {
+
+    private static final Snippet DECLARE_PERSON = new Snippet.Declaration(
+            new SnippetId(1), "Person", "declare Person\n    name : String\n    age  : int\nend",
+            "src/main/resources/shell/snippet-1.drl", SnippetStatus.ACTIVE);
+
+    private static final Snippet RULE_ADULT = new Snippet.Rule(
+            new SnippetId(2), "adult",
+            "rule \"adult\"\nwhen\n    $p : Person(age >= 18)\nthen\nend",
+            "src/main/resources/shell/snippet-2.drl", SnippetStatus.ACTIVE);
+
+    @Test
+    @DisplayName("T2's own first failing test: an empty snippet list produces just the "
+            + "package line")
+    void emptySnippetListProducesJustThePackageLine() {
+        assertThat(DrlWriter.write("rules", List.of())).isEqualTo("package rules;\n");
+    }
+
+    @Test
+    @DisplayName("declares are written before rules regardless of the order the snippets "
+            + "were passed in — the story's own file order, not incidental list order")
+    void declaresAreWrittenBeforeRulesRegardlessOfPassedOrder() {
+        String written = DrlWriter.write("rules", List.of(RULE_ADULT, DECLARE_PERSON));
+
+        assertThat(written.indexOf("declare Person")).isLessThan(written.indexOf("rule \"adult\""));
+    }
+
+    @Test
+    @DisplayName("each snippet's own verbatim source is written unchanged")
+    void eachSnippetsOwnVerbatimSourceIsWrittenUnchanged() {
+        String written = DrlWriter.write("rules", List.of(DECLARE_PERSON));
+
+        assertThat(written).contains(DECLARE_PERSON.verbatimSource());
+    }
+
+    @Test
+    @DisplayName("the output compiles as a standalone DRL resource, fed to a fresh "
+            + "KieBuilder — not merely inspected as text (P-3)")
+    void theOutputCompilesAsAStandaloneDrlResource() {
+        String written = DrlWriter.write("rules", List.of(DECLARE_PERSON, RULE_ADULT));
+
+        KieServices kieServices = KieServices.get();
+        KieFileSystem fileSystem = kieServices.newKieFileSystem();
+        fileSystem.write("src/main/resources/rules/exported.drl", written);
+        KieBuilder builder = kieServices.newKieBuilder(fileSystem);
+        builder.buildAll();
+
+        List<Message> errors = builder.getResults().getMessages(Message.Level.ERROR);
+        assertThat(errors).as("compile errors: %s", errors).isEmpty();
+    }
+}

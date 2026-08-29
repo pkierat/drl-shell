@@ -78,9 +78,10 @@ public final class Shell implements AutoCloseable {
         // third, /fire (US-21 task T5) its fourth, /query (US-24 task T5) its fifth, /delete
         // (US-18 task T5) its sixth, /update (US-17 task T5) its seventh, /list (US-26 task
         // T5) its eighth, /rules and /types (US-28 task T6) its ninth and tenth, /drop
-        // (US-27 task T5) its eleventh — every other /command is reported as unknown (US-05)
-        // until its own story lands. /list, /rules, /types and /drop are registered last,
-        // after /query: the first of the four opens its own /help section (Epic E,
+        // (US-27 task T5) its eleventh, /save (US-29 task T5) its twelfth and — this
+        // milestone's last command — every other /command is reported as unknown (US-05)
+        // until its own story lands. /list, /rules, /types, /drop and /save are registered
+        // last, after /query: the first of the five opens its own /help section (Epic E,
         // "Introspection and Persistence") only once Querying's already exists, keeping
         // /help's topic order Session Lifecycle, Working Memory, Querying, Introspection and
         // Persistence — the same registration-order-is-topic-order mechanism US-05 task T5
@@ -106,7 +107,8 @@ public final class Shell implements AutoCloseable {
                 new RulesCommand(ruleBaseInspector, snippetStore),
                 new TypesCommand(ruleBaseInspector),
                 new DropCommand(snippetStore, ruleBase, this::factsOfType, this::retractByIds,
-                        this::requestConfirmation)));
+                        this::requestConfirmation),
+                new SaveCommand(snippetStore, this::requestConfirmation)));
     }
 
     /** Test seam (US-16 task T2): inject a registry pre-populated with test doubles. */

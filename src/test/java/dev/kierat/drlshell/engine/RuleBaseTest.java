@@ -1,6 +1,7 @@
 package dev.kierat.drlshell.engine;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
@@ -13,6 +14,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.kie.api.definition.type.FactType;
+import org.kie.api.runtime.KieSession;
+import org.kie.api.runtime.rule.FactHandle;
 
 /**
  * Tests {@link RuleBase} — this project's own code, built on top of the Drools behaviour the
@@ -548,6 +551,52 @@ class RuleBaseTest {
                             + "contradicts whatever the shell itself reports")
                     .doesNotContain("Rule Compilation error")
                     .doesNotContain("fired cannot be resolved");
+        }
+    }
+
+    @Nested
+    @DisplayName("C-16 (US-27): removing a declare is not the destructive operation "
+            + "replacing one is")
+    class RemovalWithLiveFacts {
+
+        @Test
+        @DisplayName("a live fact of the removed type stays counted, readable through its "
+                + "handle, and retractable — none of C-13's symptoms")
+        void aLiveFactOfTheRemovedTypeStaysCountedReadableAndRetractable() throws Exception {
+            ruleBase = new RuleBase();
+            ruleBase.add("src/main/resources/shell/snippet-1.drl", DECLARE_PERSON);
+            KieSession session = ruleBase.session();
+            FactType personType = ruleBase.factType("Person").orElseThrow();
+            Object ann = personType.newInstance();
+            personType.set(ann, "name", "Ann");
+            personType.set(ann, "age", 30);
+            FactHandle handle = session.insert(ann);
+
+            RuleBase.BuildResult result = ruleBase.remove("src/main/resources/shell/snippet-1.drl");
+
+            assertThat(result).isInstanceOf(RuleBase.BuildResult.Success.class);
+            assertThat(ruleBase.factType("Person")).isEmpty();
+            assertThat(session.getFactCount()).isEqualTo(1);
+            assertThat(session.getObject(handle)).isEqualTo(ann);
+            assertThatCode(() -> session.delete(handle)).doesNotThrowAnyException();
+            assertThat(session.getFactCount()).isZero();
+        }
+
+        @Test
+        @DisplayName("removing a declare a rule still references is rejected outright, with "
+                + "no side effect at all — the engine's own dependency check, not a "
+                + "dependency graph this project built")
+        void removingADeclareARuleReferencesIsRejectedWithNoSideEffect() {
+            ruleBase = new RuleBase();
+            ruleBase.add("src/main/resources/shell/snippet-1.drl", DECLARE_PERSON);
+            ruleBase.add("src/main/resources/shell/snippet-2.drl",
+                    "package shell;\nrule \"adult\"\nwhen\n    Person(age >= 18)\nthen\nend\n");
+
+            RuleBase.BuildResult result = ruleBase.remove("src/main/resources/shell/snippet-1.drl");
+
+            assertThat(result).isInstanceOf(RuleBase.BuildResult.Rejected.class);
+            assertThat(ruleBase.factType("Person")).isPresent();
+            assertThat(ruleBase.hasRule("adult")).isTrue();
         }
     }
 }

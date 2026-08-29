@@ -352,6 +352,33 @@ public sealed interface Outcome {
      */
     record DropRefused(String target, String reason) implements Outcome {}
 
+    /**
+     * {@code /save} (US-29): {@code count} active definitions were written to {@code path}.
+     * A confirmation of a mutation, suppressible by {@code --quiet} like {@link Inserted}/
+     * {@link Dropped} — but its rendered text always states plainly that only definitions
+     * were saved (the story's own "Working memory is not persisted" scenario), never merely
+     * implied by what this record does not carry.
+     */
+    record Saved(String path, int count) implements Outcome {}
+
+    /**
+     * {@code /save} (US-29) could not write {@code path} — an error, per the story's own "the
+     * failure is reported" wording, never suppressed by {@code --quiet} (P-7). Constructed
+     * only after a temp-file-then-atomic-move write has already failed or been abandoned, so
+     * {@code path} itself never ends up holding a partial file.
+     */
+    record SaveFailed(String path, String reason) implements Outcome {}
+
+    /**
+     * {@code /save} (US-29): {@code path} already exists and {@code --force} was not given.
+     * A dedicated shape, not a reuse of {@link ConfirmationRequired} (US-27) — that record's
+     * {@code factsToRetract} is never empty by its own contract, and an overwrite has no
+     * facts to list at all; D-21's own note anticipated this story might need something
+     * different once actually built. Never suppressed by {@code --quiet} — a question, not a
+     * confirmation of a mutation that already happened.
+     */
+    record OverwriteConfirmationRequired(String path) implements Outcome {}
+
     record FieldSpec(String name, String type) {}
 
     /**

@@ -114,6 +114,13 @@ public final class TextRenderer {
             // An error (US-27, P-7's "--quiet ... MUST NOT suppress errors"), never
             // suppressed — the same treatment DropRefused's siblings already get.
             case Outcome.DropRefused refused -> Optional.of(dropRefused(refused));
+            case Outcome.Saved saved -> confirmation(options, saved(saved));
+            // An error (US-29), never suppressed — DropRefused's own treatment.
+            case Outcome.SaveFailed failed -> Optional.of(saveFailed(failed));
+            // A question, not a confirmation of a mutation that already happened (US-29,
+            // D-21) — ConfirmationRequired's own treatment.
+            case Outcome.OverwriteConfirmationRequired overwrite ->
+                    Optional.of(overwriteConfirmationRequired(overwrite));
         };
     }
 
@@ -468,6 +475,26 @@ public final class TextRenderer {
     /** {@code /drop} (US-27): an error (P-7), never suppressed by {@code --quiet}. */
     private static String dropRefused(Outcome.DropRefused refused) {
         return "Cannot drop " + refused.target() + ": " + refused.reason();
+    }
+
+    /**
+     * {@code /save} (US-29): states plainly that only definitions were saved (the story's own
+     * "Working memory is not persisted" scenario), never left to be inferred from what this
+     * outcome does not carry.
+     */
+    private static String saved(Outcome.Saved saved) {
+        return "Saved " + saved.count() + " definition(s) to " + saved.path()
+                + " (working memory not included).";
+    }
+
+    /** {@code /save} (US-29): an error (P-7), never suppressed by {@code --quiet}. */
+    private static String saveFailed(Outcome.SaveFailed failed) {
+        return "Could not save to " + failed.path() + ": " + failed.reason();
+    }
+
+    /** {@code /save} (US-29, D-21): a question, never suppressed by {@code --quiet}. */
+    private static String overwriteConfirmationRequired(Outcome.OverwriteConfirmationRequired overwrite) {
+        return overwrite.path() + " already exists. Type 'yes' to overwrite it, 'no' or /cancel to abandon it.";
     }
 
     /**

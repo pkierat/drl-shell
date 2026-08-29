@@ -1684,6 +1684,20 @@ Scenario: Unwritable target
   Then the failure is reported with the path and the reason, and no partial file is left
 ----
 
+NOTE: *The documented default package* is `rules` — distinct from `shell`, the internal
+package name every `KieFileSystem` resource carries (`ResourceNamer.PACKAGE`), so an exported
+file never leaks this project's own implementation detail into whatever the user's project
+calls its own rules. *"The imports and types they need"* is resolved the same way this
+project already decides whether a fact's type is still referenced elsewhere (`Shell`'s own
+`mentionsTypeName`, a word-boundary text scan, not a DRL-AST dependency graph): each
+explicitly named snippet's own verbatim source is scanned for every other active snippet's
+defined name; a direct mention pulls that snippet in, one level only — not transitively (a
+pulled-in type's own `extends` clause, say, is not itself followed). Cheaper than parsing,
+and consistent with this project's own `D-6` choice to scan for completeness and reach for a
+real parser only where scanning cannot answer the question. *No `/set package`* exists yet
+(`US-11a`), so every scenario below reaches the documented default; the story's own wording
+survives unamended; only these three specifics needed writing down.
+
 === US-30 Load definitions from a file
 
 [quote]
