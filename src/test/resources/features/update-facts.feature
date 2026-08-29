@@ -71,6 +71,7 @@ Feature: Update a fact
     And I type "/insert Person(name = \"Ann\", age = 30)"
     When I type "/update $1 Order(total = 9.99)"
     Then an error states that an update may not change a fact's type
+    And suggests /delete followed by /insert
     And nothing changes
 
   Scenario: Reject an unknown handle

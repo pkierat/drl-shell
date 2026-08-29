@@ -949,7 +949,10 @@ class ShellTest {
         class Pristine {
 
             @Test
-            @DisplayName("a type-changing update is rejected, naming both types, and changes nothing")
+            @DisplayName("a type-changing update is rejected, naming both types and stating "
+                    + "the story's own exact wording — 'may not change a fact's type', "
+                    + "suggesting /delete then /insert (US-17's own two separate scenario "
+                    + "lines, both load-bearing) — and changes nothing")
             void aTypeChangingUpdateIsRejected() {
                 declarePerson();
                 shell.execute("declare Order\n    total : double\nend");
@@ -958,22 +961,34 @@ class ShellTest {
                 Outcome rejection = shell.execute("/update $1 Order(total = 9.99)").orElseThrow();
 
                 assertThat(rejection).isInstanceOfSatisfying(Outcome.Rejected.class,
-                        rejected -> assertThat(rejected.diagnostics()).singleElement()
-                                .satisfies(d -> assertThat(d.message()).contains("Person").contains("Order")));
+                        rejected -> assertThat(rejected.diagnostics()).singleElement().satisfies(d -> {
+                            assertThat(d.message()).contains("Person").contains("Order");
+                            assertThat(d.message())
+                                    .as("US-17: 'an error states that an update may not change a fact's type'")
+                                    .contains("may not change a fact's type");
+                            assertThat(d.message())
+                                    .as("US-17: 'and suggests /delete followed by /insert'")
+                                    .contains("/delete").contains("/insert");
+                        }));
                 assertThat(shell.execute("/facts $1").orElseThrow()).isInstanceOfSatisfying(
                         Outcome.FactInspected.class, inspected -> assertThat(inspected.typeName()).isEqualTo("Person"));
             }
 
             @Test
-            @DisplayName("an unknown handle is rejected naming it, and changes nothing")
+            @DisplayName("an unknown handle is rejected naming it, with the story's own exact "
+                    + "wording — 'unknown or has been retracted' — and changes nothing")
             void anUnknownHandleIsRejected() {
                 declarePerson();
 
                 Outcome rejection = shell.execute("/update $99 Person(name = \"Ann\", age = 30)").orElseThrow();
 
                 assertThat(rejection).isInstanceOfSatisfying(Outcome.Rejected.class,
-                        rejected -> assertThat(rejected.diagnostics()).singleElement()
-                                .satisfies(d -> assertThat(d.message()).contains("$99")));
+                        rejected -> assertThat(rejected.diagnostics()).singleElement().satisfies(d -> {
+                            assertThat(d.message()).contains("$99");
+                            assertThat(d.message())
+                                    .as("US-17: 'the handle is unknown or has been retracted'")
+                                    .contains("unknown or has been retracted");
+                        }));
                 assertThat(shell.session().getFactCount()).isZero();
             }
 

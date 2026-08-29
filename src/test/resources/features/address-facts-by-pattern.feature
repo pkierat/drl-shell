@@ -34,6 +34,7 @@ Feature: Address facts by pattern instead of by id
     And I type "/insert Person(name = \"Ann\", age = 30)"
     When I type "/update Person(name == \"Ann\") Person(name = \"Ann\", age = 31)"
     Then the matched fact is replaced by the new value, as in US-17
+    And the changed fields are reported
     And the engine is notified
 
   Scenario: Ambiguous pattern is refused in /delete

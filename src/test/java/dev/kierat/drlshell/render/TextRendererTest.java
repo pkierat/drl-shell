@@ -170,6 +170,11 @@ class TextRendererTest {
                     .as("must not claim the ordinary P-6 promise a plain Rejected makes, "
                             + "since here it did not hold")
                     .doesNotContain("Rule base and working memory unchanged");
+            assertThat(rendered)
+                    .as("US-14: 'the shell states plainly that this command could not fully "
+                            + "honor its usual guarantee' — positively, not merely by omission")
+                    .contains("could not be restored")
+                    .contains("remains in force");
         }
 
         @Test

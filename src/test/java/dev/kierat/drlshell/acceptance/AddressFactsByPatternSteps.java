@@ -36,10 +36,16 @@ public class AddressFactsByPatternSteps {
 
     @Then("the matched fact is replaced by the new value, as in US-17")
     public void theMatchedFactIsReplacedByTheNewValueAsInUs17() {
-        assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.FactReplaced.class, replaced -> {
-            assertThat(replaced.handleId()).isEqualTo(1);
-            assertThat(replaced.fields()).contains(new Outcome.FieldValue("age", "31"));
-        });
+        assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.FactReplaced.class,
+                replaced -> assertThat(replaced.handleId()).isEqualTo(1));
+    }
+
+    @Then("the changed fields are reported")
+    public void theChangedFieldsAreReported() {
+        assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.FactReplaced.class,
+                replaced -> assertThat(replaced.fields()).containsExactly(
+                        new Outcome.FieldValue("name", "\"Ann\""),
+                        new Outcome.FieldValue("age", "31")));
     }
 
     @Then("the engine is notified")

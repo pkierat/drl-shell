@@ -66,7 +66,15 @@ public class UpdateFactsSteps {
     public void anErrorStatesThatAnUpdateMayNotChangeAFactsType() {
         assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.Rejected.class,
                 rejected -> assertThat(rejected.diagnostics()).singleElement()
-                        .satisfies(d -> assertThat(d.message()).contains("type")));
+                        .satisfies(d -> assertThat(d.message())
+                                .contains("may not change a fact's type")));
+    }
+
+    @Then("suggests \\/delete followed by \\/insert")
+    public void suggestsDeleteFollowedByInsert() {
+        assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.Rejected.class,
+                rejected -> assertThat(rejected.diagnostics()).singleElement()
+                        .satisfies(d -> assertThat(d.message()).contains("/delete").contains("/insert")));
     }
 
     @Then("nothing changes")
@@ -78,7 +86,9 @@ public class UpdateFactsSteps {
     public void anErrorStatesThatTheHandleIsUnknownOrHasBeenRetracted() {
         assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.Rejected.class,
                 rejected -> assertThat(rejected.diagnostics()).singleElement()
-                        .satisfies(d -> assertThat(d.message()).contains("$99")));
+                        .satisfies(d -> assertThat(d.message())
+                                .contains("$99")
+                                .contains("unknown or has been retracted")));
     }
 
     @Then("a located error is reported")

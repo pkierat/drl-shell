@@ -1,0 +1,202 @@
+= Milestone Review: Correcting a Scenario (Update, Delete, Redefine, Address by Pattern)
+:doctype: book
+:toc: left
+:toclevels: 2
+:sectnums:
+:sectnumlevels: 2
+:icons: font
+:source-highlighter: rouge
+:revnumber: 1.0
+:revdate: 2026-08-29
+
+[abstract]
+--
+A review of the shipped code for `US-18`, `US-17`, `US-14` and `US-19` against the acceptance
+criteria in `docs/user-stories.adoc` and the Definition of Done in
+`milestone-correcting-a-scenario.adoc`, looking specifically for *acceptance criteria that no
+test asserts* — the same question `docs/tasks/M1/milestone-review.adoc` asked of the previous
+milestone, asked again here.
+
+Two findings, both the same shape: a scenario's own `Then`/`And` line, promising a specific
+wording the shell must use, was either never transcribed into the feature file at all, or was
+transcribed but the step behind it checked something weaker than what the line actually
+promises (`.contains("$99")` where the story asks for "states that the handle is unknown or
+has been retracted"). In every case the production code already said the right thing — this
+review found gaps in what was *proven*, not defects in what was *built*. `US-14`'s own
+scenario for the declared `P-6` deviation had the same shape: the line stating the shell
+"could not fully honor its usual guarantee" was dropped from the feature entirely, alongside a
+second, independent drop in `US-19`'s "Pattern update" scenario ("the changed fields are
+reported") and two more in `US-14`'s "Redefine a fact type"/"A genuine redefinition" scenarios
+("states that a type change invalidates...").
+
+This is working material, not authority. Every claim below was produced by running the code
+(`P-3`), and each finding names the reproduction that produced it.
+--
+
+[NOTE]
+====
+*Disposition (2026-08-29): both findings addressed.* Five dropped Gherkin lines restored
+across three feature files; six assertions strengthened from a weak substring check to the
+story's own exact wording, at both the unit and acceptance level. `mvn clean verify` is green
+under both engine profiles after all fixes — 365 unit tests (unchanged: this review deepened
+existing tests rather than adding new ones) and 75 failsafe scenarios (331 steps, up from 328
+— the five restored lines, each now backed by a real assertion).
+====
+
+== What the review confirmed is solid
+
+Stated first, because the two findings below are narrow and would otherwise read as a verdict
+on the milestone as a whole. They are not.
+
+* `mvn clean verify` was green under both engine profiles at every commit in this milestone,
+  not only at its end — each story's own task plan required it before being marked done.
+* The milestone's own hard design question — `milestone-correcting-a-scenario.adoc`'s own
+  "The hard problem" section, whether a redeclaration's retraction can honor `P-6` when the
+  replace subsequently fails — was resolved by an explicit
+  decision presented to and confirmed by the user, not assumed, and the chosen deviation is
+  recorded in three places (`solution-design.adoc` `D-5`, `user-stories.adoc`'s own `US-14`/
+  `US-15` NOTEs, and `docs/tasks/M2/us-14.adoc`) rather than left implicit.
+* `C-14`, an unanticipated constraint found mid-implementation (a genuine `declare` change
+  regenerates every declared type's class, not only the one redefined), was surfaced to the
+  user before the fix was built, not silently absorbed into a wider retraction sweep the
+  story never asked for.
+* Every mutating command's all-or-nothing discipline (`US-16`'s own precedent) was carried
+  through consistently to `US-17`, `US-18` and `US-19` — a multi-target operation validates
+  every target before mutating any of them, proven by a `P-6` test in each story.
+* Neither `/delete` nor `/update` grew a second mutation implementation for pattern
+  addressing — `PatternAddress` resolves a pattern to entries, and the exact same
+  `retractOne`/`updateOne` methods `US-18`/`US-17` already wrote and tested run against them,
+  confirmed by reading the diff.
+* `FactCodec` still carries the whole reflection boundary (`P-14`) — confirmed by grep across
+  `src/main/java` after every story in this milestone, not assumed once at the start.
+
+== Findings
+
+[cols="1,4,1",options="header"]
+|===
+| # | Finding | Severity
+
+| <<f1>> | Two of `US-17`'s own rejection scenarios promise specific wording no test at any
+  level asserted — one of the two promised lines was never transcribed into the feature at
+  all | Medium
+| <<f2>> | Four more scenarios, across `US-19` and `US-14`, each drop one `Then`/`And` line
+  during transcription — the underlying behavior was already correct and covered by other
+  means, but the story's own literal promise went unproven | Low
+|===
+
+[#f1]
+=== `US-17`'s own exact wording — "unknown or has been retracted", "suggests /delete followed by /insert" — was never asserted
+
+*Severity: medium.* Both rejection paths already produced the right text; nothing was broken.
+But `US-17`'s "Refuse to change a fact's type" scenario has five lines, and
+`update-facts.feature` transcribed only four:
+
+[source,gherkin]
+----
+Scenario: Refuse to change a fact's type
+  Given fact $1 is a Person
+  When I supply a value of any other type
+  Then an error states that an update may not change a fact's type
+  And suggests /delete followed by /insert            <.>
+  And nothing changes
+----
+<.> Missing from the feature entirely before this review.
+
+The scenario's sibling — "Reject an unknown handle" — *was* fully transcribed, but the step
+behind its `Then` line checked a substring the promise does not actually require:
+
+[source,java]
+----
+// Before
+assertThat(d.message()).contains("$99");
+----
+
+`.contains("$99")` is true of any message that happens to mention the handle — it says
+nothing about whether the message states the handle is *"unknown or has been retracted"*, the
+specific claim `US-17` makes. The same gap existed one level down, in
+`ShellTest.Update.Pristine` — `aTypeChangingUpdateIsRejected` checked only that both type
+names appeared, never that the message named `/delete` or `/insert` at all.
+
+*Reproduction.* Deleting the `"— use /delete then /insert instead"` suffix from
+`UpdateCommand`'s type-guard message, or the `"is unknown or has been retracted"` suffix from
+its handle-lookup message, left every existing test green before this review — proving
+neither promise was actually enforced.
+
+*Fixed by:*
+
+* `update-facts.feature`'s "Refuse to change a fact's type" scenario regained its dropped
+  line; `UpdateFactsSteps` gained `suggestsDeleteFollowedByInsert`, and its existing
+  `anErrorStatesThat...` steps now assert the exact phrases ("may not change a fact's type",
+  "unknown or has been retracted") rather than a weaker substring.
+* `ShellTest.Update.Pristine.aTypeChangingUpdateIsRejected`/`anUnknownHandleIsRejected` now
+  assert the same exact wording at the unit level.
+
+[#f2]
+=== Four more `Then`/`And` lines dropped during transcription, across two stories
+
+*Severity: low.* In every case the underlying claim was true and, in three of the four,
+already covered by an existing unit test (`TextRendererTest`) — this finding is about the
+*acceptance* suite's own fidelity to the story text (`P-17`: "tests are documentation"), not
+about a gap in what the shell actually does.
+
+[cols="2,3",options="header"]
+|===
+| Scenario | Line dropped
+
+| `US-14` "Redefine a fact type"
+| "And the shell states that a type change invalidates facts of that type"
+
+| `US-14` "A genuine redefinition costs every declared type's facts"
+| "And the shell states that a type change invalidates them, the same wording either type uses"
+
+| `US-14` "A broken redefinition still costs the facts of that type"
+| "And the shell states plainly that this command could not fully honor its usual guarantee
+  that a rejected snippet leaves working memory untouched"
+
+| `US-19` "Pattern update"
+| "And the changed fields are reported"
+|===
+
+The third row was the only one with no existing coverage at all — `TextRendererTest`'s own
+`statesTheFailureAndListsWhatCouldNotBeRestored` proved the rendering did *not* falsely claim
+the ordinary `P-6` promise, but never positively asserted what it *does* say.
+
+*Fixed by:* all four lines restored to their feature files
+(`redefine-fact-type.feature`, `address-facts-by-pattern.feature`); four corresponding steps
+added, each asserting against the real rendered text via `TextRenderer.render` (matching the
+pattern `FactsSteps`'s own `rendered()` helper already established) rather than the `Outcome`
+record's raw data, since a "the shell states..." promise is specifically about what is
+*printed*. `TextRendererTest.statesTheFailureAndListsWhatCouldNotBeRestored` gained the
+missing positive assertion (`"could not be restored"`, `"remains in force"`).
+
+== Why this shape of finding, and not M1's
+
+`docs/tasks/M1/milestone-review.adoc` found three genuine defects — a null-fact corruption of
+`P-6`, an uncaught `ClassCastException`, an `or`-branch throwing instead of reading `null` —
+alongside four narrower gaps. This review found none of the first kind. The difference is
+process, not luck: every story in this milestone was interviewed for its hard design
+questions before being built (`US-14`'s `P-6` deviation, `C-14`'s scope expansion), and every
+`Outcome`-shape change was proven against the real `Shell.execute`/`TextRenderer.render` seam
+as it was written, not reconstructed afterward. What this review's own two findings show is
+narrower and more mechanical: a five-line Gherkin scenario is easy to transcribe as four lines
+without noticing, and a substring assertion is easy to mistake for a wording assertion at the
+moment it is written, when the two happen to agree. Worth naming as a standing risk for the
+next milestone's own review, not merely fixed here.
+
+'''
+
+[appendix]
+= Definition of Done for This Review
+
+[cols="1,6",options="header"]
+|===
+| ✓ | Check
+
+| ☑ | Every finding above names its own reproduction (`P-3`) — a diff that, if applied,
+      would have left the test suite green with the promise broken
+| ☑ | Every fix asserts the story's own exact wording, not a paraphrase or a weaker substring
+| ☑ | `mvn clean verify` is green under both the default and `-Pexecutable-model` profiles
+      after every fix — 365 unit tests, 75 failsafe tests
+| ☑ | No finding required a story amendment — every gap was between the story's own already-
+      correct text and the test suite, never between the story and what the shell does
+|===

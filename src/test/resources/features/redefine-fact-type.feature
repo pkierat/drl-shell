@@ -29,6 +29,7 @@ Feature: Redefine a fact type
       end
       """
     Then every fact of that type is retracted and listed for re-insertion
+    And the shell states that a type change invalidates facts of that type
     And the session stays consistent with the new definition
 
   Scenario: A genuine redefinition costs every declared type's facts, not only the one named
@@ -56,6 +57,7 @@ Feature: Redefine a fact type
       end
       """
     Then facts of both types are retracted and listed
+    And the shell states that a type change invalidates them, the same wording either type uses
 
   Scenario: The shell never invents a fact value
     Given a type "Person" has already been declared:
@@ -93,3 +95,4 @@ Feature: Redefine a fact type
       """
     Then the redefinition is rejected and the previous Person definition remains in force
     And the facts of that type are retracted anyway, and listed for re-insertion
+    And the shell states plainly that this command could not fully honor its usual guarantee that a rejected snippet leaves working memory untouched
