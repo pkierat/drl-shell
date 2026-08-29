@@ -33,19 +33,21 @@ The full set is in the constitution. These are the ones that fail silently:
 `docs/tasks/` holds per-story task plans — working material, not authority, and deletable
 once the story ships.
 
-**M1 (`docs/tasks/M1/`) is complete.** All five of
+**M1 (`docs/tasks/M1/`) is complete, released as `0.1.0`.** All five of
 [`milestone-working-memory.adoc`](docs/tasks/M1/milestone-working-memory.adoc)'s stories,
 `US-16` through `US-25`, shipped, and all seven findings in
 [`milestone-review.adoc`](docs/tasks/M1/milestone-review.adoc) are fixed. `us-07.adoc`,
 `us-08.adoc`, `us-16.adoc`, `us-20.adoc`, `us-21.adoc`, `us-24.adoc` and `us-25.adoc` are
 kept only for reference.
 
-**M2 (`docs/tasks/M2/`) is complete.** All four of
+**M2 (`docs/tasks/M2/`) is complete, released as `0.2.0`.** All four of
 [`milestone-correcting-a-scenario.adoc`](docs/tasks/M2/milestone-correcting-a-scenario.adoc)'s
 stories — `US-18` `/delete`, `US-17` `/update`, `US-14`'s type-redefinition retraction, `US-19`
 pattern addressing — have shipped, making a session correctable where M1 made it only
-buildable. `us-18.adoc`, `us-17.adoc`, `us-14.adoc` and `us-19.adoc` are kept only for
-reference. The next milestone is not yet planned.
+buildable, and both findings in
+[`milestone-review.adoc`](docs/tasks/M2/milestone-review.adoc) are fixed. `us-18.adoc`,
+`us-17.adoc`, `us-14.adoc` and `us-19.adoc` are kept only for reference. The next milestone is
+not yet planned.
 
 Load-bearing decisions from this milestone, still relevant to anything touching working
 memory or the rule-base layer:
@@ -59,7 +61,8 @@ memory or the rule-base layer:
   `Object.equals` for anything else — a record's own generated `equals` is reused, not
   reimplemented, since `FactCodec` has no field-by-field access to a non-declared type's
   internals.
-* `US-14` resolved the milestone plan's own `<<p6-tension>>` question: a redeclaration
+* `US-14` resolved the milestone plan's own "hard problem" (`milestone-correcting-a-scenario.adoc`'s
+  own `P-6` deviation question): a redeclaration
   retracts before attempting the replace (`C-13` — a stale handle's retraction is a silent
   no-op), and a failed redeclaration with facts already retracted reports precisely and
   accepts the loss — a declared, narrow `P-6` deviation (`solution-design.adoc` `D-5`).
