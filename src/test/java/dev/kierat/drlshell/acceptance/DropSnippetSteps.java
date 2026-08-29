@@ -49,7 +49,11 @@ public class DropSnippetSteps {
 
     @Then("working memory is preserved")
     public void workingMemoryIsPreserved() {
-        assertThat(fixture.factCount()).isZero();
+        // Milestone review: the milestone plan's own DoD asks that dropping a *rule* leave
+        // working memory alone — trivially true if no fact was ever inserted, so this
+        // scenario's Given now inserts one and this checks it is still there, not merely
+        // that the (otherwise always-zero) count did not change.
+        assertThat(fixture.factCount()).isEqualTo(1);
     }
 
     @Then("it no longer fires or appears in \\/rules")

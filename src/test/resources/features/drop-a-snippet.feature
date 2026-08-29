@@ -20,6 +20,7 @@ Feature: Drop a snippet
       then
       end
       """
+    And I type "/insert Person(age = 30)"
     When I type "/drop 2"
     Then the definition is removed from the KieBase and the removal is confirmed
     And working memory is preserved

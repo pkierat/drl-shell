@@ -2586,4 +2586,41 @@ class ShellTest {
                         .as("addressed by pattern (US-19) and gone — the rule stops matching")
                         .isZero());
     }
+
+    @Nested
+    @DisplayName("milestone review: docs/tasks/M3/milestone-knowing-the-session.adoc's own "
+            + "reproduced defect, all six commands in one place")
+    class MilestoneDefectRegression {
+
+        @TempDir
+        Path tempDir;
+
+        @Test
+        @DisplayName("/help, /list, /rules, /drop, /save and an unrecognised command all "
+                + "answer for real — the exact sequence the milestone plan's own reproduction "
+                + "found every one of returning \"is not implemented in this version\"")
+        void everyCommandInTheMilestonesOwnReproductionAnswersForReal() throws Exception {
+            shell.execute("declare Person\n    name : String\n    age  : int\nend");
+            shell.execute("rule \"adult\"\nwhen\n    $p : Person(age >= 18)\nthen\nend");
+            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+
+            assertThat(shell.execute("/help").orElseThrow()).isInstanceOf(Outcome.CommandsListed.class);
+
+            assertThat(shell.execute("/list").orElseThrow()).isInstanceOfSatisfying(
+                    Outcome.SnippetsListed.class, listed -> assertThat(listed.snippets()).hasSize(2));
+
+            assertThat(shell.execute("/rules").orElseThrow()).isInstanceOfSatisfying(
+                    Outcome.RulesOverview.class, overview -> assertThat(overview.rules()).hasSize(1));
+
+            assertThat(shell.execute("/drop 2").orElseThrow()).isInstanceOf(Outcome.Dropped.class);
+
+            Path target = tempDir.resolve("scenario.drl");
+            assertThat(shell.execute("/save " + target).orElseThrow()).isInstanceOfSatisfying(
+                    Outcome.Saved.class, saved -> assertThat(saved.count()).isEqualTo(1));
+            assertThat(Files.readString(target)).contains("declare Person");
+
+            assertThat(shell.execute("/lst").orElseThrow()).isInstanceOfSatisfying(
+                    Outcome.UnknownCommand.class, unknown -> assertThat(unknown.suggestions()).contains("list"));
+        }
+    }
 }
