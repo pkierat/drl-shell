@@ -52,8 +52,10 @@ buildable, and both findings in
 [`milestone-knowing-the-session.adoc`](docs/tasks/M3/milestone-knowing-the-session.adoc)'s
 stories — `US-05` `/help`, `US-26` `/list`, `US-28` `/rules`+`/types`, `US-27` `/drop`, `US-29`
 `/save` — have shipped, making a session legible where M1 made it buildable and M2 made it
-correctable. `us-05.adoc`, `us-26.adoc`, `us-28.adoc`, `us-27.adoc` and `us-29.adoc` are kept
-only for reference. The next milestone is not yet planned.
+correctable, and both findings in
+[`milestone-review.adoc`](docs/tasks/M3/milestone-review.adoc) are fixed. `us-05.adoc`,
+`us-26.adoc`, `us-28.adoc`, `us-27.adoc` and `us-29.adoc` are kept only for reference. The
+next milestone is not yet planned.
 
 Two things from this milestone worth knowing before touching the introspection or
 confirmation layers again:
