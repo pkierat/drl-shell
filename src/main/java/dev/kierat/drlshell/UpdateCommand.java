@@ -76,6 +76,16 @@ final class UpdateCommand implements ShellCommand {
     }
 
     @Override
+    public String topic() {
+        return "Working Memory";
+    }
+
+    @Override
+    public String example() {
+        return "/update $1 Person(name = \"Ann\", age = 31)";
+    }
+
+    @Override
     public Outcome execute(String arguments) {
         String trimmed = arguments.strip();
         if (trimmed.startsWith("--all")) {

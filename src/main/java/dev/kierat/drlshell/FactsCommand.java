@@ -61,6 +61,16 @@ final class FactsCommand implements ShellCommand {
     }
 
     @Override
+    public String topic() {
+        return "Working Memory";
+    }
+
+    @Override
+    public String example() {
+        return "/facts $1";
+    }
+
+    @Override
     public Outcome execute(String arguments) {
         factHandleRegistry.reconcile(session.getFactHandles());
         String trimmed = arguments.strip();

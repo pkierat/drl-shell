@@ -63,12 +63,21 @@ public final class Shell implements AutoCloseable {
     private final CommandRegistry commandRegistry;
 
     public Shell() {
-        // /insert (US-16 task T7) is this registry's first real entry, /facts (US-20 task
-        // T5) its second, /fire (US-21 task T5) its third, /query (US-24 task T5) its
-        // fourth, /delete (US-18 task T5) its fifth, /update (US-17 task T5) its sixth —
-        // every other /command keeps returning today's "not implemented" NoOp until its
-        // own story lands.
+        // /help (US-05 task T5) is registered first, so /help's own topic grouping (Session
+        // Lifecycle, then Working Memory, then Querying) falls out of CommandRegistry's
+        // registration order with no second, separately-maintained ordering table. /insert
+        // (US-16 task T7) is this registry's second real entry, /facts (US-20 task T5) its
+        // third, /fire (US-21 task T5) its fourth, /query (US-24 task T5) its fifth, /delete
+        // (US-18 task T5) its sixth, /update (US-17 task T5) its seventh — every other
+        // /command is reported as unknown (US-05) until its own story lands.
+        //
+        // HelpCommand is handed a Supplier<CommandRegistry>, not commandRegistry itself: it
+        // is one of the commands this very registry is built from, so the registry does not
+        // exist yet at this point. `this::commandRegistry` is resolved lazily, exactly as
+        // `this::primeAgendaIfSafe` below already is — never called before the constructor
+        // that assigns commandRegistry has returned.
         this.commandRegistry = new CommandRegistry(List.of(
+                new HelpCommand(this::commandRegistry),
                 new InsertCommand(factCodec, factHandleRegistry, ruleBase.session()),
                 new FactsCommand(factHandleRegistry, factCodec, ruleBase.session(), ruleBase::factType),
                 new FireCommand(ruleBase.session()),
@@ -177,10 +186,20 @@ public final class Shell implements AutoCloseable {
         if (stripped.equals("/cancel")) {
             return new Outcome.NoOp("Nothing to cancel.");
         }
-        return commandName(stripped)
-                .flatMap(commandRegistry::find)
+
+        Optional<String> name = commandName(stripped);
+        if (name.isEmpty()) {
+            // A bare "/" — nothing followed the slash, so there is no attempted command name
+            // to look up or suggest against (US-05's own unknown-command handling, below,
+            // needs a name).
+            return new Outcome.NoOp("no command given after '/'");
+        }
+        return commandRegistry.find(name.get())
                 .map(command -> command.execute(argumentsOf(stripped)))
-                .orElseGet(() -> new Outcome.NoOp("'" + stripped + "' is not implemented in this version."));
+                // US-05: replaces the earlier "is not implemented in this version" fallback,
+                // which falsely claimed every unrecognised token named a real, merely-unbuilt
+                // command (milestone plan's own reproduced defect, callout 3).
+                .orElseGet(() -> new Outcome.UnknownCommand(name.get(), commandRegistry.suggest(name.get())));
     }
 
     /** The token right after the leading {@code /}, up to the first space — {@code CommandRegistry}'s key. */

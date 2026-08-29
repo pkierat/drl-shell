@@ -213,6 +213,35 @@ public sealed interface Outcome {
     /** One row of a {@link QueryResult}: one cell per {@link QueryResult#columns} entry, in that order. */
     record QueryRow(List<FieldValue> cells) {}
 
+    /**
+     * {@code /help} with no argument (US-05): every registered command, one {@link
+     * CommandSummary} each, in {@code CommandRegistry}'s own registration order — grouping by
+     * {@link CommandSummary#topic()} while preserving that order is {@code TextRenderer}'s
+     * job, not this record's.
+     */
+    record CommandsListed(List<CommandSummary> commands) implements Outcome {}
+
+    /** One row of a {@link CommandsListed} listing — a command's name, topic, syntax and one-line help. */
+    record CommandSummary(String topic, String name, String syntax, String help) {}
+
+    /**
+     * {@code /help <command>} (US-05): one command's full syntax, its help text and one
+     * concrete example invocation, read straight from {@code ShellCommand} — nothing here is
+     * computed, only carried through.
+     */
+    record CommandDetailed(String name, String syntax, String help, String example) implements Outcome {}
+
+    /**
+     * Any {@code /word} that resolved to no {@code CommandRegistry} entry (US-05) — replaces
+     * the earlier "is not implemented in this version" fallback, which falsely implied every
+     * unrecognised token named a real, merely-unbuilt command. {@code suggestions} is {@code
+     * CommandRegistry.suggest}'s own bounded, edit-distance result, carried through rather
+     * than recomputed by {@code TextRenderer}. An error, not a confirmation (P-7): {@code
+     * TextRenderer} must not suppress this by {@code --quiet}, the same treatment {@link
+     * Rejected} already gets.
+     */
+    record UnknownCommand(String attempted, List<String> suggestions) implements Outcome {}
+
     record FieldSpec(String name, String type) {}
 
     /**

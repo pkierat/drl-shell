@@ -620,13 +620,15 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("a command with no registry entry still returns a NoOp naming it, never "
-                + "throws (/query is not registered until US-24)")
-        void anUnregisteredCommandIsANamedNoOp() {
-            Optional<Outcome> result = shell.execute("/query");
+        @DisplayName("a command with no registry entry returns UnknownCommand naming it, never "
+                + "throws (US-05: stale since US-24 shipped /query for real — this probe used "
+                + "to name /query itself, which now exercises QueryCommand's own argument "
+                + "validation, not this path at all)")
+        void anUnregisteredCommandIsANamedUnknownCommand() {
+            Optional<Outcome> result = shell.execute("/frobnicate");
 
-            assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.NoOp.class,
-                    noOp -> assertThat(noOp.explanation()).contains("/query"));
+            assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.UnknownCommand.class,
+                    unknown -> assertThat(unknown.attempted()).isEqualTo("frobnicate"));
         }
 
         private record RecordingCommand(String name) implements ShellCommand {
@@ -642,9 +644,86 @@ class ShellTest {
             }
 
             @Override
+            public String topic() {
+                return "Test";
+            }
+
+            @Override
+            public String example() {
+                return "/" + name + " example";
+            }
+
+            @Override
             public Outcome execute(String arguments) {
                 return new Outcome.NoOp("executed " + name + " with [" + arguments + "]");
             }
+        }
+    }
+
+    @Nested
+    @DisplayName("/help end to end (US-05 task T5)")
+    class Help {
+
+        @Test
+        @DisplayName("T5's own first failing test: /help lists every registered command, help among them")
+        void helpListsEveryRegisteredCommand() {
+            Optional<Outcome> result = shell.execute("/help");
+
+            assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.CommandsListed.class,
+                    listed -> assertThat(listed.commands()).extracting(Outcome.CommandSummary::name)
+                            .contains("help", "insert", "facts", "fire", "query", "delete", "update"));
+        }
+
+        @Test
+        @DisplayName("/help insert shows insert's full syntax, help text and an example")
+        void helpForOneCommandShowsSyntaxHelpAndExample() {
+            Optional<Outcome> result = shell.execute("/help insert");
+
+            assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.CommandDetailed.class, detailed -> {
+                assertThat(detailed.name()).isEqualTo("insert");
+                assertThat(detailed.syntax()).isEqualTo("/insert <value>[; <value>]");
+                assertThat(detailed.example()).isNotBlank();
+            });
+        }
+
+        @Test
+        @DisplayName("an unrecognised command is reported as unknown, never as 'not implemented' "
+                + "(closes the milestone plan's own reproduced defect)")
+        void unrecognisedCommandIsReportedAsUnknown() {
+            Optional<Outcome> result = shell.execute("/nonsense");
+
+            assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.UnknownCommand.class,
+                    unknown -> assertThat(unknown.attempted()).isEqualTo("nonsense"));
+        }
+
+        @Test
+        @DisplayName("a one-edit typo of a real command name is suggested")
+        void aTypoOfARealCommandIsSuggested() {
+            Optional<Outcome> result = shell.execute("/hlep");
+
+            assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.UnknownCommand.class,
+                    unknown -> assertThat(unknown.suggestions()).contains("help"));
+        }
+
+        @Test
+        @DisplayName("P-6: /help and an unknown command never touch the session")
+        void helpAndUnknownCommandLeaveTheSessionUntouched() {
+            shell.execute("/help");
+            shell.execute("/nonsense");
+
+            assertThat(shell.session().getFactCount()).isZero();
+        }
+
+        @Test
+        @DisplayName("/help lists commands grouped by topic in the Epic order the story index "
+                + "uses: Session Lifecycle, then Working Memory, then Querying")
+        void helpGroupsCommandsInEpicOrder() {
+            Optional<Outcome> result = shell.execute("/help");
+
+            List<String> topicsInOrder = ((Outcome.CommandsListed) result.orElseThrow()).commands().stream()
+                    .map(Outcome.CommandSummary::topic).distinct().toList();
+
+            assertThat(topicsInOrder).containsExactly("Session Lifecycle", "Working Memory", "Querying");
         }
     }
 

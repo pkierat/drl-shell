@@ -1,7 +1,9 @@
 package dev.kierat.drlshell.render;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -89,6 +91,13 @@ public final class TextRenderer {
             case Outcome.FireFailed failed -> Optional.of(fireFailed(failed, options));
             // /query's entire answer (US-24 task T6) — same reasoning, not suppressed by --quiet.
             case Outcome.QueryResult result -> Optional.of(queryResult(result, options));
+            // /help's entire answer (US-05 task T4) — same reasoning as FactsListed above,
+            // not suppressed by --quiet.
+            case Outcome.CommandsListed listed -> Optional.of(commandsListed(listed));
+            case Outcome.CommandDetailed detailed -> Optional.of(commandDetailed(detailed));
+            // An error (US-05, P-7's "--quiet ... MUST NOT suppress errors"), never suppressed —
+            // the same treatment Rejected/TypeRedefinitionFailed/FireFailed already get.
+            case Outcome.UnknownCommand unknown -> Optional.of(unknownCommand(unknown));
         };
     }
 
@@ -203,6 +212,66 @@ public final class TextRenderer {
 
     private static List<Outcome.FieldValue> asFieldValues(List<Outcome.FactField> fields) {
         return fields.stream().map(f -> new Outcome.FieldValue(f.name(), f.value())).toList();
+    }
+
+    /**
+     * {@code /help} (US-05): every command grouped under its own {@code topic}, one section
+     * per topic, each topic's own commands aligned as a two-column table (syntax, help) via
+     * the same {@code widest}/{@code padRight} pair {@link #factsListed} already uses. Topics
+     * appear in the order their first command was encountered — {@code CommandRegistry}'s own
+     * registration order (its class Javadoc), not a second, separately-maintained ordering
+     * table — so grouping here must accumulate into a {@link LinkedHashMap}, never {@code
+     * Collectors.groupingBy}, whose own map has no ordering guarantee.
+     */
+    private static String commandsListed(Outcome.CommandsListed listed) {
+        Map<String, List<Outcome.CommandSummary>> byTopic = new LinkedHashMap<>();
+        for (Outcome.CommandSummary command : listed.commands()) {
+            byTopic.computeIfAbsent(command.topic(), t -> new ArrayList<>()).add(command);
+        }
+
+        StringBuilder text = new StringBuilder();
+        for (Map.Entry<String, List<Outcome.CommandSummary>> topic : byTopic.entrySet()) {
+            List<Outcome.CommandSummary> commands = topic.getValue();
+            List<String> syntaxes = commands.stream().map(Outcome.CommandSummary::syntax).toList();
+            int syntaxWidth = widest(syntaxes) + COLUMN_GAP;
+
+            if (!text.isEmpty()) {
+                text.append('\n');
+            }
+            text.append(topic.getKey()).append('\n');
+            for (Outcome.CommandSummary command : commands) {
+                text.append("  ").append(padRight(command.syntax(), syntaxWidth))
+                        .append(command.help()).append('\n');
+            }
+        }
+        return text.substring(0, text.length() - 1);
+    }
+
+    /**
+     * {@code /help <command>} (US-05): the story's own "the full syntax ... is shown with at
+     * least one example" wording, one item per line.
+     */
+    private static String commandDetailed(Outcome.CommandDetailed detailed) {
+        return detailed.syntax() + '\n'
+                + "  " + detailed.help() + '\n'
+                + "  Example: " + detailed.example();
+    }
+
+    /**
+     * Any {@code /word} with no {@code CommandRegistry} entry (US-05) — replaces the earlier
+     * "is not implemented in this version" fallback outright. Suggestions, when any exist,
+     * are re-prefixed {@code /} here rather than by {@code CommandRegistry.suggest}, which
+     * knows only bare names (D-8's own key space).
+     */
+    private static String unknownCommand(Outcome.UnknownCommand unknown) {
+        String message = "'/" + unknown.attempted() + "' is not a recognised command.";
+        if (unknown.suggestions().isEmpty()) {
+            return message;
+        }
+        String suggestions = unknown.suggestions().stream()
+                .map(name -> "/" + name)
+                .collect(Collectors.joining(", "));
+        return message + " Did you mean: " + suggestions + "?";
     }
 
     /**

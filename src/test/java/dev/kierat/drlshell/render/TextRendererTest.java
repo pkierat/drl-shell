@@ -878,4 +878,113 @@ class TextRendererTest {
             assertThat(TextRenderer.render(result, PLAIN).orElseThrow()).isEqualTo("0 row(s)");
         }
     }
+
+    @Nested
+    @DisplayName("CommandsListed (US-05 task T4)")
+    class CommandsListedRendering {
+
+        @Test
+        @DisplayName("T4's own first failing test: commands are grouped by topic, in "
+                + "registration order, not sorted or interleaved")
+        void groupsByTopicInRegistrationOrder() {
+            Outcome.CommandsListed listed = new Outcome.CommandsListed(List.of(
+                    new Outcome.CommandSummary("Working Memory", "insert", "/insert <value>", "insert help"),
+                    new Outcome.CommandSummary("Querying", "query", "/query <patterns>", "query help"),
+                    new Outcome.CommandSummary("Working Memory", "delete", "/delete $N", "delete help")));
+
+            String rendered = TextRenderer.render(listed, PLAIN).orElseThrow();
+
+            int workingMemoryIndex = rendered.indexOf("Working Memory");
+            int queryingIndex = rendered.indexOf("Querying");
+            assertThat(workingMemoryIndex).isGreaterThanOrEqualTo(0);
+            assertThat(queryingIndex).isGreaterThan(workingMemoryIndex);
+            assertThat(rendered.indexOf("/insert")).isLessThan(rendered.indexOf("/delete"));
+            assertThat(rendered).contains("/query").contains("query help");
+        }
+
+        @Test
+        @DisplayName("each command's own help text appears on its line")
+        void includesEachCommandsHelpText() {
+            Outcome.CommandsListed listed = new Outcome.CommandsListed(List.of(
+                    new Outcome.CommandSummary("Session Lifecycle", "help", "/help [<command>]",
+                            "List every command, or show one command's full syntax and an example.")));
+
+            assertThat(TextRenderer.render(listed, PLAIN).orElseThrow())
+                    .contains("/help")
+                    .contains("List every command, or show one command's full syntax and an example.");
+        }
+
+        @Test
+        @DisplayName("never suppressed by --quiet — this is the command's entire answer, not a "
+                + "confirmation of a mutation")
+        void neverSuppressedByQuiet() {
+            Outcome.CommandsListed listed = new Outcome.CommandsListed(
+                    List.of(new Outcome.CommandSummary("Working Memory", "insert", "/insert <value>", "help")));
+            TextRenderer.Options quiet = new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH);
+
+            assertThat(TextRenderer.render(listed, quiet)).isPresent();
+        }
+    }
+
+    @Nested
+    @DisplayName("CommandDetailed (US-05 task T4)")
+    class CommandDetailedRendering {
+
+        @Test
+        @DisplayName("T4's own first failing test: shows the full syntax, the help text and an example")
+        void showsSyntaxHelpAndExample() {
+            Outcome.CommandDetailed detailed = new Outcome.CommandDetailed(
+                    "insert", "/insert <value>[; <value>]",
+                    "Construct and insert one or more facts into working memory.",
+                    "/insert Person(name = \"Ann\", age = 30)");
+
+            String rendered = TextRenderer.render(detailed, PLAIN).orElseThrow();
+
+            assertThat(rendered)
+                    .contains("/insert <value>[; <value>]")
+                    .contains("Construct and insert one or more facts into working memory.")
+                    .contains("/insert Person(name = \"Ann\", age = 30)");
+        }
+    }
+
+    @Nested
+    @DisplayName("UnknownCommand (US-05 task T4)")
+    class UnknownCommandRendering {
+
+        @Test
+        @DisplayName("T4's own first failing test: states the command is unknown, by name")
+        void statesTheCommandIsUnknown() {
+            Outcome.UnknownCommand unknown = new Outcome.UnknownCommand("nonsense", List.of());
+
+            assertThat(TextRenderer.render(unknown, PLAIN).orElseThrow())
+                    .contains("nonsense")
+                    .containsIgnoringCase("not a recognised command");
+        }
+
+        @Test
+        @DisplayName("up to three suggestions are listed when any are close enough")
+        void listsSuggestionsWhenPresent() {
+            Outcome.UnknownCommand unknown = new Outcome.UnknownCommand("hlep", List.of("help"));
+
+            assertThat(TextRenderer.render(unknown, PLAIN).orElseThrow()).contains("/help");
+        }
+
+        @Test
+        @DisplayName("no suggestion text is added when there are none")
+        void noSuggestionTextWhenEmpty() {
+            Outcome.UnknownCommand unknown = new Outcome.UnknownCommand("nonsense", List.of());
+
+            assertThat(TextRenderer.render(unknown, PLAIN).orElseThrow())
+                    .doesNotContainIgnoringCase("did you mean");
+        }
+
+        @Test
+        @DisplayName("never suppressed by --quiet — this is an error, not a confirmation (P-7)")
+        void neverSuppressedByQuiet() {
+            Outcome.UnknownCommand unknown = new Outcome.UnknownCommand("nonsense", List.of());
+            TextRenderer.Options quiet = new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH);
+
+            assertThat(TextRenderer.render(unknown, quiet)).isPresent();
+        }
+    }
 }

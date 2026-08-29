@@ -75,6 +75,16 @@ final class DeleteCommand implements ShellCommand {
     }
 
     @Override
+    public String topic() {
+        return "Working Memory";
+    }
+
+    @Override
+    public String example() {
+        return "/delete $2";
+    }
+
+    @Override
     public Outcome execute(String arguments) {
         String trimmed = arguments.strip();
         if (trimmed.isEmpty()) {

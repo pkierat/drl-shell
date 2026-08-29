@@ -54,6 +54,16 @@ final class QueryCommand implements ShellCommand {
     }
 
     @Override
+    public String topic() {
+        return "Querying";
+    }
+
+    @Override
+    public String example() {
+        return "/query adults(18)";
+    }
+
+    @Override
     public Outcome execute(String arguments) {
         String remainder = arguments.strip();
         boolean wrap = false;

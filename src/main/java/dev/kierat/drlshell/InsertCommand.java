@@ -50,6 +50,16 @@ final class InsertCommand implements ShellCommand {
     }
 
     @Override
+    public String topic() {
+        return "Working Memory";
+    }
+
+    @Override
+    public String example() {
+        return "/insert Person(name = \"Ann\", age = 30)";
+    }
+
+    @Override
     public Outcome execute(String arguments) {
         List<String> valueTexts = FactCodec.splitTopLevel(arguments, ';').stream()
                 .map(String::strip)

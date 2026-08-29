@@ -46,8 +46,7 @@ stories — `US-18` `/delete`, `US-17` `/update`, `US-14`'s type-redefinition re
 pattern addressing — have shipped, making a session correctable where M1 made it only
 buildable, and both findings in
 [`milestone-review.adoc`](docs/tasks/M2/milestone-review.adoc) are fixed. `us-18.adoc`,
-`us-17.adoc`, `us-14.adoc` and `us-19.adoc` are kept only for reference. The next milestone is
-not yet planned.
+`us-17.adoc`, `us-14.adoc` and `us-19.adoc` are kept only for reference.
 
 Load-bearing decisions from this milestone, still relevant to anything touching working
 memory or the rule-base layer:
@@ -81,6 +80,33 @@ memory or the rule-base layer:
   throwaway session, swap it in only once every fact is proven to still fit — deferred because
   it needs a session-supplier indirection `US-03`/`US-04` (also unstarted) already need.
   Revisit `US-14`'s failure path once that indirection exists.
+
+**M3 (`docs/tasks/M3/`) is in progress.**
+[`milestone-knowing-the-session.adoc`](docs/tasks/M3/milestone-knowing-the-session.adoc)
+scopes `US-05` `/help`, `US-26` `/list`, `US-28` `/rules`+`/types`, `US-27` `/drop` and
+`US-29` `/save` — the session becomes legible where M1 made it buildable and M2 made it
+correctable. `US-05` has shipped (`docs/tasks/M3/us-05.adoc`): `/help`, grouped by topic in
+Story Index order, `/help <command>` with a worked example, and an honest unknown-command
+error (up to three edit-distance suggestions) in place of the old "not implemented in this
+version" fallback that used to claim `/lst` was a real, merely-unbuilt command.
+`CommandRegistry` now preserves registration order (`LinkedHashMap`, not
+`Collectors.toUnmodifiableMap`) and owns the suggestion lookup; `ShellCommand` grew
+`topic()`/`example()`, required on every implementation, not defaulted. Four stories remain.
+Two things to know before starting the next one:
+
+* Unlike M2 — and unlike `US-05` — `US-28` and `US-27` are **not** satisfied by the existing
+  stories as written. `US-28` promises columns (`salience`, `agenda group`, `snippet id`)
+  that `kie-api`'s `Rule` does not expose, and `US-27` specifies an outcome the engine will
+  not produce (dropping a type a rule uses is *rejected*, not warned about). Both need
+  `docs/user-stories.adoc` amended **before** implementation, not alongside it.
+* Two constraints proposed by the plan's own measurements, to be pinned as tests when the
+  owning story lands: **`C-15`** — `kie-api` exposes neither salience nor agenda group, and
+  `KiePackage.getRules()` silently includes queries; **`C-16`** — removing a `declare` is
+  *not* the destructive operation replacing one is (facts survive, stay readable and stay
+  retractable), which is the opposite of what `C-13`/`C-14`'s neighbourhood suggests.
+* `US-27`/`US-29` both need the shell to ask for confirmation, which `P-9` forbids solving
+  with a blocking read. The plan's recommended shape reuses `SnippetBuffer`'s pending-state
+  precedent so `Shell.execute` stays a pure function of one line.
 
 ## Before touching the rule-base layer
 

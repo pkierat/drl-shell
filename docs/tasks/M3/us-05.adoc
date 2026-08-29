@@ -1,0 +1,375 @@
+= Task Plan: US-05 Discover the Available Commands
+:doctype: book
+:toc: left
+:toclevels: 2
+:sectnums:
+:sectnumlevels: 2
+:icons: font
+:source-highlighter: rouge
+:revnumber: 1.0
+:revdate: 2026-08-29
+
+[abstract]
+--
+The work needed to deliver `US-05 Discover the available commands`, the first story of the
+`milestone-knowing-the-session` plan, broken into six commit-sized tasks.
+
+This is working material, not authority. `docs/constitution.adoc` governs *how*,
+`docs/user-stories.adoc` governs *what*, and `docs/solution-design.adoc` governs *how it is
+built*; where this plan disagrees with any of them, this plan is wrong. It may be deleted
+once the story is delivered.
+--
+
+== Why This Story Next
+
+`docs/tasks/M3/milestone-knowing-the-session.adoc` names `US-05` the foundation of this
+milestone, for the reason `US-16` played that role in M1 and `US-18` in M2: it is the
+cheapest story here, it closes the milestone plan's own reproduced defect (the banner
+promises `/help`; `/help` answers "not implemented"), and every command this milestone adds
+afterwards — `/list`, `/rules`, `/types`, `/drop`, `/save` — writes its own `CommandRegistry`
+entry as part of its own definition of done rather than as a retrofit, because `/help`
+already renders whatever it finds there.
+
+Unlike every story in M2, this one needed a `user-stories.adoc` amendment before a line of
+production code — `docs/tasks/M3/milestone-knowing-the-session.adoc`'s own `<<p1-note>>`
+flagged `US-05` as a *maybe*; writing this plan resolved it to *yes*, for the same reason
+`US-18` needed one: "grouped by topic" and "up to three similarly-spelled" are both real
+requirements with no worked transcript to fix their exact shape. That amendment is done —
+see <<t1>>.
+
+=== Scope
+
+.In scope
+* `/help` — every registered command, grouped by topic, each with its one-line `help()` text.
+* `/help <command>` — one command's full `syntax()`, its `help()` text, and one concrete
+  example invocation.
+* An honest unknown-command error for *any* unrecognised `/word`, replacing
+  `Shell.handleCommand`'s current "is not implemented in this version" fallback outright —
+  that fallback is the milestone plan's own reproduced defect (`/lst` claims to be a real,
+  merely-unimplemented command). Up to three similarly-spelled suggestions, by bounded edit
+  distance over `CommandRegistry`'s own key set — no dependency (`P-5`).
+* `ShellCommand` grows `topic()` and `example()`, populated for all six commands that ship
+  before this story (`insert`, `facts`, `fire`, `query`, `delete`, `update`) and for `/help`
+  itself.
+* `CommandRegistry` keeps registration order (today's `Collectors.toUnmodifiableMap` does
+  not, and grouped `/help` output needs a deterministic one) and grows the suggestion lookup.
+
+.Out of scope, and why
+[cols="2,3",options="header"]
+|===
+| Excluded | Belongs to
+
+| `/list`, `/rules`, `/types`, `/drop`, `/save`
+| Their own stories. This one only has to render whatever `CommandRegistry` already holds —
+  it must not assume, hardcode, or special-case any command that does not exist yet
+  (<<t5>>'s own "kind-agnostic" requirement, the same discipline the milestone plan's
+  `<<partial-kinds>>` names for `/list`/`/rules`).
+
+| Tab completion of command names
+| `US-33` — a later consumer of the same `CommandRegistry` key set this story's suggestion
+  lookup already scans, per `ShellCommand`'s own class Javadoc ("Tab completion and generated
+  `/help` text (US-33, US-05) are later consumers ... not built ahead of them (P-4)").
+
+| Turning `/exit` and `/cancel` into real `CommandRegistry` entries
+| Neither is one today: `/exit` is intercepted by `InteractiveDriver` before `Shell.execute`
+  ever sees it, and `/cancel` is intercepted by `Shell.handleCommand` itself, before dispatch.
+  Making either a first-class command is a session-lifecycle change (`US-02`), not a
+  discovery one — see <<t6>>'s own note on what the banner-honesty test can and cannot check
+  because of this.
+|===
+
+== Order and Dependencies
+
+[source,text]
+----
+T1  amend US-05 (done, see user-stories.adoc)
+ │
+ ├──▶ T6  Cucumber feature ────────────────────────────────────────────┐  (written FIRST,
+ │                                                                     │   goes green LAST)
+ ├──▶ T2  CommandRegistry: ordering + suggest() ─────┐
+ │                                                   │
+ ├──▶ T3  ShellCommand.topic()/example(); three new Outcome records
+ │                                                   ├──▶ T5  HelpCommand,
+ └──▶ T4  TextRenderer: render the three new cases ──┘      Shell.handleCommand rewrite ──▶ T6 goes green
+----
+
+`T2`–`T4` have no dependency on one another and may proceed in parallel; `T5` needs all
+three, because it is the command that produces the outcomes `T3` defines from the data `T2`
+exposes, rendered by `T4`.
+
+'''
+
+= The Tasks
+
+[#t1]
+== T1 Amend US-05 so its acceptance criteria are testable now
+
+*Status: done.* `user-stories.adoc`'s `US-05` section now carries a `NOTE` resolving three
+things its own Gherkin left open, none of which contradicts the story, all of which this
+task plan needs settled before `<<t3>>`/`<<t5>>` can be written against a fixed target:
+
+* *Topic* is this document's own Epic grouping (the Story Index's six rows), not a new
+  taxonomy invented for `/help` — a command's help entry and its story live under the same
+  name.
+* *"Up to three"* bounds the suggestion *count*, not the edit-distance *threshold* — a typo
+  with no sufficiently close match suggests nothing, which is itself within "up to three."
+* The unknown-command error is an *error*, per `P-7`'s own "`--quiet` suppresses
+  confirmations; it MUST NOT suppress errors" — it must not go through
+  `TextRenderer`'s existing `confirmation()` wrapper the way every `Outcome.NoOp` does today.
+
+[#t2]
+== T2 `CommandRegistry`: deterministic order, and `suggest`
+
+*Goal.* Two additions to the class the milestone plan's own `<<store-enumeration>>`-shaped
+gap already named for `SnippetStore` — this is the same gap in `CommandRegistry`: built once,
+read constantly, never previously asked "what similar name exists?" or "in what order was
+this populated?"
+
+*Do.*
+
+* Replace `Collectors.toUnmodifiableMap` with an explicit `LinkedHashMap`, wrapped
+  unmodifiable — registration order becomes iteration order. Needed because `/help`'s
+  "grouped by topic" groups by each command's *first-encountered* topic, in the order
+  `Shell`'s constructor registers commands (`<<t5>>` chooses that order so the grouping reads
+  naturally, rather than building a second, separately-maintained topic-ordering table —
+  `P-4`).
+* `List<String> suggest(String attempted)` — Levenshtein distance (classic DP, no
+  dependency, `P-5`) between `attempted` and every registered name, filtered to a bounded
+  distance, sorted by `(distance, name)`, capped at three. Exact match cannot occur here in
+  practice (a caller only reaches `suggest` after `find` has already failed), but the method
+  makes no assumption either way — it simply never returns a name at distance `0` from
+  itself, same as any other name.
+
+*First failing test.* A registry holding `help, insert, facts, fire, query, delete, update`
+suggests `["help"]` for `"hlep"` and `[]` for `"nonsense"` — the two cases `<<t6>>`'s feature
+exercises end to end.
+
+*Done when.*
+
+* `registry.all()` iterates in the exact order commands were passed to the constructor —
+  proven by a test that registers three stub commands in a chosen order and asserts
+  `extracting(name).containsExactly(...)` (the existing `CommandRegistryTest` cases used
+  `.contains`, order-independent; this is `<<t2>>`'s own new, order-sensitive assertion).
+* `suggest` never returns more than three names, even when every registered name is close.
+* `suggest` on an empty registry returns an empty list, never throws.
+* `suggest`'s distance threshold is documented as a constant, not a magic number inline —
+  the same "named, not buried" discipline `TextRenderer.COLUMN_GAP` already sets.
+
+*References.* `D-8`, `P-4`, `P-5`. `US-05`.
+
+[#t3]
+== T3 `ShellCommand.topic()`/`example()`, and three new `Outcome` records
+
+*Goal.* `ShellCommand`'s own class Javadoc named this moment: "Tab completion and generated
+`/help` text (US-33, US-05) are later consumers of `name()`, `syntax()` and `help()`, not
+built ahead of them (P-4)." This is that later moment for `/help`.
+
+*Do.*
+
+* `String topic()` and `String example()` added to the `ShellCommand` interface — both
+  required, not defaulted: a command with no honest topic or example is a gap `/help` must
+  not paper over silently (`P-7`, `P-8`). Every existing implementation gains one line each:
+
+[cols="1,2,2",options="header"]
+|===
+| Command | topic() | example()
+
+| `insert` | Working Memory | `/insert Person(name = "Ann", age = 30)`
+| `facts` | Working Memory | `/facts $1`
+| `fire` | Working Memory | `/fire`
+| `delete` | Working Memory | `/delete $2`
+| `update` | Working Memory | `/update $1 Person(name = "Ann", age = 31)`
+| `query` | Querying | `/query adults(18)`
+| `help` (`<<t5>>`) | Session Lifecycle | `/help insert`
+|===
++
+Every example is lifted verbatim from a worked transcript already in `user-stories.adoc`
+(`US-16`, `US-17`, `US-18`, `US-21`, `US-23`) rather than invented fresh — the same "no
+fourth one-off wording" discipline `US-18`'s own `T4` applied to its retraction verb.
+* `record CommandSummary(String topic, String name, String syntax, String help)` and
+  `record CommandsListed(List<CommandSummary> commands) implements Outcome {}` — `/help`
+  with no argument.
+* `record CommandDetailed(String name, String syntax, String help, String example) implements
+  Outcome {}` — `/help <command>`.
+* `record UnknownCommand(String attempted, List<String> suggestions) implements Outcome {}`
+  — replaces the string built ad hoc today; `suggestions` is `<<t2>>`'s own return value,
+  carried through rather than formatted twice.
+
+*Done when.* All three compile as sealed-interface members; `TextRenderer`'s existing
+exhaustive `switch` (`P-12`) fails to compile until `<<t4>>` adds their cases. The two
+existing `RecordingCommand` test doubles (`CommandRegistryTest`, `ShellTest.CommandDispatch`)
+fail to compile until they implement `topic()`/`example()` too — the same compiler-enforced
+exhaustiveness `US-18`'s own `T3` relied on, reached here via an interface instead of a
+sealed type.
+
+*References.* `D-7`, `D-8`, `D-16`. `P-4`, `P-7`, `P-12`. `US-05`.
+
+[#t4]
+== T4 `TextRenderer`: rendering the three new cases
+
+*Goal.* `CommandsListed` and `CommandDetailed` are each `/help`'s entire answer — the same
+"not a confirmation of a mutation" reasoning `FactsListed`/`QueryResult` already carry, so
+neither goes through `confirmation()`/`--quiet`. `UnknownCommand` is an *error* per `<<t1>>`'s
+amendment and must not either, which is the one genuine behaviour change this task makes:
+today, every `Outcome.NoOp` — including the string this replaces — is suppressed by
+`--quiet`, and this one now is not.
+
+*Do.*
+
+* `CommandsListed` → group `commands` by `topic`, preserving `<<t2>>`'s registration-order
+  iteration (a `LinkedHashMap<String, List<CommandSummary>>` accumulator, not
+  `Collectors.groupingBy`, whose own grouping map has no ordering guarantee). Within a topic,
+  one line per command: `/<name> <syntax-tail>` padded to the widest in that topic plus
+  `COLUMN_GAP`, then `help`, reusing `widest`/`padRight` exactly as `factsListed` already
+  does — no new column-alignment primitive.
+* `CommandDetailed` → three lines: the syntax verbatim, the help text indented one level, and
+  `"Example: " + example` indented the same, mirroring `US-05`'s own scenario wording ("the
+  full syntax ... is shown with at least one example").
+* `UnknownCommand` → `"'/" + attempted + "' is not a recognised command."`, plus, only when
+  `suggestions` is non-empty, `" Did you mean: " + suggestions (each re-prefixed '/') +
+  "?"` — rendered unconditionally via `Optional.of(...)`, the same treatment `Rejected`
+  already gets, never through `confirmation()`.
+
+*First failing test.* `TextRenderer.render(new Outcome.UnknownCommand("nonsense", List.of()),
+new Options(false, true, 80))` — `quiet = true` — still returns a non-empty message. This is
+the one assertion that could not have passed before `<<t1>>`'s amendment existed to demand
+it.
+
+*Done when.* Every existing `TextRendererTest` case still passes unchanged (`P-11`); a new
+case proves `CommandsListed`'s topic grouping matches registration order even when two
+topics' commands are interleaved in the registry (`insert`, then `query`, then `delete` —
+`Working Memory`, `Querying`, `Working Memory` — must still group into two contiguous
+sections, `Working Memory` first).
+
+*References.* `D-7`, `D-16`. `P-4`, `P-7`, `P-8`, `P-11`, `P-12`. `US-05`.
+
+[#t5]
+== T5 `HelpCommand`, and rewriting `Shell.handleCommand`'s fallback
+
+*Goal.* The command itself — `CommandRegistry`'s seventh entry — plus the fix to the one
+thing every earlier milestone review flagged and deferred (`F7`).
+
+*Do.*
+
+* `HelpCommand` takes a `Supplier<CommandRegistry>`, not a `CommandRegistry` directly: it is
+  itself one of the commands the registry it reads is built from, so the registry does not
+  exist yet at the point `Shell`'s constructor constructs `HelpCommand`. Resolved the same
+  way `QueryCommand`/`DeleteCommand`/`UpdateCommand` already receive `this::primeAgendaIfSafe`
+  — a reference to `this` bound now, read later, well after construction completes and the
+  field it closes over is assigned. No mutable holder, no two-phase build.
+* `execute("")` → `Outcome.CommandsListed`, built from `registry.get().all()` in iteration
+  order, each mapped to a `CommandSummary`.
+* `execute("<name>")` (first whitespace-delimited token only, `US-05`'s own scope — no
+  `/help insert extra` shape to parse) → `registry.get().find(name)` present →
+  `Outcome.CommandDetailed`; absent → `Outcome.UnknownCommand(name, registry.get().suggest(name))`,
+  identical treatment to a bare unrecognised `/name` below.
+* `Shell.handleCommand` rewritten: extract the attempted name once; a name that resolves
+  dispatches as today; a name that does not produces
+  `Outcome.UnknownCommand(name, commandRegistry.suggest(name))` in place of today's
+  `"'" + stripped + "' is not implemented in this version."`. A bare `/` (no name at all,
+  `commandName` returns empty) is a plain `NoOp` naming that nothing followed the slash —
+  there is no name to suggest against, and it is not itself an unrecognised *command*, just
+  an empty one.
+* Register `HelpCommand` *first* in `Shell`'s constructor list, ahead of `insert`. This is
+  what makes `<<t2>>`'s registration-order grouping read as *Session Lifecycle, Working
+  Memory, Querying* — the Epic order `user-stories.adoc`'s Story Index already uses — without
+  a second, separately-maintained ordering table.
+
+*First failing test.* `Shell.execute("/help")` returns `Outcome.CommandsListed` containing
+exactly the seven shipped commands, `"help"` among them; `Shell.execute("/nonsense")` returns
+`Outcome.UnknownCommand("nonsense", suggestions)`, and `shell.session().getFactCount()` and
+every declared type are unaffected (`P-6` — the story's own "session is otherwise
+unaffected").
+
+*Done when.*
+
+* `/help insert` returns `CommandDetailed("insert", "/insert <value>[; <value>]", "...",
+  "/insert Person(name = \"Ann\", age = 30)")`.
+* `/help nonsense` returns `UnknownCommand`, never a thrown exception, never the old fallback
+  string.
+* `/hlep` (a one-edit typo of `help`) returns `UnknownCommand("hlep", List.of("help"))`.
+* Registered in `Shell`'s constructor as the seventh `CommandRegistry` entry;
+  `CommandRegistryTest.theRealShellRegistryHasAllMilestoneCommandsWithNonBlankMetadata`
+  extended to assert `"help"` is present, and to assert `topic()`/`example()` are non-blank
+  alongside the three metadata fields it already checks.
+* `ShellTest.CommandDispatch.anUnregisteredCommandIsANamedNoOp` — stale since `US-24` shipped
+  `/query` for real, so its own `/query` probe now exercises `QueryCommand`'s argument
+  validation, not the unregistered-command path its `DisplayName` and comment both claim —
+  rewritten to probe a name genuinely absent from the real registry, and to assert
+  `Outcome.UnknownCommand`, not `Outcome.NoOp`.
+* A new test asserts every command `DrlShell.banner()` names as a *registry* command
+  (`/help`) resolves in the real `new Shell()` registry — the check the milestone plan's own
+  Definition of Done named as "the check that would have caught the defect at 0.1.0."
+  `/exit` is named in the same banner line but is deliberately excluded from this assertion:
+  it is intercepted by `InteractiveDriver` before `Shell.execute` ever runs, by design (see
+  this plan's own scope exclusion), so it is not a `CommandRegistry` member for this test to
+  find — asserting only `/help` here is not a narrower check than intended, it is the
+  accurate one for what this story's architecture actually makes true.
+
+*References.* `D-7`, `D-8`, `D-16`. `P-4`, `P-6`, `P-7`, `P-10`, `P-12`. `US-05`.
+
+[#t6]
+== T6 Cucumber acceptance suite for US-05
+
+*Goal.* Written first, watched failing, exactly as `US-18`'s own `T6` was.
+
+*Do.*
+
+* Transcribe `US-05`'s three scenarios (post-`<<t1>>`) into
+  `src/test/resources/features/discover-commands.feature`, verbatim (`P-17`), plus one
+  regression scenario this story's own Definition of Done adds: `--quiet` does not suppress
+  the unknown-command error.
+* Step definitions in a new `DiscoverCommandsSteps` class, reusing the `"I type {string}"`
+  step already shared across every acceptance suite (`InsertFactsSteps`'s own precedent,
+  reused verbatim rather than redefined a seventh time).
+
+*Done when.*
+
+* The feature was seen failing for the intended reason before `<<t2>>`–`<<t5>>` existed
+  (`P-2`).
+* `mvn verify` green; `RunCucumberIT` picks the feature up automatically.
+
+*References.* `P-1`, `P-2`, `P-17`. `US-05`.
+
+'''
+
+[appendix]
+= Definition of Done for the Story
+
+Beyond each task's own criteria, `US-05` is done only when Part II of the constitution is
+satisfied:
+
+[cols="1,6",options="header"]
+|===
+| ✓ | Check
+
+| ☑ | Every `US-05` scenario in scope runs and passes, and each was seen failing first
+      (`P-1`, `P-2`) — `CommandRegistryTest`/`TextRendererTest` watched failing on a missing
+      symbol before `<<t2>>`/`<<t4>>` existed; `discover-commands.feature` run against the
+      real implementation
+| ☑ | `mvn clean verify` was actually run; the result is reported as it was (`P-3`) — 388
+      surefire tests, 79 failsafe tests (71 acceptance scenarios, 343 steps, plus
+      `ShadedJarIT`'s 8), green under both the default and `-Pexecutable-model` profiles
+| ☑ | `/help` lists all seven shipped commands, grouped by topic in the Epic order
+      `user-stories.adoc`'s Story Index uses, each with a non-blank one-line summary
+| ☑ | `/help <command>` shows that command's full syntax and at least one example, for every
+      one of the seven
+| ☑ | An unrecognised `/word` never claims to be "not implemented" — it states plainly that
+      the command is unknown, suggests up to three similarly-spelled real commands when any
+      are close enough, and is not suppressed by `--quiet` (`P-7`) — closing the milestone
+      plan's own reproduced defect's callouts 2 and 3
+| ☑ | The session is unaffected by any `/help` or unknown-command input, proven by a test —
+      no snippet installed, no fact touched, no id consumed (`P-6`)
+| ☑ | `/help` is a `CommandRegistry` entry with non-blank name, syntax, help, topic and
+      example, asserted against the real `new Shell()` registry, not a stub — extending
+      `CommandRegistryTest.theRealShellRegistryHasAllMilestoneCommandsWithNonBlankMetadata`
+      rather than adding a parallel check
+| ☑ | The banner's promise is kept: a test asserts `/help` — the one command-registry entry
+      `DrlShell.banner()` names — actually resolves in the real registry
+| ☑ | No class outside `TextRenderer` builds the unknown-command message text, and no class
+      outside `CommandRegistry` computes edit distance — one owner per responsibility, the
+      same discipline `FactCodec` holds for reflection (`P-14`'s spirit, applied to this
+      story's own two new pieces of logic)
+| ☑ | Any deviation from a principle is stated in the change description — none is expected
+      for this story, unlike `US-14`'s `P-6` deviation, but the check is run regardless
+|===

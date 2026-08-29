@@ -41,4 +41,16 @@ class DrlShellTest {
     void droolsVersionIsResolvable() {
         assertThat(DrlShell.droolsVersion()).isNotEqualTo("unknown").startsWith("10.");
     }
+
+    @Test
+    @DisplayName("US-05: the banner's own promise is kept — /help, the one command-registry "
+            + "entry it names, actually resolves in the real Shell() registry. /exit is named "
+            + "in the same banner line but is deliberately excluded: InteractiveDriver "
+            + "intercepts it before Shell.execute ever runs, so it is not, and is not meant to "
+            + "be, a CommandRegistry member")
+    void everyRegistryCommandTheBannerNamesResolvesInTheRealRegistry() {
+        try (Shell shell = new Shell()) {
+            assertThat(shell.commandRegistry().find("help")).isPresent();
+        }
+    }
 }
