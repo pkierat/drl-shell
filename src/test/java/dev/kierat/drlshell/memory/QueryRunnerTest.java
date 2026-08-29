@@ -160,6 +160,119 @@ class QueryRunnerTest {
     }
 
     @Nested
+    @DisplayName("full conditional-element support (US-24's own \"or, not, exists, forall, "
+            + "accumulate, from\" scenario) — one case per named construct not already "
+            + "covered by ImplicitBinding's own not/exists case")
+    class FullConditionalElementSupport {
+
+        @Test
+        @DisplayName("or: an unbound pattern in a branch that did not match renders as null, "
+                + "rather than QueryResultsRow.get throwing IllegalArgumentException")
+        void orWithUnboundPatternsDoesNotThrow() throws Exception {
+            try (RuleBase ruleBase = declaredTypesRuleBase()) {
+                KieSession session = ruleBase.session();
+                session.insert(person(ruleBase.factType("Person").orElseThrow(), "Ann", 31));
+                session.fireAllRules();
+
+                QueryOutcome result = QueryRunner.run(ruleBase, ALWAYS_PRIME, PREAMBLE,
+                        "Person(age > 25) or Order(total > 100)");
+
+                assertThat(result).isInstanceOf(QueryOutcome.Matched.class);
+                QueryOutcome.Matched matched = (QueryOutcome.Matched) result;
+                assertThat(matched.rows()).hasSize(1);
+                assertThat(matched.columns()).hasSize(2);
+                Map<String, Object> row = matched.rows().get(0);
+                assertThat(row.get(matched.columns().get(0)))
+                        .as("the branch that actually matched is bound to the fact")
+                        .isNotNull();
+                assertThat(row.get(matched.columns().get(1)))
+                        .as("the branch that did not match has nothing to bind — rendered as "
+                                + "null rather than thrown")
+                        .isNull();
+            }
+        }
+
+        @Test
+        @DisplayName("or: the same explicit binding reused across branches is one column, not "
+                + "duplicated once per branch")
+        void orWithSharedExplicitBindingAcrossBranchesIsOneColumn() throws Exception {
+            try (RuleBase ruleBase = declaredTypesRuleBase()) {
+                KieSession session = ruleBase.session();
+                session.insert(person(ruleBase.factType("Person").orElseThrow(), "Anna", 31));
+                session.fireAllRules();
+
+                QueryOutcome result = QueryRunner.run(ruleBase, ALWAYS_PRIME, PREAMBLE,
+                        "Person($n : name, age > 25) or Order($n : buyer)");
+
+                assertThat(result).isInstanceOf(QueryOutcome.Matched.class);
+                QueryOutcome.Matched matched = (QueryOutcome.Matched) result;
+                assertThat(matched.columns()).containsExactly("$n");
+                assertThat(matched.rows()).hasSize(1);
+                assertThat(matched.rows().get(0)).containsEntry("$n", "Anna");
+            }
+        }
+
+        @Test
+        @DisplayName("forall: contributes no column, explicit or synthetic, but the query still "
+                + "reports the match — same reasoning already established for not/exists")
+        void forallContributesNoColumnButTheQueryStillRuns() throws Exception {
+            try (RuleBase ruleBase = declaredTypesRuleBase()) {
+                KieSession session = ruleBase.session();
+                session.insert(person(ruleBase.factType("Person").orElseThrow(), "Ann", 30));
+                session.fireAllRules();
+
+                QueryOutcome result =
+                        QueryRunner.run(ruleBase, ALWAYS_PRIME, PREAMBLE, "forall(Person(age > 5))");
+
+                assertThat(result).isInstanceOf(QueryOutcome.Matched.class);
+                QueryOutcome.Matched matched = (QueryOutcome.Matched) result;
+                assertThat(matched.columns()).isEmpty();
+                assertThat(matched.rows()).hasSize(1);
+            }
+        }
+
+        @Test
+        @DisplayName("accumulate: evaluated exactly as it would be inside a rule")
+        void accumulateIsEvaluated() throws Exception {
+            try (RuleBase ruleBase = declaredTypesRuleBase()) {
+                KieSession session = ruleBase.session();
+                session.insert(order(ruleBase.factType("Order").orElseThrow(), "Ann", 100.0));
+                session.insert(order(ruleBase.factType("Order").orElseThrow(), "Bob", 20.0));
+                session.fireAllRules();
+
+                QueryOutcome result = QueryRunner.run(ruleBase, ALWAYS_PRIME, PREAMBLE,
+                        "$t : Number() from accumulate(Order($v : total), sum($v))");
+
+                assertThat(result).isInstanceOf(QueryOutcome.Matched.class);
+                QueryOutcome.Matched matched = (QueryOutcome.Matched) result;
+                assertThat(matched.columns()).containsExactly("$t");
+                assertThat(matched.rows()).hasSize(1);
+                assertThat(matched.rows().get(0)).containsEntry("$t", 120.0);
+            }
+        }
+
+        @Test
+        @DisplayName("from: evaluated exactly as it would be inside a rule")
+        void fromIsEvaluated() throws Exception {
+            try (RuleBase ruleBase = declaredTypesRuleBase()) {
+                KieSession session = ruleBase.session();
+                session.insert(person(ruleBase.factType("Person").orElseThrow(), "Ann", 30));
+                session.insert(person(ruleBase.factType("Person").orElseThrow(), "Bob", 12));
+                session.fireAllRules();
+
+                QueryOutcome result = QueryRunner.run(ruleBase, ALWAYS_PRIME, PREAMBLE,
+                        "$all : java.util.List() from collect(Person())");
+
+                assertThat(result).isInstanceOf(QueryOutcome.Matched.class);
+                QueryOutcome.Matched matched = (QueryOutcome.Matched) result;
+                assertThat(matched.columns()).containsExactly("$all");
+                assertThat(matched.rows()).hasSize(1);
+                assertThat((List<?>) matched.rows().get(0).get("$all")).hasSize(2);
+            }
+        }
+    }
+
+    @Nested
     @DisplayName("a malformed pattern")
     class MalformedPattern {
 

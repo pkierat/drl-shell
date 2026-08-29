@@ -467,7 +467,8 @@ class TextRendererTest {
         }
 
         @Test
-        @DisplayName("limitReached appends a line stating the bound was reached and activations remain")
+        @DisplayName("limitReached appends a line stating the bound was reached — never that "
+                + "activations remain, which the boolean alone cannot verify (milestone review F4)")
         void limitReachedAppendsALine() {
             Outcome.RulesFired fired = new Outcome.RulesFired(1, List.of(new Outcome.RuleFiring("adult", 1)), true);
 
@@ -475,6 +476,12 @@ class TextRendererTest {
 
             assertThat(rendered).contains("1 rule(s) fired:").contains("\"adult\"");
             assertThat(rendered).containsIgnoringCase("limit").containsIgnoringCase("reached");
+            assertThat(rendered)
+                    .as("limitReached==true does not mean something genuinely remains — the "
+                            + "boolean cannot tell that case apart from an exactly-exhausted "
+                            + "bound without a second, speculative fire, so the wording must not "
+                            + "claim a remainder")
+                    .doesNotContainIgnoringCase("remain");
         }
 
         @Test

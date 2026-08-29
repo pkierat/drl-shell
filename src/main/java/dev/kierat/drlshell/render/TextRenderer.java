@@ -206,6 +206,15 @@ public final class TextRenderer {
      * here. {@code total == 0} renders the story's own literal wording, {@code "0 rule(s)
      * fired"}, word for word — not the general "no facts"-style fallback US-20 used, since the
      * story specifies this exact text.
+     *
+     * <p>{@code limitReached}'s own line reads {@code "The limit was reached."} alone, not
+     * "... and activations remain" — {@code AgendaInspector} cannot tell "the bound stopped
+     * this call" apart from "the bound happened to equal exactly how many activations were
+     * eligible, so none remain" without a second, speculative fire (the same reasoning US-21's
+     * own NOTE already gives for why {@code limitReached} is a boolean, not a count); wording a
+     * remainder as fact would assert something unverified for that second case (found running
+     * the shell: {@code /fire 2} against exactly two eligible activations, then a following
+     * {@code /fire} firing zero).
      */
     private static String rulesFired(Outcome.RulesFired fired) {
         if (fired.total() == 0) {
@@ -214,7 +223,7 @@ public final class TextRenderer {
         StringBuilder text = new StringBuilder().append(fired.total()).append(" rule(s) fired:\n");
         text.append(ruleFiringLines(fired.byRule()));
         if (fired.limitReached()) {
-            text.append("The limit was reached; activations remain.");
+            text.append("The limit was reached.");
         } else {
             text.setLength(text.length() - 1);
         }

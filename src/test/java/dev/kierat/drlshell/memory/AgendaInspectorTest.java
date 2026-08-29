@@ -153,6 +153,44 @@ class AgendaInspectorTest {
                 assertThat(secondCompleted.limitReached()).isFalse();
             }
         }
+
+        @Test
+        @DisplayName("a bound exactly equal to the number of eligible activations still reports "
+                + "limitReached — the boolean cannot distinguish this from a genuine remainder "
+                + "without a second, speculative fire (milestone review F4); TextRenderer's own "
+                + "wording, not this boolean, is what must not overclaim")
+        void boundExactlyMatchingEligibleActivationsStillReportsLimitReached() throws Exception {
+            try (RuleBase ruleBase = new RuleBase()) {
+                addClean(ruleBase, "src/main/resources/shell/declare-person.drl", DECLARE_PERSON);
+                addClean(ruleBase, "src/main/resources/shell/rule-adult.drl", """
+                        package shell;
+                        rule "adult"
+                        when
+                            $p : Person(age >= 18)
+                        then
+                            // no-op
+                        end
+                        """);
+
+                KieSession session = ruleBase.session();
+                FactType type = ruleBase.factType("Person").orElseThrow();
+                session.insert(person(type, "Ann", 30));
+                session.insert(person(type, "Bob", 40));
+
+                FireResult exact = AgendaInspector.fire(session, OptionalInt.of(2));
+                assertThat(exact).isInstanceOf(FireResult.Completed.class);
+                FireResult.Completed exactCompleted = (FireResult.Completed) exact;
+                assertThat(exactCompleted.total()).isEqualTo(2);
+                assertThat(exactCompleted.limitReached())
+                        .as("true even though, as the next fire proves, nothing actually remains")
+                        .isTrue();
+
+                FireResult followUp = AgendaInspector.fire(session, OptionalInt.empty());
+                assertThat(((FireResult.Completed) followUp).total())
+                        .as("proves the agenda was already empty when limitReached was reported true")
+                        .isZero();
+            }
+        }
     }
 
     @Nested

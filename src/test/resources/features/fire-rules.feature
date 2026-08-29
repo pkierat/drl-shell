@@ -24,6 +24,10 @@
 # The last scenario is not one of the story's own five: it re-proves, through the real /fire
 # command rather than the raw-session workaround, the C-10 regression US-21 task T2 resolved in
 # Shell.submitRule — the story's whole reason to name C-10 explicitly in the first place.
+#
+# "An invalid bound is rejected..." is likewise not one of the story's own five: milestone review
+# finding F5 found /fire's argument parsing had no test at any level, at this layer or any other
+# — added here, alongside ShellTest.Fire, to close that gap.
 Feature: Fire the rules
   As a rule author I want rules to run only when I say so, so that I control exactly which
   state the engine sees and can set up a scenario in several steps.
@@ -54,6 +58,10 @@ Feature: Fire the rules
   Scenario: Nothing to fire
     When I type "/fire" with no eligible activations
     Then the shell prints "0 rule(s) fired"
+
+  Scenario: An invalid bound is rejected, never silently treated as unbounded
+    When I type "/fire abc"
+    Then the shell prints "'abc' is not a valid activation bound — expected a non-negative integer"
 
   Scenario: Bound the number of activations
     Given a type "Person" has already been declared:

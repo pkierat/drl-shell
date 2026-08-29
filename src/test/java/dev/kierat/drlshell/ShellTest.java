@@ -656,6 +656,48 @@ class ShellTest {
             }
 
             @Test
+            @DisplayName("a value of the wrong type is rejected naming the field, not thrown, "
+                    + "and consumes no fact handle id (US-16's third rejection trigger)")
+            void wrongTypedValueRejectsAndConsumesNoHandleId() {
+                declarePerson();
+
+                Outcome rejection = shell.execute("/insert Person(name = \"Ann\", age = \"thirty\")").orElseThrow();
+
+                assertThat(rejection).isInstanceOfSatisfying(Outcome.Rejected.class,
+                        rejected -> assertThat(rejected.diagnostics()).singleElement()
+                                .satisfies(d -> assertThat(d.message()).contains("age")));
+                assertThat(shell.session().getFactCount()).isZero();
+
+                Outcome firstRealInsert = shell.execute("/insert Person(name = \"Ann\", age = 30)").orElseThrow();
+                assertThat(firstRealInsert).isInstanceOfSatisfying(Outcome.Inserted.class,
+                        inserted -> assertThat(inserted.handleId())
+                                .as("the rejected wrong-typed insert must not have consumed $1")
+                                .isEqualTo(1));
+            }
+
+            @Test
+            @DisplayName("an expression evaluating to null is rejected rather than inserted, "
+                    + "consumes no handle id, and never poisons a later /facts (found running "
+                    + "the shell: a null fact permanently breaks /facts once registered)")
+            void nullExpressionRejectsConsumesNoHandleIdAndNeverPoisonsFacts() {
+                Outcome rejection = shell.execute("/insert null").orElseThrow();
+
+                assertThat(rejection).isInstanceOf(Outcome.Rejected.class);
+                assertThat(shell.session().getFactCount()).isZero();
+
+                declarePerson();
+                Outcome firstRealInsert = shell.execute("/insert Person(name = \"Ann\", age = 30)").orElseThrow();
+                assertThat(firstRealInsert).isInstanceOfSatisfying(Outcome.Inserted.class,
+                        inserted -> assertThat(inserted.handleId())
+                                .as("the rejected null insert must not have consumed $1")
+                                .isEqualTo(1));
+
+                Outcome factsAfter = shell.execute("/facts").orElseThrow();
+                assertThat(factsAfter).isInstanceOfSatisfying(Outcome.FactsListed.class,
+                        listed -> assertThat(listed.rows()).hasSize(1));
+            }
+
+            @Test
             @DisplayName("in a multi-insert, one bad value rejects the whole command and "
                     + "inserts nothing, not even the good ones before it")
             void oneBadValueInAMultiInsertRejectsAllOfThem() {
@@ -902,6 +944,76 @@ class ShellTest {
     }
 
     @Nested
+    @DisplayName("/fire end to end (US-21 task T5) — milestone review F5: argument parsing had "
+            + "no test at any level before this class")
+    class Fire {
+
+        @Test
+        @DisplayName("a non-numeric bound is a located NoOp naming the problem, never a silent "
+                + "fallback to unbounded")
+        void nonNumericBoundIsALocatedNoOp() {
+            declarePersonAndAdultRule();
+            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+
+            Outcome outcome = shell.execute("/fire abc").orElseThrow();
+
+            assertThat(outcome).isInstanceOfSatisfying(Outcome.NoOp.class,
+                    noOp -> assertThat(noOp.explanation()).contains("abc"));
+            assertThat(shell.session().getObjects()).hasSize(1)
+                    .as("a rejected bound must not have fired anything").allSatisfy(
+                            fact -> assertThat(fact.getClass().getSimpleName()).isEqualTo("Person"));
+        }
+
+        @Test
+        @DisplayName("a negative bound is a located NoOp, never silently treated as unbounded")
+        void negativeBoundIsALocatedNoOp() {
+            Outcome outcome = shell.execute("/fire -1").orElseThrow();
+
+            assertThat(outcome).isInstanceOfSatisfying(Outcome.NoOp.class,
+                    noOp -> assertThat(noOp.explanation()).contains("-1"));
+        }
+
+        @Test
+        @DisplayName("a bound exactly equal to the number of eligible activations reports "
+                + "limitReached, and a following /fire proves nothing actually remained "
+                + "(milestone review F4/F5)")
+        void boundExactlyMatchingEligibleActivationsReportsNothingRemains() {
+            declarePersonAndAdultRule();
+            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+            shell.execute("/insert Person(name = \"Bob\", age = 40)");
+
+            Outcome exact = shell.execute("/fire 2").orElseThrow();
+            assertThat(exact).isInstanceOfSatisfying(Outcome.RulesFired.class, fired -> {
+                assertThat(fired.total()).isEqualTo(2);
+                assertThat(fired.limitReached()).isTrue();
+            });
+
+            Outcome followUp = shell.execute("/fire").orElseThrow();
+            assertThat(followUp).isInstanceOfSatisfying(Outcome.RulesFired.class,
+                    fired -> assertThat(fired.total())
+                            .as("the exact bound above left nothing pending")
+                            .isZero());
+        }
+
+        private void declarePersonAndAdultRule() {
+            shell.execute("""
+                    declare Person
+                        name : String
+                        age  : int
+                    end
+                    """);
+            shell.execute("""
+                    rule "adult"
+                    when
+                        $p : Person(age >= 18)
+                    then
+                        // no-op consequence: only the firing count matters here
+                    end
+                    """);
+        }
+    }
+
+    @Nested
     @DisplayName("/query end to end (US-24 task T5)")
     class Query {
 
@@ -932,6 +1044,25 @@ class ShellTest {
             assertThat(result).isInstanceOfSatisfying(Outcome.QueryResult.class,
                     queryResult -> assertThat(queryResult.rows().get(0).cells())
                             .containsExactly(new Outcome.FieldValue("$p", "Person(name=\"Ann\", age=30)")));
+        }
+
+        @Test
+        @DisplayName("a whole-fact binding of a zero-field declared type renders as Type(), the "
+                + "same notation /insert and /facts use — not the engine's own toString "
+                + "(milestone review F6)")
+        void zeroFieldDeclaredTypeRendersTheSameNotationEverywhere() {
+            shell.execute("declare Adult\nend\n");
+            Outcome inserted = shell.execute("/insert new Adult()").orElseThrow();
+            assertThat(inserted).isInstanceOfSatisfying(Outcome.Inserted.class,
+                    i -> assertThat(i.fields()).isEmpty());
+
+            Outcome result = shell.execute("/query $a : Adult()").orElseThrow();
+
+            assertThat(result).isInstanceOfSatisfying(Outcome.QueryResult.class,
+                    queryResult -> assertThat(queryResult.rows().get(0).cells())
+                            .as("the same Type() notation /insert's own echo just used, not "
+                                    + "Adult(  ) (the engine's generated toString)")
+                            .containsExactly(new Outcome.FieldValue("$a", "Adult()")));
         }
 
         @Test

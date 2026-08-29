@@ -78,6 +78,17 @@ public final class Shell implements AutoCloseable {
         this.commandRegistry = commandRegistry;
     }
 
+    /**
+     * Test seam (milestone review F7): the registry {@code new Shell()} actually builds, for a
+     * test that inspects the real commands rather than an injected stub — closing the gap
+     * where {@code CommandRegistryTest}'s own metadata check ran only against test doubles,
+     * never against {@code InsertCommand}/{@code FactsCommand}/{@code FireCommand}/
+     * {@code QueryCommand} themselves.
+     */
+    CommandRegistry commandRegistry() {
+        return commandRegistry;
+    }
+
     public Optional<Outcome> execute(String line) {
         return buffer.isPending() ? continueBuffering(line) : classifyFresh(line);
     }

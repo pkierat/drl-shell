@@ -119,6 +119,13 @@ public class InsertFactsSteps {
                         .satisfies(d -> assertThat(d.message()).contains("Person").contains("nickname")));
     }
 
+    @Then("an error names the field whose value is invalid")
+    public void anErrorNamesTheFieldWhoseValueIsInvalid() {
+        assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.Rejected.class,
+                rejected -> assertThat(rejected.diagnostics()).singleElement()
+                        .satisfies(d -> assertThat(d.message()).contains("age")));
+    }
+
     @Then("nothing is inserted")
     public void nothingIsInserted() {
         assertThat(fixture.factCount()).isZero();

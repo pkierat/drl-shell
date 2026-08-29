@@ -43,11 +43,14 @@ import org.mvel2.ParserContext;
  * <p>Every target reachable through this class is a {@code declare}d type — a POJO built via
  * a no-arg constructor and setters is US-06's own scenario, out of scope until an import can
  * resolve one (docs/user-stories.adoc US-16 task T1). {@code GeneratedDeclaredType}'s own
- * characterization test confirms a declared type always has a no-arg constructor, so only the
- * per-field evaluation can fail — never {@link FactType#newInstance()} itself. The classloader
- * and every declared type's {@link Class} are resolved afresh on every call, never cached
- * (C-6): redeclaring a type replaces its generated {@code Class} underneath an unchanged
- * {@code FactType}, and a cached reference here would reproduce that defect one layer up.
+ * characterization test confirms a declared type always has a no-arg constructor, so
+ * {@link FactType#newInstance()} itself never fails — only evaluating a value expression or
+ * assigning its result to the new instance can (a wrong-typed value, e.g. {@code age =
+ * "thirty"}, throws a {@code ClassCastException} from the generated accessor, not from
+ * evaluation), and both are guarded. The classloader and every declared type's {@link Class}
+ * are resolved afresh on every call, never cached (C-6): redeclaring a type replaces its
+ * generated {@code Class} underneath an unchanged {@code FactType}, and a cached reference
+ * here would reproduce that defect one layer up.
  */
 public final class FactCodec {
 
@@ -102,8 +105,13 @@ public final class FactCodec {
 
     /**
      * {@code Type(field = value, …)}. Every field name is validated against the {@link
-     * FactType}, and every value expression evaluated, before anything is constructed — a
-     * rejection at either point leaves nothing half-built (P-6).
+     * FactType}, every value expression evaluated, and every value assigned to the new
+     * instance, before anything is handed back to a caller — a rejection at any of the three
+     * points leaves nothing half-built (P-6). Assignment ({@code FactType.set}) can itself
+     * fail — a value of the wrong type (e.g. {@code age = "thirty"} against an {@code int}
+     * field) surfaces from the generated accessor as a {@code ClassCastException} — so it is
+     * guarded exactly like evaluation, one field at a time, rather than left to throw out of
+     * {@code Shell.execute} (US-16's own "a value is of the wrong type" rejection trigger).
      */
     public FactConstructionResult constructFromAssignments(String typeName, Map<String, String> assignments) {
         Optional<FactType> resolved = typeResolver.apply(typeName);
@@ -131,7 +139,14 @@ public final class FactCodec {
         }
 
         Object instance = newInstance(factType);
-        evaluated.forEach((field, value) -> factType.set(instance, field, value));
+        for (Map.Entry<String, Object> assignment : evaluated.entrySet()) {
+            try {
+                factType.set(instance, assignment.getKey(), assignment.getValue());
+            } catch (RuntimeException e) {
+                return new FactConstructionResult.Rejected(
+                        "field '" + assignment.getKey() + "': " + e.getMessage());
+            }
+        }
         return new FactConstructionResult.Constructed(instance);
     }
 
@@ -202,6 +217,21 @@ public final class FactCodec {
         return render(value);
     }
 
+    /**
+     * Whether {@code fact} is an instance of a currently-resolvable declared type — the same
+     * check {@link #matchingFactType} makes internally, exposed for a caller ({@code
+     * QueryCommand}) that needs to tell a whole-fact binding apart from a scalar without
+     * reading its fields itself (P-14). {@code fieldsOf(fact).isEmpty()} alone cannot make
+     * that distinction: a declared type with zero fields (e.g. a marker type used only for
+     * {@code insertLogical}) reports no fields for the same reason a genuine scalar does, yet
+     * the two must render differently — {@code Type()}, not the scalar fallback (found running
+     * the shell: {@code /query} on a zero-field type rendered the engine's own generated
+     * {@code toString()} instead of the shell's assignment notation, milestone review F6).
+     */
+    public boolean isDeclaredType(Object fact) {
+        return matchingFactType(fact).isPresent();
+    }
+
     private static String render(Object value) {
         if (value == null) {
             return "null";
@@ -217,6 +247,15 @@ public final class FactCodec {
      * {@code Invoice.builder()....build()}, {@code Coord.of(7, 8)} — evaluated through MVEL
      * with a {@code ParserContext} built from the engine's own classloader (D-15), exactly the
      * recipe {@code FactValueContractTest.JavaExpression} pins.
+     *
+     * <p>An expression evaluating to {@code null} — the bare literal {@code null}, or one that
+     * merely computes to it — is rejected rather than handed back as a "constructed" fact:
+     * nothing downstream expects a null fact, and inserting one anyway is not merely wrong, it
+     * is unrecoverable — {@code FactHandleRegistry} would register a handle Drools itself
+     * returns as {@code null} for a null insert, and every later {@code session.getObject} on
+     * that handle throws for the rest of the session (found running the shell, not in any
+     * story's own scenario, but squarely within US-16's own "nothing is inserted" promise for a
+     * rejected value).
      */
     public FactConstructionResult constructFromExpression(String expression) {
         Object value;
@@ -224,6 +263,10 @@ public final class FactCodec {
             value = evaluate(expression, classLoaderSupplier.get());
         } catch (RuntimeException e) {
             return new FactConstructionResult.Rejected("'" + expression.strip() + "': " + e.getMessage());
+        }
+        if (value == null) {
+            return new FactConstructionResult.Rejected(
+                    "'" + expression.strip() + "' evaluates to null — nothing to insert");
         }
         return new FactConstructionResult.Constructed(value);
     }

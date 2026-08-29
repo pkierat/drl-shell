@@ -97,6 +97,19 @@ class FactCodecTest {
     }
 
     @Test
+    @DisplayName("a value of the wrong type is rejected naming the field, not thrown as a "
+            + "ClassCastException (US-16's third rejection trigger)")
+    void aWrongTypedValueIsRejectedNamingTheField() {
+        declarePerson();
+
+        FactConstructionResult result =
+                codec.constructFromAssignments("Person", Map.of("name", "\"Ann\"", "age", "\"thirty\""));
+
+        assertThat(result).isInstanceOfSatisfying(FactConstructionResult.Rejected.class,
+                rejected -> assertThat(rejected.message()).contains("age"));
+    }
+
+    @Test
     @DisplayName("T5's own first failing test: a Java expression constructs a declared type, "
             + "proving the classloader wiring reaches FactCodec, not just raw MVEL")
     void constructsADeclaredTypeFromAJavaExpression() {
@@ -117,6 +130,28 @@ class FactCodecTest {
         declarePerson();
 
         FactConstructionResult result = codec.constructFromExpression("((( not valid");
+
+        assertThat(result).isInstanceOf(FactConstructionResult.Rejected.class);
+    }
+
+    @Test
+    @DisplayName("an expression evaluating to null is rejected, not inserted as a null fact "
+            + "(P-6: a null fact would consume a handle id and poison FactHandleRegistry)")
+    void anExpressionEvaluatingToNullIsRejected() {
+        declarePerson();
+
+        FactConstructionResult result = codec.constructFromExpression("null");
+
+        assertThat(result).isInstanceOfSatisfying(FactConstructionResult.Rejected.class,
+                rejected -> assertThat(rejected.message()).contains("null"));
+    }
+
+    @Test
+    @DisplayName("an expression yielding null through a longer computation is rejected the same way")
+    void anExpressionComputingToNullIsRejected() {
+        declarePerson();
+
+        FactConstructionResult result = codec.constructFromExpression("java.util.Optional.empty().orElse(null)");
 
         assertThat(result).isInstanceOf(FactConstructionResult.Rejected.class);
     }

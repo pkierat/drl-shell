@@ -3,9 +3,14 @@
 # "Insert an imported POJO" is not transcribed here: T1 split it off to US-06/US-04, neither of
 # which exists yet. Every scenario below concerns a `declare`d type, which needs no import.
 #
-# The story's own "Reject an unknown type or field" scenario is split into two here, exactly as
-# declare-fact-types.feature's own header explains: one Gherkin scenario cannot hold two
-# distinct "When" cases. Each keeps the story's own "Then" wording for the case it covers.
+# The story's own "Reject an unknown type or field" scenario names three triggers — an unknown
+# type, an unknown field, or a value of the wrong type — under one "When". Split into three
+# scenarios here, exactly as declare-fact-types.feature's own header explains for a comparable
+# case: one Gherkin scenario cannot hold three distinct "When" cases. Each keeps the story's own
+# "Then" wording for the case it covers, except the third: "an error names the type or field"
+# would collide with the second scenario's own step wording (bound, in InsertFactsSteps, to an
+# assertion naming a specific unknown field), so the third scenario's own step is worded
+# distinctly rather than reusing text that would invoke the wrong assertion.
 #
 # Cucumber expressions treat a bare "(" outside a quoted {string} as the start of an optional
 # section, so a few "Then" lines below paraphrase the story's own "Type(field = value, ...)"
@@ -100,5 +105,18 @@ Feature: Insert a fact
       """
     When I type "/insert Person(nickname = \"Ann\")"
     Then an error names the field
+    And nothing is inserted
+    And no fact handle id is consumed
+
+  Scenario: Reject a value of the wrong type
+    Given a type "Person" has already been declared:
+      """
+      declare Person
+          name : String
+          age  : int
+      end
+      """
+    When I type "/insert Person(name = \"Ann\", age = \"thirty\")"
+    Then an error names the field whose value is invalid
     And nothing is inserted
     And no fact handle id is consumed

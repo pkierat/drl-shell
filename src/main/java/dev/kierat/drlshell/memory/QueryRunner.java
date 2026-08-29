@@ -68,13 +68,14 @@ import dev.kierat.drlshell.engine.RuleBase;
  * reports for that pattern — this project's first real caller of that parser (D-6 reserved it
  * for exactly this kind of structural question, never a hand-rolled scanner). Two further,
  * accepted boundaries, both documented on {@link #collectReadablePatterns} rather than chased
- * further, mirroring {@code C-10}'s own "residual gap" precedent: an unbound pattern inside a
- * multi-branch {@code or} may draw an honest compile rejection rather than a working column,
- * since this class does not unify synthetic names across branches; and a pattern that is
- * itself the source of a {@code from}/{@code accumulate} clause (nested inside {@code
- * PatternDescr#getSource()}) is not reached by this walk at all — reachable only through the
- * outer pattern's own binding, which every meaningful {@code from}/{@code accumulate} usage
- * already supplies.
+ * further: an unbound pattern inside a multi-branch {@code or} draws its own,
+ * independently-numbered synthetic binding per branch, since this class does not unify
+ * synthetic names across branches — a row satisfying only one branch then has nothing for the
+ * other branch's column, reported as {@code null} by {@link #readCell} rather than thrown
+ * (milestone review F3); and a pattern that is itself the source of a {@code from}/
+ * {@code accumulate} clause (nested inside {@code PatternDescr#getSource()}) is not reached by
+ * this walk at all — reachable only through the outer pattern's own binding, which every
+ * meaningful {@code from}/{@code accumulate} usage already supplies.
  */
 public final class QueryRunner {
 
@@ -111,7 +112,7 @@ public final class QueryRunner {
             for (QueryResultsRow row : results) {
                 Map<String, Object> values = new LinkedHashMap<>();
                 for (String column : columns) {
-                    values.put(column, row.get(column));
+                    values.put(column, readCell(row, column));
                 }
                 rows.add(values);
             }
@@ -120,6 +121,29 @@ public final class QueryRunner {
             // D-10: removed always, including when reading the results somehow fails above —
             // the synthetic resource must never outlive this one call.
             ruleBase.remove(path);
+        }
+    }
+
+    /**
+     * A single row's value for {@code column}, or {@code null} if this particular row has
+     * nothing bound to it — the case for an {@code or}'s own branch that did not match: every
+     * branch's pattern is a column (this class does not unify synthetic or explicit bindings
+     * across branches beyond the one dedup {@link #rewrite} already performs), but a row
+     * satisfying only one branch has nothing to bind for the other, and {@link
+     * QueryResultsRow#get} throws {@code IllegalArgumentException} for exactly that identifier
+     * on exactly that row (verified empirically, US-24 task T2 amendment: not every row, only
+     * the ones whose satisfying branch does not carry that column) — never for a genuinely
+     * unknown column name, which {@code columns} could not contain in the first place. Reported
+     * as {@code null} rather than propagated: {@code FactCodec.renderValue(null)} already
+     * renders that as the literal {@code "null"}, the same notation an ordinary unset field
+     * uses, so an {@code or} branch that did not fire reads exactly like an absent value, not a
+     * crash.
+     */
+    private static Object readCell(QueryResultsRow row, String column) {
+        try {
+            return row.get(column);
+        } catch (IllegalArgumentException e) {
+            return null;
         }
     }
 
@@ -186,7 +210,17 @@ public final class QueryRunner {
             // getIdentifier() despite $n being a perfectly real, readable column.
             List<String> bound = pattern.getAllBoundIdentifiers();
             if (!bound.isEmpty()) {
-                columns.addAll(bound);
+                // Deduplicated, not simply appended: the same identifier reused across two
+                // branches of an "or" (e.g. Person($n : name) or Order($n : buyer)) is one
+                // column, not one per branch — verified empirically (US-24 task T2 amendment)
+                // that getAllBoundIdentifiers() reports it once per pattern regardless, so
+                // without this check the column list itself would carry the duplicate even
+                // though only one branch's value is ever present on a given row.
+                for (String identifier : bound) {
+                    if (!columns.contains(identifier)) {
+                        columns.add(identifier);
+                    }
+                }
                 continue;
             }
             syntheticCount++;
@@ -219,17 +253,25 @@ public final class QueryRunner {
      * explicit or synthetic — rather than collecting a binding this class could never safely
      * read back.
      *
-     * <p>A pattern inside an {@code OrDescr} branch <em>is</em> collected — an explicit binding
-     * reused consistently across every branch (the user's own responsibility; DRL itself
-     * rejects an inconsistent one) reads back exactly like any other bound pattern, verified
-     * directly. An <em>unbound</em> pattern inside an {@code or} branch still gets a synthetic
-     * binding here, same as any other pattern lacking one — DRL requires every branch to bind
-     * the identical set of names, which independently-numbered synthetic bindings per branch
-     * will not generally satisfy; this class does not special-case that unification. The
-     * result is an honest compile rejection from {@link RuleBase#add} for a multi-branch
-     * {@code or} whose branches are not identically, explicitly bound — visible and safe, if
-     * not fully featured — never a silent wrong answer. A user can always write a consistent
-     * explicit binding across branches as a workaround, which already works unaided.
+     * <p>A pattern inside an {@code OrDescr} branch <em>is</em> collected, from every branch,
+     * exactly like any other pattern — this method does not special-case {@code OrDescr} at
+     * all, unlike {@code Not}/{@code Exists}/{@code Forall}. Two consequences follow, both
+     * handled past this method's own boundary rather than here:
+     * <ul>
+     * <li>The same identifier bound in more than one branch (e.g. {@code Person($n : name) or
+     * Order($n : buyer)}) is collected once per branch that binds it — {@link #rewrite}
+     * deduplicates it into a single column before it ever reaches a caller, since only one
+     * branch's value is ever present on a given row regardless of how many branches share the
+     * name.
+     * <li>An <em>unbound</em> pattern inside an {@code or} branch still gets its own synthetic
+     * binding, independently numbered per branch — DRL does not require every branch to bind
+     * the same names when nothing reads the binding back, so this compiles cleanly, but a row
+     * satisfying only one branch then has no value for the other branch's column. {@code
+     * QueryResultsRow.get} throws {@code IllegalArgumentException} for exactly that identifier
+     * on exactly that row (verified: not on every row, only the ones whose satisfying branch
+     * excludes that column) — {@link #run} catches it there and reports {@code null}, the same
+     * notation an ordinary unset field already renders as, rather than propagating the throw.
+     * </ul>
      */
     private static void collectReadablePatterns(BaseDescr descr, List<PatternDescr> out) {
         if (descr instanceof PatternDescr pattern) {

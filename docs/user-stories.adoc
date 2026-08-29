@@ -1167,7 +1167,11 @@ to insertion, so nothing in this story's implementation, or its tests, may assum
 NOTE: *"states whether the limit was reached and activations remain"* is a boolean
 disclosure, not a count of what remains — the engine does not cheaply expose that number
 without a second, speculative fire, and `P-8` requires only that the bound be disclosed, not
-quantified.
+quantified. The rendered wording is narrower still, and deliberately so: it states only that
+the limit was reached, never that activations remain, since a bound that happens to equal
+exactly the number of eligible activations reaches the limit with nothing left — asserting a
+remainder in that case would be wrong, not merely unquantified (found running the shell, milestone
+review F4).
 
 NOTE: *"with a stack trace on request"* — the exception itself is carried on the outcome so
 no information is lost, but this version's command surface has no flag or follow-up command

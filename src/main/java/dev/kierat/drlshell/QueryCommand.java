@@ -118,22 +118,24 @@ final class QueryCommand implements ShellCommand {
     }
 
     /**
-     * A bound value that resolves to a declared type's fields (a whole-fact binding, e.g.
-     * {@code $p : Person(...)}) renders as the full assignment-notation literal, the same
-     * {@code factLiteral} every other fact rendering uses; anything else (a scalar, a
+     * A bound value that is an instance of a currently-resolvable declared type (a whole-fact
+     * binding, e.g. {@code $p : Person(...)}) renders as the full assignment-notation literal,
+     * the same {@code factLiteral} every other fact rendering uses; anything else (a scalar, a
      * {@code String}, a collection) renders through {@code FactCodec}'s own quoting/{@code
-     * null} rule. Told apart the same way {@code FactCodec.fieldsOf} already does internally:
-     * a fact with no matching declared type reports no fields, which is exactly the signal
-     * used here rather than a second, independent type check (P-14).
+     * null} rule. Told apart via {@code FactCodec.isDeclaredType}, not via {@code
+     * fieldsOf(value).isEmpty()} — an empty field list alone cannot distinguish a genuine
+     * scalar from a declared type with zero fields (e.g. a marker type), and the two must
+     * still render differently: {@code Type()}, not the engine's own generated
+     * {@code toString()} (found running the shell, milestone review F6).
      */
     private String renderCell(Object value) {
         if (value == null) {
             return FactCodec.renderValue(null);
         }
-        List<FieldValue> fields = factCodec.fieldsOf(value);
-        if (fields.isEmpty()) {
+        if (!factCodec.isDeclaredType(value)) {
             return FactCodec.renderValue(value);
         }
+        List<FieldValue> fields = factCodec.fieldsOf(value);
         String fieldList = fields.stream()
                 .map(f -> f.name() + "=" + f.renderedValue())
                 .reduce((a, b) -> a + ", " + b)
