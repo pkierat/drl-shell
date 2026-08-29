@@ -6,7 +6,6 @@ import java.util.Collection;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.kie.api.builder.Message;
 import org.kie.api.definition.rule.Rule;
 
 /**

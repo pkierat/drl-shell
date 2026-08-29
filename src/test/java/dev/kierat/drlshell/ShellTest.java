@@ -11,6 +11,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.kie.api.definition.type.FactType;
+import org.kie.api.runtime.rule.FactHandle;
 
 import dev.kierat.drlshell.definitions.SnippetKind;
 import dev.kierat.drlshell.render.TextRenderer;
@@ -717,6 +718,147 @@ class ShellTest {
                                 .as("the rejected multi-insert must not have consumed $1")
                                 .isEqualTo(1));
             }
+        }
+
+        private void declarePerson() {
+            shell.execute("""
+                    declare Person
+                        name : String
+                        age  : int
+                    end
+                    """);
+        }
+    }
+
+    @Nested
+    @DisplayName("/update end to end (US-17 task T5)")
+    class Update {
+
+        @Test
+        @DisplayName("T5's own first failing test: replaces the object behind the handle, "
+                + "keeps the same id, and notifies the engine")
+        void updateReplacesTheObjectBehindTheHandle() {
+            declarePerson();
+            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+            FactHandle before = shell.session().getFactHandles().iterator().next();
+
+            Outcome outcome = shell.execute("/update $1 Person(name = \"Ann\", age = 31)").orElseThrow();
+
+            assertThat(outcome).isInstanceOfSatisfying(Outcome.FactReplaced.class, replaced -> {
+                assertThat(replaced.handleId()).isEqualTo(1);
+                assertThat(replaced.typeName()).isEqualTo("Person");
+                assertThat(replaced.fields()).containsExactly(
+                        new Outcome.FieldValue("name", "\"Ann\""),
+                        new Outcome.FieldValue("age", "31"));
+            });
+            assertThat(shell.session().getFactCount()).isEqualTo(1);
+            FactHandle after = shell.session().getFactHandles().iterator().next();
+            assertThat(after)
+                    .as("D-14: session.update preserves handle identity")
+                    .isEqualTo(before);
+        }
+
+        @Test
+        @DisplayName("updating an immutable fact (a record) succeeds exactly as the mutable "
+                + "case does — the story's own scenario")
+        void updatingAnImmutableFactSucceeds() {
+            shell.execute("/insert new dev.kierat.drlshell.fixtures.PersonRecord(\"Ann\", 30)");
+
+            Outcome outcome = shell.execute(
+                    "/update $1 new dev.kierat.drlshell.fixtures.PersonRecord(\"Ann\", 31)")
+                    .orElseThrow();
+
+            assertThat(outcome).isInstanceOf(Outcome.FactReplaced.class);
+            Object updated = shell.session().getObjects().iterator().next();
+            assertThat(updated.toString()).contains("31");
+        }
+
+        @Test
+        @DisplayName("a field left unrestated is visible as null in the echo — nothing is "
+                + "silently carried over from the previous value")
+        void aFieldLeftUnrestatedIsVisibleAsNullInTheEcho() {
+            declarePerson();
+            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+
+            Outcome outcome = shell.execute("/update $1 Person(age = 31)").orElseThrow();
+
+            assertThat(outcome).isInstanceOfSatisfying(Outcome.FactReplaced.class,
+                    replaced -> assertThat(replaced.fields()).containsExactly(
+                            new Outcome.FieldValue("name", "null"),
+                            new Outcome.FieldValue("age", "31")));
+        }
+
+        @Test
+        @DisplayName("an update equal to the current value is a no-op, and session.update is "
+                + "never called — the object behind the handle is untouched, same identity")
+        void anUpdateEqualToTheCurrentValueIsANoOp() {
+            declarePerson();
+            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+            Object original = shell.session().getObjects().iterator().next();
+
+            Outcome outcome = shell.execute("/update $1 Person(name = \"Ann\", age = 30)").orElseThrow();
+
+            assertThat(outcome).isInstanceOfSatisfying(Outcome.NoOp.class,
+                    noOp -> assertThat(noOp.explanation()).contains("$1"));
+            Object stillThere = shell.session().getObjects().iterator().next();
+            assertThat(stillThere)
+                    .as("session.update must never have been called for a no-op")
+                    .isSameAs(original);
+        }
+
+        @Nested
+        @DisplayName("P-6: a rejected /update leaves the session exactly as it was")
+        class Pristine {
+
+            @Test
+            @DisplayName("a type-changing update is rejected, naming both types, and changes nothing")
+            void aTypeChangingUpdateIsRejected() {
+                declarePerson();
+                shell.execute("declare Order\n    total : double\nend");
+                shell.execute("/insert Person(name = \"Ann\", age = 30)");
+
+                Outcome rejection = shell.execute("/update $1 Order(total = 9.99)").orElseThrow();
+
+                assertThat(rejection).isInstanceOfSatisfying(Outcome.Rejected.class,
+                        rejected -> assertThat(rejected.diagnostics()).singleElement()
+                                .satisfies(d -> assertThat(d.message()).contains("Person").contains("Order")));
+                assertThat(shell.execute("/facts $1").orElseThrow()).isInstanceOfSatisfying(
+                        Outcome.FactInspected.class, inspected -> assertThat(inspected.typeName()).isEqualTo("Person"));
+            }
+
+            @Test
+            @DisplayName("an unknown handle is rejected naming it, and changes nothing")
+            void anUnknownHandleIsRejected() {
+                declarePerson();
+
+                Outcome rejection = shell.execute("/update $99 Person(name = \"Ann\", age = 30)").orElseThrow();
+
+                assertThat(rejection).isInstanceOfSatisfying(Outcome.Rejected.class,
+                        rejected -> assertThat(rejected.diagnostics()).singleElement()
+                                .satisfies(d -> assertThat(d.message()).contains("$99")));
+                assertThat(shell.session().getFactCount()).isZero();
+            }
+
+            @Test
+            @DisplayName("a value that cannot be constructed is rejected, and the existing "
+                    + "fact is left untouched")
+            void aValueThatCannotBeConstructedIsRejected() {
+                declarePerson();
+                shell.execute("/insert Person(name = \"Ann\", age = 30)");
+
+                Outcome rejection = shell.execute("/update $1 Person(nickname = \"Ann\")").orElseThrow();
+
+                assertThat(rejection).isInstanceOf(Outcome.Rejected.class);
+                Object stillThere = shell.session().getObjects().iterator().next();
+                assertThat(stillThere.toString()).contains("30");
+            }
+        }
+
+        @Test
+        @DisplayName("/update with fewer than two tokens is a located NoOp, never an exception")
+        void fewerThanTwoTokensIsANoOp() {
+            assertThat(shell.execute("/update $1").orElseThrow()).isInstanceOf(Outcome.NoOp.class);
+            assertThat(shell.execute("/update").orElseThrow()).isInstanceOf(Outcome.NoOp.class);
         }
 
         private void declarePerson() {

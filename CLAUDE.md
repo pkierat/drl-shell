@@ -45,16 +45,21 @@ kept only for reference.
 — `US-18` `/delete`, `US-17` `/update`, `US-14`'s type-redefinition retraction, `US-19`
 pattern addressing — makes a session correctable, where M1 made it only buildable.
 
-`US-18` (`/delete`) has shipped:
-[`docs/tasks/M2/us-18.adoc`](docs/tasks/M2/us-18.adoc). `FactHandleRegistry` gained its first
-removal path (`release`/`releaseAll`) — every command before this one only ever added an
-entry. `US-17` needs nothing from it and may proceed in parallel; `US-14` and `US-19` both
-build on the retraction path it installs and remain unstarted. Before starting `US-14`, read
-the milestone plan's own `<<p6-tension>>` section — it names an open design question (how a
-redeclaration's retraction interacts with `P-6`) that must be decided before that story can
-be built, not during it — and its `<<c13>>` measurement (a stale fact handle cannot be
-retracted, so the redeclare-destroys-facts defect requires retracting *before* replacing the
-declared type, the reverse of `solution-design.adoc`'s current written flow).
+`US-18` (`/delete`) and `US-17` (`/update`) have both shipped:
+[`docs/tasks/M2/us-18.adoc`](docs/tasks/M2/us-18.adoc),
+[`docs/tasks/M2/us-17.adoc`](docs/tasks/M2/us-17.adoc). `FactHandleRegistry` gained its first
+removal path (`release`/`releaseAll`) for `/delete`; `/update` needed no such path —
+`KieSession.update` preserves handle identity — but added `FactCodec.fieldsEqual`, the no-op
+comparison: field-by-field via `fieldsOf` for a declared type (whose generated class has no
+meaningful `equals` of its own), `Object.equals` for anything else, since `FactCodec` has no
+field-by-field access to a non-declared type's internals (a record's own generated `equals`
+is used instead, not reimplemented). Only `US-14` and `US-19` remain in this milestone, and
+both build on `US-18`'s retraction path. Before starting `US-14`, read the milestone plan's
+own `<<p6-tension>>` section — it names an open design question (how a redeclaration's
+retraction interacts with `P-6`) that must be decided before that story can be built, not
+during it — and its `<<c13>>` measurement (a stale fact handle cannot be retracted, so the
+redeclare-destroys-facts defect requires retracting *before* replacing the declared type, the
+reverse of `solution-design.adoc`'s current written flow).
 
 ## Before touching the rule-base layer
 

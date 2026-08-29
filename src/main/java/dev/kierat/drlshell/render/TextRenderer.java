@@ -62,6 +62,7 @@ public final class TextRenderer {
             case Outcome.InsertedMany many -> confirmation(options, many.inserted().stream()
                     .map(TextRenderer::inserted)
                     .collect(Collectors.joining("\n")));
+            case Outcome.FactReplaced replaced -> confirmation(options, factReplaced(replaced));
             case Outcome.Retracted retracted -> confirmation(options, retracted(retracted));
             case Outcome.RetractedMany many -> confirmation(options, many.retracted().stream()
                     .map(TextRenderer::retracted)
@@ -92,6 +93,16 @@ public final class TextRenderer {
      */
     private static String inserted(Outcome.Inserted inserted) {
         return "$" + inserted.handleId() + "  " + factLiteral(inserted.typeName(), inserted.fields());
+    }
+
+    /**
+     * {@code $1  Person(name="Ann", age=31)} (US-17 task T4) — identical shape to {@link
+     * #inserted}, no verb prefix: the story's own transcript echoes an update exactly as
+     * {@code /insert} echoes a new fact. Fields come from {@code FactCodec.fieldsOf}, read by
+     * {@code UpdateCommand} from the new value (P-14).
+     */
+    private static String factReplaced(Outcome.FactReplaced replaced) {
+        return "$" + replaced.handleId() + "  " + factLiteral(replaced.typeName(), replaced.fields());
     }
 
     /**

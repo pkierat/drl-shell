@@ -374,6 +374,69 @@ class FactCodecTest {
         }
     }
 
+    @Nested
+    @DisplayName("fieldsEqual (US-17 task T2): D-14's no-op comparison")
+    class FieldsEqual {
+
+        @Test
+        @DisplayName("T2's own first failing test: two separately constructed declared-type "
+                + "instances with the same fields compare equal, proving the generated "
+                + "class's absent equals() does not leak through")
+        void twoDeclaredTypeInstancesWithTheSameFieldsCompareEqual() {
+            declarePerson();
+            Object first = constructedFact("Person", Map.of("name", "\"Ann\"", "age", "30"));
+            Object second = constructedFact("Person", Map.of("name", "\"Ann\"", "age", "30"));
+
+            assertThat(codec.fieldsEqual(first, second)).isTrue();
+        }
+
+        @Test
+        @DisplayName("two declared-type instances differing in one field compare unequal")
+        void twoDeclaredTypeInstancesDifferingInOneFieldCompareUnequal() {
+            declarePerson();
+            Object first = constructedFact("Person", Map.of("name", "\"Ann\"", "age", "30"));
+            Object second = constructedFact("Person", Map.of("name", "\"Ann\"", "age", "31"));
+
+            assertThat(codec.fieldsEqual(first, second)).isFalse();
+        }
+
+        @Test
+        @DisplayName("two records with the same values compare equal through Object.equals, "
+                + "since FactCodec has no field-by-field access to a non-declared type")
+        void twoRecordsWithTheSameValuesCompareEqual() {
+            declarePerson();
+            FactConstructionResult first = codec.constructFromExpression(
+                    "new dev.kierat.drlshell.fixtures.PersonRecord(\"Ann\", 30)");
+            FactConstructionResult second = codec.constructFromExpression(
+                    "new dev.kierat.drlshell.fixtures.PersonRecord(\"Ann\", 30)");
+
+            assertThat(codec.fieldsEqual(constructed(first), constructed(second))).isTrue();
+        }
+
+        @Test
+        @DisplayName("two records with different values compare unequal — the regression "
+                + "that would otherwise defeat US-17's own \"update an immutable fact\" "
+                + "scenario by making fieldsOf's empty list compare every record equal")
+        void twoRecordsWithDifferentValuesCompareUnequal() {
+            declarePerson();
+            FactConstructionResult first = codec.constructFromExpression(
+                    "new dev.kierat.drlshell.fixtures.PersonRecord(\"Ann\", 30)");
+            FactConstructionResult second = codec.constructFromExpression(
+                    "new dev.kierat.drlshell.fixtures.PersonRecord(\"Ann\", 31)");
+
+            assertThat(codec.fieldsEqual(constructed(first), constructed(second))).isFalse();
+        }
+
+        private Object constructed(FactConstructionResult result) {
+            return ((FactConstructionResult.Constructed) result).fact();
+        }
+
+        private Object constructedFact(String typeName, Map<String, String> assignments) {
+            FactConstructionResult result = codec.constructFromAssignments(typeName, assignments);
+            return ((FactConstructionResult.Constructed) result).fact();
+        }
+    }
+
     private void declarePerson() {
         shell.execute("""
                 declare Person

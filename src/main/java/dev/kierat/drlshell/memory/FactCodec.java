@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -230,6 +231,23 @@ public final class FactCodec {
      */
     public boolean isDeclaredType(Object fact) {
         return matchingFactType(fact).isPresent();
+    }
+
+    /**
+     * {@code /update}'s no-op comparison (D-14, US-17 task T2). Not {@code Object.equals}
+     * uniformly — a declared type's generated class has no meaningful {@code equals} of its
+     * own, so two structurally identical instances would otherwise always compare unequal and
+     * no update could ever be a no-op. Not {@link #fieldsOf}-based uniformly either — it
+     * returns {@code List.of()} for anything outside this class's declared-type reflection
+     * boundary (P-14), so two <em>different</em> non-declared values (a record, say) would
+     * otherwise always compare equal.
+     *
+     * <p>{@code a} and {@code b} are assumed to share a runtime {@link Class} — the caller's
+     * own type-change guard runs first — so {@link #isDeclaredType(Object)} agreeing for both
+     * is not re-checked here.
+     */
+    public boolean fieldsEqual(Object a, Object b) {
+        return isDeclaredType(a) ? fieldsOf(a).equals(fieldsOf(b)) : Objects.equals(a, b);
     }
 
     private static String render(Object value) {

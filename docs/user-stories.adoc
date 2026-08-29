@@ -918,6 +918,31 @@ line. `/update` therefore reports exactly what `/insert` reports, and US-20's re
 rendering exists so a value can be copied, edited and pasted back. A field-assignment
 shorthand may be added later as sugar over this same path.
 
+NOTE: The transcript above renders a fact's fields with spaces around `=`
+(`Person(name = "Ann", age = 31)`); the notation `/insert` and `/facts` actually print, and
+that this story's own `/update` echo reuses unchanged, has none
+(`Person(name="Ann", age=31)`) — established by `US-16` and pinned by its own tests. Prefer
+the established rendering to this transcript's own spacing, per the constitution's own "prefer
+the tests to the prose" discipline; the transcript is illustrative of the *values*, not a
+second, competing notation.
+
+NOTE: *"Update an immutable fact"* is testable today without waiting on `US-06` (imports):
+the story's own value notation includes any Java expression (`D-16`), so a record fixture can
+be constructed by its fully-qualified name — `/update $1 new
+dev.kierat.drlshell.fixtures.PersonRecord("Ann", 31)` — the identical
+fully-qualified-name workaround `insert-facts.feature` already uses for
+`java.util.List.of(...)`. Its fields, like any non-`declare`d type's, render as an empty list
+in the echo — `US-16`'s own already-accepted, already-tested limitation for a fact `FactCodec`
+has no declared type to read fields from, not a new gap this story opens.
+
+NOTE: *"An update that changes nothing is a no-op"* compares field-by-field for a `declare`d
+type — reading through `FactCodec.fieldsOf`, since a declared type's generated class has no
+meaningful `equals` of its own — but by `Object.equals` for anything else, a record's own
+generated one included. `FactCodec` has no field-by-field access to an arbitrary Java
+expression's result (`P-14`'s reflection boundary stops at declared types), so a record must
+be compared the way it already compares itself correctly, rather than left permanently unable
+to report "unchanged" at all.
+
 === US-18 Delete a fact
 
 [quote]

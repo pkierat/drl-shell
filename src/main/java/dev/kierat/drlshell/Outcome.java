@@ -55,6 +55,15 @@ public sealed interface Outcome {
     record InsertedMany(List<Inserted> inserted) implements Outcome {}
 
     /**
+     * A fact named by {@code $N} was replaced in place (US-17): the object behind the handle
+     * changed, but the handle and its id did not (D-14 — {@code KieSession.update} preserves
+     * handle identity). {@code fields} are the fact's complete new value, rendered exactly as
+     * {@link Inserted} renders one, so a field dropped by mistake is visible on the next line
+     * — the story's own "a field I forget to restate is visible in the echo" scenario.
+     */
+    record FactReplaced(int handleId, String typeName, List<FieldValue> fields) implements Outcome {}
+
+    /**
      * A fact named by {@code $N} was retracted from working memory (US-18); {@code fields}
      * are its value at the moment of deletion, read through {@code FactCodec.fieldsOf}
      * <em>before</em> the session-level delete — a handle's object cannot be read back once

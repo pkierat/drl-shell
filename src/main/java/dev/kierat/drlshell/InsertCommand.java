@@ -71,7 +71,7 @@ final class InsertCommand implements ShellCommand {
         }
 
         List<Outcome.Inserted> inserted = facts.stream().map(this::insertOne).toList();
-        return inserted.size() == 1 ? inserted.get(0) : new Outcome.InsertedMany(inserted);
+        return inserted.size() == 1 ? inserted.getFirst() : new Outcome.InsertedMany(inserted);
     }
 
     private Outcome.Inserted insertOne(Object fact) {

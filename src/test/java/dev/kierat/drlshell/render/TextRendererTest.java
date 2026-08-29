@@ -259,6 +259,34 @@ class TextRendererTest {
     }
 
     @Nested
+    @DisplayName("FactReplaced (US-17 task T4)")
+    class FactReplacedRendering {
+
+        @Test
+        @DisplayName("T4's own first failing test: renders exactly the US-17 transcript line "
+                + "— same shape as Inserted, no verb prefix")
+        void rendersTheUs17TranscriptLine() {
+            Outcome.FactReplaced replaced = new Outcome.FactReplaced(1, "Person", List.of(
+                    new Outcome.FieldValue("name", "\"Ann\""),
+                    new Outcome.FieldValue("age", "31")));
+
+            assertThat(TextRenderer.render(replaced, PLAIN).orElseThrow())
+                    .isEqualTo("$1  Person(name=\"Ann\", age=31)");
+        }
+
+        @Test
+        @DisplayName("a field dropped from the update renders as the literal text null")
+        void aDroppedFieldRendersAsLiteralNull() {
+            Outcome.FactReplaced replaced = new Outcome.FactReplaced(1, "Person", List.of(
+                    new Outcome.FieldValue("name", "null"),
+                    new Outcome.FieldValue("age", "31")));
+
+            assertThat(TextRenderer.render(replaced, PLAIN).orElseThrow())
+                    .isEqualTo("$1  Person(name=null, age=31)");
+        }
+    }
+
+    @Nested
     @DisplayName("Retracted (US-18 task T4)")
     class RetractedRendering {
 

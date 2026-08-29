@@ -70,13 +70,13 @@ public class DefineRulesSteps {
     }
 
     @Then("it is evaluated against the fact already in working memory")
-    public void itIsEvaluatedAgainstTheFactAlreadyInWorkingMemory() throws Exception {
+    public void itIsEvaluatedAgainstTheFactAlreadyInWorkingMemory() {
         FactType personType = fixture.shell().factType("Person");
         assertThat(personType.get(fixture.lastInsertedFact(), "tag")).isEqualTo("adult");
     }
 
     @Then("the attribute is applied as it would be in a compiled DRL file")
-    public void theAttributeIsAppliedAsItWouldBeInACompiledDrlFile() throws Exception {
+    public void theAttributeIsAppliedAsItWouldBeInACompiledDrlFile() {
         FactType personType = fixture.shell().factType("Person");
         assertThat(personType.get(fixture.lastInsertedFact(), "order"))
                 .as("the higher-salience rule must win the race to set the field first")
@@ -118,7 +118,7 @@ public class DefineRulesSteps {
     }
 
     @Then("the next firing uses the new rule")
-    public void theNextFiringUsesTheNewRule() throws Exception {
+    public void theNextFiringUsesTheNewRule() {
         fixture.fireAllRules();
         FactType personType = fixture.shell().factType("Person");
         assertThat(personType.get(fixture.lastInsertedFact(), "tag")).isEqualTo("second version");
