@@ -666,8 +666,13 @@ Scenario: Redefine a fact type
   And each retracted fact is listed in the notation /insert accepts, so it can be
       re-inserted by copying it back
   And the shell states that a type change invalidates facts of that type
-  And facts of other types are untouched
   And the session stays consistent with the new definition
+
+Scenario: A genuine redefinition costs every declared type's facts, not only the one named
+  Given declared types Person and Order, with facts of both in working memory
+  When I redeclare Person with an actual change
+  Then facts of Order are retracted too, and listed the same way Person's are
+  And the shell states that a type change invalidates them, the same wording either type uses
 
 Scenario: The shell never invents a fact value
   When a redeclaration adds a field
@@ -682,6 +687,14 @@ Scenario: History is retained
   Given a snippet has been redefined
   When I type "/list --all"
   Then superseded versions are shown as overwritten, in order
+
+Scenario: A broken redefinition still costs the facts of that type
+  Given a declared type Person with Person facts in working memory
+  When I redeclare Person with a snippet that does not compile
+  Then the redefinition is rejected and the previous Person definition remains in force
+  And the facts of that type are retracted anyway, and listed for re-insertion
+  And the shell states plainly that this command could not fully honor its usual guarantee
+      that a rejected snippet leaves working memory untouched
 ----
 
 [source,text]
@@ -710,6 +723,47 @@ NOTE: A rule, query or function may be redefined freely with working memory inta
 *type* may not: the engine regenerates the class, and facts of the previous generation
 stop matching without any error being raised. Rather than manage that by guessing at
 migrated values, the shell retracts and shows you what it retracted.
+
+NOTE: *"Redefine a rule"* — "all facts remain in working memory" — is not this story's own
+build: it already shipped with `US-08`'s own rule-redefinition work
+(`ShellTest.RuleRedefinitionRegression`, `define-rules.feature`), true by construction since a
+rule redefinition never touches working memory at all. This story's actual remaining scope is
+the *type* half alone.
+
+NOTE: *Why "facts of other types are untouched" was dropped, not merely reworded.*
+`solution-design.adoc`'s `C-14`, found preparing this story, measures that a *genuine* change
+to any `declare` resource regenerates every currently declared type's class, not only the one
+named — the engine's own `RuleBase.replace` rebuilds the whole rule base from scratch on every
+submission (forced by `C-8`), and that rebuild is what regenerates every type, unrelated ones
+included. A byte-identical redeclaration, or adding a brand-new type or rule, does not have
+this effect — only a genuine change to an existing `declare` does. No way to narrow this within
+the engine's own API was found (`C-14`'s own investigation), so the shell retracts every
+declared type's facts on any genuine redefinition, not only the redefined type's — the new
+scenario above. Costlier than the story originally scoped, and shipped anyway rather than
+silently leaving the contradiction between the old scenario line and the shipped jar
+unresolved.
+
+NOTE: *A declared, narrow deviation from `P-6`.* The last scenario above is new: a type
+redefinition that fails to compile still costs the facts of every declared type (not only the
+one being redefined, per the note above), because they must be retracted *before* the
+redefinition is attempted — `solution-design.adoc`'s `C-13`, found preparing this story, shows
+that retracting *after* a failed attempt is a silent no-op, not a safety net. There is no way
+to know in advance whether a `declare` resource will compile without regenerating the type it
+defines (`C-6`), so "validate, then retract" is not available. `solution-design.adoc`'s `D-5`
+amendments record the decisions and the alternatives weighed against each. This narrows, but
+does not contradict, `US-15`'s own blanket promise that a rejected snippet leaves "the
+previous KieBase, its rules and all facts" untouched: that promise still holds for every
+snippet kind and for a `declare` with no facts of any declared type present; only a failing
+redefinition made while *some* declared type already has facts costs them, and the shell says
+so plainly rather than leaving it undescribed (`P-7`).
+
+NOTE: The transcript above renders a fact's fields with spaces around `=`
+(`Person(name = "Ann", age = 31)`) and a trailing period after `Replaced type Person  [snippet
+7, was snippet 2].` — neither matches the actual, already-tested rendering this story's own
+`/insert`-notation echo reuses unchanged (no spaces, no trailing period). The rule
+transcript's own "4 fact(s) preserved" line is likewise aspirational: no scenario above asks
+for a count, and none is built — a rule redefinition preserves working memory by never
+touching it, which needs no announcement.
 
 === US-15 Recover from a compilation error
 
@@ -760,6 +814,15 @@ error (unresolved type, unresolved field), so a caret would have to be invented 
 read — ruled out by P-10. A caret does appear for errors where the engine (or the shell's own
 pre-check, as for an unresolvable `declare … extends` supertype) reports a real position. See
 solution-design.adoc's Open Question 11 for a possible future improvement.
+
+NOTE: *One narrow, declared carve-out.* "The previous KieBase, its rules and all facts are
+untouched" holds for every rejected snippet with one exception, added by `US-14`: a `declare`
+redefinition that fails to compile while facts of that type already exist. `C-13`
+(`solution-design.adoc`) forces those facts to be retracted before the attempt can be known to
+fail, so they cannot be restored on failure the way this story's own scenario otherwise
+guarantees. The rule base itself is unaffected — the previous type remains in force, exactly
+as this story requires — and the loss is reported precisely, never left undescribed. See
+`US-14`'s own NOTE and `solution-design.adoc` `D-5`'s amendment for the full reasoning.
 
 '''
 

@@ -2,10 +2,9 @@ package dev.kierat.drlshell;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
-import java.util.OptionalInt;
 import java.util.function.Supplier;
 
+import dev.kierat.drlshell.definitions.DiagnosticMapper;
 import dev.kierat.drlshell.definitions.PreambleBuilder;
 import dev.kierat.drlshell.engine.RuleBase;
 import dev.kierat.drlshell.memory.FactCodec;
@@ -146,30 +145,8 @@ final class QueryCommand implements ShellCommand {
 
     private Outcome toRejected(QueryOutcome.Rejected rejected, String patterns) {
         List<Outcome.Diagnostic> diagnostics = rejected.failures().stream()
-                .map(failure -> mapDiagnostic(failure, rejected.preambleLineCount(), patterns))
+                .map(failure -> DiagnosticMapper.mapSyntheticQuery(failure, rejected.preambleLineCount(), patterns))
                 .toList();
         return new Outcome.Rejected(diagnostics);
-    }
-
-    /**
-     * {@code DiagnosticMapper.map} cannot be reused here: it inverts a failure's path back to
-     * a {@link dev.kierat.drlshell.definitions.SnippetId} via {@code
-     * ResourceNamer.idFor}, which throws for any path that is not a real snippet's — and an
-     * ad-hoc query is never a {@code Snippet} at all (D-10). This mirrors only its line-offset
-     * arithmetic (C-4), with {@code snippetId} left empty, and adds one more line to the
-     * offset than a rule/declare resource carries: the synthetic {@code query "$adhoc$n"()}
-     * header line {@link QueryRunner} prepends after the preamble, which the user never typed.
-     */
-    private static Outcome.Diagnostic mapDiagnostic(RuleBase.BuildFailure failure, int preambleLineCount,
-            String patterns) {
-        int offset = preambleLineCount + 1;
-        int line = failure.line() - offset;
-        List<String> lines = patterns.lines().toList();
-        boolean located = line >= 1 && line <= lines.size();
-
-        String sourceLine = located ? lines.get(line - 1) : "";
-        OptionalInt column = located ? failure.column() : OptionalInt.empty();
-
-        return new Outcome.Diagnostic(Optional.empty(), failure.message(), line, column, sourceLine);
     }
 }

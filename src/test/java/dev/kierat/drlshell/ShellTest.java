@@ -70,9 +70,9 @@ class ShellTest {
     }
 
     @Test
-    @DisplayName("redefining a type returns Replaced, naming both the new and previous "
-            + "snippet ids, and factType still resolves under the fields just declared")
-    void redefiningReturnsReplacedNamingBothIds() {
+    @DisplayName("redefining a type returns TypeRedefined (US-14), naming both the new and "
+            + "previous snippet ids, and factType still resolves under the fields just declared")
+    void redefiningReturnsTypeRedefinedNamingBothIds() {
         Outcome.Defined first = (Outcome.Defined) shell.execute("""
                 declare Person
                     name : String
@@ -86,13 +86,16 @@ class ShellTest {
                 end
                 """).orElseThrow();
 
-        assertThat(second).isInstanceOfSatisfying(Outcome.Replaced.class, replaced -> {
-            assertThat(replaced.name()).isEqualTo("Person");
-            assertThat(replaced.previousSnippetId()).isEqualTo(first.snippetId());
-            assertThat(replaced.snippetId()).isNotEqualTo(first.snippetId());
-            assertThat(replaced.fields())
+        assertThat(second).isInstanceOfSatisfying(Outcome.TypeRedefined.class, redefined -> {
+            assertThat(redefined.name()).isEqualTo("Person");
+            assertThat(redefined.previousSnippetId()).isEqualTo(first.snippetId());
+            assertThat(redefined.snippetId()).isNotEqualTo(first.snippetId());
+            assertThat(redefined.fields())
                     .extracting(Outcome.FieldSpec::name)
                     .containsExactly("name", "age");
+            assertThat(redefined.retracted())
+                    .as("no facts of the type existed yet")
+                    .isEmpty();
         });
     }
 
@@ -135,6 +138,141 @@ class ShellTest {
                     .as("C-6/D-13: the old generation must still be the one live, not a "
                             + "same-shaped rebuild of it")
                     .isSameAs(before);
+        }
+    }
+
+    @Nested
+    @DisplayName("redefining a fact type retracts its facts (US-14 task T4)")
+    class RedefineFactType {
+
+        @Test
+        @DisplayName("T4's own first failing test: closes the milestone plan's own reproduced "
+                + "defect — redeclaring with facts present no longer leaves silent zombies")
+        void redeclaringWithFactsPresentRetractsThemInsteadOfOrphaningThem() {
+            declarePerson();
+            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+            shell.execute("/insert Person(name = \"Bob\", age = 12)");
+
+            Outcome outcome = shell.execute("""
+                    declare Person
+                        name  : String
+                        age   : int
+                        email : String
+                    end
+                    """).orElseThrow();
+
+            assertThat(outcome).isInstanceOfSatisfying(Outcome.TypeRedefined.class,
+                    redefined -> assertThat(redefined.retracted())
+                            .extracting(Outcome.FactRow::typeName)
+                            .containsExactly("Person", "Person"));
+            assertThat(shell.session().getFactCount())
+                    .as("the defect this story closes: getFactCount() must now agree with /facts")
+                    .isZero();
+            assertThat(shell.execute("/facts").orElseThrow()).isInstanceOfSatisfying(
+                    Outcome.FactsListed.class, listed -> assertThat(listed.rows()).isEmpty());
+            assertThat(shell.execute("/fire").orElseThrow()).isInstanceOfSatisfying(
+                    Outcome.RulesFired.class, fired -> assertThat(fired.total()).isZero());
+        }
+
+        @Test
+        @DisplayName("facts of an unrelated type are never touched by a Person redefinition")
+        void redeclaringPersonAlsoRetractsAnUnrelatedTypesFacts() {
+            // C-14 (solution-design.adoc): a genuine declare change regenerates every
+            // declared type's class, Order's included, so this is not a defect this story
+            // could fix by retracting Person alone — the sweep must cover every declared
+            // type, or Order's facts would become permanently unretractable zombies (C-13)
+            // the moment Person's redefinition regenerates Order's class too.
+            declarePerson();
+            shell.execute("declare Order\n    total : double\nend");
+            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+            shell.execute("/insert Order(total = 9.99)");
+
+            Outcome outcome = shell.execute("""
+                    declare Person
+                        name  : String
+                        age   : int
+                        email : String
+                    end
+                    """).orElseThrow();
+
+            assertThat(outcome).isInstanceOfSatisfying(Outcome.TypeRedefined.class,
+                    redefined -> assertThat(redefined.retracted())
+                            .extracting(Outcome.FactRow::typeName)
+                            .containsExactlyInAnyOrder("Person", "Order"));
+            assertThat(shell.session().getFactCount()).isZero();
+            assertThat(shell.execute("/facts").orElseThrow()).isInstanceOfSatisfying(
+                    Outcome.FactsListed.class, listed -> assertThat(listed.rows()).isEmpty());
+        }
+
+        @Test
+        @DisplayName("a broken redefinition with no facts present is still a plain Rejected "
+                + "— P-6 fully intact when there is nothing to lose")
+        void brokenRedefinitionWithNoFactsPresentIsAnOrdinaryRejected() {
+            declarePerson();
+
+            Outcome outcome = shell.execute("""
+                    declare Person extends NoSuchSupertype
+                        name : String
+                    end
+                    """).orElseThrow();
+
+            assertThat(outcome).isExactlyInstanceOf(Outcome.Rejected.class);
+        }
+
+        @Nested
+        @DisplayName("the declared P-6 deviation: a broken redefinition with facts present")
+        class BrokenRedefinitionWithFactsPresent {
+
+            @Test
+            @DisplayName("reports TypeRedefinitionFailed, naming the failure and listing what "
+                    + "was retracted, and the previous type remains genuinely in force")
+            void reportsFailureAndListsWhatWasRetractedWhilePreviousTypeStaysInForce() {
+                declarePerson();
+                shell.execute("""
+                        rule "adult"
+                        when
+                            $p : Person(age >= 18)
+                        then
+                        end
+                        """);
+                shell.execute("/insert Person(name = \"Ann\", age = 30)");
+
+                Outcome outcome = shell.execute("""
+                        declare Person extends NoSuchSupertype
+                            name : String
+                            age  : int
+                        end
+                        """).orElseThrow();
+
+                assertThat(outcome).isInstanceOfSatisfying(Outcome.TypeRedefinitionFailed.class, failed -> {
+                    assertThat(failed.name()).isEqualTo("Person");
+                    assertThat(failed.diagnostics()).isNotEmpty();
+                    assertThat(failed.retracted()).singleElement().satisfies(
+                            row -> assertThat(row.fields()).extracting(Outcome.FieldValue::value)
+                                    .contains("\"Ann\"", "30"));
+                });
+                assertThat(shell.session().getFactCount())
+                        .as("the facts really are gone — this is the declared P-6 deviation")
+                        .isZero();
+
+                Outcome reinserted = shell.execute("/insert Person(name = \"Cid\", age = 40)").orElseThrow();
+                assertThat(reinserted).isInstanceOf(Outcome.Inserted.class);
+                Outcome fired = shell.execute("/fire").orElseThrow();
+                assertThat(fired).isInstanceOfSatisfying(Outcome.RulesFired.class,
+                        rulesFired -> assertThat(rulesFired.total())
+                                .as("the previous Person definition, and the rule matching it, "
+                                        + "are genuinely still in force — not merely reported as such")
+                                .isEqualTo(1));
+            }
+        }
+
+        private void declarePerson() {
+            shell.execute("""
+                    declare Person
+                        name : String
+                        age  : int
+                    end
+                    """);
         }
     }
 
@@ -861,6 +999,85 @@ class ShellTest {
             assertThat(shell.execute("/update").orElseThrow()).isInstanceOf(Outcome.NoOp.class);
         }
 
+        @Test
+        @DisplayName("US-19: /update <pattern> <value> with exactly one match updates it, "
+                + "the story's own worked example")
+        void updateByPatternWithOneMatchUpdatesIt() {
+            declarePerson();
+            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+
+            Outcome outcome = shell.execute(
+                    "/update Person(name == \"Ann\") Person(name = \"Ann\", age = 31)").orElseThrow();
+
+            assertThat(outcome).isInstanceOfSatisfying(Outcome.FactReplaced.class, replaced -> {
+                assertThat(replaced.handleId()).isEqualTo(1);
+                assertThat(replaced.fields()).contains(new Outcome.FieldValue("age", "31"));
+            });
+        }
+
+        @Test
+        @DisplayName("US-19: /update <pattern> <value> matching nothing is a NoOp")
+        void updateByPatternMatchingNothingIsANoOp() {
+            declarePerson();
+
+            Outcome outcome = shell.execute(
+                    "/update Person(age > 999) Person(name = \"Ann\", age = 31)").orElseThrow();
+
+            assertThat(outcome).isInstanceOf(Outcome.NoOp.class);
+        }
+
+        @Test
+        @DisplayName("US-19: /update <pattern> <value> matching several facts without --all "
+                + "refuses the whole command and changes nothing (P-6), the same as /delete")
+        void updateByAmbiguousPatternRefusesAndChangesNothing() {
+            declarePerson();
+            shell.execute("/insert Person(name = \"Ann\", age = 12)");
+            shell.execute("/insert Person(name = \"Bob\", age = 15)");
+
+            Outcome outcome = shell.execute(
+                    "/update Person(age < 18) Person(name = \"?\", age = 0)").orElseThrow();
+
+            assertThat(outcome).isInstanceOfSatisfying(Outcome.Rejected.class,
+                    rejected -> assertThat(rejected.diagnostics()).singleElement()
+                            .satisfies(d -> assertThat(d.message()).contains("--all")));
+            assertThat(shell.execute("/facts $1").orElseThrow()).isInstanceOfSatisfying(
+                    Outcome.FactInspected.class, inspected -> assertThat(inspected.fields())
+                            .anySatisfy(f -> assertThat(f.value()).isEqualTo("\"Ann\"")));
+        }
+
+        @Test
+        @DisplayName("US-19: /update --all <pattern> <value> updates every match, unconditionally")
+        void updateAllByPatternUpdatesEveryMatch() {
+            declarePerson();
+            shell.execute("/insert Person(name = \"Ann\", age = 12)");
+            shell.execute("/insert Person(name = \"Bob\", age = 15)");
+            shell.execute("/insert Person(name = \"Cid\", age = 20)");
+
+            Outcome outcome = shell.execute(
+                    "/update --all Person(age < 18) Person(name = \"?\", age = 0)").orElseThrow();
+
+            assertThat(outcome).isInstanceOfSatisfying(Outcome.FactReplacedMany.class,
+                    many -> assertThat(many.replaced()).hasSize(2)
+                            .allSatisfy(r -> assertThat(r.fields())
+                                    .contains(new Outcome.FieldValue("age", "0"))));
+        }
+
+        @Test
+        @DisplayName("US-19: a type-changing bulk update is Rejected, naming both types, "
+                + "exactly as the single-fact case already refuses one")
+        void updateAllByPatternWithATypeChangeIsRejected() {
+            declarePerson();
+            shell.execute("declare Order\n    total : double\nend");
+            shell.execute("/insert Person(name = \"Ann\", age = 12)");
+            shell.execute("/insert Person(name = \"Bob\", age = 15)");
+
+            Outcome outcome = shell.execute("/update --all Person(age < 18) Order(total = 1.0)").orElseThrow();
+
+            assertThat(outcome).isInstanceOfSatisfying(Outcome.Rejected.class,
+                    rejected -> assertThat(rejected.diagnostics()).singleElement()
+                            .satisfies(d -> assertThat(d.message()).contains("Person").contains("Order")));
+        }
+
         private void declarePerson() {
             shell.execute("""
                     declare Person
@@ -997,14 +1214,74 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("/delete with a pattern-shaped argument is a NoOp naming the deferred "
-                + "shape (US-19), never misread as a malformed handle")
-        void patternShapedArgumentIsANoOp() {
+        @DisplayName("US-19: /delete <pattern> with exactly one match retracts it, exactly "
+                + "as /delete $N would")
+        void deleteByPatternWithOneMatchRetractsIt() {
             declarePerson();
+            shell.execute("/insert Person(name = \"Ann\", age = 30)");
 
             Outcome outcome = shell.execute("/delete Person(name == \"Ann\")").orElseThrow();
 
+            assertThat(outcome).isInstanceOfSatisfying(Outcome.Retracted.class,
+                    retracted -> assertThat(retracted.handleId()).isEqualTo(1));
+            assertThat(shell.session().getFactCount()).isZero();
+        }
+
+        @Test
+        @DisplayName("US-19: /delete <pattern> matching nothing is a NoOp, a warning not an "
+                + "error, per the story's own wording")
+        void deleteByPatternMatchingNothingIsANoOp() {
+            declarePerson();
+
+            Outcome outcome = shell.execute("/delete Person(age > 999)").orElseThrow();
+
             assertThat(outcome).isInstanceOf(Outcome.NoOp.class);
+        }
+
+        @Test
+        @DisplayName("US-19: /delete <pattern> matching several facts without --all refuses "
+                + "the whole command, lists the matching ids, and changes nothing (P-6)")
+        void deleteByAmbiguousPatternRefusesAndListsIds() {
+            declarePerson();
+            shell.execute("/insert Person(name = \"Ann\", age = 12)");
+            shell.execute("/insert Person(name = \"Bob\", age = 15)");
+            shell.execute("/insert Person(name = \"Cid\", age = 20)");
+
+            Outcome outcome = shell.execute("/delete Person(age < 18)").orElseThrow();
+
+            assertThat(outcome).isInstanceOfSatisfying(Outcome.Rejected.class, rejected -> {
+                assertThat(rejected.diagnostics()).singleElement().satisfies(d -> {
+                    assertThat(d.message()).contains("$1").contains("$2").contains("--all");
+                });
+            });
+            assertThat(shell.session().getFactCount())
+                    .as("an ambiguous pattern must change nothing")
+                    .isEqualTo(3);
+        }
+
+        @Test
+        @DisplayName("US-19: /delete --all <pattern> retracts every match and reports the count")
+        void deleteAllByPatternRetractsEveryMatch() {
+            declarePerson();
+            shell.execute("/insert Person(name = \"Ann\", age = 12)");
+            shell.execute("/insert Person(name = \"Bob\", age = 15)");
+            shell.execute("/insert Person(name = \"Cid\", age = 20)");
+
+            Outcome outcome = shell.execute("/delete --all Person(age < 18)").orElseThrow();
+
+            assertThat(outcome).isEqualTo(new Outcome.AllRetracted(2));
+            assertThat(shell.session().getFactCount())
+                    .as("only the two matches are gone; Cid (age 20) survives")
+                    .isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("US-19: an unresolvable type inside a pattern is Rejected by the real "
+                + "compiler, not silently swallowed")
+        void deleteByPatternWithUnresolvableTypeIsRejected() {
+            Outcome outcome = shell.execute("/delete Ghost(x == 1)").orElseThrow();
+
+            assertThat(outcome).isInstanceOf(Outcome.Rejected.class);
         }
 
         private void declarePerson() {
@@ -1144,11 +1421,12 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("US-20 T1: a fact left behind by a declare redefinition does not crash "
-                + "/facts (C-3, C-6) — measured, not assumed: KieSession.getObject(handle) "
-                + "returns null for it even though getFactCount() still counts it, so the row "
-                + "is silently omitted rather than shown; reconciling the two is US-14's job")
-        void aStaleGenerationFactDoesNotCrashFacts() {
+        @DisplayName("US-14 closes the gap the test above once documented: a declare "
+                + "redefinition now retracts facts of that type before the rebuild, so "
+                + "/facts and getFactCount() agree — no stale generation is ever reachable "
+                + "through the real command surface any more (ShellTest.RedefineFactType "
+                + "carries the full regression coverage for this)")
+        void redeclaringNoLongerLeavesAStaleGenerationBehind() {
             declarePerson();
             shell.execute("/insert Person(name = \"Ann\", age = 30)");
 
@@ -1160,11 +1438,7 @@ class ShellTest {
                     end
                     """);
 
-            assertThat(shell.session().getFactCount())
-                    .as("the engine still counts the stale fact (C-3) — the gap this test "
-                            + "documents is that /facts cannot show it, not that it vanished "
-                            + "from working memory altogether")
-                    .isEqualTo(1);
+            assertThat(shell.session().getFactCount()).isZero();
 
             Outcome result = shell.execute("/facts").orElseThrow();
 
@@ -1593,5 +1867,49 @@ class ShellTest {
                 .orElseThrow();
         assertThat(rendered).as("a readable, aligned table")
                 .contains("$n").contains("$a").contains("2 row(s)");
+    }
+
+    @Test
+    @DisplayName("milestone-correcting-a-scenario.adoc's own end-to-end scenario: insert a "
+            + "fact, fire, correct it with /update and see the rule react to the new value, "
+            + "then delete it by pattern and see the rule stop matching — entirely through "
+            + "the public command surface, no test-only seam")
+    void correctingAScenarioEndToEndThroughThePublicCommandSurface() {
+        shell.execute("""
+                declare Person
+                    name : String
+                    age  : int
+                end
+                """);
+        shell.execute("""
+                rule "adult"
+                when
+                    $p : Person(age >= 18)
+                then
+                end
+                """);
+        shell.execute("/insert Person(name = \"Ann\", age = 17)");
+
+        assertThat(shell.execute("/fire").orElseThrow()).isInstanceOfSatisfying(
+                Outcome.RulesFired.class, fired -> assertThat(fired.total())
+                        .as("Ann is still a minor")
+                        .isZero());
+
+        Outcome updateOutcome =
+                shell.execute("/update $1 Person(name = \"Ann\", age = 18)").orElseThrow();
+        assertThat(updateOutcome).isInstanceOf(Outcome.FactReplaced.class);
+
+        assertThat(shell.execute("/fire").orElseThrow()).isInstanceOfSatisfying(
+                Outcome.RulesFired.class, fired -> assertThat(fired.total())
+                        .as("the rule reacts to the corrected value — US-17")
+                        .isEqualTo(1));
+
+        Outcome deleteOutcome = shell.execute("/delete Person(name == \"Ann\")").orElseThrow();
+        assertThat(deleteOutcome).isInstanceOf(Outcome.Retracted.class);
+
+        assertThat(shell.execute("/fire").orElseThrow()).isInstanceOfSatisfying(
+                Outcome.RulesFired.class, fired -> assertThat(fired.total())
+                        .as("addressed by pattern (US-19) and gone — the rule stops matching")
+                        .isZero());
     }
 }

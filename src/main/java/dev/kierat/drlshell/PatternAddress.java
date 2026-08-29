@@ -1,0 +1,119 @@
+package dev.kierat.drlshell;
+
+import java.util.List;
+import java.util.OptionalInt;
+import java.util.function.Supplier;
+
+import org.kie.api.runtime.KieSession;
+import org.kie.api.runtime.rule.FactHandle;
+
+import dev.kierat.drlshell.definitions.DiagnosticMapper;
+import dev.kierat.drlshell.definitions.PreambleBuilder;
+import dev.kierat.drlshell.engine.RuleBase;
+import dev.kierat.drlshell.memory.FactHandleRegistry;
+import dev.kierat.drlshell.memory.QueryRunner;
+
+/**
+ * {@code /delete <pattern>}, {@code /update <pattern> <value>} (US-19): decides what a
+ * pattern's match set *means* — zero, one, or many, {@code --all} or not — so
+ * {@link DeleteCommand} and {@link UpdateCommand} each only ever branch on that decision,
+ * never re-derive it. What happens *after* resolution (retract vs. replace) is unaffected —
+ * that code already exists, in each command, for the {@code $N} case.
+ *
+ * <p>{@code memory}-package layering (P-14, {@code FactConstructionResult}'s own Javadoc)
+ * keeps {@link QueryRunner} unaware of {@link FactHandleRegistry} and {@code KieSession};
+ * this class is where the two meet. It never touches {@link Outcome} either — the wording a
+ * caller gives {@link Resolution.Invalid} is that caller's own choice, the same manufactured-
+ * diagnostic discipline {@code InsertCommand} already applies to a shape it refuses before
+ * ever reaching the compiler.
+ */
+final class PatternAddress {
+
+    private PatternAddress() {
+    }
+
+    /**
+     * Reconciles {@code registry} against {@code session} first — the same discipline
+     * {@code FactsCommand}/{@code Shell.retractFactsOfType} already apply before reading — so
+     * a fact a rule's own consequence inserted (never through {@link FactHandleRegistry#assign})
+     * is addressable too, not silently missed.
+     */
+    static Resolution resolve(RuleBase ruleBase, Runnable primeIfSafe,
+            Supplier<PreambleBuilder.Preamble> preambleSupplier, FactHandleRegistry registry,
+            KieSession session, String pattern, boolean all) {
+        registry.reconcile(session.getFactHandles());
+
+        QueryRunner.MatchOutcome outcome =
+                QueryRunner.matchFacts(ruleBase, primeIfSafe, preambleSupplier.get(), pattern);
+
+        return switch (outcome) {
+            case QueryRunner.MatchOutcome.NotAddressable ignored -> new Resolution.Invalid(
+                    "'" + pattern + "' is not a single pattern — pattern addressing supports "
+                            + "exactly one pattern, with no and/or/not/exists");
+            case QueryRunner.MatchOutcome.Rejected rejected -> new Resolution.Invalid(
+                    firstFailureMessage(rejected, pattern));
+            case QueryRunner.MatchOutcome.Matched matched -> resolved(matched.facts(), session, registry, all);
+        };
+    }
+
+    private static Resolution resolved(List<Object> facts, KieSession session,
+            FactHandleRegistry registry, boolean all) {
+        if (facts.isEmpty()) {
+            return new Resolution.NoMatches();
+        }
+        List<FactHandleRegistry.Entry> entries = facts.stream()
+                .map(fact -> entryOf(fact, session, registry))
+                .toList();
+        if (entries.size() > 1 && !all) {
+            return new Resolution.Ambiguous(entries.stream().map(FactHandleRegistry.Entry::id).toList());
+        }
+        return new Resolution.Resolved(entries);
+    }
+
+    private static FactHandleRegistry.Entry entryOf(Object fact, KieSession session, FactHandleRegistry registry) {
+        FactHandle handle = session.getFactHandle(fact);
+        OptionalInt id = registry.idOf(handle);
+        if (id.isEmpty()) {
+            // Reconcile already ran, against the exact session the query just matched
+            // against — a matched fact with no id afterward is a project bug, not user
+            // input, the same discipline FactCodec.newInstance already applies to its own
+            // "should never happen" case.
+            throw new IllegalStateException(
+                    "a pattern-matched fact has no FactHandleRegistry id after reconcile: " + fact);
+        }
+        return new FactHandleRegistry.Entry(id.getAsInt(), handle);
+    }
+
+    /** {@code "$1, $2, $3"} — shared by {@code DeleteCommand} and {@code UpdateCommand}'s own ambiguous wording. */
+    static String idsText(List<Integer> ids) {
+        return ids.stream().map(id -> "$" + id).reduce((a, b) -> a + ", " + b).orElse("");
+    }
+
+    private static String firstFailureMessage(QueryRunner.MatchOutcome.Rejected rejected, String pattern) {
+        return rejected.failures().stream()
+                .findFirst()
+                .map(failure -> DiagnosticMapper.mapSyntheticQuery(
+                        failure, rejected.preambleLineCount(), pattern).message())
+                .orElse("'" + pattern + "' was rejected");
+    }
+
+    /** What {@link #resolve} decided a pattern's match set means. */
+    sealed interface Resolution {
+
+        /** One or more entries to act on — {@code all} was given, or exactly one fact matched. */
+        record Resolved(List<FactHandleRegistry.Entry> entries) implements Resolution {
+        }
+
+        /** More than one fact matched and {@code all} was not given — nothing acted on. */
+        record Ambiguous(List<Integer> matchingIds) implements Resolution {
+        }
+
+        /** The pattern matched nothing — a warning shape, not an error (US-19's own wording). */
+        record NoMatches() implements Resolution {
+        }
+
+        /** The pattern itself was refused — not a single pattern, or the real compiler rejected it. */
+        record Invalid(String message) implements Resolution {
+        }
+    }
+}

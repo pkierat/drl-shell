@@ -390,6 +390,54 @@ public final class FactCodec {
         return parts;
     }
 
+    /**
+     * The index immediately after {@code text}'s leading {@code Ident(...)}-shaped chunk's own
+     * closing paren — the boundary between a pattern and whatever follows it, for
+     * {@code /update <pattern> <value>} (US-19), where both are call-shaped and sit back to
+     * back with only whitespace between them: {@code Person(name == "Ann") Person(name =
+     * "Ann", age = 31)}. {@code -1} if {@code text} never returns to paren-depth zero having
+     * gone positive — malformed input, reported by the caller rather than indexed into.
+     *
+     * <p>The same quote-aware, nesting-aware character scan {@link #splitTopLevel} already
+     * uses, stopping at the <em>first</em> boundary rather than splitting on every occurrence
+     * of a separator — a different question, not a second, independently-maintained scanner.
+     */
+    public static int leadingCallShapeEnd(String text) {
+        int depth = 0;
+        boolean sawOpenParen = false;
+        boolean inString = false;
+        char quote = 0;
+        int i = 0;
+        while (i < text.length()) {
+            char c = text.charAt(i);
+            if (inString) {
+                if (c == '\\') {
+                    i += 2;
+                    continue;
+                }
+                if (c == quote) {
+                    inString = false;
+                }
+                i++;
+                continue;
+            }
+            if (c == '"' || c == '\'') {
+                inString = true;
+                quote = c;
+            } else if (c == '(') {
+                depth++;
+                sawOpenParen = true;
+            } else if (c == ')') {
+                depth--;
+                if (sawOpenParen && depth == 0) {
+                    return i + 1;
+                }
+            }
+            i++;
+        }
+        return -1;
+    }
+
     /** The index of a bare {@code =} in {@code segment} — never part of {@code ==}/{@code !=}/{@code <=}/{@code >=}. */
     private static int bareEqualsIndex(String segment) {
         boolean inString = false;

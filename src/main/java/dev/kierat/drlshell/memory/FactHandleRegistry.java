@@ -28,10 +28,10 @@ import org.kie.api.runtime.rule.FactHandle;
  * implementation to resolve a {@code $N} through, rather than each re-deriving it. {@link
  * #release}/{@link #releaseAll} (US-18 task T2) are the same token resolution, additionally
  * removing the mapping — {@code /delete}'s own primitive, and this class's first removal path;
- * every other command only ever adds an entry. Resolving an ambiguous pattern to one or more
- * ids is {@code US-19}'s job (D-10), and a reverse (handle-to-id) lookup remains unbuilt until
- * that story's pattern matches need one — not before (P-4); {@code /update} and {@code
- * /delete} both resolve forward, from a {@code $N} the user typed, and need no such lookup.
+ * every other command only ever adds an entry. {@link #idOf} (US-19 task T2) is the reverse
+ * direction, deferred until pattern addressing needed it — {@code /update} and {@code
+ * /delete} both resolve a {@code $N} the user typed forward, and a pattern match resolves an
+ * object to a handle to an id, backward.
  *
  * <p>{@link #reconcile} is this class's one addition past what {@code US-16} originally
  * needed (US-20 amendment, found running the shell rather than reading the spec): a rule's
@@ -96,6 +96,28 @@ public final class FactHandleRegistry {
     public Optional<FactHandle> resolve(String id) {
         OptionalInt parsed = parseId(id);
         return parsed.isPresent() ? Optional.ofNullable(byId.get(parsed.getAsInt())) : Optional.empty();
+    }
+
+    /**
+     * The id {@code handle} is currently known under, if any — the reverse of {@link
+     * #resolve}. Deferred since {@code US-16}'s own class Javadoc: {@code /update} and
+     * {@code /delete} both resolve a {@code $N} the user typed <em>forward</em> and never
+     * needed this. Pattern addressing (US-19) is the first real consumer — a match hands back
+     * a fact, {@code KieSession.getFactHandle(fact)} turns that into a {@link FactHandle}, and
+     * only then does resolving <em>that</em> to a shell id need this direction.
+     *
+     * <p>A linear scan of {@link #entries()}, not a second, indexed map: REPL-scale working
+     * memory (hundreds of facts, the same basis solution-design.adoc's own measurements use)
+     * makes an index unwarranted, and {@link #resolve}'s own forward map stays the only
+     * indexed lookup this class needs (P-4).
+     */
+    public OptionalInt idOf(FactHandle handle) {
+        for (Map.Entry<Integer, FactHandle> entry : byId.entrySet()) {
+            if (entry.getValue().equals(handle)) {
+                return OptionalInt.of(entry.getKey());
+            }
+        }
+        return OptionalInt.empty();
     }
 
     /**

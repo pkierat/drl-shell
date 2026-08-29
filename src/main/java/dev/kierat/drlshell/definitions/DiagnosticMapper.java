@@ -69,4 +69,31 @@ public final class DiagnosticMapper {
         return new Outcome.Diagnostic(Optional.of(snippetId), failure.message(), line, column,
                 sourceLine);
     }
+
+    /**
+     * The same line-offset arithmetic as {@link #map}, for a failure against a synthetic
+     * query resource that is never a real {@link Snippet} — an ad-hoc query (US-24) or a
+     * pattern-addressing one (US-19), both of which {@code QueryRunner} builds and removes in
+     * one call, D-10. {@link #map} cannot be reused directly: it inverts a failure's path back
+     * to a {@code SnippetId} via {@link ResourceNamer#idFor}, which throws for exactly the
+     * paths these callers use. {@code snippetId} is therefore always {@link Optional#empty()}
+     * here, and the offset carries one extra line — the synthetic {@code query "$name$n"()}
+     * header {@code QueryRunner} prepends after the preamble, which the user never typed.
+     *
+     * @param preambleLineCount the preamble actually used to build the synthetic resource
+     * @param userText the exact pattern text the user typed, with no preamble and no
+     *     synthetic query header — used only to quote the offending line back
+     */
+    public static Outcome.Diagnostic mapSyntheticQuery(RuleBase.BuildFailure failure, int preambleLineCount,
+            String userText) {
+        int offset = preambleLineCount + 1;
+        int line = failure.line() - offset;
+        List<String> lines = userText.lines().toList();
+        boolean located = line >= 1 && line <= lines.size();
+
+        String sourceLine = located ? lines.get(line - 1) : "";
+        OptionalInt column = located ? failure.column() : OptionalInt.empty();
+
+        return new Outcome.Diagnostic(Optional.empty(), failure.message(), line, column, sourceLine);
+    }
 }

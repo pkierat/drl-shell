@@ -58,11 +58,18 @@ public final class TextRenderer {
             case Outcome.Replaced replaced -> confirmation(options, replaced(replaced));
             case Outcome.Rejected rejected -> Optional.of(rejected(rejected, options));
             case Outcome.NoOp noOp -> confirmation(options, noOp.explanation());
+            case Outcome.TypeRedefined redefined -> confirmation(options, typeRedefined(redefined));
+            // The declared P-6 deviation (US-14, D-5): an error, never suppressed by
+            // --quiet — the same discipline every other Rejected-shaped outcome follows.
+            case Outcome.TypeRedefinitionFailed failed -> Optional.of(typeRedefinitionFailed(failed, options));
             case Outcome.Inserted inserted -> confirmation(options, inserted(inserted));
             case Outcome.InsertedMany many -> confirmation(options, many.inserted().stream()
                     .map(TextRenderer::inserted)
                     .collect(Collectors.joining("\n")));
             case Outcome.FactReplaced replaced -> confirmation(options, factReplaced(replaced));
+            case Outcome.FactReplacedMany many -> confirmation(options, many.replaced().stream()
+                    .map(TextRenderer::factReplaced)
+                    .collect(Collectors.joining("\n")));
             case Outcome.Retracted retracted -> confirmation(options, retracted(retracted));
             case Outcome.RetractedMany many -> confirmation(options, many.retracted().stream()
                     .map(TextRenderer::retracted)
@@ -213,15 +220,78 @@ public final class TextRenderer {
         };
     }
 
-    /** The existing {@code [snippet N, was snippet M]} wording (US-07), now shared by kind. */
+    /**
+     * The existing {@code [snippet N, was snippet M]} wording (US-07). {@code DECLARE} was
+     * removed from this switch by US-14: a declared type's redefinition now always reports
+     * {@link Outcome.TypeRedefined} instead, so {@code Outcome.Replaced} is never again
+     * constructed with {@code SnippetKind.DECLARE} — only {@code RULE} reaches here.
+     */
     private static String replaced(Outcome.Replaced replaced) {
         String suffix = "  [snippet " + replaced.snippetId() + ", was snippet "
                 + replaced.previousSnippetId() + "]";
         return switch (replaced.kind()) {
-            case DECLARE -> "Replaced type " + replaced.name() + suffix;
             case RULE -> "Replaced rule \"" + replaced.name() + "\"" + suffix;
             default -> throw new IllegalArgumentException("no confirmation wording for " + replaced.kind() + " yet");
         };
+    }
+
+    /**
+     * {@code Replaced type Person  [snippet 7, was snippet 2]} (US-14 task T4) — the exact
+     * first line {@link #replaced}'s own {@code DECLARE} wording used to produce, before this
+     * story moved that case here. When facts of the type existed, {@link #retractedFactsBlock}
+     * follows on its own line; when none did, this is the whole rendering.
+     */
+    private static String typeRedefined(Outcome.TypeRedefined redefined) {
+        String first = "Replaced type " + redefined.name() + "  [snippet " + redefined.snippetId()
+                + ", was snippet " + redefined.previousSnippetId() + "]";
+        return redefined.retracted().isEmpty()
+                ? first
+                : first + "\n" + retractedFactsBlock(redefined.retracted());
+    }
+
+    /**
+     * {@code Retracted N fact(s) - a type change invalidates them:} followed by one
+     * {@link #factLiteral} line per fact and a closing instruction to paste them back —
+     * `D-5`'s own re-insertable listing, the US-14 transcript's own wording (corrected for
+     * spacing, per that story's own `T1` amendment). No type name in the header: `C-14`
+     * (`solution-design.adoc`) means {@code retracted} can hold facts of more than one
+     * declared type — a genuine redefinition of one costs every declared type's facts, not
+     * only the one named — so the header cannot honestly claim one type either. Shared by
+     * {@link #typeRedefined} (the success path) and {@link #typeRedefinitionFailed} (the
+     * declared P-6 deviation) rather than duplicated: both list exactly the same thing for
+     * exactly the same reason.
+     */
+    private static String retractedFactsBlock(List<Outcome.FactRow> retracted) {
+        StringBuilder text = new StringBuilder();
+        text.append("Retracted ").append(retracted.size())
+                .append(" fact(s) - a type change invalidates them:");
+        for (Outcome.FactRow row : retracted) {
+            text.append('\n').append("  ").append(factLiteral(row.typeName(), row.fields()));
+        }
+        text.append('\n').append("Copy the values above to re-insert them.");
+        return text.toString();
+    }
+
+    /**
+     * The declared P-6 deviation (US-14, `solution-design.adoc` D-5's amendments): a type
+     * redefinition that failed to compile, but whose facts — of every declared type, per
+     * `C-14` — were already retracted before the failure could be known (`C-13`). Deliberately
+     * does not reuse {@link #rejected}'s own closing line — "Rule base and working memory
+     * unchanged" would be false here — stating instead that the previous definition remains in
+     * force (true; `RuleBase.replace`'s own compensation restores it) and listing what could
+     * not be restored, via the same {@link #retractedFactsBlock} the success path uses.
+     */
+    private static String typeRedefinitionFailed(Outcome.TypeRedefinitionFailed failed, Options options) {
+        StringBuilder text = new StringBuilder();
+        for (Outcome.Diagnostic diagnostic : failed.diagnostics()) {
+            text.append(diagnosticBlock(diagnostic, options)).append('\n');
+        }
+        text.append("Snippet rejected. The previous definition of ").append(failed.name())
+                .append(" remains in force.\n");
+        text.append(retractedFactsBlock(failed.retracted())).append('\n');
+        text.append("These facts could not be restored — a type change invalidates them "
+                + "regardless of whether the redefinition itself succeeds.");
+        return text.toString();
     }
 
     /**

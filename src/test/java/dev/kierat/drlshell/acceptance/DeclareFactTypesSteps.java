@@ -133,15 +133,15 @@ public class DeclareFactTypesSteps {
 
     @Then("the type is regenerated and registered as before")
     public void theTypeIsRegeneratedAndRegisteredAsBefore() {
-        assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.Replaced.class,
-                replaced -> assertThat(replaced.name()).isEqualTo("Person"));
+        assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.TypeRedefined.class,
+                redefined -> assertThat(redefined.name()).isEqualTo("Person"));
     }
 
     @Then("the confirmation names the snippet it replaced")
     public void theConfirmationNamesTheSnippetItReplaced() {
-        assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.Replaced.class,
-                replaced -> assertThat(replaced.previousSnippetId())
+        assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.TypeRedefined.class,
+                redefined -> assertThat(redefined.previousSnippetId())
                         .as("the id of the snippet being superseded")
-                        .isNotEqualTo(replaced.snippetId()));
+                        .isNotEqualTo(redefined.snippetId()));
     }
 }

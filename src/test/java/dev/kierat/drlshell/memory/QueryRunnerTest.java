@@ -385,4 +385,128 @@ class QueryRunnerTest {
             }
         }
     }
+
+    @Nested
+    @DisplayName("matchFacts (US-19 task T3): pattern addressing's own whole-fact rewrite")
+    class MatchFacts {
+
+        @Test
+        @DisplayName("T3's own first failing test: an unbound pattern's whole fact is returned, "
+                + "not a column of field values")
+        void unboundPatternReturnsTheWholeFact() throws Exception {
+            try (RuleBase ruleBase = declaredTypesRuleBase()) {
+                KieSession session = ruleBase.session();
+                Object ann = person(ruleBase.factType("Person").orElseThrow(), "Ann", 30);
+                session.insert(ann);
+                session.fireAllRules();
+
+                QueryRunner.MatchOutcome result =
+                        QueryRunner.matchFacts(ruleBase, ALWAYS_PRIME, PREAMBLE, "Person(name == \"Ann\")");
+
+                assertThat(result).isInstanceOfSatisfying(QueryRunner.MatchOutcome.Matched.class,
+                        matched -> assertThat(matched.facts()).containsExactly(ann));
+            }
+        }
+
+        @Test
+        @DisplayName("a pattern with an already-present whole-fact binding is read back "
+                + "through that identifier, not a second synthetic one")
+        void alreadyBoundPatternIsReadBackThroughItsOwnIdentifier() throws Exception {
+            try (RuleBase ruleBase = declaredTypesRuleBase()) {
+                KieSession session = ruleBase.session();
+                Object ann = person(ruleBase.factType("Person").orElseThrow(), "Ann", 30);
+                session.insert(ann);
+                session.fireAllRules();
+
+                QueryRunner.MatchOutcome result = QueryRunner.matchFacts(
+                        ruleBase, ALWAYS_PRIME, PREAMBLE, "$p : Person($n : name, age > 20)");
+
+                assertThat(result).isInstanceOfSatisfying(QueryRunner.MatchOutcome.Matched.class,
+                        matched -> assertThat(matched.facts()).containsExactly(ann));
+            }
+        }
+
+        @Test
+        @DisplayName("more than one match is returned in query order")
+        void moreThanOneMatchIsReturned() throws Exception {
+            try (RuleBase ruleBase = declaredTypesRuleBase()) {
+                KieSession session = ruleBase.session();
+                FactType personType = ruleBase.factType("Person").orElseThrow();
+                Object ann = person(personType, "Ann", 12);
+                Object bob = person(personType, "Bob", 15);
+                session.insert(ann);
+                session.insert(bob);
+                session.fireAllRules();
+
+                QueryRunner.MatchOutcome result =
+                        QueryRunner.matchFacts(ruleBase, ALWAYS_PRIME, PREAMBLE, "Person(age < 18)");
+
+                assertThat(result).isInstanceOfSatisfying(QueryRunner.MatchOutcome.Matched.class,
+                        matched -> assertThat(matched.facts()).containsExactlyInAnyOrder(ann, bob));
+            }
+        }
+
+        @Test
+        @DisplayName("zero matches is Matched with an empty list, not Rejected — a warning "
+                + "shape belongs to the command layer, not this class")
+        void zeroMatchesIsMatchedWithAnEmptyList() throws Exception {
+            try (RuleBase ruleBase = declaredTypesRuleBase()) {
+                ruleBase.session().fireAllRules();
+
+                QueryRunner.MatchOutcome result =
+                        QueryRunner.matchFacts(ruleBase, ALWAYS_PRIME, PREAMBLE, "Person(age > 999)");
+
+                assertThat(result).isInstanceOfSatisfying(QueryRunner.MatchOutcome.Matched.class,
+                        matched -> assertThat(matched.facts()).isEmpty());
+            }
+        }
+
+        @Test
+        @DisplayName("two patterns joined by and is NotAddressable — not exactly one pattern")
+        void twoPatternsJoinedIsNotAddressable() throws Exception {
+            try (RuleBase ruleBase = declaredTypesRuleBase()) {
+                QueryRunner.MatchOutcome result = QueryRunner.matchFacts(ruleBase, ALWAYS_PRIME, PREAMBLE,
+                        "Person(name == \"Ann\") and Order(total > 10)");
+
+                assertThat(result).isInstanceOf(QueryRunner.MatchOutcome.NotAddressable.class);
+            }
+        }
+
+        @Test
+        @DisplayName("not is NotAddressable — nothing to bind, so nothing this method can hand back")
+        void notIsNotAddressable() throws Exception {
+            try (RuleBase ruleBase = declaredTypesRuleBase()) {
+                QueryRunner.MatchOutcome result = QueryRunner.matchFacts(
+                        ruleBase, ALWAYS_PRIME, PREAMBLE, "not Order(buyer == \"Ann\")");
+
+                assertThat(result).isInstanceOf(QueryRunner.MatchOutcome.NotAddressable.class);
+            }
+        }
+
+        @Test
+        @DisplayName("an unresolvable type inside an otherwise single, well-shaped pattern is "
+                + "Rejected by the real compiler, not NotAddressable — the shape is fine")
+        void unresolvableTypeIsRejectedNotNotAddressable() throws Exception {
+            try (RuleBase ruleBase = declaredTypesRuleBase()) {
+                QueryRunner.MatchOutcome result =
+                        QueryRunner.matchFacts(ruleBase, ALWAYS_PRIME, PREAMBLE, "Ghost(x == 1)");
+
+                assertThat(result).isInstanceOfSatisfying(QueryRunner.MatchOutcome.Rejected.class,
+                        rejected -> assertThat(rejected.failures()).isNotEmpty());
+            }
+        }
+
+        @Test
+        @DisplayName("a rejected or refused match leaves no lingering resource behind (D-10, P-6)")
+        void rejectedMatchLeavesNoResidue() throws Exception {
+            try (RuleBase ruleBase = declaredTypesRuleBase()) {
+                int rulesBefore = ruleBase.session().getKieBase().getKiePackage("shell").getRules().size();
+
+                QueryRunner.matchFacts(ruleBase, ALWAYS_PRIME, PREAMBLE, "Ghost(x == 1)");
+
+                assertThat(ruleBase.session().getKieBase().getKiePackage("shell").getRules())
+                        .hasSize(rulesBefore);
+            }
+        }
+    }
 }

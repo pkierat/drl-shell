@@ -1,6 +1,7 @@
 package dev.kierat.drlshell.engine;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -342,6 +343,108 @@ class IncrementalRuleBaseTest {
                                 + "D-5 retracts rather than leaving the session as the engine "
                                 + "left it")
                         .isFalse();
+            }
+        }
+
+        @Test
+        @DisplayName("C-13: a stale handle's delete() is a silent no-op — found preparing "
+                + "US-14, milestone-correcting-a-scenario.adoc")
+        void deletingAStaleHandleIsASilentNoOp() {
+            Populated state = populated();
+            try (SessionFixture fixture = state.fixture()) {
+                fixture.write("declare-person", DECLARE_PERSON.replace(
+                        "    age  : int\n", "    age  : int\n    email : String\n"));
+                assertThat(fixture.incrementalBuild("declare-person").getAddedMessages()).isEmpty();
+                fixture.promote();
+
+                KieSession session = fixture.session();
+                long before = session.getFactCount();
+
+                assertThatCode(() -> session.delete(state.annHandle())).doesNotThrowAnyException();
+
+                assertThat(session.getFactCount())
+                        .as("C-13: the stale handle's delete() returns normally and changes nothing")
+                        .isEqualTo(before);
+            }
+        }
+
+        @Test
+        @DisplayName("C-13: retracting before the redeclaration, by contrast, works cleanly")
+        void retractingBeforeTheRedeclarationWorksCleanly() {
+            // Reuses populated() rather than a hand-rolled SessionFixture: found running the
+            // suite that a bare declare-only package (no rule alongside it) trips an
+            // unrelated, order-dependent Drools artifact ("field accessor" errors on a field
+            // that was, moments earlier, added successfully by an unrelated test's own
+            // fixture) that populated()'s declare-plus-rule package does not. Not chased
+            // further, per the constitution's own "verify what, not why" discipline — the
+            // shape that works is used, the same shape C-3/C-6's own tests already rely on.
+            Populated state = populated();
+            try (SessionFixture fixture = state.fixture()) {
+                KieSession session = fixture.session();
+                session.delete(state.annHandle());
+                assertThat(session.getFactCount()).isEqualTo(1);
+
+                fixture.write("declare-person", DECLARE_PERSON.replace(
+                        "    age  : int\n", "    age  : int\n    email : String\n"));
+                assertThat(fixture.incrementalBuild("declare-person").getAddedMessages()).isEmpty();
+                fixture.promote();
+
+                assertThat(session.getFactCount())
+                        .as("the redeclaration proceeds cleanly; only the un-retracted fact "
+                                + "(Eve) is left stale, exactly as C-3 already describes")
+                        .isEqualTo(1);
+            }
+        }
+
+        @Test
+        @DisplayName("C-14: a genuine redeclaration of Person regenerates Order's class too, "
+                + "even though Order's own resource is never written or mentioned")
+        void genuineRedeclarationRegeneratesAnUnrelatedDeclaredTypeToo() {
+            try (SessionFixture fixture = new SessionFixture()) {
+                fixture.write("declare-person", DECLARE_PERSON).write("rule-adult", RULE_ADULT_18)
+                        .write("declare-order", "package shell;\ndeclare Order\n    total : double\nend\n");
+                assertThat(fixture.buildAll()).isEmpty();
+                KieSession session = fixture.newSession();
+                FactType orderType = fixture.factType("Order");
+                Object order = newOrder(orderType, 9.99);
+                FactHandle orderHandle = session.insert(order);
+                Class<?> orderClassBefore = orderType.getFactClass();
+
+                fixture.write("declare-person", DECLARE_PERSON.replace(
+                        "    age  : int\n", "    age  : int\n    email : String\n"));
+                assertThat(fixture.incrementalBuild("declare-person").getAddedMessages()).isEmpty();
+                fixture.promote();
+
+                assertThat(fixture.factType("Order").getFactClass())
+                        .as("C-14: Order's own resource was never touched, yet its class changed anyway")
+                        .isNotSameAs(orderClassBefore);
+                assertThat(session.getObject(orderHandle))
+                        .as("the pre-existing Order fact is now unreadable through its own "
+                                + "handle — the same C-3 symptom, for a type nothing in the "
+                                + "resubmitted snippet named")
+                        .isNull();
+            }
+        }
+
+        // The byte-identical companion case ("Order's class survives a byte-identical Person
+        // redeclare") is deliberately not pinned here as a permanent test: reproduced directly
+        // against the real Shell/RuleBase path (recorded in C-14's own comparison table), but
+        // reproducing it through this class's own SessionFixture — which reuses one
+        // incremental KieBuilder across calls, exactly the pattern C-8 already documents as
+        // an unreliable, order-dependent internal cache — was found flaky under the full test
+        // class (passes alone, fails alongside unrelated tests earlier in the same run,
+        // Class identity differing despite identical simple names). Not chased further, per
+        // the constitution's own "verify what, not why": the shell's own code path (RuleBase,
+        // a fresh KieBuilder every time, never reused) does not share this harness's specific
+        // fragility, and is what solution-design.adoc's own C-14 table already reports on.
+
+        private static Object newOrder(FactType type, double total) {
+            try {
+                Object fact = type.newInstance();
+                type.set(fact, "total", total);
+                return fact;
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
             }
         }
 

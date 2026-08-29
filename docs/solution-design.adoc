@@ -836,6 +836,89 @@ the component itself rather than as a separate raw-session characterization, sin
 `AgendaInspector` has no behaviour of its own beyond what these two `kie-api` facts make
 possible.
 
+[#c13]
+=== C-13 A stale fact handle cannot be retracted
+
+Found preparing `US-14` (`milestone-correcting-a-scenario`), not in the original spike — the
+same standing as `C-12`: a real defect this project's own architecture must account for, not
+a claim from the spike table above.
+
+After a `declare` is replaced, `KieSession.delete(handle)` against a fact of the superseded
+generation *returns normally and does nothing*. No exception, no diagnostic:
+`getFactCount()` and `getObjects().size()` both stay unchanged across the call. Spiked
+directly: two `Person` facts inserted, `Person` redeclared with an added field, then
+`delete(handle)` called against each of the two original handles — both calls return, and
+`getFactCount()` reports `2` both before and after. The zombies `<<c3>>`/`<<c6>>` already
+describe are not merely invisible to `/facts` — they are permanent for the life of the
+session; nothing already in this project's command surface can remove them once created.
+
+Retracting *before* the replace works cleanly, measured in the same run:
+`getObject(handle)` is non-null immediately beforehand, `delete` takes effect,
+`getFactCount()` drops accordingly, and the redeclaration then installs against a working
+memory already clear of that type.
+
+*Therefore:* a type redefinition must collect, render and retract every live fact of that
+type *before* attempting the replace, never after — the reverse of the order this document's
+own "Redefining a declared type" flow used to specify, corrected below. This is also, in the
+same stroke, the reason a type redefinition cannot honor `P-6` outright when it fails after
+facts have already been retracted — see `<<d5>>`'s own amendment.
+
+Where enforced: `IncrementalRuleBaseTest`'s own `DeclaredTypeRegeneration` nested class,
+alongside `C-3` and `C-6` — the same `Populated` fixture and regenerated-type setup those two
+already use, extended rather than duplicated in a new file.
+
+[#c14]
+=== C-14 A genuinely changed `declare` regenerates every declared type in the package, not only the one changed
+
+Found in the same investigation as `<<c13>>`, while confirming `US-14`'s own "facts of other
+types are untouched" scenario against the shipped jar — it does not hold.
+
+Redeclaring `Person` with an actual change (an added field, a retyped one) regenerates
+`Order`'s class too, even though `Order`'s own resource is never written, deleted, or
+mentioned in the same submission. Spiked directly: `Person` and `Order` both declared, an
+`Order` fact inserted, `Person` redeclared with a genuinely different shape — `Order`'s own
+`FactType.getFactClass()` returns a *different* `Class` object afterward, and
+`session.getObject()` against the pre-existing `Order` fact's handle returns `null`, the
+identical `C-3` symptom, for a type nothing in the resubmitted snippet named.
+
+Narrower than it first looks, and precisely bounded by four further spikes:
+
+[cols="3,2",options="header"]
+|===
+| Case | `Order`'s class
+
+| `Person` redeclared with a genuine change (retyped field, added field) | regenerated
+| `Person` redeclared byte-identical | *unchanged* — matches `<<c6>>`: a byte-identical
+  redeclaration destroys only the type it names
+| A brand-new `declare Order` added after `Person` already has facts | `Person` unaffected —
+  adding a type that did not exist before never regenerates an existing one
+| A brand-new `rule` added after both types have facts | neither type affected — `US-08`'s own
+  already-shipped `C-2` regression (`ShellTest`, "redefining a rule must never regenerate the
+  declared type") already proves this for a *rule* redefinition specifically; this confirms it
+  for a rule addition too
+
+|===
+
+*Why not avoidable within this project's own architecture:* `<<c8>>` already forced `RuleBase`
+away from one incrementally-updated `KieBuilder` reused across calls, to a brand-new
+`KieBuilder`'s `buildAll()` over the whole `KieFileSystem` on every submission — the
+incremental route corrupts its own field-shape cache on exactly the kind of change this
+constraint's own trigger requires (confirmed directly: the identical "Field/method ... not
+found" error `<<c8>>` documents was reproduced by accident preparing this constraint's own
+test, from `IncrementalRuleBaseTest`'s reused-builder harness). Reverting to incremental
+building to narrow this constraint's blast radius would reopen `C-8`. No third option is
+visible in the `kie-api`/`kie-internal` surface this project already depends on: nothing lets
+a caller ask for a full rebuild scoped to one resource's actual dependents.
+
+*Therefore:* a type redefinition retracts every live fact of *every currently declared type*,
+not only the one named in the resubmitted snippet — `<<d5>>`'s amendment, extended. Overly
+broad for the byte-identical case (which, per the table above, only ever needed to retract the
+one named type) but deliberately not special-cased: detecting byte-identical content to narrow
+the sweep is exactly the kind of complexity `P-4` asks to avoid buying back a cost that only
+matters for a redeclaration that changes nothing in the first place.
+
+Where enforced: `IncrementalRuleBaseTest`'s `DeclaredTypeRegeneration`, alongside `C-13`.
+
 === What the spike confirmed
 
 Add, redefine, reject and remove were each exercised against a populated session:
@@ -915,6 +998,12 @@ for a Drools upgrade to break. `RuleBaseTest` is the exception: it tests this pr
 | `AgendaInspectorTest` (`memory` package, not `engine` — see <<c12>>'s own component)
 | <<c12>> — `fireAllRules(int)`'s bound signal and the `ConsequenceException` wrapper a
   thrown consequence surfaces as, both through `AgendaInspector` itself
+
+| `IncrementalRuleBaseTest` (`DeclaredTypeRegeneration`)
+| <<c13>>, <<c14>>, alongside <<c3>>/<<c6>> in the same nested class — a stale handle's
+  `delete` is a silent no-op, retracting before the replace works cleanly, and an unrelated
+  declared type's class is regenerated by any genuinely changed `declare`, not by a
+  byte-identical one, a new type being added, or a rule
 |===
 ====
 
@@ -1043,6 +1132,88 @@ is *removed* rather than *managed*, and `FactCodec` loses its migration path ent
 retraction list being copy-pasteable, and it happens only when a type changes, which is rare
 beside changing a rule. Whether it is needed at all is decided from snippet source, never
 from `FactType` identity — see <<d13>>.
+
+[#d5-p6-deviation]
+.Amendment (`US-14`): retraction must precede the replace, and a failed replace cannot fully honor `P-6`
+[IMPORTANT]
+====
+<<c13>> forces the ordering this section's own flow diagram now shows: collect, render and
+retract *before* `RuleBase.replace`, never after — a stale handle's `delete` is a silent
+no-op, so retracting afterward would retract nothing. There is no way to validate the new
+declaration first and retract only once it is known to succeed: <<d2>> reads the second
+error channel only after promotion, and <<c6>> means a `declare` resource cannot be
+trial-built at all without regenerating the type it defines. Retraction and the build attempt
+cannot be reordered to avoid this — one must commit to the mutation before knowing whether it
+was needed.
+
+*Decision (2026-08-29), among three candidates weighed for this amendment:* on a failed
+replace, the shell **reports precisely what happened and accepts the loss** — the retracted
+values are listed in the same re-insertable notation the success path already uses, and the
+failure diagnostics are reported alongside them, distinctly from an ordinary `Rejected`. This
+is a *declared deviation from `P-6`*, scoped narrowly: it applies only when a type redefinition
+both fails to compile *and* facts of that type existed at the moment of the attempt. Every
+other command's `P-6` guarantee is unaffected — `/insert`, `/update`, `/delete` and a `declare`
+with no facts of that type all remain fully compliant, still proven by a test each.
+
+.Why this over the alternatives
+* *Compensating rollback* (reconstruct and re-insert the retracted values automatically on
+  failure) was rejected. It is buildable — `RuleBase.replace`'s own existing compensation
+  already restores the pre-attempt `declare` resource on failure (<<d2>>), and `FactCodec`
+  could reconstruct fresh instances from the rendered values against that restored type — but
+  it cannot restore the original `$N` ids without `FactHandleRegistry` gaining an id-override
+  escape hatch, which every other story in this milestone relies on *not* existing (`US-18`'s
+  own "no id is ever reused" guarantee is tested directly). The extra machinery would buy an
+  automatic re-insert under a *different* id — not meaningfully closer to `P-6`'s literal
+  promise than reporting precisely and asking the author to paste the values back in, which
+  this project already asks of the *success* path.
+* *Refuse the redefinition outright while facts of the type exist* (require an explicit
+  `/delete --all Type` first) was rejected as the wrong trade for the common case: it would
+  turn today's one-step "redeclare with facts present" scenario into a mandatory two-step one
+  even when the redefinition would have compiled cleanly, to avoid a failure path that only
+  matters when the redefinition is *also* broken. It is the cheapest option and remains
+  available if the accepted deviation proves troublesome in practice.
+
+*In practice:* the failure path becomes structurally identical to the success path — collect,
+render, retract, list — differing only in which `Outcome` reports it and in whether the
+declared type itself changed. A rule author who breaks a redefinition mid-edit loses the
+facts of that type exactly as they would have lost them by getting the redefinition right,
+with the same paste-back remedy either way.
+
+*Not the last word:* <<open-12-shadow-session>> records a cleaner alternative — build the
+whole redefinition on a throwaway session and only swap it in once every fact is proven to
+still fit — that would retire this deviation outright rather than narrow it. Deferred because
+it needs infrastructure `US-03`/`US-04` are already blocked on, not because the idea itself
+was rejected.
+====
+
+[#d5-scope-expansion]
+.Second amendment (`US-14`): every declared type is retracted, not only the one redefined
+[IMPORTANT]
+====
+<<c14>>, found confirming this story's own "facts of other types are untouched" scenario
+against the shipped jar: it does not hold. Redeclaring `Person` with a genuine change
+regenerates every other currently-declared type's class too, as a side effect of `RuleBase`'s
+own full-rebuild strategy (`<<c8>>`'s own fix, not reversible without reopening the bug it
+fixed — see `<<c14>>`'s own investigation). A byte-identical redeclaration, and adding a
+brand-new type or rule, do not have this effect — only a genuine change to an existing
+`declare` does.
+
+*Decision (2026-08-29):* retract every currently declared type's facts, not only the named
+one, whenever a `declare` submission is a genuine redefinition (whether or not that specific
+redefinition happens to be byte-identical). The narrower, byte-identical-aware alternative —
+detect whether *this* redefinition would actually change anything and skip the sweep when it
+would not — was considered and rejected: it buys back correctness only for a redeclaration
+that changes nothing, which is degenerate to begin with, at the cost of a second comparison
+this class would otherwise never need (`P-4`). `US-14`'s own "facts of other types are
+untouched" scenario line is retired by this amendment — see `user-stories.adoc`'s own `US-14`
+amendment for the replacement wording.
+
+*Consequence:* every `declare` redefinition now costs *all* declared-type facts in the
+session, not only the redefined type's own — a materially larger blast radius than the story
+originally scoped, accepted because `<<c14>>`'s own investigation found no way to narrow it
+within this project's existing architecture, and because silently leaving the wider case
+unfixed would mean shipping a story that contradicts its own acceptance criterion.
+====
 
 [#d6]
 === D-6 Scanner for completeness, DRL parser for structure
@@ -1608,15 +1779,31 @@ never reasons about C-10 at all.
 
 === Redefining a declared type
 
+[CAUTION]
+====
+*Corrected (`US-14`, `C-13`).* The order below was `replace`, then `retract` through version
+1.4 of this document. Followed literally, that ordering reproduces the exact defect `C-13`
+measures: a stale handle's `delete` silently does nothing, so the "retract" step retracts
+nothing at all, and the facts are left as permanent, invisible zombies. Retraction must
+happen *before* `RuleBase.replace`, which is also why a failed replace cannot fully honor
+`P-6` — see `<<d5>>`'s own amendment for the resolution.
+====
+
 [source,text]
 ----
 declare Person … end   (Person facts already in working memory)
   ─▶ FactHandleRegistry: collect every fact of type Person
   ─▶ render each in the assignment notation                              (D-16)
+  ─▶ retract all of them, release their ids                    (D-5, C-13's ordering)
   ─▶ RuleBase.replace(declare resource)  ─▶ type regenerated             (C-3)
-  ─▶ retract all of them                                                 (D-5)
-  ─▶ TypeRedefined(snippet, "Person", retracted)
-  ─▶ renderer lists the values so they can be pasted back        (US-14, P-7)
+       ├─ success ─▶ TypeRedefined(snippet, "Person", retracted)
+       │             renderer lists the values so they can be pasted back  (P-7)
+       └─ failure ─▶ RuleBase's own compensation restores the old        (D-2)
+                     declare resource — the *type* is intact, but the
+                     retraction above is not undone (D-5's declared P-6
+                     deviation) ─▶ TypeRedefinitionFailed(diagnostics,
+                     "Person", retracted) ─▶ renderer states the failure
+                     and lists the same values, unchanged
 ----
 
 == Risks
@@ -1741,6 +1928,36 @@ spike.
   message shapes (unresolved type vs. unresolved field vs. syntax error) is unverified, and
   US-15's acceptance criteria do not require a caret when the engine gives no position.
   Revisit if a caret becomes load-bearing for UX, not before.
+
+| 12
+| [[open-12-shadow-session]] *Open, deliberately deferred — a path to retire `US-14`'s `P-6`
+  deviation for real.* `<<d5-p6-deviation>>` accepts a narrow, declared exception to `P-6`
+  because retraction must happen before a `declare` redefinition is attempted (`<<c13>>`), and
+  a failed attempt cannot undo the retraction. A cleaner fix was proposed after `US-14`
+  shipped: build the candidate `KieBase` *and a whole new `KieSession`* off to the side —
+  reconstruct every current fact into it (fresh instances from rendered values for a declared
+  type, the same object reference for anything else, since only declared types regenerate) —
+  and only swap it in as the live session once every fact has been proven to still fit. On any
+  failure — the type fails to compile, or a fact's value no longer fits the new shape — the
+  candidate is simply discarded and the original session was never touched, closing the
+  deviation outright rather than narrowing it. It would also remove the *success* path's own
+  manual paste-back step, since the shadow session already holds the reconstructed facts.
++
+Not built with `US-14` because it needs infrastructure that does not exist yet: every command
+`Shell` constructs (`InsertCommand`, `FactsCommand`, `FireCommand`, `DeleteCommand`,
+`UpdateCommand`) is handed `ruleBase.session()` once, as a plain final reference, at
+construction time (`Shell`'s own constructor). Swapping the live session would leave every one
+of them silently talking to the discarded original. This is the identical gap `US-03`
+(`/reset`) and `US-04` (`/classpath add`) are already blocked on — both also need to replace
+the live session out from under already-built commands, and
+`docs/tasks/M2/milestone-correcting-a-scenario.adoc` already names the missing piece: *"a
+session-supplier indirection has to be built first."* Building a `US-14`-only version now
+would either be redone when that indirection lands for `US-03`/`US-04`, or done twice.
++
+*Revisit once the session-supplier indirection exists for `US-03`/`US-04`, not before* — at
+that point, `US-14`'s `TypeRedefinitionFailed` path (`solution-design.adoc` `D-5`) becomes a
+natural candidate to replace with this shadow-session swap, retiring the `P-6` deviation
+rather than merely scoping it.
 |===
 
 == Component to Story Map

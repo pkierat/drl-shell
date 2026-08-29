@@ -1,5 +1,6 @@
 package dev.kierat.drlshell;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -72,8 +73,10 @@ public final class Shell implements AutoCloseable {
                 new FactsCommand(factHandleRegistry, factCodec, ruleBase.session(), ruleBase::factType),
                 new FireCommand(ruleBase.session()),
                 new QueryCommand(ruleBase, this::primeAgendaIfSafe, this::rulePreamble, factCodec),
-                new DeleteCommand(factHandleRegistry, factCodec, ruleBase.session()),
-                new UpdateCommand(factHandleRegistry, factCodec, ruleBase.session())));
+                new DeleteCommand(factHandleRegistry, factCodec, ruleBase.session(),
+                        ruleBase, this::primeAgendaIfSafe, this::rulePreamble),
+                new UpdateCommand(factHandleRegistry, factCodec, ruleBase.session(),
+                        ruleBase, this::primeAgendaIfSafe, this::rulePreamble)));
     }
 
     /** Test seam (US-16 task T2): inject a registry pre-populated with test doubles. */
@@ -221,18 +224,107 @@ public final class Shell implements AutoCloseable {
         SnippetId candidateId = snippetStore.previewNextId();
         String path = ResourceNamer.path(candidateId);
 
+        // C-13 (solution-design.adoc): a stale fact handle's retraction is a silent no-op, so
+        // every live fact of this type must be collected, rendered and retracted *before* the
+        // replace is attempted, never after — regardless of whether the attempt goes on to
+        // succeed. This is also, in the same stroke, why a failed replace below cannot fully
+        // honor P-6 when retracted is non-empty (D-5's own declared, narrow deviation, US-14).
+        //
+        // C-14: a genuine redefinition regenerates every currently declared type's class, not
+        // only the one named — RuleBase.replace rebuilds the whole rule base from scratch on
+        // every submission (forced by C-8) — so every declared type is swept here, not only
+        // definedName. A brand-new declare (previousActive empty) never triggers this: it is
+        // an add, not a replace, and C-14's own spikes confirm an add never regenerates an
+        // existing type.
+        List<Outcome.FactRow> retracted =
+                previousActive.isPresent() ? retractFactsOfAllDeclaredTypes() : List.of();
+
         RuleBase.BuildResult result = build(path, content, previousActive);
 
         return switch (result) {
             case RuleBase.BuildResult.Success ignored -> {
                 SnippetStore.InstallResult install =
                         snippetStore.installDeclaration(definedName.get(), verbatimSource, path);
-                yield toOutcome(install, SnippetKind.DECLARE, definedName.get(),
-                        fieldsOf(definedName.get()), previousActive);
+                yield declareOutcome(install, definedName.get(), fieldsOf(definedName.get()),
+                        previousActive, retracted);
             }
-            case RuleBase.BuildResult.Rejected rejected ->
-                    rejected(rejected, preamble.lineCount(), verbatimSource);
+            case RuleBase.BuildResult.Rejected rejected -> {
+                Outcome.Rejected rejectedOutcome = rejected(rejected, preamble.lineCount(), verbatimSource);
+                yield retracted.isEmpty()
+                        ? rejectedOutcome
+                        : new Outcome.TypeRedefinitionFailed(
+                                rejectedOutcome.diagnostics(), definedName.get(), retracted);
+            }
         };
+    }
+
+    /**
+     * Every live fact of every currently declared type, retracted and released — {@code C-14}
+     * (solution-design.adoc): a genuine {@code declare} redefinition regenerates every
+     * declared type's class, not only the one named, so every one of them needs the same
+     * treatment {@link #retractFactsOfType} already gives the redefined type itself.
+     * {@code snippetStore.activeByKind(DECLARE)} is read before the replace runs, so it still
+     * includes the type currently being redefined — its old snippet is not marked
+     * {@code OVERWRITTEN} until {@code installDeclaration} runs, later in this same call.
+     */
+    private List<Outcome.FactRow> retractFactsOfAllDeclaredTypes() {
+        List<Outcome.FactRow> retracted = new ArrayList<>();
+        for (Snippet declared : snippetStore.activeByKind(SnippetKind.DECLARE)) {
+            retracted.addAll(retractFactsOfType(declared.definedName()));
+        }
+        return retracted;
+    }
+
+    /**
+     * Every live fact whose runtime type's simple name is {@code typeName}, retracted and
+     * released from {@link FactHandleRegistry} — {@code /delete}'s own primitive (US-18),
+     * reused here rather than a second implementation. Reconciles the registry against the
+     * live session first (the same discipline {@code FactsCommand} already applies before
+     * reading), so a fact a rule's own consequence inserted is not missed and left as an
+     * unretractable zombie once the type regenerates (C-13). Fields are read via {@link
+     * FactCodec#fieldsOf} before anything is deleted — the same read-before-mutate ordering
+     * {@code DeleteCommand} already established, since a handle's object cannot be read back
+     * once retracted.
+     */
+    private List<Outcome.FactRow> retractFactsOfType(String typeName) {
+        factHandleRegistry.reconcile(ruleBase.session().getFactHandles());
+        List<FactHandleRegistry.Entry> matching = factHandleRegistry.entries().stream()
+                .filter(entry -> {
+                    Object fact = ruleBase.session().getObject(entry.handle());
+                    return fact != null && fact.getClass().getSimpleName().equals(typeName);
+                })
+                .toList();
+
+        List<Outcome.FactRow> rows = matching.stream().map(this::toFactRow).toList();
+        for (FactHandleRegistry.Entry entry : matching) {
+            ruleBase.session().delete(entry.handle());
+            factHandleRegistry.release("$" + entry.id());
+        }
+        return rows;
+    }
+
+    private Outcome.FactRow toFactRow(FactHandleRegistry.Entry entry) {
+        Object fact = ruleBase.session().getObject(entry.handle());
+        List<Outcome.FieldValue> fields = factCodec.fieldsOf(fact).stream()
+                .map(field -> new Outcome.FieldValue(field.name(), field.renderedValue()))
+                .toList();
+        return new Outcome.FactRow(entry.id(), fact.getClass().getSimpleName(), fields);
+    }
+
+    /**
+     * Mirrors {@link #ruleOutcome}, but for {@code DECLARE}: a redefinition reports {@link
+     * Outcome.TypeRedefined} (US-14, carrying whatever {@link #retractFactsOfType} retracted)
+     * rather than the generic {@link Outcome.Replaced} {@code submitRule} still uses — the two
+     * diverged once a type redefinition needed to report more than a rule's ever does.
+     */
+    private Outcome declareOutcome(SnippetStore.InstallResult install, String definedName,
+            List<Outcome.FieldSpec> fields, Optional<Snippet> previousActive,
+            List<Outcome.FactRow> retracted) {
+        return previousActive
+                .map(prev -> (Outcome) new Outcome.TypeRedefined(install.installed().id().value(),
+                        prev.id().value(), definedName, fields, retracted))
+                .orElseGet(() -> new Outcome.Defined(
+                        install.installed().id().value(), SnippetKind.DECLARE, definedName, fields));
     }
 
     /**
@@ -265,7 +357,7 @@ public final class Shell implements AutoCloseable {
             case RuleBase.BuildResult.Success ignored -> {
                 SnippetStore.InstallResult install =
                         snippetStore.installRule(definedName, verbatimSource, path);
-                yield toOutcome(install, SnippetKind.RULE, definedName, List.of(), previousActive);
+                yield ruleOutcome(install, definedName, previousActive);
             }
             case RuleBase.BuildResult.Rejected rejected ->
                     rejected(rejected, preamble.lineCount(), verbatimSource);
@@ -361,17 +453,23 @@ public final class Shell implements AutoCloseable {
                 : ruleBase.add(path, content);
     }
 
-    /** Whether this install is a fresh definition or a redefinition, per {@code SnippetStore}'s bookkeeping. */
-    private Outcome toOutcome(SnippetStore.InstallResult install, SnippetKind kind, String definedName,
-            List<Outcome.FieldSpec> fields, Optional<Snippet> previousActive) {
+    /**
+     * Whether this install is a fresh definition or a redefinition, per {@code SnippetStore}'s
+     * bookkeeping. {@code RULE}-only since US-14: a {@code DECLARE} redefinition reports
+     * {@link Outcome.TypeRedefined} via {@link #declareOutcome} instead, which also carries
+     * whatever facts had to be retracted first (D-5) — {@code Outcome.Replaced} is never again
+     * constructed with {@code SnippetKind.DECLARE}.
+     */
+    private Outcome ruleOutcome(SnippetStore.InstallResult install, String definedName,
+            Optional<Snippet> previousActive) {
         return previousActive
                 .map(prev -> (Outcome) new Outcome.Replaced(install.installed().id().value(),
-                        prev.id().value(), kind, definedName, fields))
+                        prev.id().value(), SnippetKind.RULE, definedName, List.of()))
                 .orElseGet(() -> new Outcome.Defined(
-                        install.installed().id().value(), kind, definedName, fields));
+                        install.installed().id().value(), SnippetKind.RULE, definedName, List.of()));
     }
 
-    private Outcome rejected(RuleBase.BuildResult.Rejected rejected, int preambleLineCount,
+    private Outcome.Rejected rejected(RuleBase.BuildResult.Rejected rejected, int preambleLineCount,
             String verbatimSource) {
         List<Outcome.Diagnostic> diagnostics = rejected.failures().stream()
                 .map(failure -> DiagnosticMapper.map(failure, preambleLineCount, verbatimSource))

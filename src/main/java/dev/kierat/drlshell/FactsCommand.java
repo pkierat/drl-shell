@@ -98,10 +98,11 @@ final class FactsCommand implements ShellCommand {
      * getFactHandles()}, yet {@code getObject} against that exact handle returns {@code
      * null} — even though the same fact instance is still reachable through {@code
      * getObjects()}. The row is silently omitted rather than shown empty: with no object in
-     * hand, this command has no type name to report either, and the fix for that gap is
-     * {@code US-14}'s retraction work, not this command's job (US-20 task T1's own scope
-     * cut). A future {@code /delete} (US-18) would reach the same {@code null} for the same
-     * reason once it exists.
+     * hand, this command has no type name to report either. {@code US-14} closes the gap
+     * this comment used to name as open — every declared type's facts are retracted before a
+     * genuine redefinition is attempted (C-13, C-14), so this branch is defensive depth
+     * against a stale handle reaching {@code /facts} some other way, not a documented,
+     * reachable-through-the-shell gap any more (US-20 task T1's own original scope cut).
      */
     private Optional<Outcome.FactRow> toRow(FactHandleRegistry.Entry entry) {
         Object fact = session.getObject(entry.handle());

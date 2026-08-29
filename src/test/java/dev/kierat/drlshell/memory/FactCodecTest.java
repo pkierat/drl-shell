@@ -437,6 +437,57 @@ class FactCodecTest {
         }
     }
 
+    @Nested
+    @DisplayName("leadingCallShapeEnd (US-19 task T5): the pattern/value boundary scanner")
+    class LeadingCallShapeEnd {
+
+        @Test
+        @DisplayName("T5's own first failing test: finds the boundary between two adjacent "
+                + "Ident(...) shapes, the story's own worked example")
+        void findsTheBoundaryBetweenTwoAdjacentCallShapes() {
+            String text = "Person(name == \"Ann\") Person(name = \"Ann\", age = 31)";
+
+            int boundary = FactCodec.leadingCallShapeEnd(text);
+
+            assertThat(text.substring(0, boundary)).isEqualTo("Person(name == \"Ann\")");
+            assertThat(text.substring(boundary).strip()).isEqualTo("Person(name = \"Ann\", age = 31)");
+        }
+
+        @Test
+        @DisplayName("a nested paren inside the leading call does not end it early")
+        void aNestedParenDoesNotEndItEarly() {
+            String text = "Order(total == (1 + 2)) Order(total = 3)";
+
+            int boundary = FactCodec.leadingCallShapeEnd(text);
+
+            assertThat(text.substring(0, boundary)).isEqualTo("Order(total == (1 + 2))");
+        }
+
+        @Test
+        @DisplayName("a paren inside a quoted string does not end the call early")
+        void aParenInsideAQuotedStringDoesNotEndItEarly() {
+            String text = "Person(name == \"A(nn)\") Person(name = \"A(nn)\")";
+
+            int boundary = FactCodec.leadingCallShapeEnd(text);
+
+            assertThat(text.substring(0, boundary)).isEqualTo("Person(name == \"A(nn)\")");
+        }
+
+        @Test
+        @DisplayName("no closing paren at all is -1, not an exception")
+        void noClosingParenIsMinusOne() {
+            assertThat(FactCodec.leadingCallShapeEnd("Person(name == \"Ann\"")).isEqualTo(-1);
+        }
+
+        @Test
+        @DisplayName("a single call with nothing following returns the full length")
+        void aSingleCallWithNothingFollowingReturnsTheFullLength() {
+            String text = "Person(name == \"Ann\")";
+
+            assertThat(FactCodec.leadingCallShapeEnd(text)).isEqualTo(text.length());
+        }
+    }
+
     private void declarePerson() {
         shell.execute("""
                 declare Person

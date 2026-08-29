@@ -9,7 +9,7 @@ authority, not this file.
 | --- | --- |
 | [`docs/constitution.adoc`](docs/constitution.adoc) | **How** work is done. 17 binding principles, a compliance checklist, and the amendment procedure. |
 | [`docs/user-stories.adoc`](docs/user-stories.adoc) | **What** the shell does. Stories `US-01`–`US-36` with Gherkin acceptance criteria, plus open technical questions in Appendix C. |
-| [`docs/solution-design.adoc`](docs/solution-design.adoc) | **How** it is built. Components, decisions `D-1`–`D-18`, and — most importantly — the constraints `C-1`–`C-11` that the Drools engine imposes and that were established by running it. |
+| [`docs/solution-design.adoc`](docs/solution-design.adoc) | **How** it is built. Components, decisions `D-1`–`D-18`, and — most importantly — the constraints `C-1`–`C-14` that the Drools engine imposes and that were established by running it. |
 
 The constitution binds human and AI authors equally. Reporting a change as done asserts
 that its compliance checklist (Part II) is satisfied.
@@ -40,30 +40,48 @@ once the story ships.
 `us-08.adoc`, `us-16.adoc`, `us-20.adoc`, `us-21.adoc`, `us-24.adoc` and `us-25.adoc` are
 kept only for reference.
 
-**M2 is in progress.**
-[`docs/tasks/M2/milestone-correcting-a-scenario.adoc`](docs/tasks/M2/milestone-correcting-a-scenario.adoc)
-— `US-18` `/delete`, `US-17` `/update`, `US-14`'s type-redefinition retraction, `US-19`
-pattern addressing — makes a session correctable, where M1 made it only buildable.
+**M2 (`docs/tasks/M2/`) is complete.** All four of
+[`milestone-correcting-a-scenario.adoc`](docs/tasks/M2/milestone-correcting-a-scenario.adoc)'s
+stories — `US-18` `/delete`, `US-17` `/update`, `US-14`'s type-redefinition retraction, `US-19`
+pattern addressing — have shipped, making a session correctable where M1 made it only
+buildable. `us-18.adoc`, `us-17.adoc`, `us-14.adoc` and `us-19.adoc` are kept only for
+reference. The next milestone is not yet planned.
 
-`US-18` (`/delete`) and `US-17` (`/update`) have both shipped:
-[`docs/tasks/M2/us-18.adoc`](docs/tasks/M2/us-18.adoc),
-[`docs/tasks/M2/us-17.adoc`](docs/tasks/M2/us-17.adoc). `FactHandleRegistry` gained its first
-removal path (`release`/`releaseAll`) for `/delete`; `/update` needed no such path —
-`KieSession.update` preserves handle identity — but added `FactCodec.fieldsEqual`, the no-op
-comparison: field-by-field via `fieldsOf` for a declared type (whose generated class has no
-meaningful `equals` of its own), `Object.equals` for anything else, since `FactCodec` has no
-field-by-field access to a non-declared type's internals (a record's own generated `equals`
-is used instead, not reimplemented). Only `US-14` and `US-19` remain in this milestone, and
-both build on `US-18`'s retraction path. Before starting `US-14`, read the milestone plan's
-own `<<p6-tension>>` section — it names an open design question (how a redeclaration's
-retraction interacts with `P-6`) that must be decided before that story can be built, not
-during it — and its `<<c13>>` measurement (a stale fact handle cannot be retracted, so the
-redeclare-destroys-facts defect requires retracting *before* replacing the declared type, the
-reverse of `solution-design.adoc`'s current written flow).
+Load-bearing decisions from this milestone, still relevant to anything touching working
+memory or the rule-base layer:
+
+* `FactHandleRegistry` grew both directions it was missing: `release`/`releaseAll` (`US-18`,
+  `/delete`'s own primitive — the registry's first removal path) and `idOf` (`US-19`, the
+  reverse handle-to-id lookup — a pattern match hands back a fact, `getFactHandle` turns that
+  into a handle, `idOf` turns that into a shell id).
+* `FactCodec.fieldsEqual` (`US-17`, `D-14`'s no-op comparison): field-by-field via `fieldsOf`
+  for a declared type (whose generated class has no meaningful `equals` of its own),
+  `Object.equals` for anything else — a record's own generated `equals` is reused, not
+  reimplemented, since `FactCodec` has no field-by-field access to a non-declared type's
+  internals.
+* `US-14` resolved the milestone plan's own `<<p6-tension>>` question: a redeclaration
+  retracts before attempting the replace (`C-13` — a stale handle's retraction is a silent
+  no-op), and a failed redeclaration with facts already retracted reports precisely and
+  accepts the loss — a declared, narrow `P-6` deviation (`solution-design.adoc` `D-5`).
+  Implementing it surfaced `C-14`: a genuine `declare` change regenerates *every* declared
+  type's class, not only the one redefined — confirmed with the user mid-implementation, since
+  it widened the story's own blast radius past what its Gherkin originally promised, and the
+  retraction sweep was expanded to match.
+* `US-19` added `QueryRunner.matchFacts` — a second rewrite rule from `/query`'s own `run`,
+  guaranteeing a whole-fact binding on exactly one base pattern (no `and`/`or`/`not`/`exists`)
+  — and `PatternAddress`, shared by `DeleteCommand`/`UpdateCommand` to resolve a pattern to
+  zero, one, or many ids before either command's *existing* mutation path runs unchanged.
+  `FactCodec.leadingCallShapeEnd` (a new text scanner, no reflection) splits `/update <pattern>
+  <value>`'s two adjacent, call-shaped halves.
+* A forward-pointing note, not yet acted on: `solution-design.adoc`'s Open Question 12
+  records a cleaner alternative to `US-14`'s `P-6` deviation — build the redefinition on a
+  throwaway session, swap it in only once every fact is proven to still fit — deferred because
+  it needs a session-supplier indirection `US-03`/`US-04` (also unstarted) already need.
+  Revisit `US-14`'s failure path once that indirection exists.
 
 ## Before touching the rule-base layer
 
-Read constraints `C-1`–`C-12` in the design document first. Each was found by experiment,
+Read constraints `C-1`–`C-14` in the design document first. Each was found by experiment,
 usually after a plausible design had already been written down, and each is invisible until
 it bites:
 
@@ -88,13 +106,15 @@ it bites:
   not merely stays inert — added, as every rule is, after this project's one long-lived
   session already exists. No workaround found (`C-11`); `agenda-group` is unusable until
   `US-22` resolves it.
-- **A stale fact handle cannot be retracted.** After a `declare` is replaced, `delete(handle)`
-  against a fact of that type returns normally and does nothing — the fact stays in
-  `getFactCount()` and `getObjects()` for the life of the session. Retracting *before* the
-  replace works. Measured 2026-08-29, not yet recorded in the design document; proposed as
-  `C-13` and owned by `US-14`. This is live today: redeclaring a type with facts in working
-  memory silently destroys them, and the shell reports success. See
-  `docs/tasks/M2/milestone-correcting-a-scenario.adoc`.
+- **A stale fact handle cannot be retracted** (`C-13`). After a `declare` is replaced,
+  `delete(handle)` against a fact of that type returns normally and does nothing. Resolved for
+  real callers by `US-14`: `Shell.submitDeclaration` now collects, renders and retracts every
+  live fact of *every* declared type *before* attempting the replace, never after.
+- **A genuine `declare` change regenerates every declared type's class, not only the one
+  changed** (`C-14`) — `RuleBase.replace`'s own full-rebuild strategy (`C-8`'s fix) has this
+  as an unavoidable side effect; a byte-identical redeclare, or adding a brand-new type or
+  rule, does not have it. This is why `US-14`'s retraction sweeps every declared type rather
+  than only the one named in the resubmitted snippet.
 
 Several claims in earlier versions of that document were wrong and are marked as corrections
 in place. Prefer the document's measurements to its prose where the two disagree, and prefer

@@ -159,6 +159,82 @@ public final class QueryRunner {
         }
     }
 
+    /**
+     * {@code /delete <pattern>}, {@code /update <pattern> <value>} (US-19): resolves a pattern
+     * to the fact objects it matches, always through a whole-fact binding — injected if the
+     * pattern has none, the pattern's own identifier reused if it already does. Deliberately
+     * narrower than {@link #run}: exactly one base pattern, no {@code and}/{@code or}/
+     * {@code not}/{@code exists} — nothing in {@code US-19}'s own scenarios needs more, and
+     * "which fact does a join address" has no answer this class could invent.
+     *
+     * @param primeIfSafe the same C-10 extension {@link #run} already requires — called
+     *         immediately before {@link RuleBase#add}, never skipped and never reordered
+     * @param pattern the user's own, unparsed constraint text — one pattern
+     */
+    public static MatchOutcome matchFacts(RuleBase ruleBase, Runnable primeIfSafe,
+            PreambleBuilder.Preamble preamble, String pattern) {
+        AddressRewrite rewrite = addressRewrite(pattern);
+        if (rewrite.parsed() && !rewrite.addressable()) {
+            return new MatchOutcome.NotAddressable();
+        }
+
+        int n = SEQUENCE.incrementAndGet();
+        String queryName = "$addr$" + n;
+        String path = "src/main/resources/" + PACKAGE + "/addr-" + n + ".drl";
+        String content = preamble.text() + "query \"" + queryName + "\"()\n"
+                + rewrite.lhsText() + "\nend\n";
+
+        primeIfSafe.run();
+        RuleBase.BuildResult result = ruleBase.add(path, content);
+        if (result instanceof RuleBase.BuildResult.Rejected rejected) {
+            return new MatchOutcome.Rejected(rejected.failures(), preamble.lineCount());
+        }
+        if (!rewrite.parsed()) {
+            // The probe itself could not parse this text (rare: if our own probe cannot, the
+            // real preamble-wrapped build above almost never succeeds either — but if it
+            // somehow does, there is still no discoverable binding to read a fact back
+            // through, so this is the one shape matchFacts refuses even after a successful
+            // build).
+            ruleBase.remove(path);
+            return new MatchOutcome.NotAddressable();
+        }
+        try {
+            QueryResults results = ruleBase.session().getQueryResults(queryName);
+            List<Object> facts = new ArrayList<>();
+            for (QueryResultsRow row : results) {
+                facts.add(row.get(rewrite.column()));
+            }
+            return new MatchOutcome.Matched(facts);
+        } finally {
+            // D-10: removed always, including when reading the results somehow fails above —
+            // the synthetic resource must never outlive this one call.
+            ruleBase.remove(path);
+        }
+    }
+
+    /** What one {@link #matchFacts} call produced — mapped to an {@code Outcome} by the {@code shell} package. */
+    public sealed interface MatchOutcome {
+
+        /** Every matching fact object, in query order — {@code List.of()} for zero matches, not an error shape. */
+        record Matched(List<Object> facts) implements MatchOutcome {
+        }
+
+        /** The pattern reached the real compiler and it refused it — mirrors {@link QueryOutcome.Rejected}. */
+        record Rejected(List<RuleBase.BuildFailure> failures, int preambleLineCount) implements MatchOutcome {
+        }
+
+        /**
+         * {@code pattern} is not exactly one base pattern — {@code and}/{@code or}/{@code not}/
+         * {@code exists}, more than one pattern, or text the probe could not structurally
+         * parse at all. Decided entirely here, without depending on {@code Outcome} (P-14's
+         * layering) — the {@code shell}-layer caller turns this into its own located
+         * rejection, the same way {@code InsertCommand} already manufactures a diagnostic for
+         * a shape it refuses before ever reaching the compiler.
+         */
+        record NotAddressable() implements MatchOutcome {
+        }
+    }
+
     // --------------------------------------------------------------------------- implicit binding
 
     private record Rewrite(String lhsText, List<String> columns, boolean parsed) {
@@ -235,6 +311,54 @@ public final class QueryRunner {
             rewritten.insert(insertion.offsetInPatterns(), insertion.binding() + " : ");
         }
         return new Rewrite(rewritten.toString(), columns, true);
+    }
+
+    // --------------------------------------------------------------------------- pattern addressing
+
+    /**
+     * @param addressable {@code true} only when the probed LHS reduced to exactly one base
+     *         pattern — meaningless when {@code parsed} is {@code false}
+     */
+    private record AddressRewrite(String lhsText, String column, boolean addressable, boolean parsed) {
+    }
+
+    /**
+     * A different rewrite rule from {@link #rewrite}'s own (US-19, milestone-correcting-a-
+     * scenario.adoc's own note on the difference): every base pattern gets a whole-fact
+     * binding, not only an unbound one, and the probed LHS must reduce to <em>exactly one</em>
+     * pattern — {@code and}/{@code or}/{@code not}/{@code exists}, or more than one pattern,
+     * makes {@code addressable} {@code false} rather than collecting several columns the way
+     * {@link #rewrite} would.
+     */
+    private static AddressRewrite addressRewrite(String pattern) {
+        String probePrefix = "package " + PACKAGE + ";\nquery \"$probe\"()\n";
+        String candidate = probePrefix + pattern + "\nend\n";
+
+        DrlParser parser = new DrlParser();
+        PackageDescr probePackage;
+        try {
+            probePackage = parser.parse(false, candidate);
+        } catch (DroolsParserException | RuntimeException e) {
+            return new AddressRewrite(pattern, null, false, false);
+        }
+        if (!parser.getErrors().isEmpty() || probePackage.getRules().isEmpty()) {
+            return new AddressRewrite(pattern, null, false, false);
+        }
+
+        RuleDescr probeQuery = probePackage.getRules().get(0);
+        AndDescr lhs = probeQuery.getLhs();
+        if (lhs == null || lhs.getDescrs().size() != 1
+                || !(lhs.getDescrs().get(0) instanceof PatternDescr onlyPattern)) {
+            return new AddressRewrite(pattern, null, false, true);
+        }
+
+        if (onlyPattern.getIdentifier() != null) {
+            return new AddressRewrite(pattern, onlyPattern.getIdentifier(), true, true);
+        }
+        String synthetic = "$row$1";
+        int offset = onlyPattern.getStartCharacter() - probePrefix.length();
+        String rewritten = pattern.substring(0, offset) + synthetic + " : " + pattern.substring(offset);
+        return new AddressRewrite(rewritten, synthetic, true, true);
     }
 
     /**

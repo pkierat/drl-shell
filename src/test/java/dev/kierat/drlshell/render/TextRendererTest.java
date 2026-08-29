@@ -74,18 +74,8 @@ class TextRendererTest {
     }
 
     @Nested
-    @DisplayName("Replaced")
+    @DisplayName("Replaced (RULE only after US-14 — DECLARE now renders as TypeRedefined)")
     class ReplacedRendering {
-
-        @Test
-        @DisplayName("names both the new and the previous snippet")
-        void namesBothSnippets() {
-            Outcome.Replaced replaced = new Outcome.Replaced(7, 2, SnippetKind.DECLARE, "Person", List.of(
-                    new Outcome.FieldSpec("name", "String")));
-
-            assertThat(TextRenderer.render(replaced, PLAIN).orElseThrow())
-                    .contains("Replaced type Person  [snippet 7, was snippet 2]");
-        }
 
         @Test
         @DisplayName("a rule renders the US-14 transcript line, with a quoted name")
@@ -94,6 +84,104 @@ class TextRendererTest {
 
             assertThat(TextRenderer.render(replaced, PLAIN).orElseThrow())
                     .isEqualTo("Replaced rule \"adult\"  [snippet 6, was snippet 4]");
+        }
+    }
+
+    @Nested
+    @DisplayName("TypeRedefined (US-14 task T4)")
+    class TypeRedefinedRendering {
+
+        @Test
+        @DisplayName("T4's own first failing test: no facts retracted renders exactly the "
+                + "same first line Replaced used to, and nothing more")
+        void namesBothSnippetsWithNoFactsRetracted() {
+            Outcome.TypeRedefined redefined = new Outcome.TypeRedefined(7, 2, "Person",
+                    List.of(new Outcome.FieldSpec("name", "String")), List.of());
+
+            assertThat(TextRenderer.render(redefined, PLAIN).orElseThrow())
+                    .isEqualTo("Replaced type Person  [snippet 7, was snippet 2]");
+        }
+
+        @Test
+        @DisplayName("retracted facts are listed underneath, in the assignment notation, "
+                + "with the US-14 transcript's own wording")
+        void retractedFactsAreListedUnderneath() {
+            Outcome.TypeRedefined redefined = new Outcome.TypeRedefined(7, 2, "Person", List.of(),
+                    List.of(
+                            new Outcome.FactRow(1, "Person", List.of(
+                                    new Outcome.FieldValue("name", "\"Ann\""),
+                                    new Outcome.FieldValue("age", "31"))),
+                            new Outcome.FactRow(2, "Person", List.of(
+                                    new Outcome.FieldValue("name", "\"Bob\""),
+                                    new Outcome.FieldValue("age", "12")))));
+
+            assertThat(TextRenderer.render(redefined, PLAIN).orElseThrow()).isEqualTo(
+                    """
+                    Replaced type Person  [snippet 7, was snippet 2]
+                    Retracted 2 fact(s) - a type change invalidates them:
+                      Person(name="Ann", age=31)
+                      Person(name="Bob", age=12)
+                    Copy the values above to re-insert them.""");
+        }
+
+        @Test
+        @DisplayName("C-14: retracted rows of more than one type render each in its own "
+                + "type — the header names no single type, since it may not have one")
+        void retractedFactsOfMoreThanOneTypeRenderEachInItsOwnType() {
+            Outcome.TypeRedefined redefined = new Outcome.TypeRedefined(7, 2, "Person", List.of(),
+                    List.of(
+                            new Outcome.FactRow(1, "Person", List.of(
+                                    new Outcome.FieldValue("name", "\"Ann\""))),
+                            new Outcome.FactRow(2, "Order", List.of(
+                                    new Outcome.FieldValue("total", "9.99")))));
+
+            assertThat(TextRenderer.render(redefined, PLAIN).orElseThrow()).isEqualTo(
+                    """
+                    Replaced type Person  [snippet 7, was snippet 2]
+                    Retracted 2 fact(s) - a type change invalidates them:
+                      Person(name="Ann")
+                      Order(total=9.99)
+                    Copy the values above to re-insert them.""");
+        }
+    }
+
+    @Nested
+    @DisplayName("TypeRedefinitionFailed (US-14 task T4: the declared P-6 deviation)")
+    class TypeRedefinitionFailedRendering {
+
+        @Test
+        @DisplayName("T4's own first failing test: states the redefinition failed, the "
+                + "previous type remains in force, and lists what could not be restored")
+        void statesTheFailureAndListsWhatCouldNotBeRestored() {
+            Outcome.TypeRedefinitionFailed failed = new Outcome.TypeRedefinitionFailed(
+                    List.of(new Outcome.Diagnostic(Optional.empty(), "unable to resolve type 'Bogus'",
+                            3, OptionalInt.empty(), "")),
+                    "Person",
+                    List.of(new Outcome.FactRow(1, "Person", List.of(
+                            new Outcome.FieldValue("name", "\"Ann\""),
+                            new Outcome.FieldValue("age", "31")))));
+
+            String rendered = TextRenderer.render(failed, PLAIN).orElseThrow();
+
+            assertThat(rendered).contains("unable to resolve type 'Bogus'");
+            assertThat(rendered).contains("Person");
+            assertThat(rendered).contains("Person(name=\"Ann\", age=31)");
+            assertThat(rendered)
+                    .as("must not claim the ordinary P-6 promise a plain Rejected makes, "
+                            + "since here it did not hold")
+                    .doesNotContain("Rule base and working memory unchanged");
+        }
+
+        @Test
+        @DisplayName("never suppressed by --quiet, the same discipline every error already follows")
+        void neverSuppressedByQuiet() {
+            Outcome.TypeRedefinitionFailed failed = new Outcome.TypeRedefinitionFailed(
+                    List.of(new Outcome.Diagnostic(Optional.empty(), "broken", 1, OptionalInt.empty(), "")),
+                    "Person", List.of(new Outcome.FactRow(1, "Person", List.of())));
+
+            TextRenderer.Options quiet = new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH);
+
+            assertThat(TextRenderer.render(failed, quiet)).isPresent();
         }
     }
 
@@ -287,6 +375,22 @@ class TextRendererTest {
     }
 
     @Nested
+    @DisplayName("FactReplacedMany (US-19 task T5: several facts from one \"/update --all\")")
+    class FactReplacedManyRendering {
+
+        @Test
+        @DisplayName("renders one FactReplaced-shaped line per fact, in order")
+        void rendersOneLinePerFact() {
+            Outcome.FactReplacedMany many = new Outcome.FactReplacedMany(List.of(
+                    new Outcome.FactReplaced(1, "Person", List.of(new Outcome.FieldValue("name", "\"Ann\""))),
+                    new Outcome.FactReplaced(3, "Person", List.of(new Outcome.FieldValue("name", "\"Cid\"")))));
+
+            assertThat(TextRenderer.render(many, PLAIN).orElseThrow())
+                    .isEqualTo("$1  Person(name=\"Ann\")\n$3  Person(name=\"Cid\")");
+        }
+    }
+
+    @Nested
     @DisplayName("Retracted (US-18 task T4)")
     class RetractedRendering {
 
@@ -448,10 +552,18 @@ class TextRendererTest {
         @Test
         @DisplayName("suppresses Replaced")
         void suppressesReplaced() {
-            Outcome.Replaced replaced = new Outcome.Replaced(7, 2, SnippetKind.DECLARE, "Person",
-                    List.of(new Outcome.FieldSpec("name", "String")));
+            Outcome.Replaced replaced = new Outcome.Replaced(6, 4, SnippetKind.RULE, "adult", List.of());
 
             assertThat(TextRenderer.render(replaced, quiet)).isEmpty();
+        }
+
+        @Test
+        @DisplayName("suppresses TypeRedefined")
+        void suppressesTypeRedefined() {
+            Outcome.TypeRedefined redefined = new Outcome.TypeRedefined(7, 2, "Person",
+                    List.of(new Outcome.FieldSpec("name", "String")), List.of());
+
+            assertThat(TextRenderer.render(redefined, quiet)).isEmpty();
         }
 
         @Test

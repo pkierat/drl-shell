@@ -374,30 +374,44 @@ Beyond each story's own task plan and its own Definition of Done:
 |===
 | ✓ | Check
 
-| ☐ | <<the-defect>>'s exact reproduction, run against the shipped jar, retracts both facts,
+| ☑ | <<the-defect>>'s exact reproduction, run against the shipped jar, retracts both facts,
       lists both values in re-insertable notation, and says that a type change invalidated
-      them — with a regression test driving only `Shell.execute` and `TextRenderer.render`
-| ☐ | A rule author can, in one session: insert a fact, fire, correct it with `/update`,
+      them — with a regression test driving only `Shell.execute` and `TextRenderer.render` —
+      `ShellTest.RedefineFactType.redeclaringWithFactsPresentRetractsThemInsteadOfOrphaningThem`
+      (`US-14`)
+| ☑ | A rule author can, in one session: insert a fact, fire, correct it with `/update`,
       fire again and see the rules react to the new value; then delete it by pattern and see
-      the rules stop matching — end to end, no test-only seam
-| ☐ | `C-13` is pinned by a characterization test in
+      the rules stop matching — end to end, no test-only seam —
+      `ShellTest.correctingAScenarioEndToEndThroughThePublicCommandSurface` (`US-19`)
+| ☑ | `C-13` is pinned by a characterization test in
       `src/test/java/.../engine/`, asserting *Drools'* behaviour, not this project's — the
       same standing as `C-1`–`C-12`, and the same rule when it fails: the engine changed, do
-      not adjust the assertion
-| ☐ | Every command this milestone adds (`/update`, `/delete`) is a `CommandRegistry` entry
+      not adjust the assertion — `IncrementalRuleBaseTest.DeclaredTypeRegeneration`, alongside
+      `C-14`, found in the same investigation and pinned the same way (`US-14`)
+| ☑ | Every command this milestone adds (`/update`, `/delete`) is a `CommandRegistry` entry
       with name, syntax and help text, asserted against the real `new Shell()` registry — not
-      against stubs (milestone review `F7`)
-| ☐ | No id is ever reused, including after `/delete`, `/delete --all` and a redeclaration
-      retraction, and a test proves it
-| ☐ | Every command that can fail leaves the session exactly as it was, proven by a test
+      against stubs (milestone review `F7`) —
+      `CommandRegistryTest.theRealShellRegistryHasAllMilestoneCommandsWithNonBlankMetadata`
+| ☑ | No id is ever reused, including after `/delete`, `/delete --all` and a redeclaration
+      retraction, and a test proves it — `FactHandleRegistryTest`'s own monotonic-sequence
+      tests, extended for `idOf` (`US-19`) without weakening the guarantee
+| ☑ | Every command that can fail leaves the session exactly as it was, proven by a test
       (`P-6`) — an unknown handle, a type-changing update, an ambiguous pattern, a pattern
       matching nothing. Where `US-14` cannot comply, the deviation is *declared* in the
       change description with its reason, per the constitution's own procedure — never left
-      silent
-| ☐ | `FactCodec` still holds the whole reflection boundary (`P-14`): no class added by this
-      milestone calls `FactType.set`, `FactType.get` or a generated type's accessors
-| ☐ | `solution-design.adoc`'s amendments in <<amendments>> are made, including the
-      correction to the redefinition flow
-| ☐ | `mvn clean verify` is green, including the acceptance suite, under both the default and
-      `-Pexecutable-model` engine profiles
+      silent — recorded in `solution-design.adoc` `D-5`'s two amendments and
+      `user-stories.adoc`'s own `US-14`/`US-15` NOTEs
+| ☑ | `FactCodec` still holds the whole reflection boundary (`P-14`): no class added by this
+      milestone calls `FactType.set`, `FactType.get` or a generated type's accessors —
+      confirmed by grep across `src/main/java` after every story
+| ☑ | `solution-design.adoc`'s amendments in <<amendments>> are made, including the
+      correction to the redefinition flow — plus two amendments this table did not anticipate:
+      `C-14` (a genuine `declare` change regenerates every declared type's class, not only the
+      one named) and `<<open-12-shadow-session>>` (a forward-pointing note on retiring `US-14`'s
+      `P-6` deviation once `US-03`/`US-04`'s session-supplier indirection exists)
+| ☑ | `mvn clean verify` is green, including the acceptance suite, under both the default and
+      `-Pexecutable-model` engine profiles — 364 surefire tests, 75 failsafe tests, both
+      profiles, 0 failures
 |===
+
+This milestone is complete: `US-18`, `US-17`, `US-14` and `US-19` have all shipped.

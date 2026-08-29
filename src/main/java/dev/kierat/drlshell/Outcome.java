@@ -29,9 +29,38 @@ public sealed interface Outcome {
     /** A new snippet was compiled and installed. */
     record Defined(int snippetId, SnippetKind kind, String name, List<FieldSpec> fields) implements Outcome {}
 
-    /** A snippet replaced an earlier one of the same name; {@code previousSnippetId} names it. */
+    /**
+     * A snippet replaced an earlier one of the same name; {@code previousSnippetId} names it.
+     * After US-14, only ever constructed for {@code SnippetKind.RULE} — a {@code DECLARE}
+     * redefinition reports {@link TypeRedefined} instead, which also carries the facts D-5
+     * requires it retract.
+     */
     record Replaced(int snippetId, int previousSnippetId, SnippetKind kind, String name,
             List<FieldSpec> fields) implements Outcome {}
+
+    /**
+     * A declared type was redefined (US-14, D-5): every live fact of that type was retracted
+     * <em>before</em> the replace was attempted (C-13 — a stale handle's retraction is a
+     * silent no-op, so it must happen first) and is listed in {@code retracted}, in the
+     * assignment notation, so it can be pasted back in. {@code retracted} is {@code List.of()}
+     * when no facts of the type existed to retract — the common case, and the only one that
+     * predates this story.
+     */
+    record TypeRedefined(int snippetId, int previousSnippetId, String name,
+            List<FieldSpec> fields, List<FactRow> retracted) implements Outcome {}
+
+    /**
+     * A declared type's redefinition failed to compile, but facts of that type had already
+     * been retracted before the attempt could be known to fail (US-14, C-13) — a declared,
+     * narrow deviation from P-6 (solution-design.adoc D-5's amendment). {@code diagnostics}
+     * is exactly what a plain {@link Rejected} would have carried; {@code retracted} is never
+     * empty when this case is constructed — a failed redefinition with no facts present stays
+     * a plain {@link Rejected}, P-6 fully intact, since nothing was lost. The previous
+     * definition of {@code name} remains in force: {@code RuleBase.replace}'s own existing
+     * compensation (D-2) restores it, unaffected by this deviation.
+     */
+    record TypeRedefinitionFailed(List<Diagnostic> diagnostics, String name,
+            List<FactRow> retracted) implements Outcome {}
 
     /** The submission was rejected; the rule base and working memory are unchanged (P-6). */
     record Rejected(List<Diagnostic> diagnostics) implements Outcome {}
@@ -62,6 +91,16 @@ public sealed interface Outcome {
      * — the story's own "a field I forget to restate is visible in the echo" scenario.
      */
     record FactReplaced(int handleId, String typeName, List<FieldValue> fields) implements Outcome {}
+
+    /**
+     * Several facts replaced by one {@code /update --all <pattern> <value>} command (US-19);
+     * each element is exactly what updating that one fact alone would have reported, mirroring
+     * {@link InsertedMany}/{@link RetractedMany}. Unlike a single-target update, the bulk path
+     * applies unconditionally — no fact is skipped as a no-op, since {@code --all} is an
+     * explicit instruction to act on every match, not a single deliberate edit D-14's no-op
+     * guard exists to protect.
+     */
+    record FactReplacedMany(List<FactReplaced> replaced) implements Outcome {}
 
     /**
      * A fact named by {@code $N} was retracted from working memory (US-18); {@code fields}

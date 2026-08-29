@@ -254,4 +254,47 @@ class FactHandleRegistryTest {
         FactHandle third = shell.session().insert("third");
         assertThat(registry.assign(third)).isEqualTo(3);
     }
+
+    @Test
+    @DisplayName("T2's own (US-19) first failing test: idOf(handle) returns the id it was "
+            + "assigned under")
+    void idOfReturnsTheAssignedId() {
+        FactHandleRegistry registry = new FactHandleRegistry();
+        FactHandle first = shell.session().insert("first");
+        FactHandle second = shell.session().insert("second");
+        registry.assign(first);
+        int secondId = registry.assign(second);
+
+        assertThat(registry.idOf(second)).hasValue(secondId);
+    }
+
+    @Test
+    @DisplayName("idOf() on a handle never assigned, or already released, is empty")
+    void idOfOnAnUnknownOrReleasedHandleIsEmpty() {
+        FactHandleRegistry registry = new FactHandleRegistry();
+        FactHandle assigned = shell.session().insert("ann");
+        FactHandle neverAssigned = shell.session().insert("bob");
+        int id = registry.assign(assigned);
+
+        assertThat(registry.idOf(neverAssigned)).isEmpty();
+
+        registry.release("$" + id);
+        assertThat(registry.idOf(assigned)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("idOf() is a live lookup, not cached: a handle released then a different "
+            + "handle reconciled in produces a different id")
+    void idOfReflectsCurrentStateNotACachedOne() {
+        FactHandleRegistry registry = new FactHandleRegistry();
+        FactHandle ann = shell.session().insert("ann");
+        int annId = registry.assign(ann);
+        shell.session().delete(ann);
+        registry.release("$" + annId);
+
+        FactHandle bob = shell.session().insert("bob");
+        registry.reconcile(shell.session().getFactHandles());
+
+        assertThat(registry.idOf(bob)).hasValue(2);
+    }
 }
