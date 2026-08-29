@@ -85,7 +85,7 @@ memory or the rule-base layer:
 [`milestone-knowing-the-session.adoc`](docs/tasks/M3/milestone-knowing-the-session.adoc)
 scopes `US-05` `/help`, `US-26` `/list`, `US-28` `/rules`+`/types`, `US-27` `/drop` and
 `US-29` `/save` — the session becomes legible where M1 made it buildable and M2 made it
-correctable. `US-05`, `US-26` and `US-28` have shipped. Two stories remain — `US-27`,
+correctable. `US-05`, `US-26`, `US-28` and `US-27` have shipped. One story remains —
 `US-29`. Load-bearing decisions so far:
 
 * `US-05` (`docs/tasks/M3/us-05.adoc`): `/help`, grouped by topic in Story Index order,
@@ -127,16 +127,26 @@ correctable. `US-05`, `US-26` and `US-28` have shipped. Two stories remain — `
   getFactTypes()` does not preserve declaration order (unlike `getRules()`), caught by a
   failing test, not by inspection — `RuleBaseInspector.types()` now sorts by name to give
   `/types` a deterministic order the raw API does not.
-* `US-27`, next in the milestone plan's own recommended order, also could not proceed as
-  written: it specifies an outcome the engine will not produce (dropping a type a rule uses
-  is *rejected*, not warned about). Needs `docs/user-stories.adoc` amended **before**
-  implementation, not alongside it, the same discipline `US-28` just followed. Also still
-  carries a constraint proposed but not yet pinned: **`C-16`** — removing a `declare` is
-  *not* the destructive operation replacing one is (facts survive, stay readable and stay
-  retractable), the opposite of what `C-13`/`C-14`'s neighbourhood suggests.
-* `US-27`/`US-29` both need the shell to ask for confirmation, which `P-9` forbids solving
-  with a blocking read. The plan's recommended shape reuses `SnippetBuffer`'s pending-state
-  precedent so `Shell.execute` stays a pure function of one line.
+* `US-27` (`docs/tasks/M3/us-27.adoc`), the milestone's hard story: `/drop <id>`, `/drop
+  <kind> <name>`, `--force`. Also could not proceed on its own Gherkin — "Drop a type still
+  in use" bundled live facts and a dependent rule under one "warn, then confirm-or-`--force`"
+  consequence, but a dependent rule is *refused outright* by the engine, with its own
+  automatic rollback, before any confirmation could matter. `user-stories.adoc`'s `US-27` is
+  now two scenarios instead of one. Pinned as **`C-16`** in `solution-design.adoc`: removing
+  a `declare` (unlike *replacing* one, `C-13`/`C-14`) leaves facts alive and retractable, but
+  a fact's fields become unreadable once the type is gone — so `Shell.factsOfType` (read
+  only) must run *before* any removal is attempted, while `Shell.retractByIds` (retraction by
+  already-known id, no re-render) is safe to run *after* one succeeds — the opposite ordering
+  from `US-14`'s own `C-13` constraint, not the same one. `D-20` records the chosen
+  resolution for the dependent-rule case: refuse and name the dependent, reusing
+  `RuleBase.remove`'s own rejection (which already computed the answer) rather than building
+  a dependency graph this project does not otherwise need — so `--force` only ever skips a
+  facts-confirmation, never overrides a dependency refusal, confirmed by a test where both
+  conditions apply at once. `D-21` builds the confirmation mechanism itself: `Shell` holds
+  `Optional<Supplier<Outcome>>`, resolved the same `SnippetBuffer`-pending-shape way a
+  multi-line snippet already is — `"yes"`/`"y"` runs it, `"no"`/`"n"`/`/cancel` abandons it,
+  anything else is refused with `continueBuffering`'s own wording, adapted. Built for `/drop`
+  only; `US-29` is free to reuse it unchanged or not.
 
 ## Before touching the rule-base layer
 

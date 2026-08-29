@@ -925,6 +925,225 @@ class ShellTest {
     }
 
     @Nested
+    @DisplayName("factsOfType/retractByIds split (US-27 task T2)")
+    class FactsOfTypeAndRetractByIds {
+
+        @Test
+        @DisplayName("T2's own first failing test: factsOfType reads and renders without "
+                + "retracting anything")
+        void factsOfTypeReadsWithoutRetracting() {
+            shell.execute("declare Person\n    name : String\n    age : int\nend");
+            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+
+            List<Outcome.FactRow> rows = shell.factsOfType("Person");
+
+            assertThat(rows).extracting(Outcome.FactRow::handleId).containsExactly(1);
+            assertThat(shell.session().getFactCount()).isEqualTo(1);
+            assertThat(shell.execute("/facts $1").orElseThrow()).isInstanceOf(Outcome.FactInspected.class);
+        }
+
+        @Test
+        @DisplayName("retractByIds retracts exactly the ids given, without re-reading fields")
+        void retractByIdsRetractsExactlyTheIdsGiven() {
+            shell.execute("declare Person\n    name : String\n    age : int\nend");
+            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+            shell.execute("/insert Person(name = \"Bob\", age = 12)");
+
+            shell.retractByIds(List.of(1));
+
+            assertThat(shell.session().getFactCount()).isEqualTo(1);
+            assertThat(shell.execute("/facts $2").orElseThrow()).isInstanceOf(Outcome.FactInspected.class);
+        }
+
+        @Test
+        @DisplayName("retractByIds on an id that resolves to nothing is a no-op, never a "
+                + "thrown exception")
+        void retractByIdsOnAnUnknownIdIsANoOp() {
+            assertThatCode(() -> shell.retractByIds(List.of(99))).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("the refactor changes nothing observable: redeclaring a type with facts "
+                + "present still retracts them exactly as before (US-14 regression)")
+        void redeclarationStillRetractsFactsAfterTheRefactor() {
+            shell.execute("declare Person\n    name : String\nend");
+            shell.execute("/insert Person(name = \"Ann\")");
+
+            Optional<Outcome> result = shell.execute("declare Person\n    name : String\n    age : int\nend");
+
+            assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.TypeRedefined.class,
+                    redefined -> assertThat(redefined.retracted()).hasSize(1));
+            assertThat(shell.session().getFactCount()).isZero();
+        }
+    }
+
+    @Nested
+    @DisplayName("/drop end to end (US-27 task T5)")
+    class DropSnippet {
+
+        @Test
+        @DisplayName("T5's own first failing test: /drop <id> for a rule reports Dropped, "
+                + "and it no longer appears in /rules")
+        void dropByIdForARuleReportsDroppedAndItNoLongerAppearsInRules() {
+            shell.execute("declare Person\n    age : int\nend");
+            shell.execute("rule \"adult\"\nwhen\n    Person(age >= 18)\nthen\nend");
+
+            Optional<Outcome> result = shell.execute("/drop 2");
+
+            assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.Dropped.class, dropped -> {
+                assertThat(dropped.snippetId()).isEqualTo(2);
+                assertThat(dropped.kind()).isEqualTo(SnippetKind.RULE);
+                assertThat(dropped.retracted()).isEmpty();
+            });
+            assertThat(((Outcome.RulesOverview) shell.execute("/rules").orElseThrow()).rules()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("/drop rule \"adult\" and /drop query adults both resolve by kind and name")
+        void dropByKindAndNameResolvesCorrectly() {
+            shell.execute("declare Person\n    age : int\nend");
+            shell.execute("rule \"adult\"\nwhen\n    Person(age >= 18)\nthen\nend");
+
+            Optional<Outcome> result = shell.execute("/drop rule \"adult\"");
+
+            assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.Dropped.class,
+                    dropped -> assertThat(dropped.name()).isEqualTo("adult"));
+
+            Optional<Outcome> unknownQuery = shell.execute("/drop query adults");
+            assertThat(unknownQuery.orElseThrow()).isInstanceOf(Outcome.DropRefused.class);
+        }
+
+        @Test
+        @DisplayName("dropping a type with live facts asks for confirmation, naming them, "
+                + "and touches nothing until answered")
+        void dropWithLiveFactsAsksForConfirmation() {
+            shell.execute("declare Person\n    name : String\n    age : int\nend");
+            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+            shell.execute("/insert Person(name = \"Bob\", age = 12)");
+
+            Optional<Outcome> result = shell.execute("/drop 1");
+
+            assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.ConfirmationRequired.class,
+                    confirmation -> assertThat(confirmation.factsToRetract()).hasSize(2));
+            assertThat(shell.session().getFactCount()).isEqualTo(2);
+            assertThat(shell.factType("Person")).isNotNull();
+        }
+
+        @Test
+        @DisplayName("answering yes retracts the facts, drops the type, and reports Dropped "
+                + "with both facts listed as retracted")
+        void answeringYesRetractsFactsAndDropsTheType() {
+            shell.execute("declare Person\n    name : String\n    age : int\nend");
+            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+            shell.execute("/drop 1");
+
+            Optional<Outcome> result = shell.execute("yes");
+
+            assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.Dropped.class,
+                    dropped -> assertThat(dropped.retracted()).hasSize(1));
+            assertThat(shell.session().getFactCount()).isZero();
+            assertThat(shell.factType("Person")).isNull();
+        }
+
+        @Test
+        @DisplayName("answering no, and separately /cancel, leaves the type, its facts and "
+                + "the snippet store completely unchanged")
+        void answeringNoOrCancelLeavesEverythingUnchanged() {
+            shell.execute("declare Person\n    name : String\nend");
+            shell.execute("/insert Person(name = \"Ann\")");
+            shell.execute("/drop 1");
+
+            Optional<Outcome> result = shell.execute("no");
+
+            assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.NoOp.class,
+                    noOp -> assertThat(noOp.explanation()).contains("Cancelled"));
+            assertThat(shell.session().getFactCount()).isEqualTo(1);
+            assertThat(shell.factType("Person")).isNotNull();
+
+            shell.execute("/drop 1");
+            Optional<Outcome> cancelled = shell.execute("/cancel");
+            assertThat(cancelled.orElseThrow()).isInstanceOfSatisfying(Outcome.NoOp.class,
+                    noOp -> assertThat(noOp.explanation()).contains("Cancelled"));
+            assertThat(shell.session().getFactCount()).isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("--force skips the confirmation and reports the same Dropped a "
+                + "confirmed yes would have")
+        void forceSkipsConfirmation() {
+            shell.execute("declare Person\n    name : String\nend");
+            shell.execute("/insert Person(name = \"Ann\")");
+
+            Optional<Outcome> result = shell.execute("/drop 1 --force");
+
+            assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.Dropped.class,
+                    dropped -> assertThat(dropped.retracted()).hasSize(1));
+            assertThat(shell.session().getFactCount()).isZero();
+        }
+
+        @Test
+        @DisplayName("dropping a type a rule still references is refused, naming the rule "
+                + "and its snippet id, and nothing is affected")
+        void dropOfATypeARuleReferencesIsRefused() {
+            shell.execute("declare Person\n    age : int\nend");
+            shell.execute("rule \"adult\"\nwhen\n    Person(age >= 18)\nthen\nend");
+
+            Optional<Outcome> result = shell.execute("/drop 1");
+
+            assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.DropRefused.class, refused -> {
+                assertThat(refused.target()).isEqualTo("Person");
+                assertThat(refused.reason()).contains("adult").contains("snippet 2");
+            });
+            assertThat(shell.factType("Person")).isNotNull();
+            assertThat(((Outcome.RulesOverview) shell.execute("/rules").orElseThrow()).rules()).hasSize(1);
+        }
+
+        @Test
+        @DisplayName("--force on a type both referenced by a rule and holding live facts is "
+                + "still refused — force only ever skips the confirmation, never the "
+                + "engine's own dependency check")
+        void forceDoesNotOverrideTheDependencyRefusal() {
+            shell.execute("declare Person\n    age : int\nend");
+            shell.execute("rule \"adult\"\nwhen\n    Person(age >= 18)\nthen\nend");
+            shell.execute("/insert Person(age = 30)");
+
+            Optional<Outcome> result = shell.execute("/drop 1 --force");
+
+            assertThat(result.orElseThrow()).isInstanceOf(Outcome.DropRefused.class);
+            assertThat(shell.session().getFactCount()).isEqualTo(1);
+            assertThat(shell.factType("Person")).isNotNull();
+        }
+
+        @Test
+        @DisplayName("/drop 99 and /drop rule \"nonexistent\" are both DropRefused naming "
+                + "no such snippet, never a thrown exception")
+        void unknownTargetsAreRefusedNeverThrown() {
+            Optional<Outcome> byId = shell.execute("/drop 99");
+            Optional<Outcome> byName = shell.execute("/drop rule \"nonexistent\"");
+
+            assertThat(byId.orElseThrow()).isInstanceOfSatisfying(Outcome.DropRefused.class,
+                    refused -> assertThat(refused.reason()).contains("no such snippet"));
+            assertThat(byName.orElseThrow()).isInstanceOfSatisfying(Outcome.DropRefused.class,
+                    refused -> assertThat(refused.reason()).contains("no such snippet"));
+        }
+
+        @Test
+        @DisplayName("a pending confirmation refuses another /drop, and any other command, "
+                + "with the same message shape a pending snippet already gives")
+        void pendingConfirmationRefusesOtherCommands() {
+            shell.execute("declare Person\n    name : String\nend");
+            shell.execute("/insert Person(name = \"Ann\")");
+            shell.execute("/drop 1");
+
+            Optional<Outcome> result = shell.execute("/insert Person(name = \"Bob\")");
+
+            assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.NoOp.class,
+                    noOp -> assertThat(noOp.explanation()).contains("confirmation is pending"));
+            assertThat(shell.isPending()).isTrue();
+        }
+    }
+
+    @Nested
     @DisplayName("/insert end to end (US-16 task T7)")
     class Insert {
 

@@ -107,6 +107,13 @@ public final class TextRenderer {
             case Outcome.RulesOverview overview -> Optional.of(rulesOverview(overview));
             case Outcome.RuleDetailShown detail -> Optional.of(ruleDetailShown(detail));
             case Outcome.TypesListed listed -> Optional.of(typesListed(listed));
+            // A question, not a confirmation of a mutation that already happened (US-27,
+            // D-21) — must be seen to be answered, so never suppressed by --quiet.
+            case Outcome.ConfirmationRequired confirmation -> Optional.of(confirmationRequired(confirmation));
+            case Outcome.Dropped dropped -> confirmation(options, dropped(dropped));
+            // An error (US-27, P-7's "--quiet ... MUST NOT suppress errors"), never
+            // suppressed — the same treatment DropRefused's siblings already get.
+            case Outcome.DropRefused refused -> Optional.of(dropRefused(refused));
         };
     }
 
@@ -421,6 +428,46 @@ public final class TextRenderer {
             }
         }
         return text.substring(0, text.length() - 1);
+    }
+
+    /**
+     * {@code /drop} (US-27, D-21): the action being confirmed, then each fact that will be
+     * retracted in the same notation {@link #factLiteral} always uses, then a fixed trailer.
+     * Never suppressed by {@code --quiet}: a question, not a confirmation of a mutation that
+     * already happened.
+     */
+    private static String confirmationRequired(Outcome.ConfirmationRequired confirmation) {
+        StringBuilder text = new StringBuilder(confirmation.action()).append('\n');
+        for (Outcome.FactRow row : confirmation.factsToRetract()) {
+            text.append("  $").append(row.handleId()).append("  ")
+                    .append(factLiteral(row.typeName(), row.fields())).append('\n');
+        }
+        text.append("Type 'yes' to proceed, 'no' or /cancel to abandon it.");
+        return text.toString();
+    }
+
+    /**
+     * {@code /drop} (US-27): one line for a rule, query, or a type with no live facts,
+     * matching the story's own "Drop by snippet id" transcript; a type with retracted facts
+     * adds each one, in the same notation {@link #confirmationRequired} already used to warn
+     * about them.
+     */
+    private static String dropped(Outcome.Dropped dropped) {
+        StringBuilder text = new StringBuilder("Dropped ").append(dropped.kind().label())
+                .append(" \"").append(dropped.name()).append("\"  [snippet ").append(dropped.snippetId()).append(']');
+        if (!dropped.retracted().isEmpty()) {
+            text.append(" and retracted ").append(dropped.retracted().size()).append(" fact(s):");
+            for (Outcome.FactRow row : dropped.retracted()) {
+                text.append('\n').append("  $").append(row.handleId()).append("  ")
+                        .append(factLiteral(row.typeName(), row.fields()));
+            }
+        }
+        return text.toString();
+    }
+
+    /** {@code /drop} (US-27): an error (P-7), never suppressed by {@code --quiet}. */
+    private static String dropRefused(Outcome.DropRefused refused) {
+        return "Cannot drop " + refused.target() + ": " + refused.reason();
     }
 
     /**

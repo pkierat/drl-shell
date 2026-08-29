@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -59,6 +60,12 @@ public final class Shell implements AutoCloseable {
     private final SnippetStore snippetStore = new SnippetStore();
     private final RuleBase ruleBase = new RuleBase();
     private final SnippetBuffer buffer = new SnippetBuffer();
+    // A pending confirmation is a second SnippetBuffer-shaped pause (US-27, D-21), not a
+    // blocking read: Shell.execute stays a pure function of one line either way. Holds the
+    // deferred action a confirming command (DropCommand) supplied at the point it asked —
+    // the one place in this project a "command" is data rather than executable code, a
+    // deliberate, narrow departure from D-7 named there.
+    private Optional<Supplier<Outcome>> pendingConfirmation = Optional.empty();
     private final FactCodec factCodec = new FactCodec(ruleBase::factType, ruleBase::declaredTypeClassLoader);
     private final FactHandleRegistry factHandleRegistry = new FactHandleRegistry();
     private final CommandRegistry commandRegistry;
@@ -70,13 +77,14 @@ public final class Shell implements AutoCloseable {
         // (US-16 task T7) is this registry's second real entry, /facts (US-20 task T5) its
         // third, /fire (US-21 task T5) its fourth, /query (US-24 task T5) its fifth, /delete
         // (US-18 task T5) its sixth, /update (US-17 task T5) its seventh, /list (US-26 task
-        // T5) its eighth, /rules and /types (US-28 task T6) its ninth and tenth — every other
-        // /command is reported as unknown (US-05) until its own story lands. /list, /rules
-        // and /types are registered last, after /query: the first of the three opens its own
-        // /help section (Epic E, "Introspection and Persistence") only once Querying's
-        // already exists, keeping /help's topic order Session Lifecycle, Working Memory,
-        // Querying, Introspection and Persistence — the same registration-order-is-topic-
-        // order mechanism US-05 task T5 built, unchanged.
+        // T5) its eighth, /rules and /types (US-28 task T6) its ninth and tenth, /drop
+        // (US-27 task T5) its eleventh — every other /command is reported as unknown (US-05)
+        // until its own story lands. /list, /rules, /types and /drop are registered last,
+        // after /query: the first of the four opens its own /help section (Epic E,
+        // "Introspection and Persistence") only once Querying's already exists, keeping
+        // /help's topic order Session Lifecycle, Working Memory, Querying, Introspection and
+        // Persistence — the same registration-order-is-topic-order mechanism US-05 task T5
+        // built, unchanged.
         //
         // HelpCommand is handed a Supplier<CommandRegistry>, not commandRegistry itself: it
         // is one of the commands this very registry is built from, so the registry does not
@@ -96,7 +104,9 @@ public final class Shell implements AutoCloseable {
                         ruleBase, this::primeAgendaIfSafe, this::rulePreamble),
                 new ListCommand(snippetStore),
                 new RulesCommand(ruleBaseInspector, snippetStore),
-                new TypesCommand(ruleBaseInspector)));
+                new TypesCommand(ruleBaseInspector),
+                new DropCommand(snippetStore, ruleBase, this::factsOfType, this::retractByIds,
+                        this::requestConfirmation)));
     }
 
     /** Test seam (US-16 task T2): inject a registry pre-populated with test doubles. */
@@ -116,7 +126,19 @@ public final class Shell implements AutoCloseable {
     }
 
     public Optional<Outcome> execute(String line) {
+        if (pendingConfirmation.isPresent()) {
+            return continueConfirmation(line);
+        }
         return buffer.isPending() ? continueBuffering(line) : classifyFresh(line);
+    }
+
+    /**
+     * Registers the action a confirming command (US-27's {@code DropCommand}) will run once
+     * the pending question is answered "yes" — {@code D-21}'s own callback, resolved by the
+     * very next call to {@link #execute}, never blocking this one.
+     */
+    void requestConfirmation(Supplier<Outcome> onConfirmed) {
+        pendingConfirmation = Optional.of(onConfirmed);
     }
 
     public FactType factType(String name) {
@@ -133,9 +155,15 @@ public final class Shell implements AutoCloseable {
         return ruleBase.session();
     }
 
-    /** Whether a multi-line snippet is being buffered — lets a driver switch its prompt. */
+    /**
+     * Whether a multi-line snippet is being buffered, or a confirmation is pending (US-27) —
+     * lets a driver switch its prompt. The two states can never coexist: a pending
+     * confirmation is checked first by {@link #execute}, and a pending snippet already
+     * refuses every {@code /}-command, so a confirming command is never even reached while
+     * one is buffering.
+     */
     public boolean isPending() {
-        return buffer.isPending();
+        return buffer.isPending() || pendingConfirmation.isPresent();
     }
 
     @Override
@@ -190,6 +218,28 @@ public final class Shell implements AutoCloseable {
                 yield Optional.of(new Outcome.NoOp("could not complete the pending snippet"));
             }
         };
+    }
+
+    /**
+     * US-27, D-21: the same pause {@link #continueBuffering} already gives a multi-line
+     * snippet, for a pending confirmation instead. {@code "yes"}/{@code "y"} runs the
+     * deferred action and returns whatever {@link Outcome} it produces; {@code "no"}/
+     * {@code "n"}/{@code /cancel} abandons it; anything else is refused with
+     * {@link #continueBuffering}'s own "finish it, or use /cancel" wording, adapted.
+     */
+    private Optional<Outcome> continueConfirmation(String line) {
+        String stripped = line.strip();
+        if (stripped.equals("/cancel") || stripped.equalsIgnoreCase("no") || stripped.equalsIgnoreCase("n")) {
+            pendingConfirmation = Optional.empty();
+            return Optional.of(new Outcome.NoOp("Cancelled."));
+        }
+        if (stripped.equalsIgnoreCase("yes") || stripped.equalsIgnoreCase("y")) {
+            Supplier<Outcome> action = pendingConfirmation.orElseThrow();
+            pendingConfirmation = Optional.empty();
+            return Optional.of(action.get());
+        }
+        return Optional.of(new Outcome.NoOp("Cannot process '" + stripped
+                + "' while a confirmation is pending. Type 'yes' to proceed, 'no' or /cancel to abandon it."));
     }
 
     private Outcome handleCommand(String line) {
@@ -308,29 +358,49 @@ public final class Shell implements AutoCloseable {
     /**
      * Every live fact whose runtime type's simple name is {@code typeName}, retracted and
      * released from {@link FactHandleRegistry} — {@code /delete}'s own primitive (US-18),
-     * reused here rather than a second implementation. Reconciles the registry against the
-     * live session first (the same discipline {@code FactsCommand} already applies before
-     * reading), so a fact a rule's own consequence inserted is not missed and left as an
-     * unretractable zombie once the type regenerates (C-13). Fields are read via {@link
-     * FactCodec#fieldsOf} before anything is deleted — the same read-before-mutate ordering
-     * {@code DeleteCommand} already established, since a handle's object cannot be read back
-     * once retracted.
+     * reused here rather than a second implementation. Composed from {@link #factsOfType}
+     * (the read) and {@link #retractByIds} (the mutation) — split apart for US-27, whose own
+     * {@code DropCommand} needs the read alone, before a type's removal is even attempted,
+     * and the retraction alone, only after that removal has already succeeded (C-16: unlike
+     * C-13's redefinition case, a plain removal leaves facts retractable afterward, but their
+     * fields become unreadable once the {@code FactType} is gone).
      */
     private List<Outcome.FactRow> retractFactsOfType(String typeName) {
+        List<Outcome.FactRow> rows = factsOfType(typeName);
+        retractByIds(rows.stream().map(Outcome.FactRow::handleId).toList());
+        return rows;
+    }
+
+    /**
+     * Every live fact whose runtime type's simple name is {@code typeName}, read and
+     * rendered — never retracted (US-27's own pre-removal read, C-16: fields must be read
+     * before a type's removal, since {@code FactCodec} can no longer resolve a matching
+     * declared type afterward). Reconciles the registry against the live session first (the
+     * same discipline {@code FactsCommand} already applies before reading), so a fact a
+     * rule's own consequence inserted is not missed.
+     */
+    List<Outcome.FactRow> factsOfType(String typeName) {
         factHandleRegistry.reconcile(ruleBase.session().getFactHandles());
-        List<FactHandleRegistry.Entry> matching = factHandleRegistry.entries().stream()
+        return factHandleRegistry.entries().stream()
                 .filter(entry -> {
                     Object fact = ruleBase.session().getObject(entry.handle());
                     return fact != null && fact.getClass().getSimpleName().equals(typeName);
                 })
+                .map(this::toFactRow)
                 .toList();
+    }
 
-        List<Outcome.FactRow> rows = matching.stream().map(this::toFactRow).toList();
-        for (FactHandleRegistry.Entry entry : matching) {
-            ruleBase.session().delete(entry.handle());
-            factHandleRegistry.release("$" + entry.id());
+    /**
+     * Retracts exactly the fact handles named by {@code ids}, resolved fresh through {@link
+     * FactHandleRegistry} — no re-render (US-27: by the time this runs, the declared type
+     * that would resolve a fact's fields may already be gone, C-16). An id that no longer
+     * resolves to a live handle is silently skipped, not an error — the same tolerance
+     * {@link FactHandleRegistry#release} already has for a handle already gone.
+     */
+    void retractByIds(List<Integer> ids) {
+        for (int id : ids) {
+            factHandleRegistry.release("$" + id).ifPresent(handle -> ruleBase.session().delete(handle));
         }
-        return rows;
     }
 
     private Outcome.FactRow toFactRow(FactHandleRegistry.Entry entry) {

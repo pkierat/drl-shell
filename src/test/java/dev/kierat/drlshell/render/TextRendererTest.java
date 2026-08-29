@@ -1172,4 +1172,87 @@ class TextRendererTest {
                     .contains("age").contains("int").containsIgnoringCase("declared");
         }
     }
+
+    @Nested
+    @DisplayName("ConfirmationRequired (US-27 task T4)")
+    class ConfirmationRequiredRendering {
+
+        @Test
+        @DisplayName("T4's own first failing test: names the action, lists each fact, and "
+                + "ends with the yes/no/cancel trailer")
+        void namesActionListsFactsAndEndsWithTrailer() {
+            Outcome.ConfirmationRequired confirmation = new Outcome.ConfirmationRequired(
+                    "drop type \"Person\"",
+                    List.of(new Outcome.FactRow(1, "Person", List.of(new Outcome.FieldValue("name", "\"Ann\"")))));
+
+            String rendered = TextRenderer.render(confirmation, PLAIN).orElseThrow();
+
+            assertThat(rendered).contains("drop type \"Person\"")
+                    .contains("Person(name=\"Ann\")")
+                    .contains("yes").contains("no").contains("/cancel");
+        }
+
+        @Test
+        @DisplayName("never suppressed by --quiet — this is a question, not a confirmation of "
+                + "a mutation that already happened")
+        void neverSuppressedByQuiet() {
+            Outcome.ConfirmationRequired confirmation = new Outcome.ConfirmationRequired(
+                    "drop type \"Person\"",
+                    List.of(new Outcome.FactRow(1, "Person", List.of())));
+            TextRenderer.Options quiet = new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH);
+
+            assertThat(TextRenderer.render(confirmation, quiet)).isPresent();
+        }
+    }
+
+    @Nested
+    @DisplayName("Dropped (US-27 task T4)")
+    class DroppedRendering {
+
+        @Test
+        @DisplayName("T4's own first failing test: a plain drop (no facts) is one line")
+        void plainDropIsOneLine() {
+            Outcome.Dropped dropped = new Outcome.Dropped(2, SnippetKind.RULE, "adult", List.of());
+
+            String rendered = TextRenderer.render(dropped, PLAIN).orElseThrow();
+
+            assertThat(rendered).contains("Dropped").contains("rule").contains("adult").contains("2");
+        }
+
+        @Test
+        @DisplayName("a drop with retracted facts lists each one")
+        void dropWithRetractedFactsListsEachOne() {
+            Outcome.Dropped dropped = new Outcome.Dropped(1, SnippetKind.DECLARE, "Person",
+                    List.of(new Outcome.FactRow(1, "Person", List.of(new Outcome.FieldValue("name", "\"Ann\"")))));
+
+            String rendered = TextRenderer.render(dropped, PLAIN).orElseThrow();
+
+            assertThat(rendered).contains("Person(name=\"Ann\")");
+        }
+    }
+
+    @Nested
+    @DisplayName("DropRefused (US-27 task T4)")
+    class DropRefusedRendering {
+
+        @Test
+        @DisplayName("T4's own first failing test: names the target and the reason")
+        void namesTargetAndReason() {
+            Outcome.DropRefused refused = new Outcome.DropRefused(
+                    "Person", "rule \"adult\" (snippet 2) uses it — drop it first");
+
+            String rendered = TextRenderer.render(refused, PLAIN).orElseThrow();
+
+            assertThat(rendered).contains("Person").contains("rule \"adult\" (snippet 2) uses it");
+        }
+
+        @Test
+        @DisplayName("never suppressed by --quiet (P-7) — an error, not a confirmation")
+        void neverSuppressedByQuiet() {
+            Outcome.DropRefused refused = new Outcome.DropRefused("Person", "no such snippet");
+            TextRenderer.Options quiet = new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH);
+
+            assertThat(TextRenderer.render(refused, quiet)).isPresent();
+        }
+    }
 }

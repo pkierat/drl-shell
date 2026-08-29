@@ -45,4 +45,25 @@ class SnippetKindTest {
         assertThat(SnippetKind.fromFilterKeyword("declares")).isEqualTo(Optional.empty());
         assertThat(SnippetKind.fromFilterKeyword("")).isEqualTo(Optional.empty());
     }
+
+    @Test
+    @DisplayName("T3 (US-27) fromLabel: 'type' resolves to DECLARE, not 'declare'")
+    void fromLabelResolvesTypeToDeclare() {
+        assertThat(SnippetKind.fromLabel("type")).contains(SnippetKind.DECLARE);
+        assertThat(SnippetKind.fromLabel("declare")).isEmpty();
+    }
+
+    @ParameterizedTest
+    @EnumSource(SnippetKind.class)
+    @DisplayName("fromLabel inverts label for every kind")
+    void fromLabelInvertsLabelForEveryKind(SnippetKind kind) {
+        assertThat(SnippetKind.fromLabel(kind.label())).contains(kind);
+    }
+
+    @Test
+    @DisplayName("an unrecognised or plural label finds nothing")
+    void unrecognisedLabelFindsNothing() {
+        assertThat(SnippetKind.fromLabel("types")).isEmpty();
+        assertThat(SnippetKind.fromLabel("")).isEmpty();
+    }
 }

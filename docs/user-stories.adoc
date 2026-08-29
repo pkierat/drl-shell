@@ -1574,15 +1574,35 @@ Scenario: Drop by name
   When I type "/drop rule "adult"" or "/drop query adults"
   Then the named definition is dropped
 
-Scenario: Drop a type still in use
-  Given facts of a declared type exist, or a rule references it
+Scenario: Drop a type with live facts
+  Given facts of a declared type exist
   When I drop the type declaration
-  Then the shell warns which facts will be retracted and which snippets will break
+  Then the shell warns which facts will be retracted
   And requires confirmation, or "--force", before proceeding
+
+Scenario: Drop a definition another definition depends on
+  Given a rule references a declared type
+  When I drop the type declaration
+  Then the shell refuses, naming the rule and its snippet id
+  And nothing changes
 
 Scenario: Drop an unknown snippet
   Then an error is reported and nothing changes
 ----
+
+NOTE: The original "Drop a type still in use" scenario bundled two triggers — live facts, or a
+dependent rule — under one consequence: warn, then confirm-or-`--force`. Measured against the
+shipped engine (`solution-design.adoc` `C-16`, `docs/tasks/M3/milestone-knowing-the-session.adoc`'s
+own `<<cascade>>`), only the first trigger can actually reach that consequence. When a rule
+still references the type, the engine rejects the removal outright and rolls it back with no
+side effect at all — there is no state in which the type is gone and a snippet is "broken" for
+`--force` to push through, so nothing is left for a confirmation to authorise. The two
+scenarios above replace the one: live facts alone are safe to proceed past, once confirmed (or
+forced) — retracting them is non-destructive (`C-16`: they stay readable and retractable
+throughout) — while a rule dependency is a flat refusal naming exactly what to drop first,
+never a cascade. A type with both a rule dependency and live facts is asked to confirm the
+facts, then still refused if the rule dependency is discovered at that point — confirming an
+attempt is not a guarantee it succeeds, the same honest limit any such prompt has.
 
 === US-28 Inspect the compiled rule base
 

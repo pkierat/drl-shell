@@ -963,6 +963,44 @@ Where enforced: `RuleIntrospectionContractTest`, alongside `C-1`–`C-14`, run u
 engine profiles by the same `mvn verify`/`mvn -Pexecutable-model verify` pair every other
 constraint's test already is.
 
+[#c16]
+=== C-16 Removing a `declare` resource is not the destructive operation replacing one is
+
+Found preparing `US-27`'s "Drop a type still in use" scenario, measured against the shipped
+jar before that scenario's own amendment was written (`user-stories.adoc`'s `US-27` NOTE).
+
+`<<c13>>` and `<<c14>>` establish that *replacing* a `declare` (a genuine redefinition)
+orphans every live fact of every declared type: `getObject(handle)` returns `null`, the class
+regenerates, and a stale handle's retraction is a silent no-op. `RuleBase.remove`, by
+contrast, is not `replace` — it deletes the resource outright, with nothing new installed in
+its place. Measured directly: after removing `Order`'s `declare` resource with an `Order`
+fact live, `getFactCount()` is unchanged, `getObject(handle)` still returns the fact,
+`getObjects()` still contains it, the *pre-existing* `FactType` handle can still read its
+fields, and `session.delete(handle)` **retracts it successfully** — none of `<<c13>>`'s
+symptoms. No other declared type's class regenerates either (`<<c14>>` does not apply).
+
+What does change: `RuleBase.factType(name)` returns `Optional.empty()` immediately, so
+`FactCodec.matchingFactType` — which resolves a fact's fields *by that lookup* — can no
+longer find the type once the resource is gone, and its documented "no matching declared
+type" fallback silently reports the fact as having no fields at all. Not a zombie; a *silent
+field-stripping* if a caller renders the fact's fields after removing the type.
+
+Measured separately: attempting to remove a `declare` resource while a rule still references
+the type is *rejected* outright, with `RuleBase`'s own existing compensation (`<<d2>>`)
+restoring everything — the declared type, the rule, and the fact's own matchability — with no
+side effect. There is no state in which the type is gone and a dependent rule is merely
+"broken."
+
+*Therefore:* a type's fields must be read *before* attempting its removal, exactly the same
+ordering `<<c13>>` already forces on redefinition, but for the opposite reason — here it is
+not required to avoid a silent no-op, it is required because there will shortly be no
+`FactType` left to read through. The retraction itself, unlike `<<c13>>`'s case, is safe to
+perform *after* the removal succeeds. `US-27`'s own `Shell.factsOfType` (read-only) and
+`Shell.retractByIds` (retraction by already-known id, no re-render) are split along exactly
+this line.
+
+Where enforced: `RuleBaseTest`'s removal-with-live-facts cases, alongside `<<c13>>`/`<<c14>>`.
+
 === What the spike confirmed
 
 Add, redefine, reject and remove were each exercised against a populated session:
@@ -1650,6 +1688,59 @@ alone.
 *Consequence:* neither command reaches into the other's data source directly, and a future
 story that changes how snippets are stored, or how the `KieBase` is queried, touches at most
 one of the two.
+
+[#d20]
+=== D-20 A dependent rule refuses `/drop`; nothing cascades
+
+`US-27`'s "Drop a type still in use" originally asked for one behaviour regardless of why a
+type was "in use": warn, then confirm-or-`--force`. `<<c16>>` shows a dependent *rule* cannot
+reach that behaviour at all — the engine rejects the removal outright, with its own
+compensation restoring everything, before any warning or confirmation could matter.
+
+Three resolutions were on the table: cascade the drop through every dependent definition
+(needs a dependency graph this project does not have — nothing today knows that snippet 2
+mentions `Person` without either parsing DRL or reading the engine's own rejection message);
+refuse and name the dependent, reusing the rejection the engine already computed; refuse, name
+the dependent, and additionally suggest a multi-id `/drop` to do both at once. Chosen: the
+second — cheapest, and it needs nothing this project does not already have.
+`RuleBase.BuildFailure.path()` names the resource that failed to compile, `ResourceNamer.idFor`
+already inverts that back to a `SnippetId`, and `SnippetStore.byId` supplies the name to
+report. No dependency graph is built; the engine's own compiler *is* the dependency graph, asked
+fresh on every `/drop` attempt.
+
+*Consequence:* `/drop`'s own `--force` only ever means "skip the confirmation a type's live
+facts would otherwise ask for" (<<d21>>) — it has no cascading meaning, and cannot: there is
+nothing to cascade if the plain attempt was always going to be rejected.
+
+[#d21]
+=== D-21 A pending confirmation is a second `SnippetBuffer`-shaped pause, not a blocking read
+
+`US-27` (dropping a type with live facts) and, later, `US-29` (`/save` overwriting a file)
+both need the shell to ask a question and wait for an answer. `Shell.execute(String) ->
+Optional<Outcome>` is `D-7`'s own test seam precisely because it is a one-shot, non-blocking
+function of one line of input; `P-9` forbids solving this with a real blocking read on a
+terminal that might not be there.
+
+`SnippetBuffer` already solves the identical shape: a *pending* multi-line snippet, exposed
+through `Shell.isPending()` so a driver can switch its prompt, completed or abandoned by the
+next line the caller happens to submit — no command ever blocks. A pending confirmation reuses
+that shape rather than inventing a second one: `Shell` holds `Optional<Supplier<Outcome>>`,
+set by whichever command asked (`DropCommand`, via a constructor-supplied callback — the same
+"pass a bound reference, not a live object" pattern `this::primeAgendaIfSafe`/`this::rulePreamble`
+already use elsewhere), and resolved by the next call to `Shell.execute`: `"yes"`/`"y"` invokes
+the callback and returns whatever `Outcome` it produces; `"no"`/`"n"`/`"/cancel"` abandons it;
+anything else is refused with the same "finish it, or use /cancel" wording
+`continueBuffering` already gives an out-of-place `/command` while a snippet is pending.
+`Shell.isPending()` reports true for either pending state, so `InteractiveDriver`'s existing
+prompt switch needs no change at all.
+
+*Consequence:* the callback is a plain `Supplier<Outcome>`, not a structured `Outcome` field —
+the one place in this project a "command" is represented as executable code rather than data,
+a deliberate, narrow exception to `<<d7>>`'s "`Shell.execute` returns data, never text": the
+*answer* to a confirmation is still an ordinary `Outcome`, only the *deferred action* that
+produces it is not. `Outcome.ConfirmationRequired`, the value actually rendered and asserted
+on, carries only the prompt's own display data — the callback never reaches a renderer or a
+test's equality check.
 
 == Design Patterns
 

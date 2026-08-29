@@ -62,4 +62,14 @@ public enum SnippetKind {
     public static Optional<SnippetKind> fromFilterKeyword(String keyword) {
         return Arrays.stream(values()).filter(kind -> kind.filterKeyword().equals(keyword)).findFirst();
     }
+
+    /**
+     * The reverse of {@link #label()} — what {@code DropCommand} parses {@code /drop <kind>
+     * <name>} through (US-27), a deliberately different vocabulary from {@link
+     * #fromFilterKeyword}'s plural one: {@code "type"}, not {@code "types"}, resolves to
+     * {@code DECLARE}.
+     */
+    public static Optional<SnippetKind> fromLabel(String label) {
+        return Arrays.stream(values()).filter(kind -> kind.label().equals(label)).findFirst();
+    }
 }

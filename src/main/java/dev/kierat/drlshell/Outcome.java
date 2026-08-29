@@ -323,6 +323,35 @@ public sealed interface Outcome {
      */
     enum TypeOrigin { DECLARED, IMPORTED }
 
+    /**
+     * {@code /drop} (US-27, D-21): asks whether to proceed — a type's live facts would
+     * otherwise be silently affected. {@code factsToRetract} is never empty when this is
+     * constructed; confirmation is only ever asked when there is something to warn about.
+     * Carries no callback — the deferred action lives in {@code Shell}'s own {@code
+     * pendingConfirmation} field, resolved by the next call to {@code Shell.execute}, never
+     * part of this record, so this stays ordinary, comparable data (D-21's own note on why
+     * the one function-valued field in this project's design lives outside {@code Outcome}).
+     */
+    record ConfirmationRequired(String action, List<FactRow> factsToRetract) implements Outcome {}
+
+    /**
+     * {@code /drop} (US-27): a rule, query, or declared type was removed from the rule base
+     * — one shape for all three cases. {@code retracted} is {@code List.of()} for a rule or
+     * query, and for a type with no live facts; non-empty only when a type's own facts were
+     * retracted first — the same "empty list, not a second outcome case" discipline {@link
+     * TypeRedefined#retracted} already established.
+     */
+    record Dropped(int snippetId, SnippetKind kind, String name, List<FactRow> retracted) implements Outcome {}
+
+    /**
+     * {@code /drop} (US-27) could not proceed: an unknown snippet ({@code reason = "no such
+     * snippet"}), or a rule that still references the target ({@code reason} names it and its
+     * snippet id, D-20 — the engine's own rejection, translated, never a dependency graph this
+     * project built itself). An error, per the story's own "an error is reported" wording —
+     * never suppressed by {@code --quiet} (P-7).
+     */
+    record DropRefused(String target, String reason) implements Outcome {}
+
     record FieldSpec(String name, String type) {}
 
     /**
