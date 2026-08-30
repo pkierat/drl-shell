@@ -147,6 +147,83 @@ public final class QueryRunner {
         }
     }
 
+    /**
+     * {@code /eval <expression>} (US-09): evaluates {@code expression} once, in the session's
+     * type context, through the identical transient-query mechanism {@link #run} already uses
+     * — not MVEL, which `solution-design.adoc`'s Open Question 6 originally assumed but which
+     * is measured unable to reach a DRL function at all (no loadable class exists for one,
+     * even though {@code KiePackage.getFunctionNames()} reports it).
+     *
+     * <p>Wrapped in {@code java.util.Collections.singletonList((Object) (...))} rather than a
+     * bare {@code from (...)} — the milestone plan's own {@code <<eval>>} measurements found
+     * bare {@code from} flattens a returned collection into one row per element (in reverse
+     * order) and rejects a {@code void}-returning call outright at build time. The wrapper
+     * closes both: a collection becomes one row holding the list itself, and a {@code void}
+     * call compiles, runs its side effect, and reports no value — indistinguishable from a
+     * genuine {@code null} result, which is `/eval`'s one stated limitation
+     * (`docs/user-stories.adoc`'s own {@code NOTE} beside `US-09`'s scenarios).
+     *
+     * <p>No preamble beyond the package line: an expression is evaluated in the session's
+     * <em>type</em> context (declared types, functions), never against a particular global —
+     * `US-11` has not yet given this anything to disagree with, and when it does, `/eval`'s own
+     * preamble policy is a question for that story, not this one to anticipate (`P-4`).
+     */
+    public static EvalOutcome evaluate(RuleBase ruleBase, String expression) {
+        int n = SEQUENCE.incrementAndGet();
+        String queryName = "$eval$" + n;
+        String path = "src/main/resources/" + PACKAGE + "/eval-" + n + ".drl";
+        String content = "package " + PACKAGE + ";\n"
+                + "query \"" + queryName + "\"()\n"
+                + "    $result : Object() from java.util.Collections.singletonList((Object) ("
+                + expression + "))\n"
+                + "end\n";
+
+        RuleBase.BuildResult result = ruleBase.add(path, content);
+        if (result instanceof RuleBase.BuildResult.Rejected(var failures)) {
+            return new EvalOutcome.Rejected(failures, 1);
+        }
+        try {
+            QueryResults results = ruleBase.session().getQueryResults(queryName);
+            var rows = results.iterator();
+            Object value = rows.hasNext() ? rows.next().get("$result") : null;
+            return new EvalOutcome.Evaluated(value);
+        } catch (RuntimeException e) {
+            // Measured: a function that throws at runtime surfaces here, not as a build
+            // failure — the expression itself compiled fine (US-09's own "Call a function
+            // directly" scenario has no trigger for this, but a real function body can throw
+            // just as a rule's consequence can).
+            return new EvalOutcome.Failed(e.getMessage());
+        } finally {
+            // D-10: removed always, including when reading the result somehow fails above —
+            // the synthetic resource must never outlive this one call.
+            ruleBase.remove(path);
+        }
+    }
+
+    /** What one {@link #evaluate} call produced — mapped to an {@code Outcome} by {@code EvalCommand}. */
+    public sealed interface EvalOutcome {
+
+        /**
+         * {@code value} is the expression's own boxed result, or {@code null} for both a
+         * genuinely {@code null}-returning expression and a {@code void} one — the one
+         * distinction `/eval` cannot recover (see {@link #evaluate}'s own Javadoc).
+         */
+        record Evaluated(Object value) implements EvalOutcome {
+        }
+
+        /** Mirrors {@link RuleBase.BuildResult.Rejected}; {@code preambleLineCount} is C-4's own offset. */
+        record Rejected(List<RuleBase.BuildFailure> failures, int preambleLineCount) implements EvalOutcome {
+        }
+
+        /**
+         * The expression compiled but threw at runtime — a function it called failed, say.
+         * Distinct from {@link Rejected}: there is no {@code RuleBase.BuildFailure} list and no
+         * mappable line here, only the message the runtime failure actually carried.
+         */
+        record Failed(String message) implements EvalOutcome {
+        }
+    }
+
     /** What one {@link #run} call produced — mapped to an {@code Outcome} by {@code QueryCommand}. */
     public sealed interface QueryOutcome {
 

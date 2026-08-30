@@ -509,4 +509,155 @@ class QueryRunnerTest {
             }
         }
     }
+
+    @Nested
+    @DisplayName("evaluate (US-09 task T5): /eval's transient-query mechanism — D-10's own "
+            + "machinery, a second real caller, never MVEL (measured unreachable for a DRL "
+            + "function: docs/tasks/M5/milestone-a-complete-rule-language.adoc's own <<eval>>)")
+    class Evaluate {
+
+        private static final String FUNCTIONS_AND_TYPES = """
+                package shell;
+                declare Person
+                    name : String
+                    age  : int
+                end
+                function int twice(int n) { return n * 2; }
+                function String nothing() { return null; }
+                function void shout(String s) { System.out.println("SHOUT " + s); }
+                function int boom() { throw new IllegalStateException("boom"); }
+                """;
+
+        private static RuleBase functionsRuleBase() {
+            RuleBase ruleBase = new RuleBase();
+            assertThat(ruleBase.add("src/main/resources/shell/functions.drl", FUNCTIONS_AND_TYPES))
+                    .isInstanceOf(RuleBase.BuildResult.Success.class);
+            return ruleBase;
+        }
+
+        @Test
+        @DisplayName("T5's own first failing test: a scalar expression evaluates to its boxed value")
+        void aScalarExpressionEvaluates() {
+            try (RuleBase ruleBase = functionsRuleBase()) {
+                QueryRunner.EvalOutcome result = QueryRunner.evaluate(ruleBase, "2 + 2");
+
+                assertThat(result).isInstanceOfSatisfying(QueryRunner.EvalOutcome.Evaluated.class,
+                        evaluated -> assertThat(evaluated.value()).isEqualTo(4));
+            }
+        }
+
+        @Test
+        @DisplayName("a function call evaluates through the transient query, not MVEL")
+        void aFunctionCallEvaluates() {
+            try (RuleBase ruleBase = functionsRuleBase()) {
+                QueryRunner.EvalOutcome result = QueryRunner.evaluate(ruleBase, "twice(21)");
+
+                assertThat(result).isInstanceOfSatisfying(QueryRunner.EvalOutcome.Evaluated.class,
+                        evaluated -> assertThat(evaluated.value()).isEqualTo(42));
+            }
+        }
+
+        @Test
+        @DisplayName("a collection-returning expression evaluates to the whole collection, "
+                + "one value — not flattened into several rows (the bare from() trap)")
+        void aCollectionDoesNotFlatten() {
+            try (RuleBase ruleBase = functionsRuleBase()) {
+                QueryRunner.EvalOutcome result =
+                        QueryRunner.evaluate(ruleBase, "java.util.Arrays.asList(1, 2, 3)");
+
+                assertThat(result).isInstanceOfSatisfying(QueryRunner.EvalOutcome.Evaluated.class,
+                        evaluated -> assertThat(evaluated.value()).isEqualTo(List.of(1, 2, 3)));
+            }
+        }
+
+        @Test
+        @DisplayName("a null-returning function evaluates to no value")
+        void aNullResultIsNoValue() {
+            try (RuleBase ruleBase = functionsRuleBase()) {
+                QueryRunner.EvalOutcome result = QueryRunner.evaluate(ruleBase, "nothing()");
+
+                assertThat(result).isInstanceOfSatisfying(QueryRunner.EvalOutcome.Evaluated.class,
+                        evaluated -> assertThat(evaluated.value()).isNull());
+            }
+        }
+
+        @Test
+        @DisplayName("a void-returning function call compiles and runs its side effect (the "
+                + "bare from() trap the singletonList wrapper closes)")
+        void aVoidCallCompilesAndRuns() {
+            try (RuleBase ruleBase = functionsRuleBase()) {
+                QueryRunner.EvalOutcome result = QueryRunner.evaluate(ruleBase, "shout(\"x\")");
+
+                assertThat(result).isInstanceOf(QueryRunner.EvalOutcome.Evaluated.class);
+            }
+        }
+
+        @Test
+        @DisplayName("a declared-type constructor call evaluates to a real fact instance")
+        void aDeclaredTypeExpressionEvaluates() {
+            try (RuleBase ruleBase = functionsRuleBase()) {
+                QueryRunner.EvalOutcome result =
+                        QueryRunner.evaluate(ruleBase, "new Person(\"Ann\", 31)");
+
+                assertThat(result).isInstanceOfSatisfying(QueryRunner.EvalOutcome.Evaluated.class,
+                        evaluated -> assertThat(ruleBase.factType("Person").orElseThrow()
+                                .getFactClass().isInstance(evaluated.value())).isTrue());
+            }
+        }
+
+        @Test
+        @DisplayName("a syntax error is an ordinary build rejection, mappable the same way an "
+                + "ad-hoc query's own rejection already is")
+        void aSyntaxErrorIsRejected() {
+            try (RuleBase ruleBase = functionsRuleBase()) {
+                QueryRunner.EvalOutcome result = QueryRunner.evaluate(ruleBase, "2 +");
+
+                assertThat(result).isInstanceOfSatisfying(QueryRunner.EvalOutcome.Rejected.class,
+                        rejected -> assertThat(rejected.failures()).isNotEmpty());
+            }
+        }
+
+        @Test
+        @DisplayName("a throwing function is a distinct, runtime EvalOutcome.Failed — not a "
+                + "build rejection, since the expression itself compiled")
+        void aThrowingFunctionIsFailed() {
+            try (RuleBase ruleBase = functionsRuleBase()) {
+                QueryRunner.EvalOutcome result = QueryRunner.evaluate(ruleBase, "boom()");
+
+                assertThat(result).isInstanceOfSatisfying(QueryRunner.EvalOutcome.Failed.class,
+                        failed -> assertThat(failed.message()).contains("boom"));
+            }
+        }
+
+        @Test
+        @DisplayName("every call removes its transient resource, success or failure (D-10)")
+        void everyCallRemovesItsTransientResource() {
+            try (RuleBase ruleBase = functionsRuleBase()) {
+                int before = ruleBase.session().getKieBase().getKiePackage("shell").getRules().size();
+
+                QueryRunner.evaluate(ruleBase, "2 + 2");
+                QueryRunner.evaluate(ruleBase, "2 +");
+                QueryRunner.evaluate(ruleBase, "boom()");
+
+                assertThat(ruleBase.session().getKieBase().getKiePackage("shell").getRules())
+                        .as("no leftover transient query after a success, a build rejection, "
+                                + "or a runtime failure")
+                        .hasSize(before);
+            }
+        }
+
+        @Test
+        @DisplayName("evaluating never inserts a fact or fires a rule (US-09's own \"the "
+                + "session is not modified\")")
+        void evaluatingDoesNotModifyTheSession() {
+            try (RuleBase ruleBase = functionsRuleBase()) {
+                long factsBefore = ruleBase.session().getFactCount();
+
+                QueryRunner.evaluate(ruleBase, "new Person(\"Ann\", 31)");
+
+                assertThat(ruleBase.session().getFactCount()).isEqualTo(factsBefore);
+                assertThat(ruleBase.session().fireAllRules()).isZero();
+            }
+        }
+    }
 }

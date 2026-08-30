@@ -32,9 +32,9 @@ public sealed interface Outcome {
 
     /**
      * A snippet replaced an earlier one of the same name; {@code previousSnippetId} names it.
-     * After US-14, only ever constructed for {@code SnippetKind.RULE} — a {@code DECLARE}
-     * redefinition reports {@link TypeRedefined} instead, which also carries the facts D-5
-     * requires it retract.
+     * After US-14, only ever constructed for {@code SnippetKind.RULE} and, since US-09,
+     * {@code SnippetKind.FUNCTION} — a {@code DECLARE} redefinition reports {@link
+     * TypeRedefined} instead, which also carries the facts D-5 requires it retract.
      */
     record Replaced(int snippetId, int previousSnippetId, SnippetKind kind, String name,
             List<FieldSpec> fields) implements Outcome {}
@@ -377,6 +377,42 @@ public sealed interface Outcome {
      * confirmation of a mutation that already happened.
      */
     record OverwriteConfirmationRequired(String path) implements Outcome {}
+
+    // ---------------------------------------------------------------------------- US-09: /eval
+
+    /**
+     * {@code /eval <expression>} (US-09): the expression's value, evaluated once through
+     * {@code QueryRunner.evaluate}'s transient-query mechanism (D-10) — not MVEL, which is
+     * measured unable to reach a DRL function at all. {@code rendered} is the same notation
+     * every other value in this shell uses (D-16), via {@code FactCodec.renderAny}. The
+     * session is never touched: no fact inserted, no rule fired, nothing recorded (the
+     * story's own "the session is not modified"). {@code rendered} is the literal text
+     * {@code "null"} for both a genuinely {@code null}-returning expression and a {@code
+     * void}-returning one — the one distinction `/eval` cannot recover, stated in
+     * `docs/user-stories.adoc`'s own `NOTE`.
+     */
+    record Evaluated(String expression, String rendered) implements Outcome {}
+
+    /**
+     * {@code /eval <expression>} (US-09): the expression compiled but threw at runtime — a
+     * function it called failed, say. No location: this is not a compile diagnostic (see
+     * {@link Rejected} for that case, used when the expression itself does not compile), so
+     * there is no line, column or snippet to point at (P-10) — only the message the failure
+     * actually carried. An error (P-7), never suppressed by {@code --quiet}. The session is
+     * never touched either way.
+     */
+    record EvalFailed(String expression, String message) implements Outcome {}
+
+    /**
+     * Any {@code /word} typed with no command prefix, and any DRL-shaped-but-unrecognised
+     * input, that is neither a `/command` nor a construct {@link
+     * dev.kierat.drlshell.InputClassifier} recognizes (US-09) — the DRL-input
+     * equivalent of {@link UnknownCommand}: the two differ in exactly the respect that
+     * matters (one names a `/command` typo, the other names input that is not a command at
+     * all), so this is not a reuse of it. An error (P-7), never suppressed by {@code
+     * --quiet} — {@link UnknownCommand}'s own reasoning for that applies here verbatim.
+     */
+    record NotADefinition(String input) implements Outcome {}
 
     // ------------------------------------------------------------------------- US-06: imports
 

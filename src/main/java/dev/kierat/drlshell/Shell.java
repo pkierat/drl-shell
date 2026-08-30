@@ -39,10 +39,11 @@ import dev.kierat.drlshell.memory.FactHandleRegistry;
  * throws for user input (task T8's own done-when) — a construct this shell does not yet
  * support becomes {@link Outcome.NoOp}, never an exception.
  *
- * <p>Only {@code DECLARE} and {@code RULE} snippets reach {@link RuleBase} so far —
- * {@link SnippetStore} has no install method for the rest yet (see {@link SnippetKind}'s
- * Javadoc), so a recognized but still-unsupported construct (a query, an import, a global) is
- * reported as a no-op rather than pretended into an outcome it cannot honestly produce.
+ * <p>{@code IMPORT}, {@code DECLARE}, {@code RULE} and, since US-09, {@code FUNCTION} snippets
+ * reach {@link RuleBase}. {@link SnippetStore} has no install method for {@code GLOBAL} or
+ * {@code QUERY} yet (see {@link SnippetKind}'s Javadoc), so either is reported as a no-op
+ * rather than pretended into an outcome it cannot honestly produce, until US-11 and US-10
+ * land.
  */
 public final class Shell implements AutoCloseable {
 
@@ -65,6 +66,13 @@ public final class Shell implements AutoCloseable {
             Pattern.compile("^\\s*import\\s+(static\\s+)?([\\w.$]+(?:\\.\\*)?)\\s*;?\\s*$");
     private static final String ANONYMOUS_RULE_PREFIX = "$anon$";
 
+    // US-09. Same-line requirement as DECLARE_NAME/RULE_NAME, for the same reason: a
+    // function's name always follows "function" on that construct's own opening line, in
+    // every measured example. Group 1 is the name; group 2 is the raw, unparsed parameter
+    // list text between the matching parens.
+    private static final Pattern FUNCTION_HEADER =
+            Pattern.compile("\\bfunction\\s+[\\w.\\[\\]<>]+\\s+([A-Za-z_]\\w*)\\s*\\(([^)]*)\\)");
+
     private final SnippetStore snippetStore = new SnippetStore();
     // Not final, and that is the whole of D-22 (P-13's "unless mutation is essential"): every
     // other collaborator in this class can be built once, but the rule base must be
@@ -85,28 +93,34 @@ public final class Shell implements AutoCloseable {
 
     public Shell() {
         // /help (US-05 task T5) is registered first, so /help's own topic grouping (Session
-        // Lifecycle, then Working Memory, then Querying) falls out of CommandRegistry's
-        // registration order with no second, separately-maintained ordering table. /insert
-        // (US-16 task T7) is this registry's second real entry, /facts (US-20 task T5) its
-        // third, /fire (US-21 task T5) its fourth, /query (US-24 task T5) its fifth, /delete
-        // (US-18 task T5) its sixth, /update (US-17 task T5) its seventh, /list (US-26 task
-        // T5) its eighth, /rules and /types (US-28 task T6) its ninth and tenth, /drop
-        // (US-27 task T5) its eleventh, /save (US-29 task T5) its twelfth, /classpath
-        // (US-04 task T6) its thirteenth and /reset (US-03 task T4) its fourteenth — every
-        // other /command is reported as unknown (US-05) until its own story lands.
+        // Lifecycle, then Defining the Rule Base, then Working Memory, then Querying) falls
+        // out of CommandRegistry's registration order with no second, separately-maintained
+        // ordering table. /eval (US-09) is this registry's second real entry, /insert
+        // (US-16 task T7) its third, /facts (US-20 task T5) its fourth, /fire (US-21 task T5)
+        // its fifth, /query (US-24 task T5) its sixth, /delete (US-18 task T5) its seventh,
+        // /update (US-17 task T5) its eighth, /list (US-26 task T5) its ninth, /rules and
+        // /types (US-28 task T6) its tenth and eleventh, /drop (US-27 task T5) its twelfth,
+        // /save (US-29 task T5) its thirteenth, /classpath (US-04 task T6) its fourteenth and
+        // /reset (US-03 task T4) its fifteenth — every other /command is reported as unknown
+        // (US-05) until its own story lands.
         //
         // /classpath and /reset are registered second and third, right after /help and ahead
-        // of /insert, even though /reset is this milestone's newest command: registration
+        // of /eval, even though /reset is not this milestone's oldest command: registration
         // order *is* /help's topic order, and the two of them are the whole of Session
         // Lifecycle, so registering /reset anywhere else would split that topic's own block
         // in /help's output.
         //
+        // /eval registers next, ahead of /insert: it is Epic B's own command ("Defining the
+        // Rule Base"), which precedes Epic C ("Working Memory") in docs/user-stories.adoc's
+        // own index — the same registration-order-is-topic-order mechanism, applied to a
+        // third topic.
+        //
         // /list, /rules, /types, /drop and /save are registered
         // last, after /query: the first of the five opens its own /help section (Epic E,
         // "Introspection and Persistence") only once Querying's already exists, keeping
-        // /help's topic order Session Lifecycle, Working Memory, Querying, Introspection and
-        // Persistence — the same registration-order-is-topic-order mechanism US-05 task T5
-        // built, unchanged.
+        // /help's topic order Session Lifecycle, Defining the Rule Base, Working Memory,
+        // Querying, Introspection and Persistence — the same registration-order-is-topic-order
+        // mechanism US-05 task T5 built, unchanged.
         //
         // HelpCommand is handed a Supplier<CommandRegistry>, not commandRegistry itself: it
         // is one of the commands this very registry is built from, so the registry does not
@@ -123,6 +137,7 @@ public final class Shell implements AutoCloseable {
                 new HelpCommand(this::commandRegistry),
                 new ClasspathCommand(this::ruleBase, ruleBaseInspector, snippetStore),
                 new ResetCommand(this::resetSession, this::resetFacts),
+                new EvalCommand(this::ruleBase, factCodec),
                 new InsertCommand(factCodec, factHandleRegistry, this::session),
                 new FactsCommand(factHandleRegistry, factCodec, this::session,
                         name -> ruleBase().factType(name)),
@@ -313,8 +328,11 @@ public final class Shell implements AutoCloseable {
                 buffer.start(kind, line);
                 yield Optional.empty();
             }
+            // US-09: replaces the earlier "not a command or a recognized definition" NoOp,
+            // which was suppressible by --quiet and silent on what to do instead. Honest only
+            // because /eval now exists (P-11).
             case InputClassifier.Classification.Unknown ignored ->
-                    Optional.of(new Outcome.NoOp("not a command or a recognized definition: " + line));
+                    Optional.of(new Outcome.NotADefinition(line.strip()));
         };
     }
 
@@ -415,6 +433,8 @@ public final class Shell implements AutoCloseable {
             case IMPORT -> submitImport(verbatimSource);
             case DECLARE -> submitDeclaration(verbatimSource);
             case RULE -> submitRule(verbatimSource);
+            case FUNCTION -> submitFunction(verbatimSource);
+            // GLOBAL and QUERY still fall through here until US-11 and US-10 land.
             default -> new Outcome.NoOp(kind + " is not supported yet");
         };
     }
@@ -712,6 +732,113 @@ public final class Shell implements AutoCloseable {
             case RuleBase.BuildResult.Rejected(var failures) ->
                     rejected(failures, preamble.lineCount(), verbatimSource);
         };
+    }
+
+    /**
+     * US-09. A function is cheap in exactly the way an import is (`C-1` does not reach it,
+     * measured with a control in {@code FunctionContractTest}), and cheaper still: unlike an
+     * import, a function body cannot reference a global under any arrangement — {@code
+     * declarePreamble()} (package line alone) is reused as-is rather than a third near-identical
+     * method, since a function's preamble policy is identical to a {@code declare} resource's
+     * for a different reason (a {@code declare} is excluded because rewriting it is destructive,
+     * {@code D-13}; a function is excluded because it cannot see a global regardless).
+     *
+     * <p>No {@link #primeAgendaIfSafe()} call: verified directly (task T3's own spike, folded
+     * into the milestone's measurements) that adding a function resource with an unfired fact
+     * already present and an existing rule matching it does not retrigger {@code C-10} — a
+     * function introduces no new left-hand side for a fact to be matched against, so there is
+     * nothing for {@code C-10}'s mechanism to reach. Calling it here anyway would guard against
+     * a defect that cannot occur (`P-4`).
+     *
+     * <p>No pre-emptive duplicate-name check either: {@code snippetStore.activeByName} is
+     * kind-agnostic and checked exactly as {@link #submitRule} checks it, so a second submission
+     * of an existing function's name always reaches {@code RuleBase.replace}, never a second
+     * {@code RuleBase.add} of a live name — the only way the engine's own raw, misattributed
+     * duplicate-function diagnostic (`FunctionContractTest`'s own pinned case) is ever produced.
+     * The existing redefinition path already closes this, the same way it already closes it for
+     * {@code RULE}.
+     */
+    private Outcome submitFunction(String verbatimSource) {
+        Matcher matcher = FUNCTION_HEADER.matcher(verbatimSource);
+        if (!matcher.find()) {
+            return new Outcome.Rejected(List.of(new Outcome.Diagnostic(
+                    null, "cannot read a function signature from this definition",
+                    1, null, verbatimSource.strip())));
+        }
+        String definedName = matcher.group(1);
+        List<Outcome.FieldSpec> parameters = parseFunctionParameters(matcher.group(2));
+
+        PreambleBuilder.Preamble preamble = declarePreamble();
+        String content = preamble.text() + verbatimSource;
+
+        Optional<Snippet> previousActive = snippetStore.activeByName(definedName);
+        SnippetId candidateId = snippetStore.previewNextId();
+        String path = ResourceNamer.path(candidateId);
+
+        RuleBase.BuildResult result = build(path, content, previousActive.orElse(null));
+
+        return switch (result) {
+            case RuleBase.BuildResult.Success ignored -> {
+                SnippetStore.InstallResult install =
+                        snippetStore.installFunction(definedName, verbatimSource, path);
+                yield functionOutcome(install, definedName, parameters, previousActive.orElse(null));
+            }
+            case RuleBase.BuildResult.Rejected(var failures) ->
+                    rejected(failures, preamble.lineCount(), verbatimSource);
+        };
+    }
+
+    /**
+     * Mirrors {@link #ruleOutcome}, generalised to carry a function's own parameter list —
+     * {@code Outcome.Defined}/{@code Outcome.Replaced} already carry {@code List<FieldSpec>}
+     * for a declared type's fields, and a parameter list is structurally the same shape
+     * ({@code name} paired with {@code type}), so this reuses it rather than inventing a
+     * fourth record for a confirmation that only needs two.
+     */
+    private Outcome functionOutcome(SnippetStore.InstallResult install, String definedName,
+            List<Outcome.FieldSpec> fields, @Nullable Snippet previousActive) {
+        return Optional.ofNullable(previousActive)
+                .map(prev -> (Outcome) new Outcome.Replaced(install.installed().id().value(),
+                        prev.id().value(), SnippetKind.FUNCTION, definedName, fields))
+                .orElseGet(() -> new Outcome.Defined(
+                        install.installed().id().value(), SnippetKind.FUNCTION, definedName, fields));
+    }
+
+    /**
+     * {@code <params>} split on top-level commas ({@link FactCodec#splitTopLevel}, already
+     * {@code public} for exactly this kind of reuse — {@code InsertCommand}'s own multi-value
+     * split uses it too), each segment split on its last run of whitespace into a
+     * {@code (type, name)} pair. A malformed segment (no whitespace at all — {@code
+     * FUNCTION_HEADER} already validated the outer parenthesized shape, so this is defensive
+     * depth, not a reachable path under any construct that regex accepts) is skipped rather
+     * than guessed at, since inventing a name here would misreport the very signature this
+     * confirmation exists to state accurately.
+     */
+    private static List<Outcome.FieldSpec> parseFunctionParameters(String rawParameters) {
+        if (rawParameters.isBlank()) {
+            return List.of();
+        }
+        List<Outcome.FieldSpec> parameters = new ArrayList<>();
+        for (String segment : FactCodec.splitTopLevel(rawParameters, ',')) {
+            String trimmed = segment.strip();
+            int lastWhitespace = lastWhitespaceIndex(trimmed);
+            if (lastWhitespace < 0) {
+                continue;
+            }
+            String type = trimmed.substring(0, lastWhitespace).strip();
+            String name = trimmed.substring(lastWhitespace + 1).strip();
+            parameters.add(new Outcome.FieldSpec(name, type));
+        }
+        return parameters;
+    }
+
+    private static int lastWhitespaceIndex(String text) {
+        for (int i = text.length() - 1; i >= 0; i--) {
+            if (Character.isWhitespace(text.charAt(i))) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     // ------------------------------------------------------------------------------ C-10's fix

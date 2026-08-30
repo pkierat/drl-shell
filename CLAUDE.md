@@ -189,6 +189,66 @@ tests to match. Two things to know:
   .feature` says why "The two builds disagree" is not independently transcribed, in its own
   header comment, rather than silently dropping the scenario `US-14`'s text still specifies.
 
+**M5 (`docs/tasks/M5/`) is under way.**
+[`milestone-a-complete-rule-language.adoc`](docs/tasks/M5/milestone-a-complete-rule-language.adoc)
+takes Epic B's last three constructs — `US-09` functions and `/eval`, `US-10`/`US-23` named
+queries, `US-11` globals — plus `US-11a` `/set`. Its measurements were run before it was
+written; read them before assuming a construct behaves like its neighbour, because **the three
+do not**:
+
+* **A `function` crosses resources like an `import`; a `global` does not (`C-1`).** Measured
+  with controls in four positions. But a function body *cannot reference a global at all* —
+  with or without a preamble copy — so `D-3`'s "rule, query and function resources carry a
+  preamble" narrows: function resources are excluded from invalidation, joining `D-13`'s
+  declare exclusion for a different reason (pointless, not destructive). A **query** resource
+  *does* need its preamble copy, control-verified, and will stay in the invalidation set once
+  `US-10`/`US-11` build it.
+* **Two `global` declarations of one name with conflicting types are accepted silently and the
+  last one wins** — rules compiled against the earlier type still compile, then fail at fire
+  time with a null global. That is `C-20`'s shape, but the contrast matters: unlike an import,
+  a global binding is *not* sticky, so dropping and re-declaring one genuinely works. Not yet
+  guarded against in code — `US-11`'s own task.
+* **A DRL function is unreachable from MVEL**, which is what Appendix C item 6 and Open Question
+  6 both assumed for `/eval`. `KiePackage.getFunctionNames()` reports it while no class exists to
+  load. `/eval` is therefore `D-10`'s transient query, not an MVEL call — built and working,
+  including the `from`-flattens-collections and `from`-rejects-void traps and the
+  `singletonList` wrapper that closes both.
+* **Preamble invalidation re-fires, confirmed at three sizes** (20 rewritten rules → 20
+  re-fires), and it is the *rewrite* that costs, not the rebuild: replacing a function resource
+  triggers the same full rebuild and re-fires nothing (measured in `FunctionContractTest`).
+  M4's finding stands, and the bill belongs to `US-11` alone now that functions are confirmed
+  exempt.
+
+**`US-09` is done** ([`us-09.adoc`](docs/tasks/M5/us-09.adoc)). `function ... { }` and
+`/eval <expression>` ship. Three things to know before touching either again:
+
+* **A function is the cheapest construct this shell installs, cheaper even than an import.**
+  `Shell.submitFunction` carries no preamble beyond the package line (`declarePreamble()`,
+  reused as-is) and calls `primeAgendaIfSafe()` *never* — verified directly that adding a
+  function resource with an unfired fact present and a matching rule already installed does
+  not retrigger `C-10`, because a function introduces no new left-hand side for a fact to be
+  matched against. A future construct that *does* add a left-hand side (a query, `US-10`) must
+  not copy this omission without re-verifying it.
+* **Redefining a function does not retroactively re-fire, and the story was wrong until it was
+  amended.** `docs/user-stories.adoc`'s original "Redefine a function" scenario said rules
+  calling it "use the new behaviour on the next `/fire`" with no qualification — measured
+  false: a fact already matched and fired over stays fired-over; only a fact matched for the
+  first time after the redefinition sees the new body. Split into two scenarios so `P-2` had
+  something unambiguous to fail against. The general lesson: a redefinition's blast radius on
+  an *already-fired* fact is never safe to assume from a construct's own "safe to redefine"
+  measurement — the two are different claims, confirmed different here.
+* **`/eval` reuses `QueryRunner`'s `D-10` machinery a second time, not MVEL** — `Open Question
+  6` assumed MVEL and was wrong: no loadable class exists for a DRL function, even though
+  `KiePackage.getFunctionNames()` reports it by name. `QueryRunner.evaluate` wraps the
+  expression in `java.util.Collections.singletonList((Object) (...))` rather than a bare
+  `from (...)`, closing two traps a bare `from` has: a returned collection flattening into one
+  row per element, and a `void`-returning call being rejected at build time. The one residual,
+  stated rather than hidden: a genuine `null` result and a `void` call both report no value —
+  `/eval` cannot tell them apart, and neither can any caller of `QueryRunner.evaluate`.
+  `FactCodec.renderAny` — the same declared-type-or-plain-value rendering rule `/query`'s
+  bound cells already needed — was extracted on this, its second real caller; `QueryCommand
+  .renderCell` is now a one-line delegate to it.
+
 Two things from M3 worth knowing before touching the introspection or
 confirmation layers again:
 
@@ -213,12 +273,16 @@ it bites:
 
 - A rule cannot see a **global** declared in a sibling resource — not from its consequence and
   not from its constraint — and the incremental build reports success anyway (`C-1`, `C-5`).
-  **An `import`, by contrast, crosses resources fine**: measured in all four positions with
-  controls, which is why `C-1` carries a correction and why the preamble is a globals
-  mechanism only (`C-1`, `D-3`, `D-13`, all amended 2026-08-30). Do not reason about the two
-  as one thing; an earlier version of this file did. **And measure it through a live
-  container** — a cold `buildAll()` shows both halves green and proves nothing (`C-1`'s second
-  correction, `US-06`).
+  **An `import` and a `function`, by contrast, both cross resources fine** — a `function`
+  measured with the identical four-position control discipline, M5 — which is why `C-1` now
+  carries three corrections and why the preamble is a globals mechanism only, prepended to
+  rule and query resources alone (`C-1`, `D-3`, `D-13`, amended 2026-08-30 and again M5). Do
+  not reason about `import`/`function` and `global` as one thing; an earlier version of this
+  file did, twice. **A `function` cannot see a global at all**, with or without a preamble
+  copy — measured identical either way — so it is excluded from `D-3`'s invalidation set for
+  the opposite reason `import` is included in nothing: there was never anything a preamble
+  could enable for it. **And measure it through a live container** — a cold `buildAll()` shows
+  every half green and proves nothing (`C-1`'s second correction, `US-06`).
 - **A fact handle from a discarded session is null to one session and fatal to another**
   (`C-21`). `getObject` answers `null` — indistinguishable from a retracted fact — and `delete`
   throws a raw `NullPointerException` out of `drools-core`, past every guard this shell has. A

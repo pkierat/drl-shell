@@ -133,6 +133,15 @@ public final class TextRenderer {
             case Outcome.ClasspathRejected rejected -> Optional.of(classpathRejected(rejected));
             // A confirmation of a mutation (US-03), suppressible by --quiet like Dropped/Saved.
             case Outcome.SessionReset ignored -> confirmation(options, "Session reset.");
+            // /eval's entire answer (US-09) — same reasoning as QueryResult, not suppressed
+            // by --quiet.
+            case Outcome.Evaluated evaluated -> Optional.of(evaluated.rendered());
+            // An error (US-09, P-7), never suppressed — a thrown evaluation is exactly as
+            // much an error as a thrown consequence (FireFailed's own treatment).
+            case Outcome.EvalFailed failed -> Optional.of(evalFailed(failed, options));
+            // An error (US-09, P-7), never suppressed — UnknownCommand's own treatment for
+            // the DRL-input equivalent of an unrecognized /command.
+            case Outcome.NotADefinition notADefinition -> Optional.of(notADefinition(notADefinition));
         };
     }
 
@@ -307,6 +316,28 @@ public final class TextRenderer {
                 .map(name -> "/" + name)
                 .collect(Collectors.joining(", "));
         return message + " Did you mean: " + suggestions + "?";
+    }
+
+    /**
+     * {@code /eval} (US-09): a runtime failure, named by the expression and the message the
+     * failure actually carried — the same visual register as a {@code Rejected} diagnostic
+     * (colourised the same way under {@code colorize}), but not {@link #rejected} itself: this
+     * is not a compile diagnostic, and reusing that wording would claim a location this
+     * failure does not have.
+     */
+    private static String evalFailed(Outcome.EvalFailed failed, Options options) {
+        String header = "Error evaluating '" + failed.expression() + "': " + failed.message();
+        return colorize(header, options);
+    }
+
+    /**
+     * Bare input that is neither a {@code /command} nor a recognized DRL construct (US-09) —
+     * names {@code /eval} as the escape hatch, honest only because that command now exists
+     * (P-11).
+     */
+    private static String notADefinition(Outcome.NotADefinition notADefinition) {
+        String input = notADefinition.input();
+        return "'" + input + "' is not a DRL definition. Did you mean '/eval " + input + "'?";
     }
 
     /**
@@ -627,6 +658,11 @@ public final class TextRenderer {
         return switch (defined.kind()) {
             case DECLARE -> "Declared type " + defined.name() + fieldList(defined.fields());
             case RULE -> "Defined rule \"" + defined.name() + "\"  [snippet " + defined.snippetId() + "]";
+            // US-09: the same fieldList helper DECLARE already uses — a parameter list is
+            // structurally the same shape as a declared type's field list, so it reads
+            // naturally as a signature: "Defined function twice(n: int)  [snippet 6]".
+            case FUNCTION -> "Defined function " + defined.name() + fieldList(defined.fields())
+                    + "  [snippet " + defined.snippetId() + "]";
             default -> throw new IllegalArgumentException("no confirmation wording for " + defined.kind() + " yet");
         };
     }
@@ -642,6 +678,9 @@ public final class TextRenderer {
                 + replaced.previousSnippetId() + "]";
         return switch (replaced.kind()) {
             case RULE -> "Replaced rule \"" + replaced.name() + "\"" + suffix;
+            // US-09: a function's name is bare in DRL (`function int twice(...)`, not a
+            // quoted string the way a rule's is), so this case does not copy RULE's wording.
+            case FUNCTION -> "Replaced function " + replaced.name() + suffix;
             default -> throw new IllegalArgumentException("no confirmation wording for " + replaced.kind() + " yet");
         };
     }

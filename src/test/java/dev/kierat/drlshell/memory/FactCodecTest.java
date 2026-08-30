@@ -324,6 +324,40 @@ class FactCodecTest {
     }
 
     @Nested
+    @DisplayName("renderAny: the D-16 rendering rule shared by /query's bound cells and "
+            + "/eval's result (US-09 task T5)")
+    class RenderAny {
+
+        @Test
+        @DisplayName("T5's own first failing test: a declared-type instance renders as its "
+                + "full assignment-notation literal")
+        void aDeclaredTypeInstanceRendersAsItsLiteral() {
+            declarePerson();
+            Object ann = constructedFact("Person", Map.of("name", "\"Ann\"", "age", "30"));
+
+            assertThat(codec.renderAny(ann)).isEqualTo("Person(name=\"Ann\", age=30)");
+        }
+
+        @Test
+        @DisplayName("a scalar renders through the plain value rule, not as a fact literal")
+        void aScalarRendersThroughThePlainValueRule() {
+            assertThat(codec.renderAny(42)).isEqualTo("42");
+            assertThat(codec.renderAny("hi")).isEqualTo("\"hi\"");
+        }
+
+        @Test
+        @DisplayName("null renders as the literal text 'null'")
+        void nullRendersAsLiteralNull() {
+            assertThat(codec.renderAny(null)).isEqualTo("null");
+        }
+
+        private Object constructedFact(String typeName, Map<String, String> assignments) {
+            FactConstructionResult result = codec.constructFromAssignments(typeName, assignments);
+            return ((FactConstructionResult.Constructed) result).fact();
+        }
+    }
+
+    @Nested
     @DisplayName("reading a fact's fields with their declared types (US-20 task T3)")
     class FieldDetailsOf {
 

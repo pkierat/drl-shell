@@ -472,14 +472,26 @@ this constraint must be *tested*, not what it says:
   ordinary, recoverable rejection. `P-6` covers it either way, and the preamble is still what
   makes a rule using a global work at all.
 
-*Therefore:* rule, query and function resources carry a generated preamble containing the
-`package` declaration and all active *globals*. Adding or changing a global invalidates those
-resources and rebuilds them. Imports need no preamble and no invalidation: an `import` is one
-more ordinary single-line snippet in its own resource, and adding one rebuilds nothing.
+*Third correction, `US-09` — a function crosses resources like an import, and cannot see a
+global at all.* Measured with the same four-position control discipline the import half
+above used: a function alone in a sibling resource is callable from a rule's consequence, a
+rule's constraint, another function, and a query — control removed, each rejected
+(`FunctionContractTest`). A function body referencing a global is rejected identically *with*
+a preamble copy of the global and *without* one — the same control this document's own
+methodology requires, run in `FunctionContractTest` — so a preamble could never have helped a
+function see one. A function is therefore not the third member of the "carries a preamble"
+group this section's own *Therefore* used to name; it belongs beside `declare` in the
+excluded group instead, for a different reason (see below).
 
-*But not declare resources* — rebuilding one of those is destructive (<<c6>>), so they are
-excluded from preamble invalidation. This is safe because a declaration cannot reference a
-global. See <<d13>>.
+*Therefore:* rule and query resources carry a generated preamble containing the `package`
+declaration and all active *globals*. Adding or changing a global invalidates those resources
+and rebuilds them. Imports need no preamble and no invalidation: an `import` is one more
+ordinary single-line snippet in its own resource, and adding one rebuilds nothing.
+
+*But not declare or function resources.* A `declare` is excluded because rewriting it is
+destructive (<<c6>>) — this is safe because a declaration cannot reference a global. A
+`function` is excluded for a different reason: it cannot reference a global under any
+arrangement, so there is nothing a preamble could ever enable for it. See <<d13>>.
 
 *And a cost that moves with it:* rewriting a rule resource is safe but not quiet — measured,
 every rebuilt rule re-matches the facts already in working memory and its consequence runs
@@ -1510,8 +1522,17 @@ the risk is bounded by making the spike above a test that fails loudly on upgrad
 === D-3 Every resource carries a generated preamble
 
 Forced by <<c1>>, and scoped by <<c6>>. `PreambleBuilder` composes `package` + all active
-globals, and it is prepended to rule, query and function resources only. Changing a global
-rebuilds exactly those, and never a declare resource (<<d13>>).
+globals, and it is prepended to rule and query resources only. Changing a global rebuilds
+exactly those, and never a declare or function resource (<<d13>>).
+
+*Amended, M5 — a function resource is excluded too, and for a different reason than
+`declare`.* Version 1.1 of this decision named "rule, query and function" as the preamble's
+three targets, on the same "included on the same reasoning" logic <<c1>>'s own original text
+used for imports. Measured with a control (<<c1>>'s third correction, `FunctionContractTest`):
+a function body cannot reference a global at all, with or without a preamble copy — there was
+never anything for the preamble to enable there. A `declare` is excluded because rewriting it
+is destructive; a `function` is excluded because rewriting it is pointless. Two different
+reasons landing on the same exclusion, not one reason found twice.
 
 *Amended, M4 — this is a globals mechanism, not an imports one.* <<c1>>'s correction measures
 that an import declared in any resource is visible to every resource, so imports are not
@@ -2056,6 +2077,15 @@ for is unchanged.
 never by comparing `FactType` or `Class` identity, both of which <<c6>> shows to be
 unreliable for this question.
 
+*A second exclusion joins this one, M5, for a different reason.* A function resource is also
+excluded from `<<d3>>`'s preamble invalidation (that decision's own amendment note), but not
+because rewriting it is destructive — replacing a function resource is measured safe, cheap,
+and quiet for a fact already fired over (`FunctionContractTest`). It is excluded because it
+cannot reference a global under any arrangement, so invalidating it on a global's arrival
+would rewrite a resource with nothing to gain from the rewrite. `declare` and `function` now
+share one exclusion for two independent reasons; a future third exclusion should not assume
+it inherits either reason without checking.
+
 [#d19]
 === D-19 `RuleBaseInspector` reads the `KieBase`; the command joins it with `SnippetStore`
 
@@ -2452,14 +2482,16 @@ declare Person … end   (Person facts already in working memory)
   errors never reach MVEL
 
 | Preamble invalidation makes globals feel expensive — and *loud*
-| A rebuild of every rule, query and function resource on each `global`
-| *Halved and re-aimed, M4.* Imports no longer invalidate anything (<<c1>>'s correction), so
-  the burst-at-session-start case this risk was written for is gone. What remains is
-  `US-11`'s alone, and the cost is not only time: measured, every rebuilt rule re-matches the
-  facts already in working memory, so the next fire runs consequences that had already run.
-  Bounded by <<d13>>, which excludes declare resources. `US-21`'s "activations are pending"
-  indicator is the natural place to surface the re-activation rather than let it arrive
-  unexplained
+| A rebuild of every rule and query resource on each `global`
+| *Halved twice, M4 and M5.* Imports no longer invalidate anything (<<c1>>'s correction), so
+  the burst-at-session-start case this risk was written for is gone. Functions do not either
+  (<<c1>>'s third correction, M5): a function cannot reference a global under any
+  arrangement, so it is bounded out of the invalidation set the same way <<d13>> already
+  bounds out `declare`. What remains is `US-11`'s alone — rule and query resources only — and
+  the cost is not only time: measured, every rebuilt rule re-matches the facts already in
+  working memory, so the next fire runs consequences that had already run. `US-21`'s
+  "activations are pending" indicator is the natural place to surface the re-activation
+  rather than let it arrive unexplained
 |===
 
 [#open]
@@ -2497,8 +2529,17 @@ spike.
   of them.
 
 | 6
-| *Resolved.* MVEL for `/eval` and `/global`, consistent with <<d9>> and with DRL
-  consequences.
+| *Superseded for `/eval`, M5 — MVEL cannot reach a DRL function.* Measured: no loadable class
+  exists for a DRL function (`shell.twice`, `shell.Functions`, and every other guessed name
+  all raise `ClassNotFoundException`), even though `KiePackage.getFunctionNames()` reports it
+  by name. `/eval` is therefore `<<d10>>`'s transient-query mechanism, reused a second time
+  (`QueryRunner.evaluate`), not an MVEL call — the expression is wrapped in `java.util
+  .Collections.singletonList((Object) (...))` rather than a bare `from (...)`, which closes
+  two measured traps: a returned collection flattening into one row per element, and a
+  `void`-returning call being rejected outright at build time. The one residual limit: a
+  genuinely `null` result and a `void` call are indistinguishable, both reporting no value.
+  Still resolved for `/global`, not yet built (`US-11`) — MVEL remains the answer there, since
+  a global is a plain value, not a function.
 
 | 7
 | *Closed by measurement.* Ad-hoc queries cost 13.5 ms with 200 facts in working memory; no
@@ -2607,7 +2648,7 @@ built too, for `US-03`; the swap itself is not, and stays its own story.
 | `SnippetStore`, `DiagnosticMapper` | US-14, US-15, US-26, US-27, US-29, US-30
 | `PreambleBuilder`, `RuleBase` | US-06, US-07, US-08, US-09, US-10, US-11, US-14, US-15
 | `FactCodec`, `FactHandleRegistry` | US-16 – US-20
-| `QueryRunner` | US-19, US-23, US-24
+| `QueryRunner` | US-09, US-19, US-23, US-24
 | `AgendaInspector`, `SessionHolder` | US-21, US-22
 | `RuleBaseInspector` | US-28
 | `DrlWriter` | US-29

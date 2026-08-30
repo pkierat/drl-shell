@@ -46,6 +46,15 @@ public final class SnippetStore {
     }
 
     /**
+     * Installs a function as the new {@code ACTIVE} snippet for {@code definedName} (US-09) —
+     * the redefinition bookkeeping is identical to {@link #installDeclaration}'s and {@link
+     * #installRule}'s; only the {@link Snippet} subtype constructed differs.
+     */
+    public InstallResult installFunction(String definedName, String verbatimSource, String resourcePath) {
+        return install(SnippetKind.FUNCTION, definedName, verbatimSource, resourcePath);
+    }
+
+    /**
      * Installs an import (US-06). {@code definedName} is the simple name it introduces into
      * scope — {@code Order} for {@code com.acme.pricing.Order}, {@code max} for
      * {@code import static java.lang.Math.max} — which is what {@code /list} shows and what
@@ -96,6 +105,8 @@ public final class SnippetStore {
             case DECLARE -> new Snippet.Declaration(
                     id, definedName, verbatimSource, resourcePath, SnippetStatus.ACTIVE);
             case RULE -> new Snippet.Rule(
+                    id, definedName, verbatimSource, resourcePath, SnippetStatus.ACTIVE);
+            case FUNCTION -> new Snippet.Function(
                     id, definedName, verbatimSource, resourcePath, SnippetStatus.ACTIVE);
             default -> throw new IllegalArgumentException("no Snippet subtype installable for " + kind);
         };

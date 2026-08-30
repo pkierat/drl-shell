@@ -780,8 +780,11 @@ class ShellTest {
             List<String> topicsInOrder = ((Outcome.CommandsListed) result.orElseThrow()).commands().stream()
                     .map(Outcome.CommandSummary::topic).distinct().toList();
 
+            // US-09 inserts /eval's own topic, "Defining the Rule Base" (Epic B), right after
+            // Session Lifecycle (Epic A) and ahead of Working Memory (Epic C) — Epic order.
             assertThat(topicsInOrder).containsExactly(
-                    "Session Lifecycle", "Working Memory", "Querying", "Introspection and Persistence");
+                    "Session Lifecycle", "Defining the Rule Base", "Working Memory", "Querying",
+                    "Introspection and Persistence");
         }
     }
 
@@ -2491,7 +2494,9 @@ class ShellTest {
     void executeNeverThrowsForUnrecognizedInput() {
         assertThatCode(() -> {
             Optional<Outcome> result = shell.execute("banana");
-            assertThat(result.orElseThrow()).isInstanceOf(Outcome.NoOp.class);
+            // US-09: bare, unrecognized input now reports Outcome.NotADefinition (naming
+            // /eval as the escape hatch) rather than a generic, suppressible NoOp.
+            assertThat(result.orElseThrow()).isInstanceOf(Outcome.NotADefinition.class);
         }).doesNotThrowAnyException();
     }
 
@@ -3166,6 +3171,235 @@ class ShellTest {
         void anUnrecognizedArgumentIsANoOp() {
             assertThat(shell.execute("/reset bogus").orElseThrow()).isInstanceOfSatisfying(
                     Outcome.NoOp.class, noOp -> assertThat(noOp.explanation()).contains("bogus"));
+        }
+    }
+
+    @Nested
+    @DisplayName("US-09: define functions")
+    class Functions {
+
+        @Test
+        @DisplayName("T3's own first failing test: a complete function defines immediately, "
+                + "reporting its name and parameter list as the signature")
+        void definingAFunctionReportsItsSignature() {
+            Outcome result = shell.execute("function int twice(int n) { return n * 2; }").orElseThrow();
+
+            assertThat(result).isInstanceOfSatisfying(Outcome.Defined.class, defined -> {
+                assertThat(defined.kind()).isEqualTo(SnippetKind.FUNCTION);
+                assertThat(defined.name()).isEqualTo("twice");
+                assertThat(defined.fields())
+                        .extracting(Outcome.FieldSpec::name, Outcome.FieldSpec::type)
+                        .containsExactly(org.assertj.core.groups.Tuple.tuple("n", "int"));
+            });
+        }
+
+        @Test
+        @DisplayName("a function with several parameters and a fully-qualified return type "
+                + "reports every parameter, in order")
+        void severalParametersAreReportedInOrder() {
+            Outcome result = shell.execute(
+                    "function java.util.List twoOf(int lo, String label) { return null; }").orElseThrow();
+
+            assertThat(result).isInstanceOfSatisfying(Outcome.Defined.class,
+                    defined -> assertThat(defined.fields())
+                            .extracting(Outcome.FieldSpec::name, Outcome.FieldSpec::type)
+                            .containsExactly(
+                                    org.assertj.core.groups.Tuple.tuple("lo", "int"),
+                                    org.assertj.core.groups.Tuple.tuple("label", "String")));
+        }
+
+        @Test
+        @DisplayName("a parameterless function reports an empty parameter list, not an error")
+        void aParameterlessFunctionReportsNoFields() {
+            Outcome result = shell.execute("function int answer() { return 42; }").orElseThrow();
+
+            assertThat(result).isInstanceOfSatisfying(Outcome.Defined.class,
+                    defined -> assertThat(defined.fields()).isEmpty());
+        }
+
+        @Test
+        @DisplayName("a function is callable from a rule defined afterward, in a separate submission")
+        void aFunctionIsCallableFromALaterRule() {
+            shell.execute("function int twice(int n) { return n * 2; }");
+            shell.execute("""
+                    declare Num
+                        v : int
+                    end
+                    """);
+
+            Outcome ruleResult = shell.execute("""
+                    rule "r"
+                    when
+                        $n : Num()
+                    then
+                        System.out.println(twice($n.getV()));
+                    end
+                    """).orElseThrow();
+
+            assertThat(ruleResult).isInstanceOf(Outcome.Defined.class);
+        }
+
+        @Test
+        @DisplayName("redefining a function reports Replaced, naming both snippet ids")
+        void redefiningAFunctionReportsReplaced() {
+            Outcome.Defined first = (Outcome.Defined)
+                    shell.execute("function int twice(int n) { return n * 2; }").orElseThrow();
+
+            Outcome second =
+                    shell.execute("function int twice(int n) { return n * 100; }").orElseThrow();
+
+            assertThat(second).isInstanceOfSatisfying(Outcome.Replaced.class, replaced -> {
+                assertThat(replaced.kind()).isEqualTo(SnippetKind.FUNCTION);
+                assertThat(replaced.name()).isEqualTo("twice");
+                assertThat(replaced.previousSnippetId()).isEqualTo(first.snippetId());
+                assertThat(replaced.snippetId()).isNotEqualTo(first.snippetId());
+            });
+        }
+
+        @Test
+        @DisplayName("US-09's amended scenario: a fact already fired over does not re-fire "
+                + "when the function it calls is redefined, through Shell end to end")
+        void redefiningDoesNotRefireAnAlreadyMatchedFact() {
+            shell.execute("function int twice(int n) { return n * 2; }");
+            shell.execute("""
+                    declare Num
+                        v : int
+                    end
+                    """);
+            shell.execute("""
+                    rule "r"
+                    when
+                        $n : Num()
+                    then
+                        twice($n.getV());
+                    end
+                    """);
+            shell.execute("/insert Num(v = 5)");
+            assertThat(shell.execute("/fire").orElseThrow())
+                    .isInstanceOfSatisfying(Outcome.RulesFired.class,
+                            fired -> assertThat(fired.total()).isEqualTo(1));
+
+            shell.execute("function int twice(int n) { return n * 100; }");
+
+            assertThat(shell.execute("/fire").orElseThrow())
+                    .as("the already-matched fact must not re-activate merely because the "
+                            + "function it calls changed")
+                    .isEqualTo(new Outcome.RulesFired(0, List.of(), false));
+        }
+
+        @Test
+        @DisplayName("a malformed function header is rejected with a located diagnostic, "
+                + "never an uncaught exception")
+        void aMalformedFunctionHeaderIsRejected() {
+            assertThatCode(() -> shell.execute("function () { }"))
+                    .as("execute never throws for user input (P-6)")
+                    .doesNotThrowAnyException();
+
+            Outcome result = shell.execute("function () { }").orElseThrow();
+            assertThat(result).isInstanceOf(Outcome.Rejected.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("US-09: /eval")
+    class Eval {
+
+        @Test
+        @DisplayName("T6's own first failing test: /eval 2 + 2 evaluates to 4, and the "
+                + "session is not modified")
+        void evalArithmeticEvaluatesAndDoesNotModifyTheSession() {
+            Outcome result = shell.execute("/eval 2 + 2").orElseThrow();
+
+            assertThat(result).isInstanceOfSatisfying(Outcome.Evaluated.class,
+                    evaluated -> assertThat(evaluated.rendered()).isEqualTo("4"));
+            assertThat(shell.session().getFactCount())
+                    .as("the story's own \"the session is not modified\"")
+                    .isZero();
+        }
+
+        @Test
+        @DisplayName("/eval calls a defined function directly")
+        void evalCallsAFunction() {
+            shell.execute("function int twice(int n) { return n * 2; }");
+
+            Outcome result = shell.execute("/eval twice(21)").orElseThrow();
+
+            assertThat(result).isInstanceOfSatisfying(Outcome.Evaluated.class,
+                    evaluated -> assertThat(evaluated.rendered()).isEqualTo("42"));
+        }
+
+        @Test
+        @DisplayName("/eval of a declared-type expression renders the full fact literal")
+        void evalRendersADeclaredTypeAsItsLiteral() {
+            shell.execute("""
+                    declare Person
+                        name : String
+                        age  : int
+                    end
+                    """);
+
+            Outcome result = shell.execute("/eval new Person(\"Ann\", 31)").orElseThrow();
+
+            assertThat(result).isInstanceOfSatisfying(Outcome.Evaluated.class,
+                    evaluated -> assertThat(evaluated.rendered())
+                            .isEqualTo("Person(name=\"Ann\", age=31)"));
+            assertThat(shell.session().getFactCount())
+                    .as("evaluating never inserts what it constructs")
+                    .isZero();
+        }
+
+        @Test
+        @DisplayName("a syntax error is a located Rejected, not an uncaught exception")
+        void evalSyntaxErrorIsRejected() {
+            assertThatCode(() -> shell.execute("/eval 2 +"))
+                    .as("execute never throws for user input (P-6)")
+                    .doesNotThrowAnyException();
+
+            Outcome result = shell.execute("/eval 2 +").orElseThrow();
+            assertThat(result).isInstanceOf(Outcome.Rejected.class);
+        }
+
+        @Test
+        @DisplayName("a throwing function is reported as EvalFailed, naming the message")
+        void evalThrowingFunctionIsReportedAsFailed() {
+            shell.execute("function int boom() { throw new IllegalStateException(\"boom\"); }");
+
+            Outcome result = shell.execute("/eval boom()").orElseThrow();
+
+            assertThat(result).isInstanceOfSatisfying(Outcome.EvalFailed.class,
+                    failed -> assertThat(failed.message()).contains("boom"));
+        }
+
+        @Test
+        @DisplayName("an empty argument is a located no-op, naming the problem")
+        void evalWithNoArgumentIsANoOp() {
+            Outcome result = shell.execute("/eval").orElseThrow();
+
+            assertThat(result).isInstanceOfSatisfying(Outcome.NoOp.class,
+                    noOp -> assertThat(noOp.explanation()).contains("/eval"));
+        }
+    }
+
+    @Nested
+    @DisplayName("US-09: the bare-expression suggestion")
+    class BareExpression {
+
+        @Test
+        @DisplayName("T7's own first failing test: bare input reports NotADefinition, "
+                + "suggesting /eval with the exact same text")
+        void bareInputSuggestsEval() {
+            Outcome result = shell.execute("2 + 2").orElseThrow();
+
+            assertThat(result).isEqualTo(new Outcome.NotADefinition("2 + 2"));
+        }
+
+        @Test
+        @DisplayName("the suggestion is never suppressed by --quiet")
+        void theSuggestionIsNeverSuppressedByQuiet() {
+            Outcome result = shell.execute("2 + 2").orElseThrow();
+
+            TextRenderer.Options quiet = new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH);
+            assertThat(TextRenderer.render(result, quiet)).isPresent();
         }
     }
 

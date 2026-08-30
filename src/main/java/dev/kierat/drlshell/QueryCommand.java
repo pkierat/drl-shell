@@ -9,7 +9,6 @@ import dev.kierat.drlshell.definitions.DiagnosticMapper;
 import dev.kierat.drlshell.definitions.PreambleBuilder;
 import dev.kierat.drlshell.engine.RuleBase;
 import dev.kierat.drlshell.memory.FactCodec;
-import dev.kierat.drlshell.memory.FieldValue;
 import dev.kierat.drlshell.memory.QueryRunner;
 import dev.kierat.drlshell.memory.QueryRunner.QueryOutcome;
 
@@ -132,29 +131,13 @@ final class QueryCommand implements ShellCommand {
 
     /**
      * A bound value that is an instance of a currently-resolvable declared type (a whole-fact
-     * binding, e.g. {@code $p : Person(...)}) renders as the full assignment-notation literal,
-     * the same {@code factLiteral} every other fact rendering uses; anything else (a scalar, a
-     * {@code String}, a collection) renders through {@code FactCodec}'s own quoting/{@code
-     * null} rule. Told apart via {@code FactCodec.isDeclaredType}, not via {@code
-     * fieldsOf(value).isEmpty()} — an empty field list alone cannot distinguish a genuine
-     * scalar from a declared type with zero fields (e.g. a marker type), and the two must
-     * still render differently: {@code Type()}, not the engine's own generated
-     * {@code toString()} (found running the shell, milestone review F6).
+     * binding, e.g. {@code $p : Person(...)}) renders as the full assignment-notation literal;
+     * anything else (a scalar, a {@code String}, a collection) renders through {@code
+     * FactCodec}'s own quoting/{@code null} rule. {@code FactCodec.renderAny} centralises this
+     * (US-09, its second real caller — {@code /eval}'s own result needs the identical rule).
      */
     private String renderCell(Object value) {
-        if (value == null) {
-            return FactCodec.renderValue(null);
-        }
-        if (!factCodec.isDeclaredType(value)) {
-            return FactCodec.renderValue(value);
-        }
-        List<FieldValue> fields = factCodec.fieldsOf(value);
-        String fieldList = fields.stream()
-                .map(f -> f.name() + "=" + f.renderedValue())
-                .reduce((a, b) -> a + ", " + b)
-                .map(joined -> "(" + joined + ")")
-                .orElse("()");
-        return value.getClass().getSimpleName() + fieldList;
+        return factCodec.renderAny(value);
     }
 
     private Outcome toRejected(List<RuleBase.BuildFailure> failures, int preambleLineCount, String patterns) {

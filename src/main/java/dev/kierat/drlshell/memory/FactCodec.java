@@ -307,6 +307,30 @@ public final class FactCodec {
     }
 
     /**
+     * Renders any value the way this shell always does (D-16): a declared-type fact as its
+     * full literal ({@code Type(field=value, ...)}), everything else through {@link
+     * #renderValue}. Extracted on its second real caller — {@code /query}'s bound cells
+     * (US-24) already needed this exact rule, and {@code /eval}'s result (US-09) needs it too
+     * — rather than duplicated a second time (`P-4`: an abstraction is due on a second real
+     * caller, not before).
+     */
+    public String renderAny(Object value) {
+        if (value == null) {
+            return renderValue(null);
+        }
+        if (!isDeclaredType(value)) {
+            return renderValue(value);
+        }
+        List<FieldValue> fields = fieldsOf(value);
+        String fieldList = fields.stream()
+                .map(f -> f.name() + "=" + f.renderedValue())
+                .reduce((a, b) -> a + ", " + b)
+                .map(joined -> "(" + joined + ")")
+                .orElse("()");
+        return value.getClass().getSimpleName() + fieldList;
+    }
+
+    /**
      * {@code /update}'s no-op comparison (D-14, US-17 task T2). Not {@code Object.equals}
      * uniformly — a declared type's generated class has no meaningful {@code equals} of its
      * own, so two structurally identical instances would otherwise always compare unequal and

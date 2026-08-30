@@ -488,7 +488,13 @@ Scenario: Define a function
 Scenario: Redefine a function
   When I define a function whose name already exists
   Then the new definition replaces the old one
-  And rules that call it use the new behaviour on the next /fire
+  And a fact matched for the first time after the redefinition uses the new behaviour
+
+Scenario: A redefined function does not retroactively re-fire
+  Given a fact has already been matched and fired over by a rule that calls a function
+  When I redefine that function
+  Then the next /fire does not re-run that rule for that fact
+  And only a fact matched for the first time afterwards sees the new behaviour
 
 Scenario: Call a function directly
   When I type "/eval discount(100, 0.2)"
@@ -501,6 +507,29 @@ Scenario: A bare expression is not evaluated
   And it suggests "/eval 2 + 2"
   And nothing is evaluated
 ----
+
+NOTE: *"Redefine a function"* originally read "rules that call it use the new behaviour on
+the next `/fire`" without qualification — measured false as written (M5 milestone plan): a
+rule that has already matched and fired over a fact does not re-activate merely because a
+function it calls was redefined, so that fact's own `/fire` behaviour does not change. Only a
+fact matched for the *first time* after the redefinition sees the new function body — the
+same "add versus replace" distinction `US-14` already draws for a `declare`, here found to
+apply to a redefined function's *callers* rather than to the function resource itself. Split
+into two scenarios so `P-2`'s failing test has an unambiguous claim to fail against, rather
+than one scenario a reader could satisfy either way.
+
+NOTE: *"Confirmed with its signature"* is the function's name and parameter list — the same
+`name: type` notation a declared type's own confirmation already uses for its fields — not
+its return type, which the confirmation does not currently show. A deliberate, stated
+narrowing (`P-4`): the return type is available to a reader from the function's own verbatim
+source, one line up, the moment they defined it.
+
+NOTE: *`/eval`'s one stated limitation.* A function that returns `null`, and one declared
+`void`, are indistinguishable in `/eval`'s output — both print `null`. Measured: neither the
+Drools query mechanism `/eval` is built on, nor any wrapping this shell applies to it, can
+tell the two apart from the caller's side. Stated here rather than left for an author to
+discover, per `P-8`'s "nothing is truncated or capped silently" — the same discipline applied
+to a distinction that is lost rather than a value that is cut short.
 
 === US-10 Define named queries
 

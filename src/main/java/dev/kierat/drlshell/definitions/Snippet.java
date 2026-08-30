@@ -118,4 +118,35 @@ public sealed interface Snippet {
             return new Rule(id, definedName, verbatimSource, resourcePath, newStatus);
         }
     }
+
+    /**
+     * A DRL {@code function} (US-09). Carries nothing a {@link Rule} does not already carry —
+     * a function's parameter list is read from its own {@code verbatimSource} at confirmation
+     * time (by {@code Shell.submitFunction}), never stored a second way here.
+     */
+    record Function(
+            SnippetId id,
+            String definedName,
+            String verbatimSource,
+            String resourcePath,
+            SnippetStatus status) implements Snippet {
+
+        public Function {
+            java.util.Objects.requireNonNull(id, "id");
+            java.util.Objects.requireNonNull(definedName, "definedName");
+            java.util.Objects.requireNonNull(verbatimSource, "verbatimSource");
+            java.util.Objects.requireNonNull(resourcePath, "resourcePath");
+            java.util.Objects.requireNonNull(status, "status");
+        }
+
+        @Override
+        public SnippetKind kind() {
+            return SnippetKind.FUNCTION;
+        }
+
+        @Override
+        public Snippet withStatus(SnippetStatus newStatus) {
+            return new Function(id, definedName, verbatimSource, resourcePath, newStatus);
+        }
+    }
 }
