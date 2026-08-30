@@ -1591,6 +1591,22 @@ with no facts of that type all remain fully compliant, still proven by a test ea
   matters when the redefinition is *also* broken. It is the cheapest option and remains
   available if the accepted deviation proves troublesome in practice.
 
+[NOTE]
+====
+*Correction (M4, Open Question 12's bounded retirement):* "There is no way to validate the new
+declaration first" is narrower than it reads. It is true of the *live* resource — `<<c6>>` means
+rewriting it is destructive even to try — but a wholly *disposable* candidate build sidesteps
+that: `RuleBase.probeReplacement` compiles the redefinition into a second, throwaway
+`KieFileSystem` with no `KieContainer` and nothing promoted, so the `Class` it generates for the
+candidate type is never read by anything and `<<c6>>` has nothing to destroy. `Shell
+.submitDeclaration` now calls it before `<<c13>>`'s retraction, not after, so a redefinition that
+cannot compile costs nothing (`US-14`, as amended) — the deviation below survives only for the
+single path where the candidate and the live build disagree, narrowed rather than removed
+(`docs/tasks/M4/open-question-12.adoc`). Measured there, not merely argued: three representative
+redeclarations — a clean one, a broken `extends` clause, an ordinary unresolvable field type —
+were run through both the candidate probe and the live build, and every one agreed.
+====
+
 *In practice:* the failure path becomes structurally identical to the success path — collect,
 render, retract, list — differing only in which `Outcome` reports it and in whether the
 declared type itself changed. A rule author who breaks a redefinition mid-edit loses the
@@ -2508,17 +2524,21 @@ spike.
   Revisit if a caret becomes load-bearing for UX, not before.
 
 | 12
-| [[open-12-shadow-session]] *Partially resolved (M4), and split in two.* The half that
-  retires `US-14`'s `P-6` deviation is scoped into M4
-  (`docs/tasks/M4/milestone-a-replaceable-session.adoc`) in its *bounded* form: build the
-  candidate redeclaration into a second `RuleBase` off to the side and let it answer
-  destructively where destruction costs nothing; if it compiles, discard it and run `<<d5>>`'s
-  existing path against the live session, whose success is now known in advance; if it does
-  not, report and stop, having retracted nothing. Measured: two rule bases coexist without
-  disturbing one another, and a candidate build costs ~480 ms at 1 `declare` + 21 rules
-  against 47 ms for an ordinary submission at that size. `US-14`'s amended scenarios and the
-  narrowed deviation notice record what remains — the single path where the two builds could
-  disagree.
+| [[open-12-shadow-session]] *Resolved (M4), for its bounded half.* `RuleBase.probeReplacement`
+  builds the candidate redeclaration into a second, throwaway `KieFileSystem` off to the side and
+  lets it answer destructively where destruction costs nothing — `checkExtendsClause` runs first
+  (a bare `buildAll()` throws a raw `NullPointerException` for `C-7`'s unresolvable-supertype
+  case otherwise, measured); if the probe compiles, `Shell.submitDeclaration` runs `<<d5>>`'s
+  existing retract-then-replace path against the live session, whose success is now known in
+  advance; if it does not, the redefinition is an ordinary `Rejected` and nothing is ever
+  retracted. Measured (`docs/tasks/M4/open-question-12.adoc`): the candidate and the live build
+  agree for a clean redefinition, a broken `extends` clause, and an ordinary unresolvable field
+  type — the story's own stated honesty requirement, met by a test rather than an assumption. No
+  disagreement was reproduced for a plain `declare`; the one confirmed phase-1-vs-phase-2 gap
+  (`<<c5>>`) needs two resources added to a live container at different times, which a single
+  content-overlay redefinition never does. `US-14`'s amended scenarios and the narrowed
+  deviation notice — kept, not deleted — record what remains: the single path where the two
+  builds could still disagree.
 
 *What stays open is the other half:* actually *swapping* the candidate in, preserving facts
 across a successful redefinition and removing the paste-back step. <<c19>> measures why that
@@ -2555,8 +2575,9 @@ natural candidate to replace with this shadow-session swap, retiring the `P-6` d
 rather than merely scoping it.
 
 *Correction to that last sentence, M4.* Retiring the deviation turns out not to need the swap
-at all, only the candidate *build* — which is why the two halves separated. The indirection
-(<<d22>>) is still a prerequisite for the swap, and still not built.
+at all, only the candidate *build* — which is why the two halves separated, and the bounded
+half is now built (above). The indirection (<<d22>>) is a prerequisite for the swap and is now
+built too, for `US-03`; the swap itself is not, and stays its own story.
 |===
 
 == Component to Story Map

@@ -225,13 +225,22 @@ class ShellTest {
         }
 
         @Nested
-        @DisplayName("the declared P-6 deviation: a broken redefinition with facts present")
+        @DisplayName("Open Question 12, bounded retirement of D-5's P-6 deviation: a broken "
+                + "redefinition with facts present costs nothing (US-14, as amended)")
         class BrokenRedefinitionWithFactsPresent {
 
+            /**
+             * Was {@code reportsFailureAndListsWhatWasRetractedWhilePreviousTypeStaysInForce},
+             * asserting the exact opposite: through {@code 0.3.0} a broken redefinition still
+             * retracted every declared type's facts, because C-13 forced the shell to commit to
+             * the retraction before knowing whether the redefinition would compile. Watched
+             * failing against that code — {@code Outcome.Rejected} was not the type it returned
+             * — before {@code RuleBase.probeReplacement} existed to make this true.
+             */
             @Test
-            @DisplayName("reports TypeRedefinitionFailed, naming the failure and listing what "
-                    + "was retracted, and the previous type remains genuinely in force")
-            void reportsFailureAndListsWhatWasRetractedWhilePreviousTypeStaysInForce() {
+            @DisplayName("an ordinary Rejected, not TypeRedefinitionFailed: nothing is "
+                    + "retracted, the previous type and its facts are untouched")
+            void bothTheOutcomeAndTheFactsShowNothingWasTouched() {
                 declarePerson();
                 shell.execute("""
                         rule "adult"
@@ -241,6 +250,7 @@ class ShellTest {
                         end
                         """);
                 shell.execute("/insert Person(name = \"Ann\", age = 30)");
+                FactType personBeforeAttempt = shell.factType("Person");
 
                 Outcome outcome = shell.execute("""
                         declare Person extends NoSuchSupertype
@@ -249,25 +259,52 @@ class ShellTest {
                         end
                         """).orElseThrow();
 
-                assertThat(outcome).isInstanceOfSatisfying(Outcome.TypeRedefinitionFailed.class, failed -> {
-                    assertThat(failed.name()).isEqualTo("Person");
-                    assertThat(failed.diagnostics()).isNotEmpty();
-                    assertThat(failed.retracted()).singleElement().satisfies(
-                            row -> assertThat(row.fields()).extracting(Outcome.FieldValue::value)
-                                    .contains("\"Ann\"", "30"));
-                });
-                assertThat(shell.session().getFactCount())
-                        .as("the facts really are gone — this is the declared P-6 deviation")
-                        .isZero();
+                assertThat(outcome)
+                        .as("the ordinary shape, not the deviation's own — nothing was lost, "
+                                + "so there is nothing to report losing")
+                        .isExactlyInstanceOf(Outcome.Rejected.class);
+                assertThat(shell.factType("Person"))
+                        .as("the exact same generated Class, not merely an equal-looking one")
+                        .isSameAs(personBeforeAttempt);
+                assertThat(shell.session().getFactCount()).isEqualTo(1);
+                assertThat(shell.execute("/facts").orElseThrow()).isInstanceOfSatisfying(
+                        Outcome.FactsListed.class, listed -> assertThat(listed.rows())
+                                .as("Ann is not merely counted — still readable through her handle")
+                                .singleElement().satisfies(row -> assertThat(row.fields())
+                                        .extracting(Outcome.FieldValue::value)
+                                        .contains("\"Ann\"", "30")));
 
-                Outcome reinserted = shell.execute("/insert Person(name = \"Cid\", age = 40)").orElseThrow();
-                assertThat(reinserted).isInstanceOf(Outcome.Inserted.class);
                 Outcome fired = shell.execute("/fire").orElseThrow();
                 assertThat(fired).isInstanceOfSatisfying(Outcome.RulesFired.class,
                         rulesFired -> assertThat(rulesFired.total())
-                                .as("the previous Person definition, and the rule matching it, "
-                                        + "are genuinely still in force — not merely reported as such")
+                                .as("Ann still matches the rule that was already in force — "
+                                        + "not merely still present, still live")
                                 .isEqualTo(1));
+            }
+
+            @Test
+            @DisplayName("the diagnostic is the ordinary compilation error, saying nothing "
+                    + "about lost facts, because none were lost")
+            void theDiagnosticSaysNothingAboutLostFacts() {
+                declarePerson();
+                shell.execute("/insert Person(name = \"Ann\", age = 30)");
+
+                Outcome outcome = shell.execute("""
+                        declare Person extends NoSuchSupertype
+                            name : String
+                            age  : int
+                        end
+                        """).orElseThrow();
+
+                assertThat(outcome).isInstanceOfSatisfying(Outcome.Rejected.class,
+                        rejected -> assertThat(rejected.diagnostics()).isNotEmpty());
+                String rendered = TextRenderer.render(outcome,
+                        new TextRenderer.Options(false, false, TextRenderer.DEFAULT_TABLE_WIDTH))
+                        .orElseThrow();
+                assertThat(rendered)
+                        .contains("Rule base and working memory unchanged")
+                        .doesNotContain("Retracted")
+                        .doesNotContain("could not be restored");
             }
         }
 

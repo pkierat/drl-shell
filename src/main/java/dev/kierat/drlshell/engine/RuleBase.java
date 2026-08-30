@@ -211,17 +211,63 @@ public final class RuleBase implements AutoCloseable {
      * cannot observe anything the live build's own accumulated state would contribute. C-8's
      * fix is what makes this sound: every live build is already a fresh {@code KieBuilder} over
      * the whole file system, so there is no accumulated state for the candidate to be missing.
-     *
-     * <p>One parameter, because one caller needs one (P-4). The C-13/D-5 deviation retirement
-     * will want to overlay pending content on top of the current set; it can widen this
-     * signature when it has a caller for the wider shape.
      */
     public BuildResult probeWith(ClassLoader candidateClassLoader) {
+        return probeContent(currentContent, candidateClassLoader,
+                "an internal error occurred rebuilding the session against this classpath entry");
+    }
+
+    /**
+     * Rebuilds {@link #currentContent} with {@code pathsToRemove} removed and
+     * {@code newPath} → {@code newContent} overlaid, off to the side, over the <em>live</em>
+     * classloader — a content question, not a classpath one, so unlike {@link #probeWith} this
+     * never needs a different classloader (D-11/D-15 unaffected). Open Question 12's bounded
+     * retirement of US-14's D-5 deviation: proves a {@code declare} redefinition compiles
+     * <em>before</em> C-13 forces the live session to retract anything for it, in a place a
+     * failure costs nothing, because nothing here is ever promoted.
+     *
+     * <p><b>{@link #checkExtendsClause} runs first, exactly as {@link #install} runs it —
+     * measured, not assumed.</b> A bare {@code buildAll()} with no such guard throws a raw
+     * {@code NullPointerException} for an unresolvable {@code extends} clause (C-7's own shape),
+     * which would reintroduce for this candidate build the exact crash US-14 already fixed for
+     * the live one.
+     *
+     * <p>Otherwise identical to {@link #probeWith}: same "touches nothing live" property, same
+     * console capture, same C-8 reasoning for why the candidate's verdict is the live build's
+     * verdict — measured to hold for a plain {@code declare} redefinition specifically
+     * (`docs/tasks/M4/open-question-12.adoc`), not merely assumed by analogy with the classpath
+     * case.
+     */
+    public BuildResult probeReplacement(List<String> pathsToRemove, String newPath, String newContent) {
+        Optional<BuildFailure> supertypeProblem = checkExtendsClause(newPath, newContent);
+        if (supertypeProblem.isPresent()) {
+            return new BuildResult.Rejected(List.of(supertypeProblem.get()));
+        }
+
+        Map<String, String> candidateContent = new LinkedHashMap<>(currentContent);
+        pathsToRemove.forEach(candidateContent::remove);
+        candidateContent.put(newPath, newContent);
+
+        return probeContent(candidateContent, classLoader,
+                "an internal error occurred rebuilding the session against this redefinition");
+    }
+
+    /**
+     * The low-level candidate build both {@link #probeWith} and {@link #probeReplacement}
+     * share: a second {@code KieFileSystem} under a fresh {@code ReleaseId}, built once against
+     * {@code candidateClassLoader}, with no {@code KieContainer} created and nothing promoted —
+     * so there is nothing here to compensate, unlike {@link #install}. {@code
+     * internalErrorMessage} is the caller's own wording for C-7's "no one resource to blame"
+     * fallback (P-10: a classpath entry and a redefinition are different things to have gone
+     * wrong, and the message should say which).
+     */
+    private BuildResult probeContent(Map<String, String> content, ClassLoader candidateClassLoader,
+            String internalErrorMessage) {
         ReleaseId candidateRelease = kieServices.newReleaseId(
                 "dev.kierat.shell", "candidate-" + SEQUENCE.incrementAndGet(), "1.0.0");
         KieFileSystem candidate = kieServices.newKieFileSystem();
         candidate.generateAndWritePomXML(candidateRelease);
-        currentContent.forEach(candidate::write);
+        content.forEach(candidate::write);
 
         List<BuildFailure> failures = withConsoleCaptured(() -> {
             try {
@@ -230,9 +276,7 @@ public final class RuleBase implements AutoCloseable {
             } catch (RuntimeException e) {
                 // C-7's shape, for a build nobody asked for by typing a snippet: there is no
                 // one resource to blame, so the whole attempt is reported as the failure.
-                return List.of(new BuildFailure(
-                        "an internal error occurred rebuilding the session against this classpath entry",
-                        "", 0, null));
+                return List.of(new BuildFailure(internalErrorMessage, "", 0, null));
             }
         });
 

@@ -57,14 +57,14 @@ correctable, and both findings in
 `us-26.adoc`, `us-28.adoc`, `us-27.adoc` and `us-29.adoc` are kept only for reference. The
 next milestone is under way below.
 
-**M4 (`docs/tasks/M4/`) is in progress.**
-[`milestone-a-replaceable-session.adoc`](docs/tasks/M4/milestone-a-replaceable-session.adoc)
-scopes `US-04` `/classpath`, `US-06` `import`, the session-supplier indirection, `US-03`
-`/reset` and the retirement of `US-14`'s standing `P-6` deviation (design Open Question 12), in
-that order. The first four have shipped; the deviation retirement is next, and everything it
-was blocked on now exists — it needs the candidate builder (`US-04`) and the indirection
-(`US-03`), both done. The milestone's measurements correct `C-1` — read that section before
-assuming an import behaves like a global.
+**M4 (`docs/tasks/M4/`) is complete.** All of
+[`milestone-a-replaceable-session.adoc`](docs/tasks/M4/milestone-a-replaceable-session.adoc)'s
+scope — `US-04` `/classpath`, `US-06` `import`, the session-supplier indirection, `US-03`
+`/reset` and the bounded retirement of `US-14`'s standing `P-6` deviation (design Open Question
+12) — has shipped, making a session that was legible after M3 also *replaceable*: its classpath
+extendable, its imports real, and its worst mistakes recoverable with `/reset` rather than a
+restart. The milestone's measurements correct `C-1` — read that section before assuming an
+import behaves like a global.
 
 **`US-04` is done** ([`us-04.adoc`](docs/tasks/M4/us-04.adoc)). `/classpath` and
 `/classpath add <path>` ship, `C-17`'s classloader split is fixed, and `SessionClassLoader`
@@ -159,10 +159,28 @@ ship — the first user-visible consumer of the indirection, and the promotion o
   `C-14`'s "a redefinition regenerates every declared type's class", because nothing is
   resubmitted — a declared type's `Class` identity is unchanged across the call.
 
-`US-14`'s two replaced import scenarios are implemented. What is still unimplemented is
-`US-14`'s *broken-redefinition* pair — `docs/user-stories.adoc` describes behaviour the code
-does not have yet, which is `P-1` working as intended, and `redefine-fact-type.feature` still
-encodes the old scenario, so it is the fail-first test when the deviation retirement starts.
+**Open Question 12's bounded half is done**
+([`open-question-12.adoc`](docs/tasks/M4/open-question-12.adoc)) — the milestone's last item,
+retiring `US-14`'s standing `P-6` deviation. `US-14`'s own story text was already amended before
+this landed (its "Amendment" `NOTE` block predates this work); what shipped is the code and
+tests to match. Two things to know:
+
+* **A broken redefinition now costs nothing.** `RuleBase.probeReplacement` builds the
+  redeclaration into a second, throwaway `KieFileSystem` — no `KieContainer`, nothing promoted —
+  and `Shell.submitDeclaration` calls it *before* `C-13`'s forced retraction, not after. A
+  rejected probe returns the ordinary `Outcome.Rejected` with nothing touched; `checkExtendsClause`
+  runs inside the probe too, or a broken `extends` clause throws a raw `NullPointerException`
+  there just as it would on the live path (`C-7`, measured building this). `Outcome
+  .TypeRedefinitionFailed` survives, narrowed: reachable only when the candidate agrees but the
+  live build does not.
+* **That disagreement was measured, not found.** No trigger was reproduced for a plain
+  `declare` with today's construct set — the one confirmed phase-1-vs-phase-2 gap (`C-5`, a
+  global visible to the package but not its own resource) needs two resources added to a live
+  container at different times, which a single content-overlay redefinition never does. `US-14`'s
+  own stated honesty requirement — *"a test must prove the two builds agree"* — is met by
+  `RuleBaseTest.RedefinitionProbe` instead of a forced counter-example; `redefine-fact-type
+  .feature` says why "The two builds disagree" is not independently transcribed, in its own
+  header comment, rather than silently dropping the scenario `US-14`'s text still specifies.
 
 Two things from M3 worth knowing before touching the introspection or
 confirmation layers again:

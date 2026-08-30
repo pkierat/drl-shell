@@ -8,19 +8,21 @@ import dev.kierat.drlshell.Outcome;
 import dev.kierat.drlshell.render.TextRenderer;
 
 /**
- * Steps for {@code features/redefine-fact-type.feature} (US-14, task T5).
+ * Steps for {@code features/redefine-fact-type.feature} (US-14, task T5; the "broken
+ * redefinition" scenario replaced by `docs/tasks/M4/open-question-12.adoc`).
  *
  * <p>Reuses {@code InsertFactsSteps}' {@code "I type {string}"} step, {@code
  * DeclareFactTypesSteps}' {@code "a type {string} has already been declared:"} and
- * {@code "I declare {string} again:"} steps — none of those are this story's own concern to
- * re-implement, the same reuse discipline every prior story in this milestone's steps already
- * documents.
+ * {@code "I declare {string} again:"} steps, and {@code DefineRulesSteps}' {@code "a rule
+ * {string} already exists:"} step — none of those are this story's own concern to re-implement,
+ * the same reuse discipline every prior story in this milestone's steps already documents.
  *
- * <p>Written after {@code Shell} already dispatches the retraction for real (US-14 tasks
- * T2–T4) — the same deviation from P-2's "written first" discipline every prior acceptance
- * suite in this milestone already names, and for the same reason. What still holds: every
- * scenario below was watched failing — undefined, for every step this class defines — before
- * this class existed, and run and seen to pass against the real implementation afterwards.
+ * <p>The "broken redefinition" scenario's own steps were watched failing against the
+ * pre-retirement production code for the intended reason — a new assertion on the unchanged
+ * fact count failed, since that code retracted unconditionally — before {@code
+ * RuleBase.probeReplacement} existed to make the new scenario true (P-2, `open-question-12.adoc`
+ * task T3). Every other scenario here predates that change and was watched failing —
+ * undefined — before this class existed, per that story's own original T5.
  */
 public class RedefineFactTypeSteps {
 
@@ -75,32 +77,45 @@ public class RedefineFactTypeSteps {
 
     @Then("the redefinition is rejected and the previous Person definition remains in force")
     public void theRedefinitionIsRejectedAndThePreviousPersonDefinitionRemainsInForce() {
-        assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.TypeRedefinitionFailed.class,
-                failed -> assertThat(failed.name()).isEqualTo("Person"));
+        assertThat(fixture.lastOutcome()).isExactlyInstanceOf(Outcome.Rejected.class);
         assertThat(fixture.shell().factType("Person").getFields()).extracting("name")
                 .as("the previous, two-field Person definition, not the broken one")
                 .containsExactly("name", "age");
     }
 
-    @Then("the facts of that type are retracted anyway, and listed for re-insertion")
-    public void theFactsOfThatTypeAreRetractedAnywayAndListedForReInsertion() {
-        assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.TypeRedefinitionFailed.class,
-                failed -> assertThat(failed.retracted()).singleElement().satisfies(
-                        row -> assertThat(row.fields()).contains(new Outcome.FieldValue("name", "\"Ann\""))));
-        assertThat(fixture.factCount()).isZero();
+    @Then("every fact of every declared type is still in working memory")
+    public void everyFactOfEveryDeclaredTypeIsStillInWorkingMemory() {
+        assertThat(fixture.factCount())
+                .as("Person's and Order's facts both survive — nothing was retracted")
+                .isEqualTo(2);
     }
 
-    @Then("the shell states plainly that this command could not fully honor its usual "
-            + "guarantee that a rejected snippet leaves working memory untouched")
-    // NOTE: the annotation text is a Java string concatenation for readability only — the
-    // effective Cucumber expression is one line, matching the feature file's own one-line
-    // step (Cucumber does not support the story's own free-text line continuation).
-    public void theShellStatesPlainlyThatThisCommandCouldNotFullyHonorItsUsualGuarantee() {
-        assertThat(rendered()).contains("could not be restored").contains("remains in force");
-        assertThat(rendered())
-                .as("must not claim the ordinary P-6 promise a plain Rejected makes, since "
-                        + "here it did not hold")
-                .doesNotContain("Rule base and working memory unchanged");
+    @Then("each is still readable through its handle and still matched by the rules")
+    public void eachIsStillReadableThroughItsHandleAndStillMatchedByTheRules() {
+        fixture.submit("/facts");
+        assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.FactsListed.class,
+                listed -> assertThat(listed.rows())
+                        .extracting(Outcome.FactRow::typeName)
+                        .containsExactlyInAnyOrder("Person", "Order"));
+
+        fixture.submit("/fire");
+        assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.RulesFired.class,
+                fired -> assertThat(fired.total())
+                        .as("Ann still matches the rule that was already in force")
+                        .isEqualTo(1));
+    }
+
+    @Then("the error is the ordinary compilation diagnostic, with nothing said about lost facts")
+    public void theErrorIsTheOrdinaryCompilationDiagnosticWithNothingSaidAboutLostFacts() {
+        Outcome.Rejected rejected = fixture.lastOutcomeOfType(Outcome.Rejected.class);
+        assertThat(rejected.diagnostics()).isNotEmpty();
+        String rendered = TextRenderer.render(rejected,
+                new TextRenderer.Options(false, false, TextRenderer.DEFAULT_TABLE_WIDTH)).orElseThrow();
+        assertThat(rendered)
+                .as("the ordinary P-6 promise, genuinely true here since nothing was retracted")
+                .contains("Rule base and working memory unchanged")
+                .doesNotContain("Retracted")
+                .doesNotContain("could not be restored");
     }
 
     private String rendered() {

@@ -538,11 +538,28 @@ public final class Shell implements AutoCloseable {
         SnippetId candidateId = snippetStore.previewNextId();
         String path = ResourceNamer.path(candidateId);
 
+        // Open Question 12 (solution-design.adoc), bounded retirement of D-5's P-6 deviation:
+        // prove a redefinition compiles off to the side, retracting nothing, before C-13 forces
+        // the live session to retract anything for it. A broken redefinition now costs nothing
+        // (US-14, as amended) — nothing below this block runs when the probe itself is
+        // rejected, so the ordinary Rejected outcome below is a true statement. Skipped for a
+        // brand-new declare (previousActive empty): C-14's own "an add never regenerates an
+        // existing type" means there is nothing yet for a candidate build to protect.
+        if (previousActive.isPresent()) {
+            RuleBase.BuildResult probe = ruleBase.probeReplacement(
+                    List.of(previousActive.get().resourcePath()), path, content);
+            if (probe instanceof RuleBase.BuildResult.Rejected rejected) {
+                return rejected(rejected, preamble.lineCount(), verbatimSource);
+            }
+        }
+
         // C-13 (solution-design.adoc): a stale fact handle's retraction is a silent no-op, so
         // every live fact of this type must be collected, rendered and retracted *before* the
         // replace is attempted, never after — regardless of whether the attempt goes on to
-        // succeed. This is also, in the same stroke, why a failed replace below cannot fully
-        // honor P-6 when retracted is non-empty (D-5's own declared, narrow deviation, US-14).
+        // succeed. Reached now only once the probe above has already proven the redefinition
+        // compiles, so this can fail to honor P-6 only on the narrow residual path where the
+        // candidate and the live build disagree (D-5's own declared, narrow deviation, US-14,
+        // as amended).
         //
         // C-14: a genuine redefinition regenerates every currently declared type's class, not
         // only the one named — RuleBase.replace rebuilds the whole rule base from scratch on

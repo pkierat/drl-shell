@@ -762,4 +762,123 @@ class RuleBaseTest {
                     .isInstanceOf(RuleBase.BuildResult.Success.class);
         }
     }
+
+    /**
+     * Open Question 12, bounded retirement of D-5's P-6 deviation
+     * (docs/tasks/M4/open-question-12.adoc). {@code probeReplacement} is the primitive
+     * {@code Shell.submitDeclaration} builds on: prove a redefinition compiles before ever
+     * retracting a fact for it. The honesty requirement the story itself states — "a test must
+     * prove the two builds agree" — is what every test here actually proves, by calling
+     * {@code probeReplacement} and then the real {@code replace} with identical content and
+     * asserting the same verdict, rather than testing either method alone.
+     */
+    @Nested
+    @DisplayName("probeReplacement: the content-overlay candidate build")
+    class RedefinitionProbe {
+
+        private static final String DECLARE_PERSON_WITH_EMAIL = """
+                package shell;
+                declare Person
+                    name  : String
+                    age   : int
+                    email : String
+                end
+                """;
+
+        private static final String DECLARE_PERSON_BROKEN_EXTENDS = """
+                package shell;
+                declare Person extends NoSuchSupertype
+                    name : String
+                end
+                """;
+
+        private static final String DECLARE_PERSON_UNRESOLVABLE_FIELD_TYPE = """
+                package shell;
+                declare Person
+                    name : com.acme.NoSuchType
+                end
+                """;
+
+        @Test
+        @DisplayName("probe and live agree: an ordinary successful redefinition")
+        void probeAndLiveAgreeOnASuccessfulRedefinition() {
+            ruleBase = new RuleBase();
+            ruleBase.add("src/main/resources/shell/p1.drl", DECLARE_PERSON);
+
+            RuleBase.BuildResult probe = ruleBase.probeReplacement(
+                    List.of("src/main/resources/shell/p1.drl"),
+                    "src/main/resources/shell/p2.drl", DECLARE_PERSON_WITH_EMAIL);
+            assertThat(probe).isInstanceOf(RuleBase.BuildResult.Success.class);
+
+            RuleBase.BuildResult live = ruleBase.replace("src/main/resources/shell/p1.drl",
+                    "src/main/resources/shell/p2.drl", DECLARE_PERSON_WITH_EMAIL);
+            assertThat(live)
+                    .as("the candidate's verdict was the live build's verdict")
+                    .isInstanceOf(RuleBase.BuildResult.Success.class);
+        }
+
+        @Test
+        @DisplayName("probe and live agree: a broken extends clause — C-7's own shape, guarded "
+                + "by checkExtendsClause in both, never a raw NullPointerException")
+        void probeAndLiveAgreeOnABrokenExtendsClause() {
+            ruleBase = new RuleBase();
+            ruleBase.add("src/main/resources/shell/p1.drl", DECLARE_PERSON);
+
+            RuleBase.BuildResult probe = ruleBase.probeReplacement(
+                    List.of("src/main/resources/shell/p1.drl"),
+                    "src/main/resources/shell/p2.drl", DECLARE_PERSON_BROKEN_EXTENDS);
+            assertThat(probe).isInstanceOfSatisfying(RuleBase.BuildResult.Rejected.class,
+                    rejected -> assertThat(rejected.failures())
+                            .extracting(RuleBase.BuildFailure::message)
+                            .anySatisfy(message -> assertThat(message).contains("NoSuchSupertype")));
+
+            RuleBase.BuildResult live = ruleBase.replace("src/main/resources/shell/p1.drl",
+                    "src/main/resources/shell/p2.drl", DECLARE_PERSON_BROKEN_EXTENDS);
+            assertThat(live).isInstanceOf(RuleBase.BuildResult.Rejected.class);
+        }
+
+        @Test
+        @DisplayName("probe and live agree: an ordinary compile error (an unresolvable field type)")
+        void probeAndLiveAgreeOnAnOrdinaryCompileError() {
+            ruleBase = new RuleBase();
+            ruleBase.add("src/main/resources/shell/p1.drl", DECLARE_PERSON);
+
+            RuleBase.BuildResult probe = ruleBase.probeReplacement(
+                    List.of("src/main/resources/shell/p1.drl"),
+                    "src/main/resources/shell/p2.drl", DECLARE_PERSON_UNRESOLVABLE_FIELD_TYPE);
+            assertThat(probe).isInstanceOf(RuleBase.BuildResult.Rejected.class);
+
+            RuleBase.BuildResult live = ruleBase.replace("src/main/resources/shell/p1.drl",
+                    "src/main/resources/shell/p2.drl", DECLARE_PERSON_UNRESOLVABLE_FIELD_TYPE);
+            assertThat(live).isInstanceOf(RuleBase.BuildResult.Rejected.class);
+        }
+
+        @Test
+        @DisplayName("a probe touches nothing live: the old declaration and its facts survive, "
+                + "and the next real submission still sees the old type, not the candidate's")
+        void probeTouchesNothingLive() {
+            ruleBase = new RuleBase();
+            ruleBase.add("src/main/resources/shell/p1.drl", DECLARE_PERSON);
+            KieSession session = ruleBase.session();
+            FactType person = ruleBase.factType("Person").orElseThrow();
+            Object ann;
+            try {
+                ann = person.newInstance();
+            } catch (Exception e) {
+                throw new AssertionError(e);
+            }
+            person.set(ann, "name", "Ann");
+            session.insert(ann);
+
+            RuleBase.BuildResult probe = ruleBase.probeReplacement(
+                    List.of("src/main/resources/shell/p1.drl"),
+                    "src/main/resources/shell/p2.drl", DECLARE_PERSON_WITH_EMAIL);
+            assertThat(probe).isInstanceOf(RuleBase.BuildResult.Success.class);
+
+            assertThat(session.getFactCount()).isEqualTo(1);
+            assertThat(ruleBase.factType("Person").orElseThrow().getFields())
+                    .as("still the old, two-field shape — the candidate never touched the live one")
+                    .extracting("name").containsExactly("name", "age");
+        }
+    }
 }

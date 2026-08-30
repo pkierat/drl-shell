@@ -646,18 +646,18 @@ refactor is safest while the command set is small. Left to `US-04`'s task plan.
 | ☑ | `US-04`, `US-06` and `US-03` are implemented, each with its own acceptance feature file,
       and every Gherkin `Then`/`And` line of each appears as an assertion — checked line by
       line, the check M2's review added and M3's review re-ran
-| ☐ | `US-14`'s amended scenario was written *first*, seen to fail, and passes only after the
-      candidate build lands (`P-1`, `P-2`)
-| ☐ | A test proves the candidate build and the live build agree, and the narrowed deviation
-      notice names the case where they might not (<<shadow>>)
-| ☐ | `C-17`'s classloader split and `C-18`'s poisoning append are each pinned by a
+| ☑ | `US-14`'s amended scenario was written *first*, seen to fail, and passes only after the
+      candidate build lands (`P-1`, `P-2`) — `docs/tasks/M4/open-question-12.adoc`
+| ☑ | A test proves the candidate build and the live build agree, and the narrowed deviation
+      notice names the case where they might not (<<shadow>>) — `RuleBaseTest.RedefinitionProbe`
+| ☑ | `C-17`'s classloader split and `C-18`'s poisoning append are each pinned by a
       characterization test in `engine/`, asserting *Drools'* behaviour, and both pass under
       the default and `-Pexecutable-model` profiles (`P-3`, and the `C-15` precedent)
-| ☐ | `C-1`'s narrowing is pinned by a test that runs the sibling *import* case green and the
+| ☑ | `C-1`'s narrowing is pinned by a test that runs the sibling *import* case green and the
       sibling *global* case red — the correction is worthless if only prose records it
-| ☐ | `import com.acme.Order` with no trailing `;` is accepted at end of line, and a test
+| ☑ | `import com.acme.Order` with no trailing `;` is accepted at end of line, and a test
       covers the `global` form too, so `US-11` inherits the fix rather than rediscovering it
-| ☐ | `/classpath add` of an entry that breaks existing snippets leaves the session usable and
+| ☑ | `/classpath add` of an entry that breaks existing snippets leaves the session usable and
       says so; a test proves the *next* submission still builds (`P-6`, <<poison>>)
 | ☑ | `/reset` discards definitions and facts, restarts handle ids at `$1`, and preserves the
       classpath and history; `/reset --facts` keeps every definition — both proven, not
@@ -665,9 +665,10 @@ refactor is safest while the command set is small. Left to `US-04`'s task plan.
 | ☑ | Every command still holds a live rule base after a `/reset` — no command keeps a
       reference to the discarded one, proven by exercising each command after a reset, not by
       reading the constructor (`ShellTest.SessionSupplierIndirection`, `ShellTest.Reset`)
-| ☐ | Every new command carries `name()`, `syntax()`, `help()` and `example()`, so `/help`
+| ☑ | Every new command carries `name()`, `syntax()`, `help()` and `example()`, so `/help`
       lists it (`P-11`, and M3's `F7`)
-| ☐ | `mvn clean verify` is green under both engine profiles; `ShadedJarIT` is not weakened
-| ☐ | No unstated deviation: any principle bent this milestone is named in the change
-      description, with what would have to be true to comply
+| ☑ | `mvn clean verify` is green under both engine profiles; `ShadedJarIT` is not weakened
+| ☑ | No unstated deviation: any principle bent this milestone is named in the change
+      description, with what would have to be true to comply — none was; see each story's own
+      task plan
 |===
