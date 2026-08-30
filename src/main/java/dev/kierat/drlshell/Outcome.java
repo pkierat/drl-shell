@@ -32,9 +32,10 @@ public sealed interface Outcome {
 
     /**
      * A snippet replaced an earlier one of the same name; {@code previousSnippetId} names it.
-     * After US-14, only ever constructed for {@code SnippetKind.RULE} and, since US-09,
-     * {@code SnippetKind.FUNCTION} — a {@code DECLARE} redefinition reports {@link
-     * TypeRedefined} instead, which also carries the facts D-5 requires it retract.
+     * After US-14, only ever constructed for {@code SnippetKind.RULE} and, since US-09/US-10,
+     * {@code SnippetKind.FUNCTION}/{@code SnippetKind.QUERY} — a {@code DECLARE} redefinition
+     * reports {@link TypeRedefined} instead, which also carries the facts D-5 requires it
+     * retract.
      */
     record Replaced(int snippetId, int previousSnippetId, SnippetKind kind, String name,
             List<FieldSpec> fields) implements Outcome {}

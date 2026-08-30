@@ -149,4 +149,35 @@ public sealed interface Snippet {
             return new Function(id, definedName, verbatimSource, resourcePath, newStatus);
         }
     }
+
+    /**
+     * A named DRL {@code query} (US-10). Carries nothing a {@link Rule} does not already
+     * carry — a query's parameter list is read from its own {@code verbatimSource} at
+     * confirmation time (by {@code Shell.submitQuery}), never stored a second way here.
+     */
+    record Query(
+            SnippetId id,
+            String definedName,
+            String verbatimSource,
+            String resourcePath,
+            SnippetStatus status) implements Snippet {
+
+        public Query {
+            java.util.Objects.requireNonNull(id, "id");
+            java.util.Objects.requireNonNull(definedName, "definedName");
+            java.util.Objects.requireNonNull(verbatimSource, "verbatimSource");
+            java.util.Objects.requireNonNull(resourcePath, "resourcePath");
+            java.util.Objects.requireNonNull(status, "status");
+        }
+
+        @Override
+        public SnippetKind kind() {
+            return SnippetKind.QUERY;
+        }
+
+        @Override
+        public Snippet withStatus(SnippetStatus newStatus) {
+            return new Query(id, definedName, verbatimSource, resourcePath, newStatus);
+        }
+    }
 }

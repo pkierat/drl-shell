@@ -858,6 +858,31 @@ defect for a query, and that priming with `fireAllRules()` closes it, mirroring
 `IncrementalRuleBaseTest`'s own coverage of the rule case.
 ====
 
+.Confirmed for a named query's own installation in US-10 — a second, independent real caller
+[IMPORTANT]
+====
+`US-24`'s own finding was measured for `QueryRunner`'s *synthetic* ad-hoc query. `US-10` asks
+the identical question for the shell's other, genuinely different caller: `Shell.submitQuery`,
+which installs a real, permanent, user-named query resource via `RuleBase.add`/`replace`, not
+a throwaway one built and removed in the same call. Measured separately, because the two
+callers share no code path this document had already traced end to end: a fact inserted but
+never fired over, then a *named* query installed with no priming, reports the fact **twice**
+in the query's *own* `getQueryResults` — worse than the ad-hoc case's own symptom, since it is
+visible on the very first read, not only on a later rule's re-fire — and a *rule* added
+afterward, matching the same fact, then double-fires too, showing the corruption outlives the
+query construct's own installation.
+
+*Therefore:* `Shell.submitQuery` calls `primeAgendaIfSafe()` unconditionally before every
+build, the identical placement `submitRule` already uses — never optional the way `US-09`
+found it to be for a *function* (which introduces no left-hand side and needs no priming at
+all). A construct's own priming requirement cannot be inferred from a neighbouring
+construct's; each new one that installs a left-hand side must be measured, not assumed.
+
+Where enforced: `NamedQueryContractTest` (`engine` package) — the characterization of the
+defect through the real installation path, and that unconditional priming closes it, alongside
+`ShellTest`'s own coverage through `Shell.execute` itself.
+====
+
 [#c11]
 === C-11 A rule's non-default agenda group crashes fireAllRules(), rather than merely staying inert
 

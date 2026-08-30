@@ -663,6 +663,11 @@ public final class TextRenderer {
             // naturally as a signature: "Defined function twice(n: int)  [snippet 6]".
             case FUNCTION -> "Defined function " + defined.name() + fieldList(defined.fields())
                     + "  [snippet " + defined.snippetId() + "]";
+            // US-10: the story's own transcript — quoted name, raw "type name" parameter
+            // order, no colons. Not fieldList's "name: type" shape (FUNCTION's own
+            // convention) — the same FieldSpec data, a different rendering per kind.
+            case QUERY -> "Defined query \"" + defined.name() + "\"" + queryParameterList(defined.fields())
+                    + "  [snippet " + defined.snippetId() + "]";
             default -> throw new IllegalArgumentException("no confirmation wording for " + defined.kind() + " yet");
         };
     }
@@ -681,6 +686,9 @@ public final class TextRenderer {
             // US-09: a function's name is bare in DRL (`function int twice(...)`, not a
             // quoted string the way a rule's is), so this case does not copy RULE's wording.
             case FUNCTION -> "Replaced function " + replaced.name() + suffix;
+            // US-10: a query's name is quoted in DRL, like a rule's — RULE's own wording,
+            // not FUNCTION's bare one.
+            case QUERY -> "Replaced query \"" + replaced.name() + "\"" + suffix;
             default -> throw new IllegalArgumentException("no confirmation wording for " + replaced.kind() + " yet");
         };
     }
@@ -907,6 +915,19 @@ public final class TextRenderer {
     private static String fieldList(List<Outcome.FieldSpec> fields) {
         return fields.stream()
                 .map(f -> f.name() + ": " + f.type())
+                .collect(Collectors.joining(", ", "(", ")"));
+    }
+
+    /**
+     * US-10: a query's own parameter list, reversed from {@link #fieldList}'s "name: type"
+     * convention to the raw DRL "type name" order the story's own transcript uses, no colons
+     * — {@code (int minAge)}, not {@code (minAge: int)}. Same {@code FieldSpec} data as
+     * {@link #fieldList}, a different pairing and separator, kept as its own method rather
+     * than a flag on that one (two call shapes, not one shape with a branch).
+     */
+    private static String queryParameterList(List<Outcome.FieldSpec> fields) {
+        return fields.stream()
+                .map(f -> f.type() + " " + f.name())
                 .collect(Collectors.joining(", ", "(", ")"));
     }
 

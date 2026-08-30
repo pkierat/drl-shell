@@ -2518,13 +2518,10 @@ class ShellTest {
     }
 
     @Test
-    @DisplayName("a recognized-but-unsupported construct (a query) does not throw, and reports "
-            + "a no-op rather than pretending to have installed it")
+    @DisplayName("a recognized-but-unsupported construct (a global — US-11 not yet built) "
+            + "does not throw, and reports a no-op rather than pretending to have installed it")
     void aRecognisedButUnsupportedConstructIsANoOp() {
-        Optional<Outcome> result = shell.execute("""
-                query "adults"()
-                end
-                """);
+        Optional<Outcome> result = shell.execute("global java.util.List auditLog");
 
         assertThat(result.orElseThrow()).isInstanceOf(Outcome.NoOp.class);
     }
@@ -3296,6 +3293,142 @@ class ShellTest {
                     .doesNotThrowAnyException();
 
             Outcome result = shell.execute("function () { }").orElseThrow();
+            assertThat(result).isInstanceOf(Outcome.Rejected.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("US-10: define named queries")
+    class NamedQueries {
+
+        @Test
+        @DisplayName("T3's own first failing test: a complete query defines immediately, "
+                + "reporting its name and parameter list")
+        void definingAQueryReportsItsSignature() {
+            shell.execute("""
+                    declare Person
+                        name : String
+                        age  : int
+                    end
+                    """);
+
+            Outcome result = shell.execute(
+                    "query \"adults\"(int minAge) $p : Person(age >= minAge) end").orElseThrow();
+
+            assertThat(result).isInstanceOfSatisfying(Outcome.Defined.class, defined -> {
+                assertThat(defined.kind()).isEqualTo(SnippetKind.QUERY);
+                assertThat(defined.name()).isEqualTo("adults");
+                assertThat(defined.fields())
+                        .extracting(Outcome.FieldSpec::name, Outcome.FieldSpec::type)
+                        .containsExactly(org.assertj.core.groups.Tuple.tuple("minAge", "int"));
+            });
+        }
+
+        @Test
+        @DisplayName("a parameterless query compiles with an empty parameter list, with or "
+                + "without explicit parens")
+        void aParameterlessQueryReportsNoFields() {
+            shell.execute("""
+                    declare Person
+                        name : String
+                    end
+                    """);
+
+            Outcome withParens =
+                    shell.execute("query \"everyone\"() $p : Person() end").orElseThrow();
+            assertThat(withParens).isInstanceOfSatisfying(Outcome.Defined.class,
+                    defined -> assertThat(defined.fields()).isEmpty());
+
+            Outcome withoutParens =
+                    shell.execute("query \"everyoneElse\" $p : Person() end").orElseThrow();
+            assertThat(withoutParens).isInstanceOfSatisfying(Outcome.Defined.class,
+                    defined -> assertThat(defined.fields()).isEmpty());
+        }
+
+        @Test
+        @DisplayName("a query with several parameters reports every parameter, in order")
+        void severalParametersAreReportedInOrder() {
+            shell.execute("""
+                    declare Person
+                        name : String
+                        age  : int
+                    end
+                    """);
+
+            Outcome result = shell.execute(
+                    "query \"between\"(int lo, String label) $p : Person(age >= lo) end").orElseThrow();
+
+            assertThat(result).isInstanceOfSatisfying(Outcome.Defined.class,
+                    defined -> assertThat(defined.fields())
+                            .extracting(Outcome.FieldSpec::name, Outcome.FieldSpec::type)
+                            .containsExactly(
+                                    org.assertj.core.groups.Tuple.tuple("lo", "int"),
+                                    org.assertj.core.groups.Tuple.tuple("label", "String")));
+        }
+
+        @Test
+        @DisplayName("redefining a query reports Replaced, naming both snippet ids")
+        void redefiningAQueryReportsReplaced() {
+            shell.execute("""
+                    declare Person
+                        name : String
+                        age  : int
+                    end
+                    """);
+            Outcome.Defined first = (Outcome.Defined) shell.execute(
+                    "query \"adults\"(int minAge) $p : Person(age >= minAge) end").orElseThrow();
+
+            Outcome second = shell.execute(
+                    "query \"adults\"(int minAge) $p : Person(age >= minAge + 1) end").orElseThrow();
+
+            assertThat(second).isInstanceOfSatisfying(Outcome.Replaced.class, replaced -> {
+                assertThat(replaced.kind()).isEqualTo(SnippetKind.QUERY);
+                assertThat(replaced.name()).isEqualTo("adults");
+                assertThat(replaced.previousSnippetId()).isEqualTo(first.snippetId());
+                assertThat(replaced.snippetId()).isNotEqualTo(first.snippetId());
+            });
+        }
+
+        @Test
+        @DisplayName("C-10, closed for the real caller: a fact inserted but never fired over, "
+                + "then a query defined over it, does not double-count")
+        void doesNotDoubleCountAnUnfiredFact() {
+            shell.execute("""
+                    declare Num
+                        v : int
+                    end
+                    """);
+            shell.execute("/insert Num(v = 5)");
+
+            shell.execute("query \"all\"() $n : Num() end");
+
+            // No public API returns raw QueryResults through Shell — the /query US-24 path
+            // already asserts this at the outcome level. Here the observable proxy is that a
+            // rule added afterward, matching the same fact, fires exactly once.
+            Outcome ruleResult = shell.execute("""
+                    rule "r"
+                    when
+                        $n : Num()
+                    then
+                        System.out.println("FIRED");
+                    end
+                    """).orElseThrow();
+            assertThat(ruleResult).isInstanceOf(Outcome.Defined.class);
+
+            assertThat(shell.execute("/fire").orElseThrow())
+                    .isInstanceOfSatisfying(Outcome.RulesFired.class,
+                            fired -> assertThat(fired.total()).isEqualTo(1));
+        }
+
+        @Test
+        @DisplayName("a malformed query header is rejected with a located diagnostic, never "
+                + "an uncaught exception")
+        void aMalformedQueryHeaderIsRejected() {
+            assertThatCode(() -> shell.execute("query () $p : Object() end"))
+                    .as("execute never throws for user input (P-6)")
+                    .doesNotThrowAnyException();
+
+            Outcome result = shell.execute("query () $p : Object() end").orElseThrow();
             assertThat(result).isInstanceOf(Outcome.Rejected.class);
         }
     }

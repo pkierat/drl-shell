@@ -1,0 +1,291 @@
+= Task Plan: US-10 Define Named Queries
+:doctype: book
+:toc: left
+:toclevels: 2
+:sectnums:
+:sectnumlevels: 2
+:icons: font
+:source-highlighter: rouge
+:revnumber: 1.0
+:revdate: 2026-08-30
+
+[abstract]
+--
+The work needed to deliver `US-10 Define named queries`, the second story of
+`milestone-a-complete-rule-language.adoc`, broken into seven commit-sized tasks.
+
+This is working material, not authority. `docs/constitution.adoc` governs *how*,
+`docs/user-stories.adoc` governs *what*, and `docs/solution-design.adoc` governs *how it is
+built*; where this plan disagrees with any of them, this plan is wrong. It may be deleted once
+the story is delivered.
+--
+
+== Why This Story Next
+
+The milestone plan's own order is `US-09` → `US-10` → `US-23` → `US-11` → `US-11a`, and `US-09`
+is done (`docs/tasks/M5/us-09.adoc`). `US-10` is next because `US-11`'s preamble invalidation
+has to rewrite *query* resources as well as rule ones (measured, `<<query-columns>>` in the
+milestone plan), which means a query has to exist as a real `Snippet` before invalidation can
+be built against one — and because `US-23` (running a query by name) needs `/query <name>` to
+resolve a name a real command can create, or the story's own error message would point at
+nothing (`P-11`, the identical reasoning that ordered `US-04` ahead of `US-06` in M4).
+
+Two measurements settled the design before this plan was written, and both correct a
+plausible-but-wrong assumption:
+
+* **`C-10` reaches a *named* query's own installation, not only the ad-hoc mechanism
+  `QueryRunner` already primes for.** A fact inserted but never fired over, then a named query
+  installed with no priming, reports *two* rows from `getQueryResults` for what should be one
+  match — and a *rule* added afterward, matching the same fact, then double-fires too. `Shell
+  .submitQuery` must call `primeAgendaIfSafe()` unconditionally before every build, exactly as
+  `submitRule` already does.
+* **A query's confirmation is not `Outcome.Defined`'s existing `fieldList` shape.** The story's
+  own transcript is `Defined query "adults"(int minAge)  [snippet 5]` — the quoted name `US-08`
+  already established for `RULE`, followed by the parameter list in raw `type name` order,
+  comma-separated, no colons. `US-09`'s own `"n: int"` convention for a function's parameters
+  is the wrong shape here; the same `FieldSpec(name, type)` data is reused, rendered
+  differently per kind, the same way `TextRenderer`'s existing per-kind `switch` already
+  diverges `RULE`'s bare confirmation from `DECLARE`'s field list.
+
+=== Scope
+
+.In scope
+* `Snippet.Query`: the fifth installable `Snippet` subtype, mirroring `Snippet.Function`
+  exactly.
+* `Shell.submitQuery`: installs a query resource carrying the *rule* preamble (`rulePreamble()`
+  — a query needs its own copy of the active globals, measured with a control in the milestone
+  plan's own `<<query-columns>>`; unlike `US-09`'s function, this is not the `declare`-shaped
+  package-line-only preamble), primes the agenda unconditionally before every build (measured
+  necessary above), and reports `Outcome.Defined`/`Outcome.Replaced` with `SnippetKind.QUERY`.
+* The quoted-name-only header parser, mirroring `RULE_NAME`'s own precedent (`Shell.java`'s
+  existing comment: "no story exercises a bare rule name") — DRL itself accepts a bare,
+  unquoted query name too (measured), but no `US-10` scenario exercises one, so none is built
+  (`P-4`).
+* The per-kind confirmation wording split in `TextRenderer` — `QUERY` gets its own case in both
+  `defined` and `replaced`, reusing `Outcome.FieldSpec` data but not `fieldList`'s rendering.
+
+.Out of scope, and why
+[cols="2,3",options="header"]
+|===
+| Excluded | Belongs to
+
+| Running a named query by name (`/query adults(18)`)
+| `US-23` — this story only makes a query *compile*; dispatching `/query`'s argument to a
+  named query instead of the ad-hoc pattern path is that story's own two-path split.
+
+| Tab completion after `/query`
+| `US-33` — this story supplies the metadata (a defined query's name, readable through
+  `SnippetStore`) that story would consume, not the completion mechanism itself.
+
+| A bare, unquoted query name
+| No `US-10` scenario needs it, and `RULE_NAME`'s own precedent already made this exact call
+  for rules. Revisit only if a story asks for it.
+
+| Preamble invalidation when a `global` arrives
+| `US-11` — this story's query resources carry `rulePreamble()`'s *current* value (empty,
+  since no global exists yet), the same way `US-09`'s rule and declare resources already do;
+  `US-11` is what makes that value change and rebuilds what depends on it.
+|===
+
+== Order and Dependencies
+
+[source,text]
+----
+T1  (done: US-10 amended in docs/user-stories.adoc)
+ │
+ ├──▶ T5  engine/ characterization test (C-10 reaches named-query installation) ───┐
+ │                                                                                  │
+ ├──▶ T2  Snippet.Query + SnippetStore.installQuery ──┐                            │
+ │                                                     │                            │
+ └──▶ T3  Shell.submitQuery ──────────────────────────┼──▶ T4  Outcome/TextRenderer: QUERY cases
+                                                        │                            │
+                                                         T6  Cucumber acceptance suite
+                                                         (written first, goes green last)
+----
+
+`T2`–`T4` proceed in the order shown (`T3` needs `T2`'s install method; `T4` needs `T3`'s
+`Outcome` construction to render). `T5` is independent, pure engine-layer work, written first
+regardless — it pins the measurement this story's whole design rests on, the same role
+`FunctionContractTest` played for `US-09`. `T6` is written before `T2`–`T4` per `P-2`, watched
+failing, and goes green only once they land.
+
+'''
+
+= The Tasks
+
+[#t5]
+== T5 Engine characterization test: `C-10` reaches a named query's own installation
+
+*Goal.* Pin, in `src/test/java/.../engine/`, the measurement this story's whole design rests
+on: a fact inserted but never fired over, then a named query installed with no priming,
+double-counts in the query's *own* results — not only in a rule added after it.
+
+*Do.*
+
+* A new `NamedQueryContractTest` (or a nested class inside an existing engine test, if one
+  already fits — decide when writing it). Two cases:
+** Without priming: `getQueryResults` on the newly installed query reports *two* rows for one
+   fact, and a rule added afterward matching the same fact fires *twice*.
+** With one `fireAllRules()` call between the insert and the query's own `RuleBase.add` (the
+   fix `Shell.submitQuery` must apply): both report the correct count.
+* A redefinition case, mirroring `FunctionContractTest`'s own shape: replacing a query resource
+  with a fact already live preserves the fact (count unchanged, same instance) and the
+  redefined query's constraint takes effect immediately. No "does the fact re-fire" case is
+  needed here — a query has no consequence, so there is nothing for a redefinition to
+  retroactively re-run; this is a structural fact about what a query is, not a measurement.
+* One case confirming redefining a query does *not* disturb an unrelated, already-fired rule
+  — the same control `FunctionContractTest.alreadyFiredFactDoesNotReFire` already established
+  for a function, run here for a query instead, since both rest on the same `C-8` full-rebuild
+  claim: rewriting one resource does not retroactively re-match facts for a *different*,
+  untouched rule.
+
+*Done when.* Every case runs green under both the default and `-Pexecutable-model` profiles.
+
+*References.* `P-3`, `P-17`. `C-1`, `C-8`, `C-10`. `docs/tasks/M5/milestone-a-complete-rule
+-language.adoc`'s own `<<query-columns>>` section.
+
+[#t2]
+== T2 `Snippet.Query` and `SnippetStore.installQuery`
+
+*Goal.* The fifth installable `Snippet` subtype, following `Snippet.Function`'s own shape.
+
+*Do.*
+
+* `Snippet.Query` record: `id`, `definedName`, `verbatimSource`, `resourcePath`, `status`,
+  `kind() = SnippetKind.QUERY` — a byte-for-byte mirror of `Snippet.Function`.
+* `SnippetStore.installQuery(String definedName, String verbatimSource, String resourcePath)`:
+  a new `case QUERY` in the existing `install(SnippetKind, ...)` helper, alongside `DECLARE`/
+  `RULE`/`FUNCTION`.
+
+*First failing test.* Extend `SnippetStoreTest`'s existing parameterized redefinition test
+(`@EnumSource(names = {"DECLARE", "RULE", "FUNCTION"})`) to include `"QUERY"`, and the local
+`install` dispatch helper to call `store.installQuery(...)` — the identical pattern `US-09`'s
+own `T2` already used to add `FUNCTION` to that same test.
+
+*Done when.* The parameterized test passes for all four kinds without any kind-specific
+assertion changes — proving this task added a case, not a special path.
+
+*References.* `P-4`, `P-12`. `US-10`.
+
+[#t3]
+== T3 `Shell.submitQuery`
+
+*Goal.* Wires a query definition end to end: the rule preamble (not the declare-shaped one),
+unconditional priming before every build, the two-phase commit, redefinition bookkeeping.
+
+*Do.*
+
+* A new case in `Shell.submit`'s `switch`: `case QUERY -> submitQuery(verbatimSource);` —
+  narrowing the `default` branch further. Only `GLOBAL` still falls through to it after this
+  task.
+* A `QUERY_HEADER` regex, quoted-name-only (mirroring `RULE_NAME`'s own precedent, above):
+  `\bquery\s+"([^"]*)"\s*(?:\(([^)]*)\))?` — group 1 is the name, group 2 the optional raw
+  parameter-list text (absent entirely for the no-parens form measured to compile: `query
+  "everyone" $p : Person() end`).
+* `rulePreamble()`, reused as-is — a query needs the active globals in its own preamble,
+  measured with a control (`<<query-columns>>`: rejected without the copy, `Unable to Analyse
+  Expression ... unable to resolve method`). Not `declarePreamble()`, which `US-09`'s function
+  work established is the *wrong* choice for a construct that can reference a global.
+* `primeAgendaIfSafe()` called unconditionally before `build(...)`, exactly where `submitRule`
+  already calls it — `<<t5>>`'s own measurement is why this is not optional the way it was for
+  `US-09`'s function (which needed no priming at all, verified the opposite way).
+* Redefinition via `snippetStore.activeByName(definedName)`, identical to `submitRule`'s own
+  lookup — kind-agnostic, so the existing supersession bookkeeping needs no new logic here.
+* Parameter-list parsing reused from `US-09`: the same `FactCodec.splitTopLevel` +
+  last-whitespace-split helper `Shell.parseFunctionParameters` already uses, generalised to a
+  shared name (`parseParameterList`, say) rather than duplicated a second time — decide the
+  exact refactor shape when writing this task; the parsing logic itself does not change.
+
+*First failing test.* `Shell.execute("query \"adults\"(int minAge) $p : Person(age >= minAge) end")`
+against a session with `Person` declared returns `Outcome.Defined` with `kind() == QUERY`,
+`name() == "adults"`, `fields()` containing `FieldSpec("minAge", "int")`.
+
+*Done when.*
+
+* A query crosses resources exactly as `<<t5>>` pins — proven end to end through
+  `Shell.execute`.
+* Redefining a query reports `Outcome.Replaced`, and a fact already live survives (count
+  unchanged, same instance).
+* A malformed query header (no parseable quoted name) is rejected with a located diagnostic,
+  never an uncaught exception (`P-6`).
+* An unprimed insert followed by a query definition never double-counts, proven through
+  `Shell.execute`, not only through `RuleBase` (`<<t5>>`'s own finding, closed for the real
+  caller).
+
+*References.* `C-1`, `C-8`, `C-10`. `D-3`, `D-6`. `P-4`, `P-6`, `P-10`, `P-12`. `US-10`.
+
+[#t4]
+== T4 `Outcome`/`TextRenderer`: confirming a query
+
+*Goal.* A `QUERY` case in both `defined` and `replaced`, rendering the story's own transcript
+shape — quoted name, raw `type name` parameter list, no colons.
+
+*Do.*
+
+* `TextRenderer.defined`'s `switch`: a `QUERY` case —
+  `"Defined query \"" + name + "\"" + queryParameterList(fields) + "  [snippet " + id + "]"`.
+* A small `queryParameterList` helper: `"(" + fields.stream().map(f -> f.type() + " " +
+  f.name()).collect(joining(", ")) + ")"` — the reverse pairing and separator `fieldList`
+  uses for `DECLARE`/`FUNCTION`, kept as its own method rather than a flag on `fieldList`
+  (two call shapes, not one shape with a branch).
+* `TextRenderer.replaced`'s `switch`: a `QUERY` case, `"Replaced query \"" + name + "\""` plus
+  the existing `[snippet N, was snippet M]` suffix — the same quoted-name convention `RULE`
+  already uses there, unlike `US-09`'s bare `FUNCTION` wording.
+* `Outcome.Replaced`'s own Javadoc, updated a second time to name `QUERY` alongside `RULE` and
+  `FUNCTION`.
+
+*First failing test.* `TextRenderer.render(new Outcome.Defined(5, SnippetKind.QUERY, "adults",
+List.of(new Outcome.FieldSpec("minAge", "int"))), PLAIN)` renders exactly `Defined query
+"adults"(int minAge)  [snippet 5]` — the story's own transcript, character for character.
+
+*Done when.* Every existing `TextRendererTest` case for `Defined`/`Replaced` with `DECLARE`/
+`RULE`/`FUNCTION` still passes unchanged (`P-11`).
+
+*References.* `D-16`. `P-11`, `P-12`. `US-10`.
+
+[#t6]
+== T6 Cucumber acceptance suite for US-10
+
+*Goal.* Written *first*, before `<<t2>>`–`<<t4>>`, and watched failing.
+
+*Do.*
+
+* Transcribe `US-10`'s amended scenarios into
+  `src/test/resources/features/define-named-queries.feature`, verbatim (`P-17`).
+* Step definitions drive `Shell.execute` directly, sharing state through `ShellFixture` —
+  `DefineFunctionsSteps`' own shape (`US-09`'s `T9`) is the closest template.
+* Scenarios: define a query with parameters and confirm its signature (the exact transcript
+  string); a parameterless query compiles with an empty parameter list; the query appears in
+  `/rules`' own count (`RuleBaseInspector.counts().queries()` already reads
+  `KiePackage.getQueries().size()`, so this should need no new code to pass — confirm rather
+  than assume).
+
+*Done when.* The feature was seen failing for the intended reason before the implementation
+existed (`P-2`); `mvn verify` green; `RunCucumberIT` picks it up automatically.
+
+*References.* `P-1`, `P-2`, `P-17`. `D-7`. `US-10`.
+
+'''
+
+[appendix]
+= Definition of Done for the Story
+
+Beyond each task's own criteria, `US-10` is done only when Part II of the constitution is
+satisfied.
+
+[cols="1,6",options="header"]
+|===
+| ✓ | Check
+
+| ☐ | Every `US-10` scenario in scope runs and passes, and was seen failing first (`P-1`, `P-2`)
+| ☐ | `mvn clean verify` green under both engine profiles (`P-3`)
+| ☐ | `C-10`'s reach into named-query installation is pinned by a characterization test and
+      closed for the real caller (`Shell.submitQuery`), proven through `Shell.execute`
+| ☐ | A rejected query submission leaves the session and working memory untouched, proven by a
+      test (`P-6`)
+| ☐ | The confirmation's exact wording matches the story's own transcript, character for
+      character, proven by a test (`P-10`, `P-17`)
+| ☐ | No abstraction added for a caller that does not exist — a bare unquoted query name is
+      not parsed, matching `RULE_NAME`'s own precedent (`P-4`)
+| ☐ | Any deviation from a principle is stated in the change description
+|===

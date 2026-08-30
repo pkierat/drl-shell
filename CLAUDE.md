@@ -201,8 +201,9 @@ do not**:
   with or without a preamble copy — so `D-3`'s "rule, query and function resources carry a
   preamble" narrows: function resources are excluded from invalidation, joining `D-13`'s
   declare exclusion for a different reason (pointless, not destructive). A **query** resource
-  *does* need its preamble copy, control-verified, and will stay in the invalidation set once
-  `US-10`/`US-11` build it.
+  *does* need its preamble copy, control-verified, and `Shell.submitQuery` (`US-10`, done)
+  already gives it `rulePreamble()` — the same value a rule gets, currently empty until `US-11`
+  builds invalidation.
 * **Two `global` declarations of one name with conflicting types are accepted silently and the
   last one wins** — rules compiled against the earlier type still compile, then fail at fire
   time with a null global. That is `C-20`'s shape, but the contrast matters: unlike an import,
@@ -227,8 +228,8 @@ do not**:
   reused as-is) and calls `primeAgendaIfSafe()` *never* — verified directly that adding a
   function resource with an unfired fact present and a matching rule already installed does
   not retrigger `C-10`, because a function introduces no new left-hand side for a fact to be
-  matched against. A future construct that *does* add a left-hand side (a query, `US-10`) must
-  not copy this omission without re-verifying it.
+  matched against. **`US-10` confirmed the prediction the other way**: a named query *does*
+  add a left-hand side, and needed the opposite fix.
 * **Redefining a function does not retroactively re-fire, and the story was wrong until it was
   amended.** `docs/user-stories.adoc`'s original "Redefine a function" scenario said rules
   calling it "use the new behaviour on the next `/fire`" with no qualification — measured
@@ -248,6 +249,39 @@ do not**:
   `FactCodec.renderAny` — the same declared-type-or-plain-value rendering rule `/query`'s
   bound cells already needed — was extracted on this, its second real caller; `QueryCommand
   .renderCell` is now a one-line delegate to it.
+
+**`US-10` is done** ([`us-10.adoc`](docs/tasks/M5/us-10.adoc)). `query "name"(args) ... end`
+ships — compiles, confirms, redefines, and is visible to `/rules`/`/list`/`/save`/`/drop`, all
+free (kind-agnostic infrastructure, confirmed by driving the built jar, not assumed). Three
+things to know:
+
+* **`C-10` reaches a named query's own installation, and it is worse there than in the ad-hoc
+  case.** `US-24`'s own finding (`QueryRunner` primes before installing its synthetic,
+  throwaway query) does not cover `Shell.submitQuery`, a second, genuinely different real
+  caller that installs a permanent, user-named resource. Measured directly: without priming,
+  a fact inserted but never fired over is reported *twice* in the query's own
+  `getQueryResults` — visible on the very first read, before any rule is even involved — and a
+  rule added afterward matching the same fact then double-fires too. `Shell.submitQuery` calls
+  `primeAgendaIfSafe()` unconditionally before every build, `submitRule`'s own placement.
+  **The general lesson, stated plainly because two stories in a row turned on it:** whether a
+  new construct needs `C-10`'s priming is not inferable from a neighbouring construct's own
+  answer — `US-09`'s function needed none, `US-10`'s query needed it unconditionally, and both
+  were confirmed by installing a real caller and reading the fired/row count, never by
+  reasoning from the DRL construct's category (both are "things you can add to a `KieBase`",
+  and that similarity predicted nothing here).
+* **A query's confirmation is not the `name: type` shape `US-09` established for a function.**
+  The story's own transcript is `Defined query "adults"(int minAge)  [snippet 5]` — quoted
+  name (like `RULE`), raw `type name` parameter order, no colons. Same `Outcome.FieldSpec`
+  data as a function's, rendered by a second helper (`TextRenderer.queryParameterList`)
+  reversing the pairing — a reminder that two constructs sharing a data shape do not have to
+  share a rendering, and the story's own literal transcript is the authority to check against,
+  not an existing sibling's convention.
+* **A query needs the *rule* preamble (`rulePreamble()`), not the package-line-only one a
+  function gets.** Measured with a control: a query referencing a global compiles only with
+  the active-globals copy in its own resource. `C-1` reaches queries exactly as it reaches
+  rules — the split that matters is `declare`/`function` (can never see a global) versus
+  `rule`/`query` (need their own copy), not "constructs with a left-hand side" versus
+  "constructs without one," which is a different, coincidentally-overlapping split.
 
 Two things from M3 worth knowing before touching the introspection or
 confirmation layers again:

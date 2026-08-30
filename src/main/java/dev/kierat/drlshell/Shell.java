@@ -39,11 +39,10 @@ import dev.kierat.drlshell.memory.FactHandleRegistry;
  * throws for user input (task T8's own done-when) — a construct this shell does not yet
  * support becomes {@link Outcome.NoOp}, never an exception.
  *
- * <p>{@code IMPORT}, {@code DECLARE}, {@code RULE} and, since US-09, {@code FUNCTION} snippets
- * reach {@link RuleBase}. {@link SnippetStore} has no install method for {@code GLOBAL} or
- * {@code QUERY} yet (see {@link SnippetKind}'s Javadoc), so either is reported as a no-op
- * rather than pretended into an outcome it cannot honestly produce, until US-11 and US-10
- * land.
+ * <p>{@code IMPORT}, {@code DECLARE}, {@code RULE}, {@code FUNCTION} (US-09) and, since
+ * US-10, {@code QUERY} snippets reach {@link RuleBase}. {@link SnippetStore} has no install
+ * method for {@code GLOBAL} yet (see {@link SnippetKind}'s Javadoc), so it is reported as a
+ * no-op rather than pretended into an outcome it cannot honestly produce, until US-11 lands.
  */
 public final class Shell implements AutoCloseable {
 
@@ -72,6 +71,14 @@ public final class Shell implements AutoCloseable {
     // list text between the matching parens.
     private static final Pattern FUNCTION_HEADER =
             Pattern.compile("\\bfunction\\s+[\\w.\\[\\]<>]+\\s+([A-Za-z_]\\w*)\\s*\\(([^)]*)\\)");
+
+    // US-10. Quoted form only — RULE_NAME's own precedent (a bare, unquoted query name is
+    // valid DRL, measured, but no story scenario exercises one). The parameter list is
+    // optional in the regex because DRL itself accepts a query with no parens at all
+    // (`query "everyone" $p : Person() end`, measured) — group 2 is null in that case, and
+    // parseParameterList already treats a blank string the same way.
+    private static final Pattern QUERY_HEADER =
+            Pattern.compile("\\bquery\\s+\"([^\"]*)\"\\s*(?:\\(([^)]*)\\))?");
 
     private final SnippetStore snippetStore = new SnippetStore();
     // Not final, and that is the whole of D-22 (P-13's "unless mutation is essential"): every
@@ -434,7 +441,8 @@ public final class Shell implements AutoCloseable {
             case DECLARE -> submitDeclaration(verbatimSource);
             case RULE -> submitRule(verbatimSource);
             case FUNCTION -> submitFunction(verbatimSource);
-            // GLOBAL and QUERY still fall through here until US-11 and US-10 land.
+            case QUERY -> submitQuery(verbatimSource);
+            // GLOBAL still falls through here until US-11 lands.
             default -> new Outcome.NoOp(kind + " is not supported yet");
         };
     }
@@ -766,7 +774,7 @@ public final class Shell implements AutoCloseable {
                     1, null, verbatimSource.strip())));
         }
         String definedName = matcher.group(1);
-        List<Outcome.FieldSpec> parameters = parseFunctionParameters(matcher.group(2));
+        List<Outcome.FieldSpec> parameters = parseParameterList(matcher.group(2));
 
         PreambleBuilder.Preamble preamble = declarePreamble();
         String content = preamble.text() + verbatimSource;
@@ -781,7 +789,8 @@ public final class Shell implements AutoCloseable {
             case RuleBase.BuildResult.Success ignored -> {
                 SnippetStore.InstallResult install =
                         snippetStore.installFunction(definedName, verbatimSource, path);
-                yield functionOutcome(install, definedName, parameters, previousActive.orElse(null));
+                yield definedOrReplacedOutcome(
+                        SnippetKind.FUNCTION, install, definedName, parameters, previousActive.orElse(null));
             }
             case RuleBase.BuildResult.Rejected(var failures) ->
                     rejected(failures, preamble.lineCount(), verbatimSource);
@@ -789,33 +798,89 @@ public final class Shell implements AutoCloseable {
     }
 
     /**
-     * Mirrors {@link #ruleOutcome}, generalised to carry a function's own parameter list —
-     * {@code Outcome.Defined}/{@code Outcome.Replaced} already carry {@code List<FieldSpec>}
-     * for a declared type's fields, and a parameter list is structurally the same shape
-     * ({@code name} paired with {@code type}), so this reuses it rather than inventing a
-     * fourth record for a confirmation that only needs two.
+     * US-10. A query needs the *rule* preamble, not the package-line-only one a function gets
+     * — measured with a control (`docs/tasks/M5/milestone-a-complete-rule-language.adoc`'s own
+     * `<<query-columns>>`): a query referencing a global compiles only with the active-globals
+     * copy in its own resource, rejected identically without it. `C-1` reaches queries exactly
+     * as it reaches rules.
+     *
+     * <p><b>Unlike a function, this calls {@link #primeAgendaIfSafe()}.</b> Verified directly
+     * (`NamedQueryContractTest`): a fact inserted but never fired over, then a named query
+     * installed with no priming, reports the fact <em>twice</em> in the query's own results —
+     * and a rule added afterward matching the same fact then double-fires too. This is `C-10`
+     * reaching a named query's own installation, not only the ad-hoc synthetic query {@code
+     * QueryRunner} already primes for.
+     *
+     * <p>Only the quoted name form is parsed — {@link #QUERY_HEADER}'s own precedent is {@link
+     * #RULE_NAME}: DRL accepts a bare, unquoted query name too (measured), but no {@code
+     * US-10} scenario exercises one, so none is built (`P-4`).
      */
-    private Outcome functionOutcome(SnippetStore.InstallResult install, String definedName,
-            List<Outcome.FieldSpec> fields, @Nullable Snippet previousActive) {
+    private Outcome submitQuery(String verbatimSource) {
+        Matcher matcher = QUERY_HEADER.matcher(verbatimSource);
+        if (!matcher.find()) {
+            return new Outcome.Rejected(List.of(new Outcome.Diagnostic(
+                    null, "cannot read a query name from this definition",
+                    1, null, verbatimSource.strip())));
+        }
+        String definedName = matcher.group(1);
+        List<Outcome.FieldSpec> parameters = parseParameterList(matcher.group(2));
+
+        PreambleBuilder.Preamble preamble = rulePreamble();
+        String content = preamble.text() + verbatimSource;
+
+        Optional<Snippet> previousActive = snippetStore.activeByName(definedName);
+        SnippetId candidateId = snippetStore.previewNextId();
+        String path = ResourceNamer.path(candidateId);
+
+        primeAgendaIfSafe();
+        RuleBase.BuildResult result = build(path, content, previousActive.orElse(null));
+
+        return switch (result) {
+            case RuleBase.BuildResult.Success ignored -> {
+                SnippetStore.InstallResult install =
+                        snippetStore.installQuery(definedName, verbatimSource, path);
+                yield definedOrReplacedOutcome(
+                        SnippetKind.QUERY, install, definedName, parameters, previousActive.orElse(null));
+            }
+            case RuleBase.BuildResult.Rejected(var failures) ->
+                    rejected(failures, preamble.lineCount(), verbatimSource);
+        };
+    }
+
+    /**
+     * Mirrors {@link #ruleOutcome}, generalised to a {@code kind} and a parameter/field list —
+     * {@code Outcome.Defined}/{@code Outcome.Replaced} already carry {@code List<FieldSpec>},
+     * and a function's parameter list and a query's are the same shape, so both kinds share
+     * this one construction rather than a third near-identical copy.
+     */
+    private Outcome definedOrReplacedOutcome(SnippetKind kind, SnippetStore.InstallResult install,
+            String definedName, List<Outcome.FieldSpec> fields, @Nullable Snippet previousActive) {
         return Optional.ofNullable(previousActive)
                 .map(prev -> (Outcome) new Outcome.Replaced(install.installed().id().value(),
-                        prev.id().value(), SnippetKind.FUNCTION, definedName, fields))
+                        prev.id().value(), kind, definedName, fields))
                 .orElseGet(() -> new Outcome.Defined(
-                        install.installed().id().value(), SnippetKind.FUNCTION, definedName, fields));
+                        install.installed().id().value(), kind, definedName, fields));
     }
 
     /**
      * {@code <params>} split on top-level commas ({@link FactCodec#splitTopLevel}, already
      * {@code public} for exactly this kind of reuse — {@code InsertCommand}'s own multi-value
      * split uses it too), each segment split on its last run of whitespace into a
-     * {@code (type, name)} pair. A malformed segment (no whitespace at all — {@code
-     * FUNCTION_HEADER} already validated the outer parenthesized shape, so this is defensive
+     * {@code (type, name)} pair. A malformed segment (no whitespace at all — the caller's own
+     * header regex already validated the outer parenthesized shape, so this is defensive
      * depth, not a reachable path under any construct that regex accepts) is skipped rather
      * than guessed at, since inventing a name here would misreport the very signature this
      * confirmation exists to state accurately.
+     *
+     * <p>Shared by {@link #submitFunction} and {@link #submitQuery} (US-10, its second real
+     * caller) — a function's parameter list and a query's are the identical DRL shape, so one
+     * parser serves both rather than two near-identical copies. {@code rawParameters} is
+     * {@code null} for a query with no parens at all ({@link #QUERY_HEADER}'s own optional
+     * group — measured, DRL accepts a parenless parameterless query) — treated the same as an
+     * empty parameter list, never a {@code NullPointerException}.
      */
-    private static List<Outcome.FieldSpec> parseFunctionParameters(String rawParameters) {
-        if (rawParameters.isBlank()) {
+    private static List<Outcome.FieldSpec> parseParameterList(@Nullable String rawParameters) {
+        if (rawParameters == null || rawParameters.isBlank()) {
             return List.of();
         }
         List<Outcome.FieldSpec> parameters = new ArrayList<>();

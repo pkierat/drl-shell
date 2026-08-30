@@ -70,10 +70,42 @@ class TextRendererTest {
             assertThat(TextRenderer.render(defined, PLAIN).orElseThrow())
                     .isEqualTo("Defined rule \"$anon$4\"  [snippet 4]");
         }
+
+        @Test
+        @DisplayName("US-09: a function renders its parameter list using the field-list "
+                + "'name: type' convention, bare name, no quotes")
+        void rendersAFunctionsSignature() {
+            Outcome.Defined defined = new Outcome.Defined(6, SnippetKind.FUNCTION, "twice",
+                    List.of(new Outcome.FieldSpec("n", "int")));
+
+            assertThat(TextRenderer.render(defined, PLAIN).orElseThrow())
+                    .isEqualTo("Defined function twice(n: int)  [snippet 6]");
+        }
+
+        @Test
+        @DisplayName("US-10: a query renders the story's own transcript line exactly — "
+                + "quoted name, raw 'type name' parameter order, no colons")
+        void rendersTheUs10TranscriptLineForAQuery() {
+            Outcome.Defined defined = new Outcome.Defined(5, SnippetKind.QUERY, "adults",
+                    List.of(new Outcome.FieldSpec("minAge", "int")));
+
+            assertThat(TextRenderer.render(defined, PLAIN).orElseThrow())
+                    .isEqualTo("Defined query \"adults\"(int minAge)  [snippet 5]");
+        }
+
+        @Test
+        @DisplayName("a parameterless query renders empty parens, not an omitted pair")
+        void aParameterlessQueryRendersEmptyParens() {
+            Outcome.Defined defined = new Outcome.Defined(5, SnippetKind.QUERY, "everyone", List.of());
+
+            assertThat(TextRenderer.render(defined, PLAIN).orElseThrow())
+                    .isEqualTo("Defined query \"everyone\"()  [snippet 5]");
+        }
     }
 
     @Nested
-    @DisplayName("Replaced (RULE only after US-14 — DECLARE now renders as TypeRedefined)")
+    @DisplayName("Replaced (RULE, FUNCTION and QUERY after US-09/US-10 — DECLARE renders as "
+            + "TypeRedefined)")
     class ReplacedRendering {
 
         @Test
@@ -83,6 +115,24 @@ class TextRendererTest {
 
             assertThat(TextRenderer.render(replaced, PLAIN).orElseThrow())
                     .isEqualTo("Replaced rule \"adult\"  [snippet 6, was snippet 4]");
+        }
+
+        @Test
+        @DisplayName("US-09: a function renders a bare, unquoted name")
+        void rendersAReplacedFunctionWithABareName() {
+            Outcome.Replaced replaced = new Outcome.Replaced(3, 1, SnippetKind.FUNCTION, "twice", List.of());
+
+            assertThat(TextRenderer.render(replaced, PLAIN).orElseThrow())
+                    .isEqualTo("Replaced function twice  [snippet 3, was snippet 1]");
+        }
+
+        @Test
+        @DisplayName("US-10: a query renders a quoted name, like a rule's")
+        void rendersAReplacedQueryWithAQuotedName() {
+            Outcome.Replaced replaced = new Outcome.Replaced(7, 5, SnippetKind.QUERY, "adults", List.of());
+
+            assertThat(TextRenderer.render(replaced, PLAIN).orElseThrow())
+                    .isEqualTo("Replaced query \"adults\"  [snippet 7, was snippet 5]");
         }
     }
 

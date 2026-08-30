@@ -544,11 +544,11 @@ ____
 Scenario: Define a query
   When I enter a complete "query ... end" block
   Then the query is compiled and confirmed with its name and parameter list
-  And it appears in /rules and in Tab completion after /query
+  And it appears in /rules
 
-Scenario: Parameterless query
+Scenario: A parameterless query compiles just as a parameterized one does
   When the query declares no parameters
-  Then it is invocable as "/query name" and as "/query name()"
+  Then it is compiled and confirmed with its name and an empty parameter list
 ----
 
 [source,text]
@@ -558,6 +558,18 @@ drl> query "adults"(int minAge)
 ...> end
 Defined query "adults"(int minAge)  [snippet 5]
 ----
+
+NOTE: *"It appears in ... Tab completion after `/query`"* moves to `US-33` — no completion
+mechanism exists yet, and this story only supplies the metadata (a defined query's name)
+that story would consume, exactly as `US-05`'s own `ShellCommand` metadata predates `/help`
+consuming it.
+
+NOTE: *"It is invocable as `/query name` and as `/query name()`"* moves to `US-23` — running a
+named query by name is that story's own subject, not this one's. This story is done once a
+query *compiles*; a compiled-but-unreachable query is still exactly what `US-14`'s own
+redefinition rules and `/rules`/`/list`/`/save`/`/drop` already know how to show, drop and
+export, the same "the surface arrives before the dedicated consumer" shape `US-09`'s own
+function work established for `/eval`.
 
 === US-11 Declare and assign globals
 
