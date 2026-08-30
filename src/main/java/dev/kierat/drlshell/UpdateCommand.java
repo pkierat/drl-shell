@@ -115,7 +115,7 @@ final class UpdateCommand implements ShellCommand {
         String valueText = tokens[1];
 
         Optional<FactHandle> handleOpt = factHandleRegistry.resolve(token);
-        if (handleOpt.isEmpty()) {
+        if (handleOpt.isEmpty() || !isLive(handleOpt.get())) {
             return rejected("the handle " + token + " is unknown or has been retracted", valueText);
         }
         int handleId = Integer.parseInt(token.substring(1));
@@ -211,6 +211,24 @@ final class UpdateCommand implements ShellCommand {
     private static Outcome rejected(String message, String sourceText) {
         return new Outcome.Rejected(List.of(new Outcome.Diagnostic(
                 Optional.empty(), message, 1, OptionalInt.empty(), sourceText)));
+    }
+
+    /**
+     * Whether {@code handle} still names a live fact. A registry entry can outlive the fact it
+     * points at: a rule's own consequence can call {@code delete($p)}, retracting the fact
+     * without ever passing through this shell, and {@link FactHandleRegistry} — deliberately
+     * session-unaware, and whose {@code reconcile} only ever <em>adds</em> — goes on mapping
+     * {@code $n} to a handle {@code KieSession.getObject} now answers {@code null} for.
+     *
+     * <p>Both US-17's and US-18's own "reject an unknown handle" scenarios already cover this:
+     * "unknown <em>or has been retracted</em>", "an id that is not live". Only the never-assigned
+     * half was ever exercised. The retracted half reached {@code FactCodec} with a {@code null}
+     * fact and threw a raw {@code NullPointerException} that propagated out of
+     * {@code Shell.execute} and terminated the shell, taking the whole session with it — the
+     * worst possible reading of P-6. Found driving the shaded jar while building D-22.
+     */
+    private boolean isLive(FactHandle handle) {
+        return session().getObject(handle) != null;
     }
 
     /** The live session, resolved afresh at every use — D-22. */

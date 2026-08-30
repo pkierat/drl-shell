@@ -117,10 +117,18 @@ the refactor three milestones deferred work on. No behaviour changed. Three thin
   what `$1` means after a reset is a product decision. `Shell.replaceRuleBase()` is a
   package-private test seam until `US-03` promotes it; nothing else may call it.
 
-Found while driving the shaded jar and *not* fixed there: `/update $n` against a handle a rule's
-consequence retracted throws a raw `NullPointerException` at the user. Pre-existing `US-17`
-defect, no swap involved, reproduction in the plan's own "Found in passing" section. It belongs
-in M4's milestone review.
+**A fact id can outlive its fact, and every caller must assume it.** `FactHandleRegistry.reconcile`
+adds and never removes, and a rule's own consequence can `delete($p)` without going through this
+shell — so `$n` can map to a handle `KieSession.getObject` answers `null` for. `/facts` always
+checked; `/update` and `/delete` did not, and threw a raw `NullPointerException` that escaped
+`Shell.execute` and *terminated the shell*, taking every definition and surviving fact with it.
+`/delete --all` had the same root cause twice over: it counted registry entries, so it
+over-reported a retracted fact and silently skipped one a consequence had inserted. All fixed
+(found while driving the shaded jar for `D-22`); no story needed amending, because `US-17`'s
+"unknown *or has been retracted*" and `US-18`'s "an id *that is not live*" had specified it all
+along — only the never-assigned half had ever been tested. **A new command that dereferences a
+resolved handle must treat `null` as "not live", and one that reports on working memory must ask
+the session, not the registry.**
 
 `US-14`'s two replaced import scenarios are implemented. What is still unimplemented is
 `US-14`'s *broken-redefinition* pair — `docs/user-stories.adoc` describes behaviour the code

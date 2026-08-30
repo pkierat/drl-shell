@@ -68,6 +68,18 @@ public class DeleteFactsSteps {
         assertThat(fixture.factCount()).isZero();
     }
 
+    /**
+     * The story's own "Delete everything" wording, asserted against a working memory the
+     * registry alone cannot describe: a fact a consequence retracted must not be counted, and a
+     * fact a consequence inserted must be. The parameterless step above pins the two-fact
+     * shell-driven case and is deliberately left alone.
+     */
+    @Then("{int} fact(s) is/are reported retracted and working memory is empty")
+    public void factsAreReportedRetractedAndWorkingMemoryIsEmpty(int expected) {
+        assertThat(fixture.lastOutcome()).isEqualTo(new Outcome.AllRetracted(expected));
+        assertThat(fixture.factCount()).isZero();
+    }
+
     @Then("all definitions remain in force")
     public void allDefinitionsRemainInForce() {
         fixture.submit("/insert Person(name = \"Zoe\", age = 1)");

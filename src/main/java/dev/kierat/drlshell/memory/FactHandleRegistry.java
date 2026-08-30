@@ -42,6 +42,17 @@ import org.kie.api.runtime.rule.FactHandle;
  * command built on this registry, {@code /facts} included — exactly the gap this class exists
  * to prevent for shell-driven inserts, just not yet closed for engine-driven ones.
  *
+ * <p><b>{@link #reconcile} adds and never removes, so an entry can outlive its fact.</b> A
+ * rule's own consequence can call {@code delete($p)} just as it can call {@code insert}, and
+ * that retraction never passes through {@link #release} either — leaving {@code $n} mapped to a
+ * handle {@code KieSession.getObject} now answers {@code null} for. Removing such entries here
+ * is deliberately <em>not</em> this class's job: liveness is a question about a session, and
+ * this class is session-unaware by design (see above). What follows is that <b>every caller
+ * that dereferences a resolved handle must treat {@code null} as "not live"</b> — {@code
+ * /facts} always did; {@code /update} and {@code /delete} did not, and threw a raw {@code
+ * NullPointerException} that terminated the shell until US-17's and US-18's own "unknown or has
+ * been retracted" scenarios were finally exercised against this state.
+ *
  * <p>Not thread-safe, for the same reason {@code SnippetStore} is not: the shell is
  * single-threaded by design.
  */

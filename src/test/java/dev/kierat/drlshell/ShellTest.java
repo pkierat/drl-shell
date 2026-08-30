@@ -2843,4 +2843,122 @@ class ShellTest {
                     .isInstanceOf(Outcome.Dropped.class);
         }
     }
+    @Nested
+    @DisplayName("a fact id can outlive its fact, and no command may crash on one")
+    class HandleOutlivingItsFact {
+
+        /**
+         * The state neither {@code US-17}'s nor {@code US-18}'s "reject an unknown handle"
+         * scenario had ever been written for, though both their wordings cover it — "unknown
+         * <em>or has been retracted</em>", "an id that is not live". A rule's own consequence
+         * calls {@code delete($p)}; the fact goes; {@code FactHandleRegistry} keeps mapping
+         * {@code $1} to a handle {@code getObject} now answers {@code null} for, because
+         * {@code reconcile} only ever adds.
+         *
+         * <p>Before the fix, {@code /update $1} and {@code /delete $1} both threw a raw
+         * {@code NullPointerException} that escaped {@code Shell.execute} and killed the shell
+         * — every definition and every surviving fact with it. These tests assert the rejection;
+         * that they reach an assertion at all is what asserts the survival.
+         */
+        private void reapAnnLeavingBob() {
+            shell.execute("""
+                    declare Person
+                        name : String
+                        age  : int
+                    end
+                    """);
+            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+            shell.execute("/insert Person(name = \"Bob\", age = 12)");
+            shell.execute("""
+                    rule "reap"
+                    when
+                        $p : Person(age > 18)
+                    then
+                        delete($p);
+                    end
+                    """);
+            shell.execute("/fire");
+        }
+
+        @Test
+        @DisplayName("/update names the dead id as unknown or retracted, and changes nothing")
+        void updateRejectsADeadHandle() {
+            reapAnnLeavingBob();
+
+            assertThat(shell.execute("/update $1 Person(name = \"Zed\", age = 5)").orElseThrow())
+                    .isInstanceOfSatisfying(Outcome.Rejected.class,
+                            rejected -> assertThat(rejected.diagnostics()).singleElement()
+                                    .satisfies(d -> assertThat(d.message())
+                                            .contains("$1")
+                                            .contains("unknown or has been retracted")));
+
+            assertThat(shell.execute("/facts").orElseThrow()).isInstanceOfSatisfying(
+                    Outcome.FactsListed.class, listed -> assertThat(listed.rows())
+                            .extracting(Outcome.FactRow::handleId).containsExactly(2));
+        }
+
+        @Test
+        @DisplayName("/delete names the dead id and leaves the surviving fact untouched")
+        void deleteRejectsADeadHandle() {
+            reapAnnLeavingBob();
+
+            assertThat(shell.execute("/delete $1").orElseThrow())
+                    .isInstanceOfSatisfying(Outcome.Rejected.class,
+                            rejected -> assertThat(rejected.diagnostics()).singleElement()
+                                    .satisfies(d -> assertThat(d.message())
+                                            .contains("$1")
+                                            .contains("unknown or have been retracted")));
+
+            assertThat(shell.execute("/facts $2").orElseThrow())
+                    .as("the fact the reaping rule did not match is still addressable")
+                    .isInstanceOf(Outcome.FactInspected.class);
+        }
+
+        @Test
+        @DisplayName("/delete $1 $2 rejects the whole batch, retracting neither (US-18's "
+                + "all-or-nothing discipline, now reached by a dead id rather than an unknown one)")
+        void aDeadHandleAmongSeveralRejectsTheWholeBatch() {
+            reapAnnLeavingBob();
+
+            assertThat(shell.execute("/delete $1 $2").orElseThrow()).isInstanceOf(Outcome.Rejected.class);
+            assertThat(shell.execute("/facts $2").orElseThrow()).isInstanceOf(Outcome.FactInspected.class);
+        }
+
+        @Test
+        @DisplayName("/delete --all counts what it retracted, not what the registry remembered")
+        void deleteAllCountsOnlyLiveFacts() {
+            reapAnnLeavingBob();
+
+            assertThat(shell.execute("/delete --all").orElseThrow())
+                    .isEqualTo(new Outcome.AllRetracted(1));
+        }
+
+        @Test
+        @DisplayName("/delete --all also retracts a fact a rule's consequence inserted, which "
+                + "never passed through the registry at all")
+        void deleteAllIncludesAnEngineInsertedFact() {
+            shell.execute("""
+                    declare Person
+                        name : String
+                        age  : int
+                    end
+                    """);
+            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+            shell.execute("""
+                    rule "spawn"
+                    when
+                        Person(name == "Ann")
+                    then
+                        insert(new Person("Kid", 3));
+                    end
+                    """);
+            shell.execute("/fire");
+
+            assertThat(shell.execute("/delete --all").orElseThrow())
+                    .isEqualTo(new Outcome.AllRetracted(2));
+            assertThat(shell.execute("/facts").orElseThrow()).isInstanceOfSatisfying(
+                    Outcome.FactsListed.class, listed -> assertThat(listed.rows()).isEmpty());
+        }
+    }
+
 }

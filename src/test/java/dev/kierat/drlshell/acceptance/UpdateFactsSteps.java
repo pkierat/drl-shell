@@ -82,6 +82,22 @@ public class UpdateFactsSteps {
         assertThat(fixture.lastOutcome()).isInstanceOf(Outcome.Rejected.class);
     }
 
+    /**
+     * The "or has been retracted" half of US-17's own "Reject an unknown handle" scenario, which
+     * the parameterless step below could not express: it pins {@code $99} literally, and this
+     * case is about {@code $1} — an id that <em>was</em> assigned, whose fact a rule's own
+     * consequence then deleted. Same message, different cause; a separate step rather than a
+     * loosened one, so the original scenario keeps asserting exactly what it always did.
+     */
+    @Then("an error states that handle {string} is unknown or has been retracted")
+    public void anErrorStatesThatHandleIsUnknownOrHasBeenRetracted(String token) {
+        assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.Rejected.class,
+                rejected -> assertThat(rejected.diagnostics()).singleElement()
+                        .satisfies(d -> assertThat(d.message())
+                                .contains(token)
+                                .contains("unknown or has been retracted")));
+    }
+
     @Then("an error states that the handle is unknown or has been retracted")
     public void anErrorStatesThatTheHandleIsUnknownOrHasBeenRetracted() {
         assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.Rejected.class,

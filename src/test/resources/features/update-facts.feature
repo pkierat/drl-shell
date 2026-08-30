@@ -7,6 +7,12 @@
 # "Update an immutable fact" uses a fully-qualified record fixture, the same workaround
 # insert-facts.feature already uses for a non-declared type — no import support exists yet
 # (US-06).
+#
+# "Reject a handle whose fact a rule's consequence retracted" is the second half of the story's
+# own "Reject an unknown handle" scenario — the "or has been retracted" half, which had never
+# been exercised. Only the first half ($99, never assigned) was, and the retracted half threw a
+# raw NullPointerException that killed the shell outright. Found driving the shaded jar while
+# building D-22; fixed as its own change.
 Feature: Update a fact
   As a rule author I want to replace a fact already in working memory, so that I can watch
   how the rules react to the change — including when the fact's type is immutable.
@@ -84,6 +90,29 @@ Feature: Update a fact
       """
     When I type "/update $99 Person(name = \"Ann\", age = 30)"
     Then an error states that the handle is unknown or has been retracted
+    And nothing changes
+
+  Scenario: Reject a handle whose fact a rule's consequence retracted
+    Given a type "Person" has already been declared:
+      """
+      declare Person
+          name : String
+          age  : int
+      end
+      """
+    And I type "/insert Person(name = \"Ann\", age = 30)"
+    And a rule "reap" already exists:
+      """
+      rule "reap"
+      when
+          $p : Person(age > 18)
+      then
+          delete($p);
+      end
+      """
+    And I type "/fire"
+    When I type "/update $1 Person(name = \"Zed\", age = 5)"
+    Then an error states that handle "$1" is unknown or has been retracted
     And nothing changes
 
   Scenario: Reject a value that cannot be constructed

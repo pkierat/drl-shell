@@ -413,7 +413,7 @@ The three deliberate re-breaks each failed, at three different assertions:
       changed (T7).
 
 [#found]
-== Found in passing, and deliberately not fixed here
+== Found in passing, and fixed as its own change
 
 `/update $n` against a handle whose fact a *rule's consequence* retracted throws a raw
 `NullPointerException` out of `UpdateCommand.updateOne` — `Cannot invoke "Object.getClass()"
@@ -443,10 +443,39 @@ checks. It is a pre-existing `US-17` defect, not a consequence of this work — 
 merely walked into it, because a post-swap handle is null for a different reason and reaches the
 same unguarded line.
 
-*Not fixed here,* because a refactor that also changes behaviour is a refactor nobody can review,
-and because the right answer — refuse with the same wording `/update $99` already uses, or
-reconcile the registry first as `FactsCommand` does — is `US-17`'s call to make. Recorded here
-so it survives this document's deletion: it belongs in M4's milestone review.
+It was fixed after this refactor landed, as a separate change, and it turned out to be three
+defects rather than one — all of them `/delete --all` or a `$n` path trusting `FactHandleRegistry`
+where the *session* is the authority:
+
+[cols="2,3",options="header"]
+|===
+| Symptom | Cause
+
+| `/update $n` throws a raw `NullPointerException` and *terminates the shell*
+| The resolved handle names no live fact, and `updateOne` dereferences it. The whole session —
+  every definition, every surviving fact — is lost with the process, which is the worst available
+  reading of `P-6`.
+
+| `/delete $n` does the same, from `FactCodec.fieldsOf`
+| Identical cause, one call deeper.
+
+| `/delete --all` reports the wrong count, in *both* directions
+| It counted registry entries. A fact a consequence retracted was counted as retracted; a fact a
+  consequence *inserted* was neither counted nor deleted, so "working memory is emptied" was
+  false and said otherwise.
+|===
+
+*No story was amended,* and that is the point worth keeping: `US-17` already says *"the handle is
+unknown **or has been retracted**"* and `US-18` already says *"an id **that is not live**"*. The
+specification was right the whole time; only the never-assigned half of it had ever been
+exercised. `P-1` asks for nothing when the story already describes the behaviour and the code
+merely fails to implement it.
+
+Two acceptance scenarios and five `ShellTest` cases now cover it, each watched failing first —
+three with the `NullPointerException`, two with a wrong count in opposite directions.
+`FactHandleRegistry`'s Javadoc gained the paragraph that would have prevented it: `reconcile`
+adds and never removes, so an entry can outlive its fact, and every caller that dereferences a
+resolved handle must treat `null` as "not live".
 
 [#deviations]
 == Deviations, stated

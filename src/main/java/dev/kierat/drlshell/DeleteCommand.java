@@ -109,7 +109,7 @@ final class DeleteCommand implements ShellCommand {
         List<String> unresolved = new ArrayList<>();
         for (String token : tokens) {
             Optional<FactHandle> handle = factHandleRegistry.resolve(token);
-            if (handle.isEmpty()) {
+            if (handle.isEmpty() || !isLive(handle.get())) {
                 unresolved.add(token);
             } else {
                 entries.add(new FactHandleRegistry.Entry(Integer.parseInt(token.substring(1)), handle.get()));
@@ -161,17 +161,59 @@ final class DeleteCommand implements ShellCommand {
         return new Outcome.AllRetracted(entries.size());
     }
 
+    /**
+     * US-18's "working memory is emptied and the number of retracted facts is reported" — where
+     * <em>the session</em>, not this registry, is the authority on what working memory holds.
+     * Trusting the registry alone got both halves of that sentence wrong, in opposite
+     * directions:
+     *
+     * <ul>
+     *   <li>A fact a rule's own consequence <em>inserted</em> never passes through {@link
+     *       FactHandleRegistry#assign}, so it was neither deleted nor counted — working memory
+     *       was not emptied, and said it was. Reconciling first closes that, the same discipline
+     *       {@code FactsCommand} already applies before reading.
+     *   <li>A fact a consequence <em>retracted</em> leaves its id mapped to a handle that names
+     *       nothing, and was counted as though this command had retracted it. {@link #isLive}
+     *       closes that.
+     * </ul>
+     *
+     * <p>Every id is still released either way: an entry whose fact is already gone has nothing
+     * left to name, so keeping it would only preserve the trap {@link #isLive} exists to catch.
+     */
     private Outcome deleteAll() {
+        factHandleRegistry.reconcile(session().getFactHandles());
         List<FactHandleRegistry.Entry> entries = factHandleRegistry.releaseAll();
+        int retracted = 0;
         for (FactHandleRegistry.Entry entry : entries) {
-            session().delete(entry.handle());
+            if (isLive(entry.handle())) {
+                session().delete(entry.handle());
+                retracted++;
+            }
         }
-        return new Outcome.AllRetracted(entries.size());
+        return new Outcome.AllRetracted(retracted);
     }
 
     private static Outcome rejected(String message, String sourceText) {
         return new Outcome.Rejected(List.of(new Outcome.Diagnostic(
                 Optional.empty(), message, 1, OptionalInt.empty(), sourceText)));
+    }
+
+    /**
+     * Whether {@code handle} still names a live fact. A registry entry can outlive the fact it
+     * points at: a rule's own consequence can call {@code delete($p)}, retracting the fact
+     * without ever passing through this shell, and {@link FactHandleRegistry} — deliberately
+     * session-unaware, and whose {@code reconcile} only ever <em>adds</em> — goes on mapping
+     * {@code $n} to a handle {@code KieSession.getObject} now answers {@code null} for.
+     *
+     * <p>Both US-17's and US-18's own "reject an unknown handle" scenarios already cover this:
+     * "unknown <em>or has been retracted</em>", "an id that is not live". Only the never-assigned
+     * half was ever exercised. The retracted half reached {@code FactCodec} with a {@code null}
+     * fact and threw a raw {@code NullPointerException} that propagated out of
+     * {@code Shell.execute} and terminated the shell, taking the whole session with it — the
+     * worst possible reading of P-6. Found driving the shaded jar while building D-22.
+     */
+    private boolean isLive(FactHandle handle) {
+        return session().getObject(handle) != null;
     }
 
     /** The live session, resolved afresh at every use — D-22. */
