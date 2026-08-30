@@ -20,6 +20,7 @@ public class ShellFixture {
 
     private final List<String> output = new ArrayList<>();
     private final List<Object> insertedFacts = new ArrayList<>();
+    private final List<Outcome> outcomes = new ArrayList<>();
     private final Shell shell = new Shell();
     private Optional<Outcome> lastOutcome = Optional.empty();
     private String lastConsoleOutput = "";
@@ -57,6 +58,7 @@ public class ShellFixture {
             System.setOut(sink);
             System.setErr(sink);
             lastOutcome = shell.execute(snippet);
+            lastOutcome.ifPresent(outcomes::add);
         } finally {
             System.setOut(originalOut);
             System.setErr(originalErr);
@@ -73,6 +75,23 @@ public class ShellFixture {
         return lastOutcome.orElseThrow(() -> new IllegalStateException(
                 "no Outcome yet: the last submission is still being buffered, or nothing "
                         + "has been submitted"));
+    }
+
+    /**
+     * The most recent {@link Outcome} of a given type, searching backwards through everything
+     * this scenario has submitted (US-04 task T7). Needed where one {@code Then} step has to
+     * submit a further command of its own to read the shell's state — {@code /classpath}, to
+     * check what the classpath now holds — which would otherwise overwrite the very outcome
+     * the next {@code Then} is about. Deliberately narrow: it asserts against a real outcome
+     * this scenario actually produced, never a remembered copy of one.
+     */
+    public <T extends Outcome> T lastOutcomeOfType(Class<T> type) {
+        for (int i = outcomes.size() - 1; i >= 0; i--) {
+            if (type.isInstance(outcomes.get(i))) {
+                return type.cast(outcomes.get(i));
+            }
+        }
+        throw new IllegalStateException("no " + type.getSimpleName() + " outcome in this scenario");
     }
 
     /**

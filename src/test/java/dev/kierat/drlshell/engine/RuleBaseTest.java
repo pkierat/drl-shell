@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
+import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 
@@ -13,9 +15,12 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.kie.api.definition.type.FactType;
 import org.kie.api.runtime.KieSession;
 import org.kie.api.runtime.rule.FactHandle;
+
+import dev.kierat.drlshell.fixtures.CompiledClasses;
 
 /**
  * Tests {@link RuleBase} — this project's own code, built on top of the Drools behaviour the
@@ -597,6 +602,131 @@ class RuleBaseTest {
             assertThat(result).isInstanceOf(RuleBase.BuildResult.Rejected.class);
             assertThat(ruleBase.factType("Person")).isPresent();
             assertThat(ruleBase.hasRule("adult")).isTrue();
+        }
+    }
+
+    @Nested
+    @DisplayName("US-04: the session classpath, and the candidate build that guards it")
+    class SessionClasspath {
+
+        private static final String RIVAL_PERSON_SOURCE = """
+                package shell;
+
+                public class Person {
+                    private int unrelated;
+                    public int getUnrelated() { return unrelated; }
+                    public void setUnrelated(int unrelated) { this.unrelated = unrelated; }
+                }
+                """;
+
+        private static final String ORDER_SOURCE = """
+                package com.acme.pricing;
+
+                public class Order {
+                    private int total;
+                    public int getTotal() { return total; }
+                    public void setTotal(int total) { this.total = total; }
+                }
+                """;
+
+        private static final String RULE_OVER_ORDER = """
+                package shell;
+                rule "big order"
+                when
+                    com.acme.pricing.Order(total > 100)
+                then
+                end
+                """;
+
+        @Test
+        @DisplayName("starts empty, and reports appended entries in resolution order")
+        void entriesAreReportedInResolutionOrder(@TempDir Path temp) {
+            ruleBase = new RuleBase();
+            assertThat(ruleBase.classLoader().entries()).isEmpty();
+
+            Path first = CompiledClasses.intoDirectory(temp.resolve("a"),
+                    "com.acme.pricing.Order", ORDER_SOURCE);
+            Path second = CompiledClasses.intoDirectory(temp.resolve("b"),
+                    "com.acme.pricing.Order", ORDER_SOURCE);
+
+            assertThat(ruleBase.classLoader().append(first)).isTrue();
+            assertThat(ruleBase.classLoader().append(second)).isTrue();
+            assertThat(ruleBase.classLoader().append(first))
+                    .as("a duplicate is refused rather than silently added twice")
+                    .isFalse();
+
+            assertThat(ruleBase.classLoader().entries())
+                    .containsExactly(first.toString(), second.toString());
+        }
+
+        @Test
+        @DisplayName("C-17: a type reachable only through the session classpath is nameable in "
+                + "DRL once appended — which is the whole of what the builder's classloader buys")
+        void anAppendedEntryMakesItsTypesNameable(@TempDir Path temp) {
+            ruleBase = new RuleBase();
+            assertThat(ruleBase.add("src/main/resources/shell/snippet-1.drl", RULE_OVER_ORDER))
+                    .as("precondition: the type is not resolvable before the append")
+                    .isInstanceOf(RuleBase.BuildResult.Rejected.class);
+
+            ruleBase.classLoader().append(CompiledClasses.intoDirectory(
+                    temp, "com.acme.pricing.Order", ORDER_SOURCE));
+
+            assertThat(ruleBase.add("src/main/resources/shell/snippet-1.drl", RULE_OVER_ORDER))
+                    .isInstanceOf(RuleBase.BuildResult.Success.class);
+            assertThat(ruleBase.hasRule("big order")).isTrue();
+        }
+
+        @Test
+        @DisplayName("a probe against a harmless classloader is clean")
+        void probingAHarmlessEntryIsClean(@TempDir Path temp) {
+            ruleBase = new RuleBase();
+            ruleBase.add("src/main/resources/shell/snippet-1.drl", DECLARE_PERSON);
+
+            Path harmless = CompiledClasses.intoDirectory(temp, "com.acme.pricing.Order", ORDER_SOURCE);
+            try (URLClassLoader candidate = ruleBase.classLoader().withCandidate(harmless)) {
+                assertThat(ruleBase.probeWith(candidate))
+                        .isInstanceOf(RuleBase.BuildResult.Success.class);
+            } catch (java.io.IOException e) {
+                throw new AssertionError(e);
+            }
+        }
+
+        @Test
+        @DisplayName("C-18: a probe against a poisoning classloader is rejected and names the "
+                + "resource, and the live rule base still builds the very next snippet (P-6)")
+        void probingAPoisoningEntryIsRejectedAndCostsNothing(@TempDir Path temp) {
+            ruleBase = new RuleBase();
+            ruleBase.add("src/main/resources/shell/snippet-1.drl", DECLARE_PERSON);
+            KieSession session = ruleBase.session();
+            FactType person = ruleBase.factType("Person").orElseThrow();
+            Object ann;
+            try {
+                ann = person.newInstance();
+            } catch (Exception e) {
+                throw new AssertionError(e);
+            }
+            person.set(ann, "name", "Ann");
+            session.insert(ann);
+
+            Path rival = CompiledClasses.intoDirectory(temp, "shell.Person", RIVAL_PERSON_SOURCE);
+            try (URLClassLoader candidate = ruleBase.classLoader().withCandidate(rival)) {
+                RuleBase.BuildResult probe = ruleBase.probeWith(candidate);
+
+                assertThat(probe).isInstanceOfSatisfying(RuleBase.BuildResult.Rejected.class,
+                        rejected -> assertThat(rejected.failures())
+                                .extracting(RuleBase.BuildFailure::path)
+                                .contains("shell/snippet-1.drl"));
+            } catch (java.io.IOException e) {
+                throw new AssertionError(e);
+            }
+
+            // P-6: the probe touched nothing. The classpath is unchanged, the fact is still
+            // there, and the next install still succeeds against the unpoisoned classloader.
+            assertThat(ruleBase.classLoader().entries()).isEmpty();
+            assertThat(session.getFactCount()).isEqualTo(1);
+            assertThat(ruleBase.add("src/main/resources/shell/snippet-2.drl",
+                    "package shell;\nrule \"adult\"\nwhen\n    Person(name != null)\nthen\nend\n"))
+                    .isInstanceOf(RuleBase.BuildResult.Success.class);
         }
     }
 }

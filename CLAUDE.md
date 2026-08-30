@@ -9,7 +9,7 @@ authority, not this file.
 | --- | --- |
 | [`docs/constitution.adoc`](docs/constitution.adoc) | **How** work is done. 17 binding principles, a compliance checklist, and the amendment procedure. |
 | [`docs/user-stories.adoc`](docs/user-stories.adoc) | **What** the shell does. Stories `US-01`–`US-36` with Gherkin acceptance criteria, plus open technical questions in Appendix C. |
-| [`docs/solution-design.adoc`](docs/solution-design.adoc) | **How** it is built. Components, decisions `D-1`–`D-21`, and — most importantly — the constraints `C-1`–`C-16` that the Drools engine imposes and that were established by running it. |
+| [`docs/solution-design.adoc`](docs/solution-design.adoc) | **How** it is built. Components, decisions `D-1`–`D-22`, and — most importantly — the constraints `C-1`–`C-19` that the Drools engine imposes and that were established by running it. |
 
 The constitution binds human and AI authors equally. Reporting a change as done asserts
 that its compliance checklist (Part II) is satisfied.
@@ -55,9 +55,33 @@ stories — `US-05` `/help`, `US-26` `/list`, `US-28` `/rules`+`/types`, `US-27`
 correctable, and both findings in
 [`milestone-review.adoc`](docs/tasks/M3/milestone-review.adoc) are fixed. `us-05.adoc`,
 `us-26.adoc`, `us-28.adoc`, `us-27.adoc` and `us-29.adoc` are kept only for reference. The
-next milestone is not yet planned.
+next milestone is under way below.
 
-Two things from this milestone worth knowing before touching the introspection or
+**M4 (`docs/tasks/M4/`) is in progress.**
+[`milestone-a-replaceable-session.adoc`](docs/tasks/M4/milestone-a-replaceable-session.adoc)
+scopes `US-04` `/classpath`, `US-06` `import`, `US-03` `/reset` and the retirement of
+`US-14`'s standing `P-6` deviation (design Open Question 12), in that order. Its measurements
+correct `C-1` — read that section before assuming an import behaves like a global.
+
+**`US-04` is done** ([`us-04.adoc`](docs/tasks/M4/us-04.adoc)). `/classpath` and
+`/classpath add <path>` ship, `C-17`'s classloader split is fixed, and `SessionClassLoader`
+exists at last. Two things to know before touching it:
+
+* **An append is irreversible, so `/classpath add` never appends first.** It builds the whole
+  current snippet set against a throwaway classloader carrying the candidate entry
+  (`RuleBase.probeWith`) and appends only if that build is clean; a breaking entry is named,
+  by snippet id, and refused. That is `C-18`, and the only ordering that keeps `P-6` for an
+  operation that cannot be undone. The two designs *not* chosen, and why, are in `us-04.adoc`.
+* **The refusal says "restart the shell", not "`/reset`"**, because `/reset` is `US-03` and
+  `P-11` forbids pointing at a command that does not exist. `US-03` should sharpen that
+  sentence when it ships.
+
+`US-14`'s replaced scenario is still unimplemented — `docs/user-stories.adoc` describes
+behaviour the code does not have yet, which is `P-1` working as intended, and
+`redefine-fact-type.feature` still encodes the old scenario, so it is the fail-first test when
+the deviation retirement starts.
+
+Two things from M3 worth knowing before touching the introspection or
 confirmation layers again:
 
 * **`RuleBaseInspector`** (`engine` package, `US-28`) is the one place this project casts to
@@ -75,12 +99,16 @@ confirmation layers again:
 
 ## Before touching the rule-base layer
 
-Read constraints `C-1`–`C-16` in the design document first. Each was found by experiment,
+Read constraints `C-1`–`C-19` in the design document first. Each was found by experiment,
 usually after a plausible design had already been written down, and each is invisible until
 it bites:
 
-- A rule's **consequence** cannot see a global declared in a sibling resource — and the
-  incremental build reports success anyway (`C-1`, `C-5`).
+- A rule cannot see a **global** declared in a sibling resource — not from its consequence and
+  not from its constraint — and the incremental build reports success anyway (`C-1`, `C-5`).
+  **An `import`, by contrast, crosses resources fine**: measured in all four positions with
+  controls, which is why `C-1` carries a correction and why the preamble is a globals
+  mechanism only (`C-1`, `D-3`, `D-13`, all amended 2026-08-30). Do not reason about the two
+  as one thing; an earlier version of this file did.
 - **A clean `IncrementalResults` does not mean the snippet compiled.** The second error
   channel is `updateToVersion`'s returned `Results`, read *after* promotion, so installing a
   snippet needs a compensating rollback (`C-5`, `D-2`).
@@ -114,6 +142,17 @@ it bites:
   `org.drools.base.definitions.rule.impl.RuleImpl`, confirmed identical under both engine
   profiles, and `getKnowledgeType() == KnowledgeType.RULE` filters queries out, never
   `instanceof Query`, which is not reliable.
+- **The classloader the `KieContainer` gets is not the one the build gets** (`C-17`). Before
+  `US-04`, `RuleBase` passed its `URLClassLoader` to `newKieContainer` and nothing else, so a
+  type reachable only through the session classpath could not be named in DRL at all — and the
+  diagnostic says the opposite of what is true (`Only a type can be imported. com.acme.Order
+  resolves to a package`). Fixed: `newKieBuilder(fileSystem, classLoader)`, in all three places
+  `RuleBase` builds. Pinned by `SessionClasspathContractTest`.
+- **An appended classpath entry can invalidate what already built, and cannot be taken back**
+  (`C-18`). The live session survives the append; the *next* build is what fails, blaming
+  resources nobody touched. `/classpath add` therefore proves an entry harmless in a candidate
+  rule base (`RuleBase.probeWith`) before appending — any *new* path that extends the session
+  classpath must do the same, or it reopens this.
 - **Removing a `declare` resource is not the destructive operation *replacing* one is**
   (`C-16`) — unlike `C-13`/`C-14`, a live fact of the removed type stays counted, readable
   through its handle and retractable afterward. What breaks instead: the fact's *fields*

@@ -58,8 +58,8 @@ class CommandRegistryTest {
             CommandRegistry registry = shell.commandRegistry();
 
             assertThat(registry.all()).extracting(ShellCommand::name)
-                    .contains("help", "insert", "facts", "fire", "query", "delete", "update",
-                            "list", "rules", "types", "drop", "save");
+                    .contains("help", "classpath", "insert", "facts", "fire", "query", "delete",
+                            "update", "list", "rules", "types", "drop", "save");
             assertThat(registry.all()).allSatisfy(command -> {
                 assertThat(command.name()).isNotBlank();
                 assertThat(command.syntax()).isNotBlank();

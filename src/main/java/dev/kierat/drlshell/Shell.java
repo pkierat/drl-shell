@@ -78,9 +78,16 @@ public final class Shell implements AutoCloseable {
         // third, /fire (US-21 task T5) its fourth, /query (US-24 task T5) its fifth, /delete
         // (US-18 task T5) its sixth, /update (US-17 task T5) its seventh, /list (US-26 task
         // T5) its eighth, /rules and /types (US-28 task T6) its ninth and tenth, /drop
-        // (US-27 task T5) its eleventh, /save (US-29 task T5) its twelfth and — this
-        // milestone's last command — every other /command is reported as unknown (US-05)
-        // until its own story lands. /list, /rules, /types, /drop and /save are registered
+        // (US-27 task T5) its eleventh, /save (US-29 task T5) its twelfth and /classpath
+        // (US-04 task T6) its thirteenth — every other /command is reported as unknown
+        // (US-05) until its own story lands.
+        //
+        // /classpath is registered second, right after /help and ahead of /insert, even
+        // though it is this milestone's newest command: registration order *is* /help's topic
+        // order, and /classpath is the only Session Lifecycle command that exists, so
+        // registering it in arrival order would print Session Lifecycle after Working Memory.
+        //
+        // /list, /rules, /types, /drop and /save are registered
         // last, after /query: the first of the five opens its own /help section (Epic E,
         // "Introspection and Persistence") only once Querying's already exists, keeping
         // /help's topic order Session Lifecycle, Working Memory, Querying, Introspection and
@@ -95,6 +102,7 @@ public final class Shell implements AutoCloseable {
         RuleBaseInspector ruleBaseInspector = new RuleBaseInspector(ruleBase::kiePackage);
         this.commandRegistry = new CommandRegistry(List.of(
                 new HelpCommand(this::commandRegistry),
+                new ClasspathCommand(ruleBase, ruleBaseInspector, snippetStore),
                 new InsertCommand(factCodec, factHandleRegistry, ruleBase.session()),
                 new FactsCommand(factHandleRegistry, factCodec, ruleBase.session(), ruleBase::factType),
                 new FireCommand(ruleBase.session()),
@@ -625,22 +633,23 @@ public final class Shell implements AutoCloseable {
     // ------------------------------------------------------------------------- preamble policy
 
     /**
-     * A declare resource's preamble (D-13): a one-time snapshot of imports, never rebuilt
-     * once written — redeclaring a type is what changes it, not a later {@code /import}.
-     * Kept as its own call site, never shared with {@link #rulePreamble}, so the two
-     * policies can diverge the moment `US-06`/`US-11` give them something to diverge on
-     * (US-08 task T4).
+     * A declare resource's preamble (D-13): the package line alone, never rebuilt once
+     * written. D-13's original "one-time snapshot of imports" was narrowed on 2026-08-30 —
+     * a declared type's field resolves a simple name from an import in any resource, so
+     * there is nothing to snapshot. Kept as its own call site, never shared with
+     * {@link #rulePreamble}, so the two policies can diverge the moment `US-11` gives them
+     * something to diverge on (US-08 task T4).
      */
     private PreambleBuilder.Preamble declarePreamble() {
         return PreambleBuilder.build(List.of(), List.of());
     }
 
     /**
-     * A rule resource's preamble (C-1): every active import and global, rebuilt whenever
-     * either changes, since a rule's consequence cannot see a global declared in a sibling
-     * resource. Identical to {@link #declarePreamble} in value until `US-06`/`US-11` exist —
-     * deliberately not identical in code path, so that day does not require revisiting this
-     * one (US-08 task T4). Called by {@code submitRule} (task T5).
+     * A rule resource's preamble (C-1): every active global, rebuilt whenever one changes,
+     * since a rule can see a global only in its own resource. Imports are <em>not</em> here
+     * — C-1's own correction, measured 2026-08-30. Identical to {@link #declarePreamble} in
+     * value until `US-11` exists — deliberately not identical in code path, so that day does
+     * not require revisiting this one (US-08 task T4). Called by {@code submitRule} (task T5).
      */
     private PreambleBuilder.Preamble rulePreamble() {
         return PreambleBuilder.build(List.of(), List.of());

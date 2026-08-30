@@ -131,6 +131,25 @@ final class SessionFixture implements AutoCloseable {
         return captured.toString(StandardCharsets.UTF_8);
     }
 
+    /**
+     * {@link #capturingConsole}'s variant for an action that produces a value — the engine
+     * prints on its own initiative during a build (C-5), so a test that wants the build's
+     * {@code Message}s still has to keep that print off the surefire log.
+     */
+    static <T> T capturingConsoleReturning(java.util.function.Supplier<T> action) {
+        PrintStream originalOut = System.out;
+        PrintStream originalErr = System.err;
+        ByteArrayOutputStream captured = new ByteArrayOutputStream();
+        try (PrintStream sink = new PrintStream(captured, true, StandardCharsets.UTF_8)) {
+            System.setOut(sink);
+            System.setErr(sink);
+            return action.get();
+        } finally {
+            System.setOut(originalOut);
+            System.setErr(originalErr);
+        }
+    }
+
     @Override
     public void close() {
         if (session != null) {

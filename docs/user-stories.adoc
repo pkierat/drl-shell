@@ -212,9 +212,17 @@ Scenario: Add a directory of compiled classes
 Scenario: Add a JAR after definitions already exist
   Given the session has definitions and facts
   When I add a classpath entry
-  Then the KieBase is rebuilt from the existing snippets against the new classpath
+  Then the existing snippets are rebuilt against the new classpath before it is accepted
   And working memory is preserved
-  And any snippet that no longer compiles is reported and marked in /list
+  And the entry is appended only because every existing snippet still compiles
+
+Scenario: Reject an entry that breaks existing definitions
+  Given the session has definitions and facts
+  When I add a classpath entry that stops an existing snippet compiling
+  Then every snippet that no longer compiles is named, with its id and the reason
+  And the entry is not added and the session classpath is unchanged
+  And the session is still usable: working memory is intact and the next snippet still builds
+  And the shell says that starting a fresh session is the way to take the entry anyway
 
 Scenario: Reject a missing entry
   When I add a path that does not exist
@@ -235,6 +243,38 @@ Rebuilt rule base: 3 rule(s), 1 query(-ies). 4 fact(s) preserved.
 drl> import com.acme.pricing.Order
 Imported com.acme.pricing.Order
 ----
+
+.An amended scenario, and the measurement that forced it — read both halves
+[NOTE]
+====
+*What this story originally asked for.* "Add a JAR after definitions already exist" ended
+with *"And any snippet that no longer compiles is reported and marked in `/list`"* — a
+classpath entry is appended, whatever it costs, and the casualties are labelled afterwards.
+That was written on the assumption that an append is an ordinary, additive operation whose
+worst case is some snippets going quiet.
+
+*Correction, M4.* It is not additive and its worst case is worse. `solution-design.adoc`'s
+`C-18`, measured: a rival class on the appended path stops the author's own `declare` — and
+the rules over it — from compiling, and because `D-11`'s classloader is append-only, *the
+entry cannot be withdrawn*. Every later submission then fails, blaming resources nobody
+touched. Marking the casualties in `/list` would be reporting an irreversible loss accurately
+rather than preventing it. The live session survives the append itself intact, so `P-6` holds
+at that instant; what breaks is the *next* command, and every one after it.
+
+*What replaced it.* The entry is proved harmless first — the existing snippets are rebuilt
+against a candidate classloader carrying it, off to the side — and appended only if that
+build is clean. A breaking entry is named, refused, and nothing changes. The author who wants
+it regardless starts a fresh session, which is the escape hatch `D-11` already documents. The
+danger the original clause was reaching for is not dropped; it is now the subject of the
+second scenario rather than a trailing `And` on the first.
+====
+
+NOTE: *"Types on that path become importable" is proved here without `import`.* `import` is
+`US-06`, the next story. What this story actually fixes is `C-17` — the classloader handed to
+`newKieContainer` was never handed to the builder, so a type on the session classpath could
+not be named in DRL *at all*, by any spelling. That is demonstrated by naming the type by its
+fully-qualified name and watching the snippet compile; `US-06` then makes the simple name
+work, and inherits this story's fix rather than rediscovering it.
 
 === US-05 Discover the available commands
 
@@ -309,6 +349,19 @@ Scenario: Java and Drools defaults are pre-imported
   Given a fresh session
   Then "java.lang.*" and the Drools built-ins are already available without an import
 ----
+
+NOTE: *The trailing `;` is optional, and both forms must be accepted.* The scenarios above
+write an import the way DRL itself permits — `import com.acme.pricing.Order`, no semicolon —
+and that form was measured to compile and resolve exactly like the terminated one. The shell,
+not the language, is what requires the semicolon today: `InputClassifier` completes an
+`IMPORT` only on a top-level `;`, so the unterminated form is swallowed into the multi-line
+buffer and waits forever. Completing an `import` at end of line is part of this story, and
+`US-11`'s `global` — a single-line construct with the same terminator rule — inherits the fix.
+
+NOTE: *Order with `US-04`.* "Suggests `/classpath add <path>`" is honest only once `US-04`
+ships that command; the two are planned into the same milestone in that order (`P-11` — the
+command surface is a contract, and a suggestion naming a command that does not exist is a
+false statement about it).
 
 === US-07 Declare fact types
 
@@ -698,11 +751,18 @@ Scenario: History is retained
   When I type "/list --all"
   Then superseded versions are shown as overwritten, in order
 
-Scenario: A broken redefinition still costs the facts of that type
+Scenario: A broken redefinition costs nothing
   Given a declared type Person with Person facts in working memory
   When I redeclare Person with a snippet that does not compile
   Then the redefinition is rejected and the previous Person definition remains in force
-  And the facts of that type are retracted anyway, and listed for re-insertion
+  And every fact of every declared type is still in working memory
+  And each is still readable through its handle and still matched by the rules
+  And the error is the ordinary compilation diagnostic, with nothing said about lost facts
+
+Scenario: The two builds disagree
+  Given a redeclaration that compiled cleanly when tried off to the side
+  When the live rule base rejects the very same content
+  Then the facts of every declared type are retracted and listed for re-insertion
   And the shell states plainly that this command could not fully honor its usual guarantee
       that a rejected snippet leaves working memory untouched
 ----
@@ -753,19 +813,44 @@ scenario above. Costlier than the story originally scoped, and shipped anyway ra
 silently leaving the contradiction between the old scenario line and the shipped jar
 unresolved.
 
-NOTE: *A declared, narrow deviation from `P-6`.* The last scenario above is new: a type
-redefinition that fails to compile still costs the facts of every declared type (not only the
-one being redefined, per the note above), because they must be retracted *before* the
-redefinition is attempted — `solution-design.adoc`'s `C-13`, found preparing this story, shows
-that retracting *after* a failed attempt is a silent no-op, not a safety net. There is no way
-to know in advance whether a `declare` resource will compile without regenerating the type it
-defines (`C-6`), so "validate, then retract" is not available. `solution-design.adoc`'s `D-5`
-amendments record the decisions and the alternatives weighed against each. This narrows, but
-does not contradict, `US-15`'s own blanket promise that a rejected snippet leaves "the
-previous KieBase, its rules and all facts" untouched: that promise still holds for every
-snippet kind and for a `declare` with no facts of any declared type present; only a failing
-redefinition made while *some* declared type already has facts costs them, and the shell says
+[NOTE]
+====
+*A declared deviation from `P-6`, narrowed by amendment — read both halves.* As
+shipped in `0.2.0`, a type redefinition that failed to compile still cost the facts of every
+declared type, because they had to be retracted *before* the redefinition was attempted:
+`solution-design.adoc`'s `C-13`, found preparing this story, shows that retracting *after* a
+failed attempt is a silent no-op, not a safety net, and there is no way to know in advance
+whether a `declare` resource will compile without regenerating the type it defines (`C-6`), so
+"validate, then retract" was not available. `solution-design.adoc`'s `D-5` amendments record
+the decisions and the alternatives weighed against each.
+
+*Correction, M4.* "Validate, then retract" *is* available — just not in the live rule base. A
+second rule base built off to the side compiles the candidate redeclaration against the same
+content and answers the question destructively in a place where destruction costs nothing;
+only once it answers *yes* does the live session retract anything. Measured while planning M4
+(`docs/tasks/M4/milestone-a-replaceable-session.adoc`): two rule bases coexist without
+disturbing one another, and a candidate build costs ~480 ms at 1 `declare` + 21 rules. The
+first scenario above is therefore replaced — a broken redeclaration now costs nothing — and
+the deviation survives only in the second one, for the single path where the two builds could
+still disagree. It is kept rather than deleted because deleting it would rest the `P-6`
+promise on an assumption instead of a test; a test must prove the two builds agree, and this
+scenario says what happens if one day they do not.
+
+This narrows, but does not contradict, `US-15`'s own blanket promise that a rejected snippet
+leaves "the previous KieBase, its rules and all facts" untouched: that promise now holds for
+every snippet kind unconditionally, except on the disagreement path above — and the shell says
 so plainly rather than leaving it undescribed (`P-7`).
+====
+
+NOTE: *What this story deliberately did not change with that correction.* Preserving the facts
+across a *successful* redefinition — reconstructing them into the candidate rule base and
+swapping it in whole — is a different story, not a consequence of this one. It would
+contradict the "Redefine a fact type" and "The shell never invents a fact value" scenarios
+above and re-open Appendix C item 4: a fact reconstructed into a type that has gained a field
+carries exactly one value its author never wrote. Measured alongside the above: a swapped-in
+session also arrives with a fully loaded agenda and renumbered fact handles
+(`solution-design.adoc` `C-19`). A successful redeclaration therefore still retracts and lists,
+exactly as the scenarios above describe.
 
 NOTE: The transcript above renders a fact's fields with spaces around `=`
 (`Person(name = "Ann", age = 31)`) and a trailing period after `Replaced type Person  [snippet
@@ -825,14 +910,15 @@ read — ruled out by P-10. A caret does appear for errors where the engine (or 
 pre-check, as for an unresolvable `declare … extends` supertype) reports a real position. See
 solution-design.adoc's Open Question 11 for a possible future improvement.
 
-NOTE: *One narrow, declared carve-out.* "The previous KieBase, its rules and all facts are
-untouched" holds for every rejected snippet with one exception, added by `US-14`: a `declare`
-redefinition that fails to compile while facts of that type already exist. `C-13`
-(`solution-design.adoc`) forces those facts to be retracted before the attempt can be known to
-fail, so they cannot be restored on failure the way this story's own scenario otherwise
-guarantees. The rule base itself is unaffected — the previous type remains in force, exactly
-as this story requires — and the loss is reported precisely, never left undescribed. See
-`US-14`'s own NOTE and `solution-design.adoc` `D-5`'s amendment for the full reasoning.
+NOTE: *The carve-out this story used to declare is closed, bar one path.* Through `0.3.0`,
+"the previous KieBase, its rules and all facts are untouched" held for every rejected snippet
+except one: a `declare` redefinition that failed to compile while facts of that type already
+existed, because `C-13` (`solution-design.adoc`) forces those facts to be retracted before the
+attempt can be known to fail. `US-14`'s M4 amendment removes that exception by trying the
+redeclaration in a candidate rule base first, so the promise above now holds for every
+rejected snippet outright — except on `US-14`'s own "The two builds disagree" scenario, where
+the loss is still reported precisely rather than left undescribed. See `US-14`'s own NOTEs and
+`solution-design.adoc` `D-5`'s amendments for the full reasoning.
 
 '''
 

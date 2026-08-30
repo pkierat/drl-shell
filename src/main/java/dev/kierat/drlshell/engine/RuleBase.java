@@ -3,8 +3,6 @@ package dev.kierat.drlshell.engine;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.PrintStream;
-import java.net.URL;
-import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -98,16 +96,16 @@ public final class RuleBase implements AutoCloseable {
     private final KieFileSystem fileSystem;
     private final KieContainer container;
     private final KieSession session;
-    private final URLClassLoader classLoader;
+    private final SessionClassLoader classLoader;
     private final Map<String, String> currentContent = new LinkedHashMap<>();
 
     public RuleBase() {
         this.releaseId = kieServices.newReleaseId(
                 "dev.kierat.shell", "session-" + SEQUENCE.incrementAndGet(), "1.0.0");
-        this.classLoader = new URLClassLoader(new URL[0], RuleBase.class.getClassLoader());
+        this.classLoader = new SessionClassLoader(RuleBase.class.getClassLoader());
         this.fileSystem = kieServices.newKieFileSystem();
         this.fileSystem.generateAndWritePomXML(releaseId);
-        kieServices.newKieBuilder(fileSystem).buildAll();
+        kieServices.newKieBuilder(fileSystem, classLoader).buildAll();
         this.container = kieServices.newKieContainer(releaseId, classLoader);
         this.session = container.newKieSession();
     }
@@ -176,7 +174,53 @@ public final class RuleBase implements AutoCloseable {
         return session;
     }
 
-    public ClassLoader classLoader() {
+    /**
+     * Rebuilds the current resource set against {@code candidateClassLoader}, off to the side,
+     * and reports whether it still compiles — US-04's answer to C-18, where an appended
+     * classpath entry can stop resources that had already built from compiling, and cannot be
+     * withdrawn afterwards. The only safe order is therefore: try, then append.
+     *
+     * <p>Touches nothing live. A second {@code KieFileSystem} under a fresh {@code ReleaseId}
+     * receives exactly what {@link #currentContent} holds; no {@code KieContainer} is created,
+     * nothing is promoted, and {@code currentContent} is not written to — so unlike
+     * {@link #install}, there is nothing here to compensate. The engine's own console output
+     * is captured for the duration like every other build (C-5).
+     *
+     * <p>The candidate build sees the same content the live one would, so its verdict is the
+     * live build's verdict — with one caveat worth stating rather than hiding: it is a
+     * <em>different</em> {@code KieBuilder} over a <em>different</em> {@code ReleaseId}, so it
+     * cannot observe anything the live build's own accumulated state would contribute. C-8's
+     * fix is what makes this sound: every live build is already a fresh {@code KieBuilder} over
+     * the whole file system, so there is no accumulated state for the candidate to be missing.
+     *
+     * <p>One parameter, because one caller needs one (P-4). The C-13/D-5 deviation retirement
+     * will want to overlay pending content on top of the current set; it can widen this
+     * signature when it has a caller for the wider shape.
+     */
+    public BuildResult probeWith(ClassLoader candidateClassLoader) {
+        ReleaseId candidateRelease = kieServices.newReleaseId(
+                "dev.kierat.shell", "candidate-" + SEQUENCE.incrementAndGet(), "1.0.0");
+        KieFileSystem candidate = kieServices.newKieFileSystem();
+        candidate.generateAndWritePomXML(candidateRelease);
+        currentContent.forEach(candidate::write);
+
+        List<BuildFailure> failures = withConsoleCaptured(() -> {
+            try {
+                return toFailures(kieServices.newKieBuilder(candidate, candidateClassLoader)
+                        .buildAll().getResults().getMessages(Message.Level.ERROR));
+            } catch (RuntimeException e) {
+                // C-7's shape, for a build nobody asked for by typing a snippet: there is no
+                // one resource to blame, so the whole attempt is reported as the failure.
+                return List.of(new BuildFailure(
+                        "an internal error occurred rebuilding the session against this classpath entry",
+                        "", 0, OptionalInt.empty()));
+            }
+        });
+
+        return failures.isEmpty() ? new BuildResult.Success() : new BuildResult.Rejected(failures);
+    }
+
+    public SessionClassLoader classLoader() {
         return classLoader;
     }
 
@@ -260,7 +304,7 @@ public final class RuleBase implements AutoCloseable {
         return withConsoleCaptured(() -> {
             Results phase1;
             try {
-                phase1 = kieServices.newKieBuilder(fileSystem).buildAll().getResults();
+                phase1 = kieServices.newKieBuilder(fileSystem, classLoader).buildAll().getResults();
             } catch (RuntimeException e) {
                 // C-7: the message itself names nothing useful — that is exactly why
                 // checkExtendsClause exists. This catch is defence in depth for whatever
@@ -315,7 +359,7 @@ public final class RuleBase implements AutoCloseable {
      */
     private void compensate() {
         withConsoleCaptured(() -> {
-            kieServices.newKieBuilder(fileSystem).buildAll();
+            kieServices.newKieBuilder(fileSystem, classLoader).buildAll();
             container.updateToVersion(releaseId);
             return null;
         });

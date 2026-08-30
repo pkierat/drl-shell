@@ -4,8 +4,9 @@ import java.util.List;
 
 /**
  * {@code /save} (US-29): {@link PreambleBuilder}'s inverse (solution-design.adoc D-3's own
- * amendment). {@code PreambleBuilder} repeats the active imports and globals into every
- * installed resource, forced by C-1's sibling-resource isolation; an exported file has no
+ * amendment). {@code PreambleBuilder} repeats the active globals into every
+ * installed resource, forced by C-1's sibling-resource isolation (imports need no such
+ * repetition — see that class's own correction note); an exported file has no
  * such isolation to work around, so this class emits the package line once, then each
  * selected snippet's own verbatim body, in the story's own file order — never
  * {@code PreambleBuilder}'s per-resource repetition.

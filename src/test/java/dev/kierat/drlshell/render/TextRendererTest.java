@@ -1323,4 +1323,129 @@ class TextRendererTest {
             assertThat(TextRenderer.render(confirmation, quiet)).isPresent();
         }
     }
+
+    @Nested
+    @DisplayName("ClasspathListed (US-04 task T5)")
+    class ClasspathListedRendering {
+
+        @Test
+        @DisplayName("one entry per line, in resolution order")
+        void oneEntryPerLineInResolutionOrder() {
+            Outcome.ClasspathListed listed =
+                    new Outcome.ClasspathListed(List.of("/a/target/classes", "/b/pricing.jar"));
+
+            String rendered = TextRenderer.render(listed, PLAIN).orElseThrow();
+
+            assertThat(rendered.lines()).containsExactly("/a/target/classes", "/b/pricing.jar");
+        }
+
+        @Test
+        @DisplayName("an empty classpath is stated, not rendered as a blank listing")
+        void anEmptyClasspathIsStated() {
+            String rendered = TextRenderer.render(
+                    new Outcome.ClasspathListed(List.of()), PLAIN).orElseThrow();
+
+            assertThat(rendered).isEqualTo("The session classpath is empty.");
+        }
+
+        @Test
+        @DisplayName("never suppressed by --quiet — the command's entire answer, not a "
+                + "confirmation of a mutation")
+        void neverSuppressedByQuiet() {
+            TextRenderer.Options quiet = new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH);
+
+            assertThat(TextRenderer.render(new Outcome.ClasspathListed(List.of()), quiet)).isPresent();
+        }
+    }
+
+    @Nested
+    @DisplayName("ClasspathExtended (US-04 task T5)")
+    class ClasspathExtendedRendering {
+
+        @Test
+        @DisplayName("T5's own first failing test: the story's transcript — resolved path, "
+                + "then what the rebuild found")
+        void followsTheStorysTranscript() {
+            Outcome.ClasspathExtended extended = new Outcome.ClasspathExtended(
+                    "/home/ann/projects/pricing/target/classes", 3, 1, 4);
+
+            String rendered = TextRenderer.render(extended, PLAIN).orElseThrow();
+
+            assertThat(rendered.lines()).containsExactly(
+                    "Added: /home/ann/projects/pricing/target/classes",
+                    "Rebuilt rule base: 3 rule(s), 1 query(-ies). 4 fact(s) preserved.");
+        }
+
+        @Test
+        @DisplayName("suppressed by --quiet — it confirms a mutation (P-7)")
+        void suppressedByQuiet() {
+            TextRenderer.Options quiet = new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH);
+
+            assertThat(TextRenderer.render(
+                    new Outcome.ClasspathExtended("/a", 0, 0, 0), quiet)).isEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("ClasspathRejected (US-04 task T5)")
+    class ClasspathRejectedRendering {
+
+        @Test
+        @DisplayName("a path that does not exist is named, with no escape-hatch advice to "
+                + "clutter it")
+        void namesAMissingPathWithoutAdvice() {
+            Outcome.ClasspathRejected rejected =
+                    new Outcome.ClasspathRejected("/nope", "no such path", List.of());
+
+            String rendered = TextRenderer.render(rejected, PLAIN).orElseThrow();
+
+            assertThat(rendered).isEqualTo("Cannot add /nope: no such path");
+            assertThat(rendered).doesNotContain("Restart");
+        }
+
+        @Test
+        @DisplayName("C-18: every broken snippet is listed by id and name, with every reason "
+                + "the engine gave, and the refusal names the escape hatch")
+        void listsEveryBrokenSnippetAndNamesTheEscapeHatch() {
+            Outcome.ClasspathRejected rejected = new Outcome.ClasspathRejected(
+                    "/rival/classes", "it stops definitions in this session from compiling",
+                    List.of(new Outcome.BrokenSnippet(OptionalInt.of(1), "Person",
+                                    List.of("does not include field u", "can't declare a different set of fields")),
+                            new Outcome.BrokenSnippet(OptionalInt.of(2), "greet",
+                                    List.of("Unable to Analyse Expression name != null:"))));
+
+            String rendered = TextRenderer.render(rejected, PLAIN).orElseThrow();
+
+            assertThat(rendered).contains("snippet 1 (Person)")
+                    .contains("does not include field u")
+                    .contains("can't declare a different set of fields")
+                    .contains("snippet 2 (greet)")
+                    .contains("Unable to Analyse Expression")
+                    .contains("The session classpath is unchanged")
+                    .contains("Restart the shell");
+        }
+
+        @Test
+        @DisplayName("a failure against a path this shell never wrote keeps its raw name and "
+                + "claims no snippet id (P-10)")
+        void aFailureWithNoSnippetIdKeepsItsRawName() {
+            Outcome.ClasspathRejected rejected = new Outcome.ClasspathRejected("/rival", "reason",
+                    List.of(new Outcome.BrokenSnippet(
+                            OptionalInt.empty(), "some/other/resource.drl", List.of("boom"))));
+
+            String rendered = TextRenderer.render(rejected, PLAIN).orElseThrow();
+
+            assertThat(rendered).contains("some/other/resource.drl").doesNotContain("snippet ");
+        }
+
+        @Test
+        @DisplayName("never suppressed by --quiet — an error (P-7)")
+        void neverSuppressedByQuiet() {
+            TextRenderer.Options quiet = new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH);
+
+            assertThat(TextRenderer.render(
+                    new Outcome.ClasspathRejected("/nope", "no such path", List.of()), quiet))
+                    .isPresent();
+        }
+    }
 }

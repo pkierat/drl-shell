@@ -379,6 +379,54 @@ public sealed interface Outcome {
      */
     record OverwriteConfirmationRequired(String path) implements Outcome {}
 
+    // ------------------------------------------------------------------ US-04: the session classpath
+
+    /**
+     * {@code /classpath}'s whole answer (US-04): every entry the session classpath holds, as
+     * resolved absolute paths, in resolution order. Empty for a session nobody has extended —
+     * rendered as a plain statement to that effect, never as an empty listing.
+     */
+    record ClasspathListed(List<String> entries) implements Outcome {}
+
+    /**
+     * A classpath entry accepted (US-04). Carries the pieces of the story's own transcript —
+     * the resolved absolute path, and what the rebuild that proved the entry harmless actually
+     * found — never the finished sentence (D-16).
+     *
+     * <p>{@code ruleCount}/{@code queryCount}/{@code factCount} are read <em>after</em> the
+     * append, from the live session, so they report what the author now has rather than what
+     * the candidate build hoped for. Under this story's design an append never changes any of
+     * the three; reporting them is how the author sees that for themselves.
+     */
+    record ClasspathExtended(String resolvedPath, int ruleCount, int queryCount, long factCount)
+            implements Outcome {}
+
+    /**
+     * A classpath entry refused (US-04) — one shape for both refusals, because the outcome is
+     * identical: nothing changed. {@code reason} carries the plain cause (the path does not
+     * exist, it is already on the classpath, it would break what already built);
+     * {@code broken} is empty except for the last of those.
+     *
+     * <p>An error, never a confirmation. C-18 makes an append irreversible, so refusing is the
+     * only way to keep P-6, and the author needs to be told what to do instead.
+     */
+    record ClasspathRejected(String path, String reason, List<BrokenSnippet> broken)
+            implements Outcome {}
+
+    /**
+     * One snippet a candidate classpath would stop compiling (US-04), with every reason the
+     * engine gave for it — a single resource routinely draws more than one message, and
+     * dropping all but the first would hide the one that actually explains the clash.
+     *
+     * <p>{@code snippetId} is an {@code OptionalInt} for the same reason {@link RuleSummary}'s
+     * is: a build failure's path may be one this shell never wrote, and manufacturing an id
+     * for it would be inventing information (P-10). Deliberately <em>not</em> a
+     * {@link Diagnostic}: a diagnostic is located in text the user has just typed, and these
+     * failures are about snippets typed long ago, whose preamble line counts this command does
+     * not hold — a line number here would be a guess.
+     */
+    record BrokenSnippet(OptionalInt snippetId, String name, List<String> reasons) {}
+
     record FieldSpec(String name, String type) {}
 
     /**

@@ -28,6 +28,23 @@ running it — see <<constraints>>. Nothing in that section is inference.
 |===
 | Version | Date | Change
 
+| 1.11 | 2026-08-30
+| The M4 planning spike (`docs/tasks/M4/milestone-a-replaceable-session.adoc`), run against
+  `target/classes` at commit `6e66a52`. *C-1 is corrected:* an import declared in any resource
+  is visible to every resource — measured in all four positions an import can occupy, each
+  with a control — so the preamble is a *globals* mechanism, and `US-06` neither needs
+  invalidation nor pays its cost. The globals half was re-measured under C-8's full-rebuild
+  strategy and still fails, in the constraint as well as the consequence. D-3 and D-13 narrow
+  to match. Added C-17 (the classloader passed to `newKieContainer` is not the one
+  `newKieBuilder` uses, so a type on the session classpath cannot be named in DRL at all),
+  C-18 (an appended classpath entry can invalidate resources that already built, and cannot be
+  withdrawn — D-11 gains a third cost), and C-19 (a session reconstructed from another's facts
+  arrives with a loaded agenda and renumbered handles). Added D-22, the session-supplier
+  indirection three deferrals have now been blocked on. Open question 12 splits: the half that
+  retires `US-14`'s `P-6` deviation needs only a candidate *build*, and is scoped into M4;
+  the swap half stays open under C-19. Depends on the amendments made to `US-14`, `US-15`
+  and `US-06`. C-17, C-18 and C-1's import half are not yet covered by tests, and say so.
+
 | 1.10 | 2026-08-28
 | `US-21` (tasks T3–T7) lands `/fire [n]` end to end: `AgendaInspector` (built in the `memory`
   package, per this document's own architecture diagram, not `engine`), `Outcome.RulesFired` /
@@ -386,18 +403,62 @@ perfectly well. It is narrower and nastier:
 * That failure is invisible to `IncrementalResults` — see <<c5>>.
 
 Placing the global in the rule's own resource fixes it, verified by running the identical
-scenario with the declaration moved. Imports were not observed failing this way, but they
-are included in the preamble on the same reasoning rather than on a distinction the engine
-does not document.
+scenario with the declaration moved.
+
+*Correction, M4 — the distinction the engine does not document is real, and it runs between
+imports and globals.* Version 1.1 of this document wrote that "imports were not observed
+failing this way, but they are included in the preamble on the same reasoning rather than on
+a distinction the engine does not document." That was a defensible call from an unmeasured
+position, and it is now measured to be wrong. An import declared in *any* resource is visible
+to *every* resource, in all four positions an import can occupy — each run with a control, the
+identical DRL with the import removed, because a construct that compiles for an unrelated
+reason proves nothing:
+
+[cols="3,2",options="header"]
+|===
+| Import in a sibling resource, used as… | Result (control without the import)
+
+| a *pattern type* — `$d : Date()`
+| Resolves and matches (`Unable to resolve ObjectType 'Date'`)
+
+| a *Java-dialect consequence* — `new ArrayList<>()`
+| Compiles, installs and fires (`ArrayList cannot be resolved to a type`)
+
+| a *static import in a constraint and a consequence at once* — `Num(max(v, 5) > 4)`
+| Both work (rejected)
+
+| a *declared type's field type* — `declare Booking when : Date end`
+| Resolves, to `class java.util.Date` (`Cannot resolve type 'Date for field when in declared
+  type Booking`)
+|===
+
+The *global* half of this constraint was re-measured in the same run, under <<c8>>'s
+full-rebuild strategy, which did not exist when this constraint was first found: it *still
+fails*, and in one more position than the prose above describes. A rule whose *constraint*
+reads a sibling global fails too — `Unable to Analyse Expression n < auditLog.size() + 5:
+[Error: unable to resolve method using strict-mode: shell.Ping.auditLog()]` — so both the
+DRL-level expression analyser and the Java-dialect consequence compiler are affected, not the
+consequence compiler alone.
 
 *Therefore:* rule, query and function resources carry a generated preamble containing the
-`package` declaration and all active imports and globals. Adding or changing an import or a
-global invalidates those resources and rebuilds them.
+`package` declaration and all active *globals*. Adding or changing a global invalidates those
+resources and rebuilds them. Imports need no preamble and no invalidation: an `import` is one
+more ordinary single-line snippet in its own resource, and adding one rebuilds nothing.
 
 *But not declare resources* — rebuilding one of those is destructive (<<c6>>), so they are
 excluded from preamble invalidation. This is safe because a declaration cannot reference a
-global, and an import added after a type was declared cannot affect a type that already
-compiled. See <<d13>>.
+global. See <<d13>>.
+
+*And a cost that moves with it:* rewriting a rule resource is safe but not quiet — measured,
+every rebuilt rule re-matches the facts already in working memory and its consequence runs
+again on the next fire. That bill now belongs entirely to the story that builds global
+invalidation (`US-11`), not to `US-06`. See <<c18>>'s neighbour finding in
+`docs/tasks/M4/milestone-a-replaceable-session.adoc`.
+
+Where the correction was measured: the M4 planning spike, run against `target/classes` at
+commit `6e66a52` on Drools 10.2.0 / Java 21. `BuildErrorPhaseTest` pins the global half
+today; the import half is owed a characterization case by `US-06`, and the M4 plan's
+Definition of Done requires it — a correction recorded only in prose is worth nothing.
 
 [#c2]
 === C-2 A snippet must hold exactly one definition
@@ -1001,6 +1062,120 @@ this line.
 
 Where enforced: `RuleBaseTest`'s removal-with-live-facts cases, alongside `<<c13>>`/`<<c14>>`.
 
+[#c17]
+=== C-17 The classloader the container gets is not the classloader the build gets
+
+Found in the M4 planning spike (`docs/tasks/M4/milestone-a-replaceable-session.adoc`),
+preparing `US-04`. Not yet covered by a test — `US-04` owes one, in the same `engine` package
+and under both profiles, as `<<c15>>`'s own precedent.
+
+`RuleBase` creates its `URLClassLoader` and passes it to `newKieContainer(releaseId,
+classLoader)` — and nowhere else. Phase one builds with `kieServices.newKieBuilder(fileSystem)`,
+the overload that takes no classloader. Measured, that split means a type reachable only
+through the session classloader *cannot be named in DRL at all*: the container could load it
+at runtime, but the compiler that has to resolve it never sees it. The diagnostic is actively
+misleading —
+
+[source,text]
+----
+Error importing : 'com.acme.Order'
+Unable to resolve ObjectType 'Order'
+Rule Compilation error : Only a type can be imported. com.acme.Order resolves to a package
+----
+
+— since it reports that the package exists and the class does not, which is exactly backwards.
+Phase two reports nothing at all, so this is a *first*-phase failure only, not another
+instance of <<c5>>.
+
+`newKieBuilder(fileSystem, classLoader)` fixes it outright, verified by running the identical
+scenario with only that argument changed. Appending a URL to that same classloader *after* the
+`KieContainer` exists is picked up by the very next build, and every type declared before the
+append survives it — so <<d11>>'s append-only design works, and works because <<c8>>'s fix
+already makes every submission a fresh `KieBuilder` over the whole `KieFileSystem`. A
+genuinely incremental builder holding a cached classloader would not have this property.
+
+*Therefore:* the session classloader is passed to *both* `newKieBuilder` and
+`newKieContainer`. `RuleBase.classLoader()` and `RuleBase.declaredTypeClassLoader()` remain
+two different things (<<d11>>, <<d15>>, both already corrected once on this point); only the
+first is involved here.
+
+*Built, `US-04`.* `RuleBase` passes its `SessionClassLoader` to `newKieBuilder` in all three
+places it builds — the constructor's initial build, phase one, and `compensate`'s rebuild —
+and to `newKieContainer` as before. Pinned by `SessionClasspathContractTest`, which asserts
+both the misleading diagnostic above and the one-argument control.
+
+[#c18]
+=== C-18 An appended classpath entry can invalidate what already built, and cannot be withdrawn
+
+Found in the same spike, and the reason `US-04`'s second scenario is not over-specification.
+Pinned since by `SessionClasspathContractTest`, green under both engine profiles.
+
+<<d11>> states the cost of an append-only classloader as "an entry cannot be removed and a
+recompiled class on disk is not picked up." There is a third cost. With a declared `Person`
+live and a fact of it in working memory, appending a path carrying a *rival* `shell.Person`
+class makes the author's own resources stop compiling:
+
+[source,text]
+----
+New declaration of shell.Person can't declare a different set of fields
+  existing : []  declared : [age, name]  diff : [++age, ++name]
+Unable to Analyse Expression age >= 18: … unable to resolve method using strict-mode:
+  shell.Person.age()
+Rule Compilation error The method getName() is undefined for the type Person
+----
+
+Two resources the author never touched, blamed by a command that only added a path.
+
+*What is not damaged:* the live session. Phase one fails, so nothing is promoted — the running
+`KieBase`, the declared type's `Class` identity, the fact count and the fact's own readability
+are all exactly as they were, measured. `P-6` holds at the moment of the append.
+
+*What is damaged:* every *subsequent* build. Phase one builds the whole `KieFileSystem`
+(<<c8>>), so it keeps failing, blaming the same untouched resources, until the entry goes
+away — and <<d11>> is append-only, so the entry cannot go away. A classloader cannot be
+un-appended; only replaced, which means replacing the `KieContainer` and the session built
+from it.
+
+*Therefore:* `/classpath add` cannot be a bare append. It must establish that the entry is
+harmless *before* the live classloader is touched — a candidate rule base built on a
+classloader carrying the new entry answers exactly that, discarding it costs nothing, and it
+is the same mechanism the `<<d5>>` deviation retirement needs. `/reset` remains <<d11>>'s
+documented escape hatch for the author who wants the entry regardless.
+
+*Built, `US-04`.* `RuleBase.probeWith(ClassLoader)` is the candidate build — a second
+`KieFileSystem` under a fresh `ReleaseId` carrying exactly the current resource content, built
+through the candidate classloader, with no `KieContainer` and nothing promoted, so there is
+nothing for it to compensate. `ClasspathCommand` appends only on a clean result and otherwise
+names every snippet that broke, by id and with every message the engine gave for it. The
+three designs weighed — trial-first, append-then-quarantine, swap-the-whole-session — and why
+the first was chosen are in `docs/tasks/M4/us-04.adoc`. One consequence stated plainly rather
+than hidden: an entry the author *wants* despite the breakage cannot be taken, and the
+refusal says so. Until `US-03` ships, that refusal says "restart the shell", not
+"`/reset`" (`P-11`).
+
+[#c19]
+=== C-19 A session reconstructed from another's facts arrives with a loaded agenda
+
+Found in the same spike, evaluating <<open>>'s question 12. Recorded ahead of any code because
+it bounds what that question may resolve to; no test is owed until something builds on it.
+
+A live session that has fired is *settled*: a second `fireAllRules()` returns `0`. A second
+session holding the same facts, reconstructed into it, is not — it returns `1`, running a
+consequence that had already run, because from that session's point of view every fact has
+just arrived and every rule matches it. Firing the shadow *before* a swap settles it at the
+same price, paid in a different place: the consequences run a second time either way. There is
+no third option; a session cannot be handed an agenda.
+
+Two smaller differences, measured alongside: fact *handles* differ between the two sessions, so
+`FactHandleRegistry`'s `$1`…`$n` — the author's vocabulary for `/update`, `/delete` and
+`/facts` — would have to be re-keyed across a swap or silently come to mean different facts. A
+*POJO* fact, by contrast, is the same instance in both sessions; only declared types
+regenerate, exactly as <<c14>> and <<d11>> describe.
+
+*Therefore:* swapping a reconstructed session in for the live one is a product decision with
+observable consequences, not an internal refactor. <<open>>'s question 12 is resolved only in
+the half that does not swap — see its own entry.
+
 === What the spike confirmed
 
 Add, redefine, reject and remove were each exercised against a populated session:
@@ -1034,7 +1209,15 @@ Wall-clock per operation, 200 facts in working memory, Drools 10.2.0 on Java 21.
 [IMPORTANT]
 ====
 Every constraint in this section is a test under
-`src/test/java/dev/kierat/drlshell/engine/`. Most are characterization tests of
+`src/test/java/dev/kierat/drlshell/engine/` — *with two exceptions, both added by
+the M4 planning spike and both owed a test by the story that consumes them:* <<c1>>'s import
+half is owed by `US-06`, and <<c19>> is owed nothing until something builds on it. <<c17>> and
+<<c18>> were owed by `US-04` and are now paid: `SessionClasspathContractTest` pins both, green
+under the default and `-Pexecutable-model` profiles. Each exception says so in its own section;
+they are listed again here because this table is where a reader checks, and an unqualified
+"every" would be a false statement about the suite (`P-7`).
+
+Most are characterization tests of
 Drools itself rather than of this project — they exist because <<d2>> leans on
 `kie-internal`, which carries no compatibility promise, and `mvn test` is the loudest place
 for a Drools upgrade to break. `RuleBaseTest` is the exception: it tests this project's own
@@ -1044,12 +1227,21 @@ for a Drools upgrade to break. `RuleBaseTest` is the exception: it tests this pr
 |===
 | Test | Pins
 
+| `SessionClasspathContractTest`
+| <<c17>> (a type reachable only through the container's classloader cannot be named in DRL at
+  all, and the diagnostic says the opposite of what is true — with the
+  `newKieBuilder(fileSystem, classLoader)` control), <<c18>> (a rival class on an appended
+  entry stops an already-built `declare` compiling, keeps failing on every later build, and
+  leaves the running session intact meanwhile)
+
 | `IncrementalRuleBaseTest`
 | <<c2>>, <<c3>>, <<c6>>, <<c10>>, and the add / redefine / remove / transient-query matrix of
   <<d1>>, <<d2>>, <<d10>>
 
 | `BuildErrorPhaseTest`
-| <<c1>>, <<c5>>, the error-to-phase mapping, and <<d2>>'s compensating rollback
+| <<c1>>'s *globals* half, <<c5>>, the error-to-phase mapping, and <<d2>>'s compensating
+  rollback. `US-06` adds the import half — a sibling import resolving where a sibling global
+  does not — since a correction recorded only in prose is worth nothing
 
 | `RuleBaseTest`
 | <<c7>>'s pre-check and the try/catch behind it; that every rejection — phase one's or
@@ -1179,15 +1371,25 @@ the risk is bounded by making the spike above a test that fails loudly on upgrad
 === D-3 Every resource carries a generated preamble
 
 Forced by <<c1>>, and scoped by <<c6>>. `PreambleBuilder` composes `package` + all active
-imports + all active globals, and it is prepended to rule, query and function resources
-only. Changing an import or a global rebuilds exactly those, and never a declare resource
-(<<d13>>).
+globals, and it is prepended to rule, query and function resources only. Changing a global
+rebuilds exactly those, and never a declare resource (<<d13>>).
+
+*Amended, M4 — this is a globals mechanism, not an imports one.* <<c1>>'s correction measures
+that an import declared in any resource is visible to every resource, so imports are not
+copied into any preamble and adding one invalidates nothing. `PreambleBuilder` keeps its
+`imports` parameter, and `Shell` passes it empty: the parameter is not dead weight but the
+seam this decision would need again if a future measurement narrows the correction, and
+deleting it would have to be undone. Its Javadoc says so, rather than leaving a reader to
+infer it from an always-empty argument.
 
 `DiagnosticMapper` subtracts the preamble's line count per resource, so the offset varies
-with the number of active imports and globals rather than being a constant (<<c4>>).
+with the number of active globals rather than being a constant (<<c4>>). Note the direction
+this makes error reporting move in: until `US-11` ships a global, the preamble is the package
+line alone, so the offset is currently a constant of one — a `DiagnosticMapper` change that
+happened to hard-code that would pass every test today and break on the first global.
 
 *`DrlWriter` (US-29) is this preamble's inverse, not a second copy of it.* Every installed
-resource carries its own repeated copy of the active imports and globals, forced by
+resource carries its own repeated copy of the active globals, forced by
 <<c1>>'s sibling-resource isolation; an *exported* file has no such isolation to work
 around, so `DrlWriter` emits the package line, the imports and the globals exactly once,
 followed by each selected snippet's own verbatim body, never `PreambleBuilder`'s
@@ -1486,6 +1688,19 @@ their resource from being rebuilt. The decision stands; only the reason does.
 `/reset` is the documented escape hatch. If that proves too blunt, the reload variant is in
 <<open>>.
 
+*A third cost, added M4 (<<c18>>).* An appended entry can invalidate resources that had
+already built — a rival class on the appended path stops the author's own `declare` and the
+rules over it from compiling — and since the entry cannot be withdrawn, every subsequent build
+fails until the classloader itself is replaced. The live session survives the append intact;
+it is the next submission that pays. `/classpath add` therefore proves an entry harmless in a
+candidate rule base before touching the live classloader, and the "escape hatch" above stops
+being a convenience and becomes the recovery path.
+
+*Confirmed by the same measurement:* appending after the `KieContainer` exists *does* work —
+the next build resolves the new type and everything declared before the append survives — so
+the append-only design itself is sound. See <<c17>> for the argument that must be passed to
+`newKieBuilder` for any of it to matter.
+
 [#d12]
 === D-12 Hand-written JSON writer, not Jackson
 
@@ -1668,10 +1883,19 @@ DRL definitions are much the commoner of the two.
 [#d13]
 === D-13 Declare resources are written once and never rewritten
 
-Forced by <<c6>>. A resource holding a `declare` carries only `package` and the imports
-active at the moment the type was declared, and is thereafter immutable. It is excluded from
-the preamble invalidation of <<d3>>, and is rewritten only when the user redefines the
-declaration itself — which is by definition the migrating path of <<d5>>.
+Forced by <<c6>>. A resource holding a `declare` carries only `package`, and is thereafter
+immutable. It is excluded from the preamble invalidation of <<d3>>, and is rewritten only when
+the user redefines the declaration itself — which is by definition the migrating path of
+<<d5>>.
+
+*Amended, M4.* Version 1.1 of this decision had the declare resource carry "the imports active
+at the moment the type was declared" — a one-time snapshot, so that a later import could not
+force a destructive rewrite. <<c1>>'s correction removes the need: a `declare` whose field is
+typed by a simple name resolves that name from an import in *any* resource, measured with a
+control (`Cannot resolve type 'Date for field when in declared type Booking` without it). The
+snapshot was protecting against a rewrite that no longer has a reason to occur, and a declare
+resource now needs no preamble beyond its package line. The immutability this decision exists
+for is unchanged.
 
 *Consequence:* the shell decides whether migration is needed by comparing *snippet source*,
 never by comparing `FactType` or `Class` identity, both of which <<c6>> shows to be
@@ -1749,6 +1973,33 @@ a deliberate, narrow exception to `<<d7>>`'s "`Shell.execute` returns data, neve
 produces it is not. `Outcome.ConfirmationRequired`, the value actually rendered and asserted
 on, carries only the prompt's own display data — the callback never reaches a renderer or a
 test's equality check.
+
+[#d22]
+=== D-22 The live rule base is reached through a supplier, never held as a value
+
+*Decided for M4; not yet built.* Recorded here because three separate pieces of work have now
+been deferred on its absence, and the next one to arrive should not have to rediscover why.
+
+`Shell` hands five commands a `KieSession` *value* and four commands a `RuleBase` *value*, both
+captured once in its constructor. Nothing can therefore replace the live session: a command
+built at startup would go on talking to the discarded one. That is the whole of the blockage
+that `US-03` (`/reset`), `US-04`'s rejection path (<<c18>>) and `<<open>>`'s question 12 have
+each been waiting on, and it is why M2's and M3's plans both deferred the same three stories in
+the same sentence.
+
+*Therefore:* both become suppliers — the pattern `Shell` already uses for
+`this::commandRegistry`, `this::primeAgendaIfSafe` and `this::rulePreamble`, each a supplier
+precisely because it could not be a value. A `/reset` then replaces one holder and every
+command follows, with no command aware that anything changed.
+
+*What this is not:* a lifecycle framework. There is one holder, replaced whole; no reference
+counting, no listeners, no disposal ordering beyond `RuleBase.close()`'s existing one. `P-4`
+applies with force here — the temptation to generalise a session-swap into a session
+*manager* is exactly the kind of thing that gets built once and used once.
+
+*The check that proves it:* every command exercised *after* a `/reset`, not a reading of the
+constructor. A supplier that is captured and dereferenced once at construction looks identical
+to a value at the call site and behaves identically until the day it matters.
 
 == Design Patterns
 
@@ -2016,11 +2267,15 @@ declare Person … end   (Person facts already in working memory)
 | `FactCodec` validates field names against the `FactType` before evaluating, so the common
   errors never reach MVEL
 
-| Preamble invalidation makes imports and globals feel expensive
-| A rebuild of every rule, query and function resource on each `import`
-| Bounded by <<d13>>, which excludes declare resources, and by the fact that imports arrive
-  in a burst at session start. Batch consecutive preamble changes before rebuilding if
-  measurement says otherwise
+| Preamble invalidation makes globals feel expensive — and *loud*
+| A rebuild of every rule, query and function resource on each `global`
+| *Halved and re-aimed, M4.* Imports no longer invalidate anything (<<c1>>'s correction), so
+  the burst-at-session-start case this risk was written for is gone. What remains is
+  `US-11`'s alone, and the cost is not only time: measured, every rebuilt rule re-matches the
+  facts already in working memory, so the next fire runs consequences that had already run.
+  Bounded by <<d13>>, which excludes declare resources. `US-21`'s "activations are pending"
+  indicator is the natural place to surface the re-activation rather than let it arrive
+  unexplained
 |===
 
 [#open]
@@ -2066,8 +2321,12 @@ spike.
   caching is warranted. Revisit only if a measurement, not an intuition, says otherwise.
 
 | 8
-| *Open.* Whether `/classpath` needs the reload variant that <<d11>> forgoes, or whether
-  `/reset` suffices in practice.
+| *Open, and sharper.* Whether `/classpath` needs the reload variant that <<d11>> forgoes, or
+  whether `/reset` suffices in practice. <<c18>> raises the stakes: an appended entry can
+  invalidate resources that already built, and cannot be withdrawn, so `/reset` is not only a
+  convenience for a recompiled class — it is the recovery path for a bad append. `US-04`
+  answers half of it by proving an entry harmless before appending; what stays open is the
+  author who *wants* the entry anyway and would rather not lose the session to get it.
 
 | 9
 | *Open.* Whether the phase-2 error channel has cases beyond the single one in <<c5>>'s
@@ -2093,8 +2352,25 @@ spike.
   Revisit if a caret becomes load-bearing for UX, not before.
 
 | 12
-| [[open-12-shadow-session]] *Open, deliberately deferred — a path to retire `US-14`'s `P-6`
-  deviation for real.* `<<d5-p6-deviation>>` accepts a narrow, declared exception to `P-6`
+| [[open-12-shadow-session]] *Partially resolved (M4), and split in two.* The half that
+  retires `US-14`'s `P-6` deviation is scoped into M4
+  (`docs/tasks/M4/milestone-a-replaceable-session.adoc`) in its *bounded* form: build the
+  candidate redeclaration into a second `RuleBase` off to the side and let it answer
+  destructively where destruction costs nothing; if it compiles, discard it and run `<<d5>>`'s
+  existing path against the live session, whose success is now known in advance; if it does
+  not, report and stop, having retracted nothing. Measured: two rule bases coexist without
+  disturbing one another, and a candidate build costs ~480 ms at 1 `declare` + 21 rules
+  against 47 ms for an ordinary submission at that size. `US-14`'s amended scenarios and the
+  narrowed deviation notice record what remains — the single path where the two builds could
+  disagree.
+
+*What stays open is the other half:* actually *swapping* the candidate in, preserving facts
+across a successful redefinition and removing the paste-back step. <<c19>> measures why that
+is a product decision rather than a refactor — the swapped-in session arrives with a fully
+loaded agenda and renumbered handles — and it would contradict four of `US-14`'s scenarios and
+re-open question 4. It needs its own story, and M4 deliberately does not smuggle it in.
+
+*The original entry, for the reasoning that produced it:* `<<d5-p6-deviation>>` accepts a narrow, declared exception to `P-6`
   because retraction must happen before a `declare` redefinition is attempted (`<<c13>>`), and
   a failed attempt cannot undo the retraction. A cleaner fix was proposed after `US-14`
   shipped: build the candidate `KieBase` *and a whole new `KieSession`* off to the side —
@@ -2105,7 +2381,7 @@ spike.
   candidate is simply discarded and the original session was never touched, closing the
   deviation outright rather than narrowing it. It would also remove the *success* path's own
   manual paste-back step, since the shadow session already holds the reconstructed facts.
-+
+
 Not built with `US-14` because it needs infrastructure that does not exist yet: every command
 `Shell` constructs (`InsertCommand`, `FactsCommand`, `FireCommand`, `DeleteCommand`,
 `UpdateCommand`) is handed `ruleBase.session()` once, as a plain final reference, at
@@ -2116,11 +2392,15 @@ the live session out from under already-built commands, and
 `docs/tasks/M2/milestone-correcting-a-scenario.adoc` already names the missing piece: *"a
 session-supplier indirection has to be built first."* Building a `US-14`-only version now
 would either be redone when that indirection lands for `US-03`/`US-04`, or done twice.
-+
+
 *Revisit once the session-supplier indirection exists for `US-03`/`US-04`, not before* — at
 that point, `US-14`'s `TypeRedefinitionFailed` path (`solution-design.adoc` `D-5`) becomes a
 natural candidate to replace with this shadow-session swap, retiring the `P-6` deviation
 rather than merely scoping it.
+
+*Correction to that last sentence, M4.* Retiring the deviation turns out not to need the swap
+at all, only the candidate *build* — which is why the two halves separated. The indirection
+(<<d22>>) is still a prerequisite for the swap, and still not built.
 |===
 
 == Component to Story Map
@@ -2142,6 +2422,7 @@ rather than merely scoping it.
 | `RuleBaseInspector` | US-28
 | `DrlWriter` | US-29
 | `SessionClassLoader` | US-04
+| Session-supplier indirection (<<d22>>) | US-03, US-04, and <<open>>'s question 12
 | `OutcomeRenderer` | US-25, US-28, US-35, US-36
 |===
 

@@ -121,6 +121,13 @@ public final class TextRenderer {
             // D-21) — ConfirmationRequired's own treatment.
             case Outcome.OverwriteConfirmationRequired overwrite ->
                     Optional.of(overwriteConfirmationRequired(overwrite));
+            case Outcome.ClasspathExtended extended -> confirmation(options, classpathExtended(extended));
+            // The command's entire answer, not a confirmation of a mutation visible some
+            // other way (US-04) — FactsListed's and SnippetsListed's own treatment.
+            case Outcome.ClasspathListed listed -> Optional.of(classpathListed(listed));
+            // An error (US-04, P-7), never suppressed: C-18 makes an append irreversible, so a
+            // refusal the author does not see is a refusal they will act on blind.
+            case Outcome.ClasspathRejected rejected -> Optional.of(classpathRejected(rejected));
         };
     }
 
@@ -490,6 +497,74 @@ public final class TextRenderer {
     /** {@code /save} (US-29): an error (P-7), never suppressed by {@code --quiet}. */
     private static String saveFailed(Outcome.SaveFailed failed) {
         return "Could not save to " + failed.path() + ": " + failed.reason();
+    }
+
+    /**
+     * {@code /classpath add} (US-04): the story's own transcript — the resolved absolute path,
+     * then what the rebuild that proved the entry harmless found, including the facts it did
+     * not disturb.
+     */
+    private static String classpathExtended(Outcome.ClasspathExtended extended) {
+        return "Added: " + extended.resolvedPath() + "\n"
+                + "Rebuilt rule base: " + extended.ruleCount() + " rule(s), "
+                + extended.queryCount() + " query(-ies). "
+                + extended.factCount() + " fact(s) preserved.";
+    }
+
+    /**
+     * {@code /classpath} (US-04): one entry per line, in resolution order. An empty classpath
+     * is stated, not rendered as a blank listing — the same "say so rather than show nothing"
+     * rule {@code /facts} and {@code /list} already follow.
+     */
+    private static String classpathListed(Outcome.ClasspathListed listed) {
+        if (listed.entries().isEmpty()) {
+            return "The session classpath is empty.";
+        }
+        return String.join("\n", listed.entries());
+    }
+
+    /**
+     * {@code /classpath add} (US-04): an error (P-7), never suppressed by {@code --quiet}.
+     *
+     * <p>Closes with the escape hatch when — and only when — existing snippets are what
+     * refused the entry. That sentence is what makes this story's design honest: an entry that
+     * would break the session is never appended, so the author who wants it anyway has to be
+     * told the one way to get it (D-11, C-18). A path that simply does not exist needs no such
+     * advice, and offering it there would be noise.
+     *
+     * <p><b>It says "restart the shell", not "{@code /reset}", deliberately.</b> {@code /reset}
+     * is US-03, later in this milestone, and P-11 makes the command surface a contract — the
+     * same rule that puts US-04 before US-06, whose error message names {@code /classpath}.
+     * Pointing at a command that does not exist yet would be a false statement about it. US-03
+     * should sharpen this sentence to name {@code /reset} when it ships.
+     *
+     * <p>An engine message can span several lines (the field diff a redeclaration clash
+     * prints, for instance). Every line of it is indented to the same depth, so a multi-line
+     * reason still reads as belonging to its snippet — the text itself is reproduced exactly
+     * as the engine wrote it (P-10), only its left margin is this renderer's business.
+     */
+    private static String classpathRejected(Outcome.ClasspathRejected rejected) {
+        StringBuilder text = new StringBuilder();
+        text.append("Cannot add ").append(rejected.path()).append(": ").append(rejected.reason());
+        for (Outcome.BrokenSnippet broken : rejected.broken()) {
+            text.append("\n  ").append(snippetLabel(broken));
+            for (String reason : broken.reasons()) {
+                reason.lines().forEach(line -> text.append("\n    ").append(line));
+            }
+        }
+        if (!rejected.broken().isEmpty()) {
+            text.append("\nThe session classpath is unchanged. Restart the shell to take this "
+                    + "entry anyway.");
+        }
+        return text.toString();
+    }
+
+    /** {@code snippet 3 (Person)}, or just the resource name for a path this shell never wrote. */
+    private static String snippetLabel(Outcome.BrokenSnippet broken) {
+        if (broken.snippetId().isEmpty()) {
+            return broken.name();
+        }
+        return "snippet " + broken.snippetId().getAsInt() + " (" + broken.name() + ")";
     }
 
     /** {@code /save} (US-29, D-21): a question, never suppressed by {@code --quiet}. */
