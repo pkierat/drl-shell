@@ -52,6 +52,47 @@ public sealed interface Snippet {
         }
     }
 
+    /**
+     * An {@code import} (US-06). Carries two things a {@code Declaration} or a {@code Rule}
+     * does not need: the fully-qualified name the import names, and whether it is a
+     * {@code static} import.
+     *
+     * <p>{@code definedName} is the last dot-separated segment — the name the import
+     * introduces into scope, {@code Order} for {@code com.acme.pricing.Order} and {@code max}
+     * for {@code import static java.lang.Math.max}. That is the key redefinition is meant to
+     * work on, and — for a non-static import — {@code C-20} makes it the key that may be bound
+     * only once in the whole session.
+     */
+    record Import(
+            SnippetId id,
+            String definedName,
+            String fullyQualifiedName,
+            boolean staticImport,
+            String verbatimSource,
+            String resourcePath,
+            SnippetStatus status) implements Snippet {
+
+        public Import {
+            java.util.Objects.requireNonNull(id, "id");
+            java.util.Objects.requireNonNull(definedName, "definedName");
+            java.util.Objects.requireNonNull(fullyQualifiedName, "fullyQualifiedName");
+            java.util.Objects.requireNonNull(verbatimSource, "verbatimSource");
+            java.util.Objects.requireNonNull(resourcePath, "resourcePath");
+            java.util.Objects.requireNonNull(status, "status");
+        }
+
+        @Override
+        public SnippetKind kind() {
+            return SnippetKind.IMPORT;
+        }
+
+        @Override
+        public Snippet withStatus(SnippetStatus newStatus) {
+            return new Import(id, definedName, fullyQualifiedName, staticImport, verbatimSource,
+                    resourcePath, newStatus);
+        }
+    }
+
     record Rule(
             SnippetId id,
             String definedName,

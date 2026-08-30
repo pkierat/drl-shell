@@ -52,5 +52,7 @@ Feature: Inspect the compiled rule base
           age  : int
       end
       """
+    And "com.acme.pricing.Order" is on the session classpath
+    And I type "import com.acme.pricing.Order"
     When I type "/types"
     Then declared and imported types are listed with their fields and their origin

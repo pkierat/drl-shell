@@ -1448,4 +1448,73 @@ class TextRendererTest {
                     .isPresent();
         }
     }
+
+    @Nested
+    @DisplayName("Imported / Reimported / ImportRebindingRefused (US-06 task T5)")
+    class ImportRendering {
+
+        @Test
+        @DisplayName("T5's own first failing test: an import names what it imported and its id")
+        void anImportNamesWhatItImported() {
+            String rendered = TextRenderer.render(
+                    new Outcome.Imported(3, "Order", "com.acme.pricing.Order", false), PLAIN).orElseThrow();
+
+            assertThat(rendered).isEqualTo("Imported com.acme.pricing.Order  [snippet 3]");
+        }
+
+        @Test
+        @DisplayName("a static import says so")
+        void aStaticImportSaysSo() {
+            String rendered = TextRenderer.render(
+                    new Outcome.Imported(4, "max", "java.lang.Math.max", true), PLAIN).orElseThrow();
+
+            assertThat(rendered).contains("static").contains("java.lang.Math.max");
+        }
+
+        @Test
+        @DisplayName("a re-import says plainly that nothing moved, so an author who typed it "
+                + "twice is not left inferring it from a 'replaced' they cannot explain")
+        void aReimportSaysNothingChanged() {
+            String rendered = TextRenderer.render(
+                    new Outcome.Reimported(5, 3, "Order", "com.acme.pricing.Order"), PLAIN).orElseThrow();
+
+            assertThat(rendered).contains("snippet 5, was snippet 3").contains("nothing changed");
+        }
+
+        @Test
+        @DisplayName("C-20's refusal names both types, the snippet holding the binding, and the "
+                + "one way out")
+        void theRefusalNamesBothTypesAndTheWayOut() {
+            String rendered = TextRenderer.render(new Outcome.ImportRebindingRefused(
+                    "Order", "com.acme.pricing.Order", 2, "com.acme.billing.Order"), PLAIN).orElseThrow();
+
+            assertThat(rendered)
+                    .contains("com.acme.billing.Order")
+                    .contains("com.acme.pricing.Order")
+                    .contains("snippet 2")
+                    .contains("only once in a session")
+                    .contains("Restart the shell");
+        }
+
+        @Test
+        @DisplayName("the refusal names 'restart the shell', not '/reset' — US-03 does not "
+                + "exist yet and P-11 makes the command surface a contract")
+        void theRefusalDoesNotNameACommandThatDoesNotExist() {
+            String rendered = TextRenderer.render(new Outcome.ImportRebindingRefused(
+                    "Order", "a.Order", 2, "b.Order"), PLAIN).orElseThrow();
+
+            assertThat(rendered).doesNotContain("/reset");
+        }
+
+        @Test
+        @DisplayName("--quiet suppresses the two confirmations and never the refusal (P-7)")
+        void quietSuppressesConfirmationsNeverTheRefusal() {
+            TextRenderer.Options quiet = new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH);
+
+            assertThat(TextRenderer.render(new Outcome.Imported(1, "Order", "a.Order", false), quiet)).isEmpty();
+            assertThat(TextRenderer.render(new Outcome.Reimported(2, 1, "Order", "a.Order"), quiet)).isEmpty();
+            assertThat(TextRenderer.render(
+                    new Outcome.ImportRebindingRefused("Order", "a.Order", 1, "b.Order"), quiet)).isPresent();
+        }
+    }
 }

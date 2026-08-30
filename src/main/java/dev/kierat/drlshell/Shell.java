@@ -55,6 +55,12 @@ public final class Shell implements AutoCloseable {
     // example.
     private static final Pattern RULE_NAME = Pattern.compile("\\brule[ \\t]+\"([^\"]*)\"");
     private static final Pattern LEADING_RULE_KEYWORD = Pattern.compile("^[ \\t]*\\brule\\b");
+
+    // US-06. Captures the optional `static` and the dotted name, with the trailing ';'
+    // optional — DRL does not require it (measured), and InputClassifier no longer does
+    // either. A trailing line comment is tolerated because the classifier already masks it.
+    private static final Pattern IMPORT_STATEMENT =
+            Pattern.compile("^\\s*import\\s+(static\\s+)?([\\w.$]+(?:\\.\\*)?)\\s*;?\\s*$");
     private static final String ANONYMOUS_RULE_PREFIX = "$anon$";
 
     private final SnippetStore snippetStore = new SnippetStore();
@@ -99,6 +105,9 @@ public final class Shell implements AutoCloseable {
         // exist yet at this point. `this::commandRegistry` is resolved lazily, exactly as
         // `this::primeAgendaIfSafe` below already is — never called before the constructor
         // that assigns commandRegistry has returned.
+        // US-06: C-7's extends pre-check needs to know what is imported, or it rejects a
+        // `declare X extends Y` for an imported Y that the engine would have compiled fine.
+        ruleBase.importsInForce(this::activeImportedTypeNames);
         RuleBaseInspector ruleBaseInspector = new RuleBaseInspector(ruleBase::kiePackage);
         this.commandRegistry = new CommandRegistry(List.of(
                 new HelpCommand(this::commandRegistry),
@@ -113,7 +122,7 @@ public final class Shell implements AutoCloseable {
                         ruleBase, this::primeAgendaIfSafe, this::rulePreamble),
                 new ListCommand(snippetStore),
                 new RulesCommand(ruleBaseInspector, snippetStore),
-                new TypesCommand(ruleBaseInspector),
+                new TypesCommand(ruleBaseInspector, snippetStore, factCodec, ruleBase::classLoader),
                 new DropCommand(snippetStore, ruleBase, this::factsOfType, this::retractByIds,
                         this::requestConfirmation),
                 new SaveCommand(snippetStore, this::requestConfirmation)));
@@ -293,10 +302,115 @@ public final class Shell implements AutoCloseable {
 
     private Outcome submit(SnippetKind kind, String verbatimSource) {
         return switch (kind) {
+            case IMPORT -> submitImport(verbatimSource);
             case DECLARE -> submitDeclaration(verbatimSource);
             case RULE -> submitRule(verbatimSource);
             default -> new Outcome.NoOp(kind + " is not supported yet");
         };
+    }
+
+    /**
+     * US-06. An import is the cheapest snippet this shell installs: one line, its own resource,
+     * and nothing to invalidate — {@code C-1}'s correction, measured, is that an import declared
+     * in any resource is visible to every resource, so no rule, query or function is rebuilt
+     * when one arrives.
+     *
+     * <p><b>The one pre-check this project makes against the compiler's own judgement.</b>
+     * {@code C-20}: a simple name, once bound by an import, is bound for the life of the
+     * session — the binding outlives the resource, so replacing or dropping the import does not
+     * release it. The engine accepts a second, conflicting import <em>silently</em> and then
+     * rejects whatever rule first uses the name, blaming a resource the author has just written
+     * for a mistake made earlier. Refusing here turns a deferred, misattributed failure into an
+     * immediate, accurate one. {@code D-6}'s "the shell does not second-guess the compiler"
+     * still holds everywhere the compiler reports accurately — including the unresolvable-import
+     * case just below, which is left entirely to the engine.
+     *
+     * <p>The check reads every import ever installed, not only the active ones
+     * ({@link SnippetStore#everByKind}), because a dropped import still holds its binding.
+     * Static imports are exempt: measured, two static imports of the same member name do not
+     * collide, so there is no binding to protect.
+     */
+    private Outcome submitImport(String verbatimSource) {
+        Matcher matcher = IMPORT_STATEMENT.matcher(verbatimSource.strip());
+        if (!matcher.matches()) {
+            return new Outcome.Rejected(List.of(new Outcome.Diagnostic(
+                    Optional.empty(), "cannot read a type name from this import",
+                    1, OptionalInt.empty(), verbatimSource.strip())));
+        }
+        boolean staticImport = matcher.group(1) != null;
+        String fullyQualifiedName = matcher.group(2);
+        String simpleName = simpleNameOf(fullyQualifiedName);
+
+        if (!staticImport) {
+            Optional<Outcome> refusal = refuseRebinding(simpleName, fullyQualifiedName);
+            if (refusal.isPresent()) {
+                return refusal.get();
+            }
+        }
+
+        PreambleBuilder.Preamble preamble = declarePreamble();
+        String content = preamble.text() + verbatimSource;
+
+        // Keyed on the full name, not the simple one — see SnippetStore.installImport. For a
+        // non-static import the two coincide (C-20 refused any other case above); for a static
+        // one they must not, or Math.max and Integer.max would evict each other.
+        Optional<Snippet> previousActive = snippetStore.activeImportOf(fullyQualifiedName);
+        String path = ResourceNamer.path(snippetStore.previewNextId());
+
+        RuleBase.BuildResult result = build(path, content, previousActive);
+
+        return switch (result) {
+            case RuleBase.BuildResult.Success ignored -> {
+                SnippetStore.InstallResult install = snippetStore.installImport(
+                        simpleName, fullyQualifiedName, staticImport, verbatimSource, path);
+                yield previousActive
+                        .map(previous -> (Outcome) new Outcome.Reimported(
+                                install.installed().id().value(), previous.id().value(),
+                                simpleName, fullyQualifiedName))
+                        .orElseGet(() -> new Outcome.Imported(install.installed().id().value(),
+                                simpleName, fullyQualifiedName, staticImport));
+            }
+            case RuleBase.BuildResult.Rejected rejected ->
+                    rejected(rejected, preamble.lineCount(), verbatimSource);
+        };
+    }
+
+    /**
+     * {@code C-20}: refuses if {@code simpleName} was ever bound to a different type in this
+     * session. Empty — proceed — when the name is unbound, or when it is bound to this very
+     * type, which is an ordinary, idempotent re-import (measured clean).
+     */
+    private Optional<Outcome> refuseRebinding(String simpleName, String fullyQualifiedName) {
+        return snippetStore.everByKind(SnippetKind.IMPORT).stream()
+                .filter(Snippet.Import.class::isInstance)
+                .map(Snippet.Import.class::cast)
+                .filter(existing -> !existing.staticImport())
+                .filter(existing -> existing.definedName().equals(simpleName))
+                .filter(existing -> !existing.fullyQualifiedName().equals(fullyQualifiedName))
+                .findFirst()
+                .map(bound -> new Outcome.ImportRebindingRefused(simpleName,
+                        bound.fullyQualifiedName(), bound.id().value(), fullyQualifiedName));
+    }
+
+    /**
+     * The fully-qualified names of the non-static imports currently in force (US-06) — what
+     * {@code RuleBase}'s C-7 pre-check resolves a simple-named supertype through, and what
+     * {@code TypesCommand} lists as {@code IMPORTED}. Static imports are excluded: they name a
+     * member, not a type, and neither caller has any use for one.
+     */
+    List<String> activeImportedTypeNames() {
+        return snippetStore.activeByKind(SnippetKind.IMPORT).stream()
+                .filter(Snippet.Import.class::isInstance)
+                .map(Snippet.Import.class::cast)
+                .filter(imported -> !imported.staticImport())
+                .map(Snippet.Import::fullyQualifiedName)
+                .toList();
+    }
+
+    /** The last dot-separated segment — the name an import introduces into scope (US-06). */
+    private static String simpleNameOf(String fullyQualifiedName) {
+        int lastDot = fullyQualifiedName.lastIndexOf('.');
+        return lastDot == -1 ? fullyQualifiedName : fullyQualifiedName.substring(lastDot + 1);
     }
 
     private Outcome submitDeclaration(String verbatimSource) {

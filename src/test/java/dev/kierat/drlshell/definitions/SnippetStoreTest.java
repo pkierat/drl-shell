@@ -220,4 +220,91 @@ class SnippetStoreTest {
                     .isInstanceOf(java.util.NoSuchElementException.class);
         }
     }
+
+    @Nested
+    @DisplayName("installImport (US-06)")
+    class ImportInstallation {
+
+        @Test
+        @DisplayName("installs an import keyed on the simple name it introduces into scope")
+        void installsAnImportKeyedOnItsSimpleName() {
+            SnippetStore store = new SnippetStore();
+
+            SnippetStore.InstallResult result = store.installImport(
+                    "Order", "com.acme.pricing.Order", false, "import com.acme.pricing.Order", "p1");
+
+            assertThat(result.previous()).isEmpty();
+            assertThat(result.installed()).isInstanceOfSatisfying(Snippet.Import.class, imported -> {
+                assertThat(imported.definedName()).isEqualTo("Order");
+                assertThat(imported.fullyQualifiedName()).isEqualTo("com.acme.pricing.Order");
+                assertThat(imported.staticImport()).isFalse();
+                assertThat(imported.kind()).isEqualTo(SnippetKind.IMPORT);
+                assertThat(imported.status()).isEqualTo(SnippetStatus.ACTIVE);
+            });
+        }
+
+        @Test
+        @DisplayName("two static imports of the same member name coexist — supersession keys on "
+                + "the full name, so Math.max does not evict Integer.max")
+        void twoStaticImportsOfTheSameMemberNameCoexist() {
+            SnippetStore store = new SnippetStore();
+            SnippetId first = store.installImport(
+                    "max", "java.lang.Math.max", true, "import static java.lang.Math.max", "p1")
+                    .installed().id();
+
+            SnippetStore.InstallResult second = store.installImport(
+                    "max", "java.lang.Integer.max", true, "import static java.lang.Integer.max", "p2");
+
+            assertThat(second.previous()).isEmpty();
+            assertThat(store.byId(first)).get()
+                    .extracting(Snippet::status).isEqualTo(SnippetStatus.ACTIVE);
+            assertThat(store.activeByKind(SnippetKind.IMPORT)).hasSize(2);
+        }
+
+        @Test
+        @DisplayName("a second import of the same fully-qualified name supersedes the first")
+        void aSecondImportOfTheSameNameSupersedes() {
+            SnippetStore store = new SnippetStore();
+            SnippetId first = store.installImport(
+                    "Order", "com.acme.pricing.Order", false, "import com.acme.pricing.Order", "p1")
+                    .installed().id();
+
+            SnippetStore.InstallResult second = store.installImport(
+                    "Order", "com.acme.pricing.Order", false, "import com.acme.pricing.Order", "p2");
+
+            assertThat(second.previous()).map(Snippet::id).contains(first);
+            assertThat(store.byId(first)).get()
+                    .extracting(Snippet::status).isEqualTo(SnippetStatus.OVERWRITTEN);
+        }
+
+        @Test
+        @DisplayName("an import never supersedes a same-named declaration — they are different "
+                + "things that happen to share a name, and the engine judges the real conflict")
+        void anImportNeverSupersedesASameNamedDeclaration() {
+            SnippetStore store = new SnippetStore();
+            SnippetId declared = store.installDeclaration("Order", "declare Order end", "p1")
+                    .installed().id();
+
+            SnippetStore.InstallResult imported = store.installImport(
+                    "Order", "com.acme.pricing.Order", false, "import com.acme.pricing.Order", "p2");
+
+            assertThat(imported.previous()).isEmpty();
+            assertThat(store.byId(declared)).get()
+                    .extracting(Snippet::status).isEqualTo(SnippetStatus.ACTIVE);
+        }
+
+        @Test
+        @DisplayName("everByKind reports a dropped import too — C-20's pre-check is a question "
+                + "about history, since a dropped import still holds its binding")
+        void everByKindIncludesDroppedImports() {
+            SnippetStore store = new SnippetStore();
+            SnippetId id = store.installImport(
+                    "Order", "com.acme.pricing.Order", false, "import com.acme.pricing.Order", "p1")
+                    .installed().id();
+            store.drop(id);
+
+            assertThat(store.activeByKind(SnippetKind.IMPORT)).isEmpty();
+            assertThat(store.everByKind(SnippetKind.IMPORT)).extracting(Snippet::id).containsExactly(id);
+        }
+    }
 }

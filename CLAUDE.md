@@ -9,7 +9,7 @@ authority, not this file.
 | --- | --- |
 | [`docs/constitution.adoc`](docs/constitution.adoc) | **How** work is done. 17 binding principles, a compliance checklist, and the amendment procedure. |
 | [`docs/user-stories.adoc`](docs/user-stories.adoc) | **What** the shell does. Stories `US-01`–`US-36` with Gherkin acceptance criteria, plus open technical questions in Appendix C. |
-| [`docs/solution-design.adoc`](docs/solution-design.adoc) | **How** it is built. Components, decisions `D-1`–`D-22`, and — most importantly — the constraints `C-1`–`C-19` that the Drools engine imposes and that were established by running it. |
+| [`docs/solution-design.adoc`](docs/solution-design.adoc) | **How** it is built. Components, decisions `D-1`–`D-22`, and — most importantly — the constraints `C-1`–`C-20` that the Drools engine imposes and that were established by running it. |
 
 The constitution binds human and AI authors equally. Reporting a change as done asserts
 that its compliance checklist (Part II) is satisfied.
@@ -60,8 +60,9 @@ next milestone is under way below.
 **M4 (`docs/tasks/M4/`) is in progress.**
 [`milestone-a-replaceable-session.adoc`](docs/tasks/M4/milestone-a-replaceable-session.adoc)
 scopes `US-04` `/classpath`, `US-06` `import`, `US-03` `/reset` and the retirement of
-`US-14`'s standing `P-6` deviation (design Open Question 12), in that order. Its measurements
-correct `C-1` — read that section before assuming an import behaves like a global.
+`US-14`'s standing `P-6` deviation (design Open Question 12), in that order. The first two have
+shipped; `US-03` is next. Its measurements correct `C-1` — read that section before assuming an
+import behaves like a global.
 
 **`US-04` is done** ([`us-04.adoc`](docs/tasks/M4/us-04.adoc)). `/classpath` and
 `/classpath add <path>` ship, `C-17`'s classloader split is fixed, and `SessionClassLoader`
@@ -76,10 +77,28 @@ exists at last. Two things to know before touching it:
   `P-11` forbids pointing at a command that does not exist. `US-03` should sharpen that
   sentence when it ships.
 
-`US-14`'s replaced scenario is still unimplemented — `docs/user-stories.adoc` describes
-behaviour the code does not have yet, which is `P-1` working as intended, and
-`redefine-fact-type.feature` still encodes the old scenario, so it is the fail-first test when
-the deviation retirement starts.
+**`US-06` is done** ([`us-06.adoc`](docs/tasks/M4/us-06.adoc)). `import com.acme.Order` and
+`import static java.lang.Math.max` ship, with or without the trailing `;`. Three things to know:
+
+* **A simple name can be bound by an import only once per session** (`C-20`). The binding
+  outlives the resource: replacing the import does not rebind it, and neither does dropping it,
+  though dropping does stop the name resolving. The engine accepts the second import *silently*
+  and then blames whichever rule first uses the name. `Shell.submitImport` therefore refuses the
+  rebinding up front — the one place this project pre-empts the compiler rather than deferring
+  to it (`D-6`), stated in `US-14`'s own amendment note.
+* **`C-1` can only be measured through a live container.** A cold `buildAll()` resolves a
+  sibling global and fires — both halves green, which looks like a refutation and is not.
+  `ImportContractTest` keeps the control beside the real pair so nobody deletes the preamble on
+  the strength of it.
+* **An imported type resolves through the *session* classloader (`D-11`), never the
+  declared-type one (`D-15`).** `/types` got this wrong first: with no declared type in the
+  session, `D-15`'s supplier falls back to a classloader that cannot see the session classpath,
+  and every imported type listed no fields.
+
+`US-14`'s two replaced import scenarios are implemented. What is still unimplemented is
+`US-14`'s *broken-redefinition* pair — `docs/user-stories.adoc` describes behaviour the code
+does not have yet, which is `P-1` working as intended, and `redefine-fact-type.feature` still
+encodes the old scenario, so it is the fail-first test when the deviation retirement starts.
 
 Two things from M3 worth knowing before touching the introspection or
 confirmation layers again:
@@ -99,7 +118,7 @@ confirmation layers again:
 
 ## Before touching the rule-base layer
 
-Read constraints `C-1`–`C-19` in the design document first. Each was found by experiment,
+Read constraints `C-1`–`C-20` in the design document first. Each was found by experiment,
 usually after a plausible design had already been written down, and each is invisible until
 it bites:
 
@@ -108,7 +127,14 @@ it bites:
   **An `import`, by contrast, crosses resources fine**: measured in all four positions with
   controls, which is why `C-1` carries a correction and why the preamble is a globals
   mechanism only (`C-1`, `D-3`, `D-13`, all amended 2026-08-30). Do not reason about the two
-  as one thing; an earlier version of this file did.
+  as one thing; an earlier version of this file did. **And measure it through a live
+  container** — a cold `buildAll()` shows both halves green and proves nothing (`C-1`'s second
+  correction, `US-06`).
+- **A simple name can be bound by an import only once per session, and the binding outlives the
+  resource** (`C-20`). Replacing or dropping the import does not release it; the engine accepts
+  the rival silently and blames a later rule. `Shell.submitImport` refuses it up front — the one
+  deliberate departure from `D-6`'s "never second-guess the compiler", and it is named in
+  `US-14`'s amendment note.
 - **A clean `IncrementalResults` does not mean the snippet compiled.** The second error
   channel is `updateToVersion`'s returned `Results`, read *after* promotion, so installing a
   snippet needs a compensating rollback (`C-5`, `D-2`).

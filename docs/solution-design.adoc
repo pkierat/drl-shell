@@ -440,6 +440,26 @@ reads a sibling global fails too — `Unable to Analyse Expression n < auditLog.
 DRL-level expression analyser and the Java-dialect consequence compiler are affected, not the
 consequence compiler alone.
 
+*Second correction, `US-06` — the instrument matters, and the failure is no longer silent.*
+Two things about the global half were re-measured while building `US-06`, and both change how
+this constraint must be *tested*, not what it says:
+
+* *It is invisible to a cold build.* One `KieFileSystem` containing the global resource, the
+  declare and the rule, built once with `buildAll()`, compiles **and fires** — the global
+  resolves perfectly well. That is not a refutation; this section already says the initial
+  `buildAll()` resolves sibling globals. The constraint belongs to *adding a rule to a
+  container that already exists*, which is what `RuleBase` does on every submission and what a
+  REPL does by definition. A test that builds cold sees both halves green and proves nothing.
+  Measured through `RuleBase`: a rule using a sibling global is rejected, a rule using a
+  sibling import installs and fires. `ImportContractTest` pins the pair that way, with the
+  cold-build control recorded beside it so the next reader does not repeat the mistake.
+* *Under <<c8>>'s full rebuild it is a rejection, not a silence.* The rule now fails phase one
+  with `Rule Compilation error auditLog cannot be resolved` against its own resource, rather
+  than installing and never firing. The prose above describes the original, silent shape, which
+  was accurate when it was written and is what <<c5>> exists for; the shape today is an
+  ordinary, recoverable rejection. `P-6` covers it either way, and the preamble is still what
+  makes a rule using a global work at all.
+
 *Therefore:* rule, query and function resources carry a generated preamble containing the
 `package` declaration and all active *globals*. Adding or changing a global invalidates those
 resources and rebuilds them. Imports need no preamble and no invalidation: an `import` is one
@@ -1176,6 +1196,69 @@ regenerate, exactly as <<c14>> and <<d11>> describe.
 observable consequences, not an internal refactor. <<open>>'s question 12 is resolved only in
 the half that does not swap — see its own entry.
 
+[#c20]
+=== C-20 A simple name, once bound by an import, is bound for the life of the session
+
+Found building `US-06`, and the reason `US-14`'s "Redefine an import" scenario had to be
+amended before any code was written.
+
+Two imports that bind the same simple name to *different* types are accepted at install time
+and fail later, blaming a resource the author writes afterwards:
+
+[source,text]
+----
+Rule Compilation error The import java.awt.List collides with another import statement
+----
+
+That message is reported against the *rule* that uses `List`, not against either import. Both
+imports install cleanly; nothing warns.
+
+*The binding outlives the resource that created it.* Measured through `RuleBase`, every route
+to rebinding fails:
+
+[cols="3,2",options="header"]
+|===
+| After `import java.util.List` has installed… | Result
+
+| add `import java.awt.List` in a second resource, then a rule using `List`
+| The *rule* is rejected: `collides with another import statement`
+
+| `replace` the first import's resource with `java.awt.List`, then a rule using `List`
+| The rule is rejected, identically — replacing does not rebind
+
+| `remove` the first import's resource, then add `java.awt.List`, then a rule using `List`
+| The rule is rejected, identically — removing does not rebind either
+
+| `remove` the first import's resource, then a rule carrying `import java.awt.List` in its
+  *own* resource
+| Rejected, identically — it is not a resource-scoped binding
+
+| `remove` the first import's resource, then a rule using `List` with no import at all
+| `Unable to resolve ObjectType 'List'` — so the removal genuinely *did* remove the
+  resolution. Only the collision record survives.
+|===
+
+The last row is what makes this a constraint rather than a bug report: removal works for
+resolution and does not work for rebinding. The `KieContainer` keeps a record of every simple
+name an import has ever bound, for collision detection alone, and `updateToVersion` never
+clears it. A cold `buildAll()` of the same final content is clean — this is promotion state, in
+the same family as <<c6>>, <<c8>>, <<c13>> and <<c14>>.
+
+*What still works:* re-importing the *same* fully-qualified type under the same name, by
+addition or by replacement, is clean and idempotent. And two *static* imports of the same member
+name (`java.lang.Math.max`, `java.lang.Integer.max`) do not collide at all — the constraint is
+about type bindings.
+
+*Therefore:* `US-06` refuses, before the engine ever sees it, a second import that would bind an
+already-bound simple name to a different type. This is one of the few places this project
+deliberately pre-empts the compiler rather than deferring to it (<<d6>>), and the justification
+is specific: the engine's own failure here is *deferred and misattributed* — it accepts the
+import, stays silent, and later blames an unrelated rule the author has just written. A
+pre-check turns that into an immediate, accurate refusal naming both types. The check reads
+*every* import snippet ever installed, whatever its status, because a dropped import still holds
+its binding. A fresh session is the only way to rebind — the same escape hatch <<c18>> forced on
+`/classpath add`, for the same underlying reason: an irreversible session-level commitment.
+
 === What the spike confirmed
 
 Add, redefine, reject and remove were each exercised against a populated session:
@@ -1209,13 +1292,13 @@ Wall-clock per operation, 200 facts in working memory, Drools 10.2.0 on Java 21.
 [IMPORTANT]
 ====
 Every constraint in this section is a test under
-`src/test/java/dev/kierat/drlshell/engine/` — *with two exceptions, both added by
-the M4 planning spike and both owed a test by the story that consumes them:* <<c1>>'s import
-half is owed by `US-06`, and <<c19>> is owed nothing until something builds on it. <<c17>> and
-<<c18>> were owed by `US-04` and are now paid: `SessionClasspathContractTest` pins both, green
-under the default and `-Pexecutable-model` profiles. Each exception says so in its own section;
-they are listed again here because this table is where a reader checks, and an unqualified
-"every" would be a false statement about the suite (`P-7`).
+`src/test/java/dev/kierat/drlshell/engine/` — *with one exception:* <<c19>>, which
+is owed nothing until something builds on it. The M4 planning spike's other three debts are
+paid: `SessionClasspathContractTest` pins <<c17>> and <<c18>> (`US-04`), and
+`ImportContractTest` pins <<c1>>'s import half and <<c20>> (`US-06`), all green under the
+default and `-Pexecutable-model` profiles. The exception says so in its own section; it is
+listed again here because this table is where a reader checks, and an unqualified "every"
+would be a false statement about the suite (`P-7`).
 
 Most are characterization tests of
 Drools itself rather than of this project — they exist because <<d2>> leans on
@@ -1226,6 +1309,12 @@ for a Drools upgrade to break. `RuleBaseTest` is the exception: it tests this pr
 [cols="2,3",options="header"]
 |===
 | Test | Pins
+
+| `ImportContractTest`
+| <<c1>>'s pair as `RuleBase` actually experiences it — a rule using a sibling *global* is
+  rejected, the same rule using a sibling *import* installs and fires — with the cold-`buildAll()`
+  control that shows both green, and <<c20>>'s four routes to rebinding a simple name, all of
+  which fail, against the removal control that succeeds
 
 | `SessionClasspathContractTest`
 | <<c17>> (a type reachable only through the container's classloader cannot be named in DRL at

@@ -44,6 +44,40 @@ public final class SnippetStore {
     }
 
     /**
+     * Installs an import (US-06). {@code definedName} is the simple name it introduces into
+     * scope — {@code Order} for {@code com.acme.pricing.Order}, {@code max} for
+     * {@code import static java.lang.Math.max} — which is what {@code /list} shows and what
+     * {@code /drop import <name>} matches.
+     *
+     * <p><b>Supersession keys on the fully-qualified name, not on that simple name.</b> Two
+     * reasons, and the second was found by running the shell. First, a non-static import cannot
+     * rebind a simple name at all ({@code C-20}), so {@code Shell} refuses that case before it
+     * reaches here and the two keys coincide anyway. Second, a *static* import is exempt from
+     * {@code C-20} — measured, {@code java.lang.Math.max} and {@code java.lang.Integer.max}
+     * coexist happily — and superseding on the member name would silently drop a working import
+     * and report "nothing changed" about a change that did happen. Keyed on the full name, both
+     * static imports stay live and only a genuine re-import of the same member supersedes.
+     *
+     * <p>Scoped to {@code IMPORT} either way: {@code declare Order} followed by
+     * {@code import com.acme.Order} must not make the import supersede the declaration, since
+     * they are different things that happen to share a name. The genuinely conflicting case —
+     * {@code declare Date} beside {@code import java.util.Date} — is rejected by the engine with
+     * its own diagnostic, so the compiler stays the authority and this class adds no cross-kind
+     * rule of its own.
+     */
+    public InstallResult installImport(String simpleName, String fullyQualifiedName,
+            boolean staticImport, String verbatimSource, String resourcePath) {
+        Optional<Snippet> previous = activeImportOf(fullyQualifiedName);
+        previous.ifPresent(old -> byId.put(old.id(), old.withStatus(SnippetStatus.OVERWRITTEN)));
+
+        SnippetId id = new SnippetId(nextId++);
+        Snippet installed = new Snippet.Import(id, simpleName, fullyQualifiedName, staticImport,
+                verbatimSource, resourcePath, SnippetStatus.ACTIVE);
+        byId.put(id, installed);
+        return new InstallResult(installed, previous);
+    }
+
+    /**
      * The redefinition bookkeeping shared by every installable kind: mark whatever was
      * previously {@code ACTIVE} under this name {@code OVERWRITTEN}, assign a fresh id, never
      * reuse one. Only the {@link Snippet} subtype constructed varies by {@code kind} — stops at
@@ -81,6 +115,33 @@ public final class SnippetStore {
      */
     public SnippetId previewNextId() {
         return new SnippetId(nextId);
+    }
+
+    /**
+     * The currently active import of exactly this fully-qualified name, if any (US-06) — what
+     * an import's supersession keys on, and deliberately not {@link #activeByName}, which is
+     * kind-agnostic because US-14's declare/rule redefinition depends on it being so. See
+     * {@link #installImport} for why the full name rather than the simple one.
+     */
+    public Optional<Snippet> activeImportOf(String fullyQualifiedName) {
+        return byId.values().stream()
+                .filter(s -> s.status() == SnippetStatus.ACTIVE)
+                .filter(Snippet.Import.class::isInstance)
+                .map(Snippet.Import.class::cast)
+                .filter(imported -> imported.fullyQualifiedName().equals(fullyQualifiedName))
+                .findFirst()
+                .map(Snippet.class::cast);
+    }
+
+    /**
+     * Every snippet of {@code kind} ever installed, whatever its current status (US-06) — what
+     * {@code C-20}'s pre-check reads, because a *dropped* import still holds the simple-name
+     * binding it created: removing the resource stops the name resolving but never releases the
+     * binding, so "is this name already bound" is a question about history, not about what is
+     * currently active.
+     */
+    public List<Snippet> everByKind(SnippetKind kind) {
+        return byId.values().stream().filter(s -> s.kind() == kind).toList();
     }
 
     /** The currently active snippet by this name, regardless of kind, if any. */

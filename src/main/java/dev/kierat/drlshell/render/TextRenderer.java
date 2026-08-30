@@ -121,6 +121,10 @@ public final class TextRenderer {
             // D-21) — ConfirmationRequired's own treatment.
             case Outcome.OverwriteConfirmationRequired overwrite ->
                     Optional.of(overwriteConfirmationRequired(overwrite));
+            case Outcome.Imported imported -> confirmation(options, imported(imported));
+            case Outcome.Reimported reimported -> confirmation(options, reimported(reimported));
+            // An error (US-14 as amended, C-20), never suppressed by --quiet.
+            case Outcome.ImportRebindingRefused refused -> Optional.of(importRebindingRefused(refused));
             case Outcome.ClasspathExtended extended -> confirmation(options, classpathExtended(extended));
             // The command's entire answer, not a confirmation of a mutation visible some
             // other way (US-04) — FactsListed's and SnippetsListed's own treatment.
@@ -497,6 +501,39 @@ public final class TextRenderer {
     /** {@code /save} (US-29): an error (P-7), never suppressed by {@code --quiet}. */
     private static String saveFailed(Outcome.SaveFailed failed) {
         return "Could not save to " + failed.path() + ": " + failed.reason();
+    }
+
+    /** {@code import ...} (US-06): US-04's own transcript — {@code Imported com.acme.pricing.Order}. */
+    private static String imported(Outcome.Imported imported) {
+        return "Imported " + (imported.staticImport() ? "static " : "") + imported.fullyQualifiedName()
+                + "  [snippet " + imported.snippetId() + "]";
+    }
+
+    /**
+     * The same type imported again (US-14, as amended). Says plainly that nothing moved: the
+     * snippet is superseded, the meaning is not, and an author who typed it twice deserves to
+     * be told that rather than left to infer it from a "replaced" they cannot explain.
+     */
+    private static String reimported(Outcome.Reimported reimported) {
+        return "Imported " + reimported.fullyQualifiedName() + "  [snippet " + reimported.snippetId()
+                + ", was snippet " + reimported.previousSnippetId() + "]. "
+                + reimported.name() + " already meant this; nothing changed.";
+    }
+
+    /**
+     * {@code C-20}'s refusal (US-14, as amended): an error (P-7), never suppressed.
+     *
+     * <p>Names both types, because the author's question is "what is it bound to, and why not
+     * mine", and names the snippet holding the binding so {@code /list} can show it. Closes with
+     * the escape hatch, worded as {@code /classpath add}'s own refusal is and for the same
+     * reason — {@code /reset} is US-03 and does not exist yet (P-11).
+     */
+    private static String importRebindingRefused(Outcome.ImportRebindingRefused refused) {
+        return "Cannot import " + refused.attemptedFullyQualifiedName() + ": "
+                + refused.name() + " is already bound to " + refused.boundFullyQualifiedName()
+                + "  [snippet " + refused.boundSnippetId() + "].\n"
+                + "A simple name can be bound only once in a session, and the binding cannot be "
+                + "released. Restart the shell to bind " + refused.name() + " to a different type.";
     }
 
     /**

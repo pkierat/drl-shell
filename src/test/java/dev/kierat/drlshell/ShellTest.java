@@ -2623,4 +2623,115 @@ class ShellTest {
                     Outcome.UnknownCommand.class, unknown -> assertThat(unknown.suggestions()).contains("list"));
         }
     }
+
+    @Nested
+    @DisplayName("US-06: imports")
+    class Imports {
+
+        @Test
+        @DisplayName("an unterminated import is submitted at end of line, never buffered")
+        void anUnterminatedImportIsNeverBuffered() {
+            Optional<Outcome> result = shell.execute("import java.util.Date");
+
+            assertThat(result).isPresent();
+            assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.Imported.class,
+                    imported -> {
+                        assertThat(imported.name()).isEqualTo("Date");
+                        assertThat(imported.fullyQualifiedName()).isEqualTo("java.util.Date");
+                    });
+            assertThat(shell.isPending()).isFalse();
+        }
+
+        @Test
+        @DisplayName("re-importing the same type supersedes the snippet and says nothing moved")
+        void reImportingTheSameTypeSupersedes() {
+            shell.execute("import java.util.Date");
+
+            assertThat(shell.execute("import java.util.Date;").orElseThrow())
+                    .isInstanceOf(Outcome.Reimported.class);
+        }
+
+        @Test
+        @DisplayName("C-20: rebinding a simple name is refused, nothing is recorded, and the "
+                + "session is unchanged")
+        void rebindingASimpleNameIsRefused() {
+            shell.execute("import java.util.Date");
+
+            Outcome refused = shell.execute("import java.sql.Date").orElseThrow();
+
+            assertThat(refused).isInstanceOfSatisfying(Outcome.ImportRebindingRefused.class,
+                    r -> assertThat(r.boundFullyQualifiedName()).isEqualTo("java.util.Date"));
+            assertThat(shell.execute("/list").orElseThrow()).isInstanceOfSatisfying(
+                    Outcome.SnippetsListed.class,
+                    listed -> assertThat(listed.snippets()).hasSize(1));
+        }
+
+        @Test
+        @DisplayName("the refusal reads every import ever installed, so a DROPPED import still "
+                + "holds its binding — C-20: removing the resource never releases it")
+        void aDroppedImportStillHoldsItsBinding() {
+            shell.execute("import java.util.Date");
+            assertThat(shell.execute("/drop import Date").orElseThrow()).isInstanceOf(Outcome.Dropped.class);
+
+            assertThat(shell.execute("import java.sql.Date").orElseThrow())
+                    .isInstanceOf(Outcome.ImportRebindingRefused.class);
+        }
+
+        @Test
+        @DisplayName("an unresolvable import records nothing and its diagnostic points at "
+                + "/classpath add")
+        void anUnresolvableImportRecordsNothing() {
+            Outcome outcome = shell.execute("import com.nowhere.Missing").orElseThrow();
+
+            assertThat(outcome).isInstanceOfSatisfying(Outcome.Rejected.class,
+                    rejected -> assertThat(rejected.diagnostics())
+                            .singleElement()
+                            .satisfies(diagnostic -> assertThat(diagnostic.message())
+                                    .contains("com.nowhere.Missing")
+                                    .contains("cannot be resolved")
+                                    .contains("/classpath add")));
+            assertThat(shell.execute("/list --all").orElseThrow()).isInstanceOfSatisfying(
+                    Outcome.SnippetsListed.class,
+                    listed -> assertThat(listed.snippets()).isEmpty());
+        }
+
+        @Test
+        @DisplayName("two static imports of the same member name both install — the C-20 "
+                + "binding is about types, and a static import names a member")
+        void staticImportsAreExemptFromTheBinding() {
+            assertThat(shell.execute("import static java.lang.Math.max").orElseThrow())
+                    .isInstanceOf(Outcome.Imported.class);
+
+            assertThat(shell.execute("import static java.lang.Integer.max").orElseThrow())
+                    .isInstanceOf(Outcome.Imported.class);
+        }
+
+        @Test
+        @DisplayName("/types resolves an imported type through the SESSION classloader, so it "
+                + "reports fields even when the session has no declared type at all")
+        void typesResolvesAnImportedTypeWithNoDeclaredTypePresent() {
+            shell.execute("import java.util.GregorianCalendar");
+
+            assertThat(shell.execute("/types").orElseThrow()).isInstanceOfSatisfying(
+                    Outcome.TypesListed.class, listed -> assertThat(listed.types())
+                            .singleElement()
+                            .satisfies(type -> {
+                                assertThat(type.name()).isEqualTo("GregorianCalendar");
+                                assertThat(type.origin()).isEqualTo(Outcome.TypeOrigin.IMPORTED);
+                                // D-15's declared-type classloader falls back to this project's
+                                // own when nothing is declared, and cannot see the session
+                                // classpath; that fallback used to leave this list empty.
+                                assertThat(type.fields()).isNotEmpty();
+                            }));
+        }
+
+        @Test
+        @DisplayName("a static import is not listed by /types — it names a member, not a type")
+        void aStaticImportIsNotListedByTypes() {
+            shell.execute("import static java.lang.Math.max");
+
+            assertThat(shell.execute("/types").orElseThrow()).isInstanceOfSatisfying(
+                    Outcome.TypesListed.class, listed -> assertThat(listed.types()).isEmpty());
+        }
+    }
 }

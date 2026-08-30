@@ -50,7 +50,6 @@ class InputClassifierTest {
         Classification functionComplete = new Classification.Complete(SnippetKind.FUNCTION);
         Classification functionIncomplete = new Classification.Incomplete(SnippetKind.FUNCTION);
         Classification importComplete = new Classification.Complete(SnippetKind.IMPORT);
-        Classification importIncomplete = new Classification.Incomplete(SnippetKind.IMPORT);
         Classification globalComplete = new Classification.Complete(SnippetKind.GLOBAL);
         Classification command = new Classification.Command();
         Classification unknown = new Classification.Unknown();
@@ -65,10 +64,18 @@ class InputClassifierTest {
                 Arguments.of("a near-miss keyword", "declar Person", unknown),
                 Arguments.of("empty input", "", unknown),
 
-                // ---- import / global: semicolon-terminated, naturally single-line ----
+                // ---- import / global: single-line, terminated by end of line (US-06) ----
+                // The semicolon is optional in DRL — measured, both forms compile and resolve
+                // identically — so both must classify Complete. Requiring it was this
+                // classifier's own rule, and it left the unterminated form buffering forever.
+                // US-11 inherits the global half of this fix; it is pinned here so that story
+                // does not have to rediscover it.
                 Arguments.of("a complete import", "import java.util.List;", importComplete),
-                Arguments.of("an import with no semicolon yet", "import java.util.List", importIncomplete),
+                Arguments.of("an import with no semicolon", "import java.util.List", importComplete),
+                Arguments.of("a static import with no semicolon",
+                        "import static java.lang.Math.max", importComplete),
                 Arguments.of("a complete global", "global java.util.List sink;", globalComplete),
+                Arguments.of("a global with no semicolon", "global java.util.List sink", globalComplete),
 
                 // ---- declare: end-terminated ----
                 Arguments.of("declare with no body yet", "declare Person", declareIncomplete),

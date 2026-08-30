@@ -264,6 +264,39 @@ class RuleBaseTest {
         }
 
         @Test
+        @DisplayName("US-06: a supertype named by simple name resolves through an import in "
+                + "force — measured, the engine compiles this fine, so the pre-check rejecting "
+                + "it would be a false negative on valid DRL")
+        void anImportedSupertypeResolves() {
+            ruleBase = new RuleBase();
+            ruleBase.add("src/main/resources/shell/snippet-1.drl",
+                    "package shell;\nimport java.util.ArrayList;\n");
+
+            assertThat(ruleBase.add("src/main/resources/shell/snippet-2.drl",
+                    "package shell;\ndeclare MyList extends ArrayList end\n"))
+                    .as("with no import in force, the pre-check has nothing to resolve through")
+                    .isInstanceOf(RuleBase.BuildResult.Rejected.class);
+
+            ruleBase.importsInForce(() -> List.of("java.util.ArrayList"));
+
+            assertThat(ruleBase.add("src/main/resources/shell/snippet-2.drl",
+                    "package shell;\ndeclare MyList extends ArrayList end\n"))
+                    .isInstanceOf(RuleBase.BuildResult.Success.class);
+            assertThat(ruleBase.hasDeclaredType("MyList")).isTrue();
+        }
+
+        @Test
+        @DisplayName("an import in force for a different simple name changes nothing")
+        void anUnrelatedImportDoesNotResolveASupertype() {
+            ruleBase = new RuleBase();
+            ruleBase.importsInForce(() -> List.of("java.util.ArrayList"));
+
+            assertThat(ruleBase.add("src/main/resources/shell/snippet-1.drl",
+                    "package shell;\ndeclare X extends Nope end\n"))
+                    .isInstanceOf(RuleBase.BuildResult.Rejected.class);
+        }
+
+        @Test
         @DisplayName("a supertype that is a declared type resolves and compiles")
         void aDeclaredSupertypeResolves() {
             ruleBase = new RuleBase();

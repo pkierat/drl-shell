@@ -193,6 +193,79 @@ public final class FactCodec {
     }
 
     /**
+     * The readable bean properties of an <em>imported</em> type, by name (US-06, US-28) —
+     * name paired with its type's simple name, no values, because there is no instance here to
+     * read values from. What {@code /types} shows for a type resolved from the session
+     * classpath, beside what {@code RuleBaseInspector} already shows for a declared one.
+     *
+     * <p>Lives here because P-14 puts the whole reflection boundary in this class, and this is
+     * the first read of a {@code Class} rather than of an instance. A getter is the definition
+     * of a property used throughout this shell — {@code FactCodec}'s own construction path
+     * writes through setters — so this reads getters, not fields: a private field with no
+     * accessor is not something a rule could match on either. {@code getClass()} is excluded
+     * for the obvious reason.
+     *
+     * <p>Sorted by name. Unlike a {@code declare} block, a compiled class carries no
+     * declaration order that reflection can recover — {@code getMethods()}' order is
+     * unspecified — so imposing the one deterministic order a listing needs is honest, where
+     * pretending to preserve an order would not be (the same reasoning
+     * {@code RuleBaseInspector.types()} already applies to {@code getFactTypes()}).
+     *
+     * <p><b>The classloader is the caller's to choose, and it is not this class's own.</b>
+     * {@link #classLoaderSupplier} resolves <em>declared</em> types, through the engine's
+     * {@code DefaultInternalTypesClassLoader} (D-15). An imported type comes from the
+     * <em>session</em> classpath and must be resolved through {@code RuleBase.classLoader()}
+     * (D-11) — two different things this project has already corrected itself on twice. Passing
+     * it in keeps the choice with the caller, which is the only place that knows where the type
+     * came from; the reflection itself stays here (P-14). Found by running the shell: with no
+     * declared type in the session, D-15's supplier falls back to this project's own
+     * classloader, which cannot see the session classpath at all, and every imported type
+     * listed its fields as empty.
+     *
+     * <p>An unresolvable name reports no fields rather than throwing: nothing re-validates an
+     * import after it installs, and {@code /types} must stay readable regardless (P-6).
+     */
+    public List<FieldDetail> propertiesOf(String fullyQualifiedName, ClassLoader classLoader) {
+        Class<?> type;
+        try {
+            type = Class.forName(fullyQualifiedName, false, classLoader);
+        } catch (ClassNotFoundException | LinkageError e) {
+            return List.of();
+        }
+        return java.util.Arrays.stream(type.getMethods())
+                .filter(method -> method.getParameterCount() == 0)
+                .filter(method -> !method.getDeclaringClass().equals(Object.class))
+                .map(FactCodec::propertyNameOf)
+                .flatMap(Optional::stream)
+                .distinct()
+                .sorted(java.util.Comparator.comparing(PropertyName::name))
+                .map(property -> new FieldDetail(property.name(), property.type(), ""))
+                .toList();
+    }
+
+    private static Optional<PropertyName> propertyNameOf(java.lang.reflect.Method method) {
+        String name = method.getName();
+        if (name.startsWith("get") && name.length() > 3) {
+            return Optional.of(new PropertyName(decapitalize(name.substring(3)),
+                    method.getReturnType().getSimpleName()));
+        }
+        if (name.startsWith("is") && name.length() > 2
+                && (method.getReturnType() == boolean.class || method.getReturnType() == Boolean.class)) {
+            return Optional.of(new PropertyName(decapitalize(name.substring(2)),
+                    method.getReturnType().getSimpleName()));
+        }
+        return Optional.empty();
+    }
+
+    private static String decapitalize(String name) {
+        return name.isEmpty() ? name : Character.toLowerCase(name.charAt(0)) + name.substring(1);
+    }
+
+    /** One bean property of an imported type: its name and its type's simple name. */
+    private record PropertyName(String name, String type) {
+    }
+
+    /**
      * The {@link FactType} for {@code fact}'s simple name, but only if {@code fact} is
      * actually an instance of that type's <em>current</em> generated class. A {@code declare}
      * redefinition regenerates the class under an unchanged type name (C-6); a fact built

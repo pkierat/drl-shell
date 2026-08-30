@@ -379,6 +379,39 @@ public sealed interface Outcome {
      */
     record OverwriteConfirmationRequired(String path) implements Outcome {}
 
+    // ------------------------------------------------------------------------- US-06: imports
+
+    /**
+     * An import installed (US-06). {@code name} is the simple name it introduces into scope,
+     * {@code fullyQualifiedName} what that name now means.
+     */
+    record Imported(int snippetId, String name, String fullyQualifiedName, boolean staticImport)
+            implements Outcome {}
+
+    /**
+     * The same type imported again (US-14, as amended): a fresh snippet supersedes the earlier
+     * one and nothing about what the name means changes. Worth its own variant rather than
+     * {@link Replaced}, because the reassurance — <em>nothing moved</em> — is the whole content
+     * of the message, and {@code Replaced}'s wording would imply the opposite.
+     */
+    record Reimported(int snippetId, int previousSnippetId, String name, String fullyQualifiedName)
+            implements Outcome {}
+
+    /**
+     * A refused attempt to bind an already-bound simple name to a different type (US-14, as
+     * amended; {@code C-20}).
+     *
+     * <p>Not a {@link Rejected}: nothing was compiled, so there is no diagnostic, no line and no
+     * source text to quote. What the author needs is the two fully-qualified names and the
+     * snippet that holds the binding — which is why this carries those and nothing else.
+     *
+     * <p>This is the one place the shell pre-empts the compiler rather than deferring to it
+     * (D-6). Justified narrowly: the engine accepts the second import silently and blames a
+     * <em>rule</em> the author writes later. See {@code C-20}, and US-14's own amendment note.
+     */
+    record ImportRebindingRefused(String name, String boundFullyQualifiedName, int boundSnippetId,
+            String attemptedFullyQualifiedName) implements Outcome {}
+
     // ------------------------------------------------------------------ US-04: the session classpath
 
     /**

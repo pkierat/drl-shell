@@ -18,8 +18,14 @@ import dev.kierat.drlshell.definitions.SnippetKind;
  * construct's own terminator. {@code declare}, {@code rule} and {@code query} are
  * terminated by a top-level {@code end} keyword; {@code function} bodies are Java-style and
  * are terminated by their opening {@code {} returning to depth zero (verified empirically —
- * DRL functions do not use {@code end}); {@code import} and {@code global} are terminated by
- * a top-level {@code ;}.
+ * DRL functions do not use {@code end}); {@code import} and {@code global} are single-line
+ * constructs terminated by the end of their line, with the {@code ;} optional (US-06).
+ *
+ * <p><b>Correction (US-06).</b> This class used to require a top-level {@code ;} to complete an
+ * {@code import} or a {@code global}. DRL does not: {@code import java.util.Date} compiles and
+ * resolves identically to the terminated form, measured. The semicolon rule was this class's
+ * own, and its effect was that the unterminated form — the one every {@code US-06} scenario is
+ * written in — buffered forever with no way out but {@code /cancel}.
  *
  * <p><b>Known, deliberate limitation.</b> Because a single-line construct must be
  * recognised (e.g. {@code declare Marker end} typed on one line), the terminating
@@ -52,7 +58,16 @@ public final class InputClassifier {
 
         Scan scan = scan(buffer);
         boolean complete = switch (kind) {
-            case IMPORT, GLOBAL -> scan.topLevelSemicolon();
+            // US-06: an import and a global are single-line constructs, and end of line
+            // terminates them whether or not a ';' is present — measured, DRL compiles
+            // `import java.util.Date` identically to `import java.util.Date;`. Requiring the
+            // semicolon was this class's own rule, not the language's, and it made the
+            // unterminated form buffer forever with no way out but /cancel. `scan` still
+            // computes topLevelSemicolon for no other caller; it is kept rather than deleted
+            // because it is measured, working scanner state that US-11's own `global` work may
+            // want back, and removing it would be churn in a class that is deliberately hard
+            // to change.
+            case IMPORT, GLOBAL -> true;
             case DECLARE, RULE, QUERY -> scan.topLevelEnd();
             case FUNCTION -> scan.braceBodyClosed();
         };

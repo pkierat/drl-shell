@@ -1,6 +1,7 @@
 package dev.kierat.drlshell.acceptance;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import io.cucumber.java.en.Then;
 
@@ -59,13 +60,29 @@ public class InspectRuleBaseSteps {
         });
     }
 
+    /**
+     * Both halves, since US-06 made the second one real: until an import could exist, this
+     * scenario passed on the declared half alone and {@code TypeOrigin.IMPORTED} was
+     * unreachable. The scenario's own wording — "declared *and* imported" — is now asserted in
+     * full.
+     */
     @Then("declared and imported types are listed with their fields and their origin")
     public void declaredAndImportedTypesAreListedWithTheirFieldsAndTheirOrigin() {
         assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.TypesListed.class, listed -> {
-            assertThat(listed.types()).extracting(Outcome.TypeSummary::name).containsExactly("Person");
-            assertThat(listed.types().get(0).fields()).extracting(Outcome.FieldSpec::name)
+            assertThat(listed.types()).extracting(Outcome.TypeSummary::name)
+                    .containsExactly("Person", "Order");
+
+            Outcome.TypeSummary declared = listed.types().get(0);
+            assertThat(declared.origin()).isEqualTo(Outcome.TypeOrigin.DECLARED);
+            assertThat(declared.fields()).extracting(Outcome.FieldSpec::name)
+                    .as("a declare block's own field order")
                     .containsExactly("name", "age");
-            assertThat(listed.types().get(0).origin()).isEqualTo(Outcome.TypeOrigin.DECLARED);
+
+            Outcome.TypeSummary imported = listed.types().get(1);
+            assertThat(imported.origin()).isEqualTo(Outcome.TypeOrigin.IMPORTED);
+            assertThat(imported.fields()).extracting(Outcome.FieldSpec::name, Outcome.FieldSpec::type)
+                    .as("read reflectively from the class on the session classpath (US-06)")
+                    .containsExactly(tuple("total", "int"));
         });
     }
 }

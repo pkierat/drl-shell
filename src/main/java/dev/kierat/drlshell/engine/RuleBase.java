@@ -98,6 +98,11 @@ public final class RuleBase implements AutoCloseable {
     private final KieSession session;
     private final SessionClassLoader classLoader;
     private final Map<String, String> currentContent = new LinkedHashMap<>();
+    // US-06. The fully-qualified names of the imports currently in force, so C-7's pre-check can
+    // resolve `declare X extends Y` for an imported Y. A supplier, not a snapshot, for the same
+    // reason RuleBaseInspector takes one: the set changes under this class's feet. Defaults to
+    // none so every caller and test that predates US-06 behaves exactly as it did.
+    private Supplier<List<String>> activeImports = List::of;
 
     public RuleBase() {
         this.releaseId = kieServices.newReleaseId(
@@ -172,6 +177,20 @@ public final class RuleBase implements AutoCloseable {
 
     public KieSession session() {
         return session;
+    }
+
+    /**
+     * Tells this class which imports are in force, so {@link #checkExtendsClause} can resolve a
+     * supertype named by its simple name (US-06 — the task this class's own Javadoc has carried
+     * since US-07: "once imports are real (US-06) this check needs the active import list too").
+     *
+     * <p>Measured, {@code declare MyList extends ArrayList} beside {@code import
+     * java.util.ArrayList} compiles cleanly at the engine level. Without this, the pre-check
+     * would reject it — a false negative on valid DRL, which is worse than the C-7 crash the
+     * pre-check exists to prevent, because the engine would have handled it fine.
+     */
+    public void importsInForce(Supplier<List<String>> activeImports) {
+        this.activeImports = activeImports;
     }
 
     /**
@@ -412,7 +431,13 @@ public final class RuleBase implements AutoCloseable {
         if (name.contains(".")) {
             return classExists(name);
         }
-        return classExists(name) || classExists("java.lang." + name);
+        return classExists(name) || classExists("java.lang." + name) || isImported(name);
+    }
+
+    /** Whether an import in force ends in {@code .name} — US-06, see {@link #importsInForce}. */
+    private boolean isImported(String simpleName) {
+        return activeImports.get().stream()
+                .anyMatch(imported -> imported.endsWith("." + simpleName) && classExists(imported));
     }
 
     private boolean classExists(String fullyQualifiedName) {

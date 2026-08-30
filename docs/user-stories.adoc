@@ -742,9 +742,17 @@ Scenario: The shell never invents a fact value
   Then the shell does not migrate existing facts by defaulting the new field
   And it retracts and lists them instead, leaving the values to me
 
-Scenario: Redefine an import
+Scenario: Re-import the same type
+  When I import a type that is already imported
+  Then the import is recorded again, superseding the earlier snippet
+  And nothing about what that simple name means changes
+
+Scenario: Rebind a simple name to a different type
   When I import a different type under the same simple name
-  Then the later import wins and the shadowing is reported
+  Then the shell refuses, naming both types and the earlier snippet
+  And what the simple name means is unchanged
+  And the shell states that a simple name can be bound only once in a session,
+      and that a fresh session is what rebinds it
 
 Scenario: History is retained
   Given a snippet has been redefined
@@ -793,6 +801,38 @@ NOTE: A rule, query or function may be redefined freely with working memory inta
 *type* may not: the engine regenerates the class, and facts of the previous generation
 stop matching without any error being raised. Rather than manage that by guessing at
 migrated values, the shell retracts and shows you what it retracted.
+
+.An amended scenario: an import cannot be rebound, and the engine will not say so
+[NOTE]
+====
+*What this story originally asked for.* "Redefine an import — when I import a different type
+under the same simple name, the later import wins and the shadowing is reported." That reads
+naturally, and it is how `import` behaves in a Java source file, where the file is recompiled
+from scratch every time.
+
+*Correction, `US-06`.* A session is not recompiled from scratch. `solution-design.adoc`'s
+`C-20`, measured: the `KieContainer` records every simple name an import has ever bound and
+never clears that record, so a second import binding the same name to a different type cannot
+win. It is worse than merely not winning — both imports install silently, and the failure
+surfaces later, against whatever *rule* first uses the name: `The import java.awt.List collides
+with another import statement`. Replacing the first import's resource does not rebind. Nor does
+removing it, though removing does stop the name resolving at all. Nor does putting the import in
+the rule's own resource.
+
+*What replaced it.* Two scenarios. Re-importing the *same* type is ordinary supersession and
+changes nothing about meaning — that much of "the later import wins" survives. Rebinding a name
+to a *different* type is refused outright, immediately, naming both types, before the engine
+can accept it and mislead the author about where the problem is. A fresh session rebinds; this
+is the same escape hatch `C-18` forced on `/classpath add`, and for the same reason — an
+irreversible session-level commitment is worth refusing rather than half-honouring.
+
+*The deliberate deviation this records.* `D-6` says the shell does not second-guess the
+compiler, and this pre-check does exactly that. It is justified by the compiler's own behaviour
+here being deferred and misattributed rather than wrong: it blames a rule the author has just
+written for an import they wrote earlier. Everywhere the engine reports a problem accurately —
+an unresolvable import, for instance — the shell still defers to it and only improves the
+wording.
+====
 
 NOTE: *"Redefine a rule"* — "all facts remain in working memory" — is not this story's own
 build: it already shipped with `US-08`'s own rule-redefinition work
