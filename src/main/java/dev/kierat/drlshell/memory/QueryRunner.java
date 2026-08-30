@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.drools.drl.ast.descr.AndDescr;
@@ -19,8 +20,11 @@ import org.drools.drl.parser.DrlParser;
 import org.drools.drl.parser.DroolsParserException;
 import org.kie.api.runtime.rule.QueryResults;
 import org.kie.api.runtime.rule.QueryResultsRow;
+import org.kie.api.runtime.rule.Variable;
 
 import dev.kierat.drlshell.definitions.PreambleBuilder;
+import dev.kierat.drlshell.definitions.QuerySignature;
+import dev.kierat.drlshell.definitions.Snippet;
 import dev.kierat.drlshell.engine.RuleBase;
 
 /**
@@ -122,6 +126,154 @@ public final class QueryRunner {
             // the synthetic resource must never outlive this one call.
             ruleBase.remove(path);
         }
+    }
+
+    /**
+     * {@code /query <name>(<args>)} (US-23): runs an already-defined named query directly
+     * through {@code session.getQueryResults(name, args...)} — no transient resource, nothing
+     * written to the {@code KieFileSystem}, unlike {@link #run}'s ad-hoc path (D-10): the query
+     * already exists, so there is nothing to add and nothing to remove.
+     *
+     * <p><b>Column selection</b> (`docs/tasks/M5/milestone-a-complete-rule-language.adoc`'s own
+     * {@code <<query-columns>>}, measured): every declared parameter invoked as an output hole
+     * (`?out` or `_`), in declared order, followed by every identifier the query's own LHS
+     * binds — found by parsing the snippet's own {@code verbatimSource} the same structural way
+     * {@link #rewrite} already parses ad-hoc pattern text (D-6), reusing {@link
+     * #collectReadablePatterns}'s existing walk. Never from {@code QueryResults
+     * .getIdentifiers()}, whose order is measured not to be declaration order. A <em>bound</em>
+     * (non-hole) parameter is deliberately excluded even though it remains a real, readable
+     * identifier: that exclusion is the whole of the story's "one column per bound declaration"
+     * reading.
+     *
+     * <p>Three ways this can be rejected before or during the call, each a shell-level {@link
+     * NamedQueryOutcome.Rejected} rather than an uncaught exception (P-6): wrong arity (checked
+     * up front, before evaluating anything — cheaper and more informative than the engine's own
+     * "wrong number of arguments" message, which names neither the parameter names nor their
+     * types); an argument expression that fails to evaluate; and a wrong-typed argument, caught
+     * only when {@code getQueryResults} itself throws (measured: {@code
+     * org.drools.mvel.ConstraintEvaluationException}, naming an internal resource path a user
+     * never wrote) — deliberately not pre-validated against the declared parameter types, since
+     * the engine's own evaluation is what MVEL's value already has to agree with regardless
+     * (`<<query-columns>>`'s own "must check types up front or map this", mapped here).
+     *
+     * @param factCodec evaluates each non-hole argument expression (US-23) — never used to
+     *         construct or read a fact here, only a bare value
+     * @param rawArguments the user's own, unparsed argument-list text — {@code null} or blank
+     *         for a bare {@code name} or {@code name()} invocation
+     */
+    public static NamedQueryOutcome runNamed(RuleBase ruleBase, Snippet.Query querySnippet,
+            FactCodec factCodec, String rawArguments) {
+        Optional<QuerySignature> parsedSignature = QuerySignature.parse(querySnippet.verbatimSource());
+        if (parsedSignature.isEmpty()) {
+            // Never reached in practice — this snippet already compiled — but P-6's "execute
+            // never throws" is carried into this layer too rather than assumed.
+            return new NamedQueryOutcome.Rejected(
+                    "cannot read query \"" + querySnippet.definedName() + "\"'s own signature");
+        }
+        QuerySignature signature = parsedSignature.get();
+        List<String> argumentTexts = FactCodec.splitTopLevel(rawArguments == null ? "" : rawArguments, ',');
+
+        if (argumentTexts.size() != signature.parameters().size()) {
+            return new NamedQueryOutcome.Rejected("query \"" + signature.definedName() + "\" expects "
+                    + signature.parameters().size() + " argument(s): " + signature.parameterListText()
+                    + " — got " + argumentTexts.size());
+        }
+
+        List<Boolean> holes = new ArrayList<>();
+        Object[] arguments = new Object[argumentTexts.size()];
+        for (int i = 0; i < argumentTexts.size(); i++) {
+            String text = argumentTexts.get(i).strip();
+            boolean hole = text.equals("?out") || text.equals("_");
+            holes.add(hole);
+            if (hole) {
+                arguments[i] = Variable.v;
+                continue;
+            }
+            try {
+                arguments[i] = factCodec.evaluateExpression(text);
+            } catch (RuntimeException e) {
+                return new NamedQueryOutcome.Rejected("query \"" + signature.definedName() + "\" "
+                        + signature.parameterListText() + ": argument " + (i + 1) + " ('" + text
+                        + "') " + e.getMessage());
+            }
+        }
+
+        List<String> columns = namedQueryColumns(signature, holes, querySnippet.verbatimSource());
+
+        QueryResults results;
+        try {
+            results = ruleBase.session().getQueryResults(signature.definedName(), arguments);
+        } catch (RuntimeException e) {
+            return new NamedQueryOutcome.Rejected("query \"" + signature.definedName() + "\" "
+                    + signature.parameterListText() + ": " + e.getMessage());
+        }
+
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (QueryResultsRow row : results) {
+            Map<String, Object> values = new LinkedHashMap<>();
+            for (String column : columns) {
+                values.put(column, readCell(row, column));
+            }
+            rows.add(values);
+        }
+        return new NamedQueryOutcome.Matched(columns, rows);
+    }
+
+    /** Declared parameters invoked as an output hole, in declared order, then every LHS-bound identifier. */
+    private static List<String> namedQueryColumns(QuerySignature signature, List<Boolean> holes,
+            String verbatimSource) {
+        List<String> columns = new ArrayList<>();
+        for (int i = 0; i < signature.parameters().size(); i++) {
+            if (holes.get(i)) {
+                columns.add(signature.parameters().get(i).name());
+            }
+        }
+        for (String identifier : lhsBoundIdentifiers(verbatimSource)) {
+            boolean isParameter = signature.parameters().stream().anyMatch(p -> p.name().equals(identifier));
+            if (!isParameter && !columns.contains(identifier)) {
+                columns.add(identifier);
+            }
+        }
+        return columns;
+    }
+
+    /**
+     * Every identifier the query's own LHS binds, in text order, deduplicated — a purely
+     * structural parse (D-6), the package line alone, never the real preamble: this asks only
+     * "what does this text bind", not "does it compile against the live session", the same
+     * scope {@link #rewrite}'s own probe already keeps. {@code List.of()} if the probe itself
+     * cannot parse (never reached in practice — {@code verbatimSource} already compiled as part
+     * of the live rule base — but the real diagnostic then comes from nowhere here, which is
+     * safer than inventing one).
+     */
+    private static List<String> lhsBoundIdentifiers(String verbatimSource) {
+        DrlParser parser = new DrlParser();
+        PackageDescr parsed;
+        try {
+            parsed = parser.parse(false, "package " + PACKAGE + ";\n" + verbatimSource);
+        } catch (DroolsParserException | RuntimeException e) {
+            return List.of();
+        }
+        if (!parser.getErrors().isEmpty() || parsed.getRules().isEmpty()) {
+            return List.of();
+        }
+        AndDescr lhs = parsed.getRules().get(0).getLhs();
+        if (lhs == null) {
+            return List.of();
+        }
+
+        List<PatternDescr> patterns = new ArrayList<>();
+        collectReadablePatterns(lhs, patterns);
+
+        List<String> identifiers = new ArrayList<>();
+        for (PatternDescr pattern : patterns) {
+            for (String bound : pattern.getAllBoundIdentifiers()) {
+                if (!identifiers.contains(bound)) {
+                    identifiers.add(bound);
+                }
+            }
+        }
+        return identifiers;
     }
 
     /**
@@ -233,6 +385,24 @@ public final class QueryRunner {
 
         /** Mirrors {@link RuleBase.BuildResult.Rejected}; {@code preambleLineCount} is C-4's own offset. */
         record Rejected(List<RuleBase.BuildFailure> failures, int preambleLineCount) implements QueryOutcome {
+        }
+    }
+
+    /** What one {@link #runNamed} call produced — mapped to an {@code Outcome} by {@code QueryCommand}. */
+    public sealed interface NamedQueryOutcome {
+
+        /** {@code columns} is this class's own declared-hole-then-LHS-binding order, never {@code getIdentifiers()}'s. */
+        record Matched(List<String> columns, List<Map<String, Object>> rows) implements NamedQueryOutcome {
+        }
+
+        /**
+         * A shell-level rejection — wrong arity, an unevaluable argument, or a wrong-typed one
+         * caught at evaluation — never a {@link RuleBase.BuildFailure} list, since nothing is
+         * compiled here (D-10: the query already exists). Mirrors {@link
+         * MatchOutcome.NotAddressable}'s own reasoning for a rejection that never reached the
+         * compiler.
+         */
+        record Rejected(String message) implements NamedQueryOutcome {
         }
     }
 

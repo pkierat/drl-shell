@@ -1,12 +1,14 @@
 package dev.kierat.drlshell.engine;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.kie.api.definition.type.FactType;
 import org.kie.api.runtime.rule.QueryResults;
+import org.kie.api.runtime.rule.Variable;
 
 /**
  * Pins the platform fact `US-10` rests on: `C-10` reaches a *named* query's own installation,
@@ -128,6 +130,113 @@ class NamedQueryContractTest {
                         .as("the already-fired rule must not re-activate merely because an "
                                 + "unrelated query resource was redefined")
                         .isZero();
+            }
+        }
+    }
+
+    @Nested
+    @DisplayName("US-23: invoking a named query directly through getQueryResults")
+    class RunningANamedQuery {
+
+        private static final String DECLARE_PERSON =
+                "package shell;\ndeclare Person name : String age : int end\n";
+        private static final String QUERY_BETWEEN =
+                "package shell;\nquery \"between\"(int lo, String label) "
+                        + "$p : Person(age == lo, name == label) end\n";
+        private static final String QUERY_ADULTS =
+                "package shell;\nquery \"adults\"(int minAge) $p : Person(age >= minAge) end\n";
+
+        @Test
+        @DisplayName("a hole argument (Variable.v) is a genuine per-row output, not null and "
+                + "not the literal Variable.v")
+        void aHoleArgumentIsAGenuinePerRowOutput() {
+            try (RuleBase ruleBase = new RuleBase()) {
+                ruleBase.add(path(1), DECLARE_PERSON);
+                Object bob = insertPerson(ruleBase, "Bob", 40);
+                ruleBase.session().fireAllRules();
+
+                ruleBase.add(path(2), QUERY_BETWEEN);
+                QueryResults results = ruleBase.session().getQueryResults("between", Variable.v, "Bob");
+
+                assertThat(results.size()).isEqualTo(1);
+                assertThat(results.iterator().next().get("lo"))
+                        .as("the hole resolves to the fact's own matched value")
+                        .isEqualTo(40);
+                assertThat(results.iterator().next().get("$p")).isEqualTo(bob);
+            }
+        }
+
+        @Test
+        @DisplayName("a bound (non-hole) parameter is still readable — noise, not absent")
+        void aBoundParameterIsStillReadable() {
+            try (RuleBase ruleBase = new RuleBase()) {
+                ruleBase.add(path(1), DECLARE_PERSON);
+                insertPerson(ruleBase, "Bob", 40);
+                ruleBase.session().fireAllRules();
+
+                ruleBase.add(path(2), QUERY_BETWEEN);
+                QueryResults results = ruleBase.session().getQueryResults("between", 40, "Bob");
+
+                assertThat(results.size()).isEqualTo(1);
+                assertThat(results.iterator().next().get("lo"))
+                        .as("readable even though US-23's own column selection excludes it")
+                        .isEqualTo(40);
+            }
+        }
+
+        @Test
+        @DisplayName("too few arguments: an attributable RuntimeException naming expected and actual counts")
+        void tooFewArgumentsIsAttributable() {
+            try (RuleBase ruleBase = new RuleBase()) {
+                ruleBase.add(path(1), DECLARE_PERSON);
+                ruleBase.add(path(2), QUERY_ADULTS);
+
+                assertThatThrownBy(() -> ruleBase.session().getQueryResults("adults"))
+                        .isInstanceOf(RuntimeException.class)
+                        .hasMessageContaining("wrong number of arguments")
+                        .hasMessageContaining("Expected 1, actual 0");
+            }
+        }
+
+        @Test
+        @DisplayName("a wrong-typed argument, with a fact live so the constraint is actually "
+                + "evaluated, throws ConstraintEvaluationException — not caught as an arity error")
+        void aWrongTypedArgumentThrowsOnlyWhenAFactIsLiveToEvaluateAgainst() {
+            try (RuleBase ruleBase = new RuleBase()) {
+                ruleBase.add(path(1), DECLARE_PERSON);
+                ruleBase.add(path(2), QUERY_ADULTS);
+                insertPerson(ruleBase, "Bob", 40);
+                ruleBase.session().fireAllRules();
+
+                assertThatThrownBy(() -> ruleBase.session().getQueryResults("adults", "eighteen"))
+                        .isInstanceOf(org.drools.mvel.ConstraintEvaluationException.class)
+                        .hasMessageContaining("age >= minAge");
+            }
+        }
+
+        @Test
+        @DisplayName("the same wrong-typed argument throws nothing at all with no fact live — "
+                + "the constraint is never evaluated, so this must not be mistaken for a fix")
+        void aWrongTypedArgumentIsSilentWithNoFactLiveToEvaluateAgainst() {
+            try (RuleBase ruleBase = new RuleBase()) {
+                ruleBase.add(path(1), DECLARE_PERSON);
+                ruleBase.add(path(2), QUERY_ADULTS);
+
+                QueryResults results = ruleBase.session().getQueryResults("adults", "eighteen");
+                assertThat(results.size()).isZero();
+            }
+        }
+
+        private Object insertPerson(RuleBase ruleBase, String name, int age) {
+            try {
+                FactType type = ruleBase.factType("Person").orElseThrow();
+                Object fact = type.newInstance();
+                type.set(fact, "name", name);
+                type.set(fact, "age", age);
+                ruleBase.session().insert(fact);
+                return fact;
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
             }
         }
     }

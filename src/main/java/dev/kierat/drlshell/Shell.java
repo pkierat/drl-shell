@@ -16,6 +16,7 @@ import org.kie.api.runtime.rule.FactHandle;
 import dev.kierat.drlshell.definitions.DiagnosticMapper;
 import dev.kierat.drlshell.definitions.PreambleBuilder;
 import dev.kierat.drlshell.definitions.ResourceNamer;
+import dev.kierat.drlshell.definitions.QuerySignature;
 import dev.kierat.drlshell.definitions.Snippet;
 import dev.kierat.drlshell.definitions.SnippetId;
 import dev.kierat.drlshell.definitions.SnippetKind;
@@ -71,14 +72,6 @@ public final class Shell implements AutoCloseable {
     // list text between the matching parens.
     private static final Pattern FUNCTION_HEADER =
             Pattern.compile("\\bfunction\\s+[\\w.\\[\\]<>]+\\s+([A-Za-z_]\\w*)\\s*\\(([^)]*)\\)");
-
-    // US-10. Quoted form only — RULE_NAME's own precedent (a bare, unquoted query name is
-    // valid DRL, measured, but no story scenario exercises one). The parameter list is
-    // optional in the regex because DRL itself accepts a query with no parens at all
-    // (`query "everyone" $p : Person() end`, measured) — group 2 is null in that case, and
-    // parseParameterList already treats a blank string the same way.
-    private static final Pattern QUERY_HEADER =
-            Pattern.compile("\\bquery\\s+\"([^\"]*)\"\\s*(?:\\(([^)]*)\\))?");
 
     private final SnippetStore snippetStore = new SnippetStore();
     // Not final, and that is the whole of D-22 (P-13's "unless mutation is essential"): every
@@ -149,7 +142,7 @@ public final class Shell implements AutoCloseable {
                 new FactsCommand(factHandleRegistry, factCodec, this::session,
                         name -> ruleBase().factType(name)),
                 new FireCommand(this::session),
-                new QueryCommand(this::ruleBase, this::primeAgendaIfSafe, this::rulePreamble, factCodec),
+                new QueryCommand(this::ruleBase, this::primeAgendaIfSafe, this::rulePreamble, factCodec, snippetStore),
                 new DeleteCommand(factHandleRegistry, factCodec, this::session,
                         this::ruleBase, this::primeAgendaIfSafe, this::rulePreamble),
                 new UpdateCommand(factHandleRegistry, factCodec, this::session,
@@ -774,7 +767,7 @@ public final class Shell implements AutoCloseable {
                     1, null, verbatimSource.strip())));
         }
         String definedName = matcher.group(1);
-        List<Outcome.FieldSpec> parameters = parseParameterList(matcher.group(2));
+        List<Outcome.FieldSpec> parameters = QuerySignature.parseParameterList(matcher.group(2));
 
         PreambleBuilder.Preamble preamble = declarePreamble();
         String content = preamble.text() + verbatimSource;
@@ -811,19 +804,19 @@ public final class Shell implements AutoCloseable {
      * reaching a named query's own installation, not only the ad-hoc synthetic query {@code
      * QueryRunner} already primes for.
      *
-     * <p>Only the quoted name form is parsed — {@link #QUERY_HEADER}'s own precedent is {@link
+     * <p>Only the quoted name form is parsed — {@link QuerySignature}'s own precedent is {@link
      * #RULE_NAME}: DRL accepts a bare, unquoted query name too (measured), but no {@code
      * US-10} scenario exercises one, so none is built (`P-4`).
      */
     private Outcome submitQuery(String verbatimSource) {
-        Matcher matcher = QUERY_HEADER.matcher(verbatimSource);
-        if (!matcher.find()) {
+        Optional<QuerySignature> signature = QuerySignature.parse(verbatimSource);
+        if (signature.isEmpty()) {
             return new Outcome.Rejected(List.of(new Outcome.Diagnostic(
                     null, "cannot read a query name from this definition",
                     1, null, verbatimSource.strip())));
         }
-        String definedName = matcher.group(1);
-        List<Outcome.FieldSpec> parameters = parseParameterList(matcher.group(2));
+        String definedName = signature.get().definedName();
+        List<Outcome.FieldSpec> parameters = signature.get().parameters();
 
         PreambleBuilder.Preamble preamble = rulePreamble();
         String content = preamble.text() + verbatimSource;
@@ -860,50 +853,6 @@ public final class Shell implements AutoCloseable {
                         prev.id().value(), kind, definedName, fields))
                 .orElseGet(() -> new Outcome.Defined(
                         install.installed().id().value(), kind, definedName, fields));
-    }
-
-    /**
-     * {@code <params>} split on top-level commas ({@link FactCodec#splitTopLevel}, already
-     * {@code public} for exactly this kind of reuse — {@code InsertCommand}'s own multi-value
-     * split uses it too), each segment split on its last run of whitespace into a
-     * {@code (type, name)} pair. A malformed segment (no whitespace at all — the caller's own
-     * header regex already validated the outer parenthesized shape, so this is defensive
-     * depth, not a reachable path under any construct that regex accepts) is skipped rather
-     * than guessed at, since inventing a name here would misreport the very signature this
-     * confirmation exists to state accurately.
-     *
-     * <p>Shared by {@link #submitFunction} and {@link #submitQuery} (US-10, its second real
-     * caller) — a function's parameter list and a query's are the identical DRL shape, so one
-     * parser serves both rather than two near-identical copies. {@code rawParameters} is
-     * {@code null} for a query with no parens at all ({@link #QUERY_HEADER}'s own optional
-     * group — measured, DRL accepts a parenless parameterless query) — treated the same as an
-     * empty parameter list, never a {@code NullPointerException}.
-     */
-    private static List<Outcome.FieldSpec> parseParameterList(@Nullable String rawParameters) {
-        if (rawParameters == null || rawParameters.isBlank()) {
-            return List.of();
-        }
-        List<Outcome.FieldSpec> parameters = new ArrayList<>();
-        for (String segment : FactCodec.splitTopLevel(rawParameters, ',')) {
-            String trimmed = segment.strip();
-            int lastWhitespace = lastWhitespaceIndex(trimmed);
-            if (lastWhitespace < 0) {
-                continue;
-            }
-            String type = trimmed.substring(0, lastWhitespace).strip();
-            String name = trimmed.substring(lastWhitespace + 1).strip();
-            parameters.add(new Outcome.FieldSpec(name, type));
-        }
-        return parameters;
-    }
-
-    private static int lastWhitespaceIndex(String text) {
-        for (int i = text.length() - 1; i >= 0; i--) {
-            if (Character.isWhitespace(text.charAt(i))) {
-                return i;
-            }
-        }
-        return -1;
     }
 
     // ------------------------------------------------------------------------------ C-10's fix

@@ -283,6 +283,42 @@ things to know:
   `rule`/`query` (need their own copy), not "constructs with a left-hand side" versus
   "constructs without one," which is a different, coincidentally-overlapping split.
 
+**`US-23` is done** ([`us-23.adoc`](docs/tasks/M5/us-23.adoc)). `/query adults(18)`, `/query
+name`, `/query name()` and output holes (`?out`, `_`) all ship, closing the milestone's own
+worst-transcribed defect: `/query adults(18)` used to be read as an ad-hoc pattern and refused
+with `Unable to resolve ObjectType 'adults'`, blaming the query's own name for not being a fact
+type. Three things to know:
+
+* **A named invocation never touches the `KieFileSystem` at all — cheaper than `/eval` and the
+  ad-hoc `/query` path both, and it is the reason neither `C-10` priming nor a rollback path is
+  needed here.** `QueryRunner.runNamed` calls `session.getQueryResults(name, args...)` directly
+  against the query snippet's own already-installed resource; `Shell.submitQuery` (`US-10`) is
+  what primes and installs, once, at *definition* time. Confirmed with a control: a named
+  query's own resource set is asserted unchanged before and after a call.
+* **A bound (non-hole) parameter is real and readable, but is not a result column — the whole
+  of "one column per bound declaration."** Measured directly: `getQueryResults("between",
+  Variable.v, "Bob")` against `query "between"(int lo, String label) $p : Person(age == lo,
+  name == label) end` returns one row with `lo`'s own matched value, genuine, not `null` and
+  not the literal `Variable.v`; the identical call with a concrete `40` in `lo`'s place still
+  lets `row.get("lo")` read `40` back — noise, not absence. Column *order* comes from a second,
+  purely structural `drools-drl-parser` scan of the query's own LHS text (`QueryRunner
+  .lhsBoundIdentifiers`, sibling to the ad-hoc path's own `rewrite`) — never from `QueryResults
+  .getIdentifiers()`, whose order `US-10`'s own measurement already found is not declaration
+  order.
+* **A wrong-typed argument is silent with no matching fact live, and throws only once the
+  constraint is actually evaluated against one — a trap for whoever "fixes" this by testing the
+  empty-session case first.** `getQueryResults("adults", "eighteen")` against `query
+  "adults"(int minAge) $p : Person(age >= minAge) end` returns zero rows, no exception, with no
+  `Person` present; insert one and fire, and the identical call throws `org.drools.mvel
+  .ConstraintEvaluationException`, naming the constraint text and an internal resource path a
+  user never wrote. `QueryRunner.runNamed` does not pre-validate an argument's type against the
+  declared parameter type — deliberately: the engine's own evaluation is what MVEL's value has
+  to agree with regardless, so a second, independently-maintained type checker would only ever
+  re-derive what this one call already decides. It maps the thrown exception to a rejection
+  naming the expected signature instead. Wrong *arity*, by contrast, is checked up front, before
+  evaluating any argument — cheaper, and the engine's own message for that shape names neither
+  the parameter names nor their types.
+
 Two things from M3 worth knowing before touching the introspection or
 confirmation layers again:
 

@@ -386,6 +386,20 @@ public final class FactCodec {
         return new FactConstructionResult.Constructed(value);
     }
 
+    /**
+     * One MVEL evaluation of a single expression — {@code constructFromExpression}'s own
+     * machinery, reused, but without that method's "a {@code null} result is rejected" framing:
+     * that framing belongs to <em>fact construction</em> (nothing downstream expects a null
+     * fact), not to a query argument (US-23), which is a value to match against and for which
+     * {@code null} is exactly as valid as any other value. A thrown {@code RuntimeException}
+     * (a syntax error, an unresolved name) is propagated to the caller — {@code QueryRunner
+     * .runNamed} is what turns that into a located rejection, not this class (P-14's layering:
+     * this class evaluates, it does not report).
+     */
+    public Object evaluateExpression(String expression) {
+        return evaluate(expression, classLoaderSupplier.get());
+    }
+
     private static Object newInstance(FactType factType) {
         try {
             return factType.newInstance();

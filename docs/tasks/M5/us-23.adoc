@@ -1,0 +1,403 @@
+= Task Plan: US-23 Run a Named Query
+:doctype: book
+:toc: left
+:toclevels: 2
+:sectnums:
+:sectnumlevels: 2
+:icons: font
+:source-highlighter: rouge
+:revnumber: 1.0
+:revdate: 2026-08-30
+
+[abstract]
+--
+The work needed to deliver `US-23 Run a named query`, the third story of
+`milestone-a-complete-rule-language.adoc`, broken into six commit-sized tasks.
+
+This is working material, not authority. `docs/constitution.adoc` governs *how*,
+`docs/user-stories.adoc` governs *what*, and `docs/solution-design.adoc` governs *how it is
+built*; where this plan disagrees with any of them, this plan is wrong. It may be deleted once
+the story is delivered.
+--
+
+== Why This Story Next
+
+The milestone plan's own order is `US-09` → `US-10` → `US-23` → `US-11` → `US-11a`, and `US-10`
+is done (`docs/tasks/M5/us-10.adoc`): a named query already compiles, confirms, redefines, and
+is visible to `/rules`/`/list`/`/save`/`/drop`. What it cannot yet do is *run* — `/query
+adults(18)` still reaches `QueryCommand`'s only path, the ad-hoc one, and is reported as
+`Error: Unable to resolve ObjectType 'adults'` (the milestone plan's own `<<the-defect>>`,
+callout 3: "the diagnostic points away from the mistake", `P-10`). `US-23` closes that.
+
+Two measurements from the milestone plan's own `<<query-columns>>` section, re-verified
+directly against this codebase before this plan was written (`NamedQueryContractTest`'s own
+rig, `RuleBase` driven directly — not assumed from the milestone document alone):
+
+* `getQueryResults("between", Variable.v, "Bob")` against `query "between"(int lo, String
+  label) $p : Person(age == lo, name == label) end`, with a `Person(name="Bob", age=40)` live,
+  returns one row: `lo=40`, `label="Bob"`, `$p=Person(...)`. **A hole parameter (`Variable.v`)
+  is a genuine per-row output**, confirming the milestone plan's own reading of "one column
+  per bound declaration" — a *bound* parameter (one the caller supplied a real value for) is
+  noise and must not become a column; a *hole* parameter must.
+* `getQueryResults("adults", "eighteen")` against `query "adults"(int minAge) $p :
+  Person(age >= minAge) end`, with one `Person` live, throws
+  `org.drools.mvel.ConstraintEvaluationException: Error evaluating constraint 'age >= minAge'
+  in [Rule "adults" in shell/2.drl]` — confirming the milestone plan's own finding that a wrong
+  argument *type* is not caught as an arity error, and that the exception names an internal
+  resource path a user never wrote (`P-10`'s problem to solve, not the engine's to fix).
+  Calling with too few arguments instead (`getQueryResults("adults")`) throws a plain
+  `RuntimeException: Query 'adults' has been invoked with a wrong number of arguments.
+  Expected 1, actual 0` — attributable as-is.
+
+Both confirm the design below rather than changing it, and are recorded here so the story
+inherits verified evidence rather than re-deriving it a third time.
+
+=== Scope
+
+.In scope
+* `definitions.QuerySignature`: a small, shared record — `definedName` plus the declared
+  parameter list (`List<Outcome.FieldSpec>`, the same shape `Defined`/`Replaced` already
+  carry) — recovered from a query snippet's own `verbatimSource`, never from the `KieBase`
+  (`QueryImpl.getParameters()` cannot report declared types, `<<query-columns>>`). `Shell`'s
+  own `QUERY_HEADER` regex and `parseParameterList` helper move here unchanged, on their
+  second real caller (`P-4`): `Shell.submitQuery` reads a signature once at definition time;
+  this story's invocation path reads it again at call time, to check arity and to render an
+  "expected signature" message. `Shell.submitFunction`'s own parameter-list parsing — the same
+  shape, `US-10`'s own Javadoc already says so — becomes a second caller of the moved helper
+  rather than keeping an independent copy.
+* `QueryRunner.runNamed`: `session.getQueryResults(name, args...)` against an already-installed
+  query — no transient resource, nothing written to the `KieFileSystem` (unlike `run`'s ad-hoc
+  path, `D-10`). Handles argument parsing (top-level comma split, `FactCodec.splitTopLevel`,
+  already `public`), hole recognition (`?out`/`_` → `Variable.v`), arity checking against
+  `QuerySignature`, and column selection (`<<query-columns>>`: a hole parameter is a column, a
+  bound one is not, and every LHS-bound identifier always is).
+* `FactCodec.evaluateExpression`: one MVEL evaluation of a single argument expression, without
+  `constructFromExpression`'s "reject a null result" framing — a query argument is a value to
+  match against, not a fact to insert, and `null` is exactly as valid an argument as any other
+  value.
+* `QueryCommand`'s two-path split (`<<the-defect>>` callout 3, closed): `/query`'s argument,
+  after flag-stripping, is checked against a call shape (`name`, `name()`, or `name(args)`); if
+  the name resolves to an *active* `Snippet.Query`, the named-query path runs; otherwise the
+  existing ad-hoc path runs, unchanged. `SnippetStore` becomes a new constructor dependency —
+  a plain field, not a `Supplier` (`D-22`'s own distinction: `SnippetStore` is never replaced,
+  unlike `RuleBase`).
+* Arity and evaluation errors reported through `Outcome.Rejected`, mirroring
+  `InsertCommand.rejectedOutcome`'s own precedent for a shell-level (not `RuleBase`-compiled)
+  rejection — never `Outcome.NoOp`, which `Options.quiet()` can suppress (`P-7`): a query that
+  did not run because of a wrong argument is exactly as much an error as a rejected snippet.
+
+.Out of scope, and why
+[cols="2,3",options="header"]
+|===
+| Excluded | Belongs to
+
+| Checking an argument's *type* against the declared parameter type before calling
+  `getQueryResults`
+| Measured unnecessary for an honest result: a wrong-typed argument is caught by the engine at
+  evaluation time (`ConstraintEvaluationException`, confirmed above) and mapped to an
+  `Outcome.Rejected` naming the expected signature — satisfying "an error states the expected
+  signature" without a second, independently-maintained type checker that would have to
+  understand every declared-type spelling (`int` vs `Integer`, `java.math.BigDecimal`, an
+  imported type's simple name) MVEL itself already resolves correctly. The milestone plan's own
+  `<<query-columns>>` names this as a choice this story gets to make ("must check types up
+  front or map this") — mapping is the smaller, less error-prone half.
+
+| `US-25`'s own scope: `--wrap`/`--vertical`, wide-value truncation, the exact "0 row(s)"
+  wording, deterministic row order across two runs
+| Already built, `US-24`. A named query's results reuse `QueryCommand`'s existing
+  `toQueryResult`/layout handling unchanged — this story's only new work is *which* columns and
+  rows reach that shared renderer, not how they are displayed once there.
+
+| Tab completion of a defined query's name after `/query`
+| `US-33` — this story supplies nothing new for it to consume beyond what `US-10` already
+  exposes through `SnippetStore`.
+
+| A named query whose LHS binds nothing at all (a pure side-effect-free existence check with
+  no `$`-bound pattern and no output hole)
+| No `US-23` scenario needs it, and the column-selection logic handles an empty result list
+  honestly (zero columns, `N` rows) without special-casing it — revisit only if a story asks.
+|===
+
+== Order and Dependencies
+
+[source,text]
+----
+T1  (done: US-23 needs no amendment — milestone plan's own "three things that look like
+     amendments and are not")
+ │
+ ├──▶ T6  engine/ characterization test (hole vs. bound column, wrong arity, wrong type) ──┐
+ │                                                                                          │
+ ├──▶ T2  definitions.QuerySignature ──┐                                                   │
+ │                                     │                                                   │
+ ├──▶ T3  FactCodec.evaluateExpression ┼──▶ T4  QueryRunner.runNamed ──▶ T5  QueryCommand   │
+ │                                     │                                  dispatch split    │
+ │                                     │                                       │            │
+ │                                                                              T7  Cucumber acceptance suite
+ │                                                                              (written first, goes green last)
+----
+
+`T2` and `T3` have no dependency on each other and may proceed in either order; both are needed
+by `T4`. `T5` needs `T4`'s `NamedQueryOutcome` to map. `T6` is pure engine-layer work,
+independent of everything else, and is written first regardless — it pins the measurements
+this story's whole design rests on, the same role `NamedQueryContractTest` played for `US-10`.
+`T7` is written before `T2`–`T5` per `P-2`, watched failing, and goes green only once they land.
+
+'''
+
+= The Tasks
+
+[#t6]
+== T6 Engine characterization test: hole vs. bound columns, wrong arity, wrong argument type
+
+*Goal.* Pin, in `src/test/java/.../engine/` (a new nested class inside
+`NamedQueryContractTest`, alongside `US-10`'s own `C-10` and redefinition cases — same rig,
+same class, a different concern), the three measurements `<<why-this-story-next>>` already
+verified once by hand:
+
+*Do.*
+
+* A hole argument (`Variable.v`) in a query invoked via `session.getQueryResults(name, args...)`
+  directly (no `Shell`, no `QueryRunner` — this class asserts Drools' behaviour, not this
+  project's, per `CLAUDE.md`'s standing instruction for this package) produces a row where that
+  parameter's own value is readable and genuine, not `null` and not the literal `Variable.v`.
+* The identical query invoked with a concrete value for the same parameter still permits
+  reading that parameter back through `QueryResultsRow.get` — it is *noise*, not *absent* — the
+  distinction `<<query-columns>>` draws between "not a result column" and "not readable at
+  all".
+* Too few arguments: `RuntimeException` naming "wrong number of arguments", both the expected
+  and actual count, attributable as-is.
+* A wrong-typed argument, with at least one fact live so the constraint is actually evaluated
+  (a query with no facts to check never evaluates the constraint at all — found writing this
+  spike, not in any story's own scenario, and worth pinning so nobody "fixes" this test by
+  reproducing the zero-fact case and getting a false green): `org.drools.mvel
+  .ConstraintEvaluationException`, naming the constraint text and an internal resource path.
+
+*First failing test.* None of these are "failing" in the TDD sense — they assert what the
+engine already does. `P-2` still applies in spirit: written before `<<t4>>`'s production code.
+
+*Done when.* Every case runs green under both the default and `-Pexecutable-model` profiles.
+
+*References.* `P-3`, `P-17`. `docs/tasks/M5/milestone-a-complete-rule-language.adoc`'s own
+`<<query-columns>>` section.
+
+[#t2]
+== T2 `definitions.QuerySignature`
+
+*Goal.* One shared place a query's declared parameter list is recovered from its own text —
+`Shell.submitQuery`'s existing `QUERY_HEADER` regex and `parseParameterList` helper, moved
+here unchanged, on their second real caller (`P-4`).
+
+*Do.*
+
+* `QuerySignature` record: `definedName`, `parameters` (`List<Outcome.FieldSpec>`).
+* `static Optional<QuerySignature> parse(String verbatimSource)` — `Shell.QUERY_HEADER`'s exact
+  pattern, moved verbatim.
+* `static List<Outcome.FieldSpec> parseParameterList(String rawParameters)` and its private
+  `lastWhitespaceIndex` helper — `Shell`'s existing private methods, moved verbatim (both
+  already `@Nullable`-safe for a parenless, parameterless query, `US-10`'s own finding).
+* `String parameterListText()` — `"(" + "type name, ..." + ")"`, the exact rendering
+  `TextRenderer.queryParameterList` already produces for a `Defined`/`Replaced` `QUERY`
+  outcome, needed a second time here for an "expected signature" rejection message. Kept as
+  its own small method on this record rather than reaching into `render` (a different
+  package, a different concern — this one renders a signature for an error message, not a
+  confirmation).
+* `Shell.submitFunction` and `Shell.submitQuery` updated to call
+  `QuerySignature.parseParameterList`/`QuerySignature.parse` instead of their own now-deleted
+  private copies. No behaviour change — same regex, same splitting logic, same callers.
+
+*First failing test.* `QuerySignature.parse("query \"adults\"(int minAge) $p :
+Person(age >= minAge) end")` returns a signature with `definedName() == "adults"` and
+`parameters()` containing `FieldSpec("minAge", "int")`; `parameterListText()` renders
+`"(int minAge)"`.
+
+*Done when.* Every existing `Shell`-level test for `submitFunction`/`submitQuery` still passes
+unchanged — proving this task moved logic, not changed it (`P-11`'s spirit, applied to an
+internal refactor rather than a rendered outcome).
+
+*References.* `P-4`, `P-11`. `US-09`, `US-10`.
+
+[#t3]
+== T3 `FactCodec.evaluateExpression`
+
+*Goal.* One MVEL evaluation of a single query-argument expression — `constructFromExpression`'s
+own `evaluate(String, ClassLoader)` machinery, reused, but without that method's "a null result
+is rejected" framing, which belongs to *fact construction*, not to a query argument.
+
+*Do.*
+
+* `public Object evaluateExpression(String expression)`: delegates to the existing private
+  `evaluate(expression, classLoaderSupplier.get())`, propagating whatever `RuntimeException`
+  MVEL throws (a syntax error, an unresolved name) to the caller — `QueryRunner.runNamed`
+  (`<<t4>>`) is what turns that into a located rejection, not this class (`P-14`'s layering:
+  this class evaluates, it does not report).
+
+*First failing test.* `factCodec.evaluateExpression("2 + 2")` returns `4`;
+`factCodec.evaluateExpression("nonsense(")` throws.
+
+*Done when.* `FactCodec`'s existing tests for `constructFromExpression` pass unchanged — this
+task adds a sibling entry point, it does not touch the existing one.
+
+*References.* `P-4`, `P-14`. `US-23`.
+
+[#t4]
+== T4 `QueryRunner.runNamed`
+
+*Goal.* The invocation mechanism itself: arity check, hole recognition, argument evaluation,
+column selection, the real `getQueryResults` call — and the honest rejection shape for each way
+it can go wrong before or during that call.
+
+*Do.*
+
+* `NamedQueryOutcome` sealed interface, sibling to `QueryOutcome`: `Matched(List<String>
+  columns, List<Map<String, Object>> rows)` and `Rejected(String message)` — a single message,
+  not a `RuleBase.BuildFailure` list, since nothing is compiled here (`D-10`: the query already
+  exists) — the same reasoning `MatchOutcome.NotAddressable` already uses for a shell-level
+  rejection that never reached the compiler.
+* `public static NamedQueryOutcome runNamed(RuleBase ruleBase, Snippet.Query querySnippet,
+  FactCodec factCodec, String rawArguments)`:
+** `QuerySignature.parse(querySnippet.verbatimSource())` — never empty in practice (the
+  snippet already compiled), but handled as `Rejected` rather than assumed, per `P-6`'s
+  "execute never throws" carried into this layer too.
+** `FactCodec.splitTopLevel(rawArguments, ',')` for the argument list (`rawArguments` is
+  `null` or blank for a bare `name`/`name()` call — `splitTopLevel` already reports
+  `List.of()` for blank content, so zero declared parameters and zero given arguments agree
+  with no special-casing).
+** Arity check first, before evaluating anything (`<<why-this-story-next>>`'s own "too few
+  arguments" measurement is the shape being pre-empted more cheaply and more informatively —
+  the engine's own message names neither the query's own parameter names nor their types).
+   A mismatch is `Rejected`, naming `QuerySignature.parameterListText()`.
+** Each argument text, stripped: `"?out"` or `"_"` → `org.kie.api.runtime.rule.Variable.v`;
+   otherwise `factCodec.evaluateExpression(text)` (`<<t3>>`), a thrown `RuntimeException`
+   becoming `Rejected` naming which argument and the underlying message.
+** Column selection (`<<query-columns>>`): every declared parameter invoked as a hole, in
+  declared order, followed by every LHS-bound identifier the query's own text declares — found
+  by parsing `"package shell;\n" + verbatimSource` with `drools-drl-parser` (`D-6`) and reusing
+  `collectReadablePatterns`'s existing walk (already private in this class, `US-24`) — never
+  from `QueryResults.getIdentifiers()`, whose order `<<query-columns>>` already found is not
+  declaration order. A bound (non-hole) parameter is deliberately excluded even though it is
+  still a real identifier `getIdentifiers()` would report — that exclusion is the whole of this
+  story's "one column per bound declaration" reading (the milestone plan's own note on why this
+  is not an amendment).
+** `ruleBase.session().getQueryResults(querySnippet.definedName(), arguments)` — a thrown
+  `RuntimeException` (the wrong-argument-type shape `<<t6>>` pins) becomes `Rejected`, naming
+  the signature and the engine's own message.
+** Each `QueryResultsRow`, read through the existing private `readCell` helper (`US-24`'s own
+  `IllegalArgumentException`-to-`null` handling, unchanged — an `or` branch's own absent column
+  is exactly as reachable here as it is for an ad-hoc query).
+
+*First failing test.* `QueryRunner.runNamed(ruleBase, querySnippet, factCodec, "18")` against a
+live `RuleBase` with `query "adults"(int minAge) $p : Person(age >= minAge) end` installed and
+one matching `Person` returns `NamedQueryOutcome.Matched` with `columns() == ["$p"]` (`minAge`
+excluded, bound) and one row. The same call with `"?out"` in place of `"18"` returns `columns()
+== ["minAge", "$p"]` and a row carrying `minAge`'s own matched value.
+
+*Done when.*
+
+* A hole parameter is a column and a bound one is not, proven for a query with one of each
+  (`<<query-columns>>`'s own contrast, not merely one or the other).
+* Wrong arity and a wrong-typed argument both produce `Rejected` naming the expected signature,
+  never an uncaught exception reaching a caller (`P-6`).
+* Running a named query never adds to or removes from the `KieFileSystem` — proven by asserting
+  `ruleBase`'s resource set is unchanged before and after a call, the property that makes this
+  path cheaper than `run`'s ad-hoc one (`D-10`).
+
+*References.* `D-6`, `D-10`. `P-4`, `P-6`, `P-10`, `P-14`. `US-23`, `US-24`.
+
+[#t5]
+== T5 `QueryCommand`'s two-path split
+
+*Goal.* Close `<<the-defect>>`'s callout 3: `/query`'s argument, after flag-stripping, reaches
+the named-query path when it names one, the ad-hoc path otherwise — never both, never neither.
+
+*Do.*
+
+* `QueryCommand` gains a `SnippetStore` constructor parameter — a plain field, `D-22`'s own
+  distinction between what must be a `Supplier` (`RuleBase`, replaceable) and what need not be
+  (`SnippetStore`, never replaced).
+* A call-shape check on the post-flag-stripping `patterns` text: `^([A-Za-z_]\w*)\s*
+  (?:\(([\s\S]*)\))?$` — matches a bare name, `name()`, or `name(args)`. Deliberately permissive
+  enough to also match a single-pattern ad-hoc query's own shape (`Person(name == "Ann")`) —
+  the *name lookup* is what actually distinguishes the two forms (the milestone plan's own
+  "Named and ad-hoc forms are distinguished" scenario), not the shape alone, so a false-positive
+  shape match on an ad-hoc pattern is harmless: `Person` is never an active `Snippet.Query`.
+* When the shape matches and `snippetStore.activeByName(name)` yields a `Snippet.Query`: the
+  named-query path, `QueryRunner.runNamed` (`<<t4>>`), mapped to `Outcome.QueryResult` (the
+  existing `toQueryResult` helper, unchanged — this story's only new work is which columns and
+  rows reach it) or `Outcome.Rejected` (mirroring `InsertCommand.rejectedOutcome`'s own
+  precedent for a shell-level, not `RuleBase`-compiled, rejection — never `Outcome.NoOp`,
+  suppressible by `--quiet`, `P-7`).
+* Otherwise: the existing ad-hoc path, `QueryRunner.run`, entirely unchanged.
+* `Shell`'s `QueryCommand` construction site gains `snippetStore` as an argument.
+
+*First failing test.* `Shell.execute("query \"adults\"(int minAge) $p : Person(age >= minAge)
+end")` then `Shell.execute("/insert Person(name = \"Anna\", age = 31)")` then
+`Shell.execute("/query adults(18)")` returns `Outcome.QueryResult` with column `"$p"` and one
+row — not `Outcome.Rejected` naming `"adults"` as an unresolvable `ObjectType`, the exact
+defect this task closes.
+
+*Done when.*
+
+* `/query adults(18)`, `/query name`, `/query name()` all reach the named-query path when
+  `name` is an active query, proven through `Shell.execute`.
+* An ad-hoc query naming a declared type, not a query (`/query Person($n : name, age > 25)`),
+  still reaches the ad-hoc path unchanged — proven by a test that predates this story and still
+  passes (`QueryFactsSteps`' own suite).
+* Output holes (`?out`, `_`) both work, proven for at least one of each syntax.
+* Wrong arity and a wrong-typed argument both render as errors visible even under `--quiet`
+  (`P-7`, proven by a test).
+
+*References.* `D-10`, `D-22`. `P-6`, `P-7`, `P-10`, `P-12`. `US-23`.
+
+[#t7]
+== T7 Cucumber acceptance suite for US-23
+
+*Goal.* Written *first*, before `<<t2>>`–`<<t5>>`, and watched failing.
+
+*Do.*
+
+* Transcribe `US-23`'s scenarios into `src/test/resources/features/run-named-queries.feature`,
+  verbatim (`P-17`).
+* Step definitions in a new `RunNamedQueriesSteps`, sharing `ShellFixture` — reuses
+  `DefineNamedQueriesSteps`' "I enter a complete ... block" step and `InsertFactsSteps`' "I
+  type" step, neither this story's own concern to redefine.
+* Scenarios: invoke with arguments and read the confirmation-shaped row/column output; invoke a
+  parameterless query both as `name` and `name()`; an output hole via both `?out` and `_`;
+  wrong arity; a wrong argument type; confirm a named query never mutates working memory or
+  fires a rule (`/facts`/`/fire` before and after, the same discipline `EvalCommand`'s own
+  suite already established for a different transient mechanism).
+
+*Done when.*
+
+* The feature was seen failing for the intended reason before the implementation existed
+  (`P-2`).
+* `mvn verify` green under both engine profiles; `RunCucumberIT` picks it up automatically.
+
+*References.* `P-1`, `P-2`, `P-17`. `D-7`. `US-23`.
+
+'''
+
+[appendix]
+= Definition of Done for the Story
+
+Beyond each task's own criteria, `US-23` is done only when Part II of the constitution is
+satisfied.
+
+[cols="1,6",options="header"]
+|===
+| ✓ | Check
+
+| ☐ | Every `US-23` scenario in scope runs and passes, and was seen failing first (`P-1`, `P-2`)
+| ☐ | `mvn clean verify` green under both engine profiles (`P-3`)
+| ☐ | `/query adults(18)` reaches the named-query path and never the ad-hoc one; a test proves
+      an unknown *query name* is not reported as an unresolvable *ObjectType* (closing
+      `docs/tasks/M5/milestone-a-complete-rule-language.adoc`'s own `<<the-defect>>` callout 3)
+| ☐ | A bound query parameter is not a result column and a hole parameter is, proven for a
+      query with one of each, not for one with neither
+| ☐ | Wrong arity and a wrong argument type both render as an error naming the expected
+      signature, visible under `--quiet`, and leave the session unchanged (`P-6`, `P-7`)
+| ☐ | Running a named query never mutates working memory and never fires a rule, proven by a
+      test, not merely asserted from the ad-hoc query's own equivalent property
+| ☐ | No abstraction added ahead of a second real caller — `QuerySignature`'s extraction from
+      `Shell` is exactly that second caller, not a preemptive one (`P-4`)
+| ☐ | Any deviation from a principle is stated in the change description
+|===
