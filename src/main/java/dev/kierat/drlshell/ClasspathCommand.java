@@ -10,7 +10,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.OptionalInt;
 import java.util.function.Supplier;
 
 import dev.kierat.drlshell.definitions.ResourceNamer;
@@ -119,10 +118,10 @@ final class ClasspathCommand implements ShellCommand {
         // live classloader unless the candidate build came back clean.
         try (URLClassLoader candidate = ruleBase().classLoader().withCandidate(entry)) {
             RuleBase.BuildResult probe = ruleBase().probeWith(candidate);
-            if (probe instanceof RuleBase.BuildResult.Rejected rejected) {
+            if (probe instanceof RuleBase.BuildResult.Rejected(var failures)) {
                 return new Outcome.ClasspathRejected(entry.toString(),
                         "it stops definitions in this session from compiling",
-                        brokenSnippets(rejected.failures()));
+                        brokenSnippets(failures));
             }
         } catch (IOException e) {
             // Closing a classloader that was only ever read from. Nothing was appended, so
@@ -157,7 +156,7 @@ final class ClasspathCommand implements ShellCommand {
             Optional<SnippetId> id = ResourceNamer.idFor(path);
             Optional<Snippet> snippet = id.flatMap(snippetStore::byId);
             broken.add(new Outcome.BrokenSnippet(
-                    id.map(value -> OptionalInt.of(value.value())).orElseGet(OptionalInt::empty),
+                    id.map(SnippetId::value).orElse(null),
                     snippet.map(Snippet::definedName).orElse(path),
                     List.copyOf(reasons)));
         });

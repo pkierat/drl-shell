@@ -444,7 +444,7 @@ public final class Shell implements AutoCloseable {
         Matcher matcher = IMPORT_STATEMENT.matcher(verbatimSource.strip());
         if (!matcher.matches()) {
             return new Outcome.Rejected(List.of(new Outcome.Diagnostic(
-                    Optional.empty(), "cannot read a type name from this import",
+                    null, "cannot read a type name from this import",
                     1, null, verbatimSource.strip())));
         }
         boolean staticImport = matcher.group(1) != null;
@@ -480,8 +480,8 @@ public final class Shell implements AutoCloseable {
                         .orElseGet(() -> new Outcome.Imported(install.installed().id().value(),
                                 simpleName, fullyQualifiedName, staticImport));
             }
-            case RuleBase.BuildResult.Rejected rejected ->
-                    rejected(rejected, preamble.lineCount(), verbatimSource);
+            case RuleBase.BuildResult.Rejected(var failures) ->
+                    rejected(failures, preamble.lineCount(), verbatimSource);
         };
     }
 
@@ -527,7 +527,7 @@ public final class Shell implements AutoCloseable {
         Optional<String> definedName = declaredName(verbatimSource);
         if (definedName.isEmpty()) {
             return new Outcome.Rejected(List.of(new Outcome.Diagnostic(
-                    Optional.empty(), "cannot find a type name after 'declare'",
+                    null, "cannot find a type name after 'declare'",
                     1, null, "")));
         }
 
@@ -548,8 +548,8 @@ public final class Shell implements AutoCloseable {
         if (previousActive.isPresent()) {
             RuleBase.BuildResult probe = ruleBase.probeReplacement(
                     List.of(previousActive.get().resourcePath()), path, content);
-            if (probe instanceof RuleBase.BuildResult.Rejected rejected) {
-                return rejected(rejected, preamble.lineCount(), verbatimSource);
+            if (probe instanceof RuleBase.BuildResult.Rejected(var failures)) {
+                return rejected(failures, preamble.lineCount(), verbatimSource);
             }
         }
 
@@ -578,8 +578,8 @@ public final class Shell implements AutoCloseable {
                         snippetStore.installDeclaration(definedName.get(), verbatimSource, path);
                 yield declareOutcome(install, definedName.get(), fieldsOf(definedName.get()), previousActive.orElse(null), retracted);
             }
-            case RuleBase.BuildResult.Rejected rejected -> {
-                Outcome.Rejected rejectedOutcome = rejected(rejected, preamble.lineCount(), verbatimSource);
+            case RuleBase.BuildResult.Rejected(var failures) -> {
+                Outcome.Rejected rejectedOutcome = rejected(failures, preamble.lineCount(), verbatimSource);
                 yield retracted.isEmpty()
                         ? rejectedOutcome
                         : new Outcome.TypeRedefinitionFailed(
@@ -709,8 +709,8 @@ public final class Shell implements AutoCloseable {
                         snippetStore.installRule(definedName, verbatimSource, path);
                 yield ruleOutcome(install, definedName, previousActive.orElse(null));
             }
-            case RuleBase.BuildResult.Rejected rejected ->
-                    rejected(rejected, preamble.lineCount(), verbatimSource);
+            case RuleBase.BuildResult.Rejected(var failures) ->
+                    rejected(failures, preamble.lineCount(), verbatimSource);
         };
     }
 
@@ -819,9 +819,9 @@ public final class Shell implements AutoCloseable {
                         install.installed().id().value(), SnippetKind.RULE, definedName, List.of()));
     }
 
-    private Outcome.Rejected rejected(RuleBase.BuildResult.Rejected rejected, int preambleLineCount,
+    private Outcome.Rejected rejected(List<RuleBase.BuildFailure> failures, int preambleLineCount,
             String verbatimSource) {
-        List<Outcome.Diagnostic> diagnostics = rejected.failures().stream()
+        List<Outcome.Diagnostic> diagnostics = failures.stream()
                 .map(failure -> DiagnosticMapper.map(failure, preambleLineCount, verbatimSource))
                 .toList();
         return new Outcome.Rejected(diagnostics);

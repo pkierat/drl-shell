@@ -3,7 +3,6 @@ package dev.kierat.drlshell;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.OptionalInt;
 import java.util.function.Supplier;
 
 import org.kie.api.runtime.KieSession;
@@ -135,14 +134,14 @@ final class UpdateCommand implements ShellCommand {
         return switch (resolution) {
             case PatternAddress.Resolution.NoMatches ignored ->
                     new Outcome.NoOp("'" + pattern + "' matches 0 facts");
-            case PatternAddress.Resolution.Ambiguous ambiguous -> rejected(
-                    "'" + pattern + "' matches " + ambiguous.matchingIds().size() + " facts ("
-                            + PatternAddress.idsText(ambiguous.matchingIds()) + ") — use --all to act on all of them",
+            case PatternAddress.Resolution.Ambiguous(var matchingIds) -> rejected(
+                    "'" + pattern + "' matches " + matchingIds.size() + " facts ("
+                            + PatternAddress.idsText(matchingIds) + ") — use --all to act on all of them",
                     pattern);
-            case PatternAddress.Resolution.Invalid invalid -> rejected(invalid.message(), pattern);
-            case PatternAddress.Resolution.Resolved resolved -> all
-                    ? updateAllOf(resolved.entries(), valueText)
-                    : updateOne(resolved.entries().get(0).id(), resolved.entries().get(0).handle(), valueText);
+            case PatternAddress.Resolution.Invalid(var message) -> rejected(message, pattern);
+            case PatternAddress.Resolution.Resolved(var entries) -> all
+                    ? updateAllOf(entries, valueText)
+                    : updateOne(entries.get(0).id(), entries.get(0).handle(), valueText);
         };
     }
 
@@ -151,8 +150,8 @@ final class UpdateCommand implements ShellCommand {
         Object current = session().getObject(handle);
 
         FactConstructionResult result = factCodec.construct(valueText);
-        if (result instanceof FactConstructionResult.Rejected rejectedResult) {
-            return rejected(rejectedResult.message(), valueText);
+        if (result instanceof FactConstructionResult.Rejected(var message)) {
+            return rejected(message, valueText);
         }
         Object updated = ((FactConstructionResult.Constructed) result).fact();
 
@@ -180,8 +179,8 @@ final class UpdateCommand implements ShellCommand {
      */
     private Outcome updateAllOf(List<FactHandleRegistry.Entry> entries, String valueText) {
         FactConstructionResult probe = factCodec.construct(valueText);
-        if (probe instanceof FactConstructionResult.Rejected rejectedResult) {
-            return rejected(rejectedResult.message(), valueText);
+        if (probe instanceof FactConstructionResult.Rejected(var message)) {
+            return rejected(message, valueText);
         }
         Object probeValue = ((FactConstructionResult.Constructed) probe).fact();
 
@@ -210,7 +209,7 @@ final class UpdateCommand implements ShellCommand {
 
     private static Outcome rejected(String message, String sourceText) {
         return new Outcome.Rejected(List.of(new Outcome.Diagnostic(
-                Optional.empty(), message, 1, null, sourceText)));
+                null, message, 1, null, sourceText)));
     }
 
     /**

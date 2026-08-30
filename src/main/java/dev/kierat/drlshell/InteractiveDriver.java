@@ -1,11 +1,11 @@
 package dev.kierat.drlshell;
 
 import java.io.PrintWriter;
-import java.util.Optional;
 
 import org.jline.reader.EndOfFileException;
 import org.jline.reader.LineReader;
 import org.jline.reader.UserInterruptException;
+import org.jspecify.annotations.Nullable;
 
 import dev.kierat.drlshell.render.TextRenderer;
 
@@ -44,7 +44,7 @@ final class InteractiveDriver {
                 // Ctrl-C discards a pending snippet but never exits (US-02) — the same
                 // outcome as typing /cancel, reported the same way, whether or not anything
                 // was actually pending to discard.
-                render(shell.execute("/cancel"));
+                render(shell.execute("/cancel").orElse(null));
                 continue;
             } catch (EndOfFileException e) {
                 // Ctrl-D behaves as /exit (US-02).
@@ -59,12 +59,15 @@ final class InteractiveDriver {
                 return 0;
             }
 
-            render(shell.execute(input));
+            render(shell.execute(input).orElse(null));
         }
     }
 
-    private void render(Optional<Outcome> outcome) {
-        outcome.flatMap(o -> TextRenderer.render(o, renderOptions)).ifPresent(text -> {
+    private void render(@Nullable Outcome outcome) {
+        if (outcome == null) {
+            return;
+        }
+        TextRenderer.render(outcome, renderOptions).ifPresent(text -> {
             out.println(text);
             out.flush();
         });

@@ -102,8 +102,8 @@ public final class QueryRunner {
 
         primeIfSafe.run();
         RuleBase.BuildResult result = ruleBase.add(path, content);
-        if (result instanceof RuleBase.BuildResult.Rejected rejected) {
-            return new QueryOutcome.Rejected(rejected.failures(), preamble.lineCount());
+        if (result instanceof RuleBase.BuildResult.Rejected(var failures)) {
+            return new QueryOutcome.Rejected(failures, preamble.lineCount());
         }
         try {
             QueryResults results = ruleBase.session().getQueryResults(queryName);
@@ -186,8 +186,8 @@ public final class QueryRunner {
 
         primeIfSafe.run();
         RuleBase.BuildResult result = ruleBase.add(path, content);
-        if (result instanceof RuleBase.BuildResult.Rejected rejected) {
-            return new MatchOutcome.Rejected(rejected.failures(), preamble.lineCount());
+        if (result instanceof RuleBase.BuildResult.Rejected(var failures)) {
+            return new MatchOutcome.Rejected(failures, preamble.lineCount());
         }
         if (!rewrite.parsed()) {
             // The probe itself could not parse this text (rare: if our own probe cannot, the

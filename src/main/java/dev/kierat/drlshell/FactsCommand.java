@@ -5,6 +5,7 @@ import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
+import org.jspecify.annotations.Nullable;
 import org.kie.api.definition.type.FactType;
 import org.kie.api.runtime.KieSession;
 import org.kie.api.runtime.rule.FactHandle;
@@ -79,7 +80,7 @@ final class FactsCommand implements ShellCommand {
         factHandleRegistry.reconcile(session().getFactHandles());
         String trimmed = arguments.strip();
         if (trimmed.isEmpty()) {
-            return listAll(Optional.empty());
+            return listAll(null);
         }
         if (trimmed.startsWith("$")) {
             return inspect(trimmed);
@@ -93,14 +94,14 @@ final class FactsCommand implements ShellCommand {
         if (typeResolver.apply(trimmed).isEmpty()) {
             return new Outcome.NoOp("unknown type '" + trimmed + "'");
         }
-        return listAll(Optional.of(trimmed));
+        return listAll(trimmed);
     }
 
-    private Outcome listAll(Optional<String> typeFilter) {
+    private Outcome listAll(@Nullable String typeFilter) {
         List<Outcome.FactRow> rows = factHandleRegistry.entries().stream()
                 .map(this::toRow)
                 .flatMap(Optional::stream)
-                .filter(row -> typeFilter.isEmpty() || typeFilter.get().equals(row.typeName()))
+                .filter(row -> typeFilter == null || typeFilter.equals(row.typeName()))
                 .toList();
         return new Outcome.FactsListed(rows);
     }

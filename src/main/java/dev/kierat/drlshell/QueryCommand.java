@@ -2,6 +2,7 @@ package dev.kierat.drlshell;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Supplier;
 
 import dev.kierat.drlshell.definitions.DiagnosticMapper;
@@ -103,8 +104,9 @@ final class QueryCommand implements ShellCommand {
 
         QueryOutcome result = QueryRunner.run(ruleBase(), primeIfSafe, preambleSupplier.get(), patterns);
         return switch (result) {
-            case QueryOutcome.Matched matched -> toQueryResult(matched, layout);
-            case QueryOutcome.Rejected rejected -> toRejected(rejected, patterns);
+            case QueryOutcome.Matched(var columns, var rows) -> toQueryResult(columns, rows, layout);
+            case QueryOutcome.Rejected(var failures, var preambleLineCount) ->
+                    toRejected(failures, preambleLineCount, patterns);
         };
     }
 
@@ -116,16 +118,16 @@ final class QueryCommand implements ShellCommand {
         return remainder.equals(flag) ? "" : remainder.substring(flag.length()).strip();
     }
 
-    private Outcome toQueryResult(QueryOutcome.Matched matched, Outcome.Layout layout) {
+    private Outcome toQueryResult(List<String> columns, List<Map<String, Object>> matchedRows, Outcome.Layout layout) {
         List<Outcome.QueryRow> rows = new ArrayList<>();
-        for (var row : matched.rows()) {
+        for (var row : matchedRows) {
             List<Outcome.FieldValue> cells = new ArrayList<>();
-            for (String column : matched.columns()) {
+            for (String column : columns) {
                 cells.add(new Outcome.FieldValue(column, renderCell(row.get(column))));
             }
             rows.add(new Outcome.QueryRow(cells));
         }
-        return new Outcome.QueryResult(matched.columns(), rows, layout);
+        return new Outcome.QueryResult(columns, rows, layout);
     }
 
     /**
@@ -155,9 +157,9 @@ final class QueryCommand implements ShellCommand {
         return value.getClass().getSimpleName() + fieldList;
     }
 
-    private Outcome toRejected(QueryOutcome.Rejected rejected, String patterns) {
-        List<Outcome.Diagnostic> diagnostics = rejected.failures().stream()
-                .map(failure -> DiagnosticMapper.mapSyntheticQuery(failure, rejected.preambleLineCount(), patterns))
+    private Outcome toRejected(List<RuleBase.BuildFailure> failures, int preambleLineCount, String patterns) {
+        List<Outcome.Diagnostic> diagnostics = failures.stream()
+                .map(failure -> DiagnosticMapper.mapSyntheticQuery(failure, preambleLineCount, patterns))
                 .toList();
         return new Outcome.Rejected(diagnostics);
     }

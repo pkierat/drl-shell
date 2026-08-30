@@ -3,6 +3,8 @@ package dev.kierat.drlshell;
 import java.util.List;
 import java.util.Optional;
 
+import org.jspecify.annotations.Nullable;
+
 import dev.kierat.drlshell.definitions.Snippet;
 import dev.kierat.drlshell.definitions.SnippetId;
 import dev.kierat.drlshell.definitions.SnippetKind;
@@ -56,14 +58,14 @@ final class ListCommand implements ShellCommand {
     public Outcome execute(String arguments) {
         String trimmed = arguments.strip();
         if (trimmed.isEmpty()) {
-            return listing(false, Optional.empty());
+            return listing(false, null);
         }
         if (trimmed.equals("--all")) {
-            return listing(true, Optional.empty());
+            return listing(true, null);
         }
         Optional<SnippetKind> kind = SnippetKind.fromFilterKeyword(trimmed);
         if (kind.isPresent()) {
-            return listing(false, kind);
+            return listing(false, kind.get());
         }
         Optional<Integer> id = parseId(trimmed);
         if (id.isPresent()) {
@@ -73,10 +75,10 @@ final class ListCommand implements ShellCommand {
                 + "expected --all, a kind (types, rules, ...), or a snippet id");
     }
 
-    private Outcome listing(boolean includeEveryStatus, Optional<SnippetKind> kindFilter) {
+    private Outcome listing(boolean includeEveryStatus, @Nullable SnippetKind kindFilter) {
         List<Outcome.SnippetSummary> rows = snippetStore.all().stream()
                 .filter(snippet -> includeEveryStatus || snippet.status() == SnippetStatus.ACTIVE)
-                .filter(snippet -> kindFilter.isEmpty() || snippet.kind() == kindFilter.get())
+                .filter(snippet -> kindFilter == null || snippet.kind() == kindFilter)
                 .map(snippet -> new Outcome.SnippetSummary(
                         snippet.id().value(), snippet.kind(), snippet.status(), headline(snippet)))
                 .toList();

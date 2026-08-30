@@ -74,7 +74,7 @@ final class FireCommand implements ShellCommand {
             case FireResult.Completed(int total, List<RuleFiring> byRule, boolean limitReached) ->
                     new Outcome.RulesFired(total, toOutcomeFirings(byRule), limitReached);
             case FireResult.Threw(int firedBeforeFailure, List<RuleFiring> byRule, String ruleName, String message, Throwable cause) ->
-                    new Outcome.FireFailed(firedBeforeFailure, toOutcomeFirings(byRule), ruleName, message, Optional.of(cause));
+                    new Outcome.FireFailed(firedBeforeFailure, toOutcomeFirings(byRule), ruleName, message, cause);
         };
     }
 

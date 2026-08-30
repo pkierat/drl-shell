@@ -6,6 +6,7 @@ import java.util.Optional;
 import java.util.function.Supplier;
 
 import org.drools.base.definitions.rule.impl.RuleImpl;
+import org.jspecify.annotations.Nullable;
 import org.kie.api.definition.KieDefinition.KnowledgeType;
 import org.kie.api.definition.KiePackage;
 import org.kie.api.definition.rule.Rule;
@@ -78,13 +79,13 @@ public final class RuleBaseInspector {
 
     private static RuleAttributes toAttributes(Rule rule) {
         if (rule instanceof RuleImpl impl) {
-            Optional<String> agendaGroup = impl.isMainAgendaGroup() ? Optional.empty() : Optional.of(impl.getAgendaGroup());
+            String agendaGroup = impl.isMainAgendaGroup() ? null : impl.getAgendaGroup();
             return new RuleAttributes(rule.getName(), impl.getSalienceValue(), agendaGroup,
                     impl.isNoLoop(), impl.isLockOnActive(), impl.getDialect());
         }
         // Defensive depth, not a reachable path under either engine profile this project
         // ships (C-15's own spike) — never throws for a shape this class does not recognize.
-        return new RuleAttributes(rule.getName(), 0, Optional.empty(), false, false, "unknown");
+        return new RuleAttributes(rule.getName(), 0, null, false, false, "unknown");
     }
 
     private static TypeAttributes toTypeAttributes(FactType factType) {
@@ -95,11 +96,11 @@ public final class RuleBaseInspector {
     }
 
     /**
-     * One rule's readable attributes (US-28). {@code agendaGroup} is {@link Optional#empty()}
-     * whenever the rule declared none — never the engine's own default literal, so a rule is
-     * never shown as though its author assigned a group they did not.
+     * One rule's readable attributes (US-28). {@code agendaGroup} is {@code null} whenever the
+     * rule declared none — never the engine's own default literal, so a rule is never shown as
+     * though its author assigned a group they did not.
      */
-    public record RuleAttributes(String name, int salience, Optional<String> agendaGroup,
+    public record RuleAttributes(String name, int salience, @Nullable String agendaGroup,
             boolean noLoop, boolean lockOnActive, String dialect) {}
 
     /** One declared type's simple name and fields, in declaration order. */

@@ -3,8 +3,6 @@ package dev.kierat.drlshell.render;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
-import java.util.Optional;
-import java.util.OptionalInt;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -155,7 +153,7 @@ class TextRendererTest {
                 + "previous type remains in force, and lists what could not be restored")
         void statesTheFailureAndListsWhatCouldNotBeRestored() {
             Outcome.TypeRedefinitionFailed failed = new Outcome.TypeRedefinitionFailed(
-                    List.of(new Outcome.Diagnostic(Optional.empty(), "unable to resolve type 'Bogus'", 3, null, "")),
+                    List.of(new Outcome.Diagnostic(null, "unable to resolve type 'Bogus'", 3, null, "")),
                     "Person",
                     List.of(new Outcome.FactRow(1, "Person", List.of(
                             new Outcome.FieldValue("name", "\"Ann\""),
@@ -181,7 +179,7 @@ class TextRendererTest {
         @DisplayName("never suppressed by --quiet, the same discipline every error already follows")
         void neverSuppressedByQuiet() {
             Outcome.TypeRedefinitionFailed failed = new Outcome.TypeRedefinitionFailed(
-                    List.of(new Outcome.Diagnostic(Optional.empty(), "broken", 1, null, "")),
+                    List.of(new Outcome.Diagnostic(null, "broken", 1, null, "")),
                     "Person", List.of(new Outcome.FactRow(1, "Person", List.of())));
 
             TextRenderer.Options quiet = new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH);
@@ -198,7 +196,7 @@ class TextRendererTest {
         @DisplayName("a located diagnostic quotes the offending line, with no caret when the "
                 + "engine gave no column (the US-15 transcript's own example)")
         void aLocatedDiagnosticWithNoColumnHasNoCaret() {
-            Outcome.Diagnostic diagnostic = new Outcome.Diagnostic(Optional.of(new SnippetId(2)),
+            Outcome.Diagnostic diagnostic = new Outcome.Diagnostic(new SnippetId(2),
                     "unable to resolve type 'Persn'", 3, null,
                     "    $p : Persn(age >= 18)");
 
@@ -217,7 +215,7 @@ class TextRendererTest {
         @DisplayName("a diagnostic with a column draws a caret aligned under the offending "
                 + "position")
         void aDiagnosticWithAColumnDrawsAnAlignedCaret() {
-            Outcome.Diagnostic diagnostic = new Outcome.Diagnostic(Optional.of(new SnippetId(5)),
+            Outcome.Diagnostic diagnostic = new Outcome.Diagnostic(new SnippetId(5),
                     "cannot resolve supertype 'Mammal'", 1, 21,
                     "declare Dog extends Mammal");
 
@@ -236,7 +234,7 @@ class TextRendererTest {
         @DisplayName("a diagnostic the mapper could not locate reports the message alone, "
                 + "inventing neither a line nor a quoted line")
         void anUnlocatedDiagnosticReportsTheMessageAlone() {
-            Outcome.Diagnostic diagnostic = new Outcome.Diagnostic(Optional.of(new SnippetId(9)),
+            Outcome.Diagnostic diagnostic = new Outcome.Diagnostic(new SnippetId(9),
                     "some obscure engine complaint", -4, null, "");
 
             String rendered = TextRenderer.render(new Outcome.Rejected(List.of(diagnostic)), PLAIN)
@@ -251,9 +249,9 @@ class TextRendererTest {
         @Test
         @DisplayName("several independent errors are all reported, not truncated (US-15)")
         void severalErrorsAreAllReported() {
-            Outcome.Diagnostic first = new Outcome.Diagnostic(Optional.of(new SnippetId(1)), "first problem",
+            Outcome.Diagnostic first = new Outcome.Diagnostic(new SnippetId(1), "first problem",
                     1, null, "one");
-            Outcome.Diagnostic second = new Outcome.Diagnostic(Optional.of(new SnippetId(1)), "second problem",
+            Outcome.Diagnostic second = new Outcome.Diagnostic(new SnippetId(1), "second problem",
                     2, null, "two");
 
             String rendered = TextRenderer.render(new Outcome.Rejected(List.of(first, second)), PLAIN)
@@ -265,7 +263,7 @@ class TextRendererTest {
         @Test
         @DisplayName("--quiet does not suppress errors (P-7)")
         void quietDoesNotSuppressErrors() {
-            Outcome.Diagnostic diagnostic = new Outcome.Diagnostic(Optional.of(new SnippetId(1)), "broken",
+            Outcome.Diagnostic diagnostic = new Outcome.Diagnostic(new SnippetId(1), "broken",
                     1, null, "x");
 
             assertThat(TextRenderer.render(new Outcome.Rejected(List.of(diagnostic)),
@@ -276,7 +274,7 @@ class TextRendererTest {
         @Test
         @DisplayName("colour, when enabled, marks the error text without changing its content")
         void colourWrapsWithoutChangingContent() {
-            Outcome.Diagnostic diagnostic = new Outcome.Diagnostic(Optional.of(new SnippetId(1)), "broken",
+            Outcome.Diagnostic diagnostic = new Outcome.Diagnostic(new SnippetId(1), "broken",
                     1, null, "x");
 
             String plain = TextRenderer.render(new Outcome.Rejected(List.of(diagnostic)), PLAIN)
@@ -625,7 +623,7 @@ class TextRendererTest {
         @Test
         @DisplayName("does not suppress FireFailed, for the same reason (US-21 task T6)")
         void doesNotSuppressFireFailed() {
-            Outcome.FireFailed failed = new Outcome.FireFailed(0, List.of(), "boom", "kaboom", Optional.empty());
+            Outcome.FireFailed failed = new Outcome.FireFailed(0, List.of(), "boom", "kaboom", null);
 
             assertThat(TextRenderer.render(failed, quiet)).isPresent();
         }
@@ -699,7 +697,7 @@ class TextRendererTest {
         @Test
         @DisplayName("names the rule and the exception's own message")
         void namesTheRuleAndMessage() {
-            Outcome.FireFailed failed = new Outcome.FireFailed(0, List.of(), "boom", "kaboom", Optional.empty());
+            Outcome.FireFailed failed = new Outcome.FireFailed(0, List.of(), "boom", "kaboom", null);
 
             String rendered = TextRenderer.render(failed, PLAIN).orElseThrow();
 
@@ -710,7 +708,7 @@ class TextRendererTest {
         @DisplayName("activations that fired before the throw are still reported, per-rule")
         void activationsBeforeTheThrowAreStillReported() {
             Outcome.FireFailed failed = new Outcome.FireFailed(
-                    1, List.of(new Outcome.RuleFiring("increment", 1)), "boom", "kaboom", Optional.empty());
+                    1, List.of(new Outcome.RuleFiring("increment", 1)), "boom", "kaboom", null);
 
             String rendered = TextRenderer.render(failed, PLAIN).orElseThrow();
 
@@ -720,7 +718,7 @@ class TextRendererTest {
         @Test
         @DisplayName("is colourised like a Rejected diagnostic, under the same colorEnabled option")
         void isColourisedLikeARejectedDiagnostic() {
-            Outcome.FireFailed failed = new Outcome.FireFailed(0, List.of(), "boom", "kaboom", Optional.empty());
+            Outcome.FireFailed failed = new Outcome.FireFailed(0, List.of(), "boom", "kaboom", null);
             TextRenderer.Options colorEnabled = new TextRenderer.Options(true, false, TextRenderer.DEFAULT_TABLE_WIDTH);
 
             String rendered = TextRenderer.render(failed, colorEnabled).orElseThrow();
@@ -1088,8 +1086,8 @@ class TextRendererTest {
                 + "shows the engine's own default literal")
         void explicitAgendaGroupShownDefaultNever() {
             Outcome.RulesOverview overview = new Outcome.RulesOverview(List.of(
-                    new Outcome.RuleSummary(OptionalInt.of(2), "adult", 10, Optional.empty()),
-                    new Outcome.RuleSummary(OptionalInt.of(3), "vip", 0, Optional.of("special"))),
+                    new Outcome.RuleSummary(2, "adult", 10, null),
+                    new Outcome.RuleSummary(3, "vip", 0, "special")),
                     2, 1, 0, 0, 0);
 
             String rendered = TextRenderer.render(overview, PLAIN).orElseThrow();
@@ -1128,7 +1126,7 @@ class TextRendererTest {
         void showsAttributesAndVerbatimSource() {
             String source = "rule \"adult\"\nwhen\n    Person(age >= 18)\nthen\nend";
             Outcome.RuleDetailShown shown = new Outcome.RuleDetailShown(
-                    OptionalInt.of(2), "adult", 10, Optional.empty(), false, true, "java", source);
+                    2, "adult", 10, null, false, true, "java", source);
 
             String rendered = TextRenderer.render(shown, PLAIN).orElseThrow();
 
@@ -1140,7 +1138,7 @@ class TextRendererTest {
                 + "default literal")
         void explicitAgendaGroupShownDefaultNever() {
             Outcome.RuleDetailShown shown = new Outcome.RuleDetailShown(
-                    OptionalInt.of(3), "vip", 0, Optional.of("special"), false, false, "java", "rule \"vip\"\nend");
+                    3, "vip", 0, "special", false, false, "java", "rule \"vip\"\nend");
 
             assertThat(TextRenderer.render(shown, PLAIN).orElseThrow()).contains("special");
         }
@@ -1409,9 +1407,9 @@ class TextRendererTest {
         void listsEveryBrokenSnippetAndNamesTheEscapeHatch() {
             Outcome.ClasspathRejected rejected = new Outcome.ClasspathRejected(
                     "/rival/classes", "it stops definitions in this session from compiling",
-                    List.of(new Outcome.BrokenSnippet(OptionalInt.of(1), "Person",
+                    List.of(new Outcome.BrokenSnippet(1, "Person",
                                     List.of("does not include field u", "can't declare a different set of fields")),
-                            new Outcome.BrokenSnippet(OptionalInt.of(2), "greet",
+                            new Outcome.BrokenSnippet(2, "greet",
                                     List.of("Unable to Analyse Expression name != null:"))));
 
             String rendered = TextRenderer.render(rejected, PLAIN).orElseThrow();
@@ -1431,7 +1429,7 @@ class TextRendererTest {
         void aFailureWithNoSnippetIdKeepsItsRawName() {
             Outcome.ClasspathRejected rejected = new Outcome.ClasspathRejected("/rival", "reason",
                     List.of(new Outcome.BrokenSnippet(
-                            OptionalInt.empty(), "some/other/resource.drl", List.of("boom"))));
+                            null, "some/other/resource.drl", List.of("boom"))));
 
             String rendered = TextRenderer.render(rejected, PLAIN).orElseThrow();
 

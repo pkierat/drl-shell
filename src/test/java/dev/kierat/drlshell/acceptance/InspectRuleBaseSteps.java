@@ -36,7 +36,7 @@ public class InspectRuleBaseSteps {
             assertThat(overview.rules()).hasSize(1);
             Outcome.RuleSummary rule = overview.rules().get(0);
             assertThat(rule.name()).isEqualTo("adult");
-            assertThat(rule.snippetId()).isPresent();
+            assertThat(rule.snippetId()).isNotNull();
         });
     }
 

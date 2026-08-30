@@ -7,7 +7,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
-import java.util.OptionalInt;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -922,7 +921,7 @@ class ShellTest {
                 assertThat(overview.rules()).extracting(Outcome.RuleSummary::name)
                         .containsExactly("adult", "plain");
                 assertThat(overview.rules()).extracting(Outcome.RuleSummary::snippetId)
-                        .containsExactly(OptionalInt.of(2), OptionalInt.of(3));
+                        .containsExactly(2, 3);
                 assertThat(overview.typeCount()).isEqualTo(1);
             });
         }
@@ -937,7 +936,7 @@ class ShellTest {
             Optional<Outcome> result = shell.execute("/rules vip");
 
             assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.RuleDetailShown.class, detail -> {
-                assertThat(detail.agendaGroup()).contains("special");
+                assertThat(detail.agendaGroup()).isEqualTo("special");
                 assertThat(detail.source()).contains("agenda-group");
             });
         }
@@ -2369,7 +2368,7 @@ class ShellTest {
 
             assertThat(result).isInstanceOfSatisfying(Outcome.Rejected.class, rejected -> {
                 assertThat(rejected.diagnostics()).singleElement().satisfies(d -> {
-                    assertThat(d.snippetId()).as("an ad-hoc query is never a Snippet (D-10)").isEmpty();
+                    assertThat(d.snippetId()).as("an ad-hoc query is never a Snippet (D-10)").isNull();
                     assertThat(d.line()).isEqualTo(1);
                     assertThat(d.sourceLine()).isEqualTo("Persn(age > 25)");
                 });
@@ -2510,7 +2509,7 @@ class ShellTest {
                         .singleElement()
                         .satisfies(d -> assertThat(d.snippetId())
                                 .as("nothing was ever submitted to the engine for this")
-                                .isEmpty()));
+                                .isNull()));
     }
 
     @Test

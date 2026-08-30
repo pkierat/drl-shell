@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
-import java.util.OptionalInt;
 import java.util.function.Supplier;
 
 import org.kie.api.runtime.KieSession;
@@ -132,13 +131,13 @@ final class DeleteCommand implements ShellCommand {
         return switch (resolution) {
             case PatternAddress.Resolution.NoMatches ignored ->
                     new Outcome.NoOp("'" + pattern + "' matches 0 facts");
-            case PatternAddress.Resolution.Ambiguous ambiguous -> rejected(
-                    "'" + pattern + "' matches " + ambiguous.matchingIds().size() + " facts ("
-                            + PatternAddress.idsText(ambiguous.matchingIds()) + ") — use --all to act on all of them",
+            case PatternAddress.Resolution.Ambiguous(var matchingIds) -> rejected(
+                    "'" + pattern + "' matches " + matchingIds.size() + " facts ("
+                            + PatternAddress.idsText(matchingIds) + ") — use --all to act on all of them",
                     pattern);
-            case PatternAddress.Resolution.Invalid invalid -> rejected(invalid.message(), pattern);
-            case PatternAddress.Resolution.Resolved resolved ->
-                    all ? retractAllOf(resolved.entries()) : retractOne(resolved.entries().getFirst());
+            case PatternAddress.Resolution.Invalid(var message) -> rejected(message, pattern);
+            case PatternAddress.Resolution.Resolved(var entries) ->
+                    all ? retractAllOf(entries) : retractOne(entries.getFirst());
         };
     }
 
@@ -195,7 +194,7 @@ final class DeleteCommand implements ShellCommand {
 
     private static Outcome rejected(String message, String sourceText) {
         return new Outcome.Rejected(List.of(new Outcome.Diagnostic(
-                Optional.empty(), message, 1, null, sourceText)));
+                null, message, 1, null, sourceText)));
     }
 
     /**

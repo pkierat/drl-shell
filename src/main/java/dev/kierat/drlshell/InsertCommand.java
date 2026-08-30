@@ -2,8 +2,6 @@ package dev.kierat.drlshell;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
-import java.util.OptionalInt;
 import java.util.function.Supplier;
 
 import org.kie.api.runtime.KieSession;
@@ -76,10 +74,10 @@ final class InsertCommand implements ShellCommand {
         List<Object> facts = new ArrayList<>();
         for (String valueText : valueTexts) {
             FactConstructionResult result = factCodec.construct(valueText);
-            if (result instanceof FactConstructionResult.Rejected rejected) {
+            if (result instanceof FactConstructionResult.Rejected(var message)) {
                 // Nothing constructed so far was ever inserted or handed to
                 // FactHandleRegistry — returning here leaves both exactly as they were.
-                return rejectedOutcome(rejected, valueText);
+                return rejectedOutcome(message, valueText);
             }
             facts.add(((FactConstructionResult.Constructed) result).fact());
         }
@@ -97,9 +95,9 @@ final class InsertCommand implements ShellCommand {
         return new Outcome.Inserted(handleId, fact.getClass().getSimpleName(), fields);
     }
 
-    private static Outcome rejectedOutcome(FactConstructionResult.Rejected rejected, String sourceText) {
+    private static Outcome rejectedOutcome(String message, String sourceText) {
         return new Outcome.Rejected(List.of(new Outcome.Diagnostic(
-                Optional.empty(), rejected.message(), 1, null, sourceText)));
+                null, message, 1, null, sourceText)));
     }
 
     /** The live session, resolved afresh at every use — D-22. */

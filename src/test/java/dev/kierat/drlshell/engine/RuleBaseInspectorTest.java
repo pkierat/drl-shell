@@ -53,8 +53,8 @@ class RuleBaseInspectorTest {
         ruleBase.add(p(2), "package shell;\nrule \"plain\"\nwhen\n Person()\nthen\nend\n");
         ruleBase.add(p(3), "package shell;\nrule \"vip\"\n agenda-group \"special\"\nwhen\n Person()\nthen\nend\n");
 
-        assertThat(inspector.rule("plain").orElseThrow().agendaGroup()).isEmpty();
-        assertThat(inspector.rule("vip").orElseThrow().agendaGroup()).contains("special");
+        assertThat(inspector.rule("plain").orElseThrow().agendaGroup()).isNull();
+        assertThat(inspector.rule("vip").orElseThrow().agendaGroup()).isEqualTo("special");
     }
 
     @Test

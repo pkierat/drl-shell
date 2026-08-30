@@ -3,8 +3,6 @@ package dev.kierat.drlshell.definitions;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.util.OptionalInt;
-
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -33,7 +31,7 @@ class DiagnosticMapperTest {
 
         Outcome.Diagnostic diagnostic = DiagnosticMapper.map(failure, 1, verbatimSource);
 
-        assertThat(diagnostic.snippetId()).contains(new SnippetId(2));
+        assertThat(diagnostic.snippetId()).isEqualTo(new SnippetId(2));
         assertThat(diagnostic.message()).isEqualTo("Unable to resolve ObjectType 'Persn'");
         assertThat(diagnostic.line()).isEqualTo(2);
         assertThat(diagnostic.sourceLine()).isEqualTo("when $p : Persn()");
@@ -58,7 +56,7 @@ class DiagnosticMapperTest {
 
         Outcome.Diagnostic diagnostic = DiagnosticMapper.map(failure, 2, verbatimSource);
 
-        assertThat(diagnostic.snippetId()).contains(new SnippetId(5));
+        assertThat(diagnostic.snippetId()).isEqualTo(new SnippetId(5));
         assertThat(diagnostic.line()).isEqualTo(1);
         assertThat(diagnostic.sourceLine()).isEqualTo("declare Dog extends Mammal");
         assertThat(diagnostic.column()).as("a column computed from the regex match itself, "

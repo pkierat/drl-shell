@@ -2,7 +2,8 @@ package dev.kierat.drlshell;
 
 import java.util.List;
 import java.util.Optional;
-import java.util.OptionalInt;
+
+import org.jspecify.annotations.Nullable;
 
 import dev.kierat.drlshell.definitions.Snippet;
 import dev.kierat.drlshell.definitions.SnippetKind;
@@ -74,7 +75,7 @@ final class RulesCommand implements ShellCommand {
         return inspector.rule(name)
                 .<Outcome>map(rule -> {
                     Optional<Snippet> snippet = snippetStore.activeByName(name);
-                    OptionalInt snippetId = snippet.map(s -> OptionalInt.of(s.id().value())).orElse(OptionalInt.empty());
+                    Integer snippetId = snippet.map(s -> s.id().value()).orElse(null);
                     String source = snippet.map(Snippet::verbatimSource).orElse("");
                     return new Outcome.RuleDetailShown(snippetId, rule.name(), rule.salience(), rule.agendaGroup(),
                             rule.noLoop(), rule.lockOnActive(), rule.dialect(), source);
@@ -82,7 +83,7 @@ final class RulesCommand implements ShellCommand {
                 .orElseGet(() -> new Outcome.NoOp("no such rule '" + name + "'"));
     }
 
-    private OptionalInt snippetIdOf(String ruleName) {
-        return snippetStore.activeByName(ruleName).map(s -> OptionalInt.of(s.id().value())).orElse(OptionalInt.empty());
+    private @Nullable Integer snippetIdOf(String ruleName) {
+        return snippetStore.activeByName(ruleName).map(s -> s.id().value()).orElse(null);
     }
 }

@@ -382,10 +382,10 @@ public final class TextRenderer {
             List<String> saliences = new ArrayList<>(List.of("salience"));
             List<String> agendaGroups = new ArrayList<>(List.of("agenda-group"));
             for (Outcome.RuleSummary rule : overview.rules()) {
-                ids.add(rule.snippetId().isPresent() ? String.valueOf(rule.snippetId().getAsInt()) : "?");
+                ids.add(rule.snippetId() != null ? String.valueOf(rule.snippetId()) : "?");
                 names.add("\"" + rule.name() + "\"");
                 saliences.add(String.valueOf(rule.salience()));
-                agendaGroups.add(rule.agendaGroup().orElse(""));
+                agendaGroups.add(rule.agendaGroup() != null ? rule.agendaGroup() : "");
             }
 
             int idWidth = widest(ids) + COLUMN_GAP;
@@ -419,10 +419,13 @@ public final class TextRenderer {
     private static String ruleDetailShown(Outcome.RuleDetailShown detail) {
         StringBuilder text = new StringBuilder();
         text.append('"').append(detail.name()).append('"');
-        detail.snippetId().ifPresent(id -> text.append("  [snippet ").append(id).append(']'));
+        if (detail.snippetId() != null) {
+            text.append("  [snippet ").append(detail.snippetId()).append(']');
+        }
         text.append('\n');
         text.append("  salience: ").append(detail.salience()).append('\n');
-        text.append("  agenda-group: ").append(detail.agendaGroup().orElse("(default)")).append('\n');
+        text.append("  agenda-group: ")
+                .append(detail.agendaGroup() != null ? detail.agendaGroup() : "(default)").append('\n');
         text.append("  no-loop: ").append(detail.noLoop()).append('\n');
         text.append("  lock-on-active: ").append(detail.lockOnActive()).append('\n');
         text.append("  dialect: ").append(detail.dialect()).append('\n');
@@ -602,10 +605,10 @@ public final class TextRenderer {
 
     /** {@code snippet 3 (Person)}, or just the resource name for a path this shell never wrote. */
     private static String snippetLabel(Outcome.BrokenSnippet broken) {
-        if (broken.snippetId().isEmpty()) {
+        if (broken.snippetId() == null) {
             return broken.name();
         }
-        return "snippet " + broken.snippetId().getAsInt() + " (" + broken.name() + ")";
+        return "snippet " + broken.snippetId() + " (" + broken.name() + ")";
     }
 
     /** {@code /save} (US-29, D-21): a question, never suppressed by {@code --quiet}. */

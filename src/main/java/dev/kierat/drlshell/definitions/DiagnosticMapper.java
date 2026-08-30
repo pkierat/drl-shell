@@ -1,8 +1,6 @@
 package dev.kierat.drlshell.definitions;
 
 import java.util.List;
-import java.util.Optional;
-import java.util.OptionalInt;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -77,7 +75,7 @@ public final class DiagnosticMapper {
         String sourceLine = located ? lines.get(line - 1) : "";
         Integer column = located ? failure.column() : null;
 
-        return new Outcome.Diagnostic(Optional.of(snippetId), translate(failure.message()), line, column, sourceLine);
+        return new Outcome.Diagnostic(snippetId, translate(failure.message()), line, column, sourceLine);
     }
 
     /**
@@ -108,7 +106,7 @@ public final class DiagnosticMapper {
      * pattern-addressing one (US-19), both of which {@code QueryRunner} builds and removes in
      * one call, D-10. {@link #map} cannot be reused directly: it inverts a failure's path back
      * to a {@code SnippetId} via {@link ResourceNamer#idFor}, which throws for exactly the
-     * paths these callers use. {@code snippetId} is therefore always {@link Optional#empty()}
+     * paths these callers use. {@code snippetId} is therefore always {@code null}
      * here, and the offset carries one extra line — the synthetic {@code query "$name$n"()}
      * header {@code QueryRunner} prepends after the preamble, which the user never typed.
      *
@@ -126,6 +124,6 @@ public final class DiagnosticMapper {
         String sourceLine = located ? lines.get(line - 1) : "";
         Integer column = located ? failure.column() : null;
 
-        return new Outcome.Diagnostic(Optional.empty(), failure.message(), line, column, sourceLine);
+        return new Outcome.Diagnostic(null, failure.message(), line, column, sourceLine);
     }
 }

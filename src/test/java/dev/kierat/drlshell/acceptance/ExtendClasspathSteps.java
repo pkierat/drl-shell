@@ -6,7 +6,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.OptionalInt;
 
 import io.cucumber.java.After;
 import io.cucumber.java.en.Given;
@@ -203,7 +202,7 @@ public class ExtendClasspathSteps {
         Outcome.ClasspathRejected rejected = fixture.lastOutcomeOfType(Outcome.ClasspathRejected.class);
         assertThat(rejected.broken()).isNotEmpty();
         assertThat(rejected.broken()).allSatisfy(broken -> {
-            assertThat(broken.snippetId()).isNotEqualTo(OptionalInt.empty());
+            assertThat(broken.snippetId()).isNotNull();
             assertThat(broken.name()).isNotBlank();
             assertThat(broken.reasons()).isNotEmpty();
             assertThat(broken.reasons()).allSatisfy(reason -> assertThat(reason).isNotBlank());

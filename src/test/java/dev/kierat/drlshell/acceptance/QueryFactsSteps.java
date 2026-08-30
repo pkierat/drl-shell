@@ -86,7 +86,7 @@ public class QueryFactsSteps {
         assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.Rejected.class, rejected -> {
             assertThat(rejected.diagnostics()).singleElement().satisfies(d -> {
                 assertThat(d.message()).contains("Persn");
-                assertThat(d.snippetId()).as("an ad-hoc query is never a Snippet (D-10)").isEmpty();
+                assertThat(d.snippetId()).as("an ad-hoc query is never a Snippet (D-10)").isNull();
             });
         });
     }

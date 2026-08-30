@@ -50,9 +50,9 @@ final class PatternAddress {
             case QueryRunner.MatchOutcome.NotAddressable ignored -> new Resolution.Invalid(
                     "'" + pattern + "' is not a single pattern — pattern addressing supports "
                             + "exactly one pattern, with no and/or/not/exists");
-            case QueryRunner.MatchOutcome.Rejected rejected -> new Resolution.Invalid(
-                    firstFailureMessage(rejected, pattern));
-            case QueryRunner.MatchOutcome.Matched matched -> resolved(matched.facts(), session, registry, all);
+            case QueryRunner.MatchOutcome.Rejected(var failures, var preambleLineCount) ->
+                    new Resolution.Invalid(firstFailureMessage(failures, preambleLineCount, pattern));
+            case QueryRunner.MatchOutcome.Matched(var facts) -> resolved(facts, session, registry, all);
         };
     }
 
@@ -89,11 +89,12 @@ final class PatternAddress {
         return ids.stream().map(id -> "$" + id).reduce((a, b) -> a + ", " + b).orElse("");
     }
 
-    private static String firstFailureMessage(QueryRunner.MatchOutcome.Rejected rejected, String pattern) {
-        return rejected.failures().stream()
+    private static String firstFailureMessage(
+            List<RuleBase.BuildFailure> failures, int preambleLineCount, String pattern) {
+        return failures.stream()
                 .findFirst()
                 .map(failure -> DiagnosticMapper.mapSyntheticQuery(
-                        failure, rejected.preambleLineCount(), pattern).message())
+                        failure, preambleLineCount, pattern).message())
                 .orElse("'" + pattern + "' was rejected");
     }
 

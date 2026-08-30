@@ -1,8 +1,6 @@
 package dev.kierat.drlshell;
 
 import java.util.List;
-import java.util.Optional;
-import java.util.OptionalInt;
 
 import org.jspecify.annotations.Nullable;
 
@@ -188,7 +186,7 @@ public sealed interface Outcome {
      * "stack trace on request" is deferred until a request mechanism exists, not lost.
      */
     record FireFailed(int firedBeforeFailure, List<RuleFiring> byRule, String ruleName, String message,
-            Optional<Throwable> cause) implements Outcome {}
+            @Nullable Throwable cause) implements Outcome {}
 
     /**
      * {@code /query <patterns>} (US-24): an ad-hoc query's matches. {@code columns} is
@@ -286,21 +284,20 @@ public sealed interface Outcome {
     /**
      * One row of a {@link RulesOverview} listing: a rule's snippet id (the join can in
      * principle miss, even though every real caller installs a rule into {@code RuleBase} and
-     * {@code SnippetStore} together and it never should in practice — {@code OptionalInt}
-     * says so honestly), name, salience and agenda group. {@code agendaGroup} is {@link
-     * Optional#empty()} whenever the rule declared none — never the engine's own default
-     * literal (C-15), so a rule is never shown as though its author assigned a group they did
-     * not.
+     * {@code SnippetStore} together and it never should in practice — {@code null} says so
+     * honestly), name, salience and agenda group. {@code agendaGroup} is {@code null} whenever
+     * the rule declared none — never the engine's own default literal (C-15), so a rule is
+     * never shown as though its author assigned a group they did not.
      */
-    record RuleSummary(OptionalInt snippetId, String name, int salience, Optional<String> agendaGroup) {}
+    record RuleSummary(@Nullable Integer snippetId, String name, int salience, @Nullable String agendaGroup) {}
 
     /**
      * {@code /rules <name>} (US-28): one rule's full attributes — salience, agenda group
-     * (same {@code Optional.empty()}-for-default treatment as {@link RuleSummary}), {@code
-     * no-loop}, {@code lock-on-active}, dialect — and its verbatim source, the same {@code
-     * SnippetStore} join {@code /list <id>} (US-26) already reads.
+     * (same {@code null}-for-default treatment as {@link RuleSummary}), {@code no-loop},
+     * {@code lock-on-active}, dialect — and its verbatim source, the same {@code SnippetStore}
+     * join {@code /list <id>} (US-26) already reads.
      */
-    record RuleDetailShown(OptionalInt snippetId, String name, int salience, Optional<String> agendaGroup,
+    record RuleDetailShown(@Nullable Integer snippetId, String name, int salience, @Nullable String agendaGroup,
             boolean noLoop, boolean lockOnActive, String dialect, String source) implements Outcome {}
 
     /**
@@ -469,14 +466,14 @@ public sealed interface Outcome {
      * engine gave for it — a single resource routinely draws more than one message, and
      * dropping all but the first would hide the one that actually explains the clash.
      *
-     * <p>{@code snippetId} is an {@code OptionalInt} for the same reason {@link RuleSummary}'s
-     * is: a build failure's path may be one this shell never wrote, and manufacturing an id
-     * for it would be inventing information (P-10). Deliberately <em>not</em> a
-     * {@link Diagnostic}: a diagnostic is located in text the user has just typed, and these
-     * failures are about snippets typed long ago, whose preamble line counts this command does
-     * not hold — a line number here would be a guess.
+     * <p>{@code snippetId} is {@code @Nullable} for the same reason {@link RuleSummary}'s is: a
+     * build failure's path may be one this shell never wrote, and manufacturing an id for it
+     * would be inventing information (P-10). Deliberately <em>not</em> a {@link Diagnostic}: a
+     * diagnostic is located in text the user has just typed, and these failures are about
+     * snippets typed long ago, whose preamble line counts this command does not hold — a line
+     * number here would be a guess.
      */
-    record BrokenSnippet(OptionalInt snippetId, String name, List<String> reasons) {}
+    record BrokenSnippet(@Nullable Integer snippetId, String name, List<String> reasons) {}
 
     record FieldSpec(String name, String type) {}
 
@@ -498,10 +495,10 @@ public sealed interface Outcome {
      * {@code line} could not be located in the snippet's own text — {@code sourceLine} is
      * empty in that same case, rather than inventing either.
      *
-     * <p>{@code snippetId} is empty for a diagnostic {@code Shell} manufactures before any
-     * resource ever reaches the engine — a {@code declare} block with no type name to key a
+     * <p>{@code snippetId} is {@code null} for a diagnostic {@code Shell} manufactures before
+     * any resource ever reaches the engine — a {@code declare} block with no type name to key a
      * snippet on, say — as opposed to one translated from an engine {@code Message}, which
      * always names the resource it was building.
      */
-    record Diagnostic(Optional<SnippetId> snippetId, String message, int line, @Nullable Integer column, String sourceLine) {}
+    record Diagnostic(@Nullable SnippetId snippetId, String message, int line, @Nullable Integer column, String sourceLine) {}
 }
