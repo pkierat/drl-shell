@@ -339,9 +339,16 @@ still reported in coordinates the user has never seen. (US-15, P-10, C-7)
   declared type's `Class` on every use and never caches it (<<c6>>). It carries the heaviest
   tests in the project.
 
-| `GlobalRegistry`
-| Declared globals, their types and current values; evaluates `/global` expressions and
-  reports an unassigned global as a located error rather than an NPE. (US-11)
+| `GlobalCommand`, `GlobalsCommand`
+| No dedicated registry class, built or needed: `KiePackage.getGlobalVariables()` (declared
+  globals and their types) and `session.getGlobals()` (assigned values) already answer both
+  `/global` and `/globals` directly. `/global` evaluates its expression through `FactCodec
+  .evaluateExpression` (US-23's own second real caller) and calls `KieSession.setGlobal`,
+  mapping its own two attributable `RuntimeException`s rather than pre-validating either
+  (US-11). An unassigned global dereferenced at fire time is *not* a located error the way a
+  build failure is — it is a `ConsequenceException` wrapping a plain `NullPointerException`,
+  reported through `Outcome.FireFailed`, corrected in place: the original prediction here
+  assumed a `Diagnostic`-shaped result that the engine does not produce for this case.
 
 | `QueryRunner`
 | Runs named queries and, for ad-hoc queries, synthesises a transient one. Also the engine
@@ -1568,10 +1575,12 @@ deleting it would have to be undone. Its Javadoc says so, rather than leaving a 
 infer it from an always-empty argument.
 
 `DiagnosticMapper` subtracts the preamble's line count per resource, so the offset varies
-with the number of active globals rather than being a constant (<<c4>>). Note the direction
-this makes error reporting move in: until `US-11` ships a global, the preamble is the package
-line alone, so the offset is currently a constant of one — a `DiagnosticMapper` change that
-happened to hard-code that would pass every test today and break on the first global.
+with the number of active globals rather than being a constant (<<c4>>) — confirmed live,
+US-11: `rulePreamble()` reflects the full active global set on every rule and query resource,
+and a rejected multi-resource invalidation batch (declaring or redefining a global that would
+break a dependent) is mapped through a second `DiagnosticMapper` entry point,
+`mapAgainstSnippet`, naming the currently-active snippet a candidate rewrite stands in for —
+never a phantom candidate id, since the whole batch is refused before any of it installs.
 
 *`DrlWriter` (US-29) is this preamble's inverse, not a second copy of it.* Every installed
 resource carries its own repeated copy of the active globals, forced by
@@ -2563,8 +2572,9 @@ spike.
   two measured traps: a returned collection flattening into one row per element, and a
   `void`-returning call being rejected outright at build time. The one residual limit: a
   genuinely `null` result and a `void` call are indistinguishable, both reporting no value.
-  Still resolved for `/global`, not yet built (`US-11`) — MVEL remains the answer there, since
-  a global is a plain value, not a function.
+  Confirmed for `/global`, US-11: MVEL is the answer there, since a global's assigned value is
+  a plain expression, not a function — `FactCodec.evaluateExpression`, `GlobalCommand`'s own
+  call, is the same MVEL path `/insert`'s value expressions already use, not `QueryRunner`'s.
 
 | 7
 | *Closed by measurement.* Ad-hoc queries cost 13.5 ms with 200 facts in working memory; no

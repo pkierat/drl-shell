@@ -126,4 +126,33 @@ public final class DiagnosticMapper {
 
         return new Outcome.Diagnostic(null, failure.message(), line, column, sourceLine);
     }
+
+    /**
+     * {@link #map}'s own arithmetic, for a failure against a snippet the caller already holds
+     * directly rather than one it could look up by the failure's own path — US-11's own shape:
+     * a rejected global-invalidation batch fails against a <em>candidate</em> path for a
+     * rewritten rule or query, one that (the whole batch having been refused) is never actually
+     * installed, so {@link ResourceNamer#idFor}'s own parse of {@code failure.path()} would
+     * name an id {@link SnippetStore} never heard of. The caller — {@code Shell.submitGlobal},
+     * which built the candidate batch and therefore already knows which <em>currently active</em>
+     * snippet each candidate path was standing in for — passes that snippet directly, and its
+     * own, real, already-installed id is what the returned {@code Diagnostic} names, not a
+     * phantom candidate id nobody could ever look up.
+     *
+     * @param preambleLineCount the preamble every resource in the invalidation batch shares —
+     *     one new {@code rulePreamble()}, identical for every rewritten rule and query
+     * @param snippet the currently active snippet whose candidate rewrite this failure was
+     *     reported against
+     */
+    public static Outcome.Diagnostic mapAgainstSnippet(RuleBase.BuildFailure failure, int preambleLineCount,
+            Snippet snippet) {
+        int line = failure.line() - preambleLineCount;
+        List<String> lines = snippet.verbatimSource().lines().toList();
+        boolean located = line >= 1 && line <= lines.size();
+
+        String sourceLine = located ? lines.get(line - 1) : "";
+        Integer column = located ? failure.column() : null;
+
+        return new Outcome.Diagnostic(snippet.id(), translate(failure.message()), line, column, sourceLine);
+    }
 }

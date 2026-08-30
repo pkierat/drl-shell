@@ -9,6 +9,7 @@ import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.junit.jupiter.api.AfterEach;
@@ -879,6 +880,104 @@ class RuleBaseTest {
             assertThat(ruleBase.factType("Person").orElseThrow().getFields())
                     .as("still the old, two-field shape — the candidate never touched the live one")
                     .extracting("name").containsExactly("name", "age");
+        }
+    }
+
+    /**
+     * US-11's own primitive: probing several resources replaced at once, before any of it
+     * touches the live session — {@code probeReplacement}'s own shape generalized to more than
+     * one changed resource (a global's own redefinition plus every dependent rule/query rewrite
+     * under its new preamble).
+     */
+    @Nested
+    @DisplayName("probeMultiReplacement: several resources replaced at once")
+    class MultiResourceProbe {
+
+        private static final String GLOBAL_LIST = "package shell;\nglobal java.util.List auditLog;\n";
+        private static final String GLOBAL_STRING = "package shell;\nglobal java.lang.String auditLog;\n";
+        private static final String RULE_USING_GLOBAL_AS_LIST = """
+                package shell;
+                global java.util.List auditLog;
+                rule "r"
+                when
+                    $p : Person()
+                then
+                    auditLog.add($p);
+                end
+                """;
+
+        @Test
+        @DisplayName("probe and live agree: every resource in the batch compiles together")
+        void probeAndLiveAgreeWhenTheWholeBatchCompiles() {
+            ruleBase = new RuleBase();
+            ruleBase.add("src/main/resources/shell/p1.drl", DECLARE_PERSON);
+            ruleBase.add("src/main/resources/shell/g1.drl", GLOBAL_LIST);
+            ruleBase.add("src/main/resources/shell/r1.drl", RULE_USING_GLOBAL_AS_LIST);
+
+            String rewrittenRule = RULE_USING_GLOBAL_AS_LIST.replace("$p);", "$p); System.out.println(1);");
+            RuleBase.BuildResult probe = ruleBase.probeMultiReplacement(
+                    List.of("src/main/resources/shell/r1.drl"),
+                    Map.of("src/main/resources/shell/r2.drl", rewrittenRule));
+            assertThat(probe).isInstanceOf(RuleBase.BuildResult.Success.class);
+
+            RuleBase.BuildResult live = ruleBase.replace("src/main/resources/shell/r1.drl",
+                    "src/main/resources/shell/r2.drl", rewrittenRule);
+            assertThat(live)
+                    .as("the candidate's verdict was the live build's verdict")
+                    .isInstanceOf(RuleBase.BuildResult.Success.class);
+        }
+
+        @Test
+        @DisplayName("probe and live agree: a global redefined to an incompatible type breaks a "
+                + "dependent rule in the same batch")
+        void probeAndLiveAgreeOnAnIncompatibleGlobalRedefinition() {
+            ruleBase = new RuleBase();
+            ruleBase.add("src/main/resources/shell/p1.drl", DECLARE_PERSON);
+            ruleBase.add("src/main/resources/shell/g1.drl", GLOBAL_LIST);
+            ruleBase.add("src/main/resources/shell/r1.drl", RULE_USING_GLOBAL_AS_LIST);
+
+            String ruleUnderNewGlobalType = RULE_USING_GLOBAL_AS_LIST.replace(
+                    "global java.util.List auditLog;", "global java.lang.String auditLog;");
+            RuleBase.BuildResult probe = ruleBase.probeMultiReplacement(
+                    List.of("src/main/resources/shell/g1.drl", "src/main/resources/shell/r1.drl"),
+                    Map.of("src/main/resources/shell/g2.drl", GLOBAL_STRING,
+                            "src/main/resources/shell/r2.drl", ruleUnderNewGlobalType));
+            assertThat(probe).isInstanceOfSatisfying(RuleBase.BuildResult.Rejected.class,
+                    rejected -> assertThat(rejected.failures())
+                            .extracting(RuleBase.BuildFailure::message)
+                            .anySatisfy(message -> assertThat(message).contains("add")));
+        }
+
+        @Test
+        @DisplayName("a rejected multi-probe touches nothing live: the old global, the old rule, "
+                + "and every fact survive untouched")
+        void aRejectedProbeTouchesNothingLive() {
+            ruleBase = new RuleBase();
+            ruleBase.add("src/main/resources/shell/p1.drl", DECLARE_PERSON);
+            ruleBase.add("src/main/resources/shell/g1.drl", GLOBAL_LIST);
+            ruleBase.add("src/main/resources/shell/r1.drl", RULE_USING_GLOBAL_AS_LIST);
+            KieSession session = ruleBase.session();
+            FactType person = ruleBase.factType("Person").orElseThrow();
+            Object ann;
+            try {
+                ann = person.newInstance();
+            } catch (Exception e) {
+                throw new AssertionError(e);
+            }
+            session.insert(ann);
+
+            String ruleUnderNewGlobalType = RULE_USING_GLOBAL_AS_LIST.replace(
+                    "global java.util.List auditLog;", "global java.lang.String auditLog;");
+            RuleBase.BuildResult probe = ruleBase.probeMultiReplacement(
+                    List.of("src/main/resources/shell/g1.drl", "src/main/resources/shell/r1.drl"),
+                    Map.of("src/main/resources/shell/g2.drl", GLOBAL_STRING,
+                            "src/main/resources/shell/r2.drl", ruleUnderNewGlobalType));
+            assertThat(probe).isInstanceOf(RuleBase.BuildResult.Rejected.class);
+
+            assertThat(session.getFactCount()).isEqualTo(1);
+            assertThat(ruleBase.session().getKieBase().getKiePackage("shell").getGlobalVariables())
+                    .as("still the old List type — the candidate never touched the live global")
+                    .anySatisfy(g -> assertThat(g.toString()).contains("java.util.List"));
         }
     }
 }

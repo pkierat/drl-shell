@@ -180,4 +180,43 @@ public sealed interface Snippet {
             return new Query(id, definedName, verbatimSource, resourcePath, newStatus);
         }
     }
+
+    /**
+     * A {@code global} declaration (US-11). Carries its declared type beside the name every
+     * other kind already carries — {@code /globals} needs it, and so does {@code Shell
+     * .submitGlobal}'s own invalidation batch, which must build the global's own new resource
+     * content without re-parsing {@code verbatimSource} a second time.
+     *
+     * <p>Unlike {@link Import}, a global is <em>not</em> sticky (C-20's own contrast, measured):
+     * redefining one under the same name, even with a different declared type, is an ordinary
+     * redefinition — {@link SnippetStore#installGlobal} supersedes by name exactly as {@link
+     * Rule}/{@link Function}/{@link Query} already do, with no extra binding to protect.
+     */
+    record Global(
+            SnippetId id,
+            String definedName,
+            String declaredType,
+            String verbatimSource,
+            String resourcePath,
+            SnippetStatus status) implements Snippet {
+
+        public Global {
+            java.util.Objects.requireNonNull(id, "id");
+            java.util.Objects.requireNonNull(definedName, "definedName");
+            java.util.Objects.requireNonNull(declaredType, "declaredType");
+            java.util.Objects.requireNonNull(verbatimSource, "verbatimSource");
+            java.util.Objects.requireNonNull(resourcePath, "resourcePath");
+            java.util.Objects.requireNonNull(status, "status");
+        }
+
+        @Override
+        public SnippetKind kind() {
+            return SnippetKind.GLOBAL;
+        }
+
+        @Override
+        public Snippet withStatus(SnippetStatus newStatus) {
+            return new Global(id, definedName, declaredType, verbatimSource, resourcePath, newStatus);
+        }
+    }
 }

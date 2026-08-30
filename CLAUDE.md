@@ -319,6 +319,44 @@ type. Three things to know:
   evaluating any argument — cheaper, and the engine's own message for that shape names neither
   the parameter names nor their types.
 
+**`US-11` is done** ([`us-11.adoc`](docs/tasks/M5/us-11.adoc)) — the milestone's hard story, the
+only one of the four construct stories that touches `D-3`'s preamble-invalidation mechanism.
+`global <type> <name>`, `/global <name> = <expr>` and `/globals` all ship, and `Shell.submit`'s
+`default -> "... is not supported yet"` branch is **gone**: every `SnippetKind` has had a case
+since this landed, and the `switch` is exhaustive over the enum (`P-12`). Four things to know:
+
+* **A global redefinition that would break a dependent rule is refused *before* the global's
+  own resource changes live — a third instance of the "probe before mutating" discipline `C-18`
+  and Open Question 12 already established, now generalized to several resources at once**
+  (`RuleBase.probeMultiReplacement`). Measured directly, and not in the milestone plan itself:
+  redefining `global java.util.List auditLog` to `java.lang.String` while a rule calls
+  `auditLog.add(...)` is `Rejected`, cleanly, as soon as the *dependent rule's own rewrite*
+  is attempted — but a naive design that replaced the global live *first*, then rewrote
+  dependents one at a time, would leave that one rule's resource permanently stale on exactly
+  this failure, reintroducing the "two live resources, conflicting declarations" hazard the
+  redefine-by-name discipline was supposed to close, through the failure path instead of the
+  happy one. The whole batch — the global's own new/changed resource, plus every active rule
+  and query rewritten under the new preamble — is probed as one candidate overlay first;
+  nothing commits until that probe is clean.
+* **The milestone plan's own predicted "rejection variant for a global type conflict" turned
+  out unneeded.** The existing `Outcome.Rejected`/`Diagnostic` shape already covers it, once
+  `DiagnosticMapper` can locate a failure in a snippet *other* than the one just submitted —
+  `mapAgainstSnippet`, handed the currently-active snippet directly rather than deriving one
+  from the failure's own path (a rejected batch's candidate paths are never installed, so
+  `ResourceNamer.idFor` plus a `SnippetStore` lookup would find nothing).
+* **The silent "two live conflicting globals" hazard `<<globals-hazards>>` measured is closed
+  by construction, the identical fix `US-09` already applied for the duplicate-function
+  diagnostic:** `Shell.submitGlobal` always redefines by name (`snippetStore.activeByName` +
+  `RuleBase.replace`), so two live resources never simultaneously declare the same global name
+  through the real shell. The raw hazard is pinned in `GlobalContractTest` as unreachable
+  through `Shell`, not guarded against a second way.
+* **The consumed-activation note on a thrown consequence is general, not global-specific** —
+  measured directly: the activation for a fact is discarded on *any* thrown consequence,
+  whether or not a null global was the cause. `TextRenderer.fireFailed` states it
+  unconditionally rather than sniffing the exception's own text, closing the milestone plan's
+  own `<<unassigned>>` finding (an author who fixes exactly what the error told them to fix and
+  fires again must not see a bare, unexplained `0`).
+
 Two things from M3 worth knowing before touching the introspection or
 confirmation layers again:
 

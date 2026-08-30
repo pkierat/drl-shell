@@ -2,7 +2,9 @@ package dev.kierat.drlshell;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
@@ -40,10 +42,9 @@ import dev.kierat.drlshell.memory.FactHandleRegistry;
  * throws for user input (task T8's own done-when) — a construct this shell does not yet
  * support becomes {@link Outcome.NoOp}, never an exception.
  *
- * <p>{@code IMPORT}, {@code DECLARE}, {@code RULE}, {@code FUNCTION} (US-09) and, since
- * US-10, {@code QUERY} snippets reach {@link RuleBase}. {@link SnippetStore} has no install
- * method for {@code GLOBAL} yet (see {@link SnippetKind}'s Javadoc), so it is reported as a
- * no-op rather than pretended into an outcome it cannot honestly produce, until US-11 lands.
+ * <p>Every {@link SnippetKind} reaches {@link RuleBase} now — {@code GLOBAL} was the last, as
+ * of US-11, and {@link #submit}'s own {@code switch} is exhaustive over the enum (`P-12`): a
+ * seventh kind cannot compile without a case here.
  */
 public final class Shell implements AutoCloseable {
 
@@ -65,6 +66,14 @@ public final class Shell implements AutoCloseable {
     private static final Pattern IMPORT_STATEMENT =
             Pattern.compile("^\\s*import\\s+(static\\s+)?([\\w.$]+(?:\\.\\*)?)\\s*;?\\s*$");
     private static final String ANONYMOUS_RULE_PREFIX = "$anon$";
+
+    // US-11. Single-line like IMPORT_STATEMENT, trailing ';' optional for the same reason
+    // (InputClassifier's own GLOBAL completion rule, mirroring IMPORT's). The type's character
+    // class is FUNCTION_HEADER's own ([\w.\[\]<>]+) — a global's declared type is written the
+    // same way a function's return type is (dotted name, optional generic argument, optional
+    // array brackets). Group 1 is the type, group 2 the name.
+    private static final Pattern GLOBAL_STATEMENT =
+            Pattern.compile("^\\s*global\\s+([\\w.\\[\\]<>]+)\\s+([A-Za-z_]\\w*)\\s*;?\\s*$");
 
     // US-09. Same-line requirement as DECLARE_NAME/RULE_NAME, for the same reason: a
     // function's name always follows "function" on that construct's own opening line, in
@@ -97,12 +106,15 @@ public final class Shell implements AutoCloseable {
         // out of CommandRegistry's registration order with no second, separately-maintained
         // ordering table. /eval (US-09) is this registry's second real entry, /insert
         // (US-16 task T7) its third, /facts (US-20 task T5) its fourth, /fire (US-21 task T5)
-        // its fifth, /query (US-24 task T5) its sixth, /delete (US-18 task T5) its seventh,
-        // /update (US-17 task T5) its eighth, /list (US-26 task T5) its ninth, /rules and
-        // /types (US-28 task T6) its tenth and eleventh, /drop (US-27 task T5) its twelfth,
-        // /save (US-29 task T5) its thirteenth, /classpath (US-04 task T6) its fourteenth and
-        // /reset (US-03 task T4) its fifteenth — every other /command is reported as unknown
-        // (US-05) until its own story lands.
+        // its fifth, /global and /globals (US-11) its sixth and seventh — Working Memory's own
+        // block, extended once a global's *value* became session state to inspect, the same
+        // category /facts already belongs to even though the bare `global` keyword's own Epic
+        // is B, like a function's or a query's — /query (US-24 task T5) its eighth, /delete
+        // (US-18 task T5) its ninth, /update (US-17 task T5) its tenth, /list (US-26 task T5)
+        // its eleventh, /rules and /types (US-28 task T6) its twelfth and thirteenth, /drop
+        // (US-27 task T5) its fourteenth, /save (US-29 task T5) its fifteenth, /classpath
+        // (US-04 task T6) its sixteenth and /reset (US-03 task T4) its seventeenth — every
+        // other /command is reported as unknown (US-05) until its own story lands.
         //
         // /classpath and /reset are registered second and third, right after /help and ahead
         // of /eval, even though /reset is not this milestone's oldest command: registration
@@ -142,6 +154,8 @@ public final class Shell implements AutoCloseable {
                 new FactsCommand(factHandleRegistry, factCodec, this::session,
                         name -> ruleBase().factType(name)),
                 new FireCommand(this::session),
+                new GlobalCommand(this::session, factCodec),
+                new GlobalsCommand(this::ruleBase, factCodec),
                 new QueryCommand(this::ruleBase, this::primeAgendaIfSafe, this::rulePreamble, factCodec, snippetStore),
                 new DeleteCommand(factHandleRegistry, factCodec, this::session,
                         this::ruleBase, this::primeAgendaIfSafe, this::rulePreamble),
@@ -435,8 +449,10 @@ public final class Shell implements AutoCloseable {
             case RULE -> submitRule(verbatimSource);
             case FUNCTION -> submitFunction(verbatimSource);
             case QUERY -> submitQuery(verbatimSource);
-            // GLOBAL still falls through here until US-11 lands.
-            default -> new Outcome.NoOp(kind + " is not supported yet");
+            // US-11: every SnippetKind now has a case — no default branch left to fall
+            // through to, and none is written (P-12): a seventh kind cannot compile without
+            // its own case here.
+            case GLOBAL -> submitGlobal(verbatimSource);
         };
     }
 
@@ -535,6 +551,22 @@ public final class Shell implements AutoCloseable {
                 .map(Snippet.Import.class::cast)
                 .filter(imported -> !imported.staticImport())
                 .map(Snippet.Import::fullyQualifiedName)
+                .toList();
+    }
+
+    /**
+     * Every active {@code global} declaration's own line, each normalized to end in {@code ;}
+     * (DRL's own terminator — the classifier accepts the line with or without one, {@code
+     * IMPORT_STATEMENT}'s own precedent, US-06) — what {@link #rulePreamble()} prepends to
+     * every rule and query resource (US-11, closing the claim {@code rulePreamble}'s own
+     * Javadoc has made since US-08 task T4). Mirrors {@link #activeImportedTypeNames()}'s own
+     * shape exactly, one kind over.
+     */
+    private List<String> activeGlobalDeclarations() {
+        return snippetStore.activeByKind(SnippetKind.GLOBAL).stream()
+                .map(Snippet::verbatimSource)
+                .map(String::strip)
+                .map(line -> line.endsWith(";") ? line : line + ";")
                 .toList();
     }
 
@@ -841,6 +873,187 @@ public final class Shell implements AutoCloseable {
     }
 
     /**
+     * US-11: the story's own centre of gravity. A global's own resource is cheap in isolation
+     * (`declarePreamble()`'s own shape — a `global` line never needs to see another global), but
+     * {@code C-1} makes every active rule and query resource carry its own copy of the full
+     * global set, so declaring or redefining one means <em>rewriting every one of them</em>
+     * under a new preamble — and that rewrite must be proven to compile, as a whole batch,
+     * before any of it — including the global's own resource — touches the live session.
+     * Sequentially committing live and hoping would leave a dependent's stale preamble behind on
+     * any failure partway through, reintroducing the exact "two live resources, conflicting
+     * declarations" hazard `<<probe-first>>` exists to close (`docs/tasks/M5/us-11.adoc`'s own
+     * `<<why-this-story-next>>`, third finding).
+     *
+     * <p>Redefinition is by name (`snippetStore.activeByName`), the same kind-agnostic
+     * mechanism `submitRule`/`submitFunction`/`submitQuery` already use — never a second,
+     * `installImport`-style sticky binding: `C-20`'s own contrast, measured, is that a global
+     * genuinely can be redefined, even to a different type, as long as nothing that depends on
+     * it breaks (checked by the probe below, not pre-judged here).
+     *
+     * <p>No {@link #primeAgendaIfSafe()} call anywhere in this method: {@code C-10} is about a
+     * <em>never-fired</em> fact being matched twice by a <em>newly installed</em> left-hand
+     * side, and rewriting a rule's preamble introduces no new LHS for any rule — the re-fire
+     * `<<refire>>` measures is a different, desired phenomenon (an already-fired fact
+     * re-matching a rule whose preamble changed), reported below via the invalidation counts,
+     * never suppressed by priming.
+     */
+    private Outcome submitGlobal(String verbatimSource) {
+        Matcher matcher = GLOBAL_STATEMENT.matcher(verbatimSource.strip());
+        if (!matcher.matches()) {
+            return new Outcome.Rejected(List.of(new Outcome.Diagnostic(
+                    null, "cannot read a type and name from this global declaration",
+                    1, null, verbatimSource.strip())));
+        }
+        String declaredType = matcher.group(1);
+        String definedName = matcher.group(2);
+        String normalizedLine = normalizedGlobalLine(verbatimSource);
+
+        Optional<Snippet> previousActive = snippetStore.activeByName(definedName);
+        PreambleBuilder.Preamble newRulePreamble =
+                PreambleBuilder.build(List.of(), globalDeclarationsWith(definedName, normalizedLine));
+
+        List<Snippet> rulesToRewrite = snippetStore.activeByKind(SnippetKind.RULE);
+        List<Snippet> queriesToRewrite = snippetStore.activeByKind(SnippetKind.QUERY);
+
+        // Every candidate path is allocated up front, in the exact order the commit phase below
+        // installs them — previewNextId() only peeks (D-1's own "no reservation" contract), so
+        // the sequence nextId, nextId + 1, ... is predicted here and then reproduced exactly,
+        // safe only because the shell is single-threaded (SnippetStore's own class Javadoc) and
+        // nothing else can call an install* method in between.
+        int nextValue = snippetStore.previewNextId().value();
+        SnippetId globalId = new SnippetId(nextValue++);
+        String globalPath = ResourceNamer.path(globalId);
+        List<String> rulePaths = new ArrayList<>();
+        for (int i = 0; i < rulesToRewrite.size(); i++) {
+            rulePaths.add(ResourceNamer.path(new SnippetId(nextValue++)));
+        }
+        List<String> queryPaths = new ArrayList<>();
+        for (int i = 0; i < queriesToRewrite.size(); i++) {
+            queryPaths.add(ResourceNamer.path(new SnippetId(nextValue++)));
+        }
+
+        List<String> pathsToRemove = new ArrayList<>();
+        Map<String, String> newContentByPath = new LinkedHashMap<>();
+        // Every candidate path's own currently-active snippet, if it stands in for a rewrite
+        // rather than the global's own new content — a rejected probe's failures name a
+        // candidate path that will never be installed, so mapping a failure back to something
+        // the author can actually look up means mapping it back to *this*, not to SnippetStore
+        // (DiagnosticMapper.mapAgainstSnippet's own reasoning).
+        Map<SnippetId, Snippet> rewriteTargetsByNewId = new LinkedHashMap<>();
+        String globalContent = declarePreamble().text() + normalizedLine + "\n";
+        previousActive.ifPresent(prev -> pathsToRemove.add(prev.resourcePath()));
+        newContentByPath.put(globalPath, globalContent);
+        for (int i = 0; i < rulesToRewrite.size(); i++) {
+            Snippet rule = rulesToRewrite.get(i);
+            pathsToRemove.add(rule.resourcePath());
+            newContentByPath.put(rulePaths.get(i), newRulePreamble.text() + rule.verbatimSource());
+            rewriteTargetsByNewId.put(
+                    ResourceNamer.idFor(rulePaths.get(i)).orElseThrow(), rule);
+        }
+        for (int i = 0; i < queriesToRewrite.size(); i++) {
+            Snippet query = queriesToRewrite.get(i);
+            pathsToRemove.add(query.resourcePath());
+            newContentByPath.put(queryPaths.get(i), newRulePreamble.text() + query.verbatimSource());
+            rewriteTargetsByNewId.put(
+                    ResourceNamer.idFor(queryPaths.get(i)).orElseThrow(), query);
+        }
+
+        RuleBase.BuildResult probe = ruleBase.probeMultiReplacement(pathsToRemove, newContentByPath);
+        if (probe instanceof RuleBase.BuildResult.Rejected(var failures)) {
+            return rejectedGlobalBatch(failures, globalId, rewriteTargetsByNewId,
+                    declarePreamble().lineCount(), newRulePreamble.lineCount(), verbatimSource);
+        }
+
+        // The probe above already proved the whole batch compiles together (C-8's own
+        // "candidate's verdict is the live build's verdict", confirmed a third time for this
+        // caller by RuleBaseTest's own MultiResourceProbe) — committed sequentially below with
+        // no further disagreement check, the same trust submitDeclaration's own Open Question
+        // 12 probe already places in a single-resource version of this exact guarantee.
+        build(globalPath, globalContent, previousActive.orElse(null));
+        SnippetStore.InstallResult globalInstall =
+                snippetStore.installGlobal(definedName, declaredType, verbatimSource, globalPath);
+
+        for (int i = 0; i < rulesToRewrite.size(); i++) {
+            Snippet rule = rulesToRewrite.get(i);
+            ruleBase.replace(rule.resourcePath(), rulePaths.get(i),
+                    newRulePreamble.text() + rule.verbatimSource());
+            snippetStore.installRule(rule.definedName(), rule.verbatimSource(), rulePaths.get(i));
+        }
+        for (int i = 0; i < queriesToRewrite.size(); i++) {
+            Snippet query = queriesToRewrite.get(i);
+            ruleBase.replace(query.resourcePath(), queryPaths.get(i),
+                    newRulePreamble.text() + query.verbatimSource());
+            snippetStore.installQuery(query.definedName(), query.verbatimSource(), queryPaths.get(i));
+        }
+
+        int rulesInvalidated = rulesToRewrite.size();
+        int queriesInvalidated = queriesToRewrite.size();
+        return previousActive
+                .map(prev -> (Outcome) new Outcome.GlobalRedeclared(globalInstall.installed().id().value(),
+                        prev.id().value(), definedName, declaredType, rulesInvalidated, queriesInvalidated))
+                .orElseGet(() -> new Outcome.GlobalDeclared(globalInstall.installed().id().value(),
+                        definedName, declaredType, rulesInvalidated, queriesInvalidated));
+    }
+
+    /**
+     * Every currently active global's own line, {@code definedName}'s own current one excluded
+     * (it is being superseded, whether this is a first declaration or a redefinition — either
+     * way {@code normalizedNewLine} is its replacement), plus {@code normalizedNewLine} itself —
+     * what the <em>new</em> {@code rulePreamble()} must reflect before it has actually been
+     * installed anywhere, since the probe needs to see the post-change world before any of it is
+     * live.
+     */
+    private List<String> globalDeclarationsWith(String definedName, String normalizedNewLine) {
+        List<String> lines = new ArrayList<>();
+        for (Snippet global : snippetStore.activeByKind(SnippetKind.GLOBAL)) {
+            if (!global.definedName().equals(definedName)) {
+                lines.add(normalizedGlobalLine(global.verbatimSource()));
+            }
+        }
+        lines.add(normalizedNewLine);
+        return lines;
+    }
+
+    /** {@code global <type> <name>} normalized to end in {@code ;} — see {@link #activeGlobalDeclarations()}. */
+    private static String normalizedGlobalLine(String verbatimSource) {
+        String stripped = verbatimSource.strip();
+        return stripped.endsWith(";") ? stripped : stripped + ";";
+    }
+
+    /**
+     * Maps every failure from a rejected invalidation batch to a located {@link
+     * Outcome.Diagnostic} — the global's own new resource maps through the ordinary {@link
+     * DiagnosticMapper#map} (the caller already holds that exact text), but a failure against
+     * any <em>other</em> candidate path in the batch is against a pre-existing rule or query the
+     * user did not just type — never installed under that candidate path either, since the whole
+     * batch is refused — so it maps through {@link DiagnosticMapper#mapAgainstSnippet} instead,
+     * named by {@code rewriteTargetsByNewId} rather than derived from the failing path itself.
+     * This is the attributable "which dependent broke" naming `docs/tasks/M5/us-11.adoc`'s own
+     * DoD calls for, in place of the milestone plan's own predicted (and, on inspection,
+     * unneeded) dedicated rejection variant (`P-4`: the existing {@code Rejected}/
+     * {@code Diagnostic} shape already covers it, once it can name a snippet other than the one
+     * just submitted).
+     */
+    private Outcome.Rejected rejectedGlobalBatch(List<RuleBase.BuildFailure> failures, SnippetId globalId,
+            Map<SnippetId, Snippet> rewriteTargetsByNewId, int declarePreambleLineCount,
+            int rulePreambleLineCount, String verbatimSource) {
+        List<Outcome.Diagnostic> diagnostics = failures.stream()
+                .map(failure -> {
+                    Optional<SnippetId> failureId = ResourceNamer.idFor(failure.path());
+                    if (failureId.isPresent() && failureId.get().equals(globalId)) {
+                        return DiagnosticMapper.map(failure, declarePreambleLineCount, verbatimSource);
+                    }
+                    Snippet target = failureId.map(rewriteTargetsByNewId::get).orElseThrow(
+                            () -> new IllegalStateException(
+                                    "engine reported a failure against a path outside this batch: "
+                                            + failure.path()));
+                    return DiagnosticMapper.mapAgainstSnippet(failure, rulePreambleLineCount, target);
+                })
+                .toList();
+        return new Outcome.Rejected(diagnostics);
+    }
+
+    /**
      * Mirrors {@link #ruleOutcome}, generalised to a {@code kind} and a parameter/field list —
      * {@code Outcome.Defined}/{@code Outcome.Replaced} already carry {@code List<FieldSpec>},
      * and a function's parameter list and a query's are the same shape, so both kinds share
@@ -1028,11 +1241,14 @@ public final class Shell implements AutoCloseable {
     /**
      * A rule resource's preamble (C-1): every active global, rebuilt whenever one changes,
      * since a rule can see a global only in its own resource. Imports are <em>not</em> here
-     * — C-1's own correction, measured 2026-08-30. Identical to {@link #declarePreamble} in
-     * value until `US-11` exists — deliberately not identical in code path, so that day does
-     * not require revisiting this one (US-08 task T4). Called by {@code submitRule} (task T5).
+     * — C-1's own correction, measured 2026-08-30. Wired for real by US-11: this method's own
+     * value was identical to {@link #declarePreamble}'s until then only because {@link
+     * #activeGlobalDeclarations()} was always empty, never because the two shared a policy —
+     * kept as its own call site precisely so this day would not require revisiting that one
+     * (US-08 task T4). Called by {@code submitRule}/{@code submitQuery}, and by {@code
+     * submitGlobal}'s own invalidation batch for every resource it rewrites (US-11).
      */
     private PreambleBuilder.Preamble rulePreamble() {
-        return PreambleBuilder.build(List.of(), List.of());
+        return PreambleBuilder.build(List.of(), activeGlobalDeclarations());
     }
 }

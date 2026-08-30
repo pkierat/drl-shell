@@ -1585,4 +1585,101 @@ class TextRendererTest {
             assertThat(TextRenderer.render(new Outcome.SessionReset(), quiet)).isEmpty();
         }
     }
+
+    @Nested
+    @DisplayName("Globals (US-11)")
+    class GlobalsRendering {
+
+        @Test
+        @DisplayName("GlobalDeclared with nothing invalidated: no trailing re-fire line")
+        void rendersAPlainGlobalDeclaration() {
+            Outcome.GlobalDeclared declared =
+                    new Outcome.GlobalDeclared(5, "auditLog", "java.util.List", 0, 0);
+
+            assertThat(TextRenderer.render(declared, PLAIN).orElseThrow())
+                    .isEqualTo("Declared global java.util.List auditLog  [snippet 5]");
+        }
+
+        @Test
+        @DisplayName("GlobalDeclared with invalidated rules and queries names both counts")
+        void rendersTheInvalidationCount() {
+            Outcome.GlobalDeclared declared =
+                    new Outcome.GlobalDeclared(5, "auditLog", "java.util.List", 2, 1);
+
+            String rendered = TextRenderer.render(declared, PLAIN).orElseThrow();
+
+            assertThat(rendered).contains("Declared global java.util.List auditLog  [snippet 5]");
+            assertThat(rendered).contains("2 rules").contains("1 query").contains("/fire");
+        }
+
+        @Test
+        @DisplayName("GlobalRedeclared carries the [snippet N, was snippet M] suffix RULE's own wording uses")
+        void rendersARedeclaration() {
+            Outcome.GlobalRedeclared redeclared =
+                    new Outcome.GlobalRedeclared(6, 5, "auditLog", "java.lang.String", 0, 0);
+
+            assertThat(TextRenderer.render(redeclared, PLAIN).orElseThrow())
+                    .isEqualTo("Redeclared global java.lang.String auditLog  [snippet 6, was snippet 5]");
+        }
+
+        @Test
+        @DisplayName("GlobalAssigned renders 'name = value', D-16's own value notation")
+        void rendersAnAssignment() {
+            Outcome.GlobalAssigned assigned = new Outcome.GlobalAssigned("auditLog", "[]");
+
+            assertThat(TextRenderer.render(assigned, PLAIN).orElseThrow()).isEqualTo("auditLog = []");
+        }
+
+        @Test
+        @DisplayName("GlobalsListed: an aligned table, one row per declared global")
+        void rendersAGlobalsTable() {
+            Outcome.GlobalsListed listed = new Outcome.GlobalsListed(List.of(
+                    new Outcome.GlobalRow("auditLog", "java.util.List", "null")));
+
+            String rendered = TextRenderer.render(listed, PLAIN).orElseThrow();
+
+            assertThat(rendered).contains("auditLog").contains("java.util.List").contains("null");
+            assertThat(rendered).contains("1 global(s)");
+        }
+
+        @Test
+        @DisplayName("GlobalsListed with no globals declared says so plainly, not an empty table")
+        void rendersNoGlobals() {
+            assertThat(TextRenderer.render(new Outcome.GlobalsListed(List.of()), PLAIN).orElseThrow())
+                    .isEqualTo("no globals");
+        }
+
+        @Test
+        @DisplayName("none of the four are suppressed except GlobalDeclared/GlobalRedeclared/"
+                + "GlobalAssigned under --quiet, matching Defined/Replaced's own treatment; "
+                + "GlobalsListed is the command's entire answer, never suppressed")
+        void quietSuppressesOnlyTheConfirmations() {
+            TextRenderer.Options quiet = new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH);
+
+            assertThat(TextRenderer.render(
+                    new Outcome.GlobalDeclared(1, "x", "int", 0, 0), quiet)).isEmpty();
+            assertThat(TextRenderer.render(
+                    new Outcome.GlobalRedeclared(2, 1, "x", "int", 0, 0), quiet)).isEmpty();
+            assertThat(TextRenderer.render(
+                    new Outcome.GlobalAssigned("x", "1"), quiet)).isEmpty();
+            assertThat(TextRenderer.render(
+                    new Outcome.GlobalsListed(List.of()), quiet)).isPresent();
+        }
+    }
+
+    @Nested
+    @DisplayName("FireFailed's own consumed-activation note (US-11)")
+    class FireFailedConsumedActivation {
+
+        @Test
+        @DisplayName("unconditional — present regardless of the failure's own cause")
+        void appearsRegardlessOfCause() {
+            Outcome.FireFailed failed = new Outcome.FireFailed(0, List.of(), "audit",
+                    "Cannot invoke \"java.util.List.add(Object)\" because \"auditLog\" is null", null);
+
+            String rendered = TextRenderer.render(failed, PLAIN).orElseThrow();
+
+            assertThat(rendered).contains("re-insert").contains("/update");
+        }
+    }
 }

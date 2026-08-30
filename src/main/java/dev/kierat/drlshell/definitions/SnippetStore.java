@@ -63,6 +63,29 @@ public final class SnippetStore {
     }
 
     /**
+     * Installs a {@code global} declaration as the new {@code ACTIVE} snippet for {@code
+     * definedName} (US-11) — the redefinition bookkeeping is the same kind-agnostic {@link
+     * #activeByName} lookup {@link #installRule}/{@link #installFunction}/{@link #installQuery}
+     * already use, deliberately not {@link #installImport}'s own extra-key scheme: a global is
+     * not sticky like an import (C-20's own contrast, measured) — redefining one under the same
+     * name, even with a different {@code declaredType}, is an ordinary redefinition, with no
+     * binding surviving its own resource's removal. Kept as its own method rather than a case
+     * in the shared private {@link #install} helper, which has no {@code declaredType}
+     * parameter to pass through — the same reason {@link #installImport} stands alone.
+     */
+    public InstallResult installGlobal(String definedName, String declaredType,
+            String verbatimSource, String resourcePath) {
+        Optional<Snippet> previous = activeByName(definedName);
+        previous.ifPresent(old -> byId.put(old.id(), old.withStatus(SnippetStatus.OVERWRITTEN)));
+
+        SnippetId id = new SnippetId(nextId++);
+        Snippet installed = new Snippet.Global(
+                id, definedName, declaredType, verbatimSource, resourcePath, SnippetStatus.ACTIVE);
+        byId.put(id, installed);
+        return new InstallResult(installed, previous.orElse(null));
+    }
+
+    /**
      * Installs an import (US-06). {@code definedName} is the simple name it introduces into
      * scope — {@code Order} for {@code com.acme.pricing.Order}, {@code max} for
      * {@code import static java.lang.Math.max} — which is what {@code /list} shows and what

@@ -448,6 +448,60 @@ public sealed interface Outcome {
     record ImportRebindingRefused(String name, String boundFullyQualifiedName, int boundSnippetId,
             String attemptedFullyQualifiedName) implements Outcome {}
 
+    // -------------------------------------------------------------------------- US-11: globals
+
+    /**
+     * A {@code global} declared for the first time (US-11). Not {@link Defined} with {@code
+     * SnippetKind.GLOBAL}: a global carries its declared type and its own invalidation count,
+     * neither of which {@code Defined}'s shared shape (snippet id, kind, name, fields) has room
+     * for, and every other kind reusing that shape needs neither.
+     *
+     * <p>{@code rulesInvalidated}/{@code queriesInvalidated} are how many active rule/query
+     * resources this declaration rewrote under the new preamble — zero for the first global in
+     * an empty session, but never assumed zero (C-1: even a session's <em>first</em> global must
+     * rewrite every pre-existing rule and query, since each needs its own preamble copy). The
+     * milestone plan's own {@code <<refire>>} finding is that this rewrite has a real re-fire
+     * cost the author must be told about, not left to discover on the next {@code /fire}.
+     */
+    record GlobalDeclared(int snippetId, String name, String declaredType,
+            int rulesInvalidated, int queriesInvalidated) implements Outcome {}
+
+    /**
+     * A {@code global} redeclared under a name already active (US-11) — {@code declaredType} may
+     * or may not differ from the superseded snippet's own; either is an ordinary redefinition
+     * (C-20's own contrast with an import's sticky binding, measured: a global is not sticky).
+     * By the time this is ever constructed, {@code RuleBase.probeMultiReplacement} has already
+     * proven the whole invalidation batch compiles together, so a redefinition that would break
+     * a dependent never reaches this far — it is refused as {@link Rejected} instead, with
+     * nothing changed.
+     */
+    record GlobalRedeclared(int snippetId, int previousSnippetId, String name, String declaredType,
+            int rulesInvalidated, int queriesInvalidated) implements Outcome {}
+
+    /**
+     * {@code /global <name> = <expr>} (US-11): the expression evaluated once through {@code
+     * FactCodec.evaluateExpression} (US-23's own addition, its second real caller) and set via
+     * {@code KieSession.setGlobal}. {@code renderedValue} is the same D-16 notation every other
+     * value in this shell uses, via {@code FactCodec.renderAny} — the story's own "confirmed
+     * with the value's type" is exactly what that rendering already carries for a declared-type
+     * value.
+     */
+    record GlobalAssigned(String name, String renderedValue) implements Outcome {}
+
+    /**
+     * {@code /globals}' whole answer (US-11): every <em>declared</em> global
+     * ({@code KiePackage.getGlobalVariables()}, present from the moment it is declared, before
+     * any assignment) joined with whichever are currently <em>assigned</em>
+     * ({@code session.getGlobals()}) — two different APIs, measured
+     * (`docs/tasks/M5/milestone-a-complete-rule-language.adoc`'s own {@code <<globals-hazards>>}
+     * ), never one. An unassigned global's row renders its value as the same literal {@code
+     * "null"} an ordinary unset field already does (D-16), not a blank or a special marker.
+     */
+    record GlobalsListed(List<GlobalRow> rows) implements Outcome {}
+
+    /** One row of {@link GlobalsListed}: a declared global's name, type, and current rendered value. */
+    record GlobalRow(String name, String declaredType, String renderedValue) {}
+
     // ------------------------------------------------------------------ US-04: the session classpath
 
     /**

@@ -253,6 +253,36 @@ public final class RuleBase implements AutoCloseable {
     }
 
     /**
+     * {@link #probeReplacement} generalized from one changed resource to several at once — a
+     * third instance of the same "probe before mutating" discipline C-18 and Open Question 12
+     * already established, reusing the identical {@link #probeContent} machinery both funnel
+     * through (US-11: redefining or adding a global rewrites every active rule and query
+     * resource under a new preamble, and a rewrite that would fail must be known <em>before</em>
+     * any of the batch — including the global's own resource — touches the live session; a
+     * failure discovered only partway through a live sequential commit would leave some
+     * resources rewritten and others stale, which is the exact "two live resources, conflicting
+     * declarations" hazard this project already refuses to leave the compiler to arbitrate).
+     *
+     * <p>Unlike {@link #probeReplacement}, this does not run {@link #checkExtendsClause}: no
+     * caller of this method rewrites a {@code declare} resource (D-13's own carve-out excludes
+     * declared types from preamble invalidation), so there is no {@code extends} clause among
+     * {@code newContentByPath}'s values for C-7 to reach.
+     *
+     * @param pathsToRemove every resource being superseded — the old path of a global being
+     *         redefined, and the old path of every rule/query resource being rewritten
+     * @param newContentByPath every new path (D-1: a fresh one per rewritten resource) mapped
+     *         to its full new content
+     */
+    public BuildResult probeMultiReplacement(List<String> pathsToRemove, Map<String, String> newContentByPath) {
+        Map<String, String> candidateContent = new LinkedHashMap<>(currentContent);
+        pathsToRemove.forEach(candidateContent::remove);
+        candidateContent.putAll(newContentByPath);
+
+        return probeContent(candidateContent, classLoader,
+                "an internal error occurred rebuilding the session against this change");
+    }
+
+    /**
      * The low-level candidate build both {@link #probeWith} and {@link #probeReplacement}
      * share: a second {@code KieFileSystem} under a fresh {@code ReleaseId}, built once against
      * {@code candidateClassLoader}, with no {@code KieContainer} created and nothing promoted —

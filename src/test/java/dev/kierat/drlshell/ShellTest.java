@@ -2518,15 +2518,6 @@ class ShellTest {
     }
 
     @Test
-    @DisplayName("a recognized-but-unsupported construct (a global — US-11 not yet built) "
-            + "does not throw, and reports a no-op rather than pretending to have installed it")
-    void aRecognisedButUnsupportedConstructIsANoOp() {
-        Optional<Outcome> result = shell.execute("global java.util.List auditLog");
-
-        assertThat(result.orElseThrow()).isInstanceOf(Outcome.NoOp.class);
-    }
-
-    @Test
     @DisplayName("--quiet is Shell's caller's concern, not execute's: Defined always carries "
             + "the full Outcome, unsuppressed")
     void executeItselfNeverSuppressesConfirmations() {
@@ -3510,6 +3501,225 @@ class ShellTest {
 
             assertThat(result).isInstanceOfSatisfying(Outcome.NoOp.class,
                     noOp -> assertThat(noOp.explanation()).contains("/eval"));
+        }
+    }
+
+    @Nested
+    @DisplayName("US-11: globals")
+    class Globals {
+
+        @Test
+        @DisplayName("T6's own first failing test: a first declaration in an empty session "
+                + "reports GlobalDeclared with no invalidation")
+        void firstDeclarationInAnEmptySessionInvalidatesNothing() {
+            Outcome result = shell.execute("global java.util.List auditLog").orElseThrow();
+
+            assertThat(result).isInstanceOfSatisfying(Outcome.GlobalDeclared.class, declared -> {
+                assertThat(declared.name()).isEqualTo("auditLog");
+                assertThat(declared.declaredType()).isEqualTo("java.util.List");
+                assertThat(declared.rulesInvalidated()).isZero();
+                assertThat(declared.queriesInvalidated()).isZero();
+            });
+        }
+
+        @Test
+        @DisplayName("a global declared with an active rule already present invalidates it, "
+                + "even though that rule never references the global")
+        void aGlobalDeclarationInvalidatesEveryActiveRuleRegardlessOfWhetherItUsesTheGlobal() {
+            shell.execute("""
+                    declare Person
+                        name : String
+                        age  : int
+                    end
+                    """);
+            Outcome.Defined rule = (Outcome.Defined) shell.execute("""
+                    rule "unrelated"
+                    when
+                        $p : Person()
+                    then
+                    end
+                    """).orElseThrow();
+
+            Outcome result = shell.execute("global java.util.List auditLog").orElseThrow();
+
+            assertThat(result).isInstanceOfSatisfying(Outcome.GlobalDeclared.class,
+                    declared -> assertThat(declared.rulesInvalidated()).isEqualTo(1));
+
+            // The rewritten rule survives under a fresh snippet id (D-1), still active by name,
+            // and there is still exactly one active RULE snippet, not two.
+            assertThat(shell.execute("/list rules").orElseThrow())
+                    .isInstanceOfSatisfying(Outcome.SnippetsListed.class, listed -> {
+                        assertThat(listed.snippets()).hasSize(1);
+                        assertThat(listed.snippets().get(0).id()).isNotEqualTo(rule.snippetId());
+                    });
+        }
+
+        @Test
+        @DisplayName("a global declared before a sibling rule genuinely crosses to it (C-1)")
+        void aGlobalCrossesToASiblingRuleDeclaredAfterwards() {
+            shell.execute("""
+                    declare Person
+                        name : String
+                        age  : int
+                    end
+                    """);
+            shell.execute("global java.util.List auditLog");
+            shell.execute("""
+                    rule "audit"
+                    when
+                        $p : Person()
+                    then
+                        auditLog.add($p);
+                    end
+                    """);
+
+            shell.session().setGlobal("auditLog", new java.util.ArrayList<>());
+            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+            Outcome fired = shell.execute("/fire").orElseThrow();
+
+            assertThat(fired).isInstanceOfSatisfying(Outcome.RulesFired.class,
+                    f -> assertThat(f.total()).isEqualTo(1));
+            assertThat(((java.util.List<?>) shell.session().getGlobal("auditLog"))).hasSize(1);
+        }
+
+        @Test
+        @DisplayName("a query is invalidated exactly as a rule is")
+        void aGlobalCrossesToASiblingQueryAndTheInvalidationIsReported() {
+            shell.execute("declare Person name : String end");
+            shell.execute("query \"everyone\"() $p : Person() end");
+
+            Outcome result = shell.execute("global java.util.List auditLog").orElseThrow();
+
+            assertThat(result).isInstanceOfSatisfying(Outcome.GlobalDeclared.class,
+                    declared -> assertThat(declared.queriesInvalidated()).isEqualTo(1));
+        }
+
+        @Test
+        @DisplayName("redefining a global under the same name, same type, reports "
+                + "GlobalRedeclared naming the superseded snippet")
+        void redefiningAGlobalReportsGlobalRedeclared() {
+            Outcome.GlobalDeclared first =
+                    (Outcome.GlobalDeclared) shell.execute("global java.util.List auditLog").orElseThrow();
+
+            Outcome second = shell.execute("global java.util.List auditLog").orElseThrow();
+
+            assertThat(second).isInstanceOfSatisfying(Outcome.GlobalRedeclared.class, redeclared -> {
+                assertThat(redeclared.previousSnippetId()).isEqualTo(first.snippetId());
+                assertThat(redeclared.snippetId()).isNotEqualTo(first.snippetId());
+            });
+        }
+
+        @Test
+        @DisplayName("C-20's own contrast: unlike an import, a global can be redefined to a "
+                + "genuinely different type, with nothing depending on it")
+        void aGlobalWithNothingDependingOnItCanChangeType() {
+            shell.execute("global java.util.List auditLog");
+
+            Outcome result = shell.execute("global java.lang.String auditLog").orElseThrow();
+
+            assertThat(result).isInstanceOfSatisfying(Outcome.GlobalRedeclared.class,
+                    redeclared -> assertThat(redeclared.declaredType()).isEqualTo("java.lang.String"));
+        }
+
+        @Test
+        @DisplayName("redefining a global to a type that breaks a dependent rule is Rejected, "
+                + "and nothing changed — not the global, not the rule, not working memory (P-6)")
+        void redefiningToAnIncompatibleTypeIsRejectedAndNothingChanges() {
+            shell.execute("""
+                    declare Person
+                        name : String
+                        age  : int
+                    end
+                    """);
+            shell.execute("global java.util.List auditLog");
+            Outcome.Defined rule = (Outcome.Defined) shell.execute("""
+                    rule "audit"
+                    when
+                        $p : Person()
+                    then
+                        auditLog.add($p);
+                    end
+                    """).orElseThrow();
+            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+
+            Outcome result = shell.execute("global java.lang.String auditLog").orElseThrow();
+
+            assertThat(result).isInstanceOf(Outcome.Rejected.class);
+            assertThat(shell.session().getFactCount()).isEqualTo(1);
+            assertThat(shell.session().getKieBase().getKiePackage("shell").getGlobalVariables())
+                    .as("still the old List type")
+                    .anySatisfy(g -> assertThat(g.toString()).contains("java.util.List"));
+            // The rule's own resource is unchanged — still installed under its original id.
+            assertThat(shell.execute("/list rules").orElseThrow())
+                    .isInstanceOfSatisfying(Outcome.SnippetsListed.class, listed ->
+                            assertThat(listed.snippets()).extracting(Outcome.SnippetSummary::id)
+                                    .containsExactly(rule.snippetId()));
+        }
+
+        @Test
+        @DisplayName("a malformed global statement is rejected with a located diagnostic, "
+                + "never an uncaught exception (P-6)")
+        void aMalformedGlobalIsRejected() {
+            Outcome result = shell.execute("global auditLog").orElseThrow();
+
+            assertThat(result).isInstanceOf(Outcome.Rejected.class);
+        }
+
+        @Test
+        @DisplayName("T7's own first failing test: /global assigns and confirms with the "
+                + "value's own rendering")
+        void assigningAGlobalReportsGlobalAssigned() {
+            shell.execute("global java.util.List auditLog");
+
+            Outcome result = shell.execute("/global auditLog = new java.util.ArrayList()").orElseThrow();
+
+            assertThat(result).isEqualTo(new Outcome.GlobalAssigned("auditLog", "[]"));
+        }
+
+        @Test
+        @DisplayName("/global against an undeclared name is Rejected, attributably (measured "
+                + "engine shape: 'Unexpected global')")
+        void assigningAnUndeclaredGlobalIsRejected() {
+            Outcome result = shell.execute("/global auditLog = new java.util.ArrayList()").orElseThrow();
+
+            assertThat(result).isInstanceOfSatisfying(Outcome.Rejected.class, rejected ->
+                    assertThat(rejected.diagnostics()).singleElement().satisfies(d ->
+                            assertThat(d.message()).contains("auditLog")));
+        }
+
+        @Test
+        @DisplayName("/global with a wrong-typed value is Rejected, attributably (measured "
+                + "engine shape: 'Illegal class for global')")
+        void assigningAWrongTypedValueIsRejected() {
+            shell.execute("global java.util.List auditLog");
+
+            Outcome result = shell.execute("/global auditLog = \"not a list\"").orElseThrow();
+
+            assertThat(result).isInstanceOf(Outcome.Rejected.class);
+        }
+
+        @Test
+        @DisplayName("T8's own first failing test: /globals shows a declared-but-unassigned "
+                + "global's null value")
+        void globalsShowsAnUnassignedGlobalAsNull() {
+            shell.execute("global java.util.List auditLog");
+
+            Outcome result = shell.execute("/globals").orElseThrow();
+
+            assertThat(result).isEqualTo(new Outcome.GlobalsListed(
+                    List.of(new Outcome.GlobalRow("auditLog", "java.util.List", "null"))));
+        }
+
+        @Test
+        @DisplayName("/globals shows an assigned global's real value after /global")
+        void globalsShowsAnAssignedGlobalsRealValue() {
+            shell.execute("global java.util.List auditLog");
+            shell.execute("/global auditLog = new java.util.ArrayList()");
+
+            Outcome result = shell.execute("/globals").orElseThrow();
+
+            assertThat(result).isEqualTo(new Outcome.GlobalsListed(
+                    List.of(new Outcome.GlobalRow("auditLog", "java.util.List", "[]"))));
         }
     }
 

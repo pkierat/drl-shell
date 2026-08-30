@@ -142,6 +142,12 @@ public final class TextRenderer {
             // An error (US-09, P-7), never suppressed — UnknownCommand's own treatment for
             // the DRL-input equivalent of an unrecognized /command.
             case Outcome.NotADefinition notADefinition -> Optional.of(notADefinition(notADefinition));
+            case Outcome.GlobalDeclared declared -> confirmation(options, globalDeclared(declared));
+            case Outcome.GlobalRedeclared redeclared -> confirmation(options, globalRedeclared(redeclared));
+            case Outcome.GlobalAssigned assigned -> confirmation(options, globalAssigned(assigned));
+            // /globals' entire answer (US-11) — FactsListed's/ClasspathListed's own treatment,
+            // not suppressed by --quiet.
+            case Outcome.GlobalsListed listed -> Optional.of(globalsListed(listed));
         };
     }
 
@@ -574,6 +580,77 @@ public final class TextRenderer {
     }
 
     /**
+     * {@code global <type> <name>} declared for the first time (US-11) — {@code "Declared
+     * global java.util.List auditLog  [snippet 5]"}, plus a trailing line naming the
+     * invalidation cost when this declaration rewrote any active rule or query (the milestone
+     * plan's own {@code <<refire>>}: "the cost must be reported, not merely incurred").
+     */
+    private static String globalDeclared(Outcome.GlobalDeclared declared) {
+        String header = "Declared global " + declared.declaredType() + " " + declared.name()
+                + "  [snippet " + declared.snippetId() + "]";
+        return header + invalidationSuffix(declared.rulesInvalidated(), declared.queriesInvalidated());
+    }
+
+    /**
+     * A {@code global} redefined under a name already active (US-11) — {@code Replaced}'s own
+     * {@code "[snippet N, was snippet M]"} wording, plus the same invalidation suffix {@link
+     * #globalDeclared} uses.
+     */
+    private static String globalRedeclared(Outcome.GlobalRedeclared redeclared) {
+        String header = "Redeclared global " + redeclared.declaredType() + " " + redeclared.name()
+                + "  [snippet " + redeclared.snippetId() + ", was snippet "
+                + redeclared.previousSnippetId() + "]";
+        return header + invalidationSuffix(redeclared.rulesInvalidated(), redeclared.queriesInvalidated());
+    }
+
+    private static String invalidationSuffix(int rulesInvalidated, int queriesInvalidated) {
+        if (rulesInvalidated == 0 && queriesInvalidated == 0) {
+            return "";
+        }
+        return "\n" + countPhrase(rulesInvalidated, "rule", "rules") + " and "
+                + countPhrase(queriesInvalidated, "query", "queries")
+                + " will re-match on the next /fire.";
+    }
+
+    /** {@code /global <name> = <expr>} (US-11): {@code "auditLog = []"}, D-16's own value notation. */
+    private static String globalAssigned(Outcome.GlobalAssigned assigned) {
+        return assigned.name() + " = " + assigned.renderedValue();
+    }
+
+    /**
+     * {@code /globals}' whole answer (US-11) — {@code FactsListed}'s own aligned-column
+     * convention, one row per declared global, unassigned ones showing {@code "null"} (D-16's
+     * own rule for an unset value, not a special marker).
+     */
+    private static String globalsListed(Outcome.GlobalsListed listed) {
+        if (listed.rows().isEmpty()) {
+            return "no globals";
+        }
+
+        List<String> names = new ArrayList<>(List.of("name"));
+        List<String> types = new ArrayList<>(List.of("type"));
+        List<String> values = new ArrayList<>(List.of("value"));
+        for (Outcome.GlobalRow row : listed.rows()) {
+            names.add(row.name());
+            types.add(row.declaredType());
+            values.add(row.renderedValue());
+        }
+
+        int nameWidth = widest(names) + COLUMN_GAP;
+        int typeWidth = widest(types) + COLUMN_GAP;
+
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < names.size(); i++) {
+            text.append(' ').append(padRight(names.get(i), nameWidth))
+                    .append(padRight(types.get(i), typeWidth))
+                    .append(values.get(i))
+                    .append('\n');
+        }
+        text.append(listed.rows().size()).append(" global(s)");
+        return text.toString();
+    }
+
+    /**
      * {@code /classpath add} (US-04): the story's own transcript — the resolved absolute path,
      * then what the rebuild that proved the entry harmless found, including the facts it did
      * not disturb.
@@ -815,6 +892,14 @@ public final class TextRenderer {
      * rejected snippet, and reusing that wording would claim the session was left untouched
      * (P-6's own promise for {@code Rejected}) when here it was not.
      */
+    /**
+     * The trailing line is unconditional, not gated on any particular cause (US-11): measured
+     * general to <em>any</em> thrown consequence — the activation for the fact that threw is
+     * discarded whether or not a null global was the culprit — so it is stated plainly rather
+     * than inferred from the exception's own text. Without it, an author who fixes the exact
+     * thing this error told them to fix and fires again sees a bare, unexplained {@code 0}
+     * (the milestone plan's own {@code <<unassigned>>} finding).
+     */
     private static String fireFailed(Outcome.FireFailed failed, Options options) {
         StringBuilder text = new StringBuilder();
         if (failed.firedBeforeFailure() > 0) {
@@ -823,6 +908,7 @@ public final class TextRenderer {
         }
         String header = "Error: rule \"" + failed.ruleName() + "\" threw: " + failed.message();
         text.append(colorize(header, options));
+        text.append("\nThe activation for this fact is now lost — re-insert or /update it to re-match.");
         return text.toString();
     }
 

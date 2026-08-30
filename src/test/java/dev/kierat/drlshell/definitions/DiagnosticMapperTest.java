@@ -88,4 +88,29 @@ class DiagnosticMapperTest {
         assertThatThrownBy(() -> DiagnosticMapper.map(failure, 0, ""))
                 .isInstanceOf(IllegalStateException.class);
     }
+
+    @Test
+    @DisplayName("mapAgainstSnippet (US-11): a failure against a candidate rewrite reads the "
+            + "currently active snippet's own text and reports its real, already-installed id — "
+            + "never a phantom candidate id nobody could look up")
+    void mapAgainstSnippetReadsTheGivenSnippetsOwnTextAndRealId() {
+        SnippetStore snippetStore = new SnippetStore();
+        String ruleSource = "rule \"r\"\nwhen $p : Persn()\nthen end\n";
+        SnippetStore.InstallResult install =
+                snippetStore.installRule("r", ruleSource, ResourceNamer.path(new SnippetId(1)));
+
+        // The failure is reported against a *candidate* path (snippet 7) this rewrite would
+        // have taken had the batch not been refused — never installed, so SnippetStore has
+        // never heard of it. mapAgainstSnippet is handed the currently active snippet directly
+        // instead of deriving one from this path.
+        RuleBase.BuildFailure failure = new RuleBase.BuildFailure(
+                "Unable to resolve ObjectType 'Persn'", ResourceNamer.path(new SnippetId(7)), 3, null);
+
+        Outcome.Diagnostic diagnostic =
+                DiagnosticMapper.mapAgainstSnippet(failure, 1, install.installed());
+
+        assertThat(diagnostic.snippetId()).isEqualTo(install.installed().id());
+        assertThat(diagnostic.line()).isEqualTo(2);
+        assertThat(diagnostic.sourceLine()).isEqualTo("when $p : Persn()");
+    }
 }

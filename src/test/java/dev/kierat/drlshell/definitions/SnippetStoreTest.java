@@ -25,10 +25,10 @@ import org.junit.jupiter.params.provider.EnumSource;
 class SnippetStoreTest {
 
     @ParameterizedTest
-    @EnumSource(value = SnippetKind.class, names = {"DECLARE", "RULE", "FUNCTION", "QUERY"})
+    @EnumSource(value = SnippetKind.class, names = {"DECLARE", "RULE", "FUNCTION", "QUERY", "GLOBAL"})
     @DisplayName("redefining a name marks the previous snippet overwritten, leaving exactly "
             + "one active snippet for that name, for every installable kind (US-08 task T2, "
-            + "US-14, US-09, US-10)")
+            + "US-14, US-09, US-10, US-11)")
     void redefiningMarksThePreviousSnippetOverwritten(SnippetKind kind) {
         SnippetStore store = new SnippetStore();
 
@@ -57,6 +57,7 @@ class SnippetStoreTest {
             case RULE -> store.installRule(definedName, verbatimSource, resourcePath);
             case FUNCTION -> store.installFunction(definedName, verbatimSource, resourcePath);
             case QUERY -> store.installQuery(definedName, verbatimSource, resourcePath);
+            case GLOBAL -> store.installGlobal(definedName, "java.util.List", verbatimSource, resourcePath);
             default -> throw new IllegalArgumentException("no install method for " + kind + " yet");
         };
     }
