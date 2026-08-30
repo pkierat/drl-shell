@@ -57,14 +57,21 @@ correctable, and both findings in
 `us-26.adoc`, `us-28.adoc`, `us-27.adoc` and `us-29.adoc` are kept only for reference. The
 next milestone is under way below.
 
-**M4 (`docs/tasks/M4/`) is complete.** All of
+**M4 (`docs/tasks/M4/`) is complete, released as `0.4.0`.** All of
 [`milestone-a-replaceable-session.adoc`](docs/tasks/M4/milestone-a-replaceable-session.adoc)'s
 scope — `US-04` `/classpath`, `US-06` `import`, the session-supplier indirection, `US-03`
 `/reset` and the bounded retirement of `US-14`'s standing `P-6` deviation (design Open Question
 12) — has shipped, making a session that was legible after M3 also *replaceable*: its classpath
 extendable, its imports real, and its worst mistakes recoverable with `/reset` rather than a
 restart. The milestone's measurements correct `C-1` — read that section before assuming an
-import behaves like a global.
+import behaves like a global. Both findings in
+[`milestone-review.adoc`](docs/tasks/M4/milestone-review.adoc) are fixed — unlike M1–M3's own
+reviews, neither was a behavioural gap: both were `solution-design.adoc` itself lagging what the
+milestone had already built, one section still naming a refusal wording `US-03` had already
+retired, the other a revision-history entry never updated once the spike it described had
+shipped. `us-03.adoc`, `us-04.adoc`, `us-06.adoc`, `session-supplier-indirection.adoc` and
+`open-question-12.adoc` are kept only for reference; the load-bearing detail below is what
+carries forward.
 
 **`US-04` is done** ([`us-04.adoc`](docs/tasks/M4/us-04.adoc)). `/classpath` and
 `/classpath add <path>` ship, `C-17`'s classloader split is fixed, and `SessionClassLoader`

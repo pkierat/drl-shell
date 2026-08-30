@@ -6,8 +6,8 @@
 :sectnumlevels: 3
 :icons: font
 :source-highlighter: rouge
-:revnumber: 1.10
-:revdate: 2026-08-28
+:revnumber: 1.11
+:revdate: 2026-08-30
 
 [abstract]
 --
@@ -29,21 +29,33 @@ running it — see <<constraints>>. Nothing in that section is inference.
 | Version | Date | Change
 
 | 1.11 | 2026-08-30
-| The M4 planning spike (`docs/tasks/M4/milestone-a-replaceable-session.adoc`), run against
-  `target/classes` at commit `6e66a52`. *C-1 is corrected:* an import declared in any resource
-  is visible to every resource — measured in all four positions an import can occupy, each
-  with a control — so the preamble is a *globals* mechanism, and `US-06` neither needs
-  invalidation nor pays its cost. The globals half was re-measured under C-8's full-rebuild
-  strategy and still fails, in the constraint as well as the consequence. D-3 and D-13 narrow
-  to match. Added C-17 (the classloader passed to `newKieContainer` is not the one
+| Milestone 4 (`docs/tasks/M4/milestone-a-replaceable-session.adoc`) ships in full: `US-04`
+  `/classpath`, `US-06` import, the session-supplier indirection (D-22), `US-03` `/reset`, and
+  Open Question 12's bounded retirement. *C-1 is corrected:* an import declared in any
+  resource is visible to every resource — measured in all four positions an import can
+  occupy, each with a control — so the preamble is a *globals* mechanism, and `US-06` neither
+  needs invalidation nor pays its cost. The globals half was re-measured under C-8's
+  full-rebuild strategy and still fails, in the constraint as well as the consequence. D-3 and
+  D-13 narrow to match. Added C-17 (the classloader passed to `newKieContainer` is not the one
   `newKieBuilder` uses, so a type on the session classpath cannot be named in DRL at all),
   C-18 (an appended classpath entry can invalidate resources that already built, and cannot be
-  withdrawn — D-11 gains a third cost), and C-19 (a session reconstructed from another's facts
-  arrives with a loaded agenda and renumbered handles). Added D-22, the session-supplier
-  indirection three deferrals have now been blocked on. Open question 12 splits: the half that
-  retires `US-14`'s `P-6` deviation needs only a candidate *build*, and is scoped into M4;
-  the swap half stays open under C-19. Depends on the amendments made to `US-14`, `US-15`
-  and `US-06`. C-17, C-18 and C-1's import half are not yet covered by tests, and say so.
+  withdrawn — D-11 gains a third cost), C-19 (a session reconstructed from another's facts
+  arrives with a loaded agenda and renumbered handles, recorded ahead of the swap that would
+  need it), C-20 (a simple name, once bound by an import, is bound for the life of the
+  session), and C-21 (a fact handle from a discarded session is null to one session and fatal
+  to another). Added D-22, the session-supplier indirection three deferrals had been blocked
+  on. Open question 12 splits: the half that retires `US-14`'s `P-6` deviation needed only a
+  candidate *build*, resolved in M4; the swap half stays open under C-19, and question 8
+  narrows to what `/classpath` still cannot do (drop an entry). Depended on the amendments
+  made to `US-14`, `US-15` and `US-06`. C-17, C-18, C-20 and C-1's import half are pinned by
+  `SessionClasspathContractTest` and `ImportContractTest`, both green under both engine
+  profiles; C-21 is closed by `US-03` and proven directly by `ShellTest`'s own `Reset` class,
+  not an `engine/`-package characterization test, because it governs this project's own swap,
+  not Drools itself; C-19 alone stays measured but untested, exactly as scoped, because the
+  swap it bounds was never built. This entry originally read "not yet covered by tests, and
+  say so", written at the planning spike before any of it shipped; corrected here once the
+  milestone actually closed, rather than left standing as a claim the finished code no longer
+  supports.
 
 | 1.10 | 2026-08-28
 | `US-21` (tasks T3–T7) lands `/fire [n]` end to end: `AgendaInspector` (built in the `memory`
@@ -1170,8 +1182,9 @@ names every snippet that broke, by id and with every message the engine gave for
 three designs weighed — trial-first, append-then-quarantine, swap-the-whole-session — and why
 the first was chosen are in `docs/tasks/M4/us-04.adoc`. One consequence stated plainly rather
 than hidden: an entry the author *wants* despite the breakage cannot be taken, and the
-refusal says so. Until `US-03` ships, that refusal says "restart the shell", not
-"`/reset`" (`P-11`).
+refusal says so — naming `/reset`, now that `US-03` has shipped it; before then, the same
+refusal named "restart the shell" instead, since `P-11` forbids naming a command that does
+not yet exist.
 
 [#c19]
 === C-19 A session reconstructed from another's facts arrives with a loaded agenda

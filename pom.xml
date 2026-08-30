@@ -7,7 +7,7 @@
 
   <groupId>dev.kierat</groupId>
   <artifactId>drlshell</artifactId>
-  <version>0.3.0</version>
+  <version>0.4.0</version>
   <packaging>jar</packaging>
 
   <name>DRLShell</name>
