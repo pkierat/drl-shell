@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.function.Supplier;
 
 import org.kie.api.runtime.KieSession;
 import org.kie.api.runtime.rule.FactHandle;
@@ -26,12 +27,15 @@ final class InsertCommand implements ShellCommand {
 
     private final FactCodec factCodec;
     private final FactHandleRegistry factHandleRegistry;
-    private final KieSession session;
+    // D-22: a Supplier, never the KieSession itself. A session captured at construction goes on
+    // being addressed after the live one is replaced — silently, because a discarded session
+    // that has not been disposed still accepts every call (C-21).
+    private final Supplier<KieSession> sessionSupplier;
 
-    InsertCommand(FactCodec factCodec, FactHandleRegistry factHandleRegistry, KieSession session) {
+    InsertCommand(FactCodec factCodec, FactHandleRegistry factHandleRegistry, Supplier<KieSession> session) {
         this.factCodec = factCodec;
         this.factHandleRegistry = factHandleRegistry;
-        this.session = session;
+        this.sessionSupplier = session;
     }
 
     @Override
@@ -85,7 +89,7 @@ final class InsertCommand implements ShellCommand {
     }
 
     private Outcome.Inserted insertOne(Object fact) {
-        FactHandle handle = session.insert(fact);
+        FactHandle handle = session().insert(fact);
         int handleId = factHandleRegistry.assign(handle);
         List<Outcome.FieldValue> fields = factCodec.fieldsOf(fact).stream()
                 .map(field -> new Outcome.FieldValue(field.name(), field.renderedValue()))
@@ -96,5 +100,10 @@ final class InsertCommand implements ShellCommand {
     private static Outcome rejectedOutcome(FactConstructionResult.Rejected rejected, String sourceText) {
         return new Outcome.Rejected(List.of(new Outcome.Diagnostic(
                 Optional.empty(), rejected.message(), 1, OptionalInt.empty(), sourceText)));
+    }
+
+    /** The live session, resolved afresh at every use — D-22. */
+    private KieSession session() {
+        return sessionSupplier.get();
     }
 }

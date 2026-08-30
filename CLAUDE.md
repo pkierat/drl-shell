@@ -9,7 +9,7 @@ authority, not this file.
 | --- | --- |
 | [`docs/constitution.adoc`](docs/constitution.adoc) | **How** work is done. 17 binding principles, a compliance checklist, and the amendment procedure. |
 | [`docs/user-stories.adoc`](docs/user-stories.adoc) | **What** the shell does. Stories `US-01`–`US-36` with Gherkin acceptance criteria, plus open technical questions in Appendix C. |
-| [`docs/solution-design.adoc`](docs/solution-design.adoc) | **How** it is built. Components, decisions `D-1`–`D-22`, and — most importantly — the constraints `C-1`–`C-20` that the Drools engine imposes and that were established by running it. |
+| [`docs/solution-design.adoc`](docs/solution-design.adoc) | **How** it is built. Components, decisions `D-1`–`D-22`, and — most importantly — the constraints `C-1`–`C-21` that the Drools engine imposes and that were established by running it. |
 
 The constitution binds human and AI authors equally. Reporting a change as done asserts
 that its compliance checklist (Part II) is satisfied.
@@ -59,10 +59,11 @@ next milestone is under way below.
 
 **M4 (`docs/tasks/M4/`) is in progress.**
 [`milestone-a-replaceable-session.adoc`](docs/tasks/M4/milestone-a-replaceable-session.adoc)
-scopes `US-04` `/classpath`, `US-06` `import`, `US-03` `/reset` and the retirement of
-`US-14`'s standing `P-6` deviation (design Open Question 12), in that order. The first two have
-shipped; `US-03` is next. Its measurements correct `C-1` — read that section before assuming an
-import behaves like a global.
+scopes `US-04` `/classpath`, `US-06` `import`, the session-supplier indirection, `US-03`
+`/reset` and the retirement of `US-14`'s standing `P-6` deviation (design Open Question 12), in
+that order. The first three have shipped; `US-03` is next, and everything it was blocked on now
+exists. The milestone's measurements correct `C-1` — read that section before assuming an import
+behaves like a global.
 
 **`US-04` is done** ([`us-04.adoc`](docs/tasks/M4/us-04.adoc)). `/classpath` and
 `/classpath add <path>` ship, `C-17`'s classloader split is fixed, and `SessionClassLoader`
@@ -95,6 +96,32 @@ exists at last. Two things to know before touching it:
   session, `D-15`'s supplier falls back to a classloader that cannot see the session classpath,
   and every imported type listed no fields.
 
+**The session-supplier indirection is done**
+([`session-supplier-indirection.adoc`](docs/tasks/M4/session-supplier-indirection.adoc)) — `D-22`,
+the refactor three milestones deferred work on. No behaviour changed. Three things to know:
+
+* **Never hold a `RuleBase` or a `KieSession`; take a `Supplier` of one.** `Shell.ruleBase` is
+  the single replaceable holder, built only by `Shell.newRuleBase()` — which is also the only
+  place a rule base's per-instance configuration (`importsInForce`) lives, so a replacement
+  cannot silently lose it. Ten constructor arguments across eight command classes are suppliers
+  now; a new command that takes a value reintroduces the whole problem and no test will notice
+  except `ShellTest.SessionSupplierIndirection`.
+* **A bound method reference is a captured value wearing a `Supplier`'s clothes.** The three
+  collaborators that already took suppliers — `FactCodec`, `RuleBaseInspector`, `TypesCommand` —
+  were all wired `ruleBase::factType`-style and were every bit as stale as the outright values.
+  `() -> ruleBase().factType(name)`, always. And they fail *quieter* than a stale session does:
+  the first symptom is `unknown type 'X'`, not an exception.
+* **A swap makes commands reach the new rule base and nothing else.** `FactHandleRegistry` and
+  `SnippetStore` still describe the discarded session — `$1` reads as null and *throws a raw
+  `NullPointerException` out of `drools-core`* if deleted (`C-21`). `US-03` owns that, because
+  what `$1` means after a reset is a product decision. `Shell.replaceRuleBase()` is a
+  package-private test seam until `US-03` promotes it; nothing else may call it.
+
+Found while driving the shaded jar and *not* fixed there: `/update $n` against a handle a rule's
+consequence retracted throws a raw `NullPointerException` at the user. Pre-existing `US-17`
+defect, no swap involved, reproduction in the plan's own "Found in passing" section. It belongs
+in M4's milestone review.
+
 `US-14`'s two replaced import scenarios are implemented. What is still unimplemented is
 `US-14`'s *broken-redefinition* pair — `docs/user-stories.adoc` describes behaviour the code
 does not have yet, which is `P-1` working as intended, and `redefine-fact-type.feature` still
@@ -118,7 +145,7 @@ confirmation layers again:
 
 ## Before touching the rule-base layer
 
-Read constraints `C-1`–`C-20` in the design document first. Each was found by experiment,
+Read constraints `C-1`–`C-21` in the design document first. Each was found by experiment,
 usually after a plausible design had already been written down, and each is invisible until
 it bites:
 
@@ -130,6 +157,11 @@ it bites:
   as one thing; an earlier version of this file did. **And measure it through a live
   container** — a cold `buildAll()` shows both halves green and proves nothing (`C-1`'s second
   correction, `US-06`).
+- **A fact handle from a discarded session is null to one session and fatal to another**
+  (`C-21`). `getObject` answers `null` — indistinguishable from a retracted fact — and `delete`
+  throws a raw `NullPointerException` out of `drools-core`, past every guard this shell has. A
+  session that is merely dropped keeps working silently; one whose `RuleBase` was closed throws
+  `IllegalStateException` on every call. That is why a swap must close what it discards.
 - **A simple name can be bound by an import only once per session, and the binding outlives the
   resource** (`C-20`). Replacing or dropping the import does not release it; the engine accepts
   the rival silently and blames a later rule. `Shell.submitImport` refuses it up front — the one

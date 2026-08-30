@@ -45,17 +45,23 @@ final class UpdateCommand implements ShellCommand {
 
     private final FactHandleRegistry factHandleRegistry;
     private final FactCodec factCodec;
-    private final KieSession session;
-    private final RuleBase ruleBase;
+    // D-22: a Supplier, never the KieSession itself. A session captured at construction goes on
+    // being addressed after the live one is replaced — silently, because a discarded session
+    // that has not been disposed still accepts every call (C-21).
+    private final Supplier<KieSession> sessionSupplier;
+    // D-22: a Supplier, never the RuleBase itself — a rule base captured at construction is the
+    // one /reset would have thrown away.
+    private final Supplier<RuleBase> ruleBaseSupplier;
     private final Runnable primeIfSafe;
     private final Supplier<PreambleBuilder.Preamble> preambleSupplier;
 
-    UpdateCommand(FactHandleRegistry factHandleRegistry, FactCodec factCodec, KieSession session,
-            RuleBase ruleBase, Runnable primeIfSafe, Supplier<PreambleBuilder.Preamble> preambleSupplier) {
+    UpdateCommand(FactHandleRegistry factHandleRegistry, FactCodec factCodec,
+            Supplier<KieSession> session, Supplier<RuleBase> ruleBase, Runnable primeIfSafe,
+            Supplier<PreambleBuilder.Preamble> preambleSupplier) {
         this.factHandleRegistry = factHandleRegistry;
         this.factCodec = factCodec;
-        this.session = session;
-        this.ruleBase = ruleBase;
+        this.sessionSupplier = session;
+        this.ruleBaseSupplier = ruleBase;
         this.primeIfSafe = primeIfSafe;
         this.preambleSupplier = preambleSupplier;
     }
@@ -125,7 +131,7 @@ final class UpdateCommand implements ShellCommand {
         }
 
         PatternAddress.Resolution resolution = PatternAddress.resolve(
-                ruleBase, primeIfSafe, preambleSupplier, factHandleRegistry, session, pattern, all);
+                ruleBase(), primeIfSafe, preambleSupplier, factHandleRegistry, session(), pattern, all);
         return switch (resolution) {
             case PatternAddress.Resolution.NoMatches ignored ->
                     new Outcome.NoOp("'" + pattern + "' matches 0 facts");
@@ -142,7 +148,7 @@ final class UpdateCommand implements ShellCommand {
 
     /** The single-target path both {@code $N} and a one-match pattern share (D-14's two guards, in full). */
     private Outcome updateOne(int handleId, FactHandle handle, String valueText) {
-        Object current = session.getObject(handle);
+        Object current = session().getObject(handle);
 
         FactConstructionResult result = factCodec.construct(valueText);
         if (result instanceof FactConstructionResult.Rejected rejectedResult) {
@@ -159,7 +165,7 @@ final class UpdateCommand implements ShellCommand {
             return new Outcome.NoOp("$" + handleId + " is unchanged");
         }
 
-        session.update(handle, updated);
+        session().update(handle, updated);
         return replaced(handleId, updated);
     }
 
@@ -179,7 +185,7 @@ final class UpdateCommand implements ShellCommand {
         }
         Object probeValue = ((FactConstructionResult.Constructed) probe).fact();
 
-        Object firstCurrent = session.getObject(entries.get(0).handle());
+        Object firstCurrent = session().getObject(entries.get(0).handle());
         if (!firstCurrent.getClass().equals(probeValue.getClass())) {
             return rejected("an update may not change a fact's type (found "
                     + firstCurrent.getClass().getSimpleName() + ", got " + probeValue.getClass().getSimpleName()
@@ -189,7 +195,7 @@ final class UpdateCommand implements ShellCommand {
         List<Outcome.FactReplaced> results = new ArrayList<>();
         for (FactHandleRegistry.Entry entry : entries) {
             Object freshValue = ((FactConstructionResult.Constructed) factCodec.construct(valueText)).fact();
-            session.update(entry.handle(), freshValue);
+            session().update(entry.handle(), freshValue);
             results.add(replaced(entry.id(), freshValue));
         }
         return results.size() == 1 ? results.get(0) : new Outcome.FactReplacedMany(results);
@@ -205,5 +211,15 @@ final class UpdateCommand implements ShellCommand {
     private static Outcome rejected(String message, String sourceText) {
         return new Outcome.Rejected(List.of(new Outcome.Diagnostic(
                 Optional.empty(), message, 1, OptionalInt.empty(), sourceText)));
+    }
+
+    /** The live session, resolved afresh at every use — D-22. */
+    private KieSession session() {
+        return sessionSupplier.get();
+    }
+
+    /** The live rule base, resolved afresh at every use — D-22. */
+    private RuleBase ruleBase() {
+        return ruleBaseSupplier.get();
     }
 }

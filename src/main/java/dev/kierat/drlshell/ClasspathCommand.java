@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.function.Supplier;
 
 import dev.kierat.drlshell.definitions.ResourceNamer;
 import dev.kierat.drlshell.definitions.Snippet;
@@ -44,12 +45,14 @@ import dev.kierat.drlshell.engine.RuleBaseInspector;
  */
 final class ClasspathCommand implements ShellCommand {
 
-    private final RuleBase ruleBase;
+    // D-22: a Supplier, never the RuleBase itself — a rule base captured at construction is the
+    // one /reset would have thrown away.
+    private final Supplier<RuleBase> ruleBaseSupplier;
     private final RuleBaseInspector inspector;
     private final SnippetStore snippetStore;
 
-    ClasspathCommand(RuleBase ruleBase, RuleBaseInspector inspector, SnippetStore snippetStore) {
-        this.ruleBase = ruleBase;
+    ClasspathCommand(Supplier<RuleBase> ruleBase, RuleBaseInspector inspector, SnippetStore snippetStore) {
+        this.ruleBaseSupplier = ruleBase;
         this.inspector = inspector;
         this.snippetStore = snippetStore;
     }
@@ -83,7 +86,7 @@ final class ClasspathCommand implements ShellCommand {
     public Outcome execute(String arguments) {
         String trimmed = arguments.strip();
         if (trimmed.isEmpty()) {
-            return new Outcome.ClasspathListed(ruleBase.classLoader().entries());
+            return new Outcome.ClasspathListed(ruleBase().classLoader().entries());
         }
         if (trimmed.equals("add")) {
             return new Outcome.NoOp("/classpath add needs a path — " + example());
@@ -107,15 +110,15 @@ final class ClasspathCommand implements ShellCommand {
         if (!Files.exists(entry)) {
             return new Outcome.ClasspathRejected(entry.toString(), "no such path", List.of());
         }
-        if (ruleBase.classLoader().contains(entry)) {
+        if (ruleBase().classLoader().contains(entry)) {
             return new Outcome.ClasspathRejected(
                     entry.toString(), "already on the session classpath", List.of());
         }
 
         // C-18: the whole point of this story's design. Nothing below this line touches the
         // live classloader unless the candidate build came back clean.
-        try (URLClassLoader candidate = ruleBase.classLoader().withCandidate(entry)) {
-            RuleBase.BuildResult probe = ruleBase.probeWith(candidate);
+        try (URLClassLoader candidate = ruleBase().classLoader().withCandidate(entry)) {
+            RuleBase.BuildResult probe = ruleBase().probeWith(candidate);
             if (probe instanceof RuleBase.BuildResult.Rejected rejected) {
                 return new Outcome.ClasspathRejected(entry.toString(),
                         "it stops definitions in this session from compiling",
@@ -128,9 +131,9 @@ final class ClasspathCommand implements ShellCommand {
                     entry.toString(), "could not be examined: " + e.getMessage(), List.of());
         }
 
-        ruleBase.classLoader().append(entry);
+        ruleBase().classLoader().append(entry);
         return new Outcome.ClasspathExtended(entry.toString(), inspector.rules().size(),
-                inspector.counts().queries(), ruleBase.session().getFactCount());
+                inspector.counts().queries(), ruleBase().session().getFactCount());
     }
 
     /**
@@ -159,5 +162,10 @@ final class ClasspathCommand implements ShellCommand {
                     List.copyOf(reasons)));
         });
         return broken;
+    }
+
+    /** The live rule base, resolved afresh at every use — D-22. */
+    private RuleBase ruleBase() {
+        return ruleBaseSupplier.get();
     }
 }

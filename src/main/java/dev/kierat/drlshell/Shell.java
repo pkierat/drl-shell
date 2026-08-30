@@ -64,7 +64,11 @@ public final class Shell implements AutoCloseable {
     private static final String ANONYMOUS_RULE_PREFIX = "$anon$";
 
     private final SnippetStore snippetStore = new SnippetStore();
-    private final RuleBase ruleBase = new RuleBase();
+    // Not final, and that is the whole of D-22 (P-13's "unless mutation is essential"): every
+    // other collaborator in this class can be built once, but the rule base must be
+    // replaceable or /reset cannot exist. Read through ruleBase(), never captured — see
+    // newRuleBase and replaceRuleBase.
+    private RuleBase ruleBase = newRuleBase();
     private final SnippetBuffer buffer = new SnippetBuffer();
     // A pending confirmation is a second SnippetBuffer-shaped pause (US-27, D-21), not a
     // blocking read: Shell.execute stays a pure function of one line either way. Holds the
@@ -72,7 +76,8 @@ public final class Shell implements AutoCloseable {
     // the one place in this project a "command" is data rather than executable code, a
     // deliberate, narrow departure from D-7 named there.
     private Optional<Supplier<Outcome>> pendingConfirmation = Optional.empty();
-    private final FactCodec factCodec = new FactCodec(ruleBase::factType, ruleBase::declaredTypeClassLoader);
+    private final FactCodec factCodec = new FactCodec(name -> ruleBase().factType(name),
+            () -> ruleBase().declaredTypeClassLoader());
     private final FactHandleRegistry factHandleRegistry = new FactHandleRegistry();
     private final CommandRegistry commandRegistry;
 
@@ -105,25 +110,29 @@ public final class Shell implements AutoCloseable {
         // exist yet at this point. `this::commandRegistry` is resolved lazily, exactly as
         // `this::primeAgendaIfSafe` below already is — never called before the constructor
         // that assigns commandRegistry has returned.
-        // US-06: C-7's extends pre-check needs to know what is imported, or it rejects a
-        // `declare X extends Y` for an imported Y that the engine would have compiled fine.
-        ruleBase.importsInForce(this::activeImportedTypeNames);
-        RuleBaseInspector ruleBaseInspector = new RuleBaseInspector(ruleBase::kiePackage);
+        //
+        // D-22: nothing below receives a RuleBase or a KieSession — every one takes a supplier,
+        // so that replacing the holder replaces what all of them address. Note that a *bound*
+        // method reference (ruleBase::kiePackage) would be no better than a value: it fixes the
+        // receiver here, at construction. Hence the lambdas, which read the field when they run.
+        RuleBaseInspector ruleBaseInspector = new RuleBaseInspector(() -> ruleBase().kiePackage());
         this.commandRegistry = new CommandRegistry(List.of(
                 new HelpCommand(this::commandRegistry),
-                new ClasspathCommand(ruleBase, ruleBaseInspector, snippetStore),
-                new InsertCommand(factCodec, factHandleRegistry, ruleBase.session()),
-                new FactsCommand(factHandleRegistry, factCodec, ruleBase.session(), ruleBase::factType),
-                new FireCommand(ruleBase.session()),
-                new QueryCommand(ruleBase, this::primeAgendaIfSafe, this::rulePreamble, factCodec),
-                new DeleteCommand(factHandleRegistry, factCodec, ruleBase.session(),
-                        ruleBase, this::primeAgendaIfSafe, this::rulePreamble),
-                new UpdateCommand(factHandleRegistry, factCodec, ruleBase.session(),
-                        ruleBase, this::primeAgendaIfSafe, this::rulePreamble),
+                new ClasspathCommand(this::ruleBase, ruleBaseInspector, snippetStore),
+                new InsertCommand(factCodec, factHandleRegistry, this::session),
+                new FactsCommand(factHandleRegistry, factCodec, this::session,
+                        name -> ruleBase().factType(name)),
+                new FireCommand(this::session),
+                new QueryCommand(this::ruleBase, this::primeAgendaIfSafe, this::rulePreamble, factCodec),
+                new DeleteCommand(factHandleRegistry, factCodec, this::session,
+                        this::ruleBase, this::primeAgendaIfSafe, this::rulePreamble),
+                new UpdateCommand(factHandleRegistry, factCodec, this::session,
+                        this::ruleBase, this::primeAgendaIfSafe, this::rulePreamble),
                 new ListCommand(snippetStore),
                 new RulesCommand(ruleBaseInspector, snippetStore),
-                new TypesCommand(ruleBaseInspector, snippetStore, factCodec, ruleBase::classLoader),
-                new DropCommand(snippetStore, ruleBase, this::factsOfType, this::retractByIds,
+                new TypesCommand(ruleBaseInspector, snippetStore, factCodec,
+                        () -> ruleBase().classLoader()),
+                new DropCommand(snippetStore, this::ruleBase, this::factsOfType, this::retractByIds,
                         this::requestConfirmation),
                 new SaveCommand(snippetStore, this::requestConfirmation)));
     }
@@ -165,6 +174,30 @@ public final class Shell implements AutoCloseable {
     }
 
     /**
+     * The live rule base — the one holder D-22 makes replaceable. Every collaborator that needs
+     * a rule base reaches it through this method, never through the field: a reference captured
+     * at construction would go on addressing whichever rule base happened to be live that
+     * moment, which is the entire defect D-22 exists to remove.
+     */
+    private RuleBase ruleBase() {
+        return ruleBase;
+    }
+
+    /**
+     * The only place a {@code RuleBase} is constructed, so there is exactly one place its
+     * per-instance configuration lives. US-06 gave a rule base one such piece — the active
+     * import list C-7's {@code extends} pre-check resolves a supertype through — and a
+     * replacement that forgot it would start rejecting {@code declare X extends Y} for an
+     * imported {@code Y} only after a reset, which is precisely the class of bug that is found
+     * months later.
+     */
+    private RuleBase newRuleBase() {
+        RuleBase created = new RuleBase();
+        created.importsInForce(this::activeImportedTypeNames);
+        return created;
+    }
+
+    /**
      * The live {@code KieSession}, exposed for the same reason {@link #factType} is: until
      * {@code /insert} and {@code /fire} (US-16, US-21) exist as commands, a test needs a way
      * to insert a fact and fire the engine directly to observe a rule's effect (US-08 task
@@ -183,6 +216,34 @@ public final class Shell implements AutoCloseable {
      */
     public boolean isPending() {
         return buffer.isPending() || pendingConfirmation.isPresent();
+    }
+
+    /**
+     * Test seam (D-22): discards the live rule base and installs a fresh one, so that the
+     * session-supplier indirection can be exercised before {@code /reset} (US-03) exists to
+     * exercise it. D-22 is explicit that the only check worth anything here is "every command
+     * driven <em>after</em> a swap", never a reading of the constructor — a supplier
+     * dereferenced once at construction is indistinguishable from a value until the day it
+     * matters.
+     *
+     * <p>Closes the old rule base rather than dropping it, and that is load-bearing rather than
+     * tidy: a merely-dropped session goes on accepting inserts and reporting counts, silently,
+     * on a session nothing reads any more (C-21). A disposed one answers every call with
+     * {@code IllegalStateException}, so a command left holding a value fails at once instead of
+     * diverging quietly.
+     *
+     * <p><b>The state this deliberately does not repair.</b> {@link FactHandleRegistry} and
+     * {@link SnippetStore} still describe the session that was discarded. A {@code $1} from
+     * before the swap reads as {@code null} and <em>throws a raw
+     * {@code NullPointerException} out of {@code drools-core}</em> if deleted — C-21, measured.
+     * That is left to US-03, not fixed here, because what {@code $1} means after a reset is a
+     * product decision (`/reset` versus `/reset --facts`) and this is a refactor. Until US-03
+     * promotes this method into a real command, no caller but a test may use it, and a test
+     * that swaps must re-establish whatever it intends to address afterwards.
+     */
+    void replaceRuleBase() {
+        ruleBase.close();
+        ruleBase = newRuleBase();
     }
 
     @Override

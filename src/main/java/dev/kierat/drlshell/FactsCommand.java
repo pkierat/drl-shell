@@ -3,6 +3,7 @@ package dev.kierat.drlshell;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 import org.kie.api.definition.type.FactType;
 import org.kie.api.runtime.KieSession;
@@ -34,14 +35,17 @@ final class FactsCommand implements ShellCommand {
 
     private final FactHandleRegistry factHandleRegistry;
     private final FactCodec factCodec;
-    private final KieSession session;
+    // D-22: a Supplier, never the KieSession itself. A session captured at construction goes on
+    // being addressed after the live one is replaced — silently, because a discarded session
+    // that has not been disposed still accepts every call (C-21).
+    private final Supplier<KieSession> sessionSupplier;
     private final Function<String, Optional<FactType>> typeResolver;
 
-    FactsCommand(FactHandleRegistry factHandleRegistry, FactCodec factCodec, KieSession session,
+    FactsCommand(FactHandleRegistry factHandleRegistry, FactCodec factCodec, Supplier<KieSession> session,
             Function<String, Optional<FactType>> typeResolver) {
         this.factHandleRegistry = factHandleRegistry;
         this.factCodec = factCodec;
-        this.session = session;
+        this.sessionSupplier = session;
         this.typeResolver = typeResolver;
     }
 
@@ -72,7 +76,7 @@ final class FactsCommand implements ShellCommand {
 
     @Override
     public Outcome execute(String arguments) {
-        factHandleRegistry.reconcile(session.getFactHandles());
+        factHandleRegistry.reconcile(session().getFactHandles());
         String trimmed = arguments.strip();
         if (trimmed.isEmpty()) {
             return listAll(Optional.empty());
@@ -115,7 +119,7 @@ final class FactsCommand implements ShellCommand {
      * reachable-through-the-shell gap any more (US-20 task T1's own original scope cut).
      */
     private Optional<Outcome.FactRow> toRow(FactHandleRegistry.Entry entry) {
-        Object fact = session.getObject(entry.handle());
+        Object fact = session().getObject(entry.handle());
         if (fact == null) {
             return Optional.empty();
         }
@@ -127,7 +131,7 @@ final class FactsCommand implements ShellCommand {
         if (handle.isEmpty()) {
             return new Outcome.NoOp("no such fact " + token);
         }
-        Object fact = session.getObject(handle.get());
+        Object fact = session().getObject(handle.get());
         if (fact == null) {
             return new Outcome.NoOp("no such fact " + token);
         }
@@ -151,5 +155,10 @@ final class FactsCommand implements ShellCommand {
 
     private static Outcome.FactField asOutcomeField(FieldDetail field) {
         return new Outcome.FactField(field.name(), field.declaredType(), field.renderedValue());
+    }
+
+    /** The live session, resolved afresh at every use — D-22. */
+    private KieSession session() {
+        return sessionSupplier.get();
     }
 }

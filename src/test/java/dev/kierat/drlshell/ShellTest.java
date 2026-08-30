@@ -2734,4 +2734,113 @@ class ShellTest {
                     Outcome.TypesListed.class, listed -> assertThat(listed.types()).isEmpty());
         }
     }
+
+    @Nested
+    @DisplayName("D-22: every command reaches the rule base that is live now")
+    class SessionSupplierIndirection {
+
+        /**
+         * D-22's own check, and the only one worth running: <em>drive</em> every command after a
+         * swap. Reading the constructor proves nothing — a supplier dereferenced once at
+         * construction is indistinguishable from a value at the call site.
+         *
+         * <p>This is a hostile test by construction. {@code replaceRuleBase} <em>disposes</em>
+         * what it discards, so a command still holding the old {@code KieSession} does not
+         * quietly address a session nobody reads (which is what actually happens if the old rule
+         * base is merely dropped — C-21): it throws
+         * {@code IllegalStateException: This session was previously disposed}. Every command
+         * below that held a value fails loudly, one at a time, until it is converted.
+         *
+         * <p>The session is rebuilt from scratch after the swap rather than replayed: the swap
+         * deliberately repairs neither {@code SnippetStore} nor {@code FactHandleRegistry}
+         * (C-21, US-03), so this test addresses only facts it inserts <em>after</em> the swap.
+         */
+        @Test
+        @DisplayName("the indirection's own first failing test: every command that held a "
+                + "KieSession or a RuleBase value is driven after the rule base is replaced")
+        void everyCommandReachesTheReplacedRuleBase(@TempDir Path classpathDir) {
+            shell.execute("""
+                    declare Person
+                        name : String
+                        age  : int
+                    end
+                    """);
+            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+
+            shell.replaceRuleBase();
+
+            // Nothing of the old rule base survives the swap: the declared type is gone with it.
+            assertThat(shell.factType("Person"))
+                    .as("a fresh rule base knows nothing of the discarded one's types")
+                    .isNull();
+
+            // Rebuild a session's worth of work through the ordinary path — Shell's own submit
+            // route, which reads the field rather than a captured reference, and so has never
+            // been part of the defect. A *new* type name, deliberately: SnippetStore is not
+            // repaired by the swap (C-21, US-03), so redeclaring Person would report
+            // TypeRedefined against a snippet the live rule base has never heard of, and
+            // asserting on that would pin down incoherent state this refactor does not own.
+            assertThat(shell.execute("""
+                    declare Customer
+                        name : String
+                        age  : int
+                    end
+                    """).orElseThrow()).isInstanceOf(Outcome.Defined.class);
+            assertThat(shell.execute("""
+                    rule "adult"
+                    when
+                        Customer(age >= 18)
+                    then
+                        System.out.println("adult");
+                    end
+                    """).orElseThrow()).isInstanceOf(Outcome.Defined.class);
+
+            // InsertCommand
+            assertThat(shell.execute("/insert Customer(name = \"Bea\", age = 41)").orElseThrow())
+                    .isInstanceOf(Outcome.Inserted.class);
+
+            // FactsCommand — and the count proves it read the new session, not the old one,
+            // which still holds Ann.
+            assertThat(shell.execute("/facts").orElseThrow()).isInstanceOfSatisfying(
+                    Outcome.FactsListed.class, listed -> assertThat(listed.rows())
+                            .as("only the fact inserted after the swap is live")
+                            .hasSize(1));
+
+            // FireCommand
+            assertThat(shell.execute("/fire").orElseThrow()).isInstanceOfSatisfying(
+                    Outcome.RulesFired.class, fired -> assertThat(fired.total()).isEqualTo(1));
+
+            // QueryCommand
+            assertThat(shell.execute("/query Customer($n : name)").orElseThrow())
+                    .isInstanceOf(Outcome.QueryResult.class);
+
+            // UpdateCommand. $2, not $1: FactHandleRegistry survives the swap unrepaired, so
+            // Ann's pre-swap handle still holds $1 and still resolves to nothing (C-21). US-03
+            // owns that; addressing $2 keeps this test about the indirection.
+            assertThat(shell.execute("/update $2 Customer(name = \"Bea\", age = 42)").orElseThrow())
+                    .isInstanceOf(Outcome.FactReplaced.class);
+
+            // ClasspathCommand — its probe builds the current snippet set, so it addresses the
+            // live rule base twice over.
+            assertThat(shell.execute("/classpath add " + classpathDir).orElseThrow())
+                    .isInstanceOf(Outcome.ClasspathExtended.class);
+
+            // RulesCommand and TypesCommand, through RuleBaseInspector — already suppliers, and
+            // stale all the same until their binding is re-pointed at the holder.
+            assertThat(shell.execute("/rules").orElseThrow()).isInstanceOfSatisfying(
+                    Outcome.RulesOverview.class, overview -> assertThat(overview.rules()).hasSize(1));
+            assertThat(shell.execute("/types").orElseThrow()).isInstanceOfSatisfying(
+                    Outcome.TypesListed.class, listed -> assertThat(listed.types())
+                            .extracting(Outcome.TypeSummary::name).containsExactly("Customer"));
+
+            // DeleteCommand
+            assertThat(shell.execute("/delete $2").orElseThrow())
+                    .isInstanceOf(Outcome.Retracted.class);
+
+            // DropCommand — by name, against the rule base that is live now. No confirmation:
+            // dropping a rule retracts no facts, so D-21's prompt never arises.
+            assertThat(shell.execute("/drop rule \"adult\"").orElseThrow())
+                    .isInstanceOf(Outcome.Dropped.class);
+        }
+    }
 }

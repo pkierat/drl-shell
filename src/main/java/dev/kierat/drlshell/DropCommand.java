@@ -35,15 +35,18 @@ import dev.kierat.drlshell.engine.RuleBase;
 final class DropCommand implements ShellCommand {
 
     private final SnippetStore snippetStore;
-    private final RuleBase ruleBase;
+    // D-22: a Supplier, never the RuleBase itself — a rule base captured at construction is the
+    // one /reset would have thrown away.
+    private final Supplier<RuleBase> ruleBaseSupplier;
     private final Function<String, List<Outcome.FactRow>> factsOfType;
     private final Consumer<List<Integer>> retractByIds;
     private final Consumer<Supplier<Outcome>> requestConfirmation;
 
-    DropCommand(SnippetStore snippetStore, RuleBase ruleBase, Function<String, List<Outcome.FactRow>> factsOfType,
+    DropCommand(SnippetStore snippetStore, Supplier<RuleBase> ruleBase,
+            Function<String, List<Outcome.FactRow>> factsOfType,
             Consumer<List<Integer>> retractByIds, Consumer<Supplier<Outcome>> requestConfirmation) {
         this.snippetStore = snippetStore;
-        this.ruleBase = ruleBase;
+        this.ruleBaseSupplier = ruleBase;
         this.factsOfType = factsOfType;
         this.retractByIds = retractByIds;
         this.requestConfirmation = requestConfirmation;
@@ -144,7 +147,7 @@ final class DropCommand implements ShellCommand {
     }
 
     private Outcome finishDrop(Snippet snippet, List<Outcome.FactRow> rows) {
-        RuleBase.BuildResult result = ruleBase.remove(snippet.resourcePath());
+        RuleBase.BuildResult result = ruleBase().remove(snippet.resourcePath());
         return switch (result) {
             case RuleBase.BuildResult.Rejected(List<RuleBase.BuildFailure> failures) ->
                     new Outcome.DropRefused(snippet.definedName(), describeDependency(failures));
@@ -174,5 +177,10 @@ final class DropCommand implements ShellCommand {
         String joined = String.join(", ", ordered);
         return joined + (ordered.size() == 1 ? " uses it" : " use it") + " — drop "
                 + (ordered.size() == 1 ? "it" : "them") + " first";
+    }
+
+    /** The live rule base, resolved afresh at every use — D-22. */
+    private RuleBase ruleBase() {
+        return ruleBaseSupplier.get();
     }
 }

@@ -1259,6 +1259,35 @@ pre-check turns that into an immediate, accurate refusal naming both types. The 
 its binding. A fresh session is the only way to rebind — the same escape hatch <<c18>> forced on
 `/classpath add`, for the same underlying reason: an irreversible session-level commitment.
 
+[#c21]
+=== C-21 A fact handle from a discarded session is null to one session and fatal to another
+
+Measured building <<d22>>, the session-supplier indirection. Recorded ahead of any code that
+depends on it, because it bounds what `US-03` `/reset` may do, and it is invisible until it
+bites.
+
+A `FactHandle` obtained from one session, used against a second one:
+
+* `KieSession.getObject(handle)` returns `null` — silently, the same answer it gives for a
+  handle whose fact has been retracted, so nothing distinguishes "wrong session" from "gone".
+* `KieSession.delete(handle)` throws
+  `NullPointerException: Cannot invoke "org.drools.core.reteoo.ObjectTypeConf.isDynamic()"
+  because "typeConf" is null` — raw, out of `drools-core`'s internals, past every guard this
+  shell has, and past `Shell.execute`'s own promise never to throw for user input.
+
+Measured alongside, and the reason a swap must close what it discards: a session whose
+`RuleBase` has been closed answers *every* call with
+`IllegalStateException: Illegal method call. This session was previously disposed.` A stale
+reference that is merely dropped keeps working — an insert against it succeeds and its fact
+count grows — on a session nothing reads. Disposal is what converts a silent divergence into an
+immediate failure.
+
+*Therefore:* `FactHandleRegistry` cannot survive a session swap unchanged. `$1`…`$n` would keep
+resolving to handles that read as empty and delete as a crash. <<d22>> deliberately does not fix
+this — what `$1` means after a reset is a product decision, not a refactoring one — so `US-03`
+owns it, and owes the test. This is the same warning <<c19>> already gives about re-keying
+handles across a reconstructed session, arrived at from the other direction.
+
 === What the spike confirmed
 
 Add, redefine, reject and remove were each exercised against a populated session:
@@ -1292,8 +1321,9 @@ Wall-clock per operation, 200 facts in working memory, Drools 10.2.0 on Java 21.
 [IMPORTANT]
 ====
 Every constraint in this section is a test under
-`src/test/java/dev/kierat/drlshell/engine/` — *with one exception:* <<c19>>, which
-is owed nothing until something builds on it. The M4 planning spike's other three debts are
+`src/test/java/dev/kierat/drlshell/engine/` — *with two exceptions:* <<c19>> and
+<<c21>>, each owed nothing until something builds on it, and each named to the story that will
+(`US-03`, both). The M4 planning spike's other three debts are
 paid: `SessionClasspathContractTest` pins <<c17>> and <<c18>> (`US-04`), and
 `ImportContractTest` pins <<c1>>'s import half and <<c20>> (`US-06`), all green under the
 default and `-Pexecutable-model` profiles. The exception says so in its own section; it is
@@ -2066,8 +2096,9 @@ test's equality check.
 [#d22]
 === D-22 The live rule base is reached through a supplier, never held as a value
 
-*Decided for M4; not yet built.* Recorded here because three separate pieces of work have now
-been deferred on its absence, and the next one to arrive should not have to rediscover why.
+*Built for M4, ahead of `US-03`.* Recorded first because three separate pieces of work had been
+deferred on its absence; kept in full below because the reasoning is what a later reader needs,
+not the announcement.
 
 `Shell` hands five commands a `KieSession` *value* and four commands a `RuleBase` *value*, both
 captured once in its constructor. Nothing can therefore replace the live session: a command
@@ -2089,6 +2120,29 @@ applies with force here — the temptation to generalise a session-swap into a s
 *The check that proves it:* every command exercised *after* a `/reset`, not a reading of the
 constructor. A supplier that is captured and dereferenced once at construction looks identical
 to a value at the call site and behaves identically until the day it matters.
+
+*Two corrections, from building it.* Both are the kind this decision itself predicted.
+
+First, the count. Five commands hold a `KieSession` and *five* hold a `RuleBase`, not four:
+`ClasspathCommand` arrived with `US-04`, after this decision was written. `DeleteCommand` and
+`UpdateCommand` hold both, so ten holdings across eight classes.
+
+Second, and more useful: *three collaborators were already suppliers and were stale anyway.*
+`FactCodec`, `RuleBaseInspector` and `TypesCommand` all take a `Supplier` or a `Function` — and
+all three were wired with a *bound method reference*, `ruleBase::factType`,
+`ruleBase::kiePackage`, `ruleBase::classLoader`, which fixes the receiver at the point it is
+written. `RuleBaseInspector` re-reads its `KiePackage` on every call, exactly as its own Javadoc
+requires for <<c14>>, and would have gone on re-reading it out of the *discarded* rule base for
+ever. That is this decision's closing warning happening one level further in than the level it
+warns about, and it is invisible at the call site: the fix is `() -> ruleBase().kiePackage()`,
+with no signature changed anywhere.
+
+*What was deliberately left undone:* the swap makes every command reach the live rule base and
+nothing more. `FactHandleRegistry` and `SnippetStore` still hold state keyed to the session that
+was discarded — see <<c21>> for what that costs, which is a raw `NullPointerException` out of
+`drools-core` on `/delete $1`. `US-03` owns it, because what `$1` means after a reset is a
+product decision. `Shell.replaceRuleBase()`, the package-private seam that proves this decision
+until `/reset` exists to, names that trap in its own Javadoc rather than half-solving it.
 
 == Design Patterns
 

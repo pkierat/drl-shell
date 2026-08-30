@@ -3,6 +3,7 @@ package dev.kierat.drlshell;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.function.Supplier;
 
 import org.kie.api.runtime.KieSession;
 
@@ -22,10 +23,13 @@ import dev.kierat.drlshell.memory.AgendaInspector.RuleFiring;
  */
 final class FireCommand implements ShellCommand {
 
-    private final KieSession session;
+    // D-22: a Supplier, never the KieSession itself. A session captured at construction goes on
+    // being addressed after the live one is replaced — silently, because a discarded session
+    // that has not been disposed still accepts every call (C-21).
+    private final Supplier<KieSession> sessionSupplier;
 
-    FireCommand(KieSession session) {
-        this.session = session;
+    FireCommand(Supplier<KieSession> session) {
+        this.sessionSupplier = session;
     }
 
     @Override
@@ -67,7 +71,7 @@ final class FireCommand implements ShellCommand {
             bound = OptionalInt.of(parsed.get());
         }
 
-        FireResult result = AgendaInspector.fire(session, bound);
+        FireResult result = AgendaInspector.fire(session(), bound);
         return switch (result) {
             case FireResult.Completed(int total, List<RuleFiring> byRule, boolean limitReached) ->
                     new Outcome.RulesFired(total, toOutcomeFirings(byRule), limitReached);
@@ -87,5 +91,10 @@ final class FireCommand implements ShellCommand {
 
     private static List<Outcome.RuleFiring> toOutcomeFirings(List<RuleFiring> firings) {
         return firings.stream().map(f -> new Outcome.RuleFiring(f.ruleName(), f.count())).toList();
+    }
+
+    /** The live session, resolved afresh at every use — D-22. */
+    private KieSession session() {
+        return sessionSupplier.get();
     }
 }

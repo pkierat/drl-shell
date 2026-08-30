@@ -44,17 +44,23 @@ final class DeleteCommand implements ShellCommand {
 
     private final FactHandleRegistry factHandleRegistry;
     private final FactCodec factCodec;
-    private final KieSession session;
-    private final RuleBase ruleBase;
+    // D-22: a Supplier, never the KieSession itself. A session captured at construction goes on
+    // being addressed after the live one is replaced — silently, because a discarded session
+    // that has not been disposed still accepts every call (C-21).
+    private final Supplier<KieSession> sessionSupplier;
+    // D-22: a Supplier, never the RuleBase itself — a rule base captured at construction is the
+    // one /reset would have thrown away.
+    private final Supplier<RuleBase> ruleBaseSupplier;
     private final Runnable primeIfSafe;
     private final Supplier<PreambleBuilder.Preamble> preambleSupplier;
 
-    DeleteCommand(FactHandleRegistry factHandleRegistry, FactCodec factCodec, KieSession session,
-            RuleBase ruleBase, Runnable primeIfSafe, Supplier<PreambleBuilder.Preamble> preambleSupplier) {
+    DeleteCommand(FactHandleRegistry factHandleRegistry, FactCodec factCodec,
+            Supplier<KieSession> session, Supplier<RuleBase> ruleBase, Runnable primeIfSafe,
+            Supplier<PreambleBuilder.Preamble> preambleSupplier) {
         this.factHandleRegistry = factHandleRegistry;
         this.factCodec = factCodec;
-        this.session = session;
-        this.ruleBase = ruleBase;
+        this.sessionSupplier = session;
+        this.ruleBaseSupplier = ruleBase;
         this.primeIfSafe = primeIfSafe;
         this.preambleSupplier = preambleSupplier;
     }
@@ -122,7 +128,7 @@ final class DeleteCommand implements ShellCommand {
 
     private Outcome deleteByPattern(String pattern, boolean all) {
         PatternAddress.Resolution resolution = PatternAddress.resolve(
-                ruleBase, primeIfSafe, preambleSupplier, factHandleRegistry, session, pattern, all);
+                ruleBase(), primeIfSafe, preambleSupplier, factHandleRegistry, session(), pattern, all);
         return switch (resolution) {
             case PatternAddress.Resolution.NoMatches ignored ->
                     new Outcome.NoOp("'" + pattern + "' matches 0 facts");
@@ -137,19 +143,19 @@ final class DeleteCommand implements ShellCommand {
     }
 
     private Outcome.Retracted retractOne(FactHandleRegistry.Entry entry) {
-        Object fact = session.getObject(entry.handle());
+        Object fact = session().getObject(entry.handle());
         List<Outcome.FieldValue> fields = factCodec.fieldsOf(fact).stream()
                 .map(field -> new Outcome.FieldValue(field.name(), field.renderedValue()))
                 .toList();
         String typeName = fact.getClass().getSimpleName();
-        session.delete(entry.handle());
+        session().delete(entry.handle());
         factHandleRegistry.release("$" + entry.id());
         return new Outcome.Retracted(entry.id(), typeName, fields);
     }
 
     private Outcome retractAllOf(List<FactHandleRegistry.Entry> entries) {
         for (FactHandleRegistry.Entry entry : entries) {
-            session.delete(entry.handle());
+            session().delete(entry.handle());
             factHandleRegistry.release("$" + entry.id());
         }
         return new Outcome.AllRetracted(entries.size());
@@ -158,7 +164,7 @@ final class DeleteCommand implements ShellCommand {
     private Outcome deleteAll() {
         List<FactHandleRegistry.Entry> entries = factHandleRegistry.releaseAll();
         for (FactHandleRegistry.Entry entry : entries) {
-            session.delete(entry.handle());
+            session().delete(entry.handle());
         }
         return new Outcome.AllRetracted(entries.size());
     }
@@ -166,5 +172,15 @@ final class DeleteCommand implements ShellCommand {
     private static Outcome rejected(String message, String sourceText) {
         return new Outcome.Rejected(List.of(new Outcome.Diagnostic(
                 Optional.empty(), message, 1, OptionalInt.empty(), sourceText)));
+    }
+
+    /** The live session, resolved afresh at every use — D-22. */
+    private KieSession session() {
+        return sessionSupplier.get();
+    }
+
+    /** The live rule base, resolved afresh at every use — D-22. */
+    private RuleBase ruleBase() {
+        return ruleBaseSupplier.get();
     }
 }

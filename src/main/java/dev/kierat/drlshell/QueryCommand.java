@@ -25,14 +25,16 @@ import dev.kierat.drlshell.memory.QueryRunner.QueryOutcome;
  */
 final class QueryCommand implements ShellCommand {
 
-    private final RuleBase ruleBase;
+    // D-22: a Supplier, never the RuleBase itself — a rule base captured at construction is the
+    // one /reset would have thrown away.
+    private final Supplier<RuleBase> ruleBaseSupplier;
     private final Runnable primeIfSafe;
     private final Supplier<PreambleBuilder.Preamble> preambleSupplier;
     private final FactCodec factCodec;
 
-    QueryCommand(RuleBase ruleBase, Runnable primeIfSafe, Supplier<PreambleBuilder.Preamble> preambleSupplier,
-            FactCodec factCodec) {
-        this.ruleBase = ruleBase;
+    QueryCommand(Supplier<RuleBase> ruleBase, Runnable primeIfSafe,
+            Supplier<PreambleBuilder.Preamble> preambleSupplier, FactCodec factCodec) {
+        this.ruleBaseSupplier = ruleBase;
         this.primeIfSafe = primeIfSafe;
         this.preambleSupplier = preambleSupplier;
         this.factCodec = factCodec;
@@ -99,7 +101,7 @@ final class QueryCommand implements ShellCommand {
             return new Outcome.NoOp("/query requires at least one pattern");
         }
 
-        QueryOutcome result = QueryRunner.run(ruleBase, primeIfSafe, preambleSupplier.get(), patterns);
+        QueryOutcome result = QueryRunner.run(ruleBase(), primeIfSafe, preambleSupplier.get(), patterns);
         return switch (result) {
             case QueryOutcome.Matched matched -> toQueryResult(matched, layout);
             case QueryOutcome.Rejected rejected -> toRejected(rejected, patterns);
@@ -158,5 +160,10 @@ final class QueryCommand implements ShellCommand {
                 .map(failure -> DiagnosticMapper.mapSyntheticQuery(failure, rejected.preambleLineCount(), patterns))
                 .toList();
         return new Outcome.Rejected(diagnostics);
+    }
+
+    /** The live rule base, resolved afresh at every use — D-22. */
+    private RuleBase ruleBase() {
+        return ruleBaseSupplier.get();
     }
 }
