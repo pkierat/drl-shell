@@ -94,9 +94,9 @@ final class ClasspathCommand implements ShellCommand {
         if (trimmed.startsWith("add ")) {
             return add(trimmed.substring("add ".length()).strip());
         }
-        // The same shape ListCommand's own unrecognised-argument branch uses: name what was
+        // The same shape ListCommand's own unrecognized-argument branch uses: name what was
         // given rather than guess what was meant.
-        return new Outcome.NoOp("'" + trimmed + "' is not a recognised /classpath argument — "
+        return new Outcome.NoOp("'" + trimmed + "' is not a recognized /classpath argument — "
                 + "expected nothing, or 'add <path>'");
     }
 

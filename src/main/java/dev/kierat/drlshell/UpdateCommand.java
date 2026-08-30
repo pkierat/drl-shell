@@ -210,7 +210,7 @@ final class UpdateCommand implements ShellCommand {
 
     private static Outcome rejected(String message, String sourceText) {
         return new Outcome.Rejected(List.of(new Outcome.Diagnostic(
-                Optional.empty(), message, 1, OptionalInt.empty(), sourceText)));
+                Optional.empty(), message, 1, null, sourceText)));
     }
 
     /**

@@ -75,10 +75,9 @@ public final class DiagnosticMapper {
         boolean located = line >= 1 && line <= lines.size();
 
         String sourceLine = located ? lines.get(line - 1) : "";
-        OptionalInt column = located ? failure.column() : OptionalInt.empty();
+        Integer column = located ? failure.column() : null;
 
-        return new Outcome.Diagnostic(Optional.of(snippetId), translate(failure.message()), line,
-                column, sourceLine);
+        return new Outcome.Diagnostic(Optional.of(snippetId), translate(failure.message()), line, column, sourceLine);
     }
 
     /**
@@ -125,7 +124,7 @@ public final class DiagnosticMapper {
         boolean located = line >= 1 && line <= lines.size();
 
         String sourceLine = located ? lines.get(line - 1) : "";
-        OptionalInt column = located ? failure.column() : OptionalInt.empty();
+        Integer column = located ? failure.column() : null;
 
         return new Outcome.Diagnostic(Optional.empty(), failure.message(), line, column, sourceLine);
     }

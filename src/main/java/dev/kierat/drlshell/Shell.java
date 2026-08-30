@@ -1,15 +1,17 @@
 package dev.kierat.drlshell;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.OptionalInt;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import org.jspecify.annotations.Nullable;
 import org.kie.api.definition.type.FactType;
 import org.kie.api.runtime.KieSession;
+import org.kie.api.runtime.rule.FactHandle;
 
 import dev.kierat.drlshell.definitions.DiagnosticMapper;
 import dev.kierat.drlshell.definitions.PreambleBuilder;
@@ -39,7 +41,7 @@ import dev.kierat.drlshell.memory.FactHandleRegistry;
  *
  * <p>Only {@code DECLARE} and {@code RULE} snippets reach {@link RuleBase} so far —
  * {@link SnippetStore} has no install method for the rest yet (see {@link SnippetKind}'s
- * Javadoc), so a recognised but still-unsupported construct (a query, an import, a global) is
+ * Javadoc), so a recognized but still-unsupported construct (a query, an import, a global) is
  * reported as a no-op rather than pretended into an outcome it cannot honestly produce.
  */
 public final class Shell implements AutoCloseable {
@@ -89,14 +91,15 @@ public final class Shell implements AutoCloseable {
         // third, /fire (US-21 task T5) its fourth, /query (US-24 task T5) its fifth, /delete
         // (US-18 task T5) its sixth, /update (US-17 task T5) its seventh, /list (US-26 task
         // T5) its eighth, /rules and /types (US-28 task T6) its ninth and tenth, /drop
-        // (US-27 task T5) its eleventh, /save (US-29 task T5) its twelfth and /classpath
-        // (US-04 task T6) its thirteenth — every other /command is reported as unknown
-        // (US-05) until its own story lands.
+        // (US-27 task T5) its eleventh, /save (US-29 task T5) its twelfth, /classpath
+        // (US-04 task T6) its thirteenth and /reset (US-03 task T4) its fourteenth — every
+        // other /command is reported as unknown (US-05) until its own story lands.
         //
-        // /classpath is registered second, right after /help and ahead of /insert, even
-        // though it is this milestone's newest command: registration order *is* /help's topic
-        // order, and /classpath is the only Session Lifecycle command that exists, so
-        // registering it in arrival order would print Session Lifecycle after Working Memory.
+        // /classpath and /reset are registered second and third, right after /help and ahead
+        // of /insert, even though /reset is this milestone's newest command: registration
+        // order *is* /help's topic order, and the two of them are the whole of Session
+        // Lifecycle, so registering /reset anywhere else would split that topic's own block
+        // in /help's output.
         //
         // /list, /rules, /types, /drop and /save are registered
         // last, after /query: the first of the five opens its own /help section (Epic E,
@@ -119,6 +122,7 @@ public final class Shell implements AutoCloseable {
         this.commandRegistry = new CommandRegistry(List.of(
                 new HelpCommand(this::commandRegistry),
                 new ClasspathCommand(this::ruleBase, ruleBaseInspector, snippetStore),
+                new ResetCommand(this::resetSession, this::resetFacts),
                 new InsertCommand(factCodec, factHandleRegistry, this::session),
                 new FactsCommand(factHandleRegistry, factCodec, this::session,
                         name -> ruleBase().factType(name)),
@@ -219,12 +223,20 @@ public final class Shell implements AutoCloseable {
     }
 
     /**
-     * Test seam (D-22): discards the live rule base and installs a fresh one, so that the
-     * session-supplier indirection can be exercised before {@code /reset} (US-03) exists to
-     * exercise it. D-22 is explicit that the only check worth anything here is "every command
-     * driven <em>after</em> a swap", never a reading of the constructor — a supplier
-     * dereferenced once at construction is indistinguishable from a value until the day it
-     * matters.
+     * The swap {@code /reset} performs (US-03), promoted from the test seam D-22 built it as so
+     * the session-supplier indirection could be exercised before anything called it for real.
+     * D-22 is explicit that the only check worth anything here is "every command driven
+     * <em>after</em> a swap", never a reading of the constructor — a supplier dereferenced once
+     * at construction is indistinguishable from a value until the day it matters.
+     *
+     * <p>Replays the discarded rule base's classpath entries onto the fresh one's classloader
+     * <em>before</em> closing anything — US-03's own "the session classpath is preserved"
+     * (D-11's escape hatch stays an escape hatch for the build queue, not for the classpath
+     * itself). Building the replacement first, only closing the old rule base once the new one
+     * exists, means a replay failure (a classpath entry removed from disk since it was added —
+     * no story covers this, and nothing else in this project guards against it either) leaves
+     * the live session as the one still working, rather than the shell holding a disposed rule
+     * base while finding out.
      *
      * <p>Closes the old rule base rather than dropping it, and that is load-bearing rather than
      * tidy: a merely-dropped session goes on accepting inserts and reporting counts, silently,
@@ -233,17 +245,57 @@ public final class Shell implements AutoCloseable {
      * diverging quietly.
      *
      * <p><b>The state this deliberately does not repair.</b> {@link FactHandleRegistry} and
-     * {@link SnippetStore} still describe the session that was discarded. A {@code $1} from
-     * before the swap reads as {@code null} and <em>throws a raw
-     * {@code NullPointerException} out of {@code drools-core}</em> if deleted — C-21, measured.
-     * That is left to US-03, not fixed here, because what {@code $1} means after a reset is a
-     * product decision (`/reset` versus `/reset --facts`) and this is a refactor. Until US-03
-     * promotes this method into a real command, no caller but a test may use it, and a test
-     * that swaps must re-establish whatever it intends to address afterwards.
+     * {@link SnippetStore} still describe the session that was discarded after this method
+     * alone returns — a {@code $1} from before the swap reads as {@code null} and <em>throws a
+     * raw {@code NullPointerException} out of {@code drools-core}</em> if deleted (C-21,
+     * measured). {@link #resetSession()}, this method's one production caller, is what repairs
+     * both; a test that calls this method directly, as {@code ShellTest}'s own indirection suite
+     * does, must re-establish whatever it intends to address afterwards.
      */
     void replaceRuleBase() {
+        List<String> classpath = ruleBase.classLoader().entries();
+        RuleBase fresh = newRuleBase();
+        for (String entry : classpath) {
+            fresh.classLoader().append(Path.of(entry));
+        }
         ruleBase.close();
-        ruleBase = newRuleBase();
+        ruleBase = fresh;
+    }
+
+    /**
+     * {@code /reset} with no argument (US-03): {@link #replaceRuleBase()}'s classpath-preserving
+     * swap, plus clearing exactly the two stores that swap deliberately leaves untouched (C-21)
+     * — {@link SnippetStore#reset()} is the story's own "all snippets are discarded", {@link
+     * FactHandleRegistry#reset()} its own "fact handle ids restart at $1". Package-private only
+     * because nothing outside {@code Shell} needs it directly; {@code ResetCommand} reaches it
+     * through {@code this::resetSession}, a bound reference to {@code Shell} itself rather than
+     * to {@code ruleBase} — safe under D-22's own rule, since {@code Shell} is never the thing a
+     * swap replaces.
+     */
+    private Outcome resetSession() {
+        replaceRuleBase();
+        snippetStore.reset();
+        factHandleRegistry.reset();
+        return new Outcome.SessionReset();
+    }
+
+    /**
+     * {@code /reset --facts} (US-03): retracts every live fact and restarts fact-handle ids at
+     * $1, leaving the rule base and every definition untouched. Cheaper and safer than a full
+     * reset — nothing is rebuilt, so none of C-14's "a genuine redefinition regenerates every
+     * declared type's class" applies here; this deletes facts, it never resubmits a resource.
+     *
+     * <p>{@code getFactHandles()} is copied into a plain list before any {@code delete} runs —
+     * deleting while iterating the session's own live collection is not the measured-safe
+     * order (US-03's own task plan).
+     */
+    private Outcome resetFacts() {
+        List<FactHandle> handles = List.copyOf(ruleBase.session().getFactHandles());
+        for (FactHandle handle : handles) {
+            ruleBase.session().delete(handle);
+        }
+        factHandleRegistry.reset();
+        return new Outcome.AllRetracted(handles.size());
     }
 
     @Override
@@ -256,13 +308,13 @@ public final class Shell implements AutoCloseable {
     private Optional<Outcome> classifyFresh(String line) {
         return switch (InputClassifier.classify(line)) {
             case InputClassifier.Classification.Command ignored -> Optional.of(handleCommand(line));
-            case InputClassifier.Classification.Complete complete -> Optional.of(submit(complete.kind(), line));
-            case InputClassifier.Classification.Incomplete incomplete -> {
-                buffer.start(incomplete.kind(), line);
+            case InputClassifier.Classification.Complete(var kind) -> Optional.of(submit(kind, line));
+            case InputClassifier.Classification.Incomplete(var kind) -> {
+                buffer.start(kind, line);
                 yield Optional.empty();
             }
             case InputClassifier.Classification.Unknown ignored ->
-                    Optional.of(new Outcome.NoOp("not a command or a recognised definition: " + line));
+                    Optional.of(new Outcome.NoOp("not a command or a recognized definition: " + line));
         };
     }
 
@@ -280,13 +332,13 @@ public final class Shell implements AutoCloseable {
         buffer.append(line);
         return switch (InputClassifier.classify(buffer.contents())) {
             case InputClassifier.Classification.Incomplete ignored -> Optional.empty();
-            case InputClassifier.Classification.Complete complete -> {
+            case InputClassifier.Classification.Complete(var kind) -> {
                 String contents = buffer.contents();
                 buffer.clear();
-                yield Optional.of(submit(complete.kind(), contents));
+                yield Optional.of(submit(kind, contents));
             }
             // Command and Unknown cannot occur here: the buffer already starts with the
-            // recognised leading keyword that put it in Incomplete state, and appending
+            // recognized leading keyword that put it in Incomplete state, and appending
             // never removes that head. Handled rather than assumed, per T8's own "execute
             // never throws" — a change to InputClassifier's rules would degrade, not crash.
             case InputClassifier.Classification.Command ignored -> {
@@ -329,18 +381,15 @@ public final class Shell implements AutoCloseable {
         }
 
         Optional<String> name = commandName(stripped);
-        if (name.isEmpty()) {
-            // A bare "/" — nothing followed the slash, so there is no attempted command name
-            // to look up or suggest against (US-05's own unknown-command handling, below,
-            // needs a name).
-            return new Outcome.NoOp("no command given after '/'");
-        }
-        return commandRegistry.find(name.get())
+        // A bare "/" — nothing followed the slash, so there is no attempted command name
+        // to look up or suggest against (US-05's own unknown-command handling, below,
+        // needs a name).
+        return name.map(s -> commandRegistry.find(s)
                 .map(command -> command.execute(argumentsOf(stripped)))
                 // US-05: replaces the earlier "is not implemented in this version" fallback,
-                // which falsely claimed every unrecognised token named a real, merely-unbuilt
+                // which falsely claimed every unrecognized token named a real, merely-unbuilt
                 // command (milestone plan's own reproduced defect, callout 3).
-                .orElseGet(() -> new Outcome.UnknownCommand(name.get(), commandRegistry.suggest(name.get())));
+                .orElseGet(() -> new Outcome.UnknownCommand(s, commandRegistry.suggest(s)))).orElseGet(() -> new Outcome.NoOp("no command given after '/'"));
     }
 
     /** The token right after the leading {@code /}, up to the first space — {@code CommandRegistry}'s key. */
@@ -396,7 +445,7 @@ public final class Shell implements AutoCloseable {
         if (!matcher.matches()) {
             return new Outcome.Rejected(List.of(new Outcome.Diagnostic(
                     Optional.empty(), "cannot read a type name from this import",
-                    1, OptionalInt.empty(), verbatimSource.strip())));
+                    1, null, verbatimSource.strip())));
         }
         boolean staticImport = matcher.group(1) != null;
         String fullyQualifiedName = matcher.group(2);
@@ -418,7 +467,7 @@ public final class Shell implements AutoCloseable {
         Optional<Snippet> previousActive = snippetStore.activeImportOf(fullyQualifiedName);
         String path = ResourceNamer.path(snippetStore.previewNextId());
 
-        RuleBase.BuildResult result = build(path, content, previousActive);
+        RuleBase.BuildResult result = build(path, content, previousActive.orElse(null));
 
         return switch (result) {
             case RuleBase.BuildResult.Success ignored -> {
@@ -479,7 +528,7 @@ public final class Shell implements AutoCloseable {
         if (definedName.isEmpty()) {
             return new Outcome.Rejected(List.of(new Outcome.Diagnostic(
                     Optional.empty(), "cannot find a type name after 'declare'",
-                    1, OptionalInt.empty(), "")));
+                    1, null, "")));
         }
 
         PreambleBuilder.Preamble preamble = declarePreamble();
@@ -504,14 +553,13 @@ public final class Shell implements AutoCloseable {
         List<Outcome.FactRow> retracted =
                 previousActive.isPresent() ? retractFactsOfAllDeclaredTypes() : List.of();
 
-        RuleBase.BuildResult result = build(path, content, previousActive);
+        RuleBase.BuildResult result = build(path, content, previousActive.orElse(null));
 
         return switch (result) {
             case RuleBase.BuildResult.Success ignored -> {
                 SnippetStore.InstallResult install =
                         snippetStore.installDeclaration(definedName.get(), verbatimSource, path);
-                yield declareOutcome(install, definedName.get(), fieldsOf(definedName.get()),
-                        previousActive, retracted);
+                yield declareOutcome(install, definedName.get(), fieldsOf(definedName.get()), previousActive.orElse(null), retracted);
             }
             case RuleBase.BuildResult.Rejected rejected -> {
                 Outcome.Rejected rejectedOutcome = rejected(rejected, preamble.lineCount(), verbatimSource);
@@ -603,9 +651,9 @@ public final class Shell implements AutoCloseable {
      * diverged once a type redefinition needed to report more than a rule's ever does.
      */
     private Outcome declareOutcome(SnippetStore.InstallResult install, String definedName,
-            List<Outcome.FieldSpec> fields, Optional<Snippet> previousActive,
+            List<Outcome.FieldSpec> fields, Snippet previousActive,
             List<Outcome.FactRow> retracted) {
-        return previousActive
+        return Optional.ofNullable(previousActive)
                 .map(prev -> (Outcome) new Outcome.TypeRedefined(install.installed().id().value(),
                         prev.id().value(), definedName, fields, retracted))
                 .orElseGet(() -> new Outcome.Defined(
@@ -636,13 +684,13 @@ public final class Shell implements AutoCloseable {
         String path = ResourceNamer.path(candidateId);
 
         primeAgendaIfSafe();
-        RuleBase.BuildResult result = build(path, content, previousActive);
+        RuleBase.BuildResult result = build(path, content, previousActive.orElse(null));
 
         return switch (result) {
             case RuleBase.BuildResult.Success ignored -> {
                 SnippetStore.InstallResult install =
                         snippetStore.installRule(definedName, verbatimSource, path);
-                yield ruleOutcome(install, definedName, previousActive);
+                yield ruleOutcome(install, definedName, previousActive.orElse(null));
             }
             case RuleBase.BuildResult.Rejected rejected ->
                     rejected(rejected, preamble.lineCount(), verbatimSource);
@@ -732,9 +780,9 @@ public final class Shell implements AutoCloseable {
     }
 
     /** The two-phase commit itself (D-2): identical for every kind, per {@code RuleBase}'s own design. */
-    private RuleBase.BuildResult build(String path, String content, Optional<Snippet> previousActive) {
-        return previousActive.isPresent()
-                ? ruleBase.replace(previousActive.get().resourcePath(), path, content)
+    private RuleBase.BuildResult build(String path, String content, Snippet previousActive) {
+        return previousActive != null
+                ? ruleBase.replace(previousActive.resourcePath(), path, content)
                 : ruleBase.add(path, content);
     }
 
@@ -746,8 +794,8 @@ public final class Shell implements AutoCloseable {
      * constructed with {@code SnippetKind.DECLARE}.
      */
     private Outcome ruleOutcome(SnippetStore.InstallResult install, String definedName,
-            Optional<Snippet> previousActive) {
-        return previousActive
+            @Nullable Snippet previousActive) {
+        return Optional.ofNullable(previousActive)
                 .map(prev -> (Outcome) new Outcome.Replaced(install.installed().id().value(),
                         prev.id().value(), SnippetKind.RULE, definedName, List.of()))
                 .orElseGet(() -> new Outcome.Defined(

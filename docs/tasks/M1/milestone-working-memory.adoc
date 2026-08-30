@@ -102,7 +102,7 @@ names all of it — this milestone is where it actually gets built, not where it
 
 | `CommandRegistry` / `ShellCommand` (`D-8`)
 | Maps a command name to an object declaring its name, syntax, help text and an
-  `execute(...)` method. Today `Shell.handleCommand` only recognises `/cancel`; everything
+  `execute(...)` method. Today `Shell.handleCommand` only recognizes `/cancel`; everything
   else is `"not implemented in this version."` This milestone's first command, `/insert`, is
   what finally earns this — three more commands (`/facts`, `/fire`, `/query`) are already
   known to be coming in the same milestone, so this is not P-4's "abstraction before a second

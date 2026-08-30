@@ -724,7 +724,7 @@ same as nothing stops one from typing `query "$adhoc$7"()` — both are accepted
 deliberate, documented risk, not a guaranteed impossibility.
 
 *Therefore:* an anonymous rule's name is never left to the engine to default, and an
-empty quoted name is treated exactly like no name at all. `Shell` recognises the absence
+empty quoted name is treated exactly like no name at all. `Shell` recognizes the absence
 of a usable name in the user's own text and injects a generated `"$anon$<n>"` — using the
 snippet's own about-to-be-assigned id, needing no state of its own, the same scheme
 <<d10>> already uses — into the *content* handed to `RuleBase`, before the resource ever
@@ -1283,10 +1283,17 @@ count grows — on a session nothing reads. Disposal is what converts a silent d
 immediate failure.
 
 *Therefore:* `FactHandleRegistry` cannot survive a session swap unchanged. `$1`…`$n` would keep
-resolving to handles that read as empty and delete as a crash. <<d22>> deliberately does not fix
-this — what `$1` means after a reset is a product decision, not a refactoring one — so `US-03`
-owns it, and owes the test. This is the same warning <<c19>> already gives about re-keying
-handles across a reconstructed session, arrived at from the other direction.
+resolving to handles that read as empty and delete as a crash. <<d22>> deliberately did not fix
+this — what `$1` means after a reset is a product decision, not a refactoring one. This is the
+same warning <<c19>> already gives about re-keying handles across a reconstructed session,
+arrived at from the other direction.
+
+*Closed by `US-03`.* `Shell.resetSession()` clears `FactHandleRegistry` (and `SnippetStore`,
+for the matching "all snippets are discarded" half of the same story) immediately after the
+swap, so a pre-reset `$1` simply does not resolve any more — `/delete $1` after a `/reset`
+reports the ordinary "unknown or has been retracted" `US-17`/`US-18` already specify, never the
+raw `NullPointerException` measured above. `ShellTest`'s `Reset` nested class proves it directly
+rather than by inference from the swap alone.
 
 === What the spike confirmed
 
@@ -2137,12 +2144,17 @@ ever. That is this decision's closing warning happening one level further in tha
 warns about, and it is invisible at the call site: the fix is `() -> ruleBase().kiePackage()`,
 with no signature changed anywhere.
 
-*What was deliberately left undone:* the swap makes every command reach the live rule base and
-nothing more. `FactHandleRegistry` and `SnippetStore` still hold state keyed to the session that
-was discarded — see <<c21>> for what that costs, which is a raw `NullPointerException` out of
-`drools-core` on `/delete $1`. `US-03` owns it, because what `$1` means after a reset is a
-product decision. `Shell.replaceRuleBase()`, the package-private seam that proves this decision
-until `/reset` exists to, names that trap in its own Javadoc rather than half-solving it.
+*What was deliberately left undone, and closed by `US-03`:* the swap itself makes every command
+reach the live rule base and nothing more — `FactHandleRegistry` and `SnippetStore` still held
+state keyed to the session that was discarded, which is what <<c21>> cost before `US-03` shipped.
+`Shell.replaceRuleBase()`, promoted from the package-private seam that proved this decision into
+`/reset`'s own swap primitive, still does not repair either store on its own; its one production
+caller, `Shell.resetSession()`, is what clears both — `SnippetStore.reset()` and
+`FactHandleRegistry.reset()`, `/reset`'s own primitives, neither reusing `drop()`/`releaseAll()`
+because both of those deliberately keep their id sequence monotonic and `/reset` deliberately
+does not. `replaceRuleBase()` also gained what no caller had needed of it before: it replays the
+discarded rule base's classpath entries onto the fresh one, so `/reset`'s own "the session
+classpath is preserved" holds without a second mechanism.
 
 == Design Patterns
 
@@ -2464,12 +2476,13 @@ spike.
   caching is warranted. Revisit only if a measurement, not an intuition, says otherwise.
 
 | 8
-| *Open, and sharper.* Whether `/classpath` needs the reload variant that <<d11>> forgoes, or
-  whether `/reset` suffices in practice. <<c18>> raises the stakes: an appended entry can
-  invalidate resources that already built, and cannot be withdrawn, so `/reset` is not only a
-  convenience for a recompiled class — it is the recovery path for a bad append. `US-04`
-  answers half of it by proving an entry harmless before appending; what stays open is the
-  author who *wants* the entry anyway and would rather not lose the session to get it.
+| *Narrowed by `US-03`, still open.* `/reset` is confirmed as the recovery path for a bad
+  append: measured (`docs/tasks/M4/us-03.adoc`), a classpath entry that poisons a build queue
+  does so because it collides with *definitions* the session already has, not with the entry
+  itself, so `/reset` — which discards every definition but preserves the classpath — leaves
+  nothing left to collide with, and a retried `/classpath add` of the same entry then succeeds.
+  What stays open is whether `/classpath` also needs a way to *drop* an entry specifically,
+  for the author who wants everything else about the session kept — no story asks for that yet.
 
 | 9
 | *Open.* Whether the phase-2 error channel has cases beyond the single one in <<c5>>'s
@@ -2565,6 +2578,7 @@ at all, only the candidate *build* — which is why the two halves separated. Th
 | `RuleBaseInspector` | US-28
 | `DrlWriter` | US-29
 | `SessionClassLoader` | US-04
+| `ResetCommand` | US-03
 | Session-supplier indirection (<<d22>>) | US-03, US-04, and <<open>>'s question 12
 | `OutcomeRenderer` | US-25, US-28, US-35, US-36
 |===

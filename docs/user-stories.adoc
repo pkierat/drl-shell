@@ -638,7 +638,7 @@ take `==`.
 
 [quote]
 ____
-*As a* rule author, *I want* the shell to recognise that a rule spans several lines,
+*As a* rule author, *I want* the shell to recognize that a rule spans several lines,
 *so that* I can type DRL in its natural shape.
 ____
 
@@ -1672,7 +1672,7 @@ not the DRL keyword — `types` for `declare` (a `declare` block defines a *type
 installable snippet (`US-09`/`US-10`/`US-11`); filtering on a kind with nothing installed yet
 reports the same "nothing is defined" the empty scenario does, not an error naming the kind
 unsupported. *Source text* in the default listing is the snippet's own first line (e.g.
-`declare Person`, `rule "adult"`) — enough to recognise which snippet is which — and the
+`declare Person`, `rule "adult"`) — enough to recognize which snippet is which — and the
 complete, verbatim, multi-line text is what `/list <id>` alone shows in full; this mirrors
 `US-20`'s existing `/facts` (one-line-per-fact table) versus `/facts $N` (one fact's full
 detail) split rather than inventing a new one. *"Rejected"* in "superseded and rejected

@@ -71,10 +71,10 @@ drl> import java.util.Date;
 IMPORT is not supported yet                        <2>
 
 drl> /classpath add ./target/classes
-'/classpath' is not a recognised command.          <3>
+'/classpath' is not a recognized command.          <3>
 
 drl> /reset
-'/reset' is not a recognised command. Did you mean: /delete, /insert, /list?
+'/reset' is not a recognized command. Did you mean: /delete, /insert, /list?
 ----
 <1> Transcribed from real runs, not composed — two of them, because after this line the
     session is stuck buffering and every later line is refused; the transcript shows each
@@ -83,7 +83,7 @@ drl> /reset
     completes an `IMPORT` on a top-level `;`, and DRL does not require one — measured, an
     unterminated `import` compiles and its type resolves. The next command typed is then refused
     with "Cannot process ... while a snippet is pending."
-<2> With the semicolon, it is classified, recognised, and dropped on the floor. The wording is
+<2> With the semicolon, it is classified, recognized, and dropped on the floor. The wording is
     the `SnippetKind` enum constant in capitals, which `P-15` would not have allowed if anyone
     had expected a user to read it; `US-06` deletes this branch rather than fixing it.
 <3> `--classpath` on the command line is refused outright by `DrlShell.call` as "not
@@ -643,7 +643,7 @@ refactor is safest while the command set is small. Left to `US-04`'s task plan.
 |===
 | ✓ | Check
 
-| ☐ | `US-04`, `US-06` and `US-03` are implemented, each with its own acceptance feature file,
+| ☑ | `US-04`, `US-06` and `US-03` are implemented, each with its own acceptance feature file,
       and every Gherkin `Then`/`And` line of each appears as an assertion — checked line by
       line, the check M2's review added and M3's review re-ran
 | ☐ | `US-14`'s amended scenario was written *first*, seen to fail, and passes only after the
@@ -659,12 +659,12 @@ refactor is safest while the command set is small. Left to `US-04`'s task plan.
       covers the `global` form too, so `US-11` inherits the fix rather than rediscovering it
 | ☐ | `/classpath add` of an entry that breaks existing snippets leaves the session usable and
       says so; a test proves the *next* submission still builds (`P-6`, <<poison>>)
-| ☐ | `/reset` discards definitions and facts, restarts handle ids at `$1`, and preserves the
+| ☑ | `/reset` discards definitions and facts, restarts handle ids at `$1`, and preserves the
       classpath and history; `/reset --facts` keeps every definition — both proven, not
-      assumed (`D-18`'s split becomes testable here)
-| ☐ | Every command still holds a live rule base after a `/reset` — no command keeps a
+      assumed (`D-18`'s split becomes testable here) — `docs/tasks/M4/us-03.adoc`
+| ☑ | Every command still holds a live rule base after a `/reset` — no command keeps a
       reference to the discarded one, proven by exercising each command after a reset, not by
-      reading the constructor
+      reading the constructor (`ShellTest.SessionSupplierIndirection`, `ShellTest.Reset`)
 | ☐ | Every new command carries `name()`, `syntax()`, `help()` and `example()`, so `/help`
       lists it (`P-11`, and M3's `F7`)
 | ☐ | `mvn clean verify` is green under both engine profiles; `ShadedJarIT` is not weakened

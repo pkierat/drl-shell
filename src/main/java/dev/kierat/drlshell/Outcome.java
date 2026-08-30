@@ -4,6 +4,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
 
+import org.jspecify.annotations.Nullable;
+
 import dev.kierat.drlshell.definitions.SnippetId;
 import dev.kierat.drlshell.definitions.SnippetKind;
 import dev.kierat.drlshell.definitions.SnippetStatus;
@@ -235,7 +237,7 @@ public sealed interface Outcome {
     /**
      * Any {@code /word} that resolved to no {@code CommandRegistry} entry (US-05) — replaces
      * the earlier "is not implemented in this version" fallback, which falsely implied every
-     * unrecognised token named a real, merely-unbuilt command. {@code suggestions} is {@code
+     * unrecognized token named a real, merely-unbuilt command. {@code suggestions} is {@code
      * CommandRegistry.suggest}'s own bounded, edit-distance result, carried through rather
      * than recomputed by {@code TextRenderer}. An error, not a confirmation (P-7): {@code
      * TextRenderer} must not suppress this by {@code --quiet}, the same treatment {@link
@@ -446,6 +448,22 @@ public sealed interface Outcome {
     record ClasspathRejected(String path, String reason, List<BrokenSnippet> broken)
             implements Outcome {}
 
+    // --------------------------------------------------------------------------- US-03: /reset
+
+    /**
+     * {@code /reset} with no argument (US-03): every snippet discarded, the {@code KieBase}
+     * rebuilt empty, working memory emptied and fact-handle ids restarted at {@code $1} — the
+     * session classpath itself is preserved (D-11's own documented escape hatch, not a fourth
+     * thing this command wipes). Carries no data: the story's own "the shell reports 'Session
+     * reset.'" is the whole of what there is to say, the same "nothing to carry" shape any other
+     * no-argument confirmation would take.
+     *
+     * <p>{@code /reset --facts} needs no dedicated record: it means exactly what {@link
+     * AllRetracted} already means — every live fact retracted, count only — so {@code
+     * ResetCommand} reuses it rather than a second record for the same claim (P-4).
+     */
+    record SessionReset() implements Outcome {}
+
     /**
      * One snippet a candidate classpath would stop compiling (US-04), with every reason the
      * engine gave for it — a single resource routinely draws more than one message, and
@@ -485,6 +503,5 @@ public sealed interface Outcome {
      * snippet on, say — as opposed to one translated from an engine {@code Message}, which
      * always names the resource it was building.
      */
-    record Diagnostic(Optional<SnippetId> snippetId, String message, int line, OptionalInt column,
-            String sourceLine) {}
+    record Diagnostic(Optional<SnippetId> snippetId, String message, int line, @Nullable Integer column, String sourceLine) {}
 }

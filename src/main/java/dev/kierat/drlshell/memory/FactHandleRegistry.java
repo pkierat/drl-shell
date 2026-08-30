@@ -156,6 +156,19 @@ public final class FactHandleRegistry {
         return released;
     }
 
+    /**
+     * Clears every mapping this registry holds <em>and</em> restarts {@link #nextId} at 1 —
+     * {@code /reset}'s own primitive (US-03), deliberately not a reuse of {@link #releaseAll},
+     * whose own contract leaves {@code nextId} untouched on purpose (an id, once handed out, is
+     * never reused — {@code /delete --all}'s own id space stays monotonic). {@code /reset} wants
+     * the opposite: the story's own "fact handle ids restart at $1" is the whole reason this
+     * method exists beside {@link #releaseAll} rather than a flag bent onto it.
+     */
+    public void reset() {
+        byId.clear();
+        nextId = 1;
+    }
+
     private static OptionalInt parseId(String id) {
         if (id == null || !id.startsWith("$")) {
             return OptionalInt.empty();

@@ -60,7 +60,7 @@ class InputClassifierTest {
                 Arguments.of("a bare slash", "/", command),
 
                 // ---- unknown input: complete immediately, so a typo can't trap the prompt ----
-                Arguments.of("an unrecognised word", "2 + 2", unknown),
+                Arguments.of("an unrecognized word", "2 + 2", unknown),
                 Arguments.of("a near-miss keyword", "declar Person", unknown),
                 Arguments.of("empty input", "", unknown),
 

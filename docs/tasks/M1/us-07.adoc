@@ -177,7 +177,7 @@ snippet `OVERWRITTEN` and leaves exactly one `ACTIVE` snippet for that name.
 
 . Is this a `/command`, DRL, or neither?
 . If DRL, which kind? `declare` implemented; `import`, `global`, `rule`, `query`, `function`
-  recognised but unsupported, so later stories slot in rather than rewrite.
+  recognized but unsupported, so later stories slot in rather than rewrite.
 . Is it complete, or should buffering continue?
 
 A hand-written scanner over the opening keyword, `end`, and brace, paren and quote nesting
@@ -191,7 +191,7 @@ text followed by a field line and `end` is complete.
 
 * `end` inside a string literal or a comment does not terminate the block.
 * A complete single-line declaration needs no continuation.
-* Input that is neither a command nor a recognised DRL construct classifies as `UNKNOWN`, so
+* Input that is neither a command nor a recognized DRL construct classifies as `UNKNOWN`, so
   `US-09`'s *"bare input must be a DRL definition"* error can be produced later.
 * An `UNKNOWN` line never triggers buffering — otherwise a typo traps the prompt.
 * Tests are table-driven, one row per shape.
@@ -432,7 +432,7 @@ T10's steps need it reachable from `Shell.execute` directly, not through a drive
 `ResourceNamer`/`PreambleBuilder` → `RuleBase` → `SnippetStore`/`DiagnosticMapper`. A `declare`
 with no extractable type name (e.g. a bare `declare\nend`) is rejected before ever reaching
 `RuleBase`, with an empty `snippetId` on its `Diagnostic` — nothing was ever submitted to the
-engine for it. A recognised-but-unsupported kind (`rule`, `query`, …) is a `NoOp`, not a
+engine for it. A recognized-but-unsupported kind (`rule`, `query`, …) is a `NoOp`, not a
 pretended `Outcome` it cannot honestly produce. Tested end to end via `mvn clean verify`,
 including through `RunCucumberIT` — see <<t10>>'s note below.
 

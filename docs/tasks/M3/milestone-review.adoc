@@ -112,7 +112,7 @@ ever touched working memory it has no business touching.
 *Severity: low.* `milestone-knowing-the-session.adoc`'s own Definition of Done reads:
 "`<<the-defect>>`'s exact reproduction, run against the shipped jar, answers all six commands
 for real ... with a regression test driving only `Shell.execute` and `TextRenderer.render`."
-Every one of the six commands — `/help`, `/list`, `/rules`, `/drop`, `/save`, an unrecognised
+Every one of the six commands — `/help`, `/list`, `/rules`, `/drop`, `/save`, an unrecognized
 `/lst` — was separately, thoroughly tested in its own story's own suite. Nothing had ever run
 the *sequence* the milestone plan itself reproduced against the `0.2.0` jar to demonstrate
 the defect, in one place, the way the checklist item names.

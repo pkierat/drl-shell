@@ -99,7 +99,7 @@ final class InsertCommand implements ShellCommand {
 
     private static Outcome rejectedOutcome(FactConstructionResult.Rejected rejected, String sourceText) {
         return new Outcome.Rejected(List.of(new Outcome.Diagnostic(
-                Optional.empty(), rejected.message(), 1, OptionalInt.empty(), sourceText)));
+                Optional.empty(), rejected.message(), 1, null, sourceText)));
     }
 
     /** The live session, resolved afresh at every use — D-22. */

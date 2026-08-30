@@ -9,12 +9,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.OptionalInt;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import org.jspecify.annotations.Nullable;
 import org.kie.api.KieServices;
 import org.kie.api.builder.KieFileSystem;
 import org.kie.api.definition.KiePackage;
@@ -80,7 +80,7 @@ import org.kie.api.runtime.KieSession;
  * {@code X}, {@code Y}, nor a line. {@link #checkExtendsClause} is a narrow, regex-based
  * pre-check — not a parser (D-6 leaves structure-reading to {@code drools-drl-parser}) — that
  * catches exactly this one pattern before the resource ever reaches the builder, so the
- * reported diagnostic names the actual problem. It only recognises declared types and
+ * reported diagnostic names the actual problem. It only recognizes declared types and
  * java.lang's default visibility; once imports are real (US-06) this check needs the active
  * import list too. Phase one's {@code try/catch} remains as defence in depth regardless.
  */
@@ -232,7 +232,7 @@ public final class RuleBase implements AutoCloseable {
                 // one resource to blame, so the whole attempt is reported as the failure.
                 return List.of(new BuildFailure(
                         "an internal error occurred rebuilding the session against this classpath entry",
-                        "", 0, OptionalInt.empty()));
+                        "", 0, null));
             }
         });
 
@@ -330,7 +330,7 @@ public final class RuleBase implements AutoCloseable {
                 // pattern it does not anticipate.
                 return new Attempt(List.of(new BuildFailure(
                         "an internal error occurred compiling this snippet",
-                        paths.get(paths.size() - 1), 0, OptionalInt.empty())));
+                        paths.getLast(), 0, null)));
             }
             List<BuildFailure> phase1Failures = toFailures(phase1.getMessages(Message.Level.ERROR));
             if (!phase1Failures.isEmpty()) {
@@ -393,7 +393,7 @@ public final class RuleBase implements AutoCloseable {
      */
     private List<BuildFailure> toFailures(List<Message> messages) {
         return messages.stream()
-                .map(m -> new BuildFailure(m.getText(), m.getPath(), m.getLine(), OptionalInt.empty()))
+                .map(m -> new BuildFailure(m.getText(), m.getPath(), m.getLine(), null))
                 .toList();
     }
 
@@ -421,7 +421,7 @@ public final class RuleBase implements AutoCloseable {
         return Optional.of(new BuildFailure(
                 "cannot resolve supertype '" + supertype
                         + "': it is not a declared type and is not resolvable on the classpath",
-                path, line, OptionalInt.of(column)));
+                path, line, column));
     }
 
     private boolean isResolvableSupertype(String name) {
@@ -479,6 +479,6 @@ public final class RuleBase implements AutoCloseable {
      * always reports 0, so reporting it as a real column would be inventing one, which
      * P-10 and this class's Javadoc both rule out.
      */
-    public record BuildFailure(String message, String path, int line, OptionalInt column) {
+    public record BuildFailure(String message, String path, int line, @Nullable Integer column) {
     }
 }

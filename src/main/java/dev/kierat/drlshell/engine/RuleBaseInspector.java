@@ -68,7 +68,7 @@ public final class RuleBaseInspector {
                 .orElseGet(List::of);
     }
 
-    /** Declared types/queries/functions/globals, for `/rules`'s own "summarised by count" line. */
+    /** Declared types/queries/functions/globals, for `/rules`'s own "summarized by count" line. */
     public Counts counts() {
         return kiePackage.get()
                 .map(kp -> new Counts(kp.getFactTypes().size(), kp.getQueries().size(),
@@ -83,7 +83,7 @@ public final class RuleBaseInspector {
                     impl.isNoLoop(), impl.isLockOnActive(), impl.getDialect());
         }
         // Defensive depth, not a reachable path under either engine profile this project
-        // ships (C-15's own spike) — never throws for a shape this class does not recognise.
+        // ships (C-15's own spike) — never throws for a shape this class does not recognize.
         return new RuleAttributes(rule.getName(), 0, Optional.empty(), false, false, "unknown");
     }
 
@@ -109,7 +109,7 @@ public final class RuleBaseInspector {
     public record FieldAttribute(String name, String type) {}
 
     /**
-     * Declared types/queries/functions/globals (US-28's "summarised by count"). {@code
+     * Declared types/queries/functions/globals (US-28's "summarized by count"). {@code
      * import} is deliberately absent — a {@code SnippetStore} concept this class does not
      * touch (D-19).
      */

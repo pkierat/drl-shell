@@ -140,7 +140,7 @@ by the end of this plan; `asciidoctor` renders clean; `solution-design.adoc`'s c
 [#t2]
 == T2 `CommandRegistry`: the shell's first real command dispatch
 
-*Goal.* `Shell.handleCommand` today recognises exactly one command, `/cancel`, and reports
+*Goal.* `Shell.handleCommand` today recognizes exactly one command, `/cancel`, and reports
 every other one as `"not implemented in this version."` This task gives it a real, extensible
 dispatch mechanism (`D-8`), built for `/insert` but already known to need three more callers
 this same milestone — not an abstraction ahead of a caller that does not exist (`P-4`).

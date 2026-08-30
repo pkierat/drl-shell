@@ -155,8 +155,7 @@ class TextRendererTest {
                 + "previous type remains in force, and lists what could not be restored")
         void statesTheFailureAndListsWhatCouldNotBeRestored() {
             Outcome.TypeRedefinitionFailed failed = new Outcome.TypeRedefinitionFailed(
-                    List.of(new Outcome.Diagnostic(Optional.empty(), "unable to resolve type 'Bogus'",
-                            3, OptionalInt.empty(), "")),
+                    List.of(new Outcome.Diagnostic(Optional.empty(), "unable to resolve type 'Bogus'", 3, null, "")),
                     "Person",
                     List.of(new Outcome.FactRow(1, "Person", List.of(
                             new Outcome.FieldValue("name", "\"Ann\""),
@@ -182,7 +181,7 @@ class TextRendererTest {
         @DisplayName("never suppressed by --quiet, the same discipline every error already follows")
         void neverSuppressedByQuiet() {
             Outcome.TypeRedefinitionFailed failed = new Outcome.TypeRedefinitionFailed(
-                    List.of(new Outcome.Diagnostic(Optional.empty(), "broken", 1, OptionalInt.empty(), "")),
+                    List.of(new Outcome.Diagnostic(Optional.empty(), "broken", 1, null, "")),
                     "Person", List.of(new Outcome.FactRow(1, "Person", List.of())));
 
             TextRenderer.Options quiet = new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH);
@@ -200,7 +199,7 @@ class TextRendererTest {
                 + "engine gave no column (the US-15 transcript's own example)")
         void aLocatedDiagnosticWithNoColumnHasNoCaret() {
             Outcome.Diagnostic diagnostic = new Outcome.Diagnostic(Optional.of(new SnippetId(2)),
-                    "unable to resolve type 'Persn'", 3, OptionalInt.empty(),
+                    "unable to resolve type 'Persn'", 3, null,
                     "    $p : Persn(age >= 18)");
 
             String rendered = TextRenderer.render(new Outcome.Rejected(List.of(diagnostic)), PLAIN)
@@ -219,7 +218,7 @@ class TextRendererTest {
                 + "position")
         void aDiagnosticWithAColumnDrawsAnAlignedCaret() {
             Outcome.Diagnostic diagnostic = new Outcome.Diagnostic(Optional.of(new SnippetId(5)),
-                    "cannot resolve supertype 'Mammal'", 1, OptionalInt.of(21),
+                    "cannot resolve supertype 'Mammal'", 1, 21,
                     "declare Dog extends Mammal");
 
             String rendered = TextRenderer.render(new Outcome.Rejected(List.of(diagnostic)), PLAIN)
@@ -238,7 +237,7 @@ class TextRendererTest {
                 + "inventing neither a line nor a quoted line")
         void anUnlocatedDiagnosticReportsTheMessageAlone() {
             Outcome.Diagnostic diagnostic = new Outcome.Diagnostic(Optional.of(new SnippetId(9)),
-                    "some obscure engine complaint", -4, OptionalInt.empty(), "");
+                    "some obscure engine complaint", -4, null, "");
 
             String rendered = TextRenderer.render(new Outcome.Rejected(List.of(diagnostic)), PLAIN)
                     .orElseThrow();
@@ -253,9 +252,9 @@ class TextRendererTest {
         @DisplayName("several independent errors are all reported, not truncated (US-15)")
         void severalErrorsAreAllReported() {
             Outcome.Diagnostic first = new Outcome.Diagnostic(Optional.of(new SnippetId(1)), "first problem",
-                    1, OptionalInt.empty(), "one");
+                    1, null, "one");
             Outcome.Diagnostic second = new Outcome.Diagnostic(Optional.of(new SnippetId(1)), "second problem",
-                    2, OptionalInt.empty(), "two");
+                    2, null, "two");
 
             String rendered = TextRenderer.render(new Outcome.Rejected(List.of(first, second)), PLAIN)
                     .orElseThrow();
@@ -267,7 +266,7 @@ class TextRendererTest {
         @DisplayName("--quiet does not suppress errors (P-7)")
         void quietDoesNotSuppressErrors() {
             Outcome.Diagnostic diagnostic = new Outcome.Diagnostic(Optional.of(new SnippetId(1)), "broken",
-                    1, OptionalInt.empty(), "x");
+                    1, null, "x");
 
             assertThat(TextRenderer.render(new Outcome.Rejected(List.of(diagnostic)),
                     new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH)))
@@ -278,7 +277,7 @@ class TextRendererTest {
         @DisplayName("colour, when enabled, marks the error text without changing its content")
         void colourWrapsWithoutChangingContent() {
             Outcome.Diagnostic diagnostic = new Outcome.Diagnostic(Optional.of(new SnippetId(1)), "broken",
-                    1, OptionalInt.empty(), "x");
+                    1, null, "x");
 
             String plain = TextRenderer.render(new Outcome.Rejected(List.of(diagnostic)), PLAIN)
                     .orElseThrow();
@@ -480,10 +479,11 @@ class TextRendererTest {
                             new Outcome.FieldValue("total", "120.00")))));
 
             assertThat(TextRenderer.render(listed, PLAIN).orElseThrow()).isEqualTo(
-                    " id   type     fact\n"
-                            + " $1   Person   Person(name=\"Anna\", age=31)\n"
-                            + " $3   Order    Order(buyer=\"Anna\", total=120.00)\n"
-                            + "2 fact(s)");
+                    """
+                             id   type     fact
+                             $1   Person   Person(name="Anna", age=31)
+                             $3   Order    Order(buyer="Anna", total=120.00)
+                            2 fact(s)""");
         }
 
         @Test
@@ -959,7 +959,7 @@ class TextRendererTest {
 
             assertThat(TextRenderer.render(unknown, PLAIN).orElseThrow())
                     .contains("nonsense")
-                    .containsIgnoringCase("not a recognised command");
+                    .containsIgnoringCase("not a recognized command");
         }
 
         @Test
@@ -1422,7 +1422,7 @@ class TextRendererTest {
                     .contains("snippet 2 (greet)")
                     .contains("Unable to Analyse Expression")
                     .contains("The session classpath is unchanged")
-                    .contains("Restart the shell");
+                    .contains("/reset");
         }
 
         @Test
@@ -1493,17 +1493,17 @@ class TextRendererTest {
                     .contains("com.acme.pricing.Order")
                     .contains("snippet 2")
                     .contains("only once in a session")
-                    .contains("Restart the shell");
+                    .contains("/reset");
         }
 
         @Test
-        @DisplayName("the refusal names 'restart the shell', not '/reset' — US-03 does not "
-                + "exist yet and P-11 makes the command surface a contract")
-        void theRefusalDoesNotNameACommandThatDoesNotExist() {
+        @DisplayName("the refusal names '/reset', not 'restart the shell' — US-03 shipped, so "
+                + "P-11 no longer forbids naming it")
+        void theRefusalNamesTheRealCommand() {
             String rendered = TextRenderer.render(new Outcome.ImportRebindingRefused(
                     "Order", "a.Order", 2, "b.Order"), PLAIN).orElseThrow();
 
-            assertThat(rendered).doesNotContain("/reset");
+            assertThat(rendered).contains("/reset").doesNotContain("Restart the shell");
         }
 
         @Test
@@ -1515,6 +1515,26 @@ class TextRendererTest {
             assertThat(TextRenderer.render(new Outcome.Reimported(2, 1, "Order", "a.Order"), quiet)).isEmpty();
             assertThat(TextRenderer.render(
                     new Outcome.ImportRebindingRefused("Order", "a.Order", 1, "b.Order"), quiet)).isPresent();
+        }
+    }
+
+    @Nested
+    @DisplayName("SessionReset (US-03 task T2)")
+    class SessionResetRendering {
+
+        @Test
+        @DisplayName("the story's own literal wording, carrying no data")
+        void reportsSessionReset() {
+            assertThat(TextRenderer.render(new Outcome.SessionReset(), PLAIN))
+                    .contains("Session reset.");
+        }
+
+        @Test
+        @DisplayName("suppressed by --quiet — a confirmation of a mutation, like Dropped/Saved")
+        void suppressedByQuiet() {
+            TextRenderer.Options quiet = new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH);
+
+            assertThat(TextRenderer.render(new Outcome.SessionReset(), quiet)).isEmpty();
         }
     }
 }

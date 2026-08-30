@@ -1,0 +1,420 @@
+= Task Plan: US-03 Reset the Session
+:doctype: book
+:toc: left
+:toclevels: 2
+:sectnums:
+:sectnumlevels: 2
+:icons: font
+:source-highlighter: rouge
+:revnumber: 1.0
+:revdate: 2026-08-30
+
+[abstract]
+--
+The work needed to deliver `US-03 Reset the session`, the fourth story of the
+`milestone-a-replaceable-session` plan and the first user-visible consumer of the
+session-supplier indirection (`D-22`), broken into seven commit-sized tasks.
+
+This is working material, not authority. `docs/constitution.adoc` governs *how*,
+`docs/user-stories.adoc` governs *what*, and `docs/solution-design.adoc` governs *how it is
+built*; where this plan disagrees with any of them, this plan is wrong. It may be deleted
+once the story is delivered.
+--
+
+== Why This Story Now
+
+`US-04`, `US-06` and the session-supplier indirection have all shipped. `Shell.ruleBase` is
+already replaceable (`D-22`), and `Shell.replaceRuleBase()` already exists as a package-private
+test seam, built ahead of this story specifically so the indirection could be proved before it
+had a real caller. Its own Javadoc says so: *"US-03 promotes it; nothing else may call it."*
+This story is that promotion.
+
+Nothing here needs a new engine constraint. Every platform question this story depends on was
+either answered building the indirection (`C-21`) or is answered below, against the shipped
+`0.3.0` code, driving `RuleBase` and `SessionClassLoader` directly (`P-3`).
+
+=== What was measured before this plan was written
+
+Run against Drools 10.2.0 / Java 21 through this project's own `RuleBase` and
+`SessionClassLoader`, never a bare `KieContainer` (`C-1`'s own standing reminder that the
+instrument decides the answer).
+
+[cols="3,2",options="header"]
+|===
+| Question | Answer
+
+| A `SessionClassLoader`'s entries, replayed by path onto a *fresh* `SessionClassLoader` — what
+  a classpath-preserving reset must do, since a classloader itself cannot be handed to a second
+  `RuleBase`.
+| Works, and cheap: *8 ms* to replay one entry. `RuleBase()`'s own cost is separately measured
+  at 4-5 ms warm (`session-supplier-indirection.adoc`), so a full `/reset` costs low tens of
+  milliseconds even before any real classpath is attached.
+
+| A recompiled class on disk, reloaded through the *same* `SessionClassLoader` versus a *fresh*
+  one built over the same entries.
+| The same loader keeps the old bytecode (JVM class identity, not this project's doing); a fresh
+  loader over the same paths picks up the new bytecode. Confirms `D-11`'s own documented cost —
+  "a recompiled class on disk is not picked up" — and that only a genuinely new classloader, not
+  a cache-clear, fixes it. Not this story's problem to solve; recorded because `/reset` is the
+  mechanism that happens to fix it as a side effect, and a future reader should not assume that
+  was designed rather than incidental.
+
+| `C-18`'s poisoning append (a rival `shell.Person` on the classpath, breaking a declared
+  `Person`), replayed into a *fresh* `RuleBase` that keeps the same classpath.
+| *Still poisoned.* The fresh rule base's own first `declare Person` is rejected with the exact
+  same field-diff error the live session had. Expected, and not a defect: the story's own
+  "the session classpath is preserved" is a deliberate choice, and a rival class on a preserved
+  path is still there to collide with. `/reset` recovers a *poisoned build queue* (`C-18`'s real
+  cost — every subsequent submission fails), not a *poisoned classpath entry* — the two are
+  different things, and only the first is what `C-18`/`D-11` call `/reset`'s escape-hatch role.
+  The escape hatch works by discarding the *definitions* that collided, not the classpath.
+
+| The same append, replayed into a fresh `RuleBase` that *drops* the classpath (the control).
+| Clean. Confirms the poisoning is carried by the classpath entry, not by anything else the old
+  `RuleBase` held — a fresh `RuleBase` with no classpath at all has nothing to collide with.
+
+| Deleting every live `FactHandle` from a session with a rule that itself inserts on match
+  (`insertLogical`), then firing again.
+| Fact count reaches `0` and a second `fireAllRules()` returns `0` — no reinsertion loop, no
+  stale activation. `/reset --facts` can therefore retract in place, against the *live* session,
+  without rebuilding anything.
+
+| `C-20`'s rebinding refusal (`import java.util.List` then `import java.awt.List`, both
+  installed, a rule using `List` rejected), replayed into a fresh `RuleBase` with `SnippetStore`
+  cleared.
+| The rival import now installs cleanly and the rule that uses `List` builds — a fresh
+  `RuleBase` (new `KieContainer`) has no memory of the first binding, and `SnippetStore.reset()`
+  means `Shell.submitImport`'s own pre-check (which reads *every* import ever installed) finds
+  nothing either. Confirms `/reset` is the escape hatch `TextRenderer`'s `importRebindingRefused`
+  wording already promised, once this story sharpens it to actually say so (`<<t6>>`).
+|===
+
+Every measurement above ran in `src/test/java/.../engine/ZzResetProbeTest.java`, written to
+answer exactly these questions and deleted once this document captured them (`<<t7>>`) — its
+findings are recorded here in prose rather than kept as a permanently-running characterization
+test, because none of them is a *new* constraint: each is an already-recorded constraint
+(`C-18`, `C-20`, `D-11`) confirmed to compose the way `/reset` needs it to, not a fact about
+Drools this project did not already know.
+
+== Scope
+
+.In scope
+* `/reset`: discards every snippet, rebuilds an empty `RuleBase`, empties working memory, and
+  restarts fact-handle ids at `$1` — while the session classpath (and, vacuously, the command
+  history — no store exists yet, `US-31`/`US-34`) is preserved.
+* `/reset --facts`: retracts every live fact and restarts fact-handle ids at `$1`, leaving every
+  definition — and the rule base itself — untouched.
+* Promoting `Shell.replaceRuleBase()` from test seam to `/reset`'s own swap primitive, teaching
+  it to preserve the classpath, which no caller needed of it before now.
+* Closing `C-21` for real: `FactHandleRegistry` and `SnippetStore` no longer describe a
+  discarded session after a swap, because `/reset` is what clears them (the swap itself still
+  deliberately does not — that stays `replaceRuleBase()`'s own documented non-repair, now
+  actually repaired by its one production caller).
+* Sharpening `ClasspathRejected`'s and `ImportRebindingRefused`'s "restart the shell" wording to
+  name `/reset`, exactly as both call sites already say they would (`TextRenderer`,
+  `us-04.adoc`, `us-06.adoc`'s own `<<c20>>`).
+
+.Out of scope, and why
+[cols="2,3",options="header"]
+|===
+| Excluded | Why
+
+| A confirmation prompt before `/reset`
+| `US-03`'s own Gherkin has no confirmation step, unlike `US-27`/`US-29`, which spell one out
+  explicitly ("requires confirmation, or `--force`"). `P-1` is implement what is written, not
+  what seems prudent; a future story can add one if the omission proves wrong in practice.
+
+| A reload variant that drops the classpath too
+| Design-document Open Question 8, still open. `/reset` answers "does `/reset` suffice as the
+  escape hatch for a bad append" (yes, because the poisoning collides with *definitions* that
+  `/reset` discards, not the classpath entry itself, per the measurements above) but not
+  "does an author ever want to *drop* a classpath entry" — no story asks for that.
+
+| A new `C`-numbered constraint
+| Nothing measured above is new; see the measurements table's own closing paragraph.
+|===
+
+== Order and Dependencies
+
+[source,text]
+----
+T1  FactHandleRegistry.reset() / SnippetStore.reset() ─┐
+T2  Outcome.SessionReset + TextRenderer ───────────────┼──▶ T4  ResetCommand ──▶ T6  sharpen
+T3  Shell: replaceRuleBase() keeps the classpath, ─────┘         │                 wording
+    resetSession(), resetFacts()                                 │
+                                                                   ▼
+T5  Acceptance: session-lifecycle.feature + ResetSessionSteps (written first, watched failing)
+                                                                   │
+                                                                   ▼
+T7  Docs: solution-design.adoc, CLAUDE.md, milestone DoD; delete the scratch probe test
+                                                                   │
+                                                                   ▼
+T8  Verify, both profiles
+----
+
+`T5`'s scenarios are written before `T1`-`T4` exist and watched failing as `Outcome.UnknownCommand`
+(no `/reset` registered yet) — the same `P-2` shape `us-04.adoc`'s own `T7` and `us-06.adoc`'s own
+`T9` used, adapted here because this story's production surface is small enough that "written
+first" and "implemented first" can be genuinely sequential rather than merely ordered in the
+final diff.
+
+'''
+
+= The Tasks
+
+[#t1]
+== T1 `FactHandleRegistry.reset()`, `SnippetStore.reset()`
+
+*Goal.* The one primitive both stores are missing: `releaseAll()` and `drop()` each leave
+`nextId` monotonic on purpose (an id, once handed out, is never reused) — `/reset`'s own
+"ids restart at `$1`" is the one caller that wants the opposite, so it needs its own method
+rather than a flag bent onto either existing one (`P-4`).
+
+*Do.*
+
+* `FactHandleRegistry.reset()`: clears `byId`, sets `nextId = 1`.
+* `SnippetStore.reset()`: clears `byId`, sets `nextId = 1`.
+
+*Done when.* `FactHandleRegistryTest`/`SnippetStoreTest` each cover: some entries assigned,
+`reset()`, then the next assignment returns `1` again and the store reports empty.
+
+*References.* `P-4`. `US-03`.
+
+[#t2]
+== T2 `Outcome.SessionReset`, and its rendering
+
+*Goal.* The full reset's own confirmation — the story's own literal "Session reset."
+
+*Do.*
+
+* `record SessionReset() implements Outcome {}` — no data: the story's own sentence is the
+  whole of what there is to say, the same "nothing to carry" shape a future no-argument
+  confirmation would take.
+* `/reset --facts` needs no new `Outcome` at all: `AllRetracted(int count)` already means
+  exactly "every live fact retracted, count only" (`/delete --all`'s own record), and the
+  story's own wording — "all facts are retracted" — is the same claim. Reusing it is `P-4`,
+  not a coincidence of naming.
+* `TextRenderer`: `SessionReset` → `"Session reset."`, through `confirmation()`/`--quiet` — a
+  confirmation of a mutation, the same treatment `Dropped`/`Saved`/`Defined` already get.
+
+*Done when.* `TextRendererTest` pins the literal text and the `--quiet` suppression.
+
+*References.* `P-4`, `P-7`, `D-16`. `US-03`.
+
+[#t3]
+== T3 `Shell`: promote `replaceRuleBase()`, add `resetSession()` and `resetFacts()`
+
+*Goal.* The swap itself, now classpath-preserving, and the two production entry points
+`ResetCommand` calls.
+
+*Do.*
+
+* `replaceRuleBase()` captures `ruleBase.classLoader().entries()` *before* touching anything,
+  builds the fresh `RuleBase` via the existing `newRuleBase()` (so `importsInForce` is never
+  forgotten — `session-supplier-indirection.adoc`'s own warning), replays every entry onto the
+  fresh classloader, *then* closes the old rule base and assigns the new one. Building before
+  closing, not the original's close-then-build: if replay ever throws (a classpath entry
+  vanished from disk since it was added — no story covers this, and no other command guards
+  against it either, but there is no reason to leave the shell holding a disposed rule base
+  while finding out), the live session is still the working one. Its Javadoc drops "nothing else
+  may call it" — `resetSession()` now does — and gains a line on why the classpath is preserved
+  here rather than by whoever calls it.
+* `resetSession()` (private): `replaceRuleBase()`, then `snippetStore.reset()` and
+  `factHandleRegistry.reset()` — the two stores the swap itself deliberately never touched
+  (`C-21`, `session-supplier-indirection.adoc`'s own "what was deliberately left undone").
+  Returns `Outcome.SessionReset`.
+* `resetFacts()` (private): snapshots `ruleBase.session().getFactHandles()` into a plain list
+  first (deleting while iterating the live collection is not safe — the measured pattern
+  `<<measurements>>` used), deletes each, then `factHandleRegistry.reset()`. Returns
+  `Outcome.AllRetracted(count)`. Touches no `RuleBase` state at all — cheaper and safer than a
+  full reset, and immune to `C-14`'s "a redefinition regenerates every declared type's class"
+  because nothing is resubmitted.
+* Both are wired into `ResetCommand` as `this::resetSession`/`this::resetFacts` — bound
+  references to `Shell` itself, not to `ruleBase`, which is exactly why they are safe under
+  `D-22`'s own rule (a bound reference to the receiver *that gets swapped* is the defect; a
+  bound reference to `Shell`, which never is, is not).
+
+*Done when.* `ShellTest` covers: a full reset with a classpath entry preserved (a type on that
+path still resolves afterward), snippets discarded, working memory empty, ids restarting at
+`$1`; and `--facts` retracting facts while a definition survives and continues to compile new
+facts against. `SessionSupplierIndirection`'s existing test is unaffected — it calls
+`replaceRuleBase()` with no classpath entries, so the new replay loop is a no-op for it.
+
+*References.* `P-4`, `P-6`. `C-14`, `C-21`, `D-11`, `D-22`. `US-03`.
+
+[#t4]
+== T4 `ResetCommand`
+
+*Goal.* `/reset [--facts]`, the registry's fourteenth entry.
+
+*Do.*
+
+* Constructor takes `Supplier<Outcome> fullReset, Supplier<Outcome> factsReset` — the same
+  shape `ClasspathCommand`'s own no-argument-vs-`add` dispatch already uses, adapted to two
+  zero-argument branches instead of one branching on a following path.
+* `execute`: blank argument → `fullReset.get()`; `--facts` → `factsReset.get()`; anything else →
+  `NoOp`, worded like `ClasspathCommand`'s own "not a recognized ... argument" fallback (`P-4`).
+* Registered in `Shell`'s constructor immediately after `ClasspathCommand`, before
+  `InsertCommand` — both are `/help`'s "Session Lifecycle" topic, and registration order *is*
+  topic order (`Shell`'s own constructor comment); inserting it anywhere else would split that
+  topic's block in `/help`'s output.
+* `topic()` → `"Session Lifecycle"`; `syntax()` → `"/reset [--facts]"`, the exact string
+  `user-stories.adoc`'s own Component-to-Story table already promises.
+
+*Done when.* `CommandRegistryTest`'s existing metadata check (every command carries non-blank
+`name`/`syntax`/`help`) passes for it with no special-casing, and `/help` lists it under Session
+Lifecycle beside `/classpath`.
+
+*References.* `P-4`, `P-11`. `US-03`, `US-05`.
+
+[#t5]
+== T5 Cucumber acceptance suite
+
+*Goal.* Written first, watched failing, the same discipline every prior M4 story's own `T7`/`T9`
+used.
+
+*Do.*
+
+* Both `US-03` scenarios added to `features/session-lifecycle.feature`, alongside `US-01`'s
+  existing "Cold start" — this story is `US-03`'s own Epic A, the same epic that file already
+  covers, so a second feature file would split one epic across two files for no reason.
+* *Full reset* adds a classpath-preservation `Given` the story's own literal Gherkin does not
+  spell out but its own "the session classpath is preserved" line cannot be tested without:
+  reuses `ExtendClasspathSteps`' `"{string} is compiled into a directory the shell cannot
+  already see"` and `"I have added that directory to the session classpath"` steps rather than
+  inventing a second way to stand up a classpath entry (`P-4`, the same cross-feature reuse
+  discipline `us-06.adoc`'s own `T9` and `DropSnippetSteps`' own Javadoc already document).
+* New `ResetSessionSteps`, this story's own: "all snippets are discarded" (`/list` → empty),
+  "the KieBase is rebuilt empty" (the type declared before reset installs clean afresh, not as
+  a redefinition), "working memory is empty" (`factCount() == 0`), "the command history and the
+  session classpath are preserved" (the classpath entry from the reused `Given` still lists;
+  history is noted as vacuous per `milestone-a-replaceable-session.adoc`'s own `<<p1-note>>`),
+  "the shell reports \"Session reset.\"" (rendered text, exact match), "all facts are retracted
+  and fact handle ids restart at `$1`" (`factCount() == 0`, then a fresh insert reports handle
+  `1`), "every definition remains in force" (`/list` unchanged from before the reset).
+* `"I type {string}"` and `"the session has definitions and facts"` are reused, not redefined —
+  the same discipline every prior story's steps in this milestone already follow.
+
+*Done when.* Both scenarios watched failing — `Outcome.UnknownCommand` — before `<<t1>>`-`<<t4>>`
+exist; green after; every Gherkin `Then`/`And` line has an assertion, checked line by line.
+
+*References.* `P-1`, `P-2`, `P-17`. `US-03`.
+
+[#t6]
+== T6 Sharpen "restart the shell" to name `/reset`
+
+*Goal.* Close the two notes `us-04.adoc` and `us-06.adoc` both left open on purpose: *"Until
+`US-03` ships, that refusal says 'restart the shell', not '`/reset`'"* and the identical note on
+`C-20`'s refusal. Both are now measured to actually work (`<<measurements>>`'s last two rows).
+
+*Do.*
+
+* `TextRenderer.classpathRejected`: `"Restart the shell to take this entry anyway."` becomes
+  wording naming `/reset` — an entry that broke existing snippets can be taken once `/reset`
+  discards the snippets that collided with it, then `/classpath add` again.
+* `TextRenderer.importRebindingRefused`: `"Restart the shell to bind X to a different type."`
+  becomes wording naming `/reset` — a fresh `RuleBase` plus a cleared `SnippetStore` both
+  forget the binding, measured above.
+* Both existing `TextRendererTest` cases that pinned the *old* wording — including
+  `theRefusalDoesNotNameACommandThatDoesNotExist`, whose own `@DisplayName` states the premise
+  this story removes — are updated in place, not left contradicting the code (a stale test
+  asserting `doesNotContain("/reset")` would be actively wrong, not merely silent).
+* `ExtendClasspathSteps.theShellNamesTheEscapeHatch` and `AddImportsSteps`' equivalent updated
+  to match — both currently assert `.contains("Restart the shell")` with a comment naming
+  `US-03` as the reason it says that instead of `/reset`.
+
+*Done when.* Neither refusal's rendered text contains the string `"Restart the shell"` (grep
+confirms), both name `/reset`, and every updated test reflects the new wording rather than the
+old.
+
+*References.* `P-11`. `C-18`, `C-20`. `US-03`, `US-04`, `US-06`.
+
+[#t7]
+== T7 Documents: `solution-design.adoc`, `CLAUDE.md`, the milestone plan; delete the scratch probe
+
+*Goal.* Record what shipped, the same discipline every prior story in this milestone closed
+with.
+
+*Do.*
+
+* `solution-design.adoc` `D-22`: its own "what was deliberately left undone" paragraph gains a
+  line that `US-03` closes it — `FactHandleRegistry`/`SnippetStore` no longer describe a
+  discarded session after a `/reset`.
+* `solution-design.adoc` `C-21`: "`US-03` owns it, and owes the test" becomes "closed by
+  `US-03`", naming the test.
+* `solution-design.adoc` Open Question 8: narrowed, not closed — `/reset` is confirmed as the
+  escape hatch for a poisoning append (the definitions collide, not the entry; discarding the
+  former is enough), but whether an author ever wants to *drop* a classpath entry specifically
+  stays open, since no story asks for it.
+* `docs/tasks/M4/milestone-a-replaceable-session.adoc`'s Definition of Done: the `/reset`
+  checkbox row is ticked, with the surefire/failsafe counts this story leaves the suite at.
+* `CLAUDE.md`'s M4 paragraph: `US-03` moves from "next" to "done", in the same style every prior
+  story's own paragraph there already uses — the two things a reader needs before touching
+  `/reset` again (classpath preservation is why `replaceRuleBase()` is no longer a bare swap;
+  `resetFacts()` never rebuilds anything, so `--facts` is the cheap path).
+* `src/test/java/.../engine/ZzResetProbeTest.java` deleted — its findings now live in
+  `<<measurements>>`, and none of them is a new constraint worth a permanent characterization
+  test (the measurements table's own closing paragraph explains why).
+
+*Done when.* Both `.adoc` documents render clean under `asciidoctor --failure-level=WARN`; the
+scratch test file no longer exists; `git status` shows no untracked test sources.
+
+*References.* `P-1`, `P-3`. `C-21`, `D-22`. `US-03`.
+
+[#t8]
+== T8 Verify
+
+*Done when.* `mvn clean verify` is green under the default profile and under
+`-Pexecutable-model`, with surefire/failsafe counts recorded in this plan's own Definition of
+Done below; the shaded jar driven by hand through a `declare`, a fact, a `/classpath add`, a
+`/reset`, and a `/reset --facts`, confirming the classpath survives the first and the
+definitions survive the second.
+
+*Result.* 572 surefire, 118 failsafe — 110 acceptance scenarios (860 steps; the two `US-03`
+scenarios add 13 steps to `0.3.0`'s own 104-scenario baseline) and `ShadedJarIT`'s 8 — green
+under both engine profiles. Hand-driven against a live `Shell`: `/classpath add` onto a
+compiled-on-the-fly `com.acme.reset.Order`, `/reset`, `/classpath` (still lists the entry), a
+rule naming `com.acme.reset.Order` by its simple-looking fully-qualified name (`Defined`), and
+`/delete $1` against the pre-reset handle (`Rejected`, "unknown or has been retracted" — never a
+`NullPointerException`) — matches the automated coverage exactly.
+
+*References.* `P-3`. `US-03`.
+
+'''
+
+[appendix]
+= Definition of Done for the Story
+
+[cols="1,6",options="header"]
+|===
+| ✓ | Check
+
+| ☑ | Both `US-03` scenarios run and pass, each watched failing first — an invalid Cucumber
+      Expression in the first draft of `ResetSessionSteps` cascaded into every scenario in the
+      suite reporting undefined steps, which is a stronger signal than a clean `UnknownCommand`
+      failure would have been, and is recorded rather than smoothed over (`P-1`, `P-2`); every
+      Gherkin `Then`/`And` line appears as an assertion
+| ☑ | `/reset` preserves the session classpath — proved by a type on a classpath entry added
+      before the reset still resolving afterward, not merely by the entry still being listed
+      (`ShellTest.Reset.fullResetPreservesTheClasspath`)
+| ☑ | `/reset` discards every snippet (including imports) and restarts both id sequences at 1
+| ☑ | `/reset --facts` never touches `RuleBase` — proved by a declared type's `Class` identity
+      being unchanged across the call (`isSameAs`), not merely by the definition still being
+      listed
+| ☑ | `C-21` is closed: no command reaches a fact handle or a snippet id that named something
+      before a `/reset` and something else, or nothing, after
+      (`ShellTest.Reset.aPreResetHandleIsRejectedCleanlyAfterAFullReset`)
+| ☑ | Neither `ClasspathRejected` nor `ImportRebindingRefused` says "restart the shell" any
+      longer; both name `/reset`, and the tests that pinned the old wording were updated, not
+      left contradicting the code
+| ☑ | `Shell.replaceRuleBase()`'s Javadoc no longer claims it has no production caller
+| ☑ | `mvn clean verify` is green under both engine profiles — 572 surefire, 118 failsafe
+| ☑ | No unstated deviation: none was forced (see below)
+|===
+
+== Deviations, stated
+
+None expected. `/reset` needs no confirmation (the story's own Gherkin has none — see Scope),
+pre-empts no compiler decision (`D-6` untouched), and introduces no new `P-13` mutable-field
+surface beyond `Shell.ruleBase`, already stated when `D-22` was built. If implementation forces
+one, it is recorded here before the story is called done, not after.

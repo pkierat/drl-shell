@@ -41,7 +41,7 @@ public final class PreambleBuilder {
     /**
      * Each entry in {@code imports} and {@code globals} is assumed to be exactly one line of
      * DRL source — true for every import and global {@link dev.kierat.drlshell.InputClassifier}
-     * recognises, since both are single-line, semicolon-terminated constructs. Incidental
+     * recognizes, since both are single-line, semicolon-terminated constructs. Incidental
      * leading or trailing whitespace on an entry is trimmed so it cannot silently contribute
      * a second line to the count.
      */

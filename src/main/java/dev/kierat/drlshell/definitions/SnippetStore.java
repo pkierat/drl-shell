@@ -6,6 +6,8 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 
+import org.jspecify.annotations.Nullable;
+
 /**
  * The repository of everything the user has defined (solution-design.adoc, "definitions"
  * layer) — the model behind {@code /list}, {@code /drop}, {@code /save} and redefinition.
@@ -74,7 +76,7 @@ public final class SnippetStore {
         Snippet installed = new Snippet.Import(id, simpleName, fullyQualifiedName, staticImport,
                 verbatimSource, resourcePath, SnippetStatus.ACTIVE);
         byId.put(id, installed);
-        return new InstallResult(installed, previous);
+        return new InstallResult(installed, previous.orElse(null));
     }
 
     /**
@@ -99,7 +101,7 @@ public final class SnippetStore {
         };
         byId.put(id, installed);
 
-        return new InstallResult(installed, previous);
+        return new InstallResult(installed, previous.orElse(null));
     }
 
     /**
@@ -176,10 +178,22 @@ public final class SnippetStore {
                 .toList();
     }
 
+    /**
+     * Clears every snippet this store holds and restarts ids at 1 — {@code /reset}'s own
+     * primitive (US-03). Unlike {@link #drop}, which leaves a snippet addressable by its old id
+     * forever, a full reset wipes the session back to its starting state (the story's own
+     * wording): a session that has never defined anything hands out {@code 1} first, so a reset
+     * one should too, rather than continuing a sequence that names definitions nobody can see
+     * any more.
+     */
+    public void reset() {
+        byId.clear();
+        nextId = 1;
+    }
+
     /** Marks a snippet dropped. It stops appearing in active lookups but remains by id. */
     public Snippet drop(SnippetId id) {
-        Snippet current = byId(id).orElseThrow(
-                () -> new NoSuchElementException("no snippet with id " + id.value()));
+        Snippet current = byId(id).orElseThrow(() -> new NoSuchElementException("no snippet with id " + id.value()));
         Snippet dropped = current.withStatus(SnippetStatus.DROPPED);
         byId.put(id, dropped);
         return dropped;
@@ -190,6 +204,6 @@ public final class SnippetStore {
      * this call was a redefinition — the snippet it superseded, needed to report "was
      * snippet N" (US-14).
      */
-    public record InstallResult(Snippet installed, Optional<Snippet> previous) {
+    public record InstallResult(Snippet installed, @Nullable Snippet previous) {
     }
 }

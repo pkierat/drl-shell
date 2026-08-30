@@ -28,7 +28,7 @@ class DiagnosticMapperTest {
         // Mirrors RuleBaseTest's "Persn" fixture: package (1 line) + this text, engine
         // reports line 3 for the pattern on the snippet's own line 2.
         RuleBase.BuildFailure failure = new RuleBase.BuildFailure(
-                "Unable to resolve ObjectType 'Persn'", "shell/snippet-2.drl", 3, OptionalInt.empty());
+                "Unable to resolve ObjectType 'Persn'", "shell/snippet-2.drl", 3, null);
         String verbatimSource = "rule \"broken\"\nwhen $p : Persn()\nthen end\n";
 
         Outcome.Diagnostic diagnostic = DiagnosticMapper.map(failure, 1, verbatimSource);
@@ -39,7 +39,7 @@ class DiagnosticMapperTest {
         assertThat(diagnostic.sourceLine()).isEqualTo("when $p : Persn()");
         assertThat(diagnostic.column()).as("Message.getColumn() is verified always 0 for this "
                 + "class of error — unusable, so it must not reach the user as a real column")
-                .isEmpty();
+                .isNull();
     }
 
     @Test
@@ -53,7 +53,7 @@ class DiagnosticMapperTest {
         RuleBase.BuildFailure failure = new RuleBase.BuildFailure(
                 "cannot resolve supertype 'Mammal': it is not a declared type and is not "
                         + "resolvable on the classpath",
-                "src/main/resources/shell/snippet-5.drl", 3, OptionalInt.of(21));
+                "src/main/resources/shell/snippet-5.drl", 3, 21);
         String verbatimSource = "declare Dog extends Mammal\n    breed : String\nend\n";
 
         Outcome.Diagnostic diagnostic = DiagnosticMapper.map(failure, 2, verbatimSource);
@@ -63,7 +63,7 @@ class DiagnosticMapperTest {
         assertThat(diagnostic.sourceLine()).isEqualTo("declare Dog extends Mammal");
         assertThat(diagnostic.column()).as("a column computed from the regex match itself, "
                 + "not read from the engine, and unaffected by the line offset since it is "
-                + "intra-line").hasValue(21);
+                + "intra-line").isEqualTo(21);
     }
 
     @Test
@@ -71,13 +71,13 @@ class DiagnosticMapperTest {
             + "no column, rather than inventing either")
     void degradesGracefullyWhenTheMappedLineIsOutOfRange() {
         RuleBase.BuildFailure failure = new RuleBase.BuildFailure(
-                "some obscure engine complaint", "shell/snippet-9.drl", 1, OptionalInt.of(4));
+                "some obscure engine complaint", "shell/snippet-9.drl", 1, 4);
 
         Outcome.Diagnostic diagnostic = DiagnosticMapper.map(failure, 5, "declare Ghost\nend\n");
 
         assertThat(diagnostic.message()).isEqualTo("some obscure engine complaint");
         assertThat(diagnostic.sourceLine()).isEmpty();
-        assertThat(diagnostic.column()).isEmpty();
+        assertThat(diagnostic.column()).isNull();
     }
 
     @Test
@@ -85,7 +85,7 @@ class DiagnosticMapperTest {
             + "user input to degrade gracefully around")
     void rejectsAPathOutsideTheResourceNamerConvention() {
         RuleBase.BuildFailure failure = new RuleBase.BuildFailure(
-                "irrelevant", "not/a/shell/resource.drl", 1, OptionalInt.empty());
+                "irrelevant", "not/a/shell/resource.drl", 1, null);
 
         assertThatThrownBy(() -> DiagnosticMapper.map(failure, 0, ""))
                 .isInstanceOf(IllegalStateException.class);

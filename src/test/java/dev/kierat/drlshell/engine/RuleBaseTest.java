@@ -255,7 +255,7 @@ class RuleBaseTest {
                                 assertThat(f.line()).as("'Mammal' is on line 2").isEqualTo(2);
                                 assertThat(f.column())
                                         .as("'Mammal' starts at column 21 on that line")
-                                        .hasValue(21);
+                                        .isEqualTo(21);
                                 assertThat(f.path())
                                         .as("the new resource, since that is where the "
                                                 + "extends clause lives")

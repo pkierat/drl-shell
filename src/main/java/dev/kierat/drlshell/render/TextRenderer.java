@@ -48,8 +48,8 @@ public final class TextRenderer {
 
     private static final String ELLIPSIS = "...";
 
-    private static final String RED = "[31m";
-    private static final String RESET = "[0m";
+    private static final String RED = "\u001B[31m";
+    private static final String RESET = "\u001B[0m";
 
     private TextRenderer() {
     }
@@ -59,25 +59,24 @@ public final class TextRenderer {
             case Outcome.Defined defined -> confirmation(options, defined(defined));
             case Outcome.Replaced replaced -> confirmation(options, replaced(replaced));
             case Outcome.Rejected rejected -> Optional.of(rejected(rejected, options));
-            case Outcome.NoOp noOp -> confirmation(options, noOp.explanation());
+            case Outcome.NoOp(var explanation) -> confirmation(options, explanation);
             case Outcome.TypeRedefined redefined -> confirmation(options, typeRedefined(redefined));
             // The declared P-6 deviation (US-14, D-5): an error, never suppressed by
             // --quiet — the same discipline every other Rejected-shaped outcome follows.
             case Outcome.TypeRedefinitionFailed failed -> Optional.of(typeRedefinitionFailed(failed, options));
             case Outcome.Inserted inserted -> confirmation(options, inserted(inserted));
-            case Outcome.InsertedMany many -> confirmation(options, many.inserted().stream()
+            case Outcome.InsertedMany(var inserted) -> confirmation(options, inserted.stream()
                     .map(TextRenderer::inserted)
                     .collect(Collectors.joining("\n")));
             case Outcome.FactReplaced replaced -> confirmation(options, factReplaced(replaced));
-            case Outcome.FactReplacedMany many -> confirmation(options, many.replaced().stream()
+            case Outcome.FactReplacedMany(var replaced) -> confirmation(options, replaced.stream()
                     .map(TextRenderer::factReplaced)
                     .collect(Collectors.joining("\n")));
             case Outcome.Retracted retracted -> confirmation(options, retracted(retracted));
-            case Outcome.RetractedMany many -> confirmation(options, many.retracted().stream()
+            case Outcome.RetractedMany(var retracted) -> confirmation(options, retracted.stream()
                     .map(TextRenderer::retracted)
                     .collect(Collectors.joining("\n")));
-            case Outcome.AllRetracted allRetracted ->
-                    confirmation(options, "Retracted " + allRetracted.count() + " fact(s).");
+            case Outcome.AllRetracted(var count) -> confirmation(options, "Retracted " + count + " fact(s).");
             // Neither is a confirmation of a mutation — each is the command's entire answer,
             // so neither goes through confirmation()/--quiet (US-20 task T6): there is
             // nothing here for --quiet to suppress that isn't the very thing /facts was
@@ -132,6 +131,8 @@ public final class TextRenderer {
             // An error (US-04, P-7), never suppressed: C-18 makes an append irreversible, so a
             // refusal the author does not see is a refusal they will act on blind.
             case Outcome.ClasspathRejected rejected -> Optional.of(classpathRejected(rejected));
+            // A confirmation of a mutation (US-03), suppressible by --quiet like Dropped/Saved.
+            case Outcome.SessionReset ignored -> confirmation(options, "Session reset.");
         };
     }
 
@@ -298,7 +299,7 @@ public final class TextRenderer {
      * knows only bare names (D-8's own key space).
      */
     private static String unknownCommand(Outcome.UnknownCommand unknown) {
-        String message = "'/" + unknown.attempted() + "' is not a recognised command.";
+        String message = "'/" + unknown.attempted() + "' is not a recognized command.";
         if (unknown.suggestions().isEmpty()) {
             return message;
         }
@@ -524,16 +525,18 @@ public final class TextRenderer {
      * {@code C-20}'s refusal (US-14, as amended): an error (P-7), never suppressed.
      *
      * <p>Names both types, because the author's question is "what is it bound to, and why not
-     * mine", and names the snippet holding the binding so {@code /list} can show it. Closes with
-     * the escape hatch, worded as {@code /classpath add}'s own refusal is and for the same
-     * reason — {@code /reset} is US-03 and does not exist yet (P-11).
+     * mine", and names the snippet holding the binding so {@code /list} can show it. Closes
+     * with the escape hatch, worded as {@code /classpath add}'s own refusal is (US-03): a fresh
+     * rule base plus a cleared {@code SnippetStore} both forget the binding, measured in
+     * `us-03.adoc`'s own task plan. Before US-03 shipped this named "restart the shell" instead
+     * — P-11 forbids naming a command that does not exist, and {@code /reset} did not yet.
      */
     private static String importRebindingRefused(Outcome.ImportRebindingRefused refused) {
         return "Cannot import " + refused.attemptedFullyQualifiedName() + ": "
                 + refused.name() + " is already bound to " + refused.boundFullyQualifiedName()
                 + "  [snippet " + refused.boundSnippetId() + "].\n"
                 + "A simple name can be bound only once in a session, and the binding cannot be "
-                + "released. Restart the shell to bind " + refused.name() + " to a different type.";
+                + "released. /reset to bind " + refused.name() + " to a different type.";
     }
 
     /**
@@ -569,11 +572,12 @@ public final class TextRenderer {
      * told the one way to get it (D-11, C-18). A path that simply does not exist needs no such
      * advice, and offering it there would be noise.
      *
-     * <p><b>It says "restart the shell", not "{@code /reset}", deliberately.</b> {@code /reset}
-     * is US-03, later in this milestone, and P-11 makes the command surface a contract — the
-     * same rule that puts US-04 before US-06, whose error message names {@code /classpath}.
-     * Pointing at a command that does not exist yet would be a false statement about it. US-03
-     * should sharpen this sentence to name {@code /reset} when it ships.
+     * <p><b>It names {@code /reset}, not "restart the shell" (US-03).</b> The poisoning is
+     * carried by the definitions that collide with the new entry, not by the entry itself
+     * (US-03's own task plan measured this): {@code /reset} discards every snippet, so a
+     * `/classpath add` retried afterward has nothing left to collide with. Before US-03 shipped
+     * this pointed at "restart the shell" instead — P-11 forbids naming a command that does not
+     * exist, and `/reset` did not yet.
      *
      * <p>An engine message can span several lines (the field diff a redeclaration clash
      * prints, for instance). Every line of it is indented to the same depth, so a multi-line
@@ -590,8 +594,8 @@ public final class TextRenderer {
             }
         }
         if (!rejected.broken().isEmpty()) {
-            text.append("\nThe session classpath is unchanged. Restart the shell to take this "
-                    + "entry anyway.");
+            text.append("\nThe session classpath is unchanged. /reset, then add this entry "
+                    + "again, to take it anyway.");
         }
         return text.toString();
     }
@@ -885,9 +889,9 @@ public final class TextRenderer {
         if (!diagnostic.sourceLine().isEmpty()) {
             block.append('\n').append("  at line ").append(diagnostic.line());
             block.append('\n').append("      ").append(diagnostic.sourceLine());
-            if (diagnostic.column().isPresent()) {
+            if (diagnostic.column() != null) {
                 block.append('\n').append("      ")
-                        .append(" ".repeat(diagnostic.column().getAsInt() - 1)).append('^');
+                        .append(" ".repeat(diagnostic.column() - 1)).append('^');
             }
         }
         return block.toString();

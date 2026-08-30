@@ -235,10 +235,9 @@ public class ExtendClasspathSteps {
     @Then("the shell says that starting a fresh session is the way to take the entry anyway")
     public void theShellNamesTheEscapeHatch() {
         Outcome.ClasspathRejected rejected = fixture.lastOutcomeOfType(Outcome.ClasspathRejected.class);
-        // Deliberately not "/reset": that command is US-03, later in this milestone, and
-        // P-11 forbids pointing at a command that does not exist yet. See TextRenderer.
+        // US-03: /reset is the escape hatch now that it exists — see TextRenderer.
         assertThat(TextRenderer.render(rejected, PLAIN).orElseThrow())
-                .contains("Restart the shell");
+                .contains("/reset");
     }
 
     @Then("an error names the path")

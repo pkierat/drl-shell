@@ -350,7 +350,7 @@ semicolon is swallowed into the multi-line buffer and waits forever.
 *Do.*
 
 * `IMPORT` and `GLOBAL` become complete unconditionally once their leading keyword is
-  recognised — they are single-line constructs, and end of line terminates them whether or not
+  recognized — they are single-line constructs, and end of line terminates them whether or not
   a `;` is present. The scanner's `topLevelSemicolon` stays (the other kinds do not use it, but
   deleting a measured, working scan result to save one field would be churn); it simply stops
   being what decides these two.
@@ -443,7 +443,7 @@ leaving `SnippetStore` empty.
 [#t7]
 == T7 `RuleBase.checkExtendsClause` resolves a supertype through the active imports
 
-*Goal.* Close the note that method's own Javadoc has carried since `US-07`: "it only recognises
+*Goal.* Close the note that method's own Javadoc has carried since `US-07`: "it only recognizes
 declared types and java.lang's default visibility; once imports are real (`US-06`) this check
 needs the active import list too."
 

@@ -707,9 +707,9 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("an unrecognised command is reported as unknown, never as 'not implemented' "
+        @DisplayName("an unrecognized command is reported as unknown, never as 'not implemented' "
                 + "(closes the milestone plan's own reproduced defect)")
-        void unrecognisedCommandIsReportedAsUnknown() {
+        void unrecognizedCommandIsReportedAsUnknown() {
             Optional<Outcome> result = shell.execute("/nonsense");
 
             assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.UnknownCommand.class,
@@ -2451,8 +2451,8 @@ class ShellTest {
 
     @Test
     @DisplayName("execute never throws for user input, even input that is neither a command "
-            + "nor a recognised DRL construct")
-    void executeNeverThrowsForUnrecognisedInput() {
+            + "nor a recognized DRL construct")
+    void executeNeverThrowsForUnrecognizedInput() {
         assertThatCode(() -> {
             Optional<Outcome> result = shell.execute("banana");
             assertThat(result.orElseThrow()).isInstanceOf(Outcome.NoOp.class);
@@ -2477,7 +2477,7 @@ class ShellTest {
     }
 
     @Test
-    @DisplayName("a recognised-but-unsupported construct (a query) does not throw, and reports "
+    @DisplayName("a recognized-but-unsupported construct (a query) does not throw, and reports "
             + "a no-op rather than pretending to have installed it")
     void aRecognisedButUnsupportedConstructIsANoOp() {
         Optional<Outcome> result = shell.execute("""
@@ -2596,7 +2596,7 @@ class ShellTest {
         Path tempDir;
 
         @Test
-        @DisplayName("/help, /list, /rules, /drop, /save and an unrecognised command all "
+        @DisplayName("/help, /list, /rules, /drop, /save and an unrecognized command all "
                 + "answer for real — the exact sequence the milestone plan's own reproduction "
                 + "found every one of returning \"is not implemented in this version\"")
         void everyCommandInTheMilestonesOwnReproductionAnswersForReal() throws Exception {
@@ -2958,6 +2958,178 @@ class ShellTest {
                     .isEqualTo(new Outcome.AllRetracted(2));
             assertThat(shell.execute("/facts").orElseThrow()).isInstanceOfSatisfying(
                     Outcome.FactsListed.class, listed -> assertThat(listed.rows()).isEmpty());
+        }
+    }
+
+    @Nested
+    @DisplayName("/reset (US-03)")
+    class Reset {
+
+        @Test
+        @DisplayName("US-03's own first failing test: /reset discards every snippet, empties "
+                + "working memory, restarts fact-handle ids at $1, and reports 'Session reset.'")
+        void fullResetWipesTheSessionBackToItsStartingState() {
+            shell.execute("""
+                    declare Person
+                        name : String
+                    end
+                    """);
+            shell.execute("/insert Person(name = \"Ann\")");
+
+            Outcome result = shell.execute("/reset").orElseThrow();
+
+            assertThat(result).isEqualTo(new Outcome.SessionReset());
+            assertThat(shell.execute("/list").orElseThrow()).isInstanceOfSatisfying(
+                    Outcome.SnippetsListed.class, listed -> assertThat(listed.snippets()).isEmpty());
+            assertThat(shell.execute("/facts").orElseThrow()).isInstanceOfSatisfying(
+                    Outcome.FactsListed.class, listed -> assertThat(listed.rows()).isEmpty());
+            assertThat(shell.factType("Person"))
+                    .as("the KieBase itself forgot the type, not merely SnippetStore")
+                    .isNull();
+
+            assertThat(shell.execute("""
+                    declare Person
+                        name : String
+                    end
+                    """).orElseThrow())
+                    .as("an ordinary Defined, never a TypeRedefined against a snippet the "
+                            + "fresh RuleBase has never heard of")
+                    .isInstanceOf(Outcome.Defined.class);
+            assertThat(shell.execute("/insert Person(name = \"Bob\")").orElseThrow())
+                    .as("the first post-reset fact is $1 again")
+                    .isInstanceOfSatisfying(
+                            Outcome.Inserted.class, inserted -> assertThat(inserted.handleId()).isEqualTo(1));
+        }
+
+        @Test
+        @DisplayName("the session classpath survives a full reset (US-03's own 'preserved' "
+                + "clause) — a type on it still resolves in DRL afterward, not merely still "
+                + "listed")
+        void fullResetPreservesTheClasspath(@TempDir Path dir) {
+            Path entry = dev.kierat.drlshell.fixtures.CompiledClasses.intoDirectory(
+                    dir, "com.acme.reset.Order", """
+                            package com.acme.reset;
+                            public class Order {
+                                private int total;
+                                public int getTotal() { return total; }
+                                public void setTotal(int total) { this.total = total; }
+                            }
+                            """);
+            assertThat(shell.execute("/classpath add " + entry).orElseThrow())
+                    .isInstanceOf(Outcome.ClasspathExtended.class);
+
+            assertThat(shell.execute("/reset").orElseThrow()).isEqualTo(new Outcome.SessionReset());
+
+            assertThat(shell.execute("/classpath").orElseThrow()).isInstanceOfSatisfying(
+                    Outcome.ClasspathListed.class,
+                    listed -> assertThat(listed.entries()).contains(entry.toString()));
+            assertThat(shell.execute("""
+                    rule "big order"
+                    when
+                        com.acme.reset.Order(total > 100)
+                    then
+                    end
+                    """).orElseThrow())
+                    .as("C-17's fix must survive the swap: the type is still nameable in DRL")
+                    .isInstanceOf(Outcome.Defined.class);
+        }
+
+        @Test
+        @DisplayName("C-21 closed: a fact id from before a full reset resolves as unknown, "
+                + "never as a raw NullPointerException out of drools-core")
+        void aPreResetHandleIsRejectedCleanlyAfterAFullReset() {
+            shell.execute("""
+                    declare Person
+                        name : String
+                    end
+                    """);
+            shell.execute("/insert Person(name = \"Ann\")");
+
+            shell.execute("/reset");
+
+            assertThat(shell.execute("/delete $1").orElseThrow())
+                    .isInstanceOfSatisfying(Outcome.Rejected.class, rejected -> assertThat(
+                            rejected.diagnostics().getFirst().message()).contains("unknown"));
+        }
+
+        @Test
+        @DisplayName("--quiet suppresses the confirmation, per D-16's own treatment of every "
+                + "other confirmation of a mutation")
+        void quietSuppressesTheConfirmation() {
+            TextRenderer.Options quiet = new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH);
+
+            Outcome result = shell.execute("/reset").orElseThrow();
+
+            assertThat(TextRenderer.render(result, quiet)).isEmpty();
+        }
+
+        @Test
+        @DisplayName("/reset --facts retracts every live fact and restarts ids at $1, but "
+                + "touches neither the rule base nor SnippetStore")
+        void factsOnlyResetLeavesDefinitionsUntouched() {
+            shell.execute("""
+                    declare Person
+                        name : String
+                    end
+                    """);
+            shell.execute("""
+                    rule "greet"
+                    when
+                        $p : Person(name != null)
+                    then
+                    end
+                    """);
+            shell.execute("/insert Person(name = \"Ann\")");
+            FactType personBeforeReset = shell.factType("Person");
+
+            Outcome result = shell.execute("/reset --facts").orElseThrow();
+
+            assertThat(result).isEqualTo(new Outcome.AllRetracted(1));
+            assertThat(shell.execute("/facts").orElseThrow()).isInstanceOfSatisfying(
+                    Outcome.FactsListed.class, listed -> assertThat(listed.rows()).isEmpty());
+            assertThat(shell.execute("/list").orElseThrow()).isInstanceOfSatisfying(
+                    Outcome.SnippetsListed.class, listed -> assertThat(listed.snippets()).hasSize(2));
+            assertThat(shell.factType("Person"))
+                    .as("nothing was rebuilt — the exact same generated Class, not merely an "
+                            + "equal-looking one (C-14's own concern, deliberately not paid here)")
+                    .isSameAs(personBeforeReset);
+            assertThat(shell.execute("/insert Person(name = \"Bob\")").orElseThrow())
+                    .isInstanceOfSatisfying(
+                            Outcome.Inserted.class, inserted -> assertThat(inserted.handleId()).isEqualTo(1));
+        }
+
+        @Test
+        @DisplayName("/reset --facts also retracts a fact a rule's own consequence inserted, "
+                + "which never passed through the registry at all")
+        void factsOnlyResetIncludesAnEngineInsertedFact() {
+            shell.execute("""
+                    declare Person
+                        name : String
+                        age  : int
+                    end
+                    """);
+            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+            shell.execute("""
+                    rule "spawn"
+                    when
+                        Person(name == "Ann")
+                    then
+                        insert(new Person("Kid", 3));
+                    end
+                    """);
+            shell.execute("/fire");
+
+            assertThat(shell.execute("/reset --facts").orElseThrow())
+                    .isEqualTo(new Outcome.AllRetracted(2));
+            assertThat(shell.session().getFactCount()).isZero();
+        }
+
+        @Test
+        @DisplayName("an unrecognized argument is a no-op naming what was given, the same "
+                + "shape ClasspathCommand's own fallback uses")
+        void anUnrecognizedArgumentIsANoOp() {
+            assertThat(shell.execute("/reset bogus").orElseThrow()).isInstanceOfSatisfying(
+                    Outcome.NoOp.class, noOp -> assertThat(noOp.explanation()).contains("bogus"));
         }
     }
 

@@ -69,7 +69,7 @@ final class ListCommand implements ShellCommand {
         if (id.isPresent()) {
             return showOne(id.get());
         }
-        return new Outcome.NoOp("'" + trimmed + "' is not a recognised /list argument — "
+        return new Outcome.NoOp("'" + trimmed + "' is not a recognized /list argument — "
                 + "expected --all, a kind (types, rules, ...), or a snippet id");
     }
 

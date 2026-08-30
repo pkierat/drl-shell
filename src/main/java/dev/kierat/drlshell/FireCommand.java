@@ -2,7 +2,6 @@ package dev.kierat.drlshell;
 
 import java.util.List;
 import java.util.Optional;
-import java.util.OptionalInt;
 import java.util.function.Supplier;
 
 import org.kie.api.runtime.KieSession;
@@ -60,15 +59,14 @@ final class FireCommand implements ShellCommand {
     @Override
     public Outcome execute(String arguments) {
         String trimmed = arguments.strip();
-        OptionalInt bound = OptionalInt.empty();
+        AgendaInspector.Bound bound = AgendaInspector.Bound.UNBOUNDED;
         if (!trimmed.isEmpty()) {
             Optional<Integer> parsed = parseBound(trimmed);
             if (parsed.isEmpty()) {
                 // A located NoOp naming the problem (P-10), not a silent fallback to unbounded.
-                return new Outcome.NoOp(
-                        "'" + trimmed + "' is not a valid activation bound — expected a non-negative integer");
+                return new Outcome.NoOp("'" + trimmed + "' is not a valid activation bound — expected a non-negative integer");
             }
-            bound = OptionalInt.of(parsed.get());
+            bound = AgendaInspector.Bound.of(parsed.get());
         }
 
         FireResult result = AgendaInspector.fire(session(), bound);

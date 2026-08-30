@@ -43,7 +43,7 @@ class ResourceNamerTest {
 
     @Test
     @DisplayName("a path outside this convention resolves to no id, rather than guessing")
-    void unrecognisedPathHasNoId() {
+    void unrecognizedPathHasNoId() {
         assertThat(ResourceNamer.idFor("src/main/resources/shell/pom.xml")).isEmpty();
         assertThat(ResourceNamer.idFor("pom.xml")).isEmpty();
         assertThat(ResourceNamer.idFor("src/main/resources/other/snippet-1.drl")).isEmpty();

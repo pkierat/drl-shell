@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.OptionalInt;
 
 import org.kie.api.event.rule.AfterMatchFiredEvent;
 import org.kie.api.event.rule.AgendaEventListener;
@@ -57,13 +56,19 @@ public final class AgendaInspector {
     private AgendaInspector() {
     }
 
+    public record Bound(int value) {
+        public static final Bound UNBOUNDED = new Bound(-1);
+        public static Bound of(int bound) { return new Bound(bound); }
+        boolean isBounded() { return value > -1; }
+    }
+
     /**
      * Fires {@code session}'s agenda once: unbounded when {@code max} is empty ({@code /fire}),
      * bounded to at most {@code max} activations otherwise ({@code /fire <n>}). Never throws for
      * a consequence's own exception — that is reported as {@link FireResult.Threw}, not
      * propagated, so a caller never needs its own {@code try/catch} around this call.
      */
-    public static FireResult fire(KieSession session, OptionalInt max) {
+    public static FireResult fire(KieSession session, Bound max) {
         Map<String, Integer> counts = new LinkedHashMap<>();
         AgendaEventListener listener = new DefaultAgendaEventListener() {
             @Override
@@ -73,8 +78,8 @@ public final class AgendaInspector {
         };
         session.addEventListener(listener);
         try {
-            int total = max.isPresent() ? session.fireAllRules(max.getAsInt()) : session.fireAllRules();
-            boolean limitReached = max.isPresent() && total == max.getAsInt();
+            int total = max.isBounded() ? session.fireAllRules(max.value()) : session.fireAllRules();
+            boolean limitReached = max.isBounded() && total == max.value();
             return new FireResult.Completed(total, byRule(counts), limitReached);
         } catch (ConsequenceException e) {
             int firedBeforeFailure = counts.values().stream().mapToInt(Integer::intValue).sum();

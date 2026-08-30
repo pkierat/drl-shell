@@ -43,7 +43,7 @@ see <<t1>>.
 * `/help` — every registered command, grouped by topic, each with its one-line `help()` text.
 * `/help <command>` — one command's full `syntax()`, its `help()` text, and one concrete
   example invocation.
-* An honest unknown-command error for *any* unrecognised `/word`, replacing
+* An honest unknown-command error for *any* unrecognized `/word`, replacing
   `Shell.handleCommand`'s current "is not implemented in this version" fallback outright —
   that fallback is the milestone plan's own reproduced defect (`/lst` claims to be a real,
   merely-unimplemented command). Up to three similarly-spelled suggestions, by bounded edit
@@ -225,7 +225,7 @@ today, every `Outcome.NoOp` — including the string this replaces — is suppre
 * `CommandDetailed` → three lines: the syntax verbatim, the help text indented one level, and
   `"Example: " + example` indented the same, mirroring `US-05`'s own scenario wording ("the
   full syntax ... is shown with at least one example").
-* `UnknownCommand` → `"'/" + attempted + "' is not a recognised command."`, plus, only when
+* `UnknownCommand` → `"'/" + attempted + "' is not a recognized command."`, plus, only when
   `suggestions` is non-empty, `" Did you mean: " + suggestions (each re-prefixed '/') +
   "?"` — rendered unconditionally via `Optional.of(...)`, the same treatment `Rejected`
   already gets, never through `confirmation()`.
@@ -262,13 +262,13 @@ thing every earlier milestone review flagged and deferred (`F7`).
 * `execute("<name>")` (first whitespace-delimited token only, `US-05`'s own scope — no
   `/help insert extra` shape to parse) → `registry.get().find(name)` present →
   `Outcome.CommandDetailed`; absent → `Outcome.UnknownCommand(name, registry.get().suggest(name))`,
-  identical treatment to a bare unrecognised `/name` below.
+  identical treatment to a bare unrecognized `/name` below.
 * `Shell.handleCommand` rewritten: extract the attempted name once; a name that resolves
   dispatches as today; a name that does not produces
   `Outcome.UnknownCommand(name, commandRegistry.suggest(name))` in place of today's
   `"'" + stripped + "' is not implemented in this version."`. A bare `/` (no name at all,
   `commandName` returns empty) is a plain `NoOp` naming that nothing followed the slash —
-  there is no name to suggest against, and it is not itself an unrecognised *command*, just
+  there is no name to suggest against, and it is not itself an unrecognized *command*, just
   an empty one.
 * Register `HelpCommand` *first* in `Shell`'s constructor list, ahead of `insert`. This is
   what makes `<<t2>>`'s registration-order grouping read as *Session Lifecycle, Working
@@ -354,7 +354,7 @@ satisfied:
       `user-stories.adoc`'s Story Index uses, each with a non-blank one-line summary
 | ☑ | `/help <command>` shows that command's full syntax and at least one example, for every
       one of the seven
-| ☑ | An unrecognised `/word` never claims to be "not implemented" — it states plainly that
+| ☑ | An unrecognized `/word` never claims to be "not implemented" — it states plainly that
       the command is unknown, suggests up to three similarly-spelled real commands when any
       are close enough, and is not suppressed by `--quiet` (`P-7`) — closing the milestone
       plan's own reproduced defect's callouts 2 and 3

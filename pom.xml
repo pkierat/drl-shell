@@ -31,6 +31,7 @@
     <jline.version>3.30.16</jline.version>
     <picocli.version>4.7.7</picocli.version>
     <slf4j.version>2.0.18</slf4j.version>
+    <jspecify.version>1.0.1</jspecify.version>
     <junit.version>5.14.4</junit.version>
     <assertj.version>3.27.7</assertj.version>
     <cucumber.version>7.34.7</cucumber.version>
@@ -59,6 +60,11 @@
         <version>${junit.version}</version>
         <type>pom</type>
         <scope>import</scope>
+      </dependency>
+      <dependency>
+        <groupId>org.jspecify</groupId>
+        <artifactId>jspecify</artifactId>
+        <version>${jspecify.version}</version>
       </dependency>
       <dependency>
         <groupId>io.cucumber</groupId>
@@ -146,6 +152,11 @@
     <dependency>
       <groupId>org.drools</groupId>
       <artifactId>drools-base</artifactId>
+    </dependency>
+
+    <dependency>
+      <groupId>org.jspecify</groupId>
+      <artifactId>jspecify</artifactId>
     </dependency>
 
     <!-- ==================== test ==================== -->

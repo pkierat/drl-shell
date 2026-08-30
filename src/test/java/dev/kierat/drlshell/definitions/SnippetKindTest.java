@@ -40,8 +40,8 @@ class SnippetKindTest {
     }
 
     @Test
-    @DisplayName("an unrecognised or singular keyword finds nothing")
-    void unrecognisedKeywordFindsNothing() {
+    @DisplayName("an unrecognized or singular keyword finds nothing")
+    void unrecognizedKeywordFindsNothing() {
         assertThat(SnippetKind.fromFilterKeyword("declares")).isEqualTo(Optional.empty());
         assertThat(SnippetKind.fromFilterKeyword("")).isEqualTo(Optional.empty());
     }
@@ -61,8 +61,8 @@ class SnippetKindTest {
     }
 
     @Test
-    @DisplayName("an unrecognised or plural label finds nothing")
-    void unrecognisedLabelFindsNothing() {
+    @DisplayName("an unrecognized or plural label finds nothing")
+    void unrecognizedLabelFindsNothing() {
         assertThat(SnippetKind.fromLabel("types")).isEmpty();
         assertThat(SnippetKind.fromLabel("")).isEmpty();
     }

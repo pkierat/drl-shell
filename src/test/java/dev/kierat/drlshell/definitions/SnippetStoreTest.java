@@ -33,13 +33,13 @@ class SnippetStoreTest {
         SnippetStore store = new SnippetStore();
 
         SnippetStore.InstallResult first = install(store, kind, "adult", "v1", "shell/snippet-1.drl");
-        assertThat(first.previous()).as("nothing existed before the first installation").isEmpty();
+        assertThat(first.previous()).as("nothing existed before the first installation").isNull();
 
         SnippetStore.InstallResult second = install(store, kind, "adult", "v2", "shell/snippet-2.drl");
 
         assertThat(second.previous())
                 .as("the redefinition names what it replaced")
-                .contains(first.installed());
+                .isEqualTo(first.installed());
         assertThat(store.byId(first.installed().id()))
                 .as("the old snippet is retained, not deleted, so /list --all can show it")
                 .contains(first.installed().withStatus(SnippetStatus.OVERWRITTEN));
@@ -121,6 +121,37 @@ class SnippetStoreTest {
                     .as("previewing twice without installing does not advance the sequence")
                     .isEqualTo(new SnippetId(2));
         }
+    }
+
+    @Test
+    @DisplayName("US-03 task T1: reset() clears every snippet and restarts ids at 1, unlike "
+            + "drop() which leaves an id addressable forever")
+    void resetClearsEverySnippetAndRestartsIdsAtOne() {
+        SnippetStore store = new SnippetStore();
+        store.installDeclaration("Person", "v1", "shell/snippet-1.drl");
+        store.installRule("adult", "v1", "shell/snippet-2.drl");
+
+        store.reset();
+
+        assertThat(store.all()).isEmpty();
+        assertThat(store.activeByName("Person")).isEmpty();
+        assertThat(store.previewNextId()).isEqualTo(new SnippetId(1));
+
+        var installed = store.installDeclaration("Order", "v1", "shell/snippet-1.drl").installed();
+        assertThat(installed.id()).isEqualTo(new SnippetId(1));
+    }
+
+    @Test
+    @DisplayName("reset() on an empty store is a no-op, and idempotent")
+    void resetOnAnEmptyStoreIsANoOp() {
+        SnippetStore store = new SnippetStore();
+
+        store.reset();
+        store.reset();
+
+        assertThat(store.all()).isEmpty();
+        var installed = store.installDeclaration("Person", "v1", "shell/snippet-1.drl").installed();
+        assertThat(installed.id()).isEqualTo(new SnippetId(1));
     }
 
     @Test
@@ -233,7 +264,7 @@ class SnippetStoreTest {
             SnippetStore.InstallResult result = store.installImport(
                     "Order", "com.acme.pricing.Order", false, "import com.acme.pricing.Order", "p1");
 
-            assertThat(result.previous()).isEmpty();
+            assertThat(result.previous()).isNull();
             assertThat(result.installed()).isInstanceOfSatisfying(Snippet.Import.class, imported -> {
                 assertThat(imported.definedName()).isEqualTo("Order");
                 assertThat(imported.fullyQualifiedName()).isEqualTo("com.acme.pricing.Order");
@@ -255,7 +286,7 @@ class SnippetStoreTest {
             SnippetStore.InstallResult second = store.installImport(
                     "max", "java.lang.Integer.max", true, "import static java.lang.Integer.max", "p2");
 
-            assertThat(second.previous()).isEmpty();
+            assertThat(second.previous()).isNull();
             assertThat(store.byId(first)).get()
                     .extracting(Snippet::status).isEqualTo(SnippetStatus.ACTIVE);
             assertThat(store.activeByKind(SnippetKind.IMPORT)).hasSize(2);
@@ -272,7 +303,7 @@ class SnippetStoreTest {
             SnippetStore.InstallResult second = store.installImport(
                     "Order", "com.acme.pricing.Order", false, "import com.acme.pricing.Order", "p2");
 
-            assertThat(second.previous()).map(Snippet::id).contains(first);
+            assertThat(second.previous()).isNotNull().extracting(Snippet::id).isEqualTo(first);
             assertThat(store.byId(first)).get()
                     .extracting(Snippet::status).isEqualTo(SnippetStatus.OVERWRITTEN);
         }
@@ -288,7 +319,7 @@ class SnippetStoreTest {
             SnippetStore.InstallResult imported = store.installImport(
                     "Order", "com.acme.pricing.Order", false, "import com.acme.pricing.Order", "p2");
 
-            assertThat(imported.previous()).isEmpty();
+            assertThat(imported.previous()).isNull();
             assertThat(store.byId(declared)).get()
                     .extracting(Snippet::status).isEqualTo(SnippetStatus.ACTIVE);
         }

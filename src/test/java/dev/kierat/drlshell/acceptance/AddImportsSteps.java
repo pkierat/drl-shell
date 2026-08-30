@@ -274,7 +274,7 @@ public class AddImportsSteps {
     public void theShellStatesTheBindingIsForLife() {
         String rendered = TextRenderer.render(
                 fixture.lastOutcomeOfType(Outcome.ImportRebindingRefused.class), PLAIN).orElseThrow();
-        assertThat(rendered).contains("only once in a session").contains("Restart the shell");
+        assertThat(rendered).contains("only once in a session").contains("/reset");
     }
 
     // ----------------------------------------------------------------------------------- helpers

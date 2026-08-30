@@ -61,9 +61,10 @@ next milestone is under way below.
 [`milestone-a-replaceable-session.adoc`](docs/tasks/M4/milestone-a-replaceable-session.adoc)
 scopes `US-04` `/classpath`, `US-06` `import`, the session-supplier indirection, `US-03`
 `/reset` and the retirement of `US-14`'s standing `P-6` deviation (design Open Question 12), in
-that order. The first three have shipped; `US-03` is next, and everything it was blocked on now
-exists. The milestone's measurements correct `C-1` — read that section before assuming an import
-behaves like a global.
+that order. The first four have shipped; the deviation retirement is next, and everything it
+was blocked on now exists — it needs the candidate builder (`US-04`) and the indirection
+(`US-03`), both done. The milestone's measurements correct `C-1` — read that section before
+assuming an import behaves like a global.
 
 **`US-04` is done** ([`us-04.adoc`](docs/tasks/M4/us-04.adoc)). `/classpath` and
 `/classpath add <path>` ship, `C-17`'s classloader split is fixed, and `SessionClassLoader`
@@ -74,9 +75,11 @@ exists at last. Two things to know before touching it:
   (`RuleBase.probeWith`) and appends only if that build is clean; a breaking entry is named,
   by snippet id, and refused. That is `C-18`, and the only ordering that keeps `P-6` for an
   operation that cannot be undone. The two designs *not* chosen, and why, are in `us-04.adoc`.
-* **The refusal says "restart the shell", not "`/reset`"**, because `/reset` is `US-03` and
-  `P-11` forbids pointing at a command that does not exist. `US-03` should sharpen that
-  sentence when it ships.
+* **The refusal now says "`/reset`", not "restart the shell"** — sharpened when `US-03` shipped,
+  per `P-11`'s "a command surface is a contract". `/reset` genuinely is the escape hatch: the
+  poisoning is carried by the *definitions* that collide with the new entry, not by the entry
+  itself, so a `/reset` (which discards every snippet but preserves the classpath) followed by
+  the same `/classpath add` has nothing left to collide with — measured in `us-03.adoc`.
 
 **`US-06` is done** ([`us-06.adoc`](docs/tasks/M4/us-06.adoc)). `import com.acme.Order` and
 `import static java.lang.Math.max` ship, with or without the trailing `;`. Three things to know:
@@ -113,9 +116,11 @@ the refactor three milestones deferred work on. No behaviour changed. Three thin
   the first symptom is `unknown type 'X'`, not an exception.
 * **A swap makes commands reach the new rule base and nothing else.** `FactHandleRegistry` and
   `SnippetStore` still describe the discarded session — `$1` reads as null and *throws a raw
-  `NullPointerException` out of `drools-core`* if deleted (`C-21`). `US-03` owns that, because
-  what `$1` means after a reset is a product decision. `Shell.replaceRuleBase()` is a
-  package-private test seam until `US-03` promotes it; nothing else may call it.
+  `NullPointerException` out of `drools-core`* if deleted (`C-21`), unless the swap's caller
+  clears both, which is exactly what `US-03` does. `Shell.replaceRuleBase()` was a
+  package-private test seam until `US-03` promoted it into `/reset`'s own swap primitive; it is
+  no longer test-only, but still repairs neither store on its own — `Shell.resetSession()`,
+  its one production caller, does that.
 
 **A fact id can outlive its fact, and every caller must assume it.** `FactHandleRegistry.reconcile`
 adds and never removes, and a rule's own consequence can `delete($p)` without going through this
@@ -129,6 +134,30 @@ over-reported a retracted fact and silently skipped one a consequence had insert
 along — only the never-assigned half had ever been tested. **A new command that dereferences a
 resolved handle must treat `null` as "not live", and one that reports on working memory must ask
 the session, not the registry.**
+
+**`US-03` is done** ([`us-03.adoc`](docs/tasks/M4/us-03.adoc)). `/reset` and `/reset --facts`
+ship — the first user-visible consumer of the indirection, and the promotion of
+`Shell.replaceRuleBase()` from test seam to production primitive. Three things to know:
+
+* **A full `/reset` preserves the session classpath by *replaying* it, not by keeping the old
+  classloader.** `replaceRuleBase()` reads `ruleBase.classLoader().entries()` before building
+  the fresh `RuleBase`, then appends each onto the new classloader — a classloader itself
+  cannot be handed to a second `RuleBase`. Measured: a poisoning entry (`C-18`) replayed this
+  way still poisons the fresh rule base identically, which is correct, not a bug — the
+  poisoning is carried by the classpath entry, and the story never promised to un-poison it,
+  only to preserve it. What `/reset` actually fixes is the *build queue*: with every snippet
+  discarded, there is nothing left for a preserved poisoning entry to collide with.
+* **`Shell.resetSession()` is what closes `C-21`, not the swap itself.** `replaceRuleBase()`
+  still leaves `FactHandleRegistry` and `SnippetStore` describing the discarded session, exactly
+  as `D-22`'s own Javadoc always said it would; `resetSession()` — `/reset`'s own handler —
+  calls both stores' new `reset()` methods immediately after. Neither reuses `releaseAll()`/
+  `drop()`, which deliberately keep their id sequences monotonic; `/reset`'s own "ids restart at
+  `$1`" needs the opposite, so it is a distinct method on each store, not a flag.
+* **`/reset --facts` never touches `RuleBase` at all.** It snapshots `session().getFactHandles()`
+  into a plain list (deleting while iterating the session's own live collection is not safe),
+  deletes each, then resets only `FactHandleRegistry`. Cheaper than a full reset and immune to
+  `C-14`'s "a redefinition regenerates every declared type's class", because nothing is
+  resubmitted — a declared type's `Class` identity is unchanged across the call.
 
 `US-14`'s two replaced import scenarios are implemented. What is still unimplemented is
 `US-14`'s *broken-redefinition* pair — `docs/user-stories.adoc` describes behaviour the code

@@ -91,7 +91,7 @@ drl> /lst
 <2> And says so in the shell's own voice, one line later.
 <3> `/lst` is not a command of this shell and never will be, yet the shell asserts that it
     *is* one, merely unimplemented. `Shell.handleCommand`'s fallback
-    (`Shell.java:176`) makes the same claim for every unrecognised token — a `P-7`
+    (`Shell.java:176`) makes the same claim for every unrecognized token — a `P-7`
     violation ("every command reports honestly what it did") and a `P-11` one (the command
     surface is a contract, and this describes a surface that does not exist). `US-05`
     requires "an error states that the command is unknown" and "up to three similarly-spelled

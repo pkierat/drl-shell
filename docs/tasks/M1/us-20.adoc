@@ -374,7 +374,7 @@ satisfied. The items most at risk here, following `US-16`'s own template:
 | ☐ | `mvn clean verify` was actually run; the result is reported as it was (`P-3`)
 | ☐ | No `/facts` variant changes working memory or the rule base — proven by a test, not
       merely true by inspection (`P-6`)
-| ☐ | An unresolved `$N` and an unrecognised type name are each reported by name, never as a
+| ☐ | An unresolved `$N` and an unrecognized type name are each reported by name, never as a
       thrown exception or a silent empty result (`P-7`, `P-10`)
 | ☐ | The stale-generation hazard `<<t1>>` names (`C-3`, `C-6`) is closed for both
       `FactCodec` read paths, and the closure is exercised through `/facts` itself, not only

@@ -256,6 +256,39 @@ class FactHandleRegistryTest {
     }
 
     @Test
+    @DisplayName("US-03 task T1: reset() clears every mapping and restarts nextId at 1, unlike "
+            + "releaseAll() which leaves it monotonic")
+    void resetClearsEveryMappingAndRestartsIdsAtOne() {
+        FactHandleRegistry registry = new FactHandleRegistry();
+        FactHandle first = shell.session().insert("first");
+        FactHandle second = shell.session().insert("second");
+        registry.assign(first);
+        registry.assign(second);
+
+        registry.reset();
+
+        assertThat(registry.entries()).isEmpty();
+        assertThat(registry.resolve("$1")).isEmpty();
+        assertThat(registry.resolve("$2")).isEmpty();
+
+        FactHandle third = shell.session().insert("third");
+        assertThat(registry.assign(third)).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("reset() on an empty registry is a no-op, and idempotent")
+    void resetOnAnEmptyRegistryIsANoOp() {
+        FactHandleRegistry registry = new FactHandleRegistry();
+
+        registry.reset();
+        registry.reset();
+
+        assertThat(registry.entries()).isEmpty();
+        FactHandle first = shell.session().insert("first");
+        assertThat(registry.assign(first)).isEqualTo(1);
+    }
+
+    @Test
     @DisplayName("T2's own (US-19) first failing test: idOf(handle) returns the id it was "
             + "assigned under")
     void idOfReturnsTheAssignedId() {

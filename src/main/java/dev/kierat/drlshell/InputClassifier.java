@@ -28,7 +28,7 @@ import dev.kierat.drlshell.definitions.SnippetKind;
  * written in — buffered forever with no way out but {@code /cancel}.
  *
  * <p><b>Known, deliberate limitation.</b> Because a single-line construct must be
- * recognised (e.g. {@code declare Marker end} typed on one line), the terminating
+ * recognized (e.g. {@code declare Marker end} typed on one line), the terminating
  * {@code end} need not stand alone on its own line — only at brace/paren depth zero,
  * word-bounded. A rule consequence that used a bare local variable literally named
  * {@code end} (e.g. {@code Date end = ...;}) would therefore be seen as ending the rule
@@ -239,13 +239,13 @@ public final class InputClassifier {
         /** A {@code /command}: always single-line, never buffered. */
         record Command() implements Classification {}
 
-        /** A recognised DRL construct, fully typed. */
+        /** A recognized DRL construct, fully typed. */
         record Complete(SnippetKind kind) implements Classification {}
 
-        /** A recognised DRL construct, still being typed; buffering should continue. */
+        /** A recognized DRL construct, still being typed; buffering should continue. */
         record Incomplete(SnippetKind kind) implements Classification {}
 
-        /** Neither a command nor a recognised DRL construct. Never buffered (US-09). */
+        /** Neither a command nor a recognized DRL construct. Never buffered (US-09). */
         record Unknown() implements Classification {}
     }
 }

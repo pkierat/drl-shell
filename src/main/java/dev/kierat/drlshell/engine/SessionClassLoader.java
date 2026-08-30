@@ -17,7 +17,7 @@ import java.util.List;
  * <p>The subclass exists for two reasons only. {@code URLClassLoader.addURL} is
  * {@code protected}, so appending needs one; and {@code getURLs()} answers in URL form, while
  * every caller here — {@code /classpath}'s listing, the duplicate check, the confirmation
- * message — wants the resolved absolute path the user can recognise. {@link #entries} keeps
+ * message — wants the resolved absolute path the user can recognize. {@link #entries} keeps
  * those in resolution order.
  *
  * <p><b>Append-only is a decision, not an oversight, and it has a cost D-11 did not

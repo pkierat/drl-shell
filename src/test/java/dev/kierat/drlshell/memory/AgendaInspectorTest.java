@@ -2,8 +2,6 @@ package dev.kierat.drlshell.memory;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.util.OptionalInt;
-
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -66,7 +64,7 @@ class AgendaInspectorTest {
                 KieSession session = ruleBase.session();
                 session.insert(person(ruleBase.factType("Person").orElseThrow(), "Ann", 30));
 
-                FireResult result = AgendaInspector.fire(session, OptionalInt.empty());
+                FireResult result = AgendaInspector.fire(session, AgendaInspector.Bound.UNBOUNDED);
 
                 assertThat(result).isInstanceOf(FireResult.Completed.class);
                 FireResult.Completed completed = (FireResult.Completed) result;
@@ -103,7 +101,7 @@ class AgendaInspectorTest {
             try (RuleBase ruleBase = new RuleBase()) {
                 addClean(ruleBase, "src/main/resources/shell/declare-person.drl", DECLARE_PERSON);
 
-                FireResult result = AgendaInspector.fire(ruleBase.session(), OptionalInt.empty());
+                FireResult result = AgendaInspector.fire(ruleBase.session(), AgendaInspector.Bound.UNBOUNDED);
 
                 assertThat(result).isEqualTo(new FireResult.Completed(0, java.util.List.of(), false));
             }
@@ -136,7 +134,7 @@ class AgendaInspectorTest {
                 session.insert(person(type, "Bob", 40));
                 session.insert(person(type, "Cid", 50));
 
-                FireResult first = AgendaInspector.fire(session, OptionalInt.of(1));
+                FireResult first = AgendaInspector.fire(session, AgendaInspector.Bound.of(1));
                 assertThat(first).isInstanceOf(FireResult.Completed.class);
                 FireResult.Completed firstCompleted = (FireResult.Completed) first;
                 assertThat(firstCompleted.total()).isEqualTo(1);
@@ -144,7 +142,7 @@ class AgendaInspectorTest {
                         .as("the returned total equalled the requested bound: activations may remain")
                         .isTrue();
 
-                FireResult second = AgendaInspector.fire(session, OptionalInt.empty());
+                FireResult second = AgendaInspector.fire(session, AgendaInspector.Bound.UNBOUNDED);
                 assertThat(second).isInstanceOf(FireResult.Completed.class);
                 FireResult.Completed secondCompleted = (FireResult.Completed) second;
                 assertThat(secondCompleted.total())
@@ -177,7 +175,7 @@ class AgendaInspectorTest {
                 session.insert(person(type, "Ann", 30));
                 session.insert(person(type, "Bob", 40));
 
-                FireResult exact = AgendaInspector.fire(session, OptionalInt.of(2));
+                FireResult exact = AgendaInspector.fire(session, AgendaInspector.Bound.of(2));
                 assertThat(exact).isInstanceOf(FireResult.Completed.class);
                 FireResult.Completed exactCompleted = (FireResult.Completed) exact;
                 assertThat(exactCompleted.total()).isEqualTo(2);
@@ -185,7 +183,7 @@ class AgendaInspectorTest {
                         .as("true even though, as the next fire proves, nothing actually remains")
                         .isTrue();
 
-                FireResult followUp = AgendaInspector.fire(session, OptionalInt.empty());
+                FireResult followUp = AgendaInspector.fire(session, AgendaInspector.Bound.UNBOUNDED);
                 assertThat(((FireResult.Completed) followUp).total())
                         .as("proves the agenda was already empty when limitReached was reported true")
                         .isZero();
@@ -235,7 +233,7 @@ class AgendaInspectorTest {
                 counterType.set(counter, "value", 0);
                 session.insert(counter);
 
-                FireResult result = AgendaInspector.fire(session, OptionalInt.empty());
+                FireResult result = AgendaInspector.fire(session, AgendaInspector.Bound.UNBOUNDED);
 
                 assertThat(result).isInstanceOf(FireResult.Threw.class);
                 FireResult.Threw threw = (FireResult.Threw) result;
@@ -252,7 +250,7 @@ class AgendaInspectorTest {
                         .as("the fact modified by \"increment\" before the throw keeps its state")
                         .isEqualTo(1);
 
-                FireResult followUp = AgendaInspector.fire(session, OptionalInt.empty());
+                FireResult followUp = AgendaInspector.fire(session, AgendaInspector.Bound.UNBOUNDED);
                 assertThat(followUp)
                         .as("the session remains usable after a thrown consequence")
                         .isEqualTo(new FireResult.Completed(0, java.util.List.of(), false));

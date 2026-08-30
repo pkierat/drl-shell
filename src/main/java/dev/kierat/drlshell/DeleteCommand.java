@@ -123,7 +123,7 @@ final class DeleteCommand implements ShellCommand {
         }
 
         List<Outcome.Retracted> retracted = entries.stream().map(this::retractOne).toList();
-        return retracted.size() == 1 ? retracted.get(0) : new Outcome.RetractedMany(retracted);
+        return retracted.size() == 1 ? retracted.getFirst() : new Outcome.RetractedMany(retracted);
     }
 
     private Outcome deleteByPattern(String pattern, boolean all) {
@@ -138,7 +138,7 @@ final class DeleteCommand implements ShellCommand {
                     pattern);
             case PatternAddress.Resolution.Invalid invalid -> rejected(invalid.message(), pattern);
             case PatternAddress.Resolution.Resolved resolved ->
-                    all ? retractAllOf(resolved.entries()) : retractOne(resolved.entries().get(0));
+                    all ? retractAllOf(resolved.entries()) : retractOne(resolved.entries().getFirst());
         };
     }
 
@@ -195,7 +195,7 @@ final class DeleteCommand implements ShellCommand {
 
     private static Outcome rejected(String message, String sourceText) {
         return new Outcome.Rejected(List.of(new Outcome.Diagnostic(
-                Optional.empty(), message, 1, OptionalInt.empty(), sourceText)));
+                Optional.empty(), message, 1, null, sourceText)));
     }
 
     /**
