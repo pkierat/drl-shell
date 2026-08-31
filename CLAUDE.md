@@ -411,7 +411,7 @@ correctly amended `D-3`, `D-13`, `C-1` and Open Question 6, but `US-10`'s and `U
 changed no design prose at all despite the milestone plan assigning each one items to add. All
 now added; see the review for the full list.
 
-**M6 (`docs/tasks/M6/`) is complete.**
+**M6 (`docs/tasks/M6/`) is complete, released as `0.6.0`.**
 [`milestone-a-reproducible-session.adoc`](docs/tasks/M6/milestone-a-reproducible-session.adoc)
 took `US-30` `/open`, `US-35` `-f`/piped scripts and `US-32`'s `--drl`/`--classpath` startup
 options — deferred three times since M3, each time correctly, and each time the milestone plan
