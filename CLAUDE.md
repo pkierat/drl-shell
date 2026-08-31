@@ -621,6 +621,39 @@ things to know:
   .consequenceOutput()` instead — what actually reaches the terminal now, once `TextRenderer`
   and a real driver render it — rather than loosening the scenario's own claim.
 
+**`US-31` is done** ([`us-31.adoc`](docs/tasks/M7/us-31.adoc)), first of Wave 2 — "because it
+owns the data the other three [`US-33`, `US-34`, `US-13`] read." `/history [--rerun <n>]` and
+`/! <n>` both ship, together with `HistoryStore` and JLine recall. Two things to know:
+
+* **`LineReader.DISABLE_HISTORY` looks like the fix and is not — measured, not assumed, and the
+  measurement itself needed a second, more careful pass to find that out.** A first probe (one
+  manual `history.add()` call, made *before* any `readLine()`) showed the variable suppressing
+  only JLine's own automatic per-line recording, and was nearly trusted as the answer. A second
+  probe — manual `add()` calls made both before *and after* a real read cycle, against a
+  dumb/streams-backed terminal (the shape every unit test in this project actually uses, not the
+  real pty the first probe happened to use) — found the opposite: once the variable is set and
+  at least one line has been read, `History.add` silently no-ops for *any* caller, this
+  project's own explicit calls included. `SessionHistory` (new) is what shipped instead: a
+  `DefaultHistory` subclass that discards JLine's own `add(Instant, String)` outright and
+  exposes a second, non-interface `record(String)` reaching the real implementation via
+  `super.add(...)` — verified across repeated read/record interleavings, immune to whatever
+  internal state the abandoned variable touches. Up/Down/Ctrl-R read entries, never add them, so
+  overriding only the write path leaves navigation exactly as JLine already implements it.
+  **The general lesson:** a plausible-looking first measurement is not the same claim as a
+  measurement made under the conditions the real caller will actually use — the pty-vs-dumb-
+  terminal difference here is the whole reason the wrong answer looked right the first time.
+* **One recording point, reached by every caller — interactive, script, `/open` — not three.**
+  `Shell.execute`'s own `classifyFresh`/`continueBuffering` already know exactly when a unit
+  completes (the same branches `submit` itself is called from); `HistoryStore.record` is called
+  there, once per complete unit, never per physical line — `InteractiveDriver` then mirrors
+  whatever grew into JLine's own `SessionHistory`, reusing `Shell`'s own decision rather than
+  re-deriving it from raw keystrokes. `/cancel` — typed explicitly, or via Ctrl-C abandoning a
+  pending snippet — records nothing on either path: nothing was ever built, so there is nothing
+  to replay. Replaying an entry (`/!`/`--rerun`) is "as if typed" in the fullest sense: the
+  replayed text is recorded as its own new entry too, exactly as retyping it would be, with no
+  special-casing — a side effect of there being exactly one recording point, not a second
+  decision made for replay specifically.
+
 Two things from M3 worth knowing before touching the introspection or
 confirmation layers again:
 

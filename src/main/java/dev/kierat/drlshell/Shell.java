@@ -90,6 +90,11 @@ public final class Shell implements AutoCloseable {
             Pattern.compile("\\bfunction\\s+[\\w.\\[\\]<>]+\\s+([A-Za-z_]\\w*)\\s*\\(([^)]*)\\)");
 
     private final SnippetStore snippetStore = new SnippetStore();
+    // US-31: every complete input unit, never touched by replaceRuleBase()/resetSession() —
+    // "the shell's own memory of what was typed" survives a /reset exactly as command history
+    // survives in any REPL, the same reasoning Settings (D-18) already established for a
+    // different kind of state that isn't rule-base state.
+    private final HistoryStore historyStore = new HistoryStore();
     // Not final, and that is the whole of D-22 (P-13's "unless mutation is essential"): every
     // other collaborator in this class can be built once, but the rule base must be
     // replaceable or /reset cannot exist. Read through ruleBase(), never captured — see
@@ -187,7 +192,9 @@ public final class Shell implements AutoCloseable {
                 new DropCommand(snippetStore, this::ruleBase, this::factsOfType, this::retractByIds,
                         this::requestConfirmation),
                 new SaveCommand(snippetStore, this::requestConfirmation),
-                new OpenCommand(this::execute, this::isPending)));
+                new OpenCommand(this::execute, this::isPending),
+                new HistoryCommand(this::historyEntries, this::execute),
+                new BangCommand(this::historyEntries, this::execute)));
     }
 
     /** Test seam (US-16 task T2): inject a registry pre-populated with test doubles. */
@@ -280,6 +287,17 @@ public final class Shell implements AutoCloseable {
      */
     public boolean isPending() {
         return buffer.isPending() || pendingConfirmation.isPresent();
+    }
+
+    /**
+     * US-31: every complete input unit recorded so far, for {@code HistoryCommand}/
+     * {@code BangCommand} (via {@code this::historyEntries}, the same bound-reference pattern
+     * every other command reaching a {@code Shell} capability already uses) and for {@code
+     * InteractiveDriver}'s own mirroring into JLine's history (task T5) — exposed rather than
+     * {@link HistoryStore} itself, so neither caller can reach past the read-only view.
+     */
+    List<HistoryStore.Entry> historyEntries() {
+        return historyStore.entries();
     }
 
     /**
@@ -415,8 +433,19 @@ public final class Shell implements AutoCloseable {
             return Optional.empty();
         }
         return switch (InputClassifier.classify(line)) {
-            case InputClassifier.Classification.Command ignored -> Optional.of(handleCommand(line));
-            case InputClassifier.Classification.Complete(var kind) -> Optional.of(submit(kind, line));
+            case InputClassifier.Classification.Command ignored -> {
+                // /cancel is never recorded, pending or not (continueBuffering's own "/cancel"
+                // branch is the pending half of the identical rule) — nothing was ever built,
+                // so there is nothing here worth replaying (US-31 task T3).
+                if (!line.strip().equals("/cancel")) {
+                    historyStore.record(line);
+                }
+                yield Optional.of(handleCommand(line));
+            }
+            case InputClassifier.Classification.Complete(var kind) -> {
+                historyStore.record(line);
+                yield Optional.of(submit(kind, line));
+            }
             case InputClassifier.Classification.Incomplete(var kind) -> {
                 buffer.start(kind, line);
                 yield Optional.empty();
@@ -424,8 +453,10 @@ public final class Shell implements AutoCloseable {
             // US-09: replaces the earlier "not a command or a recognized definition" NoOp,
             // which was suppressible by --quiet and silent on what to do instead. Honest only
             // because /eval now exists (P-11).
-            case InputClassifier.Classification.Unknown ignored ->
-                    Optional.of(new Outcome.NotADefinition(line.strip()));
+            case InputClassifier.Classification.Unknown ignored -> {
+                historyStore.record(line);
+                yield Optional.of(new Outcome.NotADefinition(line.strip()));
+            }
         };
     }
 
@@ -478,6 +509,7 @@ public final class Shell implements AutoCloseable {
             case InputClassifier.Classification.Complete(var kind) -> {
                 String contents = buffer.contents();
                 buffer.clear();
+                historyStore.record(contents);
                 yield Optional.of(submit(kind, contents));
             }
             // Command and Unknown cannot occur here: the buffer already starts with the
@@ -485,11 +517,15 @@ public final class Shell implements AutoCloseable {
             // never removes that head. Handled rather than assumed, per T8's own "execute
             // never throws" — a change to InputClassifier's rules would degrade, not crash.
             case InputClassifier.Classification.Command ignored -> {
+                String contents = buffer.contents();
                 buffer.clear();
+                historyStore.record(contents);
                 yield Optional.of(new Outcome.NoOp("could not complete the pending snippet"));
             }
             case InputClassifier.Classification.Unknown ignored -> {
+                String contents = buffer.contents();
                 buffer.clear();
+                historyStore.record(contents);
                 yield Optional.of(new Outcome.NoOp("could not complete the pending snippet"));
             }
         };

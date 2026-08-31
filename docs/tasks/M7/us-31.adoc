@@ -1,0 +1,321 @@
+= Task Plan: US-31 Browse the Command History
+
+:doctype: book
+:toc: left
+:toclevels: 2
+:sectnums:
+:sectnumlevels: 2
+:icons: font
+:source-highlighter: rouge
+:revnumber: 1.0
+:revdate: 2026-08-31
+
+[abstract]
+--
+The work needed to deliver `US-31 Browse the command history`, first of Wave 2 in
+`docs/tasks/M7/milestone-a-shell-you-can-live-in.adoc` — "first, because it owns the *data* the
+other three [`US-33`, `US-34`, `US-13`] read." Six commit-sized tasks.
+
+This is working material, not authority. `docs/constitution.adoc` governs *how*,
+`docs/user-stories.adoc` governs *what*, and `docs/solution-design.adoc` governs *how it is
+built*; where this plan disagrees with any of them, this plan is wrong. It may be deleted once
+the story is delivered.
+--
+
+== Why This Story Needs No Amendment, And What Was Measured First
+
+`US-31`'s four scenarios are fully specified — no ambiguity blocks writing a test against them
+— so `P-1` is satisfied by this section recording that check, not by an edit.
+
+**What was measured before any code, per `P-3`, because the design turns on it:**
+`LineReader.readLine(prompt)` is called once per *physical* line, including each continuation
+line of a multi-line snippet (`InteractiveDriver.run`'s own loop) — so JLine's own automatic
+per-`readLine`-call history recording, left alone, would record a five-line `rule` block as five
+separate entries, failing the story's own "a multi-line snippet as a single editable unit."
+
+*The first candidate fix, `reader.setVariable(LineReader.DISABLE_HISTORY, true)`, was tried and
+measured wrong, not merely assumed correct.* A first probe (real pty, one manual `history.add`
+call made *before* any `readLine`) showed the automatic per-line add suppressed while the manual
+call still worked, and was nearly written down as the answer. A second, more careful probe —
+manual `add` calls made *both before and after* a `readLine` cycle, against a dumb/streams-backed
+terminal (the shape every unit test in this project actually uses) — found the opposite: once
+`DISABLE_HISTORY` is set and at least one line has been read, `History.add` becomes a silent
+no-op *regardless of caller*, including this project's own explicit calls, not only JLine's
+internal one. The documented variable does not do what its name and the first probe both
+suggested.
+
+*What actually works, and is what shipped:* {@code SessionHistory}, a `DefaultHistory` subclass
+whose `add(Instant, String)` — the exact method `LineReaderImpl` calls internally on every
+accepted line — is overridden to discard the call outright, paired with a second, non-interface
+method, `record(String)`, that reaches the real, inherited implementation directly via `super
+.add(...)`. Verified across repeated `readLine()` calls interleaved with `record()` calls, in the
+same dumb-terminal shape the unit tests use: JLine's own automatic recording never adds an entry,
+`record` always does, and neither interferes with the other. Up/Down/Ctrl-R are untouched by any
+of this — they read history entries, never add them, so overriding only the write path leaves
+navigation exactly as JLine already implements it.
+
+*Arrow-key recall itself could not be measured through the same pty harness* — `\x1b[A` fed
+through a file-backed `script(1)` session reads as the literal two characters `[A`, not a key
+event, the identical limitation `docs/tasks/M7/milestone-a-shell-you-can-live-in.adoc`'s own
+`<<m-ergonomics>>` already recorded for this same harness. Built to the documented JLine
+contract (key bindings read `reader.getHistory()` independently of the auto-add variable) and
+verified through `DefaultHistoryTest`/unit-level checks on the entries a `History` object holds,
+not through a simulated keypress.
+
+=== Scope
+
+.In scope
+* `HistoryStore` — every complete input unit, in order, with a 1-based sequence number. Plain
+  and JLine-agnostic (`D-7`: `Shell` must not depend on a terminal library), owned by `Shell`
+  the same way `SnippetStore` is.
+* `Shell.execute` records exactly one entry per *complete* unit, for every caller — interactive,
+  script, `/open` — never per physical line: a single command or DRL line records itself; a
+  multi-line snippet records `SnippetBuffer.contents()` (already the joined, verbatim text
+  `submit` itself compiles) once, when it completes, not once per continuation line.
+* `/history` (list) and `/history --rerun <n>` / `/! <n>` (replay), both reading `HistoryStore`
+  and, for replay, calling back into `Shell.execute` — the same `this::execute` binding
+  `OpenCommand` already uses.
+* `InteractiveDriver`/`DrlShell`: a `DefaultHistory` bound to the `LineReader`, its own
+  automatic recording disabled, mirrored from `Shell`'s own `HistoryStore` after every accepted
+  line — so Up/Down and Ctrl-R read the identical entries `/history` lists, never a second,
+  independently-populated list.
+
+.Out of scope, and why
+[cols="2,3",options="header"]
+|===
+| Excluded | Belongs to
+
+| Persisting history to a file, surviving a restart
+| `US-34` — this story's own scope is one session; `US-34`'s is across sessions, and the
+  milestone plan's own order puts it directly after this one specifically so it inherits this
+  story's data structure rather than inventing a second one.
+
+| Tab completion reading history for anything
+| `US-33` — unrelated to what this story builds.
+
+| A settings-driven cap or disable switch for in-session history
+| `US-34`'s own "Bounded and configurable" scenario names a cap and a disable switch, but ties
+  both to the *persisted* file specifically ("the file is capped," "history can be disabled") —
+  this story's own scenarios name no such thing for the in-session list.
+|===
+
+== Order and Dependencies
+
+[source,text]
+----
+T1  confirm US-31 needs no amendment (P-1) — measured first (see above)
+ │
+ ├──▶ T6  Cucumber feature ─────────────────────────────────────────┐  (written FIRST, goes green LAST)
+ │
+ ├──▶ T2  HistoryStore ─────────────────────────┐
+ ├──▶ T3  Shell.execute records one entry ───────┼──▶ T4  /history, /! commands
+ │        per complete unit                      │
+ │                                                └──▶ T5  InteractiveDriver: JLine mirroring
+----
+
+`T2` and `T3` are two halves of one change and land together. `T4` needs both. `T5` is
+independent of `T4` (it only needs `T3`'s recording to exist) but is listed after it because it
+touches a different layer (the driver, not `Shell`) and has no bearing on `T4`'s own tests.
+
+'''
+
+= The Tasks
+
+[#t1]
+== T1 Confirm `US-31` needs no amendment
+
+*Goal.* `P-1`'s check, satisfied by measurement rather than a story edit — see above.
+
+*Done when.* This section exists, and every scenario in scope below is verifiable against the
+story's own unamended text.
+
+*References.* `P-1`, `P-3`. `US-31`.
+
+[#t2]
+== T2 `HistoryStore`: every complete unit, in order
+
+*Goal.* The data structure `/history`, `/!`, and (`T5`) JLine's own recall all read — one place,
+matching `SnippetStore`'s own precedent for "the shell's own bookkeeping, not the engine's."
+
+*Do.*
+
+* `HistoryStore` (package-private, `shell` package): `record(String text)` appends one entry;
+  `entries()` returns `List<Entry>` (`record Entry(int sequenceNumber, String text)`), 1-based,
+  in recording order; `get(int sequenceNumber)` returns `Optional<String>`.
+* No JLine type anywhere in this class's own signature — `D-7`'s layering, checked by this
+  task's own "done when" as much as by convention.
+
+*First failing test.* Three `record` calls produce `entries()` of size 3 with sequence numbers
+`1, 2, 3` in order; `get(2)` returns the second text; `get(99)` is empty.
+
+*Done when.* Ids are monotonic and match recording order — proven the same way
+`SnippetStoreTest`'s own `idsAreMonotonicAndNeverReused` already established the pattern for a
+sibling store.
+
+*References.* `D-7`, `D-19`. `US-31`.
+
+[#t3]
+== T3 `Shell.execute`: one entry per complete unit, for every caller
+
+*Goal.* Wire `<<t2>>`'s store into the exact points `Shell` already knows a unit is complete —
+`classifyFresh`'s `Complete`/`Command` arms, and `continueBuffering`'s `Complete`/`Command`/
+`Unknown` arms (each already has the joined `buffer.contents()` in hand, captured before
+`buffer.clear()`) — never per physical line, and never for a pending-confirmation continuation
+(a bare "yes"/"no" answer is not "session input" in the replayable sense this story means).
+
+*Do.*
+
+* `classifyFresh`: the `Complete`/`Command` arms each call `historyStore.record(line)` before
+  yielding their existing `Outcome`.
+* `continueBuffering`: the `Complete`/`Command`/`Unknown` arms each call
+  `historyStore.record(contents)` (the text already captured before `buffer.clear()`) before
+  yielding. The `/cancel` arm does *not* record — an abandoned snippet is discarded, not session
+  input worth replaying, matching `US-02`'s own "the pending snippet is discarded"; typing the
+  literal command `/cancel` itself (not via Ctrl-C) is *not* recorded either, for the same
+  reason — nothing was actually built.
+* `continueConfirmation` (the pending-confirmation continuation) records nothing — deliberately
+  out of scope, stated here rather than silently decided.
+* `Shell.historyEntries()`, package-visible: exposes `historyStore.entries()` for `<<t5>>`'s own
+  mirroring, without exposing `HistoryStore` itself.
+
+*First failing test.* `shell.execute("declare Person\n age : int\nend")` fed as three separate
+`execute` calls (one per physical line, matching `InteractiveDriver`'s own call pattern) —
+`shell.historyEntries()` has exactly one entry after the third call, not three, and its text is
+the full three-line block, not only the last line.
+
+*Done when.*
+
+* A single-line command and a single-line DRL definition each produce exactly one entry.
+* A rejected multi-line snippet (an unresolvable type, say) is still recorded — "including
+  rejected snippets," the story's own wording, proven by a test that rejects on purpose.
+* `/cancel` (typed, and via the `Outcome.NoOp` `UserInterruptException` path `InteractiveDriver`
+  already has) records nothing, proven by asserting `historyEntries()` size is unchanged.
+* A "yes"/"no" answer to a pending confirmation records nothing.
+* Existing `ShellTest`/`RunCucumberIT` suites for every story since M1 pass unchanged — this
+  task adds a side effect to `execute`, never changes what it returns (`P-11`).
+
+*References.* `P-6`, `P-11`, `P-17`. `US-02`, `US-12`, `US-27`, `US-31`, `US-35`.
+
+[#t4]
+== T4 `/history` and `/!`: listing and replay
+
+*Goal.* The two commands the story names, both thin readers/callers over `<<t2>>`/`<<t3>>` —
+no new machinery beyond what they already expose.
+
+*Do.*
+
+* New `Outcome` cases: `HistoryListed(List<HistoryRow> rows)` (`HistoryRow(int sequenceNumber,
+  String headline)` — the entry's own *first line* only, the same "brief by default" split
+  `/list`'s own default listing already established for a multi-line snippet; the full,
+  verbatim text is what a rerun itself submits, not something this listing needs to show
+  twice). A malformed or out-of-range sequence number is a located `Outcome.NoOp` naming it —
+  the same shape `/facts $99`/`/rules nonexistent` already use for "named, not found."
+* `HistoryCommand` (`name() == "history"`): no argument lists (`HistoryListed`); `--rerun <n>`
+  parses the integer and delegates to a shared `replay(int n)` helper.
+* `BangCommand` (`name() == "!"` — `commandName`'s own token extraction already yields `"!"`
+  for `/! 12`, verified by reading `Shell.commandName` before assuming it, not after): its
+  entire argument is the sequence number; delegates to the identical `replay(int n)` helper
+  `HistoryCommand` uses, so the two spellings can never drift apart in behaviour.
+* `replay(int n)`: `shell.historyEntries()` (via `this::historyEntries`, the same bound-method
+  pattern every other command taking a `Shell` capability already uses) → resolve the entry →
+  `shell.execute(text)` — "as if typed," including that the replay *itself* becomes a new
+  history entry, exactly as retyping it would (no special-casing: `<<t3>>`'s own recording is
+  the single source of truth, reached the same way regardless of who called `execute`).
+
+*First failing test.* `Shell.execute("declare Person\n age : int\nend")` then
+`shell.execute("/history")` returns `Outcome.HistoryListed` with one row, sequence `1`,
+headline `"declare Person"`.
+
+*Done when.*
+
+* `/! 1` and `/history --rerun 1` each re-submit the same entry and produce the identical
+  `Outcome` a fresh submission of that text would — proven by comparing against a control.
+* An out-of-range or non-numeric sequence number is a located `NoOp`, never a thrown exception.
+* `/history` with no entries yet reports it plainly (the same "nothing is defined"/"no facts"
+  register `/list`/`/facts` already use for an empty session) rather than an empty table.
+* Every new command carries `name()`, `syntax()`, `help()`, `example()` (`P-11`, M3's `F7`).
+
+*References.* `P-6`, `P-7`, `P-10`, `P-11`. `D-8`. `US-26`, `US-31`.
+
+[#t5]
+== T5 `InteractiveDriver`/`DrlShell`: JLine sees the same entries
+
+*Goal.* Up/Down and Ctrl-R recall exactly what `/history` lists — one history object, populated
+only by mirroring `<<t3>>`'s own recording, never by JLine's own automatic per-line add.
+
+*Do.*
+
+* `SessionHistory` (new): a `DefaultHistory` subclass overriding `add(Instant, String)` — the
+  exact method `LineReaderImpl` calls on every accepted line — to discard the call, with a
+  second, non-interface method, `record(String)`, reaching the real implementation via
+  `super.add(...)`. The `<<t1>>` measurement section explains why this shipped instead of the
+  simpler-looking `LineReader.DISABLE_HISTORY`, which was tried first and found to silently
+  block every `add` call, not only the automatic one.
+* `DrlShell.runInteractive`: builds one `SessionHistory`, binds it via
+  `LineReaderBuilder.history(...)`. No variable to set — the override alone is what stops the
+  automatic recording; Up/Down/Ctrl-R read entries and are untouched.
+* `InteractiveDriver`: after every `shell.execute(line)` call, compares `shell.historyEntries()
+  .size()` against the size before the call; if it grew and the bound history is a
+  `SessionHistory` (a plain `History`, from a caller that never bound one, is left alone rather
+  than mirrored into via the ordinary interface `add`, which would still be one-call-per-line),
+  calls `record(...)` with the new entry's own text.
+
+*First failing test.* Unit-level, driving `InteractiveDriver` against an in-memory JLine
+`Terminal` (the same rig `InteractiveDriverTest` already uses for the indentation-fidelity
+regression): three lines forming one multi-line snippet, fed through the driver's own loop,
+leave the bound `SessionHistory` with exactly one entry, not three.
+
+*Done when.*
+
+* The regression test above passes.
+* A rejected entry is mirrored too — Up-arrow recall does not silently skip session input
+  `/history` itself would show, since both read the same recording.
+* Arrow-key recall and Ctrl-R are *not* re-verified through a simulated keypress — the harness
+  limitation is stated in `<<t1>>`'s own measurement section, not silently worked around or
+  quietly dropped from the story's own claimed scope.
+
+*References.* `P-2`, `P-3`, `P-17`. `US-31`.
+
+[#t6]
+== T6 Cucumber acceptance suite for `US-31`
+
+*Goal.* The story is not done until its own scenarios run — written first, before `<<t2>>`–
+`<<t5>>`, and watched failing.
+
+*Do.*
+
+* `src/test/resources/features/browse-command-history.feature`, transcribing all four
+  scenarios (`P-17`). "Recall with the arrow keys" and "Reverse search" are transcribed as
+  *unit-level* assertions on the bound `DefaultHistory`'s own contents (matching `<<t5>>`'s own
+  first failing test) rather than a simulated keypress, for the reason `<<t1>>` states — this
+  is not a narrowing of the scenario's own claim, it is testing the thing JLine's key bindings
+  themselves read from, which is what actually determines whether Up/Down/Ctrl-R behave
+  correctly.
+
+*Done when.*
+
+* The feature was seen failing for the intended reason before the implementation existed.
+* `mvn verify` green under both engine profiles.
+
+*References.* `P-1`, `P-2`, `P-17`. `D-7`. `US-31`.
+
+'''
+
+[appendix]
+= Definition of Done for the Story
+
+[cols="1,6",options="header"]
+|===
+| ✓ | Check
+
+| ☐ | Every `US-31` scenario runs and passes, and each was seen failing first (`P-1`, `P-2`)
+| ☐ | `mvn clean verify` was actually run; the result is reported as it was (`P-3`)
+| ☐ | A multi-line snippet records as exactly one history entry, proven by a test at both the
+      `Shell` layer (`<<t3>>`) and the driver layer (`<<t5>>`)
+| ☐ | Rejected snippets and commands are recorded too — "including rejected snippets," proven
+      by a test that rejects on purpose, not merely asserted from the successful case
+| ☐ | `/!` and `/history --rerun` never drift apart — both reach the identical `replay` helper
+| ☐ | No abstraction added for a caller that does not exist — `HistoryStore` carries no JLine
+      dependency, and persistence (`US-34`'s own scope) is not smuggled in here (`P-4`)
+| ☐ | Any deviation from a principle is stated in the change description
+|===

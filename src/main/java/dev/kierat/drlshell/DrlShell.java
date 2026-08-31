@@ -163,7 +163,16 @@ public final class DrlShell implements Callable<Integer> {
         if (!quiet) {
             out.println(banner());
         }
-        LineReader reader = LineReaderBuilder.builder().terminal(terminal).build();
+        // US-31: SessionHistory swallows JLine's own automatic per-readLine recording —
+        // measured (docs/tasks/M7/us-31.adoc's own probe) that LineReader.DISABLE_HISTORY
+        // does not merely suppress that one call, it silently blocks every History.add call
+        // made after the first readLine, including this project's own — so the fix is a
+        // history whose add(Instant, String) override discards JLine's own call outright,
+        // leaving Up/Down/Ctrl-R fully functional (they read entries, never add them).
+        // InteractiveDriver is what calls SessionHistory.record, once per complete unit,
+        // mirroring Shell's own recording (task T3) rather than JLine's per-line default.
+        SessionHistory jlineHistory = new SessionHistory();
+        LineReader reader = LineReaderBuilder.builder().terminal(terminal).history(jlineHistory).build();
         boolean colorEnabled = !Terminal.TYPE_DUMB.equals(terminal.getType())
                 && System.getenv("NO_COLOR") == null;
         // Primed once, from the real terminal, bypassing /set's own Outcome plumbing

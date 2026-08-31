@@ -4079,4 +4079,156 @@ class ShellTest {
         }
     }
 
+    @Nested
+    @DisplayName("US-31 task T3: Shell.execute records one history entry per complete unit")
+    class HistoryRecording {
+
+        @Test
+        @DisplayName("T3's own first failing test: a three-line snippet fed as three separate "
+                + "execute calls records exactly one entry, the whole joined text")
+        void multiLineSnippetRecordsAsOneEntry() {
+            shell.execute("declare Person");
+            shell.execute("    age : int");
+            shell.execute("end");
+
+            assertThat(shell.historyEntries()).hasSize(1);
+            assertThat(shell.historyEntries().getFirst().text())
+                    .isEqualTo("declare Person\n    age : int\nend");
+        }
+
+        @Test
+        @DisplayName("a single-line command records one entry")
+        void singleLineCommandRecordsOneEntry() {
+            shell.execute("/list");
+
+            assertThat(shell.historyEntries()).extracting(HistoryStore.Entry::text)
+                    .containsExactly("/list");
+        }
+
+        @Test
+        @DisplayName("a rejected multi-line snippet is still recorded — \"including rejected "
+                + "snippets,\" the story's own wording")
+        void aRejectedSnippetIsStillRecorded() {
+            shell.execute("rule \"bad\"");
+            shell.execute("when Ghost()");
+            shell.execute("then end");
+
+            assertThat(shell.historyEntries()).hasSize(1);
+            assertThat(shell.historyEntries().getFirst().text()).contains("Ghost()");
+        }
+
+        @Test
+        @DisplayName("bare, non-definition input (US-09's NotADefinition) is recorded too")
+        void bareInputIsRecorded() {
+            shell.execute("2 + 2");
+
+            assertThat(shell.historyEntries()).extracting(HistoryStore.Entry::text)
+                    .containsExactly("2 + 2");
+        }
+
+        @Test
+        @DisplayName("/cancel, typed explicitly while nothing is pending, records nothing")
+        void cancelWithNothingPendingRecordsNothing() {
+            shell.execute("/cancel");
+
+            assertThat(shell.historyEntries()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("/cancel abandoning a pending snippet records nothing — the abandoned "
+                + "lines are discarded, not session input worth replaying")
+        void cancelAbandoningASnippetRecordsNothing() {
+            shell.execute("rule \"x\"");
+            shell.execute("/cancel");
+
+            assertThat(shell.historyEntries()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("answering a pending confirmation records nothing")
+        void confirmationAnswerRecordsNothing(@TempDir Path tempDir) throws IOException {
+            Path target = tempDir.resolve("existing.drl");
+            Files.writeString(target, "original content");
+            shell.execute("/save " + target);
+            int beforeAnswer = shell.historyEntries().size();
+
+            shell.execute("yes");
+
+            assertThat(shell.historyEntries()).hasSize(beforeAnswer);
+        }
+    }
+
+    @Nested
+    @DisplayName("US-31 task T4: /history and /!")
+    class HistoryAndBang {
+
+        @Test
+        @DisplayName("T4's own first failing test: /history lists a recorded entry with its "
+                + "sequence number and headline")
+        void historyListsARecordedEntry() {
+            shell.execute("declare Person\n    age : int\nend");
+
+            Outcome outcome = shell.execute("/history").orElseThrow();
+
+            assertThat(outcome).isInstanceOfSatisfying(Outcome.HistoryListed.class, listed -> {
+                assertThat(listed.entries()).hasSize(2);
+                assertThat(listed.entries().get(0).sequenceNumber()).isEqualTo(1);
+                assertThat(listed.entries().get(0).headline()).isEqualTo("declare Person");
+            });
+        }
+
+        @Test
+        @DisplayName("/! N re-submits entry N as if typed, producing the identical Outcome a "
+                + "fresh submission would")
+        void bangReSubmitsAsIfTyped() {
+            shell.execute("declare Person\n    age : int\nend");
+
+            Outcome replayed = shell.execute("/! 1").orElseThrow();
+
+            assertThat(replayed).isInstanceOfSatisfying(Outcome.TypeRedefined.class,
+                    redefined -> assertThat(redefined.name()).isEqualTo("Person"));
+        }
+
+        @Test
+        @DisplayName("/history --rerun N is the identical operation as /! N")
+        void rerunFlagIsIdenticalToBang() {
+            shell.execute("declare Person\n    age : int\nend");
+
+            Outcome replayed = shell.execute("/history --rerun 1").orElseThrow();
+
+            assertThat(replayed).isInstanceOfSatisfying(Outcome.TypeRedefined.class,
+                    redefined -> assertThat(redefined.name()).isEqualTo("Person"));
+        }
+
+        @Test
+        @DisplayName("replaying itself becomes a new history entry, exactly as retyping would "
+                + "— both the '/! 1' line itself, and the text it replayed")
+        void replayingBecomesANewEntry() {
+            shell.execute("/list");
+
+            shell.execute("/! 1");
+
+            assertThat(shell.historyEntries()).extracting(HistoryStore.Entry::text)
+                    .containsExactly("/list", "/! 1", "/list");
+        }
+
+        @Test
+        @DisplayName("an out-of-range sequence number is a located NoOp, never a thrown exception")
+        void outOfRangeSequenceNumberIsALocatedNoOp() {
+            Outcome outcome = shell.execute("/! 99").orElseThrow();
+
+            assertThat(outcome).isInstanceOfSatisfying(Outcome.NoOp.class,
+                    noOp -> assertThat(noOp.explanation()).contains("99"));
+        }
+
+        @Test
+        @DisplayName("a non-numeric sequence number is a located NoOp, never a thrown exception")
+        void nonNumericSequenceNumberIsALocatedNoOp() {
+            Outcome outcome = shell.execute("/! abc").orElseThrow();
+
+            assertThat(outcome).isInstanceOfSatisfying(Outcome.NoOp.class,
+                    noOp -> assertThat(noOp.explanation()).contains("abc"));
+        }
+    }
+
 }

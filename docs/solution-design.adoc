@@ -6,7 +6,7 @@
 :sectnumlevels: 3
 :icons: font
 :source-highlighter: rouge
-:revnumber: 1.22
+:revnumber: 1.23
 :revdate: 2026-08-31
 
 [abstract]
@@ -27,6 +27,29 @@ running it — see <<constraints>>. Nothing in that section is inference.
 [cols="1,1,4",options="header"]
 |===
 | Version | Date | Change
+
+| 1.23 | 2026-08-31
+| `US-31` (`docs/tasks/M7/us-31.adoc`) ships, first of Wave 2 in
+  `docs/tasks/M7/milestone-a-shell-you-can-live-in.adoc`, "because it owns the data the other
+  three [`US-33`, `US-34`, `US-13`] read." `/history [--rerun <n>]` and `/! <n>` both reach
+  `HistoryReplay`, one implementation neither spelling can drift from. `HistoryStore` (`Shell`
+  package, no JLine dependency — `D-7`'s layering) records one entry per *complete* unit, for
+  every caller (interactive, script, `/open`), at the exact points `Shell.execute` already knows
+  a unit is complete — never per physical line. **A measurement corrected the design mid-build:**
+  the first candidate, `LineReader.DISABLE_HISTORY`, looked sufficient in an initial probe (one
+  manual `add` before any `readLine`) but a second, more careful probe — manual `add` calls made
+  *after* a read cycle too, against the same dumb/streams-backed terminal shape every unit test
+  in this project uses — found it silently blocks *every* `History.add` call once engaged, not
+  only JLine's own automatic one. `SessionHistory`, a `DefaultHistory` subclass that discards
+  JLine's own per-accept `add(Instant, String)` and exposes a second, non-interface `record`
+  method reaching the real implementation directly, replaced it — verified across repeated
+  `readLine()`/`record()` interleavings, unaffected by whatever internal state the abandoned
+  variable touches. Up/Down/Ctrl-R are untouched by any of this, since they read history entries
+  and never add them. Arrow-key recall and reverse search are not re-verified through a
+  simulated keypress — the identical pty-harness limitation `docs/tasks/M7/milestone-a-shell-
+  you-can-live-in.adoc`'s own `<<m-ergonomics>>` already recorded — proven instead at the data
+  layer both mechanisms actually read from (`InteractiveDriverTest`'s own regression: a
+  three-line snippet mirrors into the bound `SessionHistory` as exactly one entry).
 
 | 1.22 | 2026-08-31
 | `US-36` (`docs/tasks/M7/us-36.adoc`) ships: every one of `Outcome`'s 14 `isFailure()`-true

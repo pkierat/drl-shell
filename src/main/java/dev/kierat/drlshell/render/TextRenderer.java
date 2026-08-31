@@ -171,6 +171,9 @@ public final class TextRenderer {
             // An error (US-11a, P-7's "--quiet ... MUST NOT suppress errors") — UnknownCommand's
             // own treatment for the /set-argument equivalent of an unrecognized /command.
             case Outcome.UnknownSetting unknown -> Optional.of(asError(unknownSetting(unknown), options));
+            // /history's entire answer (US-31) — ClasspathListed's own treatment, not
+            // suppressed by --quiet.
+            case Outcome.HistoryListed listed -> Optional.of(historyListed(listed));
         };
     }
 
@@ -779,6 +782,20 @@ public final class TextRenderer {
             return "The session classpath is empty.";
         }
         return String.join("\n", listed.entries());
+    }
+
+    /**
+     * {@code /history} (US-31): each entry's own sequence number and headline, one per line —
+     * {@code ClasspathListed}'s own "plain statement when empty" treatment, since a numbered
+     * table with zero rows reads as broken, not empty.
+     */
+    private static String historyListed(Outcome.HistoryListed listed) {
+        if (listed.entries().isEmpty()) {
+            return "Nothing has been typed yet this session.";
+        }
+        return listed.entries().stream()
+                .map(row -> row.sequenceNumber() + "  " + row.headline())
+                .collect(Collectors.joining("\n"));
     }
 
     /**

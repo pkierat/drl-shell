@@ -54,4 +54,39 @@ class InteractiveDriverTest {
             assertThat(((Outcome.SnippetShown) outcome).source()).contains("\n    name : String\n");
         }
     }
+
+    @Test
+    @DisplayName("US-31 task T5's own first failing test: a multi-line snippet fed one line at "
+            + "a time — the driver's own actual call pattern — mirrors into the bound JLine "
+            + "History as exactly one entry, not one per physical line")
+    void multiLineSnippetMirrorsAsOneJLineHistoryEntry() throws Exception {
+        String script = String.join("\n",
+                "declare Person",
+                "    name : String",
+                "end",
+                "/insert Person(name = \"Ann\")",
+                "/exit") + "\n";
+
+        try (Shell shell = new Shell()) {
+            ByteArrayOutputStream captured = new ByteArrayOutputStream();
+            SessionHistory jlineHistory = new SessionHistory();
+            int exitCode;
+            try (Terminal terminal = TerminalBuilder.builder()
+                    .streams(new ByteArrayInputStream(script.getBytes(StandardCharsets.UTF_8)), captured)
+                    .system(false)
+                    .dumb(true)
+                    .build()) {
+                LineReader reader = LineReaderBuilder.builder().terminal(terminal).history(jlineHistory).build();
+                PrintWriter out = terminal.writer();
+                exitCode = new InteractiveDriver(shell, reader, out, false, true).run();
+            }
+
+            assertThat(exitCode).isZero();
+            assertThat(jlineHistory.size())
+                    .as("one entry for the 3-line declare block, one for the /insert — not five")
+                    .isEqualTo(2);
+            assertThat(jlineHistory.get(0)).isEqualTo("declare Person\n    name : String\nend");
+            assertThat(jlineHistory.get(1)).isEqualTo("/insert Person(name = \"Ann\")");
+        }
+    }
 }

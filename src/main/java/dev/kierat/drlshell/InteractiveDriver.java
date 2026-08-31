@@ -1,8 +1,11 @@
 package dev.kierat.drlshell;
 
 import java.io.PrintWriter;
+import java.util.List;
+import java.util.Optional;
 
 import org.jline.reader.EndOfFileException;
+import org.jline.reader.History;
 import org.jline.reader.LineReader;
 import org.jline.reader.UserInterruptException;
 import org.jspecify.annotations.Nullable;
@@ -37,6 +40,11 @@ final class InteractiveDriver {
     }
 
     int run() {
+        // US-31 task T5: whatever History LineReaderBuilder was given — DrlShell binds a
+        // DefaultHistory with its own automatic per-line recording disabled
+        // (LineReader.DISABLE_HISTORY), so the only entries it ever holds are the ones
+        // mirrored below, one per complete unit, never one per physical line.
+        History jlineHistory = reader.getHistory();
         while (true) {
             String prompt = shell.isPending() ? DrlShell.CONTINUATION_PROMPT : DrlShell.PROMPT;
             String line;
@@ -46,7 +54,7 @@ final class InteractiveDriver {
                 // Ctrl-C discards a pending snippet but never exits (US-02) — the same
                 // outcome as typing /cancel, reported the same way, whether or not anything
                 // was actually pending to discard.
-                render(shell.execute("/cancel").orElse(null));
+                render(executeAndMirrorHistory("/cancel", jlineHistory));
                 continue;
             } catch (EndOfFileException e) {
                 // Ctrl-D behaves as /exit (US-02).
@@ -72,8 +80,33 @@ final class InteractiveDriver {
                 return 0;
             }
 
-            render(shell.execute(line).orElse(null));
+            render(executeAndMirrorHistory(line, jlineHistory));
         }
+    }
+
+    /**
+     * US-31 task T5: {@code Shell}'s own recording (task T3) is the single source of truth for
+     * what counts as a complete unit — this mirrors whatever it just recorded into JLine's own
+     * history, rather than re-deriving the decision here. Comparing sizes before/after, rather
+     * than assuming every call adds exactly one entry, is deliberate: a continuation line mid
+     * snippet adds nothing, and this method must not add an empty or stale entry for it.
+     *
+     * <p>Mirrors only when {@code jlineHistory} is a {@link SessionHistory} — the type {@code
+     * DrlShell} always binds in production. A plain {@code History} (what a caller gets if
+     * it never called {@code LineReaderBuilder.history(...)} at all, as {@code
+     * InteractiveDriverTest}'s own first test still does) is left alone rather than mirrored
+     * into via the ordinary {@code add(String)}, which — unlike {@code SessionHistory.record}
+     * — would still be receiving one call per physical line, the exact granularity this task
+     * exists to fix.
+     */
+    private @Nullable Outcome executeAndMirrorHistory(String line, History jlineHistory) {
+        int before = shell.historyEntries().size();
+        Optional<Outcome> result = shell.execute(line);
+        List<HistoryStore.Entry> after = shell.historyEntries();
+        if (after.size() > before && jlineHistory instanceof SessionHistory sessionHistory) {
+            sessionHistory.record(after.getLast().text());
+        }
+        return result.orElse(null);
     }
 
     private void render(@Nullable Outcome outcome) {

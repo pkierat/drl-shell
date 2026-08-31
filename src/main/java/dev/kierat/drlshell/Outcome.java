@@ -721,6 +721,22 @@ public sealed interface Outcome {
 
     record FieldSpec(String name, String type) {}
 
+    // ------------------------------------------------------------------------- US-31: command history
+
+    /**
+     * {@code /history}'s whole answer: every recorded entry, oldest first. {@code headline} is
+     * the entry's own *first line* only — {@code /list}'s own default-listing split ("brief by
+     * default, full text only on request") applied here, since a multi-line entry's complete
+     * text is exactly what a {@code /!}/{@code --rerun} replay submits, not something this
+     * listing needs to show twice. Empty for a session with nothing recorded yet — rendered as
+     * a plain statement to that effect, the same register {@code ClasspathListed}'s own empty
+     * case already uses, never an empty table.
+     */
+    record HistoryListed(List<HistoryRow> entries) implements Outcome {}
+
+    /** One recorded entry: its 1-based sequence number and its own first line. */
+    record HistoryRow(int sequenceNumber, String headline) {}
+
     /**
      * One field of an inserted fact, name paired with its rendered value — deliberately its
      * own record rather than reusing {@link FieldSpec}, whose second component is a *type*

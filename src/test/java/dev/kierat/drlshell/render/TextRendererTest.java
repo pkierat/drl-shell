@@ -1985,4 +1985,31 @@ class TextRendererTest {
             assertThat(rendered).contains("Error evaluating '2 / 0': division by zero");
         }
     }
+
+    @Nested
+    @DisplayName("HistoryListed (US-31 task T4)")
+    class HistoryListedRendering {
+
+        @Test
+        @DisplayName("each entry renders its sequence number and headline")
+        void rendersSequenceNumberAndHeadline() {
+            Outcome.HistoryListed listed = new Outcome.HistoryListed(List.of(
+                    new Outcome.HistoryRow(1, "declare Person"),
+                    new Outcome.HistoryRow(2, "/insert Person(name = \"Ann\")")));
+
+            String rendered = TextRenderer.render(listed, PLAIN).orElseThrow();
+
+            assertThat(rendered).isEqualTo("""
+                    1  declare Person
+                    2  /insert Person(name = "Ann")""");
+        }
+
+        @Test
+        @DisplayName("an empty session reports plainly, not an empty table")
+        void emptySessionReportsPlainly() {
+            String rendered = TextRenderer.render(new Outcome.HistoryListed(List.of()), PLAIN).orElseThrow();
+
+            assertThat(rendered).isEqualTo("Nothing has been typed yet this session.");
+        }
+    }
 }
