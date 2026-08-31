@@ -1,0 +1,306 @@
+= Task Plan: US-36 Get Concise Feedback For Every Command
+
+:doctype: book
+:toc: left
+:toclevels: 2
+:sectnums:
+:sectnumlevels: 2
+:icons: font
+:source-highlighter: rouge
+:revnumber: 1.0
+:revdate: 2026-08-31
+
+[abstract]
+--
+The work needed to deliver `US-36 Get concise feedback for every command`, Wave 1's own largest
+item in `docs/tasks/M7/milestone-a-shell-you-can-live-in.adoc`, broken into five commit-sized
+tasks.
+
+This is working material, not authority. `docs/constitution.adoc` governs *how*,
+`docs/user-stories.adoc` governs *what*, and `docs/solution-design.adoc` governs *how it is
+built*; where this plan disagrees with any of them, this plan is wrong. It may be deleted once
+the story is delivered.
+--
+
+== Why This Story Now, And What Was Already True
+
+Four of `US-36`'s five scenarios hold today by accretion, not by design: "confirm every
+mutation," "report a no-op as such" (the *shape* exists — `Outcome.NoOp` — though not yet
+visually marked), "never claim more than happened," and "quiet mode" all already pass, proven
+by tests scattered across every story since M1 rather than by `US-36`'s own feature file, which
+does not exist. The milestone plan's own measurement (`<<m-channels>>`) found the one scenario
+that does not hold: *"distinguish channels"* is true only in script mode's stdout/stderr split;
+interactively, and for rule consequence output in *either* mode, nothing distinguishes one
+channel from another beyond nine of fourteen error-shaped outcomes happening to lack even the
+colour the other five already have.
+
+`<<t1>>` is already done — the amendment `docs/user-stories.adoc`'s own `US-36` section now
+carries, defining what a channel is before this plan could be written honestly (`P-1`).
+
+=== Scope
+
+.In scope
+* A uniform error-channel marker (`Error: `, red when colour is enabled) applied to every
+  outcome `Outcome.isFailure()` reports `true` for, replacing the nine that currently render
+  as plain, unstyled text — `UnknownCommand`, `DropRefused`, `SaveFailed`,
+  `NonInteractiveConfirmationRefused`, `FileLoadRefused`, `NotADefinition`,
+  `ImportRebindingRefused`, `UnknownSetting`, `ClasspathRejected`. The five that already colour
+  (`Rejected`, `TypeRedefinitionFailed`, `FireFailed`, `EvalFailed`) are left as they are —
+  already visually distinct, not touched to avoid unrelated regression risk.
+* A warning-channel marker (`Warning: `, yellow when colour is enabled) applied uniformly to
+  every `Outcome.NoOp` — generalising US-19's own "a pattern matching nothing is a warning, not
+  an error" to the whole shape, per this story's own amended `NOTE`.
+* Rule consequence output, captured and framed: `AgendaInspector.fire` captures the process's
+  own standard output for the duration of `fireAllRules()` (`C-5`'s technique, a second window),
+  and `TextRenderer` marks each captured line `> `, cyan when colour is enabled, shown *before*
+  the fired-count summary — matching `US-21`'s own worked transcript order. A consequence that
+  writes nothing produces no frame (`P-8`).
+* `docs/test/resources/features/concise-feedback.feature` (new): the story's own acceptance
+  suite, the one it has never had.
+
+.Out of scope, and why
+[cols="2,3",options="header"]
+|===
+| Excluded | Belongs to
+
+| `EvalFailed`'s own wording ("Error evaluating '...': ...", not literally "Error: ...")
+| Already coloured, already starts with the word "Error" — satisfies "visually distinct" as
+  written. Renaming it is churn with no defect behind it (`P-4`).
+
+| Routing an error to a real `System.err` write in interactive mode
+| `<<channels>>`'s own Design 1, ruled out in the milestone plan itself: JLine owns the
+  interactive terminal, and a raw `System.err` write beside it cannot be sequenced against the
+  prompt. The marker is what carries the distinction there; the stream split stays script-mode
+  only (`US-35`, unchanged).
+
+| A settings-driven channel override (a `/set` for colour, or for the markers themselves)
+| `<<settings>>`'s own open item in the milestone plan — no story asks for it yet, and this one
+  does not need it: `NO_COLOR`/dumb-terminal detection already exist (`US-25`).
+|===
+
+== Order and Dependencies
+
+[source,text]
+----
+T1  amend US-36 (done, ahead of this document)
+ │
+ ├──▶ T5  Cucumber feature ──────────────────────────────────────────┐  (written FIRST, goes green LAST)
+ │
+ ├──▶ T2  TextRenderer: the error channel, unified ──────────────────┤
+ ├──▶ T3  TextRenderer: the warning channel (NoOp) ──────────────────┤
+ │                                                                    │
+ └──▶ T4  AgendaInspector + Outcome + FireCommand: consequence output─┘
+          framing, the only task that touches production code
+          outside render/
+----
+
+`T2` and `T3` are independent of each other and of `T4`, and may proceed in parallel — both
+live entirely in `TextRenderer`. `T4` is the one task that changes a production data shape
+(`FireResult`, `Outcome.RulesFired`/`FireFailed` each gain a field) and therefore touches every
+existing call site that constructs either record; it does not depend on `T2`/`T3`, but its own
+rendering half (marking the captured lines `> `) is written alongside them for one coherent
+`TextRenderer` change rather than three separate diffs to the same file.
+
+'''
+
+= The Tasks
+
+[#t1]
+== T1 Amend `US-36` so its acceptance criteria are testable now
+
+*Goal.* Define what a "channel" is, and what closes it, before any code — the milestone plan's
+own `<<p1-note>>` names this as a precondition, not a courtesy.
+
+*Do.* Already done, in `docs/user-stories.adoc`'s own `US-36` section: a `NOTE` naming the four
+channels, their markers, their colours, that warnings stay suppressed by `--quiet` while errors
+never are, that consequence output is framed rather than authored, and that interactive mode
+keeps its one stream while script mode's existing split is unaffected.
+
+*Done when.* `asciidoctor` renders the amended document clean; every scenario in scope below is
+verifiable against the amendment's own wording, not against this task plan's paraphrase of it.
+
+*References.* `P-1`. `US-19`, `US-21`, `US-25`, `US-35`, `US-36`. `C-5`, `P-8`, `P-9`.
+
+[#t2]
+== T2 `TextRenderer`: the error channel, unified
+
+*Goal.* Nine of fourteen `isFailure()`-true outcomes render as plain, unstyled text today —
+measured in `<<m-channels>>` and confirmed reading every renderer in this file before writing
+this task: `unknownCommand`, `dropRefused`, `saveFailed`, `nonInteractiveConfirmationRefused`,
+`fileLoadRefused`, `notADefinition`, `importRebindingRefused`, `unknownSetting`,
+`classpathRejected`. This task gives all nine the same marker the other five already have.
+
+*Do.*
+
+* A new private helper, `asError(String text, Options options)`: returns `"Error: " + text`,
+  wrapped in `colorize` (red, existing helper) when `options.colorEnabled()`. Generalises
+  `colorize`'s existing single-colour signature to `colorize(String color, String text, Options
+  options)` so `<<t3>>`'s warning marker can reuse the same wrapping logic with a different
+  colour, rather than a second, parallel implementation.
+* Each of the nine renderer call sites in the `switch` wraps its private method's return value
+  in `asError(...)` — the private methods themselves are unchanged; only the point where their
+  text reaches the caller gains the marker, keeping each method's own construction of its
+  specific message untouched.
+* `EvalFailed`'s own `evalFailed` renderer is *not* touched (already coloured, already starts
+  with "Error") — a deliberate exclusion, not an oversight, stated in this task's own scope
+  table.
+
+*First failing test.* `TextRenderer.render(new Outcome.DropRefused("declare Person",
+"a rule still references it"), COLOR_ENABLED)` — run first against the unfixed code and seen to
+fail (`P-2`): today it returns plain text with no `Error: ` marker and no ANSI colour. After
+this task, it returns a string starting with the red-wrapped `"Error: Cannot drop ..."`.
+
+*Done when.*
+
+* All nine outcomes render with the `Error: ` marker, coloured red under `colorEnabled`, plain
+  `Error: ` text otherwise — one test per outcome (`P-17`).
+* The one existing exact-match test this task is known to break
+  (`classpathRejected`'s `"Cannot add /nope: no such path"`) is updated to the new exact text,
+  not loosened to a `.contains` check that would hide a future regression.
+* Every existing `.contains(...)`-style assertion on one of the nine still passes — the marker
+  is additive to the front of the message, never a rewording of it.
+* `EvalFailed`'s own existing rendering test is unchanged and still passes (`P-11`).
+
+*References.* `P-2`, `P-7`, `P-10`, `P-11`, `P-17`. `US-36`.
+
+[#t3]
+== T3 `TextRenderer`: the warning channel (`NoOp`)
+
+*Goal.* Every `Outcome.NoOp` — "0 rule(s) fired" is *not* one of these; see `<<t4>>`'s own note
+on why that stays a plain shell message — gets the same `Warning: ` marker, generalising US-19's
+own "a pattern matching nothing is a warning, not an error" (today true only in wording, not in
+any visual treatment) to the whole shape.
+
+*Do.*
+
+* `Outcome.NoOp(var explanation) -> confirmation(options, asWarning(explanation, options))`:
+  `asWarning` mirrors `<<t2>>`'s `asError`, yellow instead of red, reusing the same
+  `colorize(color, text, options)` overload.
+* `confirmation(...)`'s own suppression under `--quiet` is unchanged — a warning is still
+  suppressed exactly as an ordinary confirmation is, per this story's own amended `NOTE`
+  ("Quiet mode" does not name warnings among what survives it).
+
+*First failing test.* `TextRenderer.render(new Outcome.NoOp("'pattern' matches 0 facts"),
+COLOR_ENABLED)` — run first and seen to fail: today, plain, unmarked text. After this task, the
+yellow-wrapped `"Warning: 'pattern' matches 0 facts"`.
+
+*Done when.*
+
+* A `NoOp` under `--quiet` is still suppressed — the existing `suppressesNoOp` test passes
+  unchanged (`P-11`).
+* A `NoOp` under `colorEnabled=false` renders plain `Warning: <explanation>` text, no ANSI
+  codes — proven by a test, not merely colour-enabled.
+
+*References.* `P-7`, `P-11`, `P-17`. `US-19`, `US-36`.
+
+[#t4]
+== T4 Consequence output: captured, framed, and shown before the summary
+
+*Goal.* The one channel this shell does not author. `/fire`'s consequence output today reaches
+the real terminal by writing straight to `System.out` — never through `Outcome`, never through
+`TextRenderer`, invisible to this story's own channel model entirely. This task closes that,
+the same `C-5` capture-and-recapture technique `RuleBase` already uses around a *build*, applied
+here around a *fire*.
+
+*Do.*
+
+* `AgendaInspector.fire` captures `System.out`/`System.err` for the duration of
+  `session.fireAllRules(...)` — the identical swap-buffer-restore shape `RuleBase
+  .withConsoleCaptured` already uses, a private helper local to this class rather than a shared
+  utility extracted across the `engine`/`memory` package boundary (`D-6`/`P-4`: two independent,
+  narrow copies of a ten-line pattern, not a forced shared abstraction between two components
+  this project deliberately keeps decoupled).
+* `FireResult.Completed`/`FireResult.Threw` each gain a `String consequenceOutput` component —
+  the captured text verbatim, empty when the consequence wrote nothing.
+* `Outcome.RulesFired`/`Outcome.FireFailed` each gain the same field, threaded through by
+  `FireCommand`. Every existing constructor call site (tests included) is updated to pass it —
+  empty string for every scenario that never exercised consequence output, since none of them
+  claimed anything about it before this task.
+* `TextRenderer`: when `consequenceOutput` is non-blank, each of its lines is rendered marked
+  `> `, cyan under `colorEnabled`, *before* the existing "N rule(s) fired" (or `FireFailed`'s
+  own) summary text — matching `US-21`'s own worked transcript
+  (`Anna is an adult` / `2 rule(s) fired: ...`). Blank `consequenceOutput` produces no frame at
+  all, not an empty one (`P-8`).
+
+*First failing test.* A rule whose consequence calls `System.out.println("Ann is an adult")`,
+fired through `Shell.execute("/fire")` — run first against the unfixed code and seen to fail
+(`P-2`): today, nothing about the consequence's own output reaches the returned `Outcome` at
+all, only whatever leaked directly to the real `System.out` outside the test's own control.
+After this task, `Outcome.RulesFired.consequenceOutput()` contains `"Ann is an adult"`, and the
+rendered text shows it, marked, before the fired-count line.
+
+*Done when.*
+
+* A consequence that writes nothing produces `consequenceOutput.isEmpty()` and no framed block
+  in the rendered text — proven by a test, since "no frame" and "an empty frame" are the two
+  outcomes this task must tell apart (`P-8`).
+* A `FireFailed` (a thrown consequence) still shows whatever the consequence wrote *before* the
+  throw, framed the same way — proven with a rule whose consequence prints, then throws.
+* `AgendaInspector`'s own existing tests (bounded firing, salience order, a thrown consequence)
+  pass unchanged except for the new constructor parameter (`P-11`).
+* Interactive mode: a consequence's `println` no longer leaks straight to the real terminal
+  outside `TextRenderer`'s own control — proven by capturing the real `System.out` around a
+  `Shell.execute("/fire")` call in a test and asserting it is empty, with the same text instead
+  found inside the returned `Outcome`.
+
+*References.* `P-2`, `P-8`, `P-11`, `P-17`. `C-5`, `D-6`, `D-7`. `US-21`, `US-36`.
+
+[#t5]
+== T5 Cucumber acceptance suite for `US-36`
+
+*Goal.* The story is not done until its own scenarios run — the milestone's own Definition of
+Done names this specifically: `US-36` is a `Must` story whose behaviour accreted across six
+milestones with no feature file of its own, and "it already works" is not the same claim as "a
+test says so."
+
+*Do.*
+
+* `src/test/resources/features/concise-feedback.feature`, transcribing `US-36`'s five scenarios
+  verbatim (`P-17`). "Confirm every mutation," "report a no-op as such," "never claim more than
+  happened" and "quiet mode" are transcribed even though each already passes by accretion — the
+  point of this task is that they now pass *because this feature says so*, not by inference from
+  other stories' own suites.
+* "Distinguish channels" is the one scenario this task's own implementation makes newly true —
+  asserted against captured, rendered text: an error outcome's text contains `Error: `, a
+  warning outcome's contains `Warning: `, framed consequence output contains `> `, and a plain
+  shell message contains none of the three markers. Colour-disabled and colour-enabled are both
+  exercised, since `<<channels>>`'s whole argument for Design 3 is that the distinction survives
+  colour being off.
+
+*Done when.*
+
+* The feature was seen failing for the intended reason before `<<t2>>`–`<<t4>>` existed (`P-2`).
+* `mvn verify` green under both engine profiles; `RunCucumberIT` picks the feature up
+  automatically.
+
+*References.* `P-1`, `P-2`, `P-17`. `D-7`. `US-36`.
+
+'''
+
+[appendix]
+= Definition of Done for the Story
+
+Beyond each task's own criteria, `US-36` is done only when Part II of the constitution is
+satisfied.
+
+[cols="1,6",options="header"]
+|===
+| ✓ | Check
+
+| ☐ | Every `US-36` scenario runs and passes, and each was seen failing first (`P-1`, `P-2`)
+| ☐ | `US-36` has its own acceptance feature file — the gap the milestone plan's own Definition
+      of Done named specifically
+| ☐ | `mvn clean verify` was actually run; the result is reported as it was (`P-3`)
+| ☐ | All fourteen `isFailure()`-true outcomes render with a consistent `Error: ` marker,
+      proven by a test per outcome, not merely the ones this task happened to touch
+| ☐ | Every `NoOp` renders with a consistent `Warning: ` marker and is still suppressed by
+      `--quiet` (`P-7`, `P-11`)
+| ☐ | Rule consequence output is captured, never leaks straight to the real terminal outside
+      `TextRenderer`'s own control, and a silent consequence produces no empty frame (`P-8`)
+| ☐ | The distinction survives `colorEnabled=false` — proven by a test for every marker, not
+      assumed from the colour-enabled case
+| ☐ | No abstraction added for a caller that does not exist — the console-capture pattern is
+      duplicated once, narrowly, rather than forced into a shared utility across `engine`/
+      `memory` (`P-4`, `D-6`)
+| ☐ | Any deviation from a principle is stated in the change description
+|===

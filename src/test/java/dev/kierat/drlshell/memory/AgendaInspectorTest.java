@@ -103,7 +103,7 @@ class AgendaInspectorTest {
 
                 FireResult result = AgendaInspector.fire(ruleBase.session(), AgendaInspector.Bound.UNBOUNDED);
 
-                assertThat(result).isEqualTo(new FireResult.Completed(0, java.util.List.of(), false));
+                assertThat(result).isEqualTo(new FireResult.Completed(0, java.util.List.of(), false, ""));
             }
         }
     }
@@ -253,7 +253,99 @@ class AgendaInspectorTest {
                 FireResult followUp = AgendaInspector.fire(session, AgendaInspector.Bound.UNBOUNDED);
                 assertThat(followUp)
                         .as("the session remains usable after a thrown consequence")
-                        .isEqualTo(new FireResult.Completed(0, java.util.List.of(), false));
+                        .isEqualTo(new FireResult.Completed(0, java.util.List.of(), false, ""));
+            }
+        }
+    }
+
+    @Nested
+    @DisplayName("US-36 T4: rule consequence output is captured, never leaked straight to the "
+            + "real terminal")
+    class ConsequenceOutputCapture {
+
+        @Test
+        @DisplayName("T4's own first failing test: a consequence's own println is captured, "
+                + "not written to the real System.out")
+        void printlnIsCapturedNotLeaked() throws Exception {
+            try (RuleBase ruleBase = new RuleBase()) {
+                addClean(ruleBase, "src/main/resources/shell/declare-person.drl", DECLARE_PERSON);
+                addClean(ruleBase, "src/main/resources/shell/rule-adult.drl", """
+                        package shell;
+                        rule "adult"
+                        when
+                            $p : Person(age >= 18)
+                        then
+                            System.out.println("Ann is an adult");
+                        end
+                        """);
+                KieSession session = ruleBase.session();
+                session.insert(person(ruleBase.factType("Person").orElseThrow(), "Ann", 30));
+
+                java.io.PrintStream originalOut = System.out;
+                java.io.ByteArrayOutputStream sideChannel = new java.io.ByteArrayOutputStream();
+                System.setOut(new java.io.PrintStream(sideChannel, true, java.nio.charset.StandardCharsets.UTF_8));
+                FireResult result;
+                try {
+                    result = AgendaInspector.fire(session, AgendaInspector.Bound.UNBOUNDED);
+                } finally {
+                    System.setOut(originalOut);
+                }
+
+                assertThat(sideChannel.toString(java.nio.charset.StandardCharsets.UTF_8))
+                        .as("nothing reaches the real System.out directly any more")
+                        .isEmpty();
+                assertThat(result).isInstanceOfSatisfying(FireResult.Completed.class,
+                        completed -> assertThat(completed.consequenceOutput()).contains("Ann is an adult"));
+            }
+        }
+
+        @Test
+        @DisplayName("a consequence that writes nothing produces an empty string, not a frame "
+                + "with nothing in it (P-8)")
+        void silentConsequenceProducesEmptyOutput() throws Exception {
+            try (RuleBase ruleBase = new RuleBase()) {
+                addClean(ruleBase, "src/main/resources/shell/declare-person.drl", DECLARE_PERSON);
+                addClean(ruleBase, "src/main/resources/shell/rule-adult.drl", """
+                        package shell;
+                        rule "adult"
+                        when
+                            $p : Person(age >= 18)
+                        then
+                            // no output
+                        end
+                        """);
+                KieSession session = ruleBase.session();
+                session.insert(person(ruleBase.factType("Person").orElseThrow(), "Ann", 30));
+
+                FireResult result = AgendaInspector.fire(session, AgendaInspector.Bound.UNBOUNDED);
+
+                assertThat(result).isInstanceOfSatisfying(FireResult.Completed.class,
+                        completed -> assertThat(completed.consequenceOutput()).isEmpty());
+            }
+        }
+
+        @Test
+        @DisplayName("output written before a consequence throws is still captured")
+        void outputBeforeAThrowIsStillCaptured() throws Exception {
+            try (RuleBase ruleBase = new RuleBase()) {
+                addClean(ruleBase, "src/main/resources/shell/declare-person.drl", DECLARE_PERSON);
+                addClean(ruleBase, "src/main/resources/shell/rule-boom.drl", """
+                        package shell;
+                        rule "boom"
+                        when
+                            $p : Person(age >= 18)
+                        then
+                            System.out.println("about to explode");
+                            throw new IllegalStateException("kaboom");
+                        end
+                        """);
+                KieSession session = ruleBase.session();
+                session.insert(person(ruleBase.factType("Person").orElseThrow(), "Ann", 30));
+
+                FireResult result = AgendaInspector.fire(session, AgendaInspector.Bound.UNBOUNDED);
+
+                assertThat(result).isInstanceOfSatisfying(FireResult.Threw.class,
+                        threw -> assertThat(threw.consequenceOutput()).contains("about to explode"));
             }
         }
     }

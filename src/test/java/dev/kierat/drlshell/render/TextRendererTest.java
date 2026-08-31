@@ -24,6 +24,8 @@ class TextRendererTest {
 
     private static final TextRenderer.Options PLAIN =
             new TextRenderer.Options(false, false, TextRenderer.DEFAULT_TABLE_WIDTH);
+    private static final TextRenderer.Options COLOR_ENABLED =
+            new TextRenderer.Options(true, false, TextRenderer.DEFAULT_TABLE_WIDTH);
 
     @Nested
     @DisplayName("Defined")
@@ -505,6 +507,25 @@ class TextRendererTest {
             assertThat(TextRenderer.render(new Outcome.NoOp("nothing to cancel"), PLAIN).orElseThrow())
                     .contains("nothing to cancel");
         }
+
+        @Test
+        @DisplayName("US-36 T3's own first failing test: marked 'Warning: ', the warning "
+                + "channel — plain text, no ANSI, when colour is disabled")
+        void isMarkedAsAWarning() {
+            String rendered = TextRenderer.render(
+                    new Outcome.NoOp("'pattern' matches 0 facts"), PLAIN).orElseThrow();
+
+            assertThat(rendered).isEqualTo("Warning: 'pattern' matches 0 facts");
+        }
+
+        @Test
+        @DisplayName("coloured yellow under colorEnabled")
+        void isColouredYellowWhenColorEnabled() {
+            String rendered = TextRenderer.render(
+                    new Outcome.NoOp("'pattern' matches 0 facts"), COLOR_ENABLED).orElseThrow();
+
+            assertThat(rendered).contains("[33m").contains("Warning: 'pattern' matches 0 facts").contains("[0m");
+        }
     }
 
     @Nested
@@ -665,7 +686,8 @@ class TextRendererTest {
         @Test
         @DisplayName("does not suppress RulesFired, for the same reason (US-21 task T6)")
         void doesNotSuppressRulesFired() {
-            Outcome.RulesFired fired = new Outcome.RulesFired(1, List.of(new Outcome.RuleFiring("adult", 1)), false);
+            Outcome.RulesFired fired =
+                    new Outcome.RulesFired(1, List.of(new Outcome.RuleFiring("adult", 1)), false, "");
 
             assertThat(TextRenderer.render(fired, quiet)).isPresent();
         }
@@ -673,7 +695,7 @@ class TextRendererTest {
         @Test
         @DisplayName("does not suppress FireFailed, for the same reason (US-21 task T6)")
         void doesNotSuppressFireFailed() {
-            Outcome.FireFailed failed = new Outcome.FireFailed(0, List.of(), "boom", "kaboom", null);
+            Outcome.FireFailed failed = new Outcome.FireFailed(0, List.of(), "boom", "kaboom", null, "");
 
             assertThat(TextRenderer.render(failed, quiet)).isPresent();
         }
@@ -696,7 +718,7 @@ class TextRendererTest {
         void rendersTheStorysOwnTwoRuleBlock() {
             Outcome.RulesFired fired = new Outcome.RulesFired(2, List.of(
                     new Outcome.RuleFiring("adult", 1),
-                    new Outcome.RuleFiring("audit-customer", 1)), false);
+                    new Outcome.RuleFiring("audit-customer", 1)), false, "");
 
             assertThat(TextRenderer.render(fired, PLAIN).orElseThrow()).isEqualTo("""
                     2 rule(s) fired:
@@ -707,7 +729,7 @@ class TextRendererTest {
         @Test
         @DisplayName("total == 0 renders the story's own literal wording, word for word")
         void zeroRendersTheStorysOwnWording() {
-            Outcome.RulesFired fired = new Outcome.RulesFired(0, List.of(), false);
+            Outcome.RulesFired fired = new Outcome.RulesFired(0, List.of(), false, "");
 
             assertThat(TextRenderer.render(fired, PLAIN).orElseThrow()).isEqualTo("0 rule(s) fired");
         }
@@ -716,7 +738,8 @@ class TextRendererTest {
         @DisplayName("limitReached appends a line stating the bound was reached — never that "
                 + "activations remain, which the boolean alone cannot verify (milestone review F4)")
         void limitReachedAppendsALine() {
-            Outcome.RulesFired fired = new Outcome.RulesFired(1, List.of(new Outcome.RuleFiring("adult", 1)), true);
+            Outcome.RulesFired fired =
+                    new Outcome.RulesFired(1, List.of(new Outcome.RuleFiring("adult", 1)), true, "");
 
             String rendered = TextRenderer.render(fired, PLAIN).orElseThrow();
 
@@ -733,10 +756,45 @@ class TextRendererTest {
         @Test
         @DisplayName("a rule firing more than once is counted correctly, not re-derived from byRule.size()")
         void aRuleFiringMoreThanOnceIsCountedCorrectly() {
-            Outcome.RulesFired fired = new Outcome.RulesFired(3, List.of(new Outcome.RuleFiring("adult", 3)), false);
+            Outcome.RulesFired fired =
+                    new Outcome.RulesFired(3, List.of(new Outcome.RuleFiring("adult", 3)), false, "");
 
             assertThat(TextRenderer.render(fired, PLAIN).orElseThrow())
                     .isEqualTo("3 rule(s) fired:\n  \"adult\"  3");
+        }
+
+        @Test
+        @DisplayName("US-36 T4: captured consequence output is framed '> ', shown before the "
+                + "summary — matching US-21's own worked transcript order")
+        void consequenceOutputIsFramedBeforeTheSummary() {
+            Outcome.RulesFired fired = new Outcome.RulesFired(
+                    1, List.of(new Outcome.RuleFiring("adult", 1)), false, "Anna is an adult");
+
+            assertThat(TextRenderer.render(fired, PLAIN).orElseThrow()).isEqualTo("""
+                    > Anna is an adult
+                    1 rule(s) fired:
+                      "adult"  1""");
+        }
+
+        @Test
+        @DisplayName("no consequence output produces no frame at all, not an empty one (P-8)")
+        void noConsequenceOutputProducesNoFrame() {
+            Outcome.RulesFired fired =
+                    new Outcome.RulesFired(1, List.of(new Outcome.RuleFiring("adult", 1)), false, "");
+
+            assertThat(TextRenderer.render(fired, PLAIN).orElseThrow())
+                    .isEqualTo("1 rule(s) fired:\n  \"adult\"  1");
+        }
+
+        @Test
+        @DisplayName("the frame is coloured cyan under colorEnabled")
+        void frameIsColouredCyan() {
+            Outcome.RulesFired fired = new Outcome.RulesFired(
+                    1, List.of(new Outcome.RuleFiring("adult", 1)), false, "Anna is an adult");
+
+            String rendered = TextRenderer.render(fired, COLOR_ENABLED).orElseThrow();
+
+            assertThat(rendered).contains("[36m").contains("> Anna is an adult").contains("[0m");
         }
     }
 
@@ -747,7 +805,7 @@ class TextRendererTest {
         @Test
         @DisplayName("names the rule and the exception's own message")
         void namesTheRuleAndMessage() {
-            Outcome.FireFailed failed = new Outcome.FireFailed(0, List.of(), "boom", "kaboom", null);
+            Outcome.FireFailed failed = new Outcome.FireFailed(0, List.of(), "boom", "kaboom", null, "");
 
             String rendered = TextRenderer.render(failed, PLAIN).orElseThrow();
 
@@ -758,7 +816,7 @@ class TextRendererTest {
         @DisplayName("activations that fired before the throw are still reported, per-rule")
         void activationsBeforeTheThrowAreStillReported() {
             Outcome.FireFailed failed = new Outcome.FireFailed(
-                    1, List.of(new Outcome.RuleFiring("increment", 1)), "boom", "kaboom", null);
+                    1, List.of(new Outcome.RuleFiring("increment", 1)), "boom", "kaboom", null, "");
 
             String rendered = TextRenderer.render(failed, PLAIN).orElseThrow();
 
@@ -768,7 +826,7 @@ class TextRendererTest {
         @Test
         @DisplayName("is colourised like a Rejected diagnostic, under the same colorEnabled option")
         void isColourisedLikeARejectedDiagnostic() {
-            Outcome.FireFailed failed = new Outcome.FireFailed(0, List.of(), "boom", "kaboom", null);
+            Outcome.FireFailed failed = new Outcome.FireFailed(0, List.of(), "boom", "kaboom", null, "");
             TextRenderer.Options colorEnabled = new TextRenderer.Options(true, false, TextRenderer.DEFAULT_TABLE_WIDTH);
 
             String rendered = TextRenderer.render(failed, colorEnabled).orElseThrow();
@@ -1536,7 +1594,7 @@ class TextRendererTest {
 
             String rendered = TextRenderer.render(rejected, PLAIN).orElseThrow();
 
-            assertThat(rendered).isEqualTo("Cannot add /nope: no such path");
+            assertThat(rendered).isEqualTo("Error: Cannot add /nope: no such path");
             assertThat(rendered).doesNotContain("Restart");
         }
 
@@ -1814,11 +1872,117 @@ class TextRendererTest {
         @DisplayName("unconditional — present regardless of the failure's own cause")
         void appearsRegardlessOfCause() {
             Outcome.FireFailed failed = new Outcome.FireFailed(0, List.of(), "audit",
-                    "Cannot invoke \"java.util.List.add(Object)\" because \"auditLog\" is null", null);
+                    "Cannot invoke \"java.util.List.add(Object)\" because \"auditLog\" is null", null, "");
 
             String rendered = TextRenderer.render(failed, PLAIN).orElseThrow();
 
             assertThat(rendered).contains("re-insert").contains("/update");
+        }
+    }
+
+    @Nested
+    @DisplayName("US-36 T2: the error channel, unified across every isFailure()-true outcome")
+    class ErrorChannel {
+
+        @Test
+        @DisplayName("T2's own first failing test: DropRefused, previously unmarked and "
+                + "uncoloured, now carries the same 'Error: ' marker Rejected already does")
+        void dropRefusedIsMarkedAsAnError() {
+            String rendered = TextRenderer.render(
+                    new Outcome.DropRefused("declare Person", "a rule still references it"), PLAIN).orElseThrow();
+
+            assertThat(rendered).startsWith("Error: Cannot drop declare Person: a rule still references it");
+        }
+
+        @Test
+        @DisplayName("DropRefused is coloured red under colorEnabled, like Rejected")
+        void dropRefusedIsColouredRed() {
+            String rendered = TextRenderer.render(
+                    new Outcome.DropRefused("declare Person", "a rule still references it"), COLOR_ENABLED).orElseThrow();
+
+            assertThat(rendered).contains("[31m").contains("Error: ").contains("[0m");
+        }
+
+        @Test
+        @DisplayName("UnknownCommand is marked, existing suggestion wording unchanged")
+        void unknownCommandIsMarked() {
+            String rendered = TextRenderer.render(
+                    new Outcome.UnknownCommand("fi", List.of("fire")), PLAIN).orElseThrow();
+
+            assertThat(rendered).startsWith("Error: ").contains("/fi").contains("/fire");
+        }
+
+        @Test
+        @DisplayName("SaveFailed is marked")
+        void saveFailedIsMarked() {
+            String rendered = TextRenderer.render(
+                    new Outcome.SaveFailed("rules.drl", "disk full"), PLAIN).orElseThrow();
+
+            assertThat(rendered).startsWith("Error: ").contains("rules.drl").contains("disk full");
+        }
+
+        @Test
+        @DisplayName("NonInteractiveConfirmationRefused is marked")
+        void nonInteractiveConfirmationRefusedIsMarked() {
+            String rendered = TextRenderer.render(
+                    new Outcome.NonInteractiveConfirmationRefused("Overwrite rules.drl?"), PLAIN).orElseThrow();
+
+            assertThat(rendered).startsWith("Error: ").contains("Overwrite rules.drl?");
+        }
+
+        @Test
+        @DisplayName("FileLoadRefused is marked")
+        void fileLoadRefusedIsMarked() {
+            String rendered = TextRenderer.render(
+                    new Outcome.FileLoadRefused("missing.drl", "no such file"), PLAIN).orElseThrow();
+
+            assertThat(rendered).startsWith("Error: ").contains("missing.drl").contains("no such file");
+        }
+
+        @Test
+        @DisplayName("NotADefinition is marked")
+        void notADefinitionIsMarked() {
+            String rendered = TextRenderer.render(new Outcome.NotADefinition("2 + 2"), PLAIN).orElseThrow();
+
+            assertThat(rendered).startsWith("Error: ").contains("2 + 2").contains("/eval");
+        }
+
+        @Test
+        @DisplayName("ImportRebindingRefused is marked")
+        void importRebindingRefusedIsMarked() {
+            String rendered = TextRenderer.render(new Outcome.ImportRebindingRefused(
+                    "List", "java.awt.List", 3, "java.util.List"), PLAIN).orElseThrow();
+
+            assertThat(rendered).startsWith("Error: ").contains("java.awt.List").contains("java.util.List");
+        }
+
+        @Test
+        @DisplayName("UnknownSetting is marked")
+        void unknownSettingIsMarked() {
+            String rendered = TextRenderer.render(
+                    new Outcome.UnknownSetting("tabel.width", List.of("table.max-width")), PLAIN).orElseThrow();
+
+            assertThat(rendered).startsWith("Error: ").contains("tabel.width").contains("table.max-width");
+        }
+
+        @Test
+        @DisplayName("ClasspathRejected is marked — the one existing exact-match test this "
+                + "task must update deliberately, not loosen")
+        void classpathRejectedIsMarked() {
+            String rendered = TextRenderer.render(
+                    new Outcome.ClasspathRejected("/nope", "no such path", List.of()), PLAIN).orElseThrow();
+
+            assertThat(rendered).isEqualTo("Error: Cannot add /nope: no such path");
+        }
+
+        @Test
+        @DisplayName("EvalFailed is deliberately untouched — already coloured, already starts "
+                + "with 'Error', not rewritten to avoid unrelated regression risk")
+        void evalFailedIsUntouched() {
+            String rendered = TextRenderer.render(
+                    new Outcome.EvalFailed("2 / 0", "division by zero"), COLOR_ENABLED).orElseThrow();
+
+            assertThat(rendered).contains("Error evaluating '2 / 0': division by zero");
         }
     }
 }

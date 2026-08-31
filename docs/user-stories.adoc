@@ -2239,6 +2239,45 @@ Scenario: Quiet mode
   and errors are printed
 ----
 
+[NOTE]
+====
+*"Channel," defined — amended before implementation began, per `P-1`.* The four channels this
+story names are not choices of colour, they are four different *kinds* of output, distinguished
+by a stable, plain-ASCII marker that survives colour being disabled, coloured as an enhancement
+when it is not:
+
+* *Shell messages* — an ordinary confirmation, a listing, a query result: the shell's own
+  successful report of what it did. Unmarked; this is the baseline every other channel is
+  distinguished *from*.
+* *Warnings* — every `NoOp` this shell returns, uniformly: the same shape US-19's own "a
+  pattern matching nothing is a warning, not an error" already establishes for one case,
+  generalised to all of them. Marked `Warning: `, coloured yellow when colour is enabled. Still
+  suppressed by `--quiet`, exactly as an ordinary confirmation is — a `NoOp` is not an error,
+  and this story's own "Quiet mode" scenario does not name warnings among what survives it.
+* *Errors* — every outcome that reports a genuine failure (`Rejected`, an unknown command, a
+  refused `/drop`/`/save`/`/classpath`, and every other shape this document already calls an
+  error). Marked `Error: `, coloured red when colour is enabled — the marker `Rejected`'s own
+  diagnostic already uses, now applied uniformly rather than to some error shapes and not
+  others.
+* *Rule consequence output* — whatever a rule's own consequence writes (typically
+  `System.out.println`) while `/fire` runs. The one channel this shell does not author and
+  therefore cannot colour from the inside; it can only be *framed*: `/fire` captures the
+  process's own standard output for the duration of `fireAllRules()` — the identical technique
+  `solution-design.adoc` `C-5` already uses around a *build*, a second window on the same
+  mechanism — and each captured line is marked `> `, coloured cyan when colour is enabled, and
+  shown *before* the "N rule(s) fired" summary, matching this story's own worked transcript
+  order. A consequence that writes nothing produces no frame at all — not an empty one — the
+  same "nothing is truncated or capped, and nothing is invented, silently" discipline `P-8`
+  already requires elsewhere.
+
+*Interactive mode keeps its one stream* (`P-9`'s own reasoning: JLine owns the terminal, and a
+raw `System.err` write beside it cannot be sequenced against the prompt). The marker is what
+carries the distinction there; script mode's own stdout/stderr split (`US-35`) is unaffected —
+`Outcome.isFailure()` still routes an error to stderr, and its text there carries the identical
+`Error: ` marker, so the two modes agree on what an error *looks like*, not only on which
+channel it exits through.
+====
+
 '''
 
 == Appendix A: Command Summary

@@ -1,5 +1,8 @@
 package dev.kierat.drlshell.memory;
 
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -72,6 +75,14 @@ public final class AgendaInspector {
      * `US-11`'s own Hazard 3, which the milestone plan's own measurement had described as silent
      * and was not) — both are reported as {@link FireResult.Threw}, not propagated, so a caller
      * never needs its own {@code try/catch} around this call.
+     *
+     * <p><b>US-36:</b> whatever a fired consequence writes to {@code System.out}/{@code
+     * System.err} is captured for the duration of {@code fireAllRules}, never left to leak
+     * straight to the real terminal outside this shell's own rendering — the identical
+     * capture-and-return shape {@code RuleBase.withConsoleCaptured} already uses around a
+     * *build* (C-5), a second window on the same technique, applied here around a *fire*. Both
+     * {@link FireResult.Completed}/{@link FireResult.Threw} carry it, trimmed of a trailing
+     * newline only — empty, never merely blank-padded, when nothing was written (P-8).
      */
     public static FireResult fire(KieSession session, Bound max) {
         Map<String, Integer> counts = new LinkedHashMap<>();
@@ -82,15 +93,21 @@ public final class AgendaInspector {
             }
         };
         session.addEventListener(listener);
-        try {
+        PrintStream originalOut = System.out;
+        PrintStream originalErr = System.err;
+        ByteArrayOutputStream captured = new ByteArrayOutputStream();
+        try (PrintStream sink = new PrintStream(captured, true, StandardCharsets.UTF_8)) {
+            System.setOut(sink);
+            System.setErr(sink);
             int total = max.isBounded() ? session.fireAllRules(max.value()) : session.fireAllRules();
             boolean limitReached = max.isBounded() && total == max.value();
-            return new FireResult.Completed(total, byRule(counts), limitReached);
+            return new FireResult.Completed(total, byRule(counts), limitReached, consequenceOutput(captured));
         } catch (ConsequenceException e) {
             int firedBeforeFailure = counts.values().stream().mapToInt(Integer::intValue).sum();
             String ruleName = e.getRule() != null ? e.getRule().getName() : "unknown";
             Throwable cause = e.getCause() != null ? e.getCause() : e;
-            return new FireResult.Threw(firedBeforeFailure, byRule(counts), ruleName, cause.getMessage(), cause);
+            return new FireResult.Threw(firedBeforeFailure, byRule(counts), ruleName, cause.getMessage(), cause,
+                    consequenceOutput(captured));
         } catch (ConstraintEvaluationException e) {
             // A constraint referencing an unassigned global (M5, US-11's own "Hazard 3") throws
             // here, not as a ConsequenceException — no getRule() exists on this type, and its own
@@ -99,10 +116,17 @@ public final class AgendaInspector {
             // dump, not the user's exception — so the outer message is what is reported, not the
             // cause's.
             int firedBeforeFailure = counts.values().stream().mapToInt(Integer::intValue).sum();
-            return new FireResult.Threw(firedBeforeFailure, byRule(counts), "unknown", e.getMessage(), e);
+            return new FireResult.Threw(firedBeforeFailure, byRule(counts), "unknown", e.getMessage(), e,
+                    consequenceOutput(captured));
         } finally {
+            System.setOut(originalOut);
+            System.setErr(originalErr);
             session.removeEventListener(listener);
         }
+    }
+
+    private static String consequenceOutput(ByteArrayOutputStream captured) {
+        return captured.toString(StandardCharsets.UTF_8).stripTrailing();
     }
 
     private static List<RuleFiring> byRule(Map<String, Integer> counts) {
@@ -118,17 +142,24 @@ public final class AgendaInspector {
     /** What one {@link #fire} call produced — mapped to an {@code Outcome} by {@code Shell}. */
     public sealed interface FireResult {
 
-        /** Firing ran to completion (bounded or not) without a consequence throwing. */
-        record Completed(int total, List<RuleFiring> byRule, boolean limitReached) implements FireResult {
+        /**
+         * Firing ran to completion (bounded or not) without a consequence throwing.
+         * {@code consequenceOutput} is US-36's own addition — whatever a fired consequence
+         * wrote, captured rather than leaked to the real terminal; empty when nothing was
+         * written.
+         */
+        record Completed(int total, List<RuleFiring> byRule, boolean limitReached, String consequenceOutput)
+                implements FireResult {
         }
 
         /**
          * A consequence threw. {@code firedBeforeFailure}/{@code byRule} count only activations
          * that completed before the throw — the failing match itself is excluded, since {@code
          * afterMatchFired} never fires for it (verified, see class Javadoc).
+         * {@code consequenceOutput} (US-36) is whatever was written before the throw.
          */
         record Threw(int firedBeforeFailure, List<RuleFiring> byRule, String ruleName, String message,
-                Throwable cause) implements FireResult {
+                Throwable cause, String consequenceOutput) implements FireResult {
         }
     }
 }

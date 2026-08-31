@@ -579,6 +579,48 @@ of them actually missing. Isolating the true cause needed `git stash -u`, not a 
 `git stash` — the latter leaves an untracked new file in place, which is exactly where a new,
 unescaped `/` would be.
 
+**`/help`'s `/query` syntax line is fixed (D10).** It advertised only the ad-hoc-pattern form
+(`/query [--wrap|--vertical] <patterns>`), silent on the named-invocation form `US-23` shipped
+in M5 — the same command surface disagreeing with itself Appendix A's own five stale rows named.
+`QueryCommand.syntax()`/`help()` now mention both; no story needed amending, since Appendix A
+already had the correct text and only `/help`'s own rendering was out of sync.
+
+**`US-36` is done** ([`us-36.adoc`](docs/tasks/M7/us-36.adoc)). Every one of `Outcome`'s 14
+`isFailure()`-true variants renders with a uniform `Error: ` marker, every `NoOp` carries
+`Warning: `, and rule consequence output is captured and framed `> `, before the fired-count
+summary — closing the milestone plan's own measurement that "distinguish channels" held only in
+script mode, and that nine of fourteen error-shaped outcomes carried no marker at all. Three
+things to know:
+
+* **Nine outcomes had no visual treatment whatsoever before this** —
+  `UnknownCommand`/`DropRefused`/`SaveFailed`/`NonInteractiveConfirmationRefused`/
+  `FileLoadRefused`/`NotADefinition`/`ImportRebindingRefused`/`UnknownSetting`/
+  `ClasspathRejected` — plain, unstyled text, found by reading every `TextRenderer` case before
+  writing the fix rather than assumed from the story's own claim. `EvalFailed` was deliberately
+  left untouched: already coloured, already starts with "Error," rewriting it would be churn
+  with no defect behind it. `TextRenderer.asError`/`asWarning` are the two new shared wrappers
+  every case routes through now; a future error-shaped `Outcome` variant gets the marker for
+  free by being `isFailure()`-true, the same "state what's needed" discipline `Outcome
+  .isFailure()` itself was built under in M6.
+* **Rule consequence output used to leak straight to the real terminal, uncaptured, since
+  `US-08`'s own first commit** — `AgendaInspector.fire` now wraps `fireAllRules()` in the
+  identical swap-buffer-restore technique `RuleBase.withConsoleCaptured` already uses around a
+  *build* (`C-5`), a second, independent copy of a ten-line pattern rather than a forced shared
+  utility across the `engine`/`memory` package boundary (`D-6`/`P-4`: the two components are
+  deliberately decoupled). `Outcome.RulesFired`/`FireFailed` each carry the captured text; a
+  silent consequence produces the empty string, never an empty frame (`P-8`) — `TextRenderer`
+  checks `isBlank()`, not merely non-null, before emitting anything. **A test in `AgendaInspector
+  Test` and one in `ShellTest` both assert the real `System.out` is untouched** around a
+  `/fire` call — the architecture change this story makes is not "also capture it," it is "only
+  capture it," and a test that merely checked the `Outcome` carried the text would have missed a
+  regression back to double-printing.
+* **One existing scenario's own assertion was checking the wrong layer, not a genuine
+  regression** — `fire-rules.feature`'s "any output produced by consequences appears in the
+  terminal" used to assert on `ShellFixture.lastConsoleOutput()` (a raw capture around the whole
+  `submit` call), which is now empty by design. Fixed to assert on `Outcome.RulesFired
+  .consequenceOutput()` instead — what actually reaches the terminal now, once `TextRenderer`
+  and a real driver render it — rather than loosening the scenario's own claim.
+
 Two things from M3 worth knowing before touching the introspection or
 confirmation layers again:
 

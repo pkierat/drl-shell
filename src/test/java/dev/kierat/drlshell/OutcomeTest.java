@@ -36,7 +36,7 @@ class OutcomeTest {
             + "answers isFailure() true")
     void everyErrorShapedVariantIsAFailure() {
         assertThat(new Outcome.TypeRedefinitionFailed(List.of(), "Person", List.of()).isFailure()).isTrue();
-        assertThat(new Outcome.FireFailed(0, List.of(), "r", "boom", null).isFailure()).isTrue();
+        assertThat(new Outcome.FireFailed(0, List.of(), "r", "boom", null, "").isFailure()).isTrue();
         assertThat(new Outcome.UnknownCommand("nope", List.of()).isFailure()).isTrue();
         assertThat(new Outcome.DropRefused("Person", "still referenced").isFailure()).isTrue();
         assertThat(new Outcome.SaveFailed("x.drl", "no such directory").isFailure()).isTrue();

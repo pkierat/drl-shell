@@ -49,6 +49,8 @@ public final class TextRenderer {
     private static final String ELLIPSIS = "...";
 
     private static final String RED = "\u001B[31m";
+    private static final String YELLOW = "\u001B[33m";
+    private static final String CYAN = "\u001B[36m";
     private static final String RESET = "\u001B[0m";
 
     private TextRenderer() {
@@ -59,7 +61,7 @@ public final class TextRenderer {
             case Outcome.Defined defined -> confirmation(options, defined(defined));
             case Outcome.Replaced replaced -> confirmation(options, replaced(replaced));
             case Outcome.Rejected rejected -> Optional.of(rejected(rejected, options));
-            case Outcome.NoOp(var explanation) -> confirmation(options, explanation);
+            case Outcome.NoOp(var explanation) -> confirmation(options, asWarning(explanation, options));
             case Outcome.TypeRedefined redefined -> confirmation(options, typeRedefined(redefined));
             // The declared P-6 deviation (US-14, D-5): an error, never suppressed by
             // --quiet — the same discipline every other Rejected-shaped outcome follows.
@@ -86,7 +88,7 @@ public final class TextRenderer {
             // Neither is a confirmation of a mutation already visible some other way — each
             // is /fire's entire answer, the same reasoning as FactsListed/FactInspected above
             // (US-21 task T6) — not suppressed by --quiet.
-            case Outcome.RulesFired fired -> Optional.of(rulesFired(fired));
+            case Outcome.RulesFired fired -> Optional.of(rulesFired(fired, options));
             case Outcome.FireFailed failed -> Optional.of(fireFailed(failed, options));
             // /query's entire answer (US-24 task T6) — same reasoning, not suppressed by --quiet.
             case Outcome.QueryResult result -> Optional.of(queryResult(result, options));
@@ -96,7 +98,7 @@ public final class TextRenderer {
             case Outcome.CommandDetailed detailed -> Optional.of(commandDetailed(detailed));
             // An error (US-05, P-7's "--quiet ... MUST NOT suppress errors"), never suppressed —
             // the same treatment Rejected/TypeRedefinitionFailed/FireFailed already get.
-            case Outcome.UnknownCommand unknown -> Optional.of(unknownCommand(unknown));
+            case Outcome.UnknownCommand unknown -> Optional.of(asError(unknownCommand(unknown), options));
             // /list's entire answer (US-26 task T4) — same reasoning as FactsListed/CommandsListed,
             // not suppressed by --quiet.
             case Outcome.SnippetsListed listed -> Optional.of(snippetsListed(listed));
@@ -112,10 +114,10 @@ public final class TextRenderer {
             case Outcome.Dropped dropped -> confirmation(options, dropped(dropped));
             // An error (US-27, P-7's "--quiet ... MUST NOT suppress errors"), never
             // suppressed — the same treatment DropRefused's siblings already get.
-            case Outcome.DropRefused refused -> Optional.of(dropRefused(refused));
+            case Outcome.DropRefused refused -> Optional.of(asError(dropRefused(refused), options));
             case Outcome.Saved saved -> confirmation(options, saved(saved));
             // An error (US-29), never suppressed — DropRefused's own treatment.
-            case Outcome.SaveFailed failed -> Optional.of(saveFailed(failed));
+            case Outcome.SaveFailed failed -> Optional.of(asError(saveFailed(failed), options));
             // A question, not a confirmation of a mutation that already happened (US-29,
             // D-21) — ConfirmationRequired's own treatment.
             case Outcome.OverwriteConfirmationRequired overwrite ->
@@ -123,7 +125,7 @@ public final class TextRenderer {
             // An error (US-35, P-7), never suppressed — DropRefused's own treatment: the
             // action genuinely did not happen, and --quiet must not hide that.
             case Outcome.NonInteractiveConfirmationRefused refused ->
-                    Optional.of(nonInteractiveConfirmationRefused(refused));
+                    Optional.of(asError(nonInteractiveConfirmationRefused(refused), options));
             // /open's own summary (US-30): suppressible by --quiet only when nothing failed —
             // a mixed outcome carries at least one error, and P-7's "--quiet MUST NOT
             // suppress errors" applies to it exactly as it does to a pure Rejected.
@@ -131,18 +133,19 @@ public final class TextRenderer {
                     ? confirmation(options, fileLoaded(loaded, options))
                     : Optional.of(fileLoaded(loaded, options));
             // An error (US-30, P-7), never suppressed — SaveFailed's own treatment.
-            case Outcome.FileLoadRefused refused -> Optional.of(fileLoadRefused(refused));
+            case Outcome.FileLoadRefused refused -> Optional.of(asError(fileLoadRefused(refused), options));
             case Outcome.Imported imported -> confirmation(options, imported(imported));
             case Outcome.Reimported reimported -> confirmation(options, reimported(reimported));
             // An error (US-14 as amended, C-20), never suppressed by --quiet.
-            case Outcome.ImportRebindingRefused refused -> Optional.of(importRebindingRefused(refused));
+            case Outcome.ImportRebindingRefused refused ->
+                    Optional.of(asError(importRebindingRefused(refused), options));
             case Outcome.ClasspathExtended extended -> confirmation(options, classpathExtended(extended));
             // The command's entire answer, not a confirmation of a mutation visible some
             // other way (US-04) — FactsListed's and SnippetsListed's own treatment.
             case Outcome.ClasspathListed listed -> Optional.of(classpathListed(listed));
             // An error (US-04, P-7), never suppressed: C-18 makes an append irreversible, so a
             // refusal the author does not see is a refusal they will act on blind.
-            case Outcome.ClasspathRejected rejected -> Optional.of(classpathRejected(rejected));
+            case Outcome.ClasspathRejected rejected -> Optional.of(asError(classpathRejected(rejected), options));
             // A confirmation of a mutation (US-03), suppressible by --quiet like Dropped/Saved.
             case Outcome.SessionReset ignored -> confirmation(options, "Session reset.");
             // /eval's entire answer (US-09) — same reasoning as QueryResult, not suppressed
@@ -153,7 +156,8 @@ public final class TextRenderer {
             case Outcome.EvalFailed failed -> Optional.of(evalFailed(failed, options));
             // An error (US-09, P-7), never suppressed — UnknownCommand's own treatment for
             // the DRL-input equivalent of an unrecognized /command.
-            case Outcome.NotADefinition notADefinition -> Optional.of(notADefinition(notADefinition));
+            case Outcome.NotADefinition notADefinition ->
+                    Optional.of(asError(notADefinition(notADefinition), options));
             case Outcome.GlobalDeclared declared -> confirmation(options, globalDeclared(declared));
             case Outcome.GlobalRedeclared redeclared -> confirmation(options, globalRedeclared(redeclared));
             case Outcome.GlobalAssigned assigned -> confirmation(options, globalAssigned(assigned));
@@ -166,7 +170,7 @@ public final class TextRenderer {
             case Outcome.SettingChanged changed -> confirmation(options, settingChanged(changed));
             // An error (US-11a, P-7's "--quiet ... MUST NOT suppress errors") — UnknownCommand's
             // own treatment for the /set-argument equivalent of an unrecognized /command.
-            case Outcome.UnknownSetting unknown -> Optional.of(unknownSetting(unknown));
+            case Outcome.UnknownSetting unknown -> Optional.of(asError(unknownSetting(unknown), options));
         };
     }
 
@@ -952,11 +956,12 @@ public final class TextRenderer {
      * the shell: {@code /fire 2} against exactly two eligible activations, then a following
      * {@code /fire} firing zero).
      */
-    private static String rulesFired(Outcome.RulesFired fired) {
+    private static String rulesFired(Outcome.RulesFired fired, Options options) {
+        String frame = consequenceOutputFrame(fired.consequenceOutput(), options);
         if (fired.total() == 0) {
-            return "0 rule(s) fired";
+            return frame + "0 rule(s) fired";
         }
-        StringBuilder text = new StringBuilder().append(fired.total()).append(" rule(s) fired:\n");
+        StringBuilder text = new StringBuilder(frame).append(fired.total()).append(" rule(s) fired:\n");
         text.append(ruleFiringLines(fired.byRule()));
         if (fired.limitReached()) {
             text.append("The limit was reached.");
@@ -964,6 +969,24 @@ public final class TextRenderer {
             text.setLength(text.length() - 1);
         }
         return text.toString();
+    }
+
+    /**
+     * US-36's consequence-output channel: each captured line marked {@code > }, cyan under
+     * {@code colorEnabled}, shown before the fired-count summary — matching US-21's own worked
+     * transcript order (the consequence's own output line, then "N rule(s) fired"). Blank
+     * {@code consequenceOutput} (nothing was written) produces no frame at all, not an empty
+     * one (P-8) — the empty string, not even a trailing newline.
+     */
+    private static String consequenceOutputFrame(String consequenceOutput, Options options) {
+        if (consequenceOutput.isBlank()) {
+            return "";
+        }
+        StringBuilder frame = new StringBuilder();
+        for (String line : consequenceOutput.split("\n", -1)) {
+            frame.append(colorize(CYAN, "> " + line, options)).append('\n');
+        }
+        return frame.toString();
     }
 
     /**
@@ -1004,7 +1027,7 @@ public final class TextRenderer {
      * (the milestone plan's own {@code <<unassigned>>} finding).
      */
     private static String fireFailed(Outcome.FireFailed failed, Options options) {
-        StringBuilder text = new StringBuilder();
+        StringBuilder text = new StringBuilder(consequenceOutputFrame(failed.consequenceOutput(), options));
         if (failed.firedBeforeFailure() > 0) {
             text.append(failed.firedBeforeFailure()).append(" rule(s) fired:\n");
             text.append(ruleFiringLines(failed.byRule()));
@@ -1150,7 +1173,37 @@ public final class TextRenderer {
     }
 
     private static String colorize(String text, Options options) {
-        return options.colorEnabled() ? RED + text + RESET : text;
+        return colorize(RED, text, options);
+    }
+
+    /**
+     * US-36: the shared wrapper every channel marker uses — a colour when {@code
+     * colorEnabled}, the bare text otherwise, so the marker itself (never the colour alone) is
+     * what survives a dumb terminal, a piped run, or {@code NO_COLOR}.
+     */
+    private static String colorize(String color, String text, Options options) {
+        return options.colorEnabled() ? color + text + RESET : text;
+    }
+
+    /**
+     * US-36's error channel: every {@code isFailure()}-true outcome renders through this,
+     * unifying nine outcomes that used to carry no marker at all with the five that already
+     * coloured themselves individually (`Rejected`/`TypeRedefinitionFailed`/`FireFailed`
+     * through {@link #diagnosticBlock}, `EvalFailed` through its own call to {@link
+     * #colorize(String, Options)} directly — left as is, already visually distinct).
+     */
+    private static String asError(String text, Options options) {
+        return colorize(RED, "Error: " + text, options);
+    }
+
+    /**
+     * US-36's warning channel: every {@code Outcome.NoOp}, generalising US-19's own "a pattern
+     * matching nothing is a warning, not an error" to the whole shape. Still suppressed by
+     * {@code --quiet} through {@link #confirmation} — a warning is not an error, and this
+     * story's own "Quiet mode" scenario does not name warnings among what survives it.
+     */
+    private static String asWarning(String text, Options options) {
+        return colorize(YELLOW, "Warning: " + text, options);
     }
 
     /**

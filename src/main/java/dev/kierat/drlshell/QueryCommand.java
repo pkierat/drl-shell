@@ -66,12 +66,12 @@ final class QueryCommand implements ShellCommand {
 
     @Override
     public String syntax() {
-        return "/query [--wrap|--vertical] <patterns>";
+        return "/query <name>(<args>) | [--wrap|--vertical] <patterns>";
     }
 
     @Override
     public String help() {
-        return "Run left-hand-side patterns as a one-off query and show what matches.";
+        return "Run a defined query by name, or left-hand-side patterns as a one-off query, and show what matches.";
     }
 
     @Override

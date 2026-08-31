@@ -61,7 +61,7 @@ Feature: Fire the rules
 
   Scenario: An invalid bound is rejected, never silently treated as unbounded
     When I type "/fire abc"
-    Then the shell prints "'abc' is not a valid activation bound — expected a non-negative integer"
+    Then the shell prints "Warning: 'abc' is not a valid activation bound — expected a non-negative integer"
 
   Scenario: Bound the number of activations
     Given a type "Person" has already been declared:

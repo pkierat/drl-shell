@@ -52,9 +52,19 @@ public class FireRulesSteps {
         });
     }
 
+    /**
+     * US-36 (M7): a consequence's own output no longer leaks straight to the real terminal
+     * outside this shell's own control (found building that story) — it is captured into the
+     * {@code Outcome} itself and reaches the terminal only through {@code TextRenderer}'s own
+     * rendering, framed and marked as its own channel. This asserts the same claim the
+     * scenario's own wording makes ("appears in the terminal"), against the layer that is
+     * actually true of now: what a real driver would print, not a raw, unmediated capture of
+     * {@code System.out}.
+     */
     @Then("any output produced by consequences appears in the terminal")
     public void anyOutputProducedByConsequencesAppearsInTheTerminal() {
-        assertThat(fixture.lastConsoleOutput()).contains("Anna is an adult");
+        assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.RulesFired.class,
+                fired -> assertThat(fired.consequenceOutput()).contains("Anna is an adult"));
     }
 
     @Then("at most {int} activations fire")

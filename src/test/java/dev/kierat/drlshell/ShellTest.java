@@ -2450,6 +2450,41 @@ class ShellTest {
                             .isZero());
         }
 
+        @Test
+        @DisplayName("US-36 T4: a consequence's own println is captured into the Outcome, and "
+                + "never reaches the real System.out directly any more")
+        void consequenceOutputIsCapturedNotLeaked() throws Exception {
+            shell.execute("""
+                    declare Person
+                        name : String
+                        age  : int
+                    end
+                    """);
+            shell.execute("""
+                    rule "adult"
+                    when
+                        $p : Person(age >= 18)
+                    then
+                        System.out.println("Ann is an adult");
+                    end
+                    """);
+            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+
+            java.io.PrintStream originalOut = System.out;
+            java.io.ByteArrayOutputStream sideChannel = new java.io.ByteArrayOutputStream();
+            System.setOut(new java.io.PrintStream(sideChannel, true, java.nio.charset.StandardCharsets.UTF_8));
+            Outcome outcome;
+            try {
+                outcome = shell.execute("/fire").orElseThrow();
+            } finally {
+                System.setOut(originalOut);
+            }
+
+            assertThat(sideChannel.toString(java.nio.charset.StandardCharsets.UTF_8)).isEmpty();
+            assertThat(outcome).isInstanceOfSatisfying(Outcome.RulesFired.class,
+                    fired -> assertThat(fired.consequenceOutput()).contains("Ann is an adult"));
+        }
+
         private void declarePersonAndAdultRule() {
             shell.execute("""
                     declare Person
@@ -3440,7 +3475,7 @@ class ShellTest {
             assertThat(shell.execute("/fire").orElseThrow())
                     .as("the already-matched fact must not re-activate merely because the "
                             + "function it calls changed")
-                    .isEqualTo(new Outcome.RulesFired(0, List.of(), false));
+                    .isEqualTo(new Outcome.RulesFired(0, List.of(), false, ""));
         }
 
         @Test

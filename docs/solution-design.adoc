@@ -6,7 +6,7 @@
 :sectnumlevels: 3
 :icons: font
 :source-highlighter: rouge
-:revnumber: 1.21
+:revnumber: 1.22
 :revdate: 2026-08-31
 
 [abstract]
@@ -27,6 +27,24 @@ running it — see <<constraints>>. Nothing in that section is inference.
 [cols="1,1,4",options="header"]
 |===
 | Version | Date | Change
+
+| 1.22 | 2026-08-31
+| `US-36` (`docs/tasks/M7/us-36.adoc`) ships: every one of `Outcome`'s 14 `isFailure()`-true
+  variants now renders with a uniform `Error: ` marker (nine of them carried none before this —
+  plain, unstyled text, measured in the milestone plan's own `<<m-channels>>`), every `NoOp`
+  carries `Warning: `, and rule consequence output is captured — `AgendaInspector.fire` now
+  wraps `fireAllRules()` in the identical capture-and-return technique `RuleBase
+  .withConsoleCaptured` already uses around a *build* (`C-5`), a second window on the same
+  mechanism — and rendered marked `> `, before the fired-count summary, rather than leaking
+  straight to the real terminal outside this shell's own control. `Outcome.RulesFired`/
+  `FireFailed` each gain a `consequenceOutput` field; every existing constructor call site
+  across the codebase was updated, none loosened. The story's own amendment (`docs/user-
+  stories.adoc`) settles what a "channel" is before any of this was built (`P-1`): a stable,
+  plain-ASCII marker per channel, colour an enhancement never the whole distinction — the
+  milestone plan's own Design 3, chosen because a colour-only model vanishes exactly in the
+  non-interactive case `P-9` calls first-class. `US-36` also gains its own acceptance feature
+  file, `concise-feedback.feature` — the only `Must` story in the document that had shipped
+  without one, its behaviour having accreted across six milestones by other stories' own tests.
 
 | 1.21 | 2026-08-31
 | **`C-11` corrected in place** (`docs/tasks/M7/milestone-a-shell-you-can-live-in.adoc`'s own
@@ -2975,7 +2993,7 @@ built too, for `US-03`; the swap itself is not, and stays its own story.
 | `PreambleBuilder`, `RuleBase` | US-06, US-07, US-08, US-09, US-10, US-11, US-14, US-15
 | `FactCodec`, `FactHandleRegistry` | US-16 – US-20, US-11b
 | `QueryRunner`, `PatternAddress` | US-09, US-19, US-20, US-23, US-24, US-11b
-| `AgendaInspector`, `SessionHolder` | US-21, US-22
+| `AgendaInspector`, `SessionHolder` | US-21, US-22, US-36
 | `RuleBaseInspector` | US-28
 | `DrlWriter` | US-29
 | `SessionClassLoader` | US-04

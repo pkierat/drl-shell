@@ -71,10 +71,12 @@ final class FireCommand implements ShellCommand {
 
         FireResult result = AgendaInspector.fire(session(), bound);
         return switch (result) {
-            case FireResult.Completed(int total, List<RuleFiring> byRule, boolean limitReached) ->
-                    new Outcome.RulesFired(total, toOutcomeFirings(byRule), limitReached);
-            case FireResult.Threw(int firedBeforeFailure, List<RuleFiring> byRule, String ruleName, String message, Throwable cause) ->
-                    new Outcome.FireFailed(firedBeforeFailure, toOutcomeFirings(byRule), ruleName, message, cause);
+            case FireResult.Completed(int total, List<RuleFiring> byRule, boolean limitReached, String consequenceOutput) ->
+                    new Outcome.RulesFired(total, toOutcomeFirings(byRule), limitReached, consequenceOutput);
+            case FireResult.Threw(int firedBeforeFailure, List<RuleFiring> byRule, String ruleName, String message,
+                    Throwable cause, String consequenceOutput) ->
+                    new Outcome.FireFailed(firedBeforeFailure, toOutcomeFirings(byRule), ruleName, message, cause,
+                            consequenceOutput);
         };
     }
 

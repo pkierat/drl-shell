@@ -195,9 +195,13 @@ public sealed interface Outcome {
      * {@code byRule}'s order is firing order (D-2's own warning: post-update activation order
      * is unrelated to insertion order), never re-sorted into insertion or definition order.
      * {@code limitReached} is a boolean disclosure only (P-8) — the engine does not cheaply
-     * expose how many activations remain without a second, speculative fire.
+     * expose how many activations remain without a second, speculative fire. {@code
+     * consequenceOutput} (US-36) is whatever a fired consequence wrote, captured rather than
+     * left to leak straight to the real terminal — empty, never merely blank, when nothing was
+     * written.
      */
-    record RulesFired(int total, List<RuleFiring> byRule, boolean limitReached) implements Outcome {}
+    record RulesFired(int total, List<RuleFiring> byRule, boolean limitReached, String consequenceOutput)
+            implements Outcome {}
 
     /** One rule's contribution to a {@link RulesFired} or {@link FireFailed} breakdown. */
     record RuleFiring(String ruleName, int count) {}
@@ -208,9 +212,10 @@ public sealed interface Outcome {
      * AgendaInspector.FireResult.Threw} exactly. {@code cause} carries the underlying
      * exception even though nothing renders more than its message yet — the story's own
      * "stack trace on request" is deferred until a request mechanism exists, not lost.
+     * {@code consequenceOutput} (US-36) is whatever was written before the throw.
      */
     record FireFailed(int firedBeforeFailure, List<RuleFiring> byRule, String ruleName, String message,
-            @Nullable Throwable cause) implements Outcome {
+            @Nullable Throwable cause, String consequenceOutput) implements Outcome {
         @Override public boolean isFailure() {
             return true;
         }

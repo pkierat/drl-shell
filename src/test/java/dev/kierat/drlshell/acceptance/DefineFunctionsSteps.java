@@ -167,7 +167,7 @@ public class DefineFunctionsSteps {
     public void theNextFireDoesNotReRunThatRuleForThatFact() {
         fixture.submit("/fire");
         assertThat(fixture.lastOutcome()).isEqualTo(
-                new Outcome.RulesFired(0, java.util.List.of(), false));
+                new Outcome.RulesFired(0, java.util.List.of(), false, ""));
     }
 
     @Then("only a fact matched for the first time afterwards sees the new behaviour")
