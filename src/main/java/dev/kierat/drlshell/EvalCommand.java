@@ -42,7 +42,8 @@ final class EvalCommand implements ShellCommand {
 
     @Override
     public String help() {
-        return "Evaluate an expression once, in the session context; the session is not modified.";
+        return "Evaluate an expression once, in the session context; the session is not "
+                + "modified. A null result and a void call are indistinguishable — both print null.";
     }
 
     @Override

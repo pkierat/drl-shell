@@ -502,6 +502,37 @@ public sealed interface Outcome {
     /** One row of {@link GlobalsListed}: a declared global's name, type, and current rendered value. */
     record GlobalRow(String name, String declaredType, String renderedValue) {}
 
+    // -------------------------------------------------------------------------- US-11a: /set
+
+    /** One row of {@link SettingsListed}: a shell setting's name, current value and default. */
+    record SettingRow(String name, String value, String defaultValue) {}
+
+    /**
+     * {@code /set}'s whole answer with no argument (US-11a): every shell setting {@code
+     * D-18}'s own name→value map holds, with its current value and its fixed default —
+     * {@link GlobalsListed}'s own shape, not a confirmation of a mutation, so never suppressed
+     * by {@code --quiet}.
+     */
+    record SettingsListed(List<SettingRow> rows) implements Outcome {}
+
+    /**
+     * {@code /set <name> <value>} (US-11a): a setting changed, effective on the very next line
+     * read — {@code Settings} is owned by {@code Shell} and mutated in place, never captured,
+     * so there is nothing else for "immediately" to mean. {@code value} is the canonical
+     * stored form, not the raw argument text — {@link GlobalAssigned#renderedValue}'s own
+     * choice over a raw expression.
+     */
+    record SettingChanged(String name, String value) implements Outcome {}
+
+    /**
+     * {@code /set <name> <value>} against a name {@code Settings} does not hold (US-11a) —
+     * {@link UnknownCommand}'s own shape, "setting" for "command": the story's own "an error
+     * lists the settings that do [exist]" is exhaustive, not a Levenshtein-suggested subset,
+     * so this carries every known name rather than {@code CommandRegistry.suggest}'s narrower
+     * list. An error, never suppressed by {@code --quiet} (`P-7`).
+     */
+    record UnknownSetting(String attempted, List<String> knownNames) implements Outcome {}
+
     // ------------------------------------------------------------------ US-04: the session classpath
 
     /**

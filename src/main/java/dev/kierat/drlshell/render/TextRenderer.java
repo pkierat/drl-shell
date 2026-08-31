@@ -148,6 +148,13 @@ public final class TextRenderer {
             // /globals' entire answer (US-11) — FactsListed's/ClasspathListed's own treatment,
             // not suppressed by --quiet.
             case Outcome.GlobalsListed listed -> Optional.of(globalsListed(listed));
+            // /set's entire answer with no argument (US-11a) — GlobalsListed's own treatment,
+            // not suppressed by --quiet.
+            case Outcome.SettingsListed listed -> Optional.of(settingsListed(listed));
+            case Outcome.SettingChanged changed -> confirmation(options, settingChanged(changed));
+            // An error (US-11a, P-7's "--quiet ... MUST NOT suppress errors") — UnknownCommand's
+            // own treatment for the /set-argument equivalent of an unrecognized /command.
+            case Outcome.UnknownSetting unknown -> Optional.of(unknownSetting(unknown));
         };
     }
 
@@ -648,6 +655,58 @@ public final class TextRenderer {
         }
         text.append(listed.rows().size()).append(" global(s)");
         return text.toString();
+    }
+
+    /**
+     * {@code /set}'s whole answer with no argument (US-11a) — {@link #globalsListed}'s own
+     * aligned-column convention, three columns instead of two: {@code name}, {@code value},
+     * {@code default}. Unreachable empty case kept for the same defensive reason {@link
+     * #globalsListed} keeps one: {@code Settings} is never emptied by anything this shell
+     * does today, but a renderer that could not cope with it anyway would be a landmine.
+     */
+    private static String settingsListed(Outcome.SettingsListed listed) {
+        if (listed.rows().isEmpty()) {
+            return "no settings";
+        }
+
+        List<String> names = new ArrayList<>(List.of("name"));
+        List<String> values = new ArrayList<>(List.of("value"));
+        List<String> defaults = new ArrayList<>(List.of("default"));
+        for (Outcome.SettingRow row : listed.rows()) {
+            names.add(row.name());
+            values.add(row.value());
+            defaults.add(row.defaultValue());
+        }
+
+        int nameWidth = widest(names) + COLUMN_GAP;
+        int valueWidth = widest(values) + COLUMN_GAP;
+
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < names.size(); i++) {
+            text.append(' ').append(padRight(names.get(i), nameWidth))
+                    .append(padRight(values.get(i), valueWidth))
+                    .append(defaults.get(i))
+                    .append('\n');
+        }
+        return text.substring(0, text.length() - 1);
+    }
+
+    /** {@code /set <name> <value>} (US-11a): {@code "table.max-width = 120"}, GlobalAssigned's own notation. */
+    private static String settingChanged(Outcome.SettingChanged changed) {
+        return changed.name() + " = " + changed.value();
+    }
+
+    /**
+     * {@code /set <unknown> <value>} (US-11a) — {@link #unknownCommand}'s own wording, "setting"
+     * for "command", listing every known name rather than a Levenshtein-suggested subset: the
+     * story's own "lists the settings that do [exist]" is exhaustive, not a guess.
+     */
+    private static String unknownSetting(Outcome.UnknownSetting unknown) {
+        String message = "'" + unknown.attempted() + "' is not a recognized setting.";
+        if (unknown.knownNames().isEmpty()) {
+            return message;
+        }
+        return message + " Known settings: " + String.join(", ", unknown.knownNames());
     }
 
     /**

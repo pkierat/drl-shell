@@ -3644,7 +3644,15 @@ class ShellTest {
 
             Outcome result = shell.execute("global java.lang.String auditLog").orElseThrow();
 
-            assertThat(result).isInstanceOf(Outcome.Rejected.class);
+            assertThat(result).isInstanceOfSatisfying(Outcome.Rejected.class,
+                    rejected -> assertThat(rejected.diagnostics()).singleElement().satisfies(d ->
+                            // Attributable via the engine's own mapped diagnostic (D-6), not by
+                            // naming "auditLog" literally: the probe rejects because the
+                            // REWRITTEN "audit" resource fails to compile under the new type,
+                            // and the engine's own message for that names the incompatible
+                            // usage and the new type instead — "The method add(Person) is
+                            // undefined for the type String".
+                            assertThat(d.message()).contains("String").contains("add")));
             assertThat(shell.session().getFactCount()).isEqualTo(1);
             assertThat(shell.session().getKieBase().getKiePackage("shell").getGlobalVariables())
                     .as("still the old List type")
@@ -3720,6 +3728,77 @@ class ShellTest {
 
             assertThat(result).isEqualTo(new Outcome.GlobalsListed(
                     List.of(new Outcome.GlobalRow("auditLog", "java.util.List", "[]"))));
+        }
+    }
+
+    @Nested
+    @DisplayName("US-11a: /set")
+    class Settings {
+
+        @Test
+        @DisplayName("T3's own first failing test: a fresh session's /set lists table.max-width "
+                + "at its default")
+        void freshSessionListsTheDefault() {
+            Outcome result = shell.execute("/set").orElseThrow();
+
+            assertThat(result).isEqualTo(new Outcome.SettingsListed(
+                    List.of(new Outcome.SettingRow("table.max-width", "80", "80"))));
+        }
+
+        @Test
+        @DisplayName("/set table.max-width 120 confirms, and takes effect immediately — provable "
+                + "only by a second /set inside the same session, not by inspecting internals")
+        void changingASettingTakesEffectImmediately() {
+            Outcome changed = shell.execute("/set table.max-width 120").orElseThrow();
+            assertThat(changed).isEqualTo(new Outcome.SettingChanged("table.max-width", "120"));
+
+            Outcome listed = shell.execute("/set").orElseThrow();
+            assertThat(listed).isEqualTo(new Outcome.SettingsListed(
+                    List.of(new Outcome.SettingRow("table.max-width", "120", "80"))));
+        }
+
+        @Test
+        @DisplayName("the story's own third scenario: a changed setting survives /reset, "
+                + "a global does not")
+        void settingsSurviveAResetWhileAGlobalDoesNot() {
+            shell.execute("global java.util.List auditLog");
+            shell.execute("/set table.max-width 120");
+
+            shell.execute("/reset");
+
+            assertThat(shell.execute("/globals").orElseThrow())
+                    .as("the global is gone with the rest of the rule base")
+                    .isEqualTo(new Outcome.GlobalsListed(List.of()));
+            assertThat(shell.execute("/set").orElseThrow()).isEqualTo(new Outcome.SettingsListed(
+                    List.of(new Outcome.SettingRow("table.max-width", "120", "80"))));
+        }
+
+        @Test
+        @DisplayName("naming a setting that does not exist is refused, listing the settings that do")
+        void unknownSettingIsRefused() {
+            Outcome result = shell.execute("/set bogus 1").orElseThrow();
+
+            assertThat(result).isEqualTo(
+                    new Outcome.UnknownSetting("bogus", List.of("table.max-width")));
+        }
+
+        @Test
+        @DisplayName("a non-numeric table.max-width is refused with nothing changed (P-6), "
+                + "the same NoOp shape ResetCommand/ClasspathCommand use for a malformed argument")
+        void nonNumericValueIsRefusedAndNothingChanges() {
+            Outcome result = shell.execute("/set table.max-width notanumber").orElseThrow();
+
+            assertThat(result).isInstanceOf(Outcome.NoOp.class);
+            assertThat(shell.execute("/set").orElseThrow()).isEqualTo(new Outcome.SettingsListed(
+                    List.of(new Outcome.SettingRow("table.max-width", "80", "80"))));
+        }
+
+        @Test
+        @DisplayName("/set with a name but no value is refused, nothing changed")
+        void missingValueIsRefused() {
+            Outcome result = shell.execute("/set table.max-width").orElseThrow();
+
+            assertThat(result).isInstanceOf(Outcome.NoOp.class);
         }
     }
 

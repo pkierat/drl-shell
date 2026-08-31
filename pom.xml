@@ -7,7 +7,7 @@
 
   <groupId>dev.kierat</groupId>
   <artifactId>drlshell</artifactId>
-  <version>0.4.0</version>
+  <version>0.5.0</version>
   <packaging>jar</packaging>
 
   <name>DRLShell</name>
@@ -152,6 +152,21 @@
     <dependency>
       <groupId>org.drools</groupId>
       <artifactId>drools-base</artifactId>
+    </dependency>
+
+    <!--
+      AgendaInspector (US-21, extended M5) catches org.drools.mvel.ConstraintEvaluationException
+      alongside kie-api's own ConsequenceException — a constraint referencing an unassigned
+      global throws this, not the consequence-side exception, and it must not escape /fire
+      uncaught. Declared explicitly for the same reason drools-drl-parser and drools-base are
+      above: both engine profiles below must carry it, and each previously pulled it in
+      unannounced — transitively through drools-engine-classic for the default profile, as its
+      own separate profile dependency for -Pexecutable-model — rather than declaring it once,
+      here, where every consumer of it can see the same version resolved from the BOM.
+    -->
+    <dependency>
+      <groupId>org.drools</groupId>
+      <artifactId>drools-mvel</artifactId>
     </dependency>
 
     <dependency>
@@ -397,10 +412,6 @@
         <dependency>
           <groupId>org.drools</groupId>
           <artifactId>drools-engine</artifactId>
-        </dependency>
-        <dependency>
-          <groupId>org.drools</groupId>
-          <artifactId>drools-mvel</artifactId>
         </dependency>
         <dependency>
           <groupId>org.drools</groupId>

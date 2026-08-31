@@ -607,6 +607,34 @@ Scenario: Unassigned global at fire time
   And the session remains usable
 ----
 
+NOTE: *The activation is consumed, not merely reported.* "The session remains usable" is exactly
+right, but incomplete on its own: the match that failed is spent. Assigning the global
+afterwards and firing again does not re-match the same fact — the failure report itself must
+say the activation was lost and the fact needs re-inserting or updating, or an author who fixes
+exactly what the error told them to fix sees a bare, unexplained `0` on the next `/fire` and
+reads it as a second, unrelated bug in their own rule
+(`docs/tasks/M5/milestone-a-complete-rule-language.adoc`'s own `<<unassigned>>`).
+
+NOTE: *An unassigned global dereferenced in a constraint, not a consequence, can throw too — and
+does not always fail silently.* A direct null comparison (`auditLog != null`) fails silently, as
+the scenario above implies; a constraint that calls a method on the global
+(`auditLog.size()`) throws `org.drools.mvel.ConstraintEvaluationException`, a type distinct from
+a consequence's own exception. Both shapes are "the session remains usable" — neither corrupts
+working memory — but both must be caught and reported the same way `/fire` already reports a
+consequence's own failure; an early implementation caught only the consequence-side exception
+and let the constraint-side one escape `Shell.execute` uncaught, ending the process. Found and
+fixed characterizing this story's own hazard table, not predicted by it.
+
+NOTE: *Two `global` declarations of one name with conflicting types are silently accepted by the
+engine, and the last one wins* — a rule already compiled against the first declaration keeps
+compiling, then fails at fire time with a wrong-typed or null global, exactly `C-20`'s shape for
+an import, with the opposite fix: a global's binding is not sticky, so this shell closes the
+hazard by always redefining an existing global *by name* (the way redefining a rule or a query
+already works) rather than by refusing the second declaration outright the way `Shell
+.submitImport` must. Two live declarations of one global name never coexist through the real
+shell; the raw engine behaviour when nothing prevents it is measured and pinned separately, in
+`GlobalContractTest`.
+
 === US-11a Configure the shell
 
 [quote]

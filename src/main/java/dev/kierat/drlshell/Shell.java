@@ -98,29 +98,35 @@ public final class Shell implements AutoCloseable {
     private final FactCodec factCodec = new FactCodec(name -> ruleBase().factType(name),
             () -> ruleBase().declaredTypeClassLoader());
     private final FactHandleRegistry factHandleRegistry = new FactHandleRegistry();
+    // D-18: never touched by replaceRuleBase()/resetSession() — that omission, not a guard
+    // inside either method, is the whole of "a setting survives /reset, a global does not"
+    // (US-11a).
+    private final Settings settings = new Settings();
     private final CommandRegistry commandRegistry;
 
     public Shell() {
         // /help (US-05 task T5) is registered first, so /help's own topic grouping (Session
         // Lifecycle, then Defining the Rule Base, then Working Memory, then Querying) falls
         // out of CommandRegistry's registration order with no second, separately-maintained
-        // ordering table. /eval (US-09) is this registry's second real entry, /insert
-        // (US-16 task T7) its third, /facts (US-20 task T5) its fourth, /fire (US-21 task T5)
-        // its fifth, /global and /globals (US-11) its sixth and seventh — Working Memory's own
+        // ordering table. /eval (US-09) is this registry's fifth real entry, /insert
+        // (US-16 task T7) its sixth, /facts (US-20 task T5) its seventh, /fire (US-21 task T5)
+        // its eighth, /global and /globals (US-11) its ninth and tenth — Working Memory's own
         // block, extended once a global's *value* became session state to inspect, the same
         // category /facts already belongs to even though the bare `global` keyword's own Epic
-        // is B, like a function's or a query's — /query (US-24 task T5) its eighth, /delete
-        // (US-18 task T5) its ninth, /update (US-17 task T5) its tenth, /list (US-26 task T5)
-        // its eleventh, /rules and /types (US-28 task T6) its twelfth and thirteenth, /drop
-        // (US-27 task T5) its fourteenth, /save (US-29 task T5) its fifteenth, /classpath
-        // (US-04 task T6) its sixteenth and /reset (US-03 task T4) its seventeenth — every
-        // other /command is reported as unknown (US-05) until its own story lands.
+        // is B, like a function's or a query's — /query (US-24 task T5) its eleventh, /delete
+        // (US-18 task T5) its twelfth, /update (US-17 task T5) its thirteenth, /list
+        // (US-26 task T5) its fourteenth, /rules and /types (US-28 task T6) its fifteenth and
+        // sixteenth, /drop (US-27 task T5) its seventeenth, /save (US-29 task T5) its
+        // eighteenth — every other /command is reported as unknown (US-05) until its own
+        // story lands.
         //
-        // /classpath and /reset are registered second and third, right after /help and ahead
-        // of /eval, even though /reset is not this milestone's oldest command: registration
-        // order *is* /help's topic order, and the two of them are the whole of Session
-        // Lifecycle, so registering /reset anywhere else would split that topic's own block
-        // in /help's output.
+        // /classpath, /reset and /set are registered second, third and fourth, right after
+        // /help and ahead of /eval: registration order *is* /help's topic order, and the three
+        // of them are the whole of Session Lifecycle, so registering any of them anywhere else
+        // would split that topic's own block in /help's output. /set (US-11a) joins here last
+        // of the three because its own third scenario needs a global — /reset's own tenth
+        // registrant — to exist to destroy; the ordering is this milestone's build order, not
+        // a /help requirement.
         //
         // /eval registers next, ahead of /insert: it is Epic B's own command ("Defining the
         // Rule Base"), which precedes Epic C ("Working Memory") in docs/user-stories.adoc's
@@ -149,6 +155,7 @@ public final class Shell implements AutoCloseable {
                 new HelpCommand(this::commandRegistry),
                 new ClasspathCommand(this::ruleBase, ruleBaseInspector, snippetStore),
                 new ResetCommand(this::resetSession, this::resetFacts),
+                new SetCommand(this::listSettings, this::changeSetting),
                 new EvalCommand(this::ruleBase, factCodec),
                 new InsertCommand(factCodec, factHandleRegistry, this::session),
                 new FactsCommand(factHandleRegistry, factCodec, this::session,
@@ -325,6 +332,51 @@ public final class Shell implements AutoCloseable {
         }
         factHandleRegistry.reset();
         return new Outcome.AllRetracted(handles.size());
+    }
+
+    /**
+     * The startup seam {@code DrlShell.call()} uses once, after reading the real terminal's
+     * width — never reached through {@code /set}'s own {@code Outcome} plumbing, since nothing
+     * was typed (US-11a).
+     */
+    void primeTableMaxWidth(int width) {
+        settings.primeTableMaxWidth(width);
+    }
+
+    /**
+     * The live table width — read fresh on every render (D-22's own "read through, never
+     * capture" discipline, applied to a value rather than an object), so a {@code /set
+     * table.max-width} typed mid-session reaches the very next line {@link InteractiveDriver}
+     * renders.
+     */
+    int tableMaxWidth() {
+        return settings.tableMaxWidth();
+    }
+
+    /** {@code /set} with no argument (US-11a): every shell setting, current value and default. */
+    private Outcome listSettings() {
+        List<Outcome.SettingRow> rows = new ArrayList<>();
+        for (String name : settings.names()) {
+            rows.add(new Outcome.SettingRow(name, settings.valueOf(name), settings.defaultOf(name)));
+        }
+        return new Outcome.SettingsListed(rows);
+    }
+
+    /**
+     * {@code /set <name> <value>} (US-11a): refused, naming every known setting, when {@code
+     * name} is not one {@link Settings} holds; refused as a plain {@link Outcome.NoOp} — the
+     * same shape {@code ResetCommand}/{@code ClasspathCommand} already use for a malformed
+     * argument no story specifies the wording of — when the value does not parse.
+     */
+    private Outcome changeSetting(String name, String value) {
+        if (!settings.has(name)) {
+            return new Outcome.UnknownSetting(name, settings.names());
+        }
+        Optional<String> error = settings.set(name, value);
+        if (error.isPresent()) {
+            return new Outcome.NoOp(error.get());
+        }
+        return new Outcome.SettingChanged(name, settings.valueOf(name));
     }
 
     @Override

@@ -6,7 +6,7 @@
 :sectnumlevels: 3
 :icons: font
 :source-highlighter: rouge
-:revnumber: 1.11
+:revnumber: 1.16
 :revdate: 2026-08-30
 
 [abstract]
@@ -27,6 +27,77 @@ running it — see <<constraints>>. Nothing in that section is inference.
 [cols="1,1,4",options="header"]
 |===
 | Version | Date | Change
+
+| 1.16 | 2026-08-30
+| `US-11a` (`docs/tasks/M5/us-11a.adoc`) ships `/set` and `/set <name> <value>`: `D-18`'s
+  shell-side settings, materialised at last as `Settings`, a name→value map with a fixed
+  default per name, owned by `Shell` and never reached by `replaceRuleBase()`/
+  `resetSession()` — the omission alone is what makes a setting survive `/reset` while a
+  global does not. `table.max-width` (`US-25`) is its first entry, taking over from the
+  bare `static` `DrlShell.resolveTableWidth`; `InteractiveDriver` now reads it fresh on
+  every rendered line rather than freezing it into a `TextRenderer.Options` built once at
+  startup, so a changed setting reaches the very next line, per the story's own "takes
+  effect immediately". The `=== shell` component description gains a `Settings` paragraph,
+  and the Component to Story Map gains its row. Closes Milestone 5
+  (`docs/tasks/M5/milestone-a-complete-rule-language.adoc`) in full — see 1.15's entry below
+  for the milestone-wide document amendments this entry completes.
+
+| 1.15 | 2026-08-30
+| `US-11` (`docs/tasks/M5/us-11.adoc`) ships `global <type> <name>`, `/global name = expr`
+  and `/globals` — the milestone's hard story, and the only one of the four construct stories
+  that builds preamble invalidation (`D-3`), rewriting every active rule and query resource
+  under a changed global set. `Shell.submit`'s `default -> "... is not supported yet"` branch
+  is deleted outright: every `SnippetKind` has had a case since this landed. `C-20` gains a
+  contrast rather than a new number: a global's silent-conflicting-type hazard has the
+  identical shape as an import's, and the opposite fix — a global's binding is *not* sticky
+  (redeclaring under a new type genuinely works), so `Shell.submitGlobal` closes the hazard by
+  always redefining by name, rather than by `Shell.submitImport`'s up-front refusal. Also
+  records the consumed-activation finding: a thrown consequence's activation is spent, not
+  retried, on any global left unassigned — `TextRenderer.fireFailed` states this
+  unconditionally, a `P-10` obligation the story text itself did not originally spell out.
+  Pinned by `GlobalContractTest` (the raw two-conflicting-globals hazard, reproduced directly
+  against `RuleBase` and shown unreachable through `Shell`) alongside `ShellTest`'s own
+  `Globals` class.
+
+| 1.14 | 2026-08-30
+| `US-23` (`docs/tasks/M5/us-23.adoc`) ships `/query name(args)`, `/query name`, and output
+  holes (`?out`, `_`) — the named-query invocation path `QueryRunner.runNamed` calls directly
+  against a query's own already-installed resource, no `KieFileSystem` write and therefore
+  neither `C-10`'s priming nor a rollback path. The `QueryRunner` component description gains
+  the query-columns findings: `getIdentifiers()` includes the query's own declared parameters
+  as columns, not only its output bindings, and `QueryImpl.getParameters()` cannot recover a
+  declared parameter's DRL type — both read from the `KieBase` only, and both corrected by a
+  second, purely structural read instead (`lhsBoundIdentifiers` for column order, `Query
+  Signature.parseParameterList` for a query's own confirmation).
+
+| 1.13 | 2026-08-30
+| `US-10` (`docs/tasks/M5/us-10.adoc`) ships `query "name"(args) ... end` — the fifth
+  `Snippet` subtype, free of `/list`, `/drop`, `/save` and `/rules`' own query count the
+  moment it exists, confirming those four are genuinely kind-agnostic. Unlike `US-09`'s
+  function, a query needs the *rule* preamble (`rulePreamble()`), not the package-line-only
+  one: `C-1` reaches a query exactly as it reaches a rule, and `Shell.submitQuery` primes the
+  agenda (`C-10`) unconditionally before every build — the opposite answer from `US-09`'s
+  function, which needed no priming, confirming that whether a construct needs `C-10`'s
+  priming is a per-construct measurement, not something inferable from a neighbouring
+  construct sharing the same DRL-resource category.
+
+| 1.12 | 2026-08-30
+| `US-09` (`docs/tasks/M5/us-09.adoc`) ships `function ... { }` and `/eval <expression>` —
+  Epic B's cheapest construct, and the milestone's first, chosen to de-risk the rest: a
+  function needs no preamble and no invalidation. *`C-1` is corrected a third time:* a
+  function crosses resources exactly as an import does, measured with the identical
+  four-position control discipline `US-06` used, but a function body cannot reference a
+  global at all, preamble copy or not — so `D-3`'s invalidation set narrows to rule and query
+  resources alone, and `D-13`'s `declare`-only carve-out gains a second, differently-reasoned
+  member. Open Question 6 (MVEL for `/eval`) moves from *resolved* to *superseded*: no
+  loadable class exists for a DRL function, so `/eval` reuses `D-10`'s transient-query
+  mechanism a second time (`QueryRunner.evaluate`) instead, wrapped in
+  `Collections.singletonList` to close both a returned collection's own flattening and a
+  `void` call's outright rejection — the one residual limit, that a genuine `null` and a
+  `void` call are indistinguishable, is stated in the story text and in `/eval`'s own `/help`.
+  A sibling, lower-severity finding: a duplicate function name's `BuildFailure` is unusable on
+  three axes at once (mangled/miscapitalised name, misattributed path, negative line number),
+  recorded against `C-9` rather than corrected, since there is nothing sharper to map it to.
 
 | 1.11 | 2026-08-30
 | Milestone 4 (`docs/tasks/M4/milestone-a-replaceable-session.adoc`) ships in full: `US-04`
@@ -292,6 +363,16 @@ syntax, help text and completion hints, and implements
 `Outcome execute(Arguments, Session)`. `/help` and Tab completion are generated from the
 registry, so a command cannot ship without them.
 
+`Settings` (`D-18`, US-11a) is `Shell`'s own name→value map with a fixed default per
+name — `/set`'s entire model, and `table.max-width`'s first real home, taking over from a
+bare `static` method (`DrlShell.resolveTableWidth`) that had been holding it as a
+one-shot startup value since `US-25`. Owned by `Shell` alongside, but never reached by,
+`replaceRuleBase()`/`resetSession()`: that omission is the entire mechanism behind "a
+setting survives `/reset`, a global does not" — no conditional inside either method decides
+it. Deliberately carries its own default literal rather than importing
+`TextRenderer.DEFAULT_TABLE_WIDTH`, even though the two name the same number today — `D-7`
+keeps this layer from depending on `render` at all.
+
 === definitions
 
 `SnippetStore` is the repository of everything the user has defined — the model behind
@@ -352,7 +433,21 @@ still reported in coordinates the user has never seen. (US-15, P-10, C-7)
 
 | `QueryRunner`
 | Runs named queries and, for ad-hoc queries, synthesises a transient one. Also the engine
-  behind pattern addressing — see <<d10>>.
+  behind pattern addressing — see <<d10>>. `US-23`'s named-query path calls
+  `session.getQueryResults(name, args...)` directly against the query's own already-installed
+  resource — no `KieFileSystem` write, so neither `<<c10>>`'s priming nor a rollback path is
+  needed here, unlike `US-10`'s own definition-time install. `getIdentifiers()` includes the
+  query's own *parameters* as columns, not only its output bindings — `[minAge, $p]` for
+  `query "adults"(int minAge) $p : Person(...)`, the binding keeping its `$` (`row.get("p")`
+  throws; it must be `row.get("$p")`) — column order comes from a second, structural
+  `drools-drl-parser` scan of the query's own LHS text (`lhsBoundIdentifiers`), never from
+  `getIdentifiers()`'s own order, which `US-10` already found is not declaration order. A
+  query's declared parameter *types* cannot be read back from the compiled `KieBase` at all:
+  `QueryImpl.getParameters()` reports every one as `ValueType = 'Object'` regardless of its
+  DRL type — the confirmation a query's own definition prints (`US-10`'s `Outcome.Defined`)
+  renders its parameter list from the *snippet source* instead (`QuerySignature
+  .parseParameterList`, a regex scan of the raw `query "name"(...)` header), never from this
+  API.
 
 | `AgendaInspector`
 | Pending activations for `/agenda`, and the per-rule firing breakdown for `/fire`.
@@ -763,6 +858,22 @@ reaches the compiler. `Snippet.verbatimSource` keeps exactly what the user typed
 unrewritten (<<d1>>).
 
 Where enforced: `AnonymousRuleNameContractTest`.
+
+*A sibling finding for a duplicate `function` name, M5, not folded into this constraint's own
+scope because it is a diagnostic-quality defect rather than a naming-grammar one.* Two
+`function`s of the same name in the same package report a `BuildFailure` that is unusable on
+three independent axes at once: the message mangles the name and capitalises it into a type
+that does not exist (`function twicetwice (line:-2): The type Twice is already defined`, for a
+function actually named `twice`); the path blames the *pre-existing* resource, not the one just
+submitted; and the line number is **negative**, which `DiagnosticMapper`'s own preamble-offset
+subtraction (<<c4>>) then makes more negative still. `Shell.submitFunction` does not attempt to
+map this into a located `Diagnostic` the way an ordinary compile error is mapped — doing so
+would report a caret at a fabricated position in the user's own snippet, which is worse than no
+caret at all. It surfaces as a `Rejected` outcome carrying the engine's raw message, unlocated,
+the one place a `Rejected` in this shell is known to under-deliver on <<d7>>'s own promise of a
+located diagnostic. Measured, not designed around: `FunctionContractTest.DuplicateNameDiagnostic`
+pins that the outcome is `Rejected`, not that its message is any more specific than the engine's
+own broken text — there is nothing sharper to assert.
 
 [#c10]
 === C-10 A fact inserted but never fired over is matched twice by the first rule later added for it
@@ -1315,6 +1426,64 @@ pre-check turns that into an immediate, accurate refusal naming both types. The 
 *every* import snippet ever installed, whatever its status, because a dropped import still holds
 its binding. A fresh session is the only way to rebind — the same escape hatch <<c18>> forced on
 `/classpath add`, for the same underlying reason: an irreversible session-level commitment.
+
+*A `global` has the identical silent-conflict shape, and the opposite fix (M5).* Two
+declarations of one name with conflicting types — `global java.util.List auditLog` then
+`global java.lang.String auditLog` — are accepted just as silently: `getGlobalVariables()`
+reports only the second, a rule already compiled against the first *still compiles*, `setGlobal`
+with the first type is then refused (`Illegal class for global. Expected [java.lang.String],
+found [java.util.ArrayList]`), and firing that rule throws `ConsequenceException` because the
+global is null. Same shape as this constraint's own import case; *not* the same fix. A global's
+binding is **not sticky** — remove the resource, redeclare the same name under a different type,
+and `setGlobal` with the new type is accepted. An import can never be rebound in a session's
+lifetime; a global genuinely can. `US-11` therefore does not pre-empt the compiler the way
+`Shell.submitImport` does here: `Shell.submitGlobal` redefines *by name*
+(`snippetStore.activeByName` + `RuleBase.replace`), so two live resources never simultaneously
+declare the same global through the real shell, closing the hazard by construction rather than
+by a second, independently-maintained check — the raw hazard is pinned directly against
+`RuleBase`, bypassing `Shell` entirely, by `GlobalContractTest`, `ImportContractTest`'s own
+discipline applied to globals; that it is unreachable through the real shell is proven
+separately, at the `Shell` level, by `ShellTest`'s own `Globals` class, the same split
+`ImportContractTest`/`ShellTest` already keep for `C-20`.
+Do not reason about an import's stickiness and a global's redefinability as one thing merely
+because both are silent at the engine level; the milestone plan's own measurement
+(`docs/tasks/M5/milestone-a-complete-rule-language.adoc`'s `<<globals-hazards>>`) is what found
+the contrast, not an inference from this section.
+
+An unassigned global dereferenced at fire time is a second, independent hazard, and it does not
+have the single shape the milestone plan's own first pass assumed — *corrected here after
+`GlobalContractTest` was actually written and run (`P-3`), not merely planned:* the plan's own
+`<<globals-hazards>>` table described a consequence throwing and a constraint failing silently,
+as if which half of the rule the global appears in were what decided the two behaviours. It is
+not; *how* the global is used inside that half is what decides it. A consequence that calls a
+method on the unassigned global throws `ConsequenceException` wrapping a plain
+`NullPointerException`, naming the rule and the global — measured unchanged. A *constraint* that
+calls a method on it (`auditLog.size()`) throws too, but as `org.drools.mvel
+.ConstraintEvaluationException`, an entirely distinct, unrelated exception type with no
+`getRule()` of its own — not the silent failure originally assumed. Only a constraint that
+compares the global *directly*, invoking no method on a possibly-null value (`auditLog != null`),
+fails silently, `fireAllRules()` returning `0` with no error at all. The engine-level distinction
+that actually matters is "was a method invoked on a null value", not "consequence or constraint".
+
+This was found the hard way: an earlier version of `AgendaInspector.fire` caught only
+`ConsequenceException`, so the constraint-throwing shape escaped it, escaped `FireCommand`, and
+escaped `Shell.execute` entirely — the same class of raw, uncaught exception `C-13`'s own
+discovery once terminated the shell over, reproduced fresh by a different construct. Fixed by
+catching `ConstraintEvaluationException` alongside `ConsequenceException`, reporting it through
+the identical `Outcome.FireFailed`/`FireResult.Threw` path; `drools-mvel` is now declared as an
+explicit top-level dependency in `pom.xml` (previously arriving unannounced, transitively, under
+the default profile only) for the same reason `drools-drl-parser` and `drools-base` already are —
+both engine profiles must resolve the same version of a type this project's own code now imports
+directly.
+
+Both shapes — the thrown ones and the silent one — leave the session usable and the fact count
+unchanged, exactly as `US-11` promises; neither is `P-6` territory, since nothing is corrupted.
+What none of the three promises on its own, and what `TextRenderer.fireFailed` states
+unconditionally rather than leaving to be inferred (a `P-10` obligation), is that a *thrown*
+failure also **consumes the activation** — assigning the global afterwards and firing again
+returns `0` for that fact, not a retry. An author who fixes exactly what the error told them to
+fix and sees a bare, unexplained `0` on the next `/fire` would otherwise read it as a second,
+unrelated bug in their own rule.
 
 [#c21]
 === C-21 A fact handle from a discarded session is null to one session and fatal to another
@@ -2691,6 +2860,8 @@ built too, for `US-03`; the swap itself is not, and stays its own story.
 | `ResetCommand` | US-03
 | Session-supplier indirection (<<d22>>) | US-03, US-04, and <<open>>'s question 12
 | `OutcomeRenderer` | US-25, US-28, US-35, US-36
+| `GlobalCommand`, `GlobalsCommand` | US-11
+| `Settings` | US-11a
 |===
 
 [appendix]

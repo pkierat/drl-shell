@@ -5,6 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.drools.mvel.ConstraintEvaluationException;
 import org.kie.api.event.rule.AfterMatchFiredEvent;
 import org.kie.api.event.rule.AgendaEventListener;
 import org.kie.api.event.rule.DefaultAgendaEventListener;
@@ -65,8 +66,12 @@ public final class AgendaInspector {
     /**
      * Fires {@code session}'s agenda once: unbounded when {@code max} is empty ({@code /fire}),
      * bounded to at most {@code max} activations otherwise ({@code /fire <n>}). Never throws for
-     * a consequence's own exception — that is reported as {@link FireResult.Threw}, not
-     * propagated, so a caller never needs its own {@code try/catch} around this call.
+     * a consequence's own exception, nor for a constraint's (M5: an unassigned global
+     * dereferenced in a constraint throws {@code ConstraintEvaluationException}, a distinct,
+     * unrelated type from {@code ConsequenceException} — found empirically while characterizing
+     * `US-11`'s own Hazard 3, which the milestone plan's own measurement had described as silent
+     * and was not) — both are reported as {@link FireResult.Threw}, not propagated, so a caller
+     * never needs its own {@code try/catch} around this call.
      */
     public static FireResult fire(KieSession session, Bound max) {
         Map<String, Integer> counts = new LinkedHashMap<>();
@@ -86,6 +91,15 @@ public final class AgendaInspector {
             String ruleName = e.getRule() != null ? e.getRule().getName() : "unknown";
             Throwable cause = e.getCause() != null ? e.getCause() : e;
             return new FireResult.Threw(firedBeforeFailure, byRule(counts), ruleName, cause.getMessage(), cause);
+        } catch (ConstraintEvaluationException e) {
+            // A constraint referencing an unassigned global (M5, US-11's own "Hazard 3") throws
+            // here, not as a ConsequenceException — no getRule() exists on this type, and its own
+            // message already names the rule and the failing constraint text, unlike
+            // ConsequenceException's cause chain, which is Drools' own MVEL-internal parse-context
+            // dump, not the user's exception — so the outer message is what is reported, not the
+            // cause's.
+            int firedBeforeFailure = counts.values().stream().mapToInt(Integer::intValue).sum();
+            return new FireResult.Threw(firedBeforeFailure, byRule(counts), "unknown", e.getMessage(), e);
         } finally {
             session.removeEventListener(listener);
         }

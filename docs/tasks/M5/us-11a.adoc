@@ -1,0 +1,270 @@
+= Task Plan: US-11a Configure the shell
+:doctype: book
+:toc: left
+:toclevels: 2
+:sectnums:
+:sectnumlevels: 2
+:icons: font
+:source-highlighter: rouge
+:revnumber: 1.0
+:revdate: 2026-08-30
+
+[abstract]
+--
+`US-11a` is the milestone's last story and, by its own placement note, its smallest:
+`/set` and `/set <name> <value>`, `D-18`'s shell-side settings kept apart from rule-base
+state. Three tasks. Its own third scenario — "Settings survive a reset, globals do not" —
+needed `/reset` (`US-03`, M4) and a global (`US-11`, this milestone) to both exist before it
+was even testable; both do now.
+
+This is working material, not authority. `docs/constitution.adoc` governs *how*,
+`docs/user-stories.adoc` governs *what*, and `docs/solution-design.adoc` governs *how it is
+built*; where this plan disagrees with any of them, this plan is wrong. It may be deleted
+once the story is delivered.
+--
+
+== Why This Story Now, and Why It Is Small
+
+`US-11` just gave the session its first piece of state a reset must destroy that isn't a
+snippet — a global's assigned value. Before that landed, "settings survive a reset, globals
+do not" had no second half to contrast against; `/set` would have been provable only on its
+first two scenarios. It is last in build order for exactly that reason
+(`milestone-a-complete-rule-language.adoc`'s own Order and Dependencies section), not because
+it depends on `US-09`/`US-10`/`US-23` in any technical sense — it does not touch a rule, a
+query, a function or a global at all.
+
+It is small because `D-18` already decided everything a design decision could decide: the
+verb split (`/set` vs `/global`), the reason (a setting is not a DRL declaration, so `/reset`
+and `/save` must not treat it as one), and the first real entry (`table.max-width`, which
+`US-25` built and `DrlShell.resolveTableWidth` has been holding as a bare `static` method
+rather than session state ever since). There is no engine interaction, no `RuleBase` call, no
+preamble, no `KieFileSystem` resource — `/set` never leaves the `Shell`/`io` boundary.
+
+One wiring wrinkle, not a design question: `docs/user-stories.adoc`'s own second scenario
+requires a changed setting to "take effect immediately". `InteractiveDriver` currently holds
+a `TextRenderer.Options` built once, before the read loop starts, with `tableWidth` frozen at
+whatever `DrlShell.resolveTableWidth` measured at startup (`InteractiveDriver.java:28,30-35`,
+`DrlShell.java:95-97`). A `/set table.max-width 120` typed mid-session cannot reach a value
+already copied into a field two layers up. `InteractiveDriver` must read the current width
+fresh on every render instead of once at construction — the same "read through, never
+capture" discipline `D-22` already established for `RuleBase`, applied here to a value
+instead of an object.
+
+=== Scope
+
+.In scope
+* `Settings` (`shell` package, new file): a name→value map with a fixed default per name,
+  seeded with exactly one entry, `table.max-width`. Never imports anything from `render` —
+  `D-7` keeps the core layer from knowing a terminal, or a renderer's own constants, exist;
+  `Settings` therefore carries its own default literal rather than reading
+  `TextRenderer.DEFAULT_TABLE_WIDTH`, even though the two name the same number today.
+* `Shell.settings` — a new `private final Settings` field, sibling to `snippetStore` and
+  `factHandleRegistry`, declared where `replaceRuleBase()`/`resetSession()` cannot reach it.
+  That placement alone is what makes "settings survive `/reset`" true: `D-22`'s two methods
+  already touch exactly `ruleBase`, `snippetStore` and `factHandleRegistry` and nothing else
+  (`Shell.java:284-292,304-309`), so a fourth field neither method mentions survives every
+  swap by construction, not by a guard added to defend it.
+* `Shell.primeTableMaxWidth(int)` (package-private): the startup seam `DrlShell.call()`
+  uses once, after `resolveTableWidth(terminal)` runs, to seed the session's initial current
+  value from the real terminal — bypassing `/set`'s own `Outcome` plumbing, since nothing was
+  typed.
+* `Shell.tableMaxWidth()` (package-private): the live read `InteractiveDriver` calls on every
+  render, replacing the frozen `int` it used to close over.
+* `SetCommand` (`shell` package, new file): the registry's eighteenth entry, dispatching
+  bare `/set` to a listing and `/set <name> <value>` to a change — `ResetCommand`'s own
+  no-argument-vs-argument shape, split on the first space rather than `--facts`.
+* `Outcome.SettingsListed`/`Outcome.SettingRow`, `Outcome.SettingChanged`,
+  `Outcome.UnknownSetting` — three new records, following `GlobalsListed`/`GlobalRow` and
+  `GlobalAssigned`'s own shapes for the first two; `UnknownSetting` mirrors `UnknownCommand`
+  precisely (an attempted name plus the names that do exist), because the story's own
+  "an error lists the settings that do [exist]" is `UnknownCommand`'s own wording with
+  "command" replaced by "setting".
+* `TextRenderer` cases for the three — `SettingsListed` never suppressed by `--quiet`
+  (`GlobalsListed`'s own treatment: it is the command's entire answer), `SettingChanged`
+  suppressed by `--quiet` (`GlobalAssigned`'s own treatment: a confirmation of a mutation),
+  `UnknownSetting` never suppressed (`UnknownCommand`'s own treatment: `P-7`).
+
+.Out of scope, and why
+[cols="2,3",options="header"]
+|===
+| Item | Why it waits
+
+| A second real setting
+| `table.max-width` is the only one any story names. `Settings`' shape (a map, not a single
+  field) is generic because `D-18` already specifies "a name→value map", not because a second
+  entry is coming — adding one before a story asks for it is `P-1` in reverse.
+
+| Validating `table.max-width` beyond "is this parseable as an integer"
+| No scenario asks for a positive-only check, and inventing one is exactly the kind of
+  behaviour `P-1` forbids adding without a story. A non-numeric value is refused with a plain
+  `Outcome.NoOp`, the same shape `ResetCommand`/`ClasspathCommand` already use for a
+  malformed argument no story specifies the wording of.
+
+| Persisting a setting across process restarts
+| `D-18`'s own scenario is about surviving `/reset`, a single-process operation. `US-34`
+  (history persistence) is the only story in this project's index that touches
+  cross-process persistence, and it is explicitly deferred by this milestone's own plan.
+|===
+
+== Order and Dependencies
+
+`US-11a` has no technical dependency on `US-09`/`US-10`/`US-23`/`US-11`; its own third
+scenario needs a global to exist to destroy, which is why it is ordered after `US-11` rather
+than because anything here reuses `US-11`'s code.
+
+'''
+
+= The Tasks
+
+[#t1]
+== T1 `Settings`, and `Shell` wiring that survives a reset by construction
+
+*Goal.* A name→value map holding `table.max-width`, reachable from `Shell` in a way that
+`replaceRuleBase()`/`resetSession()` cannot touch, without `Shell` (or `Settings`) importing
+anything from `render` (`D-7`).
+
+*Do.*
+
+* Add `Settings` (`shell` package): `Map<String,String> defaults`, `Map<String,String>
+  values`, both `LinkedHashMap` seeded in the constructor with one entry,
+  `TABLE_MAX_WIDTH = "table.max-width"`, default `"80"` — a literal owned here, not read from
+  `TextRenderer.DEFAULT_TABLE_WIDTH` (`D-7`).
+* `names()`, `has(String)`, `valueOf(String)`, `defaultOf(String)`, `tableMaxWidth()` (parses
+  the stored value), `primeTableMaxWidth(int)` (bypasses validation — the startup seam trusts
+  its own caller), and `set(String, String)` returning `Optional<String>` — empty on success,
+  an error message when the value does not parse as an integer.
+* Add `private final Settings settings = new Settings();` to `Shell`, alongside
+  `factHandleRegistry` — deliberately *not* touched by `replaceRuleBase()` or
+  `resetSession()`.
+* Add `Shell.primeTableMaxWidth(int)` and `Shell.tableMaxWidth()`, both package-private,
+  delegating straight through.
+
+*First failing test.* `ShellTest`: after `shell.execute("global java.util.List auditLog")`
+and a value assignment, then `/reset`, the global is gone (`shell.session().getGlobals()`
+empty) but `shell.tableMaxWidth()` — primed to a non-default value first — is unchanged. This
+is the story's own third scenario, provable without `SetCommand` existing yet by driving
+`primeTableMaxWidth`/`tableMaxWidth` directly; `T3` re-proves it through `/set` once the
+command exists.
+
+*Done when.*
+
+* The test above passes.
+* Every existing `ShellTest`/`RuleBaseTest`/`ImportContractTest`/`GlobalContractTest`-shaped
+  test still passes unchanged — `Settings` is additive, never on `replaceRuleBase()`'s own
+  call path.
+* `Settings` has no import of anything under `dev.kierat.drlshell.render`.
+
+*References.* `D-18`, `D-22`, `D-7`, `US-11a`.
+
+[#t2]
+== T2 `Outcome`/`TextRenderer`: `SettingsListed`, `SettingChanged`, `UnknownSetting`
+
+*Goal.* The three renderable shapes `/set`'s three answers need, each following an existing
+sibling's own `--quiet` treatment exactly.
+
+*Do.*
+
+* `Outcome.SettingRow(String name, String value, String defaultValue)`,
+  `Outcome.SettingsListed(List<SettingRow> rows)` — `GlobalRow`/`GlobalsListed`'s own shape.
+* `Outcome.SettingChanged(String name, String value)` — `GlobalAssigned`'s own shape;
+  `value` is the canonical stored form (`Settings.valueOf`), not the raw argument text, the
+  same choice `GlobalAssigned.renderedValue` already makes over the raw expression.
+* `Outcome.UnknownSetting(String attempted, List<String> knownNames)` — `UnknownCommand`'s
+  own shape, one field renamed.
+* `TextRenderer`: three new `switch` cases plus their rendering methods —
+  `settingsListed` (aligned two-column table, `name`/`value`/`default`, `GlobalsListed`'s own
+  `widest`/`padRight` convention, `"no settings"` only reachable if `Settings` is ever emptied,
+  which today it is not — write the branch anyway, the same defensive shape `globalsListed`
+  takes for a possibility its own current caller cannot produce either), `settingChanged`
+  (`"<name> = <value>"`, `globalAssigned`'s own wording), `unknownSetting`
+  (`unknownCommand`'s own wording, "setting" for "command", listing every known name rather
+  than a Levenshtein-suggested subset — the story says "lists the settings that do [exist]",
+  not "suggests the closest").
+
+*First failing test.* `TextRendererTest`: `SettingsListed` with one row renders a two-column
+table whose header names are exactly `name`/`value`/`default`; `UnknownSetting` renders under
+`Options(quiet=true, ...)` unchanged from `Options(quiet=false, ...)` — proving the
+suppression the `switch` comment claims.
+
+*Done when.*
+
+* The tests above pass.
+* The `switch` in `TextRenderer.render` remains exhaustive (no `default` arm) — confirmed by
+  the compiler, not asserted in a test (`P-12`).
+
+*References.* `P-7`, `P-12`, `D-16`, `US-11a`.
+
+[#t3]
+== T3 `SetCommand`, registered, wired to `Shell`, and the "takes effect immediately" wiring
+
+*Goal.* `/set` and `/set <name> <value>` reachable from the prompt; a changed
+`table.max-width` visible to the very next rendered line, not only to a later `Shell#session`
+() call — closing the gap `T1`'s test does not reach, since that test drives
+`Shell.tableMaxWidth()` directly rather than through a render.
+
+*Do.*
+
+* `Shell.listSettings()`/`Shell.changeSetting(String, String)`, private, building
+  `SettingsListed`/`SettingChanged`/`UnknownSetting`/`NoOp` from `settings`.
+* `SetCommand` (`ResetCommand`'s own two-`Supplier`-ish shape, one of the two a
+  `BiFunction<String,String,Outcome>`): bare argument → `list.get()`; `<name> <value>` split
+  on the first space → `change.apply(name, value)`; anything else (no space, or a value that
+  strips to empty) → `Outcome.NoOp` naming the expected syntax, `ResetCommand`'s own wording
+  convention.
+* Register `new SetCommand(this::listSettings, this::changeSetting)` in `Shell`'s
+  constructor, immediately after `ResetCommand` — `/help`'s "Session Lifecycle" topic, the
+  same topic `/reset`/`/classpath` already carry, extended with a fourth member the same way
+  `GlobalsCommand` extended "Working Memory" beyond `InsertCommand`'s original three.
+* `InteractiveDriver`: replace the stored `TextRenderer.Options renderOptions` field with the
+  two values that genuinely never change for the session's lifetime — `colorEnabled`,
+  `quiet` — and build `new TextRenderer.Options(colorEnabled, quiet, shell.tableMaxWidth())`
+  fresh inside `render(...)`, once per line. `DrlShell.call()` passes the two booleans
+  instead of a finished `Options`, and calls `shell.primeTableMaxWidth(resolveTableWidth
+  (terminal))` once, before `InteractiveDriver.run()` starts.
+
+*First failing test.* A `ShellTest` proving `/set table.max-width 120` followed by `/set`
+lists `120` as the current value and `80` as the default unchanged — the story's own first
+two scenarios in one test, plus a `Cucumber` acceptance test transcribing
+`docs/user-stories.adoc`'s four `US-11a` scenarios verbatim
+(`configure-the-shell.feature`/`ConfigureTheShellSteps`).
+
+*Done when.*
+
+* `/set` with no argument lists every setting with its current value and default.
+* `/set table.max-width 120` confirms and is reflected by an immediate subsequent `/set`.
+* `/reset` leaves a changed setting untouched while destroying a global in the same session
+  (the acceptance test's own third scenario).
+* `/set nonexistent 1` is refused, naming every setting that does exist, and is not
+  suppressed by `--quiet` (a direct `TextRenderer.render` check with `quiet=true`).
+* Every command in the registry still carries `name()`/`syntax()`/`help()`/`example()`
+  (`CommandRegistryTest`'s own metadata check, unchanged, now covering eighteen commands).
+* `mvn clean verify` is green under both engine profiles.
+
+*References.* `D-18`, `D-22`, `P-7`, `P-11`, `US-03`, `US-11`, `US-11a`.
+
+'''
+
+[appendix]
+= Definition of Done for the Story
+
+[cols="1,6",options="header"]
+|===
+| ✓ | Check
+
+| ☐ | `/set` lists every shell setting with its current value and its default
+| ☐ | `/set table.max-width 120` takes effect immediately — provable by a second `/set`
+      inside the same test, not merely by inspecting `Settings` internals
+| ☐ | A shell setting survives `/reset`; a global assigned in the same session does not —
+      both checked in one scenario
+| ☐ | An unknown setting name is refused with every existing setting name listed, and the
+      refusal is never suppressed by `--quiet`
+| ☐ | `configure-the-shell.feature` transcribes all four `US-11a` Gherkin scenarios verbatim,
+      and every `Then`/`And` line appears as an assertion
+| ☐ | `Settings` imports nothing from `dev.kierat.drlshell.render` (`D-7`)
+| ☐ | `Shell.replaceRuleBase()`/`resetSession()` are unmodified by this story — the survival
+      guarantee comes from `Settings` living outside what those methods touch, not from a new
+      conditional inside them
+| ☐ | `mvn clean verify` is green under both engine profiles; `ShadedJarIT` is not weakened
+|===
+
+`US-11a` is done only when Part II of the constitution is satisfied.

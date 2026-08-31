@@ -92,9 +92,11 @@ public final class DrlShell implements Callable<Integer> {
             LineReader reader = LineReaderBuilder.builder().terminal(terminal).build();
             boolean colorEnabled = !Terminal.TYPE_DUMB.equals(terminal.getType())
                     && System.getenv("NO_COLOR") == null;
-            TextRenderer.Options renderOptions =
-                    new TextRenderer.Options(colorEnabled, quiet, resolveTableWidth(terminal));
-            return new InteractiveDriver(shell, reader, out, renderOptions).run();
+            // Primed once, from the real terminal, bypassing /set's own Outcome plumbing
+            // (US-11a) — Settings itself defaults to TextRenderer.DEFAULT_TABLE_WIDTH, which
+            // this overwrites whenever the terminal reports a real width.
+            shell.primeTableMaxWidth(resolveTableWidth(terminal));
+            return new InteractiveDriver(shell, reader, out, colorEnabled, quiet).run();
         }
     }
 

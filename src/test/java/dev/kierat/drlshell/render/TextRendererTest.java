@@ -1668,6 +1668,56 @@ class TextRendererTest {
     }
 
     @Nested
+    @DisplayName("Settings (US-11a)")
+    class SettingsRendering {
+
+        @Test
+        @DisplayName("SettingsListed: an aligned table, one row per setting, name/value/default")
+        void rendersASettingsTable() {
+            Outcome.SettingsListed listed = new Outcome.SettingsListed(List.of(
+                    new Outcome.SettingRow("table.max-width", "120", "80")));
+
+            String rendered = TextRenderer.render(listed, PLAIN).orElseThrow();
+
+            assertThat(rendered).contains("table.max-width").contains("120").contains("80");
+        }
+
+        @Test
+        @DisplayName("SettingChanged renders 'name = value', GlobalAssigned's own notation")
+        void rendersASettingChange() {
+            Outcome.SettingChanged changed = new Outcome.SettingChanged("table.max-width", "120");
+
+            assertThat(TextRenderer.render(changed, PLAIN).orElseThrow())
+                    .isEqualTo("table.max-width = 120");
+        }
+
+        @Test
+        @DisplayName("UnknownSetting names the attempted setting and lists every one that exists")
+        void rendersAnUnknownSetting() {
+            Outcome.UnknownSetting unknown =
+                    new Outcome.UnknownSetting("bogus", List.of("table.max-width"));
+
+            String rendered = TextRenderer.render(unknown, PLAIN).orElseThrow();
+
+            assertThat(rendered).contains("bogus").contains("table.max-width");
+        }
+
+        @Test
+        @DisplayName("SettingChanged is suppressed by --quiet like GlobalAssigned; SettingsListed "
+                + "and UnknownSetting are not — the latter is P-7's 'errors are never suppressed'")
+        void quietSuppressesOnlyTheConfirmation() {
+            TextRenderer.Options quiet = new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH);
+
+            assertThat(TextRenderer.render(
+                    new Outcome.SettingChanged("table.max-width", "120"), quiet)).isEmpty();
+            assertThat(TextRenderer.render(
+                    new Outcome.SettingsListed(List.of()), quiet)).isPresent();
+            assertThat(TextRenderer.render(
+                    new Outcome.UnknownSetting("bogus", List.of("table.max-width")), quiet)).isPresent();
+        }
+    }
+
+    @Nested
     @DisplayName("FireFailed's own consumed-activation note (US-11)")
     class FireFailedConsumedActivation {
 

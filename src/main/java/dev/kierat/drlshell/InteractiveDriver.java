@@ -25,13 +25,15 @@ final class InteractiveDriver {
     private final Shell shell;
     private final LineReader reader;
     private final PrintWriter out;
-    private final TextRenderer.Options renderOptions;
+    private final boolean colorEnabled;
+    private final boolean quiet;
 
-    InteractiveDriver(Shell shell, LineReader reader, PrintWriter out, TextRenderer.Options renderOptions) {
+    InteractiveDriver(Shell shell, LineReader reader, PrintWriter out, boolean colorEnabled, boolean quiet) {
         this.shell = shell;
         this.reader = reader;
         this.out = out;
-        this.renderOptions = renderOptions;
+        this.colorEnabled = colorEnabled;
+        this.quiet = quiet;
     }
 
     int run() {
@@ -67,6 +69,11 @@ final class InteractiveDriver {
         if (outcome == null) {
             return;
         }
+        // Built fresh on every line (US-11a), never cached: table.max-width is read through
+        // Shell.tableMaxWidth() so a /set typed mid-session reaches the very next line
+        // rendered, the same "read through, never capture" discipline D-22 established for
+        // RuleBase, applied here to a value instead of an object.
+        TextRenderer.Options renderOptions = new TextRenderer.Options(colorEnabled, quiet, shell.tableMaxWidth());
         TextRenderer.render(outcome, renderOptions).ifPresent(text -> {
             out.println(text);
             out.flush();

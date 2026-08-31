@@ -189,12 +189,13 @@ tests to match. Two things to know:
   .feature` says why "The two builds disagree" is not independently transcribed, in its own
   header comment, rather than silently dropping the scenario `US-14`'s text still specifies.
 
-**M5 (`docs/tasks/M5/`) is under way.**
+**M5 (`docs/tasks/M5/`) is complete, released as `0.5.0`.**
 [`milestone-a-complete-rule-language.adoc`](docs/tasks/M5/milestone-a-complete-rule-language.adoc)
-takes Epic B's last three constructs — `US-09` functions and `/eval`, `US-10`/`US-23` named
-queries, `US-11` globals — plus `US-11a` `/set`. Its measurements were run before it was
-written; read them before assuming a construct behaves like its neighbour, because **the three
-do not**:
+took Epic B's last three constructs — `US-09` functions and `/eval`, `US-10`/`US-23` named
+queries, `US-11` globals — plus `US-11a` `/set`, all now shipped, closing Epic B and deleting
+`Shell.submit`'s `default -> "... is not supported yet"` branch outright rather than merely
+narrowing it. Its measurements were run before it was written; read them before assuming a
+construct behaves like its neighbour, because **the three do not**:
 
 * **A `function` crosses resources like an `import`; a `global` does not (`C-1`).** Measured
   with controls in four positions. But a function body *cannot reference a global at all* —
@@ -348,14 +349,67 @@ since this landed, and the `switch` is exhaustive over the enum (`P-12`). Four t
   by construction, the identical fix `US-09` already applied for the duplicate-function
   diagnostic:** `Shell.submitGlobal` always redefines by name (`snippetStore.activeByName` +
   `RuleBase.replace`), so two live resources never simultaneously declare the same global name
-  through the real shell. The raw hazard is pinned in `GlobalContractTest` as unreachable
-  through `Shell`, not guarded against a second way.
+  through the real shell. The raw hazard, reproduced directly against `RuleBase` with nothing
+  to prevent it, is pinned by `GlobalContractTest` (added concluding this milestone —
+  `ImportContractTest`'s own discipline, applied to globals); that it is unreachable through
+  the real shell is proven separately by `ShellTest`'s own `Globals` class.
 * **The consumed-activation note on a thrown consequence is general, not global-specific** —
   measured directly: the activation for a fact is discarded on *any* thrown consequence,
   whether or not a null global was the cause. `TextRenderer.fireFailed` states it
   unconditionally rather than sniffing the exception's own text, closing the milestone plan's
   own `<<unassigned>>` finding (an author who fixes exactly what the error told them to fix and
   fires again must not see a bare, unexplained `0`).
+* **Hazard 3 (an unassigned global in a *constraint*) does not have the single shape the
+  milestone plan's own first pass assumed, and the gap was a real, uncaught crash, not a
+  documentation lag.** The plan's own table paired "consequence throws" with "constraint fails
+  silently", as if which half of the rule decided the behaviour. It is not what decides it —
+  *whether a method is invoked on the possibly-null global* is. A constraint calling a method
+  on it (`auditLog.size()`) throws `org.drools.mvel.ConstraintEvaluationException`, unrelated to
+  `ConsequenceException` and carrying no `getRule()`; only a direct null comparison
+  (`auditLog != null`) is genuinely silent. `AgendaInspector.fire` caught only
+  `ConsequenceException`, so the first shape escaped it, `FireCommand`, and `Shell.execute`
+  entirely — reproduced with a real `Shell` (not just `RuleBase`) before being trusted as real,
+  and confirmed to end the process, the same class of raw uncaught exception `C-21`'s own
+  discovery once described. Fixed by catching `ConstraintEvaluationException` alongside
+  `ConsequenceException`, reported through the same `Outcome.FireFailed`; `drools-mvel` is now
+  an explicit top-level `pom.xml` dependency for the same reason `drools-drl-parser`/
+  `drools-base` already are, rather than arriving transitively under one profile only.
+
+**`US-11a` is done** ([`us-11a.adoc`](docs/tasks/M5/us-11a.adoc)) — the milestone's last and
+smallest story, and the only one that touches neither a rule, a query, a function nor a global.
+`/set` and `/set <name> <value>` ship, `D-18`'s shell-side settings materialised at last as
+`Settings`. Two things to know:
+
+* **A setting survives `/reset` because nothing reaches it, not because anything guards it.**
+  `Settings` sits on `Shell` alongside `snippetStore`/`factHandleRegistry`, and
+  `replaceRuleBase()`/`resetSession()` were not touched by this story at all — both already
+  addressed exactly three things (`ruleBase`, `snippetStore`, `factHandleRegistry`, per `D-22`'s
+  own accounting) and a fourth field neither mentions survives every swap by construction. The
+  story's own third scenario — a changed `table.max-width` outliving a `/reset` that erases a
+  global in the same session — is `ShellTest`'s own proof, and needed both `/reset` (`US-03`,
+  M4) and a global (`US-11`, this milestone) to exist before it was even testable.
+* **"Takes effect immediately" was a wiring problem, not a design one.** `InteractiveDriver`
+  used to freeze a `TextRenderer.Options` — `table.max-width` included — into a field at
+  construction, before the read loop ever started; a `/set` typed mid-session had no way to
+  reach a value already copied two layers up. It now holds only the two things that genuinely
+  never change for a session's lifetime (`colorEnabled`, `quiet`) and rebuilds `Options` fresh
+  on every rendered line, reading `Shell.tableMaxWidth()` each time — `D-22`'s "read through,
+  never capture" discipline, already established for `RuleBase`, applied here to a plain `int`
+  instead of an object. `DrlShell.call()` primes the initial value from the real terminal
+  through a dedicated seam (`Shell.primeTableMaxWidth`) that bypasses `/set`'s own `Outcome`
+  plumbing, since nothing was typed for it to report.
+
+`us-09.adoc`, `us-10.adoc`, `us-23.adoc`, `us-11.adoc` and `us-11a.adoc` are kept only for
+reference, and all seven findings in
+[`milestone-review.adoc`](docs/tasks/M5/milestone-review.adoc) are fixed — one a real code
+defect (`AgendaInspector.fire` did not catch `org.drools.mvel.ConstraintEvaluationException`, so
+an unassigned global referenced via a method call in a rule's *constraint* could crash `/fire`
+outright rather than fail the way `US-11`'s own hazard table predicted; see that story's section
+above for the fix), the other six `solution-design.adoc`/`docs/user-stories.adoc`/`CLAUDE.md`
+prose that had stopped being updated partway through the milestone — `US-09`'s own commit
+correctly amended `D-3`, `D-13`, `C-1` and Open Question 6, but `US-10`'s and `US-23`'s commits
+changed no design prose at all despite the milestone plan assigning each one items to add. All
+now added; see the review for the full list.
 
 Two things from M3 worth knowing before touching the introspection or
 confirmation layers again:

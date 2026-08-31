@@ -68,3 +68,29 @@ Feature: Declare and assign globals
     Then the failure is reported as a rule-execution error naming the global
     And the session remains usable
     And the failure states that the activation is lost and the fact must be re-matched
+
+  # Found characterizing this story's own hazard table (docs/tasks/M5/
+  # milestone-a-complete-rule-language.adoc's own <<globals-hazards>>), not predicted by it: a
+  # constraint that calls a method on an unassigned global throws a type distinct from a
+  # consequence's own exception (ConstraintEvaluationException, not ConsequenceException), and an
+  # early implementation let it escape /fire uncaught rather than reporting it the same way.
+  Scenario: Unassigned global dereferenced in a constraint
+    Given a type "Person" has already been declared:
+      """
+      declare Person
+          name : String
+      end
+      """
+    And a global "java.util.List auditLog" has already been declared
+    And a rule "sizeCheck" already exists:
+      """
+      rule "sizeCheck"
+      when
+          $p : Person(name != null, name.length() == auditLog.size())
+      then
+      end
+      """
+    And I type "/insert Person(name = \"A\")"
+    When I type "/fire"
+    Then the failure is reported as a rule-execution error naming the global
+    And the session remains usable
