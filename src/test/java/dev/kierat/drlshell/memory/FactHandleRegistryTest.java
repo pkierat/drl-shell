@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.kie.api.runtime.rule.FactHandle;
 
 import dev.kierat.drlshell.Shell;
+import dev.kierat.drlshell.engine.RuleBase;
 
 /**
  * T3 (US-16): {@link FactHandleRegistry} in isolation — the bidirectional map between a shell
@@ -329,5 +330,39 @@ class FactHandleRegistryTest {
         registry.reconcile(shell.session().getFactHandles());
 
         assertThat(registry.idOf(bob)).hasValue(2);
+    }
+
+    @Test
+    @DisplayName("US-22: remapAfterSessionReplacement points $N at the new handle, using two "
+            + "genuinely different sessions' own real FactHandles — never a handle from the "
+            + "same session twice, which would not exercise the identity-keyed lookup this "
+            + "method depends on (two FactHandles from different sessions can be equal to "
+            + "each other, measured while building this — see RuleBase's own C-11 section)")
+    void remapAfterSessionReplacementPointsIdsAtTheNewHandle() {
+        try (Shell otherShell = new Shell()) {
+            FactHandleRegistry registry = new FactHandleRegistry();
+            FactHandle oldHandle = shell.session().insert("ann");
+            int id = registry.assign(oldHandle);
+            FactHandle newHandle = otherShell.session().insert("ann");
+
+            registry.remapAfterSessionReplacement(List.of(new RuleBase.HandleRemap(oldHandle, newHandle)));
+
+            assertThat(registry.resolve("$" + id)).hasValue(newHandle);
+        }
+    }
+
+    @Test
+    @DisplayName("an id whose handle is not among the remapped pairs is left untouched — its "
+            + "fact was already retracted before the swap, and the stale handle it holds is "
+            + "already the \"not live\" signal every caller treats it as (measured directly: "
+            + "a new session answers null for a handle from a disposed one, never throws)")
+    void anUnmappedIdIsLeftUntouched() {
+        FactHandleRegistry registry = new FactHandleRegistry();
+        FactHandle ghostHandle = shell.session().insert("already-retracted");
+        int ghostId = registry.assign(ghostHandle);
+
+        registry.remapAfterSessionReplacement(List.of());
+
+        assertThat(registry.resolve("$" + ghostId)).hasValue(ghostHandle);
     }
 }

@@ -393,38 +393,50 @@ class RuleBaseTest {
                 """;
 
         @Test
-        @DisplayName("is refused with a diagnostic naming the attribute, before the engine ever "
-                + "sees it — no fact needs to be present for this, unlike the crash itself")
-        void agendaGroupIsRefusedNamingTheAttribute() {
+        @DisplayName("US-22: installed successfully, inert until focused — the session behind "
+                + "it is silently replaced, reported via a non-empty HandleRemap list")
+        void agendaGroupInstallsAndStaysInertUntilFocused() throws Exception {
             ruleBase = new RuleBase();
             ruleBase.add("src/main/resources/shell/snippet-1.drl", DECLARE_PERSON);
+            FactType personType = ruleBase.factType("Person").orElseThrow();
+            Object ann = personType.newInstance();
+            personType.set(ann, "name", "Ann");
+            personType.set(ann, "age", 30);
+            ruleBase.session().insert(ann);
+            ruleBase.session().fireAllRules();
 
             RuleBase.BuildResult result = ruleBase.add("src/main/resources/shell/snippet-2.drl", GROUPED_RULE);
 
-            assertThat(result).isInstanceOfSatisfying(RuleBase.BuildResult.Rejected.class,
-                    rejected -> assertThat(rejected.failures())
-                            .anySatisfy(f -> assertThat(f.message()).contains("agenda-group")));
-            assertThat(ruleBase.hasRule("grouped")).isFalse();
+            assertThat(result).isInstanceOfSatisfying(RuleBase.BuildResult.Success.class,
+                    success -> assertThat(success.remapped())
+                            .as("the one live fact was carried across the session replacement")
+                            .hasSize(1));
+            assertThat(ruleBase.hasRule("grouped")).isTrue();
+            assertThat(ruleBase.session().fireAllRules())
+                    .as("no group has focus yet — inert, not crashed")
+                    .isZero();
+            ruleBase.session().getAgenda().getAgendaGroup("validate").setFocus();
+            assertThat(ruleBase.session().fireAllRules())
+                    .as("focused, it fires")
+                    .isEqualTo(1);
         }
 
         @Test
-        @DisplayName("ruleflow-group is refused the same way, naming itself rather than "
-                + "agenda-group's own text")
-        void ruleflowGroupIsRefusedNamingItself() {
+        @DisplayName("ruleflow-group installs the same way")
+        void ruleflowGroupInstallsTheSameWay() {
             ruleBase = new RuleBase();
             ruleBase.add("src/main/resources/shell/snippet-1.drl", DECLARE_PERSON);
 
             RuleBase.BuildResult result =
                     ruleBase.add("src/main/resources/shell/snippet-2.drl", RULEFLOW_GROUPED_RULE);
 
-            assertThat(result).isInstanceOfSatisfying(RuleBase.BuildResult.Rejected.class,
-                    rejected -> assertThat(rejected.failures())
-                            .anySatisfy(f -> assertThat(f.message()).contains("ruleflow-group")));
-            assertThat(ruleBase.hasRule("grouped")).isFalse();
+            assertThat(result).isInstanceOf(RuleBase.BuildResult.Success.class);
+            assertThat(ruleBase.hasRule("grouped")).isTrue();
         }
 
         @Test
-        @DisplayName("a plain rule with neither attribute is unaffected")
+        @DisplayName("a plain rule with neither attribute is unaffected — no session "
+                + "replacement, HandleRemap always empty")
         void aPlainRuleIsUnaffected() {
             ruleBase = new RuleBase();
             ruleBase.add("src/main/resources/shell/snippet-1.drl", DECLARE_PERSON);
@@ -438,14 +450,15 @@ class RuleBaseTest {
                     end
                     """);
 
-            assertThat(result).isInstanceOf(RuleBase.BuildResult.Success.class);
+            assertThat(result).isInstanceOfSatisfying(RuleBase.BuildResult.Success.class,
+                    success -> assertThat(success.remapped()).isEmpty());
             assertThat(ruleBase.hasRule("plain")).isTrue();
         }
 
         @Test
-        @DisplayName("redefining an existing rule to add the attribute is refused the same way, "
-                + "leaving the original rule in force")
-        void redefiningARuleToAddTheAttributeIsRefused() {
+        @DisplayName("redefining an existing plain rule to add the attribute installs it the "
+                + "same way — exactly one rule of that name exists afterward")
+        void redefiningARuleToAddTheAttributeInstallsIt() {
             ruleBase = new RuleBase();
             ruleBase.add("src/main/resources/shell/snippet-1.drl", DECLARE_PERSON);
             ruleBase.add("src/main/resources/shell/snippet-2.drl", """
@@ -460,23 +473,37 @@ class RuleBaseTest {
             RuleBase.BuildResult result = ruleBase.replace("src/main/resources/shell/snippet-2.drl",
                     "src/main/resources/shell/snippet-3.drl", GROUPED_RULE);
 
-            assertThat(result).isInstanceOfSatisfying(RuleBase.BuildResult.Rejected.class,
-                    rejected -> assertThat(rejected.failures())
-                            .anySatisfy(f -> assertThat(f.message()).contains("agenda-group")));
-            assertThat(ruleBase.hasRule("grouped"))
-                    .as("the original, ungrouped rule is still in force")
-                    .isTrue();
+            assertThat(result).isInstanceOf(RuleBase.BuildResult.Success.class);
+            assertThat(ruleBase.hasRule("grouped")).isTrue();
+            ruleBase.session().getAgenda().getAgendaGroup("validate").setFocus();
+            assertThat(ruleBase.session().fireAllRules()).isEqualTo(0);
         }
 
         @Test
-        @DisplayName("recovers cleanly: an unrelated install after the refusal still succeeds — "
-                + "the same compensating discipline every rejection path here already proves")
-        void recoversAfterRefusal() {
+        @DisplayName("a broken agenda-group rule is rejected before anything live is touched "
+                + "(P-6) — the probe-before-swap discipline, not the ordinary compensating one")
+        void aBrokenAgendaGroupRuleIsRejectedTouchingNothingLive() {
             ruleBase = new RuleBase();
             ruleBase.add("src/main/resources/shell/snippet-1.drl", DECLARE_PERSON);
-            ruleBase.add("src/main/resources/shell/snippet-2.drl", GROUPED_RULE);
+            KieSession before = ruleBase.session();
 
-            RuleBase.BuildResult result = ruleBase.add("src/main/resources/shell/snippet-3.drl", """
+            RuleBase.BuildResult result = ruleBase.add("src/main/resources/shell/snippet-2.drl", """
+                    package shell;
+                    rule "broken"
+                        agenda-group "validate"
+                    when
+                        $p : NoSuchType(age >= 18)
+                    then
+                    end
+                    """);
+
+            assertThat(result).isInstanceOf(RuleBase.BuildResult.Rejected.class);
+            assertThat(ruleBase.hasRule("broken")).isFalse();
+            assertThat(ruleBase.session())
+                    .as("the probe rejected the candidate before any live session was disposed")
+                    .isSameAs(before);
+
+            RuleBase.BuildResult recovery = ruleBase.add("src/main/resources/shell/snippet-3.drl", """
                     package shell;
                     rule "plain"
                     when
@@ -484,15 +511,14 @@ class RuleBaseTest {
                     then
                     end
                     """);
-
-            assertThat(result).isInstanceOf(RuleBase.BuildResult.Success.class);
+            assertThat(recovery).isInstanceOf(RuleBase.BuildResult.Success.class);
         }
 
         @Test
         @DisplayName("D1/D2 closed end to end: a fact already present when the grouped rule is "
-                + "submitted no longer crashes the process — the refusal is the only outcome, "
-                + "with or without a matching fact live")
-        void refusedEvenWithAMatchingFactAlreadyLive() throws Exception {
+                + "submitted no longer crashes the process — it installs, and the fact is "
+                + "carried across, eligible for the new group once focused")
+        void installsCleanlyEvenWithAMatchingFactAlreadyLive() throws Exception {
             ruleBase = new RuleBase();
             ruleBase.add("src/main/resources/shell/snippet-1.drl", DECLARE_PERSON);
             Object ann = ruleBase.factType("Person").orElseThrow().newInstance();
@@ -503,11 +529,14 @@ class RuleBaseTest {
 
             RuleBase.BuildResult result = ruleBase.add("src/main/resources/shell/snippet-2.drl", GROUPED_RULE);
 
-            assertThat(result).isInstanceOf(RuleBase.BuildResult.Rejected.class);
+            assertThat(result).isInstanceOf(RuleBase.BuildResult.Success.class);
             assertThatCode(() -> ruleBase.session().fireAllRules())
-                    .as("D1: /fire itself must remain reachable — nothing was ever installed "
-                            + "for it to crash on")
+                    .as("D1: /fire itself must remain reachable")
                     .doesNotThrowAnyException();
+            ruleBase.session().getAgenda().getAgendaGroup("validate").setFocus();
+            assertThat(ruleBase.session().fireAllRules())
+                    .as("the carried-over fact matches the newly focused group")
+                    .isEqualTo(1);
         }
     }
 

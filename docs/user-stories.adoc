@@ -483,6 +483,16 @@ a located error naming the attribute, before the resource ever reaches the engin
 `RuleBase.checkAgendaGroupAttribute`, the same narrow pre-check discipline `C-7`'s own
 `checkExtendsClause` already established. A rule author sees a stated refusal, never a crash.
 
+*Second correction, `US-22`.* `agenda-group`/`ruleflow-group` now work — `RuleBase
+.installCarryingAgendaGroup` replaced the refusal above with the session-replacement primitive
+this section's first correction named. This scenario's own listed attributes stay "salience,
+no-loop or lock-on-active": `agenda-group` is proven by `US-22`'s own four scenarios instead of
+being folded back in here, the same "the surface arrives before the dedicated consumer" split
+this document already uses elsewhere (e.g. `US-10`'s own note on `/query name`) — a rule
+carrying `agenda-group` needs a session replacement and a re-armed-agenda consequence (`US-22`'s
+own amendment note, `C-19`) neither of which any *other* attribute in this scenario has, so
+proving it here would understate what it actually costs.
+
 === US-09 Define functions
 
 [quote]
@@ -1546,6 +1556,21 @@ Scenario: Salience is honoured
   Then the per-rule report lists them in the order they actually fired
 ----
 
+NOTE: *Installing a rule carrying `agenda-group`/`ruleflow-group` re-arms every fact already
+present, not only against the new rule.* `solution-design.adoc` `C-11`'s own correction found
+the only way to make the attribute work at all is a session replacement — the live session is
+disposed and a fresh one takes over, with every fact re-inserted by the same object reference.
+`C-19` (`solution-design.adoc`) is what that costs: a session cannot be handed an agenda, so
+every carried-over fact is eligible to match and fire again, against *every* rule it had
+already fired over, not only the one whose installation triggered the swap. None of this
+story's own four scenarios exercises that shape (each installs a grouped rule before any fact
+is live, or fires one already installed), so it was not obvious from the acceptance criteria
+alone — stated here because `P-1` requires it stated somewhere, and reported to the author
+through `Outcome.SessionRefreshed`, naming how many facts were carried over, whenever it
+actually happens. A rule/query/type submission that carries no such attribute is completely
+unaffected — this is the one construct in the whole language that costs a session replacement
+to define, and it costs it *only when defined*, never on every later `/fire`.
+
 '''
 
 == Epic D: Querying
@@ -2085,13 +2110,14 @@ Scenario: Completion never blocks
   Then completion is computed without stalling the prompt, and never mutates the session
 ----
 
-NOTE: *"or /fire --agenda-group"* and *"or agenda groups are offered"* are unreachable at the
-time this story ships — `/fire --agenda-group` does not exist yet (`US-22`, Wave 3, gated on
-`solution-design.adoc`'s own corrected `C-11`). `ShellCompleter` offers no candidates for a
-command that is not registered; the same "surface arrives before the dedicated consumer" shape
-`US-10`'s own deferred completion `NOTE` already accepted for `/query name`. No change to this
-story's own code is needed once `US-22` ships — agenda-group names become a fourth
-definition-name source the same way `/query name` became reachable the moment `US-23` shipped.
+NOTE: *"or /fire --agenda-group" and "or agenda groups are offered" are now proven, not merely
+reachable.* Both were unreachable at the time this story shipped — `/fire --agenda-group` did
+not exist yet (`US-22`, Wave 3) — and `ShellCompleter.dispatchArgumentCompletion`'s own "fire"
+case was left as a named, empty arm rather than an absent one for exactly this reason. Filled
+in once `US-22` shipped: every distinct agenda group some active rule declares, matching what
+was typed after the flag — the identical "surface arrives before the dedicated consumer" shape
+`US-10`'s own deferred completion `NOTE` already accepted for `/query name`, closed the same
+way `US-23` closed that one.
 
 === US-34 Keep history between sessions
 

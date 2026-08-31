@@ -62,6 +62,26 @@ Feature: Complete names with Tab
     When I press Tab after typing "/rules adu"
     Then "adult" is offered
 
+  Scenario: Complete an agenda group name (US-22)
+    Given a type "Person" has already been declared:
+      """
+      declare Person
+          name : String
+          age  : int
+      end
+      """
+    And a rule "validate" already exists:
+      """
+      rule "validate"
+          agenda-group "validate"
+      when
+          $p : Person(age >= 18)
+      then
+      end
+      """
+    When I press Tab after typing "/fire --agenda-group val"
+    Then "validate" is offered
+
   Scenario: Complete a path
     Given a file "scenario.dsh" exists in the completion sandbox directory
     When I press Tab after typing "/open <dir>/scen"

@@ -6,7 +6,7 @@
 :sectnumlevels: 3
 :icons: font
 :source-highlighter: rouge
-:revnumber: 1.24
+:revnumber: 1.26
 :revdate: 2026-08-31
 
 [abstract]
@@ -27,6 +27,48 @@ running it — see <<constraints>>. Nothing in that section is inference.
 [cols="1,1,4",options="header"]
 |===
 | Version | Date | Change
+
+| 1.26 | 2026-08-31
+| `US-22` (`docs/tasks/M7/us-22.adoc`) ships — "Fire a single agenda group," third of Wave 3
+  and the item the milestone plan itself called out as the only one left that could still cost
+  more than it looked. `agenda-group`/`ruleflow-group` now *work*: `RuleBase
+  .installCarryingAgendaGroup` replaces `checkAgendaGroupAttribute`'s outright refusal with the
+  session-replacement primitive `<<c11>>`'s own correction predicted, following the identical
+  "probe before mutating" discipline `C-18`/Open Question 12/`US-11`'s globals already
+  established — a candidate is proven clean in a throwaway build before the live session is
+  ever disposed, so a rejection touches nothing (P-6). `/fire --agenda-group <g>` and `/agenda`
+  ship alongside it; the latter reads a persistent, session-lifetime `AgendaEventListener`
+  (`RuleBase.pendingActivations`) built entirely from public `kie-api` events
+  (`matchCreated`/`matchCancelled`/`afterMatchFired`) — `kie-internal`'s `InternalAgenda` was
+  considered and was not necessary, the same trade this project already declined once for a
+  narrower question (`ShellCompleter`'s "pending work is visible", `US-33`). **Measured, not
+  merely reasoned:** two `FactHandle`s from two different `KieSession`s can be `equals()` to
+  each other (the same "first fact inserted" shape in both), so the old-to-new correlation a
+  session swap needs is built by list position, never by a map keyed on the old handle — pinned
+  in `FactHandleRegistry.remapAfterSessionReplacement`. **Measured, also not merely reasoned,**
+  that the dance is needed only for the KieBase's own zero-to-one agenda-group transition — a
+  second (or later) grouped rule, or a removal, does not reproduce the crash live — and that
+  `installCarryingAgendaGroup` deliberately does not try to detect that distinction and skip the
+  swap for a "later" one, trading a redundant swap for never depending on a narrower rule this
+  project has not stress-tested further. `C-19`'s own re-armed-agenda hazard is unavoidable, not
+  a defect: every fact carried across the swap is eligible to fire again against *every* rule it
+  had already fired over, reported through `Outcome.SessionRefreshed`. `US-08`'s "Rule
+  attributes are respected" scenario is amended to prove the attribute for real.
+
+| 1.25 | 2026-08-31
+| `US-13` (`docs/tasks/M7/us-13.adoc`) ships, fourth of Wave 2 and the last item the milestone
+  plan named as needing genuinely new mechanism — "the only story in the document that hands
+  the terminal to another process and takes it back." `/edit`/`/edit <id>` ship: `EditCommand`
+  is an ordinary `ShellCommand`, and `EditorInvoker` (`String -> EditResult`) is a plain,
+  JLine-free interface it depends on — `Shell` holds an `Optional<EditorInvoker>`, empty until
+  `DrlShell.runInteractive` wires in a real `TerminalEditorInvoker` once it has a `Terminal`.
+  **An empty gateway and a present one answering `Unavailable` are two different claims**: the
+  first is `US-35`'s own "Interactive-only commands degrade cleanly" (a skipped `Outcome.NoOp`,
+  never halting a script with no `--keep-going`), the second is this story's own "No editor
+  available" (a genuine `Outcome.EditorUnavailable` error) — collapsing the two into one default
+  lambda was the first design tried and was wrong, caught by a `ScriptDriverTest` case. A saved
+  edit replays through `ScriptRunner`, the identical primitive `/open`/`-f` already use, so
+  `/edit <id>`'s redefinition behaviour (`US-14`) is inherited for free.
 
 | 1.24 | 2026-08-31
 | `US-34` (`docs/tasks/M7/us-34.adoc`) ships, second of Wave 2 — "`US-31`'s store, persisted...
@@ -1267,22 +1309,48 @@ Both are wrong, measured directly against `kie-api`:
   disposed; touching the agenda group on the live session beforehand does not help either — the
   damage is specifically to sessions attached *when the update happens*.
 
-*Therefore, corrected:* `agenda-group`/`ruleflow-group` are not usable through this project's
-*current* command surface — `Shell` never disposes and replaces the live session merely to
-install a rule — but the underlying engine limitation is no longer "no workaround," it is "a
-workaround that costs a session replacement." `US-08`'s "Rule attributes are respected" scenario
-still drops this attribute from what it proves; `lock-on-active` is still proved instead against
-the default `MAIN` group. Two things changed by this correction: the crash is closed *without*
-waiting for `US-22` — `RuleBase.checkAgendaGroupAttribute` refuses the attribute outright at
-submission, before the engine ever sees it, the milestone's first commit and the same narrow
-pre-check discipline `C-7`'s `checkExtendsClause` already established — and `US-22` itself is
-unblocked, at the cost of the session-replacement primitive this section's own measurement
-names, which `US-22`'s own task plan must build and account for against `D-22`.
+*Therefore, corrected:* the underlying engine limitation is not "no workaround," it is "a
+workaround that costs a session replacement." Two things followed from that correction, landed
+in two separate commits of the same milestone: the crash was closed first, *without* waiting
+for `US-22` — `RuleBase.checkAgendaGroupAttribute` refused the attribute outright at submission,
+before the engine ever saw it — and `US-22` itself then replaced that refusal with the real
+workaround.
+
+*`US-22` (M7): the attribute now works.* `RuleBase.installCarryingAgendaGroup` is the
+session-replacement primitive this section's own measurement named. A resource carrying either
+attribute is proven clean in a throwaway build first (the "probe before mutating" discipline
+`C-18`/Open Question 12/`US-11`'s globals already established, reused here as a fourth
+instance, so a rejection touches nothing live); only once proven does the live session actually
+get disposed, the real build promoted, and a fresh session taken from the same container, with
+every live fact re-inserted by the same object reference and every `FactHandle` re-paired *by
+list position*, never by `equals()` — measured directly that two `FactHandle`s from two
+different sessions can be equal to each other (the same "first fact inserted" shape in both),
+which would make a naive map keyed by the old handle unsound. `US-08`'s "Rule attributes are
+respected" scenario is amended to prove the attribute for real, rather than continuing to drop
+it; see that story's own amendment note.
+
+*Measured, not merely reasoned, that the dance is needed only for the transition itself.*
+Installing a *second* (or later) agenda-group rule, or removing one, on a session that already
+survived the swap once, does not reproduce the crash — the trigger is specific to the KieBase's
+own transition from zero agenda groups to one. `installCarryingAgendaGroup` does not attempt to
+detect that distinction and skip the dance for a "later" rule: every install whose own content
+carries the attribute is probed and swapped unconditionally, trading a redundant swap on the
+rare later case for never depending on a narrower rule this project has not stress-tested beyond
+the one measurement above. `remove()` needs no equivalent special-casing at all — measured
+directly that removing an agenda-group-carrying rule, live, does not crash.
+
+*`C-19`'s own re-armed-agenda hazard is the unavoidable cost, not a defect this design failed to
+prevent.* A session cannot be handed an agenda (`C-19`), so every fact re-inserted after the
+swap is eligible to match and fire again — against *every* rule it had already fired over, not
+only the one that made the swap necessary. `Shell.submitRule` reports the count through
+`Outcome.SessionRefreshed`, and `US-22`'s own `P-1` amendment states the consequence plainly
+rather than leaving it to be discovered.
 
 Where enforced: `RuleAttributeContractTest` pins the raw engine's own crash, unchanged — it is a
 characterization test of Drools, not of this project's code, and the crash it pins is still
 exactly what the bare engine does. `RuleBaseTest`'s own `AgendaGroupAttribute` nested class pins
-`checkAgendaGroupAttribute`'s refusal, the layer this project adds on top.
+`installCarryingAgendaGroup`'s real behaviour: successful installation, the probe's own P-6
+guarantee for a broken candidate, and the carried-over fact's own eligibility once focused.
 
 [#c12]
 === C-12 `fireAllRules`'s bound signal and its thrown-consequence wrapper
@@ -2642,6 +2710,21 @@ requires for <<c14>>, and would have gone on re-reading it out of the *discarded
 ever. That is this decision's closing warning happening one level further in than the level it
 warns about, and it is invisible at the call site: the fix is `() -> ruleBase().kiePackage()`,
 with no signature changed anywhere.
+
+*Third correction, from `US-22` (M7): the family has a fourth member, one level further in than
+either of the first two — inside `RuleBase` itself, not inside `Shell`.* `RuleBase.session` was
+`final` until `US-22` needed it not to be: installing a rule carrying `agenda-group`/
+`ruleflow-group` (<<c11>>) can only be done by disposing the live session and taking a fresh one
+from the same container, and `RuleBase`'s own `close()`, `factType()`, `session()` and the whole
+build protocol all read the field directly rather than through a second layer of indirection —
+so the fix is not a new supplier, it is the field losing `final` and every internal read
+happening through the field at the point of use, the identical "read through, never capture"
+discipline this decision already established one layer up. `RuleBase.pendingActivations()`
+(`US-22`'s own persistent match tracker, <<c11>>) is reattached at the same two points the
+session itself is replaced — the constructor, and `installCarryingAgendaGroup` — for the
+identical reason `RuleBaseInspector`'s own re-read fix mattered: a tracker attached once and
+never revisited would go on watching a disposed session's own listener queue, forever silent
+after the first swap.
 
 *What was deliberately left undone, and closed by `US-03`:* the swap itself makes every command
 reach the live rule base and nothing more — `FactHandleRegistry` and `SnippetStore` still held

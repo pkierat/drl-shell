@@ -56,6 +56,23 @@ public sealed interface Outcome {
             List<FieldSpec> fields) implements Outcome {}
 
     /**
+     * US-22: {@code inner} is the rule's own ordinary {@link Defined}/{@link Replaced} —
+     * submitting it introduced or changed a resource carrying {@code agenda-group}/
+     * {@code ruleflow-group}, which {@code RuleBase} cannot do without replacing the live
+     * session (C-11). {@code refiredEligibleCount} is how many live facts were carried across
+     * that replacement, by the same object reference — every one of them is now eligible to
+     * match and fire again, including against a rule that had already consumed it once (C-19:
+     * a session cannot be handed an agenda, so this is not avoidable while the attribute is
+     * supported at all). {@code isFailure()} defers to {@code inner} — this wrapper states an
+     * additional fact about a success, it does not change whether the submission succeeded.
+     */
+    record SessionRefreshed(Outcome inner, int refiredEligibleCount) implements Outcome {
+        @Override public boolean isFailure() {
+            return inner.isFailure();
+        }
+    }
+
+    /**
      * A declared type was redefined (US-14, D-5): every live fact of that type was retracted
      * <em>before</em> the replace was attempted (C-13 — a stale handle's retraction is a
      * silent no-op, so it must happen first) and is listed in {@code retracted}, in the
@@ -220,6 +237,40 @@ public sealed interface Outcome {
             return true;
         }
     }
+
+    /**
+     * {@code /fire --agenda-group <g>} (US-22): {@code group} ran to completion without a
+     * consequence throwing — otherwise identical to {@link RulesFired}, kept as its own record
+     * rather than an added field so the common, ungrouped {@code /fire} never carries an empty
+     * or {@code null} group name it has no use for.
+     */
+    record AgendaGroupFired(String group, int total, List<RuleFiring> byRule, boolean limitReached,
+            String consequenceOutput) implements Outcome {}
+
+    /** {@code /fire --agenda-group <g>} (US-22): a consequence threw — {@link FireFailed}'s own shape, with the group named. */
+    record AgendaGroupFireFailed(String group, int firedBeforeFailure, List<RuleFiring> byRule, String ruleName,
+            String message, @Nullable Throwable cause, String consequenceOutput) implements Outcome {
+        @Override public boolean isFailure() {
+            return true;
+        }
+    }
+
+    /**
+     * {@code /agenda} (US-22): every pending activation, grouped by agenda group (the default
+     * group renders as {@code "MAIN"}, {@code kie-api}'s own name for it — {@code
+     * AgendaGroup.MAIN}), each group's own entries in firing order (salience descending, ties
+     * broken by creation order — the same tie-break a single group's real firing already uses).
+     * Groups themselves are listed {@code MAIN} first, then every other name encountered,
+     * alphabetically — this class does not attempt to reflect focus-stack order, which
+     * {@code kie-api} does not expose.
+     */
+    record AgendaListed(List<PendingActivationGroup> groups) implements Outcome {}
+
+    /** One agenda group's own pending activations, in firing order, for {@link AgendaListed}. */
+    record PendingActivationGroup(String group, List<PendingActivation> activations) {}
+
+    /** One pending activation: the rule it would fire, and the facts it matched, rendered. */
+    record PendingActivation(String ruleName, List<String> matchedFacts) {}
 
     /**
      * {@code /query <patterns>} (US-24): an ad-hoc query's matches. {@code columns} is

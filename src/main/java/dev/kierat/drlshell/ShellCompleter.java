@@ -121,11 +121,9 @@ public final class ShellCompleter implements Completer {
             case "rules" -> completeRuleNames(argsSoFar, candidates);
             case "drop" -> completeDropTargets(argsSoFar, candidates);
             case "insert", "facts", "delete", "update" -> completeTypeOrField(lastTopLevelSegment(argsSoFar), candidates);
-            // /fire --agenda-group: no candidates yet — US-22 (Wave 3) is unbuilt, the
-            // narrowing docs/tasks/M7/us-33.adoc's own task T1/T5 both record. Left as an
-            // explicit no-op arm, not merely absent from the switch, so the seam is easy to
-            // find once US-22 ships.
-            case "fire" -> { /* see comment above */ }
+            // US-22: the seam docs/tasks/M7/us-33.adoc's own task T1/T5 left named and empty —
+            // filled in now that /fire --agenda-group exists.
+            case "fire" -> completeAgendaGroupNames(argsSoFar, candidates);
             default -> { /* no completion source for this command */ }
         }
     }
@@ -234,6 +232,23 @@ public final class ShellCompleter implements Completer {
         for (RuleBaseInspector.RuleAttributes rule : shell.ruleBaseInspector().rules()) {
             if (rule.name().startsWith(typedSoFar)) {
                 candidates.add(new Candidate(rule.name()));
+            }
+        }
+    }
+
+    private static final String AGENDA_GROUP_FLAG = "--agenda-group ";
+
+    /** {@code /fire --agenda-group <g>} (US-22): every distinct group name some rule declares. */
+    private void completeAgendaGroupNames(String argsSoFar, List<Candidate> candidates) {
+        if (!argsSoFar.startsWith(AGENDA_GROUP_FLAG)) {
+            return;
+        }
+        String typedSoFar = argsSoFar.substring(AGENDA_GROUP_FLAG.length());
+        java.util.LinkedHashSet<String> offered = new java.util.LinkedHashSet<>();
+        for (RuleBaseInspector.RuleAttributes rule : shell.ruleBaseInspector().rules()) {
+            String group = rule.agendaGroup();
+            if (group != null && group.startsWith(typedSoFar) && offered.add(group)) {
+                candidates.add(new Candidate(group));
             }
         }
     }

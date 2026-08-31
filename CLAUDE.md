@@ -793,6 +793,66 @@ document that hands the terminal to another process and takes it back." `/edit` 
   every one of the story's own scenarios actually describes. `docs/user-stories.adoc` gets a
   `NOTE` saying so, the same discipline `US-34`'s own scope-boundary `NOTE` already used.
 
+**`US-22` is done** ([`us-22.adoc`](docs/tasks/M7/us-22.adoc)), third of Wave 3 and the item the
+milestone plan itself flagged as "the only remaining item that can still be found to cost more
+than it looks." `agenda-group`/`ruleflow-group` now *work* — `/fire --agenda-group <g>` and
+`/agenda` both ship, and `RuleBase.checkAgendaGroupAttribute`'s outright refusal (the crash-fix
+commit's own Design 1) is gone, replaced by the session-replacement primitive `C-11`'s own
+correction predicted. Five things to know:
+
+* **`RuleBase.installCarryingAgendaGroup` probes before it ever disposes anything — a fourth
+  instance of this project's own "probe before mutating" discipline (C-18, Open Question 12,
+  US-11's globals), and the thing that makes a broken agenda-group rule cost nothing (P-6).**
+  The candidate is built once, off to the side, in a throwaway `KieFileSystem`/`KieBuilder`
+  with no `KieContainer` at all — the identical "cold build" shape the milestone's own
+  measurement already found crash-free for this attribute. Only once proven clean does
+  anything live change: every fact is read out of the session (a disposed session throws on
+  `getObject`, so this must happen first), the session is disposed, the real build is
+  promoted, and a fresh session from the same container gets every fact re-inserted by the
+  same object reference.
+* **Measured, not merely reasoned, that the dance is needed only for the KieBase's own
+  zero-to-one agenda-group transition — a second (or later) grouped rule, or a removal, does
+  not reproduce the crash on a live session.** `installCarryingAgendaGroup` does not try to
+  detect that distinction and skip the dance for a "later" rule: every install whose own
+  content carries the attribute is probed-and-swapped unconditionally. A narrower design would
+  save a redundant swap on the common later case; this one trades that for never depending on
+  a rule this project has stress-tested exactly once, given a wrong guess here costs a crashed
+  process, not a wrong answer.
+* **Two `FactHandle`s from two different `KieSession`s can be `equals()` to each other —
+  measured directly, and the reason `RuleBase.HandleRemap` pairs are correlated by list
+  position, never by a map keyed on the old handle.** The first fact inserted into any two
+  sessions prints and compares identically (`.equals()` true, `==` false).
+  `FactHandleRegistry.remapAfterSessionReplacement` uses an `IdentityHashMap` for the same
+  reason, and an id whose handle is not among the remapped pairs (its fact already retracted
+  before the swap) is left untouched — the *existing* "a foreign or stale handle answers null,
+  never throws" discipline (C-21) already covers it, confirmed directly against a real
+  disposed-session handle before trusting that claim.
+* **`/agenda` reads a persistent `AgendaEventListener`, attached for the whole life of
+  whichever session is currently live, entirely through public `kie-api` events — not
+  `kie-internal`.** `Agenda`/`AgendaGroup` (`kie-api`) expose neither a listing nor a count,
+  confirmed by reading the class files directly; `kie-internal`'s `InternalAgenda` was read and
+  was not used — this project already declined that exact trade once, for a narrower question
+  (`ShellCompleter`'s "pending work is visible", `US-33`). An `AgendaFilter` rejecting every
+  match was considered and rejected for a sharper reason: `IncrementalRuleBaseTest`'s own
+  already-pinned finding that a filtered-out match is *discarded*, not deferred — using one to
+  "peek" would have destroyed the very activations `/agenda` only means to inspect.
+  **`RuleBase.session().fireAllRules(0)` must run before every `/agenda` read** — found by a
+  failing test, not predicted: Phreak's own propagation is lazy for a fact inserted against an
+  *already-existing* rule too, not only for a rule added after a fact (`C-10`'s own narrower
+  shape), so a match is invisible to the listener until something forces evaluation. Bound `0`
+  is the same genuine no-op `AgendaInspector.Bound.of(0)`/`Shell.primeAgendaIfSafe` already
+  rely on — nothing ever fires because of it.
+* **`Outcome.SessionRefreshed(inner, refiredEligibleCount)` wraps rather than extends
+  `Defined`/`Replaced`, the identical shape `Outcome.EditSubmitted` (US-13) already established
+  for "an existing outcome plus one more fact the caller needs."** Touching either of those
+  ~fifty-call-site records for one construct's own rare side effect would have been the wrong
+  trade. The wrapper appears only when a fact was actually carried over — a grouped rule
+  defined before any fact exists renders as a plain `Defined`, no noise (P-8 protects
+  information that exists, not the absence of any). `C-19`'s own re-armed-agenda hazard is
+  what the count reports: every carried-over fact is eligible to fire again against *every*
+  rule it had already fired over, not only the newly (or newly changed) grouped one — stated
+  as `US-22`'s own `P-1` amendment, not left to be discovered.
+
 Two things from M3 worth knowing before touching the introspection or
 confirmation layers again:
 
@@ -892,12 +952,15 @@ it bites:
   must call it too; `/fire` itself never reasons about `C-10` at all.
 - **A rule's non-default `agenda-group`/`ruleflow-group` crashes the raw engine** — not because
   of the attribute itself, and not because a rule is "added after the session exists" (`C-11`,
-  corrected M7): the real trigger is a *live session attached at update time*, and a workaround
-  exists (dispose, update, take a new session from the same container). `RuleBase
-  .checkAgendaGroupAttribute` refuses the attribute outright at submission, before the engine
-  ever sees it — the crash itself is closed regardless of whether `US-22` ships; `US-22` is what
-  would make the attribute actually *work*, and needs the session-replacement primitive `C-11`
-  now names.
+  corrected M7): the real trigger is a *live session attached at update time*, only for the
+  KieBase's own zero-to-one agenda-group transition (a second group, or a removal, is safe
+  live, measured). `RuleBase.installCarryingAgendaGroup` (`US-22`) is now what the engine
+  actually needs: prove the candidate clean in a throwaway build first (no live state touched
+  on a rejection), then dispose the live session, promote for real, and take a fresh one from
+  the same container, re-inserting every fact by the same object reference and pairing old and
+  new `FactHandle`s *by list position*, never by `equals()` (two handles from different
+  sessions can be equal to each other, measured). `C-19`'s re-armed-agenda hazard is the
+  unavoidable cost, reported via `Outcome.SessionRefreshed`.
 - **A stale fact handle cannot be retracted** (`C-13`). After a `declare` is replaced,
   `delete(handle)` against a fact of that type returns normally and does nothing. Resolved for
   real callers by `US-14`: `Shell.submitDeclaration` now collects, renders and retracts every

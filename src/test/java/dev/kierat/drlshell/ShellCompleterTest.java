@@ -126,8 +126,19 @@ class ShellCompleterTest {
     }
 
     @Test
-    @DisplayName("/fire --agenda-group offers nothing - US-22 is unbuilt")
-    void fireAgendaGroupOffersNothingYet() {
-        assertThat(complete("/fire --agenda-group va")).isEmpty();
+    @DisplayName("US-22: /fire --agenda-group offers every distinct group some active rule declares")
+    void fireAgendaGroupOffersDeclaredGroupNames() {
+        shell.execute("declare Person\n    age : int\nend");
+        shell.execute("rule \"validate\"\n    agenda-group \"validate\"\nwhen $p : Person(age >= 18)\nthen end");
+
+        List<String> values = complete("/fire --agenda-group va").stream().map(Candidate::value).toList();
+
+        assertThat(values).containsExactly("validate");
+    }
+
+    @Test
+    @DisplayName("/fire with no --agenda-group flag offers nothing — a bare numeric bound has no completion source")
+    void firePlainOffersNothing() {
+        assertThat(complete("/fire ")).isEmpty();
     }
 }

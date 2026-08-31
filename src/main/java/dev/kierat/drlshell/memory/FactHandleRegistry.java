@@ -1,6 +1,7 @@
 package dev.kierat.drlshell.memory;
 
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -9,6 +10,8 @@ import java.util.OptionalInt;
 import java.util.Set;
 
 import org.kie.api.runtime.rule.FactHandle;
+
+import dev.kierat.drlshell.engine.RuleBase;
 
 /**
  * The bidirectional map between a shell id ({@code $1}, {@code $2}, …) and a Drools
@@ -167,6 +170,36 @@ public final class FactHandleRegistry {
     public void reset() {
         byId.clear();
         nextId = 1;
+    }
+
+    /**
+     * US-22: after {@code RuleBase} replaces the live session (installing a rule that carries
+     * {@code agenda-group}/{@code ruleflow-group}, C-11), every {@code $N} must keep meaning
+     * what it meant before the swap — this is what makes that true. Keyed by <em>identity</em>,
+     * never {@link FactHandle#equals}: measured directly that two {@code FactHandle}s from two
+     * different {@code KieSession}s can be equal to each other (the same "first fact inserted"
+     * shape in both sessions), which would make a plain {@code HashMap} lookup unsound here —
+     * an {@link IdentityHashMap} is what actually correlates "this exact old object" to its
+     * replacement, the same object identity {@code RuleBase} paired them by in the first place.
+     *
+     * <p>An id whose handle is not among {@code remapped} is left untouched — its fact was
+     * already retracted before the swap (a rule's own consequence, {@link #reconcile}'s own
+     * documented gap), so the handle it holds was already stale before this call, in exactly
+     * the sense {@code /facts}/{@code /update}/{@code /delete} already treat as "not live":
+     * dereferencing it against the new session answers {@code null}, never throws (measured
+     * directly against a real {@code KieSession} before trusting this).
+     */
+    public void remapAfterSessionReplacement(List<RuleBase.HandleRemap> remapped) {
+        Map<FactHandle, FactHandle> byOldIdentity = new IdentityHashMap<>();
+        for (RuleBase.HandleRemap pair : remapped) {
+            byOldIdentity.put(pair.oldHandle(), pair.newHandle());
+        }
+        for (Map.Entry<Integer, FactHandle> entry : byId.entrySet()) {
+            FactHandle newHandle = byOldIdentity.get(entry.getValue());
+            if (newHandle != null) {
+                entry.setValue(newHandle);
+            }
+        }
     }
 
     private static OptionalInt parseId(String id) {

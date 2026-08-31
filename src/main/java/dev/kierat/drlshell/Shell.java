@@ -151,16 +151,18 @@ public final class Shell implements AutoCloseable {
         // out of CommandRegistry's registration order with no second, separately-maintained
         // ordering table. /eval (US-09) is this registry's fifth real entry, /edit (US-13)
         // its sixth, /insert (US-16 task T7) its seventh, /facts (US-20 task T5) its eighth,
-        // /fire (US-21 task T5) its ninth, /global and /globals (US-11) its tenth and
-        // eleventh — Working Memory's own block, extended once a global's *value* became
-        // session state to inspect, the same category /facts already belongs to even though
-        // the bare `global` keyword's own Epic is B, like a function's or a query's — /query
-        // (US-24 task T5) its twelfth, /delete (US-18 task T5) its thirteenth, /update
-        // (US-17 task T5) its fourteenth, /list (US-26 task T5) its fifteenth, /rules and
-        // /types (US-28 task T6) its sixteenth and seventeenth, /drop (US-27 task T5) its
-        // eighteenth, /save (US-29 task T5) its nineteenth, /open (US-30 task T5) its
-        // twentieth, /history and /! (US-31) its twenty-first and twenty-second — every other
-        // /command is reported as unknown (US-05) until its own story lands.
+        // /fire (US-21 task T5) its ninth, /agenda (US-22) its tenth — registered right after
+        // /fire, the command it reads the identical live pending-activation state for — /global
+        // and /globals (US-11) its eleventh and twelfth — Working Memory's own block, extended
+        // once a global's *value* became session state to inspect, the same category /facts
+        // already belongs to even though the bare `global` keyword's own Epic is B, like a
+        // function's or a query's — /query (US-24 task T5) its thirteenth, /delete (US-18 task
+        // T5) its fourteenth, /update (US-17 task T5) its fifteenth, /list (US-26 task T5) its
+        // sixteenth, /rules and /types (US-28 task T6) its seventeenth and eighteenth, /drop
+        // (US-27 task T5) its nineteenth, /save (US-29 task T5) its twentieth, /open (US-30
+        // task T5) its twenty-first, /history and /! (US-31) its twenty-second and
+        // twenty-third — every other /command is reported as unknown (US-05) until its own
+        // story lands.
         //
         // /classpath, /reset and /set are registered second, third and fourth, right after
         // /help and ahead of /eval: registration order *is* /help's topic order, and the three
@@ -208,7 +210,8 @@ public final class Shell implements AutoCloseable {
                 new FactsCommand(factHandleRegistry, factCodec, this::session,
                         name -> ruleBase().factType(name), this::ruleBase, this::primeAgendaIfSafe,
                         this::rulePreamble),
-                new FireCommand(this::session),
+                new FireCommand(this::session, ruleBaseInspector),
+                new AgendaCommand(this::ruleBase, ruleBaseInspector, factCodec),
                 new GlobalCommand(this::session, factCodec),
                 new GlobalsCommand(this::ruleBase, factCodec),
                 new QueryCommand(this::ruleBase, this::primeAgendaIfSafe, this::rulePreamble, factCodec, snippetStore),
@@ -1056,10 +1059,19 @@ public final class Shell implements AutoCloseable {
         RuleBase.BuildResult result = build(path, content, previousActive.orElse(null));
 
         return switch (result) {
-            case RuleBase.BuildResult.Success ignored -> {
+            case RuleBase.BuildResult.Success(var remapped) -> {
                 SnippetStore.InstallResult install =
                         snippetStore.installRule(definedName, verbatimSource, path);
-                yield ruleOutcome(install, definedName, previousActive.orElse(null));
+                Outcome outcome = ruleOutcome(install, definedName, previousActive.orElse(null));
+                // US-22: non-empty only when this submission carried agenda-group/
+                // ruleflow-group and RuleBase replaced the live session for it (C-11) — every
+                // other rule submission's remapped is always empty, so this never fires for
+                // the common case.
+                if (!remapped.isEmpty()) {
+                    factHandleRegistry.remapAfterSessionReplacement(remapped);
+                    yield new Outcome.SessionRefreshed(outcome, remapped.size());
+                }
+                yield outcome;
             }
             case RuleBase.BuildResult.Rejected(var failures) ->
                     rejected(failures, preamble.lineCount(), verbatimSource);

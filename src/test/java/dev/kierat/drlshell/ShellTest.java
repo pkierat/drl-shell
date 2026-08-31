@@ -407,10 +407,11 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("C-11 (corrected, M7): a rule carrying agenda-group is rejected, located "
-                + "and naming the attribute — the milestone plan's own D1: this used to be "
-                + "accepted and confirmed by name, then crash the process at the next /fire")
-        void aRuleCarryingAgendaGroupIsRejected() {
+        @DisplayName("US-22: a rule carrying agenda-group installs as an ordinary Defined when "
+                + "no fact is live to carry over — the milestone plan's own D1: this used to be "
+                + "accepted and confirmed by name, then crash the process at the next /fire; "
+                + "now it is accepted and actually works")
+        void aRuleCarryingAgendaGroupInstalls() {
             declarePerson();
 
             Optional<Outcome> result = shell.execute("""
@@ -422,17 +423,21 @@ class ShellTest {
                     end
                     """);
 
-            assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.Rejected.class,
-                    rejected -> assertThat(rejected.diagnostics()).singleElement()
-                            .satisfies(d -> assertThat(d.message()).contains("agenda-group")));
+            // No SessionRefreshed wrapper: a session replacement did happen (C-11), but with
+            // no fact live there is nothing for the author to be warned about (P-8's "nothing
+            // truncated silently" protects information that exists; zero facts carried over is
+            // not information worth a second line).
+            assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.Defined.class,
+                    defined -> assertThat(defined.name()).isEqualTo("grouped"));
             assertThat(shell.factType("Person")).isNotNull();
         }
 
         @Test
         @DisplayName("D2 closed: a matching fact already live when the grouped rule is "
-                + "submitted still rejects cleanly — the milestone plan's own measurement had "
-                + "this throw inside the submission itself, not merely at /fire")
-        void aRuleCarryingAgendaGroupIsRejectedEvenWithAMatchingFactAlreadyLive() {
+                + "submitted still installs cleanly — the milestone plan's own measurement had "
+                + "this throw inside the submission itself, not merely at /fire; the fact is "
+                + "carried across the session replacement and counted in refiredEligibleCount")
+        void aRuleCarryingAgendaGroupInstallsEvenWithAMatchingFactAlreadyLive() {
             declarePerson();
             shell.execute("/insert Person(name = \"Ann\", age = 30)");
 
@@ -445,9 +450,11 @@ class ShellTest {
                     end
                     """);
 
-            assertThat(result.orElseThrow()).isInstanceOf(Outcome.Rejected.class);
-            // The session survives, and the fact submitted before the rejected rule is
-            // untouched — P-6, the milestone plan's own Definition of Done line for this fix.
+            assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.SessionRefreshed.class,
+                    refreshed -> assertThat(refreshed.refiredEligibleCount()).isEqualTo(1));
+            // The fact survives the session replacement, still addressable as $1 (P-6's own
+            // "failure never corrupts state" extended here to "a session swap never loses a
+            // fact's own shell-level identity").
             assertThat(shell.session().getFactCount()).isEqualTo(1);
             assertThat(shell.execute("/fire").orElseThrow()).isInstanceOf(Outcome.RulesFired.class);
         }
@@ -2500,6 +2507,166 @@ class ShellTest {
                         // no-op consequence: only the firing count matters here
                     end
                     """);
+        }
+
+        @Test
+        @DisplayName("US-22: /fire --agenda-group focuses only that group — a rule in a "
+                + "different group, matching the same fact, does not fire")
+        void agendaGroupFocusesOnlyThatGroup() {
+            declarePerson();
+            shell.execute("""
+                    rule "validate"
+                        agenda-group "validate"
+                    when
+                        $p : Person(age >= 18)
+                    then
+                    end
+                    """);
+            shell.execute("""
+                    rule "price"
+                        agenda-group "price"
+                    when
+                        $p : Person(age >= 18)
+                    then
+                    end
+                    """);
+            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+
+            Outcome outcome = shell.execute("/fire --agenda-group validate").orElseThrow();
+
+            assertThat(outcome).isInstanceOfSatisfying(Outcome.AgendaGroupFired.class, fired -> {
+                assertThat(fired.group()).isEqualTo("validate");
+                assertThat(fired.total()).isEqualTo(1);
+                assertThat(fired.byRule()).extracting(Outcome.RuleFiring::ruleName).containsExactly("validate");
+            });
+            assertThat(shell.execute("/fire").orElseThrow()).isInstanceOfSatisfying(Outcome.RulesFired.class,
+                    rulesFired -> assertThat(rulesFired.total())
+                            .as("\"price\" never had focus and so never fired")
+                            .isZero());
+        }
+
+        @Test
+        @DisplayName("US-22: focusing a group no rule declares is a warning, and nothing fires")
+        void unknownAgendaGroupIsAWarningAndNothingFires() {
+            declarePersonAndAdultRule();
+            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+
+            Outcome outcome = shell.execute("/fire --agenda-group nosuchgroup").orElseThrow();
+
+            assertThat(outcome).isInstanceOfSatisfying(Outcome.NoOp.class,
+                    noOp -> assertThat(noOp.explanation()).contains("nosuchgroup"));
+            assertThat(shell.execute("/fire").orElseThrow()).isInstanceOfSatisfying(Outcome.RulesFired.class,
+                    rulesFired -> assertThat(rulesFired.total())
+                            .as("the default group's own eligible rule is untouched by the refusal above")
+                            .isEqualTo(1));
+        }
+
+        private void declarePerson() {
+            shell.execute("""
+                    declare Person
+                        name : String
+                        age  : int
+                    end
+                    """);
+        }
+    }
+
+    @Nested
+    @DisplayName("/agenda end to end (US-22)")
+    class Agenda {
+
+        @Test
+        @DisplayName("no rule, no fact: an empty agenda")
+        void emptyAgendaWhenNothingIsPending() {
+            Outcome outcome = shell.execute("/agenda").orElseThrow();
+
+            assertThat(outcome).isInstanceOfSatisfying(Outcome.AgendaListed.class,
+                    listed -> assertThat(listed.groups()).isEmpty());
+        }
+
+        @Test
+        @DisplayName("a pending activation in the default group renders as MAIN, naming the "
+                + "rule and the fact it matched")
+        void pendingActivationInTheDefaultGroupIsListedAsMain() {
+            shell.execute("""
+                    declare Person
+                        name : String
+                        age  : int
+                    end
+                    """);
+            shell.execute("""
+                    rule "adult"
+                    when
+                        $p : Person(age >= 18)
+                    then
+                    end
+                    """);
+            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+
+            Outcome outcome = shell.execute("/agenda").orElseThrow();
+
+            assertThat(outcome).isInstanceOfSatisfying(Outcome.AgendaListed.class, listed -> {
+                assertThat(listed.groups()).hasSize(1);
+                Outcome.PendingActivationGroup main = listed.groups().get(0);
+                assertThat(main.group()).isEqualTo("MAIN");
+                assertThat(main.activations()).hasSize(1);
+                assertThat(main.activations().get(0).ruleName()).isEqualTo("adult");
+                assertThat(main.activations().get(0).matchedFacts().get(0)).contains("Ann");
+            });
+        }
+
+        @Test
+        @DisplayName("firing clears the activation from the agenda")
+        void firingClearsTheActivation() {
+            shell.execute("""
+                    declare Person
+                        name : String
+                        age  : int
+                    end
+                    """);
+            shell.execute("""
+                    rule "adult"
+                    when
+                        $p : Person(age >= 18)
+                    then
+                    end
+                    """);
+            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+            shell.execute("/fire");
+
+            Outcome outcome = shell.execute("/agenda").orElseThrow();
+
+            assertThat(outcome).isInstanceOfSatisfying(Outcome.AgendaListed.class,
+                    listed -> assertThat(listed.groups()).isEmpty());
+        }
+
+        @Test
+        @DisplayName("a grouped rule's own pending activation is listed under its own group "
+                + "name, not MAIN, before it is ever focused")
+        void groupedRuleActivationIsListedUnderItsOwnGroup() {
+            shell.execute("""
+                    declare Person
+                        name : String
+                        age  : int
+                    end
+                    """);
+            shell.execute("""
+                    rule "validate"
+                        agenda-group "validate"
+                    when
+                        $p : Person(age >= 18)
+                    then
+                    end
+                    """);
+            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+
+            Outcome outcome = shell.execute("/agenda").orElseThrow();
+
+            assertThat(outcome).isInstanceOfSatisfying(Outcome.AgendaListed.class, listed -> {
+                assertThat(listed.groups()).hasSize(1);
+                assertThat(listed.groups().get(0).group()).isEqualTo("validate");
+                assertThat(listed.groups().get(0).activations()).hasSize(1);
+            });
         }
     }
 

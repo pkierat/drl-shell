@@ -22,8 +22,14 @@ import org.kie.api.builder.Message;
 import org.kie.api.builder.ReleaseId;
 import org.kie.api.builder.Results;
 import org.kie.api.definition.type.FactType;
+import org.kie.api.event.rule.AfterMatchFiredEvent;
+import org.kie.api.event.rule.DefaultAgendaEventListener;
+import org.kie.api.event.rule.MatchCancelledEvent;
+import org.kie.api.event.rule.MatchCreatedEvent;
 import org.kie.api.runtime.KieContainer;
 import org.kie.api.runtime.KieSession;
+import org.kie.api.runtime.rule.FactHandle;
+import org.kie.api.runtime.rule.Match;
 
 /**
  * Owns the {@code KieFileSystem}, {@code KieBuilder}, {@code KieContainer} and the one live
@@ -94,15 +100,36 @@ import org.kie.api.runtime.KieSession;
  * walks every attached session's working memory as the rule is added and queues an agenda item
  * into an agenda group the running session's agenda never created, throwing a raw
  * {@code NullPointerException} either at that moment (a matching fact already live) or later, at
- * {@code fireAllRules()} (no fact live yet at add time). {@link #checkAgendaGroupAttribute} is
- * the same narrow, regex-based pre-check discipline {@link #checkExtendsClause} already
- * established — refusing the attribute outright is `docs/tasks/M7/milestone-a-shell-you-can-
- * live-in.adoc`'s own Design 1, chosen as the milestone's first commit specifically because it
- * requires no session-replacement machinery and closes the crash regardless of whether `US-22`
- * (which needs that machinery to support the attribute for real) ever ships. A second, deliberate
- * departure from `D-6` — the first being `Shell.submitImport`'s `C-20` pre-check — for the
- * identical reason: the engine's own failure here is a crash, not a diagnosable compile error,
- * so deferring to it would mean deferring to a `NullPointerException` naming nothing.
+ * {@code fireAllRules()} (no fact live yet at add time — a dormant crash, not a deferred safe
+ * one, so this can never be detected by attempting the live path and catching a throw: by the
+ * time it would throw, the resource is already committed).
+ *
+ * <p><b>`US-22` (M7): the attribute now works, at the cost of a session replacement.</b>
+ * {@link #hasAgendaGroupAttribute} — the same narrow, regex-based scan {@link
+ * #checkExtendsClause} already established (`D-6`'s second deliberate departure, after
+ * {@code Shell.submitImport}'s `C-20` pre-check) — routes a resource carrying either attribute
+ * to {@link #installCarryingAgendaGroup} instead of the ordinary live path. That method proves
+ * the candidate clean in a throwaway build first (this project's own "probe before mutating"
+ * discipline, `C-18`/Open Question 12/`US-11`'s globals — a fourth instance), then disposes the
+ * live session, promotes for real (guaranteed clean by the probe, `C-8`'s own reasoning), and
+ * takes a fresh session from the same container, re-inserting every live fact by the same
+ * object reference (a rule-only change never regenerates a declared type, `C-14`) and
+ * correlating old and new {@code FactHandle}s <em>by position</em>, never by {@code equals()} —
+ * measured directly that two {@code FactHandle}s from two different sessions can be equal to
+ * each other (the same "first fact inserted" shape in both), which would make a naive
+ * {@code Map<FactHandle,FactHandle>} keyed by the old handle unsound.
+ *
+ * <p><b>Measured, not merely reasoned:</b> installing a <em>second</em> (or later) agenda-group-
+ * carrying rule, or removing one, on a session that already survived the swap once, does
+ * <em>not</em> reproduce the crash — the trigger is specific to the transition from zero to one
+ * agenda group in the {@code KieBase}. This method does not try to detect that distinction and
+ * skip the dance for a "later" group: it always probes-then-swaps whenever the new content
+ * carries the attribute, trading a redundant swap on rare later cases for never depending on a
+ * narrower rule this project has not stress-tested. `C-19` (solution-design.adoc) is the
+ * unavoidable cost either way: a session cannot be handed an agenda, so every re-inserted fact
+ * is eligible to match and fire again against <em>every</em> rule it had already fired over, not
+ * only the grouped one — `US-22`'s own `P-1` amendment states this plainly, and
+ * {@code Shell.submitRule} reports the count through {@code Outcome.SessionRefreshed}.
  */
 public final class RuleBase implements AutoCloseable {
 
@@ -120,8 +147,19 @@ public final class RuleBase implements AutoCloseable {
     private final ReleaseId releaseId;
     private final KieFileSystem fileSystem;
     private final KieContainer container;
-    private final KieSession session;
+    // US-22: not final. Every other holder in this class is a value that outlives the session
+    // (the container, the file system); this is the one D-22 makes replaceable, mirroring
+    // Shell.ruleBase's own reasoning — a rule carrying agenda-group cannot be installed without
+    // replacing it (installCarryingAgendaGroup). Read through session(), never captured.
+    private KieSession session;
     private final SessionClassLoader classLoader;
+    // US-22: every Match currently pending in `session` — created via matchCreated, removed via
+    // matchCancelled or afterMatchFired, entirely through public kie-api events (no kie-internal
+    // reach needed; kie-api's own Agenda/AgendaGroup expose neither a listing nor a count, but
+    // an AgendaEventListener attached from session creation onward sees every one as it happens,
+    // measured directly against a real KieSession before this was trusted). Reassigned, never
+    // merely cleared, whenever session itself is replaced — attachPendingTracker's own job.
+    private List<Match> pendingMatches = new ArrayList<>();
     private final Map<String, String> currentContent = new LinkedHashMap<>();
     // US-06. The fully-qualified names of the imports currently in force, so C-7's pre-check can
     // resolve `declare X extends Y` for an imported Y. A supplier, not a snapshot, for the same
@@ -138,6 +176,45 @@ public final class RuleBase implements AutoCloseable {
         kieServices.newKieBuilder(fileSystem, classLoader).buildAll();
         this.container = kieServices.newKieContainer(releaseId, classLoader);
         this.session = container.newKieSession();
+        attachPendingTracker(this.session);
+    }
+
+    /**
+     * US-22: registers the persistent listener {@link #pendingActivations} reads, and replaces
+     * {@link #pendingMatches} with a fresh list — called once from the constructor and again,
+     * on the fresh session, every time {@link #installCarryingAgendaGroup} replaces {@link
+     * #session}. A match from the discarded session is never carried forward: the new session's
+     * own re-inserted facts generate entirely new matches, which this same listener, attached
+     * before anything is re-inserted, captures exactly as it would for a brand new session.
+     */
+    private void attachPendingTracker(KieSession target) {
+        List<Match> tracked = new ArrayList<>();
+        target.addEventListener(new DefaultAgendaEventListener() {
+            @Override
+            public void matchCreated(MatchCreatedEvent event) {
+                tracked.add(event.getMatch());
+            }
+
+            @Override
+            public void matchCancelled(MatchCancelledEvent event) {
+                tracked.removeIf(match -> match == event.getMatch());
+            }
+
+            @Override
+            public void afterMatchFired(AfterMatchFiredEvent event) {
+                tracked.removeIf(match -> match == event.getMatch());
+            }
+        });
+        this.pendingMatches = tracked;
+    }
+
+    /**
+     * US-22: every activation currently pending in {@link #session} — {@code /agenda}'s own
+     * primitive. A defensive copy each call (P-13): the backing list is mutated by the listener
+     * {@link #attachPendingTracker} installs, live, between calls.
+     */
+    public List<Match> pendingActivations() {
+        return List.copyOf(pendingMatches);
     }
 
     /** Writes a brand new resource. */
@@ -170,7 +247,10 @@ public final class RuleBase implements AutoCloseable {
             compensate();
             return new BuildResult.Rejected(attempt.failures());
         }
-        return new BuildResult.Success();
+        // US-22: measured directly that removing an agenda-group-carrying rule, live, does not
+        // reproduce C-11's crash (the trigger is specific to introducing the attribute, not
+        // removing it) — remove() needs no installCarryingAgendaGroup-style dance.
+        return new BuildResult.Success(List.of());
     }
 
     public Optional<FactType> factType(String simpleName) {
@@ -335,7 +415,7 @@ public final class RuleBase implements AutoCloseable {
             }
         });
 
-        return failures.isEmpty() ? new BuildResult.Success() : new BuildResult.Rejected(failures);
+        return failures.isEmpty() ? new BuildResult.Success(List.of()) : new BuildResult.Rejected(failures);
     }
 
     public SessionClassLoader classLoader() {
@@ -378,10 +458,11 @@ public final class RuleBase implements AutoCloseable {
             // nothing has touched the KieFileSystem yet — nothing to compensate.
             return new BuildResult.Rejected(List.of(supertypeProblem.get()));
         }
-        Optional<BuildFailure> agendaGroupProblem = checkAgendaGroupAttribute(newPath, newContent);
-        if (agendaGroupProblem.isPresent()) {
-            // nothing has touched the KieFileSystem yet — nothing to compensate.
-            return new BuildResult.Rejected(List.of(agendaGroupProblem.get()));
+        // US-22: a resource carrying agenda-group/ruleflow-group takes an entirely different
+        // path — see the class Javadoc's own C-11 section for why the ordinary live path below
+        // can never be attempted for it at all, not even speculatively.
+        if (hasAgendaGroupAttribute(newContent)) {
+            return installCarryingAgendaGroup(pathsToRemove, newPath, newContent);
         }
 
         Map<String, String> previousContent = new LinkedHashMap<>();
@@ -403,7 +484,70 @@ public final class RuleBase implements AutoCloseable {
             compensate();
             return new BuildResult.Rejected(attempt.failures());
         }
-        return new BuildResult.Success();
+        return new BuildResult.Success(List.of());
+    }
+
+    /**
+     * US-22: the class Javadoc's own C-11 section names the sequence; this is it. The candidate
+     * is proven clean in a throwaway build first — {@link #probeContent}, the same primitive
+     * {@link #probeWith}/{@link #probeReplacement}/{@link #probeMultiReplacement} already share
+     * — so a rejection here touches nothing: no session is disposed, no content is written,
+     * {@link #currentContent} is exactly what it was (P-6, trivially, since this method has not
+     * yet done anything to undo).
+     *
+     * <p>Only once the probe is clean does anything live change: every fact currently in
+     * {@link #session} is read <em>before</em> disposal (a disposed session throws on
+     * {@code getObject}), the session is disposed, the real {@code KieFileSystem}/{@code
+     * KieContainer} are updated exactly as {@link #install}'s own ordinary path would, and a
+     * fresh session takes over — re-inserting every captured object by the same reference (no
+     * declared-type regenerates for a rule-only change, {@code C-14}), and pairing each
+     * resulting new {@link FactHandle} with its old one <em>by list position</em>, never by
+     * {@code FactHandle} equality (the class Javadoc's own measured reason).
+     *
+     * <p>There is deliberately no restore-and-compensate path here matching {@link #install}'s
+     * own — once {@link #session} is disposed there is no live session left to restore
+     * <em>into</em>, and the probe already removed the reason a failure at this point would
+     * ordinarily occur. Trusting that is the same trust {@link #probeReplacement}'s own Javadoc
+     * already states for a redefinition candidate, applied here to a second kind of candidate.
+     */
+    private BuildResult installCarryingAgendaGroup(List<String> pathsToRemove, String newPath, String newContent) {
+        Map<String, String> candidateContent = new LinkedHashMap<>(currentContent);
+        pathsToRemove.forEach(candidateContent::remove);
+        candidateContent.put(newPath, newContent);
+
+        BuildResult probe = probeContent(candidateContent, classLoader,
+                "an internal error occurred rebuilding the session for this agenda group");
+        if (probe instanceof BuildResult.Rejected rejected) {
+            return rejected;
+        }
+
+        List<FactHandle> oldHandles = new ArrayList<>(session.getFactHandles());
+        List<Object> objects = new ArrayList<>(oldHandles.size());
+        for (FactHandle handle : oldHandles) {
+            objects.add(session.getObject(handle));
+        }
+        session.dispose();
+
+        for (String path : pathsToRemove) {
+            fileSystem.delete(path);
+            currentContent.remove(path);
+        }
+        fileSystem.write(newPath, newContent);
+        currentContent.put(newPath, newContent);
+
+        List<String> touchedPaths = new ArrayList<>(pathsToRemove);
+        touchedPaths.add(newPath);
+        build(touchedPaths);
+
+        session = container.newKieSession();
+        attachPendingTracker(session);
+        List<HandleRemap> remapped = new ArrayList<>(objects.size());
+        for (int i = 0; i < objects.size(); i++) {
+            FactHandle newHandle = session.insert(objects.get(i));
+            remapped.add(new HandleRemap(oldHandles.get(i), newHandle));
+        }
+
+        return new BuildResult.Success(List.copyOf(remapped));
     }
 
     /**
@@ -528,38 +672,24 @@ public final class RuleBase implements AutoCloseable {
                 path, line, column));
     }
 
-    // ---------------------------------------------------------------------- C-11's narrow pre-check
+    // ---------------------------------------------------------------------- C-11's narrow scan
 
     /**
-     * Refuses {@code agenda-group}/{@code ruleflow-group} before the resource ever reaches the
-     * builder — the class Javadoc's own C-11 section explains why. Scoped to the text before
-     * the first {@code when}, the same "narrow, regex-based, not a parser" discipline
-     * {@link #checkExtendsClause} already established (D-6): a query has no {@code when} at
-     * all, so this never scans query text, and a {@code declare}/{@code global}/{@code import}/
-     * {@code function} resource never contains {@code when} either.
+     * Whether {@code content} carries {@code agenda-group}/{@code ruleflow-group} — {@link
+     * #install}'s own routing to {@link #installCarryingAgendaGroup} instead of the ordinary
+     * live path (US-22). Scoped to the text before the first {@code when}, the same "narrow,
+     * regex-based, not a parser" discipline {@link #checkExtendsClause} already established
+     * (D-6): a query has no {@code when} at all, so this never scans query text, and a
+     * {@code declare}/{@code global}/{@code import}/{@code function} resource never contains
+     * {@code when} either — the attribute can only ever appear in a rule's own header.
      */
-    private Optional<BuildFailure> checkAgendaGroupAttribute(String path, String content) {
+    private boolean hasAgendaGroupAttribute(String content) {
         Matcher headerEnd = RULE_HEADER_END.matcher(content);
         if (!headerEnd.find()) {
-            return Optional.empty();
+            return false;
         }
         String header = content.substring(0, headerEnd.start());
-        Matcher attribute = AGENDA_OR_RULEFLOW_GROUP.matcher(header);
-        if (!attribute.find()) {
-            return Optional.empty();
-        }
-
-        String name = attribute.group(1);
-        int nameStart = attribute.start(1);
-        String beforeName = content.substring(0, nameStart);
-        int line = 1 + (int) beforeName.chars().filter(c -> c == '\n').count();
-        int lastNewline = beforeName.lastIndexOf('\n');
-        int column = nameStart - lastNewline;
-
-        return Optional.of(new BuildFailure(
-                "'" + name + "' is not supported: a rule carrying it crashes the engine when a "
-                        + "matching fact is fired over (C-11) — remove the attribute",
-                path, line, column));
+        return AGENDA_OR_RULEFLOW_GROUP.matcher(header).find();
     }
 
     private boolean isResolvableSupertype(String name) {
@@ -593,10 +723,24 @@ public final class RuleBase implements AutoCloseable {
     }
 
     public sealed interface BuildResult {
-        record Success() implements BuildResult {}
+        /**
+         * {@code remapped} is empty for every ordinary install — populated only by {@link
+         * #installCarryingAgendaGroup}, whose session replacement discards every live {@code
+         * FactHandle} and mints new ones (US-22). {@code Shell.submitRule} is the one caller
+         * that reads it, remapping {@code FactHandleRegistry} so {@code $N} keeps meaning what
+         * it meant before the swap.
+         */
+        record Success(List<HandleRemap> remapped) implements BuildResult {}
 
         record Rejected(List<BuildFailure> failures) implements BuildResult {}
     }
+
+    /**
+     * US-22: one fact's old and new {@link FactHandle} across a session replacement, paired by
+     * list position during {@link #installCarryingAgendaGroup} — never by {@code FactHandle}
+     * equality, measured unsound (class Javadoc's own C-11 section).
+     */
+    public record HandleRemap(FactHandle oldHandle, FactHandle newHandle) {}
 
     /**
      * A build failure in the engine's own coordinates — not yet located in the user's text.

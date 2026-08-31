@@ -60,6 +60,16 @@ public final class TextRenderer {
         return switch (outcome) {
             case Outcome.Defined defined -> confirmation(options, defined(defined));
             case Outcome.Replaced replaced -> confirmation(options, replaced(replaced));
+            // US-22: the inner Defined/Replaced renders exactly as it would on its own, plus
+            // one line stating what C-19 makes unavoidable — never hidden behind --quiet,
+            // since a re-fired consequence is a real behavioural surprise, not a confirmation.
+            case Outcome.SessionRefreshed(var inner, var refiredEligibleCount) -> {
+                Optional<String> innerText = render(inner, options);
+                String note = "Session refreshed for the new agenda group — "
+                        + refiredEligibleCount + " live fact(s) carried over and eligible to "
+                        + "match and fire again.";
+                yield Optional.of(innerText.map(text -> text + "\n" + note).orElse(note));
+            }
             case Outcome.Rejected rejected -> Optional.of(rejected(rejected, options));
             case Outcome.NoOp(var explanation) -> confirmation(options, asWarning(explanation, options));
             case Outcome.TypeRedefined redefined -> confirmation(options, typeRedefined(redefined));
@@ -90,6 +100,9 @@ public final class TextRenderer {
             // (US-21 task T6) — not suppressed by --quiet.
             case Outcome.RulesFired fired -> Optional.of(rulesFired(fired, options));
             case Outcome.FireFailed failed -> Optional.of(fireFailed(failed, options));
+            case Outcome.AgendaGroupFired fired -> Optional.of(agendaGroupFired(fired, options));
+            case Outcome.AgendaGroupFireFailed failed -> Optional.of(agendaGroupFireFailed(failed, options));
+            case Outcome.AgendaListed listed -> Optional.of(agendaListed(listed));
             // /query's entire answer (US-24 task T6) — same reasoning, not suppressed by --quiet.
             case Outcome.QueryResult result -> Optional.of(queryResult(result, options));
             // /help's entire answer (US-05 task T4) — same reasoning as FactsListed above,
@@ -1067,6 +1080,64 @@ public final class TextRenderer {
         String header = "Error: rule \"" + failed.ruleName() + "\" threw: " + failed.message();
         text.append(colorize(header, options));
         text.append("\nThe activation for this fact is now lost — re-insert or /update it to re-match.");
+        return text.toString();
+    }
+
+    /**
+     * {@code /fire --agenda-group <g>} (US-22): {@link #rulesFired}'s own shape, with the
+     * focused group named up front — "the shell reports which group was focused and what
+     * fired" (the story's own wording, quoted).
+     */
+    private static String agendaGroupFired(Outcome.AgendaGroupFired fired, Options options) {
+        String frame = consequenceOutputFrame(fired.consequenceOutput(), options);
+        String header = "Focused agenda group \"" + fired.group() + "\": ";
+        if (fired.total() == 0) {
+            return frame + header + "0 rule(s) fired";
+        }
+        StringBuilder text = new StringBuilder(frame).append(header)
+                .append(fired.total()).append(" rule(s) fired:\n");
+        text.append(ruleFiringLines(fired.byRule()));
+        if (fired.limitReached()) {
+            text.append("The limit was reached.");
+        } else {
+            text.setLength(text.length() - 1);
+        }
+        return text.toString();
+    }
+
+    /** {@code /fire --agenda-group <g>} (US-22): {@link #fireFailed}'s own shape, with the focused group named. */
+    private static String agendaGroupFireFailed(Outcome.AgendaGroupFireFailed failed, Options options) {
+        StringBuilder text = new StringBuilder(consequenceOutputFrame(failed.consequenceOutput(), options));
+        if (failed.firedBeforeFailure() > 0) {
+            text.append("Focused agenda group \"").append(failed.group()).append("\": ")
+                    .append(failed.firedBeforeFailure()).append(" rule(s) fired:\n");
+            text.append(ruleFiringLines(failed.byRule()));
+        }
+        String header = "Error: rule \"" + failed.ruleName() + "\" threw: " + failed.message();
+        text.append(colorize(header, options));
+        text.append("\nThe activation for this fact is now lost — re-insert or /update it to re-match.");
+        return text.toString();
+    }
+
+    /**
+     * {@code /agenda} (US-22): every group's own block, headed by its name, one line per
+     * pending activation — the rule name, then each matched fact rendered the same way
+     * {@code /facts}/{@code /query} already render one. An empty agenda is stated, not left as
+     * a bare blank line (P-8).
+     */
+    private static String agendaListed(Outcome.AgendaListed listed) {
+        if (listed.groups().isEmpty()) {
+            return "No pending activations.";
+        }
+        StringBuilder text = new StringBuilder();
+        for (Outcome.PendingActivationGroup group : listed.groups()) {
+            text.append(group.group()).append(":\n");
+            for (Outcome.PendingActivation activation : group.activations()) {
+                text.append("  \"").append(activation.ruleName()).append("\"  ")
+                        .append(String.join(", ", activation.matchedFacts())).append('\n');
+            }
+        }
+        text.setLength(text.length() - 1);
         return text.toString();
     }
 
