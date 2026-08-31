@@ -6,7 +6,7 @@
 :sectnumlevels: 3
 :icons: font
 :source-highlighter: rouge
-:revnumber: 1.18
+:revnumber: 1.19
 :revdate: 2026-08-31
 
 [abstract]
@@ -27,6 +27,25 @@ running it — see <<constraints>>. Nothing in that section is inference.
 [cols="1,1,4",options="header"]
 |===
 | Version | Date | Change
+
+| 1.19 | 2026-08-31
+| `US-32` (`docs/tasks/M6/us-32.adoc`) ships `--drl <file>` and `--classpath <path>` at
+  startup, closing `docs/tasks/M6/milestone-a-reproducible-session.adoc` — the last of its
+  three stories, and the last option `DrlShell` still refused as "not implemented".
+  Neither option gained new machinery: `--classpath` composes onto the one `Shell` the
+  process builds via `/classpath add` (`US-04`), `--drl` via `/open` (`US-30`), applied in
+  that order — a `--drl` file naming a type from a `--classpath` entry compiles only because
+  the entry was appended first, measured both ways. A failing step (a rejected classpath
+  entry, a missing or broken `--drl` file) reports and exits before either driver
+  (`InteractiveDriver`/`ScriptDriver`) is ever built — no prompt, no script, over a
+  half-loaded session. `-f`'s own `US-35` invariant — a missing script file is reported
+  before any `Shell` is constructed — is unchanged; startup composition runs only after that
+  check, on the `Shell` both drivers then share. `ShadedJarIT` gains eight cases and loses
+  the one pinning the now-obsolete refusal, two of them closing gaps left open by `US-35`
+  itself (the engine's own suppressed startup log line, and picocli's unknown-option
+  handling, both true since that story shipped but never pinned at the process boundary).
+  The `Component to Story Map`'s `DrlShell`/`ScriptDriver` row, already anticipating this
+  story, needed no change.
 
 | 1.18 | 2026-08-31
 | `US-35` (`docs/tasks/M6/us-35.adoc`) ships `-f <script>` and a piped standard input, the

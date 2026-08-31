@@ -19,6 +19,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import dev.kierat.drlshell.fixtures.CompiledClasses;
+
 /**
  * Guards the distributable artifact (US-32).
  *
@@ -32,6 +34,17 @@ class ShadedJarIT {
 
     private static final Path JAR = Path.of("target", "drlshell.jar");
     private static final String JAVA = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+
+    /** US-32's own composition fixture — a class the shaded jar's own classpath cannot see. */
+    private static final String ORDER_SOURCE = """
+            package com.acme.pricing;
+
+            public class Order {
+                private int total;
+                public int getTotal() { return total; }
+                public void setTotal(int total) { this.total = total; }
+            }
+            """;
 
     @TempDir
     Path tempDir;
@@ -53,6 +66,17 @@ class ShadedJarIT {
     }
 
     @Test
+    @DisplayName("US-32: an unknown option is rejected with usage text, before any Shell is "
+            + "even constructed — picocli's own contract for mixinStandardHelpOptions, pinned "
+            + "here rather than left an untested assumption")
+    void anUnknownOptionIsRejectedWithUsageText() throws Exception {
+        Result result = launch("", "--bogus-option");
+
+        assertThat(result.exitCode()).isEqualTo(2);
+        assertThat(result.output()).contains("Unknown option").contains("Usage: drlshell");
+    }
+
+    @Test
     @DisplayName("empty piped input exits cleanly, 0, with nothing to run — US-35: "
             + "ProcessBuilder's own stdin is always a pipe, never a real tty, so every launch "
             + "in this class runs non-interactively since that story shipped; testing the "
@@ -64,6 +88,18 @@ class ShadedJarIT {
 
         assertThat(result.exitCode()).isZero();
         assertThat(result.output()).doesNotContain("DRLShell").doesNotContain(DrlShell.PROMPT.strip());
+    }
+
+    @Test
+    @DisplayName("US-35 milestone plan callout 3: nothing precedes the shell's own output on "
+            + "any start, including the engine's own 'WARN KieProject - No files found for "
+            + "KieBase defaultKieBase' line — asserted on the whole captured stream, not by "
+            + "searching it for an expected string, since a search would miss the line landing "
+            + "anywhere else in the output")
+    void nothingPrecedesTheShellsOwnOutput() throws Exception {
+        Result result = launch("");
+
+        assertThat(result.output()).isEmpty();
     }
 
     @Test
@@ -101,13 +137,108 @@ class ShadedJarIT {
     }
 
     @Test
-    @DisplayName("--drl is accepted but not implemented, and fails rather than being "
-            + "silently ignored (P-7, P-11)")
-    void unimplementedOptionsFailRatherThanBeingIgnored() throws Exception {
-        Result result = launch("", "--drl", "irrelevant.drl");
+    @DisplayName("US-32: --drl loads every definition in the file before the piped scenario "
+            + "runs, and reports how many were loaded")
+    void drlLoadsDefinitionsBeforeTheScriptRuns() throws Exception {
+        Path drl = tempDir.resolve("rules.drl");
+        Files.writeString(drl, """
+                declare Person
+                    name : String
+                    age : int
+                end
+                rule "adult"
+                when
+                    $p : Person(age >= 18)
+                then
+                    System.out.println($p.getName());
+                end
+                """);
+
+        SplitResult result = launchSplit("""
+                /insert Person(name = "Ann", age = 30)
+                /fire
+                """, "--drl", drl.toString());
+
+        assertThat(result.exitCode()).isZero();
+        assertThat(result.stdout())
+                .contains("Loaded 2 definition(s) from " + drl + ".")
+                .contains("Ann");
+    }
+
+    @Test
+    @DisplayName("US-32: a --drl file with a broken definition is reported, the process exits "
+            + "non-zero, and the piped scenario after it never runs — no prompt over a "
+            + "half-loaded session")
+    void aBrokenDrlFileFailsAndNothingAfterItRuns() throws Exception {
+        Path drl = tempDir.resolve("broken.drl");
+        Files.writeString(drl, "declare Broken age : notAType; end\n");
+
+        SplitResult result = launchSplit("/insert Broken(age = 1)\n", "--drl", drl.toString());
 
         assertThat(result.exitCode()).isNotZero();
-        assertThat(result.output()).contains("--drl").contains("not implemented");
+        assertThat(result.stderr()).contains("Loaded 0 definition(s) from " + drl);
+        assertThat(result.stdout())
+                .as("the piped /insert must never run once startup composition failed")
+                .doesNotContain("$1");
+    }
+
+    @Test
+    @DisplayName("US-32: a missing --drl file fails cleanly, naming the path, with no hang")
+    void aMissingDrlFileFailsCleanly() throws Exception {
+        SplitResult result = launchSplit("", "--drl", tempDir.resolve("no-such.drl").toString());
+
+        assertThat(result.exitCode()).isNotZero();
+        assertThat(result.stderr()).contains("no-such.drl");
+    }
+
+    @Test
+    @DisplayName("US-32: --classpath adds an entry before the prompt or script, reported the "
+            + "same way /classpath add reports it interactively")
+    void classpathEntryIsAddedBeforeTheScriptRuns() throws Exception {
+        Path entry = CompiledClasses.intoDirectory(tempDir, "com.acme.pricing.Order", ORDER_SOURCE);
+
+        SplitResult result = launchSplit("", "--classpath", entry.toString());
+
+        assertThat(result.exitCode()).isZero();
+        assertThat(result.stdout()).contains("Added: " + entry);
+    }
+
+    @Test
+    @DisplayName("US-32: a --classpath entry that does not exist fails cleanly, before any "
+            + "driver runs")
+    void aBadClasspathEntryFailsCleanly() throws Exception {
+        SplitResult result = launchSplit("", "--classpath", tempDir.resolve("no-such-dir").toString());
+
+        assertThat(result.exitCode()).isNotZero();
+        assertThat(result.stderr()).contains("no such path");
+    }
+
+    @Test
+    @DisplayName("US-32: --classpath and --drl compose in the required order — a --drl file "
+            + "naming a type from a --classpath entry compiles only because the entry was "
+            + "added first")
+    void classpathAndDrlComposeInTheRequiredOrder() throws Exception {
+        Path entry = CompiledClasses.intoDirectory(tempDir, "com.acme.pricing.Order", ORDER_SOURCE);
+        Path drl = tempDir.resolve("uses-order.drl");
+        Files.writeString(drl, """
+                import com.acme.pricing.Order;
+
+                rule "big order"
+                when
+                    $o : Order(total > 100)
+                then
+                    System.out.println("big order");
+                end
+                """);
+
+        SplitResult composed = launchSplit("", "--classpath", entry.toString(), "--drl", drl.toString());
+        assertThat(composed.exitCode()).isZero();
+        assertThat(composed.stdout()).contains("Loaded 2 definition(s) from " + drl + ".");
+
+        SplitResult reversed = launchSplit("", "--drl", drl.toString());
+        assertThat(reversed.exitCode())
+                .as("Order is unresolvable without the --classpath entry applied first")
+                .isNotZero();
     }
 
     @Test

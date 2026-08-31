@@ -6,8 +6,8 @@ import java.io.InputStream;
 import java.io.PrintWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Properties;
 import java.util.concurrent.Callable;
 
@@ -27,8 +27,19 @@ import dev.kierat.drlshell.render.TextRenderer;
  *
  * <p>Establishes the terminal, the prompt and the exit paths described by US-01 and US-02,
  * and — for an interactive session — hands off to {@link InteractiveDriver}, the seam between
- * this launcher and {@link Shell#execute} (task T9). Script mode ({@code -f}, US-35) and
- * working-memory commands are not implemented yet.
+ * this launcher and {@link Shell#execute} (task T9). Script mode ({@code -f}/a pipe, US-35)
+ * hands off to {@link ScriptDriver} instead.
+ *
+ * <p>{@code --classpath} and {@code --drl} (US-32) are applied once, in that order, to the one
+ * {@link Shell} this method builds, before either driver runs — {@code --classpath} through
+ * {@code /classpath add} (US-04), {@code --drl} through {@code /open} (US-30), both already
+ * built for the interactive command surface and reused verbatim here rather than duplicated:
+ * "one primitive wearing three surfaces", the milestone's own description of `/open`, {@code
+ * -f}/a pipe and this launch flag. The order is not arbitrary — a {@code --drl} file naming a
+ * type from a {@code --classpath} entry compiles only in that order, and the reverse fails with
+ * {@code C-17}'s own misleading diagnostic. A failure in either step is reported and the
+ * process exits without starting a driver — a broken {@code --drl}/{@code --classpath} does not
+ * silently start a prompt over a half-loaded session.
  *
  * @see <a href="../../../../../../../docs/user-stories.adoc">docs/user-stories.adoc</a>
  */
@@ -68,77 +79,98 @@ public final class DrlShell implements Callable<Integer> {
 
     @Override
     public Integer call() throws Exception {
-        List<String> unimplemented = new ArrayList<>();
-        if (drlFile != null) {
-            unimplemented.add("--drl");
-        }
-        if (classpath.length > 0) {
-            unimplemented.add("--classpath");
-        }
-        if (!unimplemented.isEmpty()) {
-            // An accepted-but-ignored option is a false statement about the command surface
-            // (P-7, P-11) — refusing beats silently doing nothing. --keep-going is US-35's
-            // own, implemented below; --drl/--classpath stay refused until US-32.
-            System.err.println(String.join(", ", unimplemented) + ": not implemented in this version");
-            return 2;
-        }
-
         // US-35: -f never needs a Terminal at all — it reads a named file, not standard
         // input — so building one for it is exactly the defect that used to hang forever
         // (TerminalBuilder.system(false) with nothing attached, milestone plan's own
         // <<measurements>>). Read the file first, fail cleanly before any Shell exists if it
-        // cannot be read (P-6: nothing to dispose of, no partial run).
+        // cannot be read (P-6: nothing to dispose of, no partial run) — unchanged by US-32,
+        // which composes only after this check, never before it.
+        List<String> scriptLines = null;
         if (scriptFile != null) {
-            List<String> lines;
             try {
-                lines = Files.readAllLines(scriptFile);
+                scriptLines = Files.readAllLines(scriptFile);
             } catch (IOException e) {
                 System.err.println("cannot read " + scriptFile + ": " + e.getMessage());
                 return 2;
             }
-            return runNonInteractive(scriptFile.toString(), lines);
         }
 
-        // No -f: build the terminal once and let JLine's own detection decide. A piped or
-        // redirected stdin resolves to a "dumb" terminal (verified directly against
-        // jline-terminal/jline-native before this was written, docs/tasks/M6/us-35.adoc's
-        // own measurement) — the same signal resolveTableWidth/colorEnabled already trust
-        // below, reused here rather than a second detection mechanism.
-        try (Terminal terminal = TerminalBuilder.builder().system(true).build()) {
-            if (Terminal.TYPE_DUMB.equals(terminal.getType())) {
-                List<String> lines = new BufferedReader(terminal.reader()).lines().toList();
-                return runNonInteractive("<stdin>", lines);
+        try (Shell shell = new Shell()) {
+            Optional<Integer> startupFailure = applyStartupOptions(shell);
+            if (startupFailure.isPresent()) {
+                return startupFailure.get();
             }
-            return runInteractive(terminal);
+
+            if (scriptFile != null) {
+                return runNonInteractive(shell, scriptFile.toString(), scriptLines);
+            }
+
+            // No -f: build the terminal once and let JLine's own detection decide. A piped or
+            // redirected stdin resolves to a "dumb" terminal (verified directly against
+            // jline-terminal/jline-native before this was written, docs/tasks/M6/us-35.adoc's
+            // own measurement) — the same signal resolveTableWidth/colorEnabled already trust
+            // below, reused here rather than a second detection mechanism.
+            try (Terminal terminal = TerminalBuilder.builder().system(true).build()) {
+                if (Terminal.TYPE_DUMB.equals(terminal.getType())) {
+                    List<String> lines = new BufferedReader(terminal.reader()).lines().toList();
+                    return runNonInteractive(shell, "<stdin>", lines);
+                }
+                return runInteractive(shell, terminal);
+            }
         }
     }
 
-    private Integer runNonInteractive(String sourceName, List<String> lines) {
-        try (Shell shell = new Shell()) {
-            PrintWriter out = new PrintWriter(System.out, true);
-            PrintWriter err = new PrintWriter(System.err, true);
-            // A script's own table width is never read from a live terminal — there isn't
-            // one — DEFAULT_TABLE_WIDTH is what a dumb/absent terminal already falls back to.
-            shell.primeTableMaxWidth(TextRenderer.DEFAULT_TABLE_WIDTH);
-            return new ScriptDriver(shell, sourceName, lines, keepGoing, out, err, quiet).run();
+    /**
+     * US-32: {@code --classpath} entries, then {@code --drl}, applied to {@code shell} through
+     * the commands that already exist for them — {@code /classpath add} (US-04) and
+     * {@code /open} (US-30) — in that order, before either driver runs. Each step's own
+     * {@link Outcome} is rendered exactly as it would be typed at the prompt; a failing step
+     * stops here, before any driver starts, and its exit code is returned to the caller.
+     *
+     * @return the process exit code if startup composition failed, empty to continue
+     */
+    private Optional<Integer> applyStartupOptions(Shell shell) {
+        for (Path entry : classpath) {
+            Optional<Integer> failure = reportStartupOutcome(shell.execute("/classpath add " + entry).orElseThrow());
+            if (failure.isPresent()) {
+                return failure;
+            }
         }
+        if (drlFile != null) {
+            return reportStartupOutcome(shell.execute("/open " + drlFile).orElseThrow());
+        }
+        return Optional.empty();
     }
 
-    private Integer runInteractive(Terminal terminal) {
-        try (Shell shell = new Shell()) {
-            PrintWriter out = terminal.writer();
-            if (!quiet) {
-                out.println(banner());
-            }
-            LineReader reader = LineReaderBuilder.builder().terminal(terminal).build();
-            boolean colorEnabled = !Terminal.TYPE_DUMB.equals(terminal.getType())
-                    && System.getenv("NO_COLOR") == null;
-            // Primed once, from the real terminal, bypassing /set's own Outcome plumbing
-            // (US-11a) — Settings itself defaults to TextRenderer.DEFAULT_TABLE_WIDTH, which
-            // this overwrites whenever the terminal reports a real width.
-            shell.primeTableMaxWidth(resolveTableWidth(terminal));
-            return new InteractiveDriver(shell, reader, out, colorEnabled, quiet).run();
+    private Optional<Integer> reportStartupOutcome(Outcome outcome) {
+        TextRenderer.Options options = new TextRenderer.Options(false, quiet, TextRenderer.DEFAULT_TABLE_WIDTH);
+        TextRenderer.render(outcome, options)
+                .ifPresent((outcome.isFailure() ? System.err : System.out)::println);
+        return outcome.isFailure() ? Optional.of(1) : Optional.empty();
+    }
+
+    private Integer runNonInteractive(Shell shell, String sourceName, List<String> lines) {
+        PrintWriter out = new PrintWriter(System.out, true);
+        PrintWriter err = new PrintWriter(System.err, true);
+        // A script's own table width is never read from a live terminal — there isn't
+        // one — DEFAULT_TABLE_WIDTH is what a dumb/absent terminal already falls back to.
+        shell.primeTableMaxWidth(TextRenderer.DEFAULT_TABLE_WIDTH);
+        return new ScriptDriver(shell, sourceName, lines, keepGoing, out, err, quiet).run();
+    }
+
+    private Integer runInteractive(Shell shell, Terminal terminal) {
+        PrintWriter out = terminal.writer();
+        if (!quiet) {
+            out.println(banner());
         }
+        LineReader reader = LineReaderBuilder.builder().terminal(terminal).build();
+        boolean colorEnabled = !Terminal.TYPE_DUMB.equals(terminal.getType())
+                && System.getenv("NO_COLOR") == null;
+        // Primed once, from the real terminal, bypassing /set's own Outcome plumbing
+        // (US-11a) — Settings itself defaults to TextRenderer.DEFAULT_TABLE_WIDTH, which
+        // this overwrites whenever the terminal reports a real width.
+        shell.primeTableMaxWidth(resolveTableWidth(terminal));
+        return new InteractiveDriver(shell, reader, out, colorEnabled, quiet).run();
     }
 
     /**

@@ -53,15 +53,26 @@ final class InteractiveDriver {
                 return 0;
             }
 
-            String input = line.strip();
-            if (input.isEmpty()) {
+            // US-32 milestone review: only stripped() here, for the /exit and blank-line
+            // checks this class alone needs — Shell.execute is handed the raw line. Every
+            // classification Shell performs already strips its own local copy before
+            // matching (classifyFresh/continueBuffering/handleCommand), so passing the raw
+            // line changes no classification; what it fixes is that a rule typed with
+            // indented when/then clauses is no longer flush against the left margin by the
+            // time /list <id> or /save reads it back (docs/tasks/M6/milestone-a-reproducible-
+            // session.adoc's own <<m-content>>, "Is /list <id>'s 'verbatim' source verbatim?
+            // No.") — US-30's own file-reading paths (OpenCommand, ScriptDriver) never had
+            // this defect, since neither of them ever calls String.strip() on a line before
+            // handing it to Shell.execute.
+            String stripped = line.strip();
+            if (stripped.isEmpty()) {
                 continue;
             }
-            if (input.equals("/exit")) {
+            if (stripped.equals("/exit")) {
                 return 0;
             }
 
-            render(shell.execute(input).orElse(null));
+            render(shell.execute(line).orElse(null));
         }
     }
 

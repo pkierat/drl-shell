@@ -411,14 +411,22 @@ correctly amended `D-3`, `D-13`, `C-1` and Open Question 6, but `US-10`'s and `U
 changed no design prose at all despite the milestone plan assigning each one items to add. All
 now added; see the review for the full list.
 
-**M6 (`docs/tasks/M6/`) is under way.**
+**M6 (`docs/tasks/M6/`) is complete.**
 [`milestone-a-reproducible-session.adoc`](docs/tasks/M6/milestone-a-reproducible-session.adoc)
-takes `US-30` `/open`, `US-35` `-f`/piped scripts and `US-32`'s `--drl`/`--classpath` startup
+took `US-30` `/open`, `US-35` `-f`/piped scripts and `US-32`'s `--drl`/`--classpath` startup
 options — deferred three times since M3, each time correctly, and each time the milestone plan
-named a defect that got worse while it waited: `drlshell -f scenario.dsh` **hangs forever**
+named a defect that got worse while it waited: `drlshell -f scenario.dsh` **hung forever**
 (`P-9`, this project's own "script mode must not block on a terminal that is not there",
-violated outright). Measured directly against the shipped `0.5.0` jar before any code, not
-inferred — see that plan's own `<<measurements>>`.
+violated outright, before this milestone). Measured directly against the shipped `0.5.0` jar
+before any code, not inferred — see that plan's own `<<measurements>>`. Both findings in
+[`milestone-review.adoc`](docs/tasks/M6/milestone-review.adoc) are fixed — the first genuine
+code defect (not merely stale prose) any of this milestone's own three story commits left
+behind: `InteractiveDriver` stripped a typed line's leading indentation before ever handing it
+to `Shell.execute`, silently breaking `/list <id>`'s and `/save`'s "verbatim" promise for any
+interactively-typed, indented definition — a defect the milestone plan's own `<<m-content>>`
+measurement had already found and explicitly left for `US-30` to "fix or state" (`<<p1-note>>`),
+and which neither `US-30` nor `US-35` did either. `us-30.adoc`, `us-35.adoc` and `us-32.adoc`
+are kept only for reference.
 
 **`US-30` is done** ([`us-30.adoc`](docs/tasks/M6/us-30.adoc)). `/open <path>` ships —
 `ScriptRunner` is the new replay primitive `US-35` will reuse for `-f`/a pipe, so building it
@@ -486,6 +494,28 @@ outright: `drlshell -f scenario.dsh` used to hang forever. Four things to know:
   is opt-in, called only by `ScriptDriver`, so interactive behaviour (a confirmation resolves
   on the next *typed* line, exactly as `D-21` always specified) is unchanged.
 
+**`US-32` is done** ([`us-32.adoc`](docs/tasks/M6/us-32.adoc)). `--drl <file>` and
+`--classpath <path>` are accepted at startup — the last two options `DrlShell` still refused
+as "not implemented". Two things to know:
+
+* **Neither option is new machinery — both compose onto the one `Shell` the process builds,
+  through the commands that already existed for them.** `--classpath` is `shell.execute("/classpath
+  add " + entry)` (`US-04`) for each entry, then `--drl` is `shell.execute("/open " + drlFile)`
+  (`US-30`), applied in that order, before either driver (`InteractiveDriver`/`ScriptDriver`)
+  is built. The order is not optional: a `--drl` file naming a type from a `--classpath` entry
+  compiles only because the entry was appended first, measured both ways
+  (`ShadedJarIT.classpathAndDrlComposeInTheRequiredOrder`). A failing step — a rejected
+  classpath entry, a missing or broken `--drl` file — reports and exits before any driver
+  starts: no prompt, no script, over a half-loaded session.
+* **`-f`'s own `US-35` invariant — a missing script file is reported before any `Shell` is
+  constructed — had to survive this story's own refactor, and does.** `DrlShell.call()`
+  still checks `-f`'s own file readability first, exactly as before; only after that check
+  does it build the one `Shell` startup composition and both drivers now share. Building the
+  `Shell` earlier (to run `--classpath`/`--drl` composition ahead of the readability check)
+  would have been simpler code and a silent regression of that invariant — worth naming
+  because it is the kind of reordering a later refactor could reintroduce without a test
+  noticing, since no story's own acceptance criteria mention `-f` and `--drl` interacting.
+
 Two things from M3 worth knowing before touching the introspection or
 confirmation layers again:
 
@@ -501,6 +531,44 @@ confirmation layers again:
   (`US-29`) with its own dedicated `Outcome.OverwriteConfirmationRequired` rather than a
   retrofit of `/drop`'s own `ConfirmationRequired` — the two confirmations show genuinely
   different things and were kept as two shapes.
+
+## Before touching the input layer
+
+M6 is the first milestone since M1 whose hard parts are not `C-1`–`C-21` — nothing below is a
+Drools engine constraint, all of it is this project's own line-classification code, and every
+line is worth reading before changing `Shell.classifyFresh`, `Shell.continueBuffering`,
+`InputClassifier`, or either driver:
+
+* **A comment is skipped only where a fresh line is being classified, never where a line is
+  being appended to a pending buffer** — the milestone plan's own `<<comments>>` decision,
+  stated once in `Shell.isIgnorable` (called only from `classifyFresh`) rather than as a
+  helper both call sites share. `//`/`/*` collide with DRL itself: at the top level nothing
+  legitimate starts with either, but inside a pending multi-line snippet a `//` line is part
+  of the definition's own text, and stripping it there is `US-30`'s own reproduced defect
+  (a rule compiled successfully *without* the comment the author typed). `#` has no such
+  collision and is a script-file convention only — tempting to handle identically to `//`,
+  and wrong to, since the difficulty that matters is unique to `//`.
+* **`Shell.continueBuffering`'s `startsWith("/")` guard exists to refuse a genuine command
+  typed mid-snippet (`US-12`), and must stay narrow, not disappear.** It excludes `//` and
+  `/*` specifically; a fix that instead removed the guard would silently re-accept a real
+  command (e.g. `/cancel` typed with a typo) as though it were DRL text, buffering it into a
+  definition that then fails to compile with no indication why.
+* **A line reaching `Shell.execute` must be the line the author wrote — no caller may strip,
+  trim, or otherwise alter it first.** Every classification `Shell`/`InputClassifier` perform
+  strips a *local* copy for matching (`line.strip()`, `buffer.stripLeading()`) while storing
+  or forwarding the original, so passing a raw, indentation-and-all line is always safe and is
+  the only way `/list <id>`'s "verbatim, ready to copy" promise (`US-26`) and `/save`'s
+  fidelity can hold. `InteractiveDriver` violated this from `US-01` onward — it stripped every
+  line before calling `Shell.execute`, so an interactively-typed, indented `rule`/`declare`
+  body was stored flush against the left margin — found and fixed in M6's own milestone review
+  (`docs/tasks/M6/milestone-review.adoc`), not by any story's own acceptance criteria; `/open`
+  (`US-30`) and `ScriptDriver` (`US-35`) never had this defect, since neither ever calls
+  `String.strip()` on a line before handing it to `Shell.execute`.
+* **`ScriptRunner` judges a command versus a DRL definition structurally — the unit's own
+  first line starts with `/` or it does not — never by inspecting the `Outcome` a line
+  produced.** Enumerating command-shaped `Outcome` variants instead would silently go stale
+  the next time one is added, the same class of defect M5's own review found twice over in
+  prose that stopped tracking shipped code.
 
 ## Before touching the rule-base layer
 
