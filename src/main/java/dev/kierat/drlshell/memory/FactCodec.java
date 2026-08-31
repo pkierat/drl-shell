@@ -11,6 +11,7 @@ import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import org.jspecify.annotations.Nullable;
 import org.kie.api.definition.type.FactType;
 import org.mvel2.MVEL;
 import org.mvel2.ParserConfiguration;
@@ -96,12 +97,30 @@ public final class FactCodec {
         if (assignments.isPresent()) {
             return constructFromAssignments(assignments.get().typeName(), assignments.get().fields());
         }
-        if (BARE_CALL_SHAPE.matcher(value.strip()).matches()) {
-            return new FactConstructionResult.Rejected(
-                    "'" + value.strip() + "' is not a valid expression — did you mean 'new "
-                            + value.strip() + "'?");
+        Optional<String> bareBody = callShapeBody(value);
+        if (bareBody.isPresent()) {
+            Optional<OperatorMismatch> comparison = firstRelationalSegment(bareBody.get());
+            return comparison.map(operatorMismatch -> new FactConstructionResult.Rejected(comparisonInValueSlotMessage(operatorMismatch)))
+                    .orElseGet(() -> new FactConstructionResult.Rejected(
+                            "'%1$s' is not a valid expression — did you mean 'new %1$s'?".formatted(value.strip())));
         }
         return constructFromExpression(value);
+    }
+
+    /**
+     * US-11b, D3: a value slot ({@code /insert}'s and {@code /update}'s own value argument)
+     * given a comparison — {@code Person(name == "Ann")} — used to fall straight into the
+     * generic "did you mean 'new ...'" message {@link #construct} still gives a genuine
+     * missing-{@code new} typo; that suggestion is not valid Java either, since {@code ==} has
+     * no meaning as a bare constructor argument. This states the actual rule instead: a value
+     * position assigns, with {@code =}; {@code ==} compares.
+     */
+    private static String comparisonInValueSlotMessage(OperatorMismatch mismatch) {
+        String stated = "'" + mismatch.segment() + "' uses a comparison operator; a value position "
+                + "assigns, with '='";
+        return mismatch.corrected() == null
+                ? stated + " — not a comparison"
+                : stated + " — did you mean '" + mismatch.corrected() + "'?";
     }
 
     /**
@@ -126,15 +145,13 @@ public final class FactCodec {
         for (Map.Entry<String, String> assignment : assignments.entrySet()) {
             String field = assignment.getKey();
             if (factType.getField(field) == null) {
-                return new FactConstructionResult.Rejected(
-                        "type '" + typeName + "' has no field '" + field + "'");
+                return new FactConstructionResult.Rejected("type '%s' has no field '%s'".formatted(typeName, field));
             }
             Object value;
             try {
                 value = evaluate(assignment.getValue(), classLoader);
             } catch (RuntimeException e) {
-                return new FactConstructionResult.Rejected(
-                        "field '" + field + "': " + e.getMessage());
+                return new FactConstructionResult.Rejected("field '%s': %s".formatted(field, e.getMessage()));
             }
             evaluated.put(field, value);
         }
@@ -144,8 +161,7 @@ public final class FactCodec {
             try {
                 factType.set(instance, assignment.getKey(), assignment.getValue());
             } catch (RuntimeException e) {
-                return new FactConstructionResult.Rejected(
-                        "field '" + assignment.getKey() + "': " + e.getMessage());
+                return new FactConstructionResult.Rejected("field '%s': %s".formatted(assignment.getKey(), e.getMessage()));
             }
         }
         return new FactConstructionResult.Constructed(instance);
@@ -352,7 +368,7 @@ public final class FactCodec {
             return "null";
         }
         if (value instanceof String s) {
-            return "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
+            return "\"%s\"".formatted(s.replace("\\", "\\\\").replace("\"", "\\\""));
         }
         return String.valueOf(value);
     }
@@ -377,11 +393,10 @@ public final class FactCodec {
         try {
             value = evaluate(expression, classLoaderSupplier.get());
         } catch (RuntimeException e) {
-            return new FactConstructionResult.Rejected("'" + expression.strip() + "': " + e.getMessage());
+            return new FactConstructionResult.Rejected("'%s': %s".formatted(expression.strip(), e.getMessage()));
         }
         if (value == null) {
-            return new FactConstructionResult.Rejected(
-                    "'" + expression.strip() + "' evaluates to null — nothing to insert");
+            return new FactConstructionResult.Rejected("'%s' evaluates to null — nothing to insert".formatted(expression.strip()));
         }
         return new FactConstructionResult.Constructed(value);
     }
@@ -407,8 +422,7 @@ public final class FactCodec {
             // A declared type always has a no-arg constructor (GeneratedDeclaredType's own
             // characterization test) — reaching here means that guarantee broke. A project
             // bug, not user input, so it is not translated into a FactConstructionResult.
-            throw new IllegalStateException(
-                    "declared type '" + factType.getName() + "' has no no-arg constructor", e);
+            throw new IllegalStateException("declared type '%s' has no no-arg constructor".formatted(factType.getName()), e);
         }
     }
 
@@ -545,6 +559,106 @@ public final class FactCodec {
                 }
             }
             i++;
+        }
+        return -1;
+    }
+
+    // -------------------------------------------------------------------- US-11b: which slot takes which operator
+
+    /**
+     * A field-constraint or field-assignment segment (US-11b) that used the wrong operator for
+     * its slot, and — where there is a clean, unambiguous fix — the corrected segment.
+     * {@code corrected} is {@code null} for {@code !=}/{@code <=}/{@code >=} found in a value
+     * slot: none of the three has a single-character assignment equivalent the way {@code ==}
+     * does, so no suggestion is offered rather than a wrong one.
+     */
+    public record OperatorMismatch(String segment, @Nullable String corrected) {}
+
+    /**
+     * {@code Ident(...)} spanning the whole of {@code text}, body only — the same shape
+     * {@link #BARE_CALL_SHAPE} already recognises inside {@link #construct} and
+     * {@link #parseAssignmentList}, extracted so a caller outside this class ({@code
+     * PatternAddress}, US-11b task T4) can ask the identical shape question about a
+     * <em>pattern</em> rather than a value, the same way it already reuses {@link
+     * #splitTopLevel}/{@link #leadingCallShapeEnd} for a different shape question.
+     */
+    public static Optional<String> callShapeBody(String text) {
+        Matcher shape = BARE_CALL_SHAPE.matcher(text.strip());
+        return shape.matches() ? Optional.of(shape.group(2)) : Optional.empty();
+    }
+
+    /**
+     * US-11b, D3: the first top-level segment of a value slot's call-shape body that uses a
+     * relational operator (a comparison) instead of an assignment — {@code Person(name ==
+     * "Ann")}'s {@code "name == \"Ann\""}. {@link Optional#empty()} if every segment is a plain
+     * assignment or the body has no segments at all (in which case {@link #construct} is
+     * looking at a genuine missing-{@code new} typo, not this defect).
+     */
+    public static Optional<OperatorMismatch> firstRelationalSegment(String callShapeBody) {
+        for (String segment : splitTopLevel(callShapeBody, ',')) {
+            int operatorStart = relationalOperatorIndex(segment);
+            if (operatorStart >= 0) {
+                String operator = segment.substring(operatorStart, operatorStart + 2);
+                String corrected = "==".equals(operator)
+                        ? (segment.substring(0, operatorStart) + "=" + segment.substring(operatorStart + 2)).strip()
+                        : null;
+                return Optional.of(new OperatorMismatch(segment.strip(), corrected));
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * US-11b, D4: the mirror image of {@link #firstRelationalSegment} — the first top-level
+     * segment of a <em>constraint</em> slot's call-shape body that uses a bare {@code =}
+     * (an assignment) instead of a comparison — {@code Person(name = "Ann")}'s {@code "name =
+     * \"Ann\""}, addressed by {@code /delete}/{@code /update}/{@code /facts}. Unlike the value-
+     * slot direction, the fix is always a clean, single-character insertion — {@code =} becomes
+     * {@code ==} — so {@code corrected} is never {@code null} here.
+     */
+    public static Optional<OperatorMismatch> firstAssignmentSegment(String callShapeBody) {
+        for (String segment : splitTopLevel(callShapeBody, ',')) {
+            int eq = bareEqualsIndex(segment);
+            if (eq >= 0) {
+                String corrected = (segment.substring(0, eq) + "==" + segment.substring(eq + 1)).strip();
+                return Optional.of(new OperatorMismatch(segment.strip(), corrected));
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * The index of the first character of a relational operator ({@code ==}/{@code !=}/
+     * {@code <=}/{@code >=}) in {@code segment}, quote-aware; {@code -1} if none. The mirror
+     * image of {@link #bareEqualsIndex}: that method finds a bare {@code =} and explicitly
+     * excludes these four; this one finds exactly these four.
+     */
+    private static int relationalOperatorIndex(String segment) {
+        boolean inString = false;
+        char quote = 0;
+        for (int i = 0; i < segment.length(); i++) {
+            char c = segment.charAt(i);
+            if (inString) {
+                if (c == '\\') {
+                    i++;
+                    continue;
+                }
+                if (c == quote) {
+                    inString = false;
+                }
+                continue;
+            }
+            if (c == '"' || c == '\'') {
+                inString = true;
+                quote = c;
+                continue;
+            }
+            if (c == '=' && i > 0) {
+                char prev = segment.charAt(i - 1);
+                if (prev == '=' || prev == '!' || prev == '<' || prev == '>') {
+                    return i - 1;
+                }
+            }
         }
         return -1;
     }

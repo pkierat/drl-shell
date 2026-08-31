@@ -1348,12 +1348,14 @@ drl> /facts
 2 fact(s)
 ----
 
-NOTE: *"Filter by pattern"* (`/facts Person(age < 18)`) moves to `US-24`: matching a full
-constraint, not just a bare type name, needs the transient-synthetic-query technique
-`solution-design.adoc` D-10 describes, and `QueryRunner` — the component that runs it — is
-`US-24`'s to build, with no dependency on this story. `/facts` becomes a second caller of
-that machinery once `US-24` exists; until then, `/facts <TypeName>` is as far as filtering
-goes.
+NOTE: *"Filter by pattern"* (`/facts Person(age < 18)`) moved to `US-24` when this story shipped
+(M1): matching a full constraint, not just a bare type name, needs the transient-synthetic-query
+technique `solution-design.adoc` D-10 describes, and `QueryRunner` — the component that runs it —
+was `US-24`'s to build. *Built at last in M7*, as `US-11b`'s own `/facts` D5 task: `/facts` is a
+third caller of `PatternAddress`'s single-addressable-pattern machinery (US-19's own `/delete`/
+`/update` mechanism, itself built on `QueryRunner`), not a second caller of the ad-hoc `/query`
+path `US-24` built — the two share `D-10`'s underlying technique but not a call site. Six
+milestones passed between the deferral and the fix; see `docs/tasks/M7/us-11b.adoc`.
 
 NOTE: *"Filter by an unknown type"* and *"Inspect a fact id that does not exist"* are this
 amendment's own addition — the story as first written covered only the successful paths.

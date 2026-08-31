@@ -1,6 +1,7 @@
 package dev.kierat.drlshell;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.function.Supplier;
 
@@ -10,6 +11,7 @@ import org.kie.api.runtime.rule.FactHandle;
 import dev.kierat.drlshell.definitions.DiagnosticMapper;
 import dev.kierat.drlshell.definitions.PreambleBuilder;
 import dev.kierat.drlshell.engine.RuleBase;
+import dev.kierat.drlshell.memory.FactCodec;
 import dev.kierat.drlshell.memory.FactHandleRegistry;
 import dev.kierat.drlshell.memory.QueryRunner;
 
@@ -37,10 +39,25 @@ final class PatternAddress {
      * {@code FactsCommand}/{@code Shell.retractFactsOfType} already apply before reading — so
      * a fact a rule's own consequence inserted (never through {@link FactHandleRegistry#assign})
      * is addressable too, not silently missed.
+     *
+     * <p>{@code argumentLabel} names the caller's own argument for US-11b's constraint-slot
+     * guard below — {@code "/delete's argument"}, {@code "/update's pattern argument"},
+     * {@code "/facts's argument"} — so a located message can say which command's argument was
+     * malformed, per that story's own "names /delete's argument as a constraint pattern".
      */
     static Resolution resolve(RuleBase ruleBase, Runnable primeIfSafe,
             Supplier<PreambleBuilder.Preamble> preambleSupplier, FactHandleRegistry registry,
-            KieSession session, String pattern, boolean all) {
+            KieSession session, String pattern, boolean all, String argumentLabel) {
+        Optional<String> assignmentInConstraint = FactCodec.callShapeBody(pattern)
+                .flatMap(FactCodec::firstAssignmentSegment)
+                .map(mismatch -> assignmentInConstraintMessage(argumentLabel, mismatch));
+        if (assignmentInConstraint.isPresent()) {
+            // US-11b, D4: refused before QueryRunner.matchFacts ever builds a synthetic
+            // resource — the leak (a line, a column, the word "query") is closed by never
+            // reaching the compiler, not by improving how DiagnosticMapper reports it.
+            return new Resolution.Invalid(assignmentInConstraint.get());
+        }
+
         registry.reconcile(session.getFactHandles());
 
         QueryRunner.MatchOutcome outcome =
@@ -87,6 +104,18 @@ final class PatternAddress {
     /** {@code "$1, $2, $3"} — shared by {@code DeleteCommand} and {@code UpdateCommand}'s own ambiguous wording. */
     static String idsText(List<Integer> ids) {
         return ids.stream().map(id -> "$" + id).reduce((a, b) -> a + ", " + b).orElse("");
+    }
+
+    /**
+     * US-11b, D4: {@code =} assigns, {@code ==} matches — {@code argumentLabel}'s own text
+     * (e.g. {@code "/delete's argument"}) names which command's argument is a constraint
+     * pattern, and {@code mismatch.corrected()} is always present here (unlike the value-slot
+     * direction): turning {@code =} into {@code ==} is always a clean, single-character fix.
+     */
+    private static String assignmentInConstraintMessage(String argumentLabel, FactCodec.OperatorMismatch mismatch) {
+        return "'" + mismatch.segment() + "' uses '=' to assign; " + argumentLabel
+                + " is a constraint pattern, which matches with '==' — did you mean '"
+                + mismatch.corrected() + "'?";
     }
 
     private static String firstFailureMessage(

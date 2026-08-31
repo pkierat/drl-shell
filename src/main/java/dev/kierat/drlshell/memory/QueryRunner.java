@@ -100,9 +100,8 @@ public final class QueryRunner {
         Rewrite rewrite = rewrite(patterns);
         int n = SEQUENCE.incrementAndGet();
         String queryName = "$adhoc$" + n;
-        String path = "src/main/resources/" + PACKAGE + "/adhoc-" + n + ".drl";
-        String content = preamble.text() + "query \"" + queryName + "\"()\n"
-                + rewrite.lhsText() + "\nend\n";
+        String path = "src/main/resources/%s/adhoc-%d.drl".formatted(PACKAGE, n);
+        String content = "%squery \"%s\"()%n%s%nend%n".formatted(preamble.text(), queryName, rewrite.lhsText());
 
         primeIfSafe.run();
         RuleBase.BuildResult result = ruleBase.add(path, content);
@@ -174,9 +173,9 @@ public final class QueryRunner {
         List<String> argumentTexts = FactCodec.splitTopLevel(rawArguments == null ? "" : rawArguments, ',');
 
         if (argumentTexts.size() != signature.parameters().size()) {
-            return new NamedQueryOutcome.Rejected("query \"" + signature.definedName() + "\" expects "
-                    + signature.parameters().size() + " argument(s): " + signature.parameterListText()
-                    + " — got " + argumentTexts.size());
+            return new NamedQueryOutcome.Rejected(
+                    "query \"%s\" expects %d argument(s): %s — got %d".formatted(signature.definedName(), signature.parameters().size(),
+                            signature.parameterListText(), argumentTexts.size()));
         }
 
         List<Boolean> holes = new ArrayList<>();
@@ -192,9 +191,8 @@ public final class QueryRunner {
             try {
                 arguments[i] = factCodec.evaluateExpression(text);
             } catch (RuntimeException e) {
-                return new NamedQueryOutcome.Rejected("query \"" + signature.definedName() + "\" "
-                        + signature.parameterListText() + ": argument " + (i + 1) + " ('" + text
-                        + "') " + e.getMessage());
+                return new NamedQueryOutcome.Rejected("query \"%s\" %s: argument %d ('%s') %s"
+                                .formatted(signature.definedName(), signature.parameterListText(), i + 1, text, e.getMessage()));
             }
         }
 
@@ -204,8 +202,7 @@ public final class QueryRunner {
         try {
             results = ruleBase.session().getQueryResults(signature.definedName(), arguments);
         } catch (RuntimeException e) {
-            return new NamedQueryOutcome.Rejected("query \"" + signature.definedName() + "\" "
-                    + signature.parameterListText() + ": " + e.getMessage());
+            return new NamedQueryOutcome.Rejected("query \"%s\" %s: %s".formatted(signature.definedName(), signature.parameterListText(), e.getMessage()));
         }
 
         List<Map<String, Object>> rows = new ArrayList<>();
@@ -224,7 +221,7 @@ public final class QueryRunner {
             String verbatimSource) {
         List<String> columns = new ArrayList<>();
         for (int i = 0; i < signature.parameters().size(); i++) {
-            if (holes.get(i)) {
+            if (Boolean.TRUE.equals(holes.get(i))) {
                 columns.add(signature.parameters().get(i).name());
             }
         }
@@ -250,14 +247,14 @@ public final class QueryRunner {
         DrlParser parser = new DrlParser();
         PackageDescr parsed;
         try {
-            parsed = parser.parse(false, "package " + PACKAGE + ";\n" + verbatimSource);
+            parsed = parser.parse(false, "package %s;%n%s".formatted(PACKAGE, verbatimSource));
         } catch (DroolsParserException | RuntimeException e) {
             return List.of();
         }
         if (!parser.getErrors().isEmpty() || parsed.getRules().isEmpty()) {
             return List.of();
         }
-        AndDescr lhs = parsed.getRules().get(0).getLhs();
+        AndDescr lhs = parsed.getRules().getFirst().getLhs();
         if (lhs == null) {
             return List.of();
         }
@@ -324,11 +321,8 @@ public final class QueryRunner {
         int n = SEQUENCE.incrementAndGet();
         String queryName = "$eval$" + n;
         String path = "src/main/resources/" + PACKAGE + "/eval-" + n + ".drl";
-        String content = "package " + PACKAGE + ";\n"
-                + "query \"" + queryName + "\"()\n"
-                + "    $result : Object() from java.util.Collections.singletonList((Object) ("
-                + expression + "))\n"
-                + "end\n";
+        String content = "package %s;%nquery \"%s\"()%n    $result : Object() from java.util.Collections.singletonList((Object) (%s))%nend%n"
+                .formatted(PACKAGE, queryName, expression);
 
         RuleBase.BuildResult result = ruleBase.add(path, content);
         if (result instanceof RuleBase.BuildResult.Rejected(var failures)) {
@@ -427,9 +421,8 @@ public final class QueryRunner {
 
         int n = SEQUENCE.incrementAndGet();
         String queryName = "$addr$" + n;
-        String path = "src/main/resources/" + PACKAGE + "/addr-" + n + ".drl";
-        String content = preamble.text() + "query \"" + queryName + "\"()\n"
-                + rewrite.lhsText() + "\nend\n";
+        String path = "src/main/resources/%s/addr-%d.drl".formatted(PACKAGE, n);
+        String content = "%squery \"%s\"()%n%s%nend%n".formatted(preamble.text(), queryName, rewrite.lhsText());
 
         primeIfSafe.run();
         RuleBase.BuildResult result = ruleBase.add(path, content);
@@ -513,7 +506,7 @@ public final class QueryRunner {
             return new Rewrite(patterns, List.of(), false);
         }
 
-        RuleDescr probeQuery = probePackage.getRules().get(0);
+        RuleDescr probeQuery = probePackage.getRules().getFirst();
         AndDescr lhs = probeQuery.getLhs();
         if (lhs == null) {
             return new Rewrite(patterns, List.of(), false);
@@ -592,10 +585,10 @@ public final class QueryRunner {
             return new AddressRewrite(pattern, null, false, false);
         }
 
-        RuleDescr probeQuery = probePackage.getRules().get(0);
+        RuleDescr probeQuery = probePackage.getRules().getFirst();
         AndDescr lhs = probeQuery.getLhs();
         if (lhs == null || lhs.getDescrs().size() != 1
-                || !(lhs.getDescrs().get(0) instanceof PatternDescr onlyPattern)) {
+                || !(lhs.getDescrs().getFirst() instanceof PatternDescr onlyPattern)) {
             return new AddressRewrite(pattern, null, false, true);
         }
 

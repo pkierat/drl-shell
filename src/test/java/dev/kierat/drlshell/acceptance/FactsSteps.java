@@ -61,6 +61,16 @@ public class FactsSteps {
                 noOp -> assertThat(noOp.explanation()).contains("Ghost"));
     }
 
+    @Then("only the matching fact is listed")
+    public void onlyTheMatchingFactIsListed() {
+        assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.FactsListed.class, listed -> {
+            assertThat(listed.rows()).hasSize(1);
+            assertThat(listed.rows().getFirst().fields()).containsExactly(
+                    new Outcome.FieldValue("name", "\"Ann\""),
+                    new Outcome.FieldValue("age", "12"));
+        });
+    }
+
     @Then("every field of that fact is shown, one per line, with declared types")
     public void everyFieldOfThatFactIsShownOnePerLineWithDeclaredTypes() {
         assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.FactInspected.class,

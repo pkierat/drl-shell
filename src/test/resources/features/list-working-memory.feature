@@ -1,7 +1,8 @@
 # Acceptance criteria transcribed from docs/user-stories.adoc, US-20 (as amended by task T1).
 #
-# "Filter by pattern" is not transcribed here: T1 split it off to US-24, which builds the
-# QueryRunner a full constraint (not just a bare type name) needs to run.
+# "Filter by pattern" — deferred at T1 to US-24, which builds the QueryRunner a full constraint
+# needs — is transcribed below at last, built as US-11b/D5 (docs/tasks/M7/us-11b.adoc): the
+# handoff US-20's own T1 amendment named, six milestones later.
 #
 # The story's own "List all facts" scenario mixes two distinct preconditions under one "When"
 # — facts present, and an empty working memory — the same way insert-facts.feature's own
@@ -62,6 +63,19 @@ Feature: List working memory
   Scenario: Filter by an unknown type
     When I type "/facts Ghost"
     Then the shell reports an error naming the unknown type
+
+  Scenario: Filter by pattern
+    Given a type "Person" has already been declared:
+      """
+      declare Person
+          name : String
+          age  : int
+      end
+      """
+    And I type "/insert Person(name = \"Ann\", age = 12)"
+    And I type "/insert Person(name = \"Bob\", age = 30)"
+    When I type "/facts Person(age < 18)"
+    Then only the matching fact is listed
 
   Scenario: Inspect one fact in full
     Given a type "Person" has already been declared:

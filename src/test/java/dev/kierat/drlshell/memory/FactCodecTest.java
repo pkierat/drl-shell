@@ -218,6 +218,55 @@ class FactCodecTest {
         }
     }
 
+    @Nested
+    @DisplayName("US-11b T2: a value slot given a comparison (D3)")
+    class ComparisonInValueSlot {
+
+        @Test
+        @DisplayName("T2's own first failing test: '==' in a value position states that a "
+                + "value position takes '=', and suggests the '=' correction")
+        void doubleEqualsInValueSlotIsRejectedNamingTheRule() {
+            declarePerson();
+
+            FactConstructionResult result = codec.construct("Person(name == \"Ann\")");
+
+            assertThat(result).isInstanceOfSatisfying(FactConstructionResult.Rejected.class, rejected -> {
+                assertThat(rejected.message()).contains("==");
+                assertThat(rejected.message()).contains("value position");
+                assertThat(rejected.message()).contains("name = \"Ann\"");
+                // The old, invalid suggestion must be gone, not merely joined by a new one.
+                assertThat(rejected.message()).doesNotContain("new Person(name == \"Ann\")");
+            });
+        }
+
+        @Test
+        @DisplayName("a relational operator with no clean '=' equivalent states the rule "
+                + "without claiming a suggestion that does not exist")
+        void greaterOrEqualInValueSlotIsRejectedWithNoSuggestion() {
+            declarePerson();
+
+            FactConstructionResult result = codec.construct("Person(age >= 18)");
+
+            assertThat(result).isInstanceOfSatisfying(FactConstructionResult.Rejected.class, rejected -> {
+                assertThat(rejected.message()).contains(">=");
+                assertThat(rejected.message()).contains("value position");
+                assertThat(rejected.message()).doesNotContain("did you mean");
+            });
+        }
+
+        @Test
+        @DisplayName("a genuine missing-'new' typo with no relational operator keeps today's "
+                + "message unchanged — the branch this task adds must not swallow it")
+        void bareConstructorShapeStillSuggestsNewUnaffected() {
+            declarePerson();
+
+            FactConstructionResult result = codec.construct("Person(\"Ann\", 30)");
+
+            assertThat(result).isInstanceOfSatisfying(FactConstructionResult.Rejected.class,
+                    rejected -> assertThat(rejected.message()).contains("new Person(\"Ann\", 30)"));
+        }
+    }
+
     @Test
     @DisplayName("C-6: FactCodec resolves the classloader afresh on every call, so a redeclared "
             + "type's new generation is reachable through a Java expression right away")
@@ -519,6 +568,43 @@ class FactCodecTest {
             String text = "Person(name == \"Ann\")";
 
             assertThat(FactCodec.leadingCallShapeEnd(text)).isEqualTo(text.length());
+        }
+    }
+
+    @Nested
+    @DisplayName("US-11b T3: firstAssignmentSegment — the constraint-slot primitive")
+    class FirstAssignmentSegment {
+
+        @Test
+        @DisplayName("T3's own first failing test: a bare '=' is found, with a clean '==' correction")
+        void bareEqualsIsFoundWithCorrection() {
+            Optional<FactCodec.OperatorMismatch> found = FactCodec.firstAssignmentSegment("name = \"Ann\"");
+
+            assertThat(found).isPresent();
+            assertThat(found.get().segment()).isEqualTo("name = \"Ann\"");
+            assertThat(found.get().corrected()).isEqualTo("name == \"Ann\"");
+        }
+
+        @Test
+        @DisplayName("a genuine comparison, no bare '=' anywhere, is not found")
+        void noBareEqualsIsEmpty() {
+            assertThat(FactCodec.firstAssignmentSegment("age >= 18")).isEmpty();
+        }
+
+        @Test
+        @DisplayName("the first offending segment wins, in declaration order")
+        void firstOffendingSegmentWins() {
+            Optional<FactCodec.OperatorMismatch> found =
+                    FactCodec.firstAssignmentSegment("name = \"Ann\", age == 30");
+
+            assertThat(found).isPresent();
+            assertThat(found.get().segment()).isEqualTo("name = \"Ann\"");
+        }
+
+        @Test
+        @DisplayName("a body with no bare '=' anywhere among several segments is not found")
+        void noOffendingSegmentAmongSeveralIsEmpty() {
+            assertThat(FactCodec.firstAssignmentSegment("age >= 18, name == \"Ann\"")).isEmpty();
         }
     }
 

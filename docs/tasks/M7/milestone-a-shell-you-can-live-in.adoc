@@ -1,0 +1,995 @@
+= Milestone Plan: A Shell You Can Live In (Feedback, Ergonomics, and the Last Engine Defect)
+:doctype: book
+:toc: left
+:toclevels: 2
+:sectnums:
+:sectnumlevels: 2
+:icons: font
+:source-highlighter: rouge
+:revnumber: 1.0
+:revdate: 2026-08-31
+
+[abstract]
+--
+M1 made a session *buildable*, M2 *correctable*, M3 *legible*, M4 *replaceable*, M5 gave it a
+*complete rule language*, M6 made it *reproducible*. What is left is the author sitting in front
+of it: whether the shell tells them the truth about what it just did, whether it can be typed at
+without remembering exact spellings, whether yesterday's session is still reachable, and whether
+the one construct this project has refused to support since M1 — an `agenda-group` — can finally
+be supported instead of crashing the process.
+
+*This is the last milestone of the major version.* Everything still unbuilt in
+`docs/user-stories.adoc` is in scope here, or it is moved to Appendix B and says so. There is no
+seventh deferral: eight stories remain (`US-11b`, `US-13`, `US-22`, `US-31`, `US-33`, `US-34`,
+`US-35a`, `US-36`), plus nine scenarios and `NOTE`-scheduled handoffs left unbuilt *inside*
+stories already reported done. Both lists are complete and enumerated below (<<inventory>>),
+because a milestone that claims to close a version and then discovers a tenth item has not closed
+it.
+
+The milestone's centre of gravity is one measurement made writing this plan. `C-11` — "a rule
+carrying a non-default `agenda-group` crashes `fireAllRules()` outright ... no workaround found",
+standing since M1 and the sole reason `US-22` has been unbuildable through six milestones — *is
+misdiagnosed*. The trigger is not the agenda group and not the order of rule and session. It is
+that a **live `KieSession` is attached to the `KieBase` at the moment the rule is added**. Dispose
+first, update, take a new session, and the same rule installs cleanly, stays inert unfocused, and
+fires on `setFocus`. Measured three ways in <<m-agenda-group>>. `US-22` is unblocked; what it now
+costs is a decision, not a discovery, and <<c11-decision>> is that decision.
+
+This is working material, not authority. `docs/constitution.adoc` governs *how*,
+`docs/user-stories.adoc` governs *what*, and `docs/solution-design.adoc` governs *how it is
+built*; where this plan disagrees with any of them, this plan is wrong. Each story gets its own
+task-plan document under `docs/tasks/M7/` once its turn comes, following `us-16.adoc`'s own shape;
+this document is the map across all of them, not a replacement for any one of them.
+--
+
+[#why-this-milestone]
+== Why This Milestone
+
+There is no competing candidate. Every previous milestone plan opened by weighing this work
+against something that got better by waiting; M6's plan deferred `US-36`/`US-11b` "one more time,
+and for the first time it gets *materially* better by waiting" — because `US-35` was about to make
+stdout-versus-stderr a real distinction with a testable consequence. It did (<<m-channels>>: the
+split is measurably live in script mode today). That reason has now expired in the way a good
+deferral is supposed to: the thing it was waiting for exists.
+
+What has *not* got better by waiting is the state of `docs/user-stories.adoc` Appendix A. It is a
+`P-11` contract — "the command surface is a contract" — and **five of its twenty-three rows are
+currently false**:
+
+[cols="2,3",options="header"]
+|===
+| Appendix A row | Measured state at `0.6.0`
+
+| `/edit [id]`
+| `'/edit' is not a recognized command. Did you mean: /eval, /list, /reset?`
+
+| `/agenda`
+| `'/agenda' is not a recognized command.` (no suggestions)
+
+| `/history [--rerun n]`, `/! n`
+| `'/history' is not a recognized command.` (no suggestions)
+
+| `/facts [id\|type\|pattern]`
+| `filtering /facts by a pattern is not supported yet — use /facts <TypeName> instead`
+
+| `/fire [n] [--agenda-group <g>]`
+| `'--agenda-group validate' is not a valid activation bound — expected a non-negative integer`
+|===
+
+A table that advertises a command surface, published in the document that *defines* that surface,
+which is wrong about a fifth of itself, is exactly the failure mode `P-11` exists to prevent. At
+`1.0.0` it stops being a roadmap read optimistically and becomes a false statement.
+
+And one defect outranks all of that, because it is not an absence but a loss (<<the-defect>>): a
+rule carrying an `agenda-group` is **accepted, confirmed by name, and then kills the shell** —
+taking every definition and every fact with it, interactively as well as in a script. That is
+`P-6` — "failure never corrupts session state" — violated in the largest possible increment, and
+it is reachable by typing one attribute that every real Drools project uses.
+
+[#inventory]
+== What Is Left: the complete inventory
+
+Two lists. Neither may grow after this plan is agreed without the growth being recorded here,
+because "the last milestone" is only a meaningful claim if the set it closes is fixed.
+
+[#inventory-stories]
+=== The eight unbuilt stories
+
+[cols="1,3,1,3",options="header"]
+|===
+| Story | Title | Priority | State at `0.6.0`
+
+| `US-11b`
+| Distinguish assignment from comparison
+| Must
+| Nothing built. Both of its error paths measured wrong, one of them actively misleading
+  (<<m-11b>>). The last unbuilt `Must` in Epic B.
+
+| `US-36`
+| Get concise feedback for every command
+| Must
+| *Partially shipped, never as a story.* Four of its five scenarios hold today by accretion
+  across six milestones; "distinguish channels" holds only in script mode, and consequence
+  output is distinguished from shell messages nowhere (<<m-channels>>). It has **no acceptance
+  feature file** — its only appearance in one is a comment in `define-rules.feature` explaining
+  why that file deliberately does *not* cover it. `US-02` and `US-12` also lack one, but both
+  have a real home (`DrlShellTest`, `ShadedJarIT`, `InputClassifierTest`); `US-36`'s subject
+  is rendered output, and it has none.
+
+| `US-13`
+| Edit a snippet in an external editor
+| Should
+| Nothing built. `$EDITOR` process control plus terminal suspend/resume; unchanged since M1.
+
+| `US-22`
+| Fire a single agenda group
+| Should
+| Nothing built, and blocked by `C-11` since M1 — *until this plan's own measurement*
+  (<<m-agenda-group>>). Now buildable at a price named in <<c11-decision>>.
+
+| `US-31`
+| Browse the command history
+| Should
+| Nothing built. `LineReaderBuilder` is handed a terminal and nothing else
+  (`DrlShell.runInteractive`), so JLine's default in-memory history is all that exists and
+  no `/history` or `/! n` reaches it.
+
+| `US-33`
+| Complete names with Tab
+| Should
+| Nothing built. Measured inert: `/fi` + Tab rings the bell and submits `/fi` verbatim
+  (<<m-ergonomics>>). No `Completer` is ever attached.
+
+| `US-34`
+| Keep history between sessions
+| Should
+| Nothing built. `LineReader.HISTORY_FILE` is never set — verified in code, not inferred — so
+  nothing survives a restart.
+
+| `US-35a`
+| Emit machine-readable output
+| Could
+| Nothing built. Split out of `US-35` in M6 precisely so it would not be smuggled in. **52
+  variants implement `Outcome`** at `0.6.0` — counted by `implements Outcome`, alongside 15
+  helper records in the same file, 67 `record` declarations in all — of which 14 override
+  `isFailure()`. M6's plan recorded "58 record variants" by an unstated method; treat the two as
+  differently counted rather than as a decrease.
+|===
+
+[#inventory-fragments]
+=== The nine unbuilt fragments inside stories already reported done
+
+Each of these is a scenario or a `NOTE`-scheduled handoff in a story this project has already
+called complete. They are listed with the same weight as the stories above, because M6's own
+review found that this is precisely the class of item that goes missing — *"a story that shipped
+while a handoff its own `NOTE` scheduled was never picked up"*, which M6's plan recorded as "the
+third instance of the same failure mode this plan has had to record, and the next review should
+look for a fourth." This is that next review. There are nine.
+
+[cols="1,3,2",options="header"]
+|===
+| Home story | The unbuilt fragment | Where it lands
+
+| `US-20`
+| *"Filter by pattern"* — `/facts Person(age < 18)`. `US-20`'s own `NOTE` scheduled the handoff:
+  "`/facts` becomes a second caller of that machinery once `US-24` exists." `US-24` shipped in
+  M1, six milestones ago. Appendix A has advertised it throughout.
+| Wave 1, with `US-11b` — the two are the same subject (a command argument meaning what its
+  author thought it meant), and `/facts <pattern>` is where `==` is *correct*.
+
+| `US-21`
+| *"Runaway rules can be interrupted"* — deferred at M1 for a stated reason (nothing owns halting
+  a blocking `fireAllRules()` from a second thread). Measured today: a genuinely runaway rule set
+  ends the process with a raw `OutOfMemoryError` and a `drools-core` stack trace, session gone
+  (<<m-crash>>).
+| Wave 2, with the terminal/signal work `US-13` and `US-33` also need.
+
+| `US-21`
+| *"Pending work is visible"* — deferred in full at M1, explicitly to "whichever story next
+  touches the prompt (`US-33`'s completion work is the likeliest home)".
+| Wave 2, `US-33`. The story that predicted its own home was right.
+
+| `US-21`
+| *"With a stack trace on request"* — the exception is carried on the `Outcome` so nothing is
+  lost, but "this version's command surface has no flag or follow-up command that could make the
+  request with." `US-11a` shipped `/set` in M5; one now exists.
+| Wave 1, `US-36` — see <<settings>>.
+
+| `US-08`
+| *`agenda-group`, dropped from "Rule attributes are respected"* — "until whichever story first
+  needs a working agenda group — `US-22` — resolves the underlying issue."
+| Wave 3, `US-22`, gated on <<c11-decision>>.
+
+| `US-29`
+| *"Package declaration — taken from `/set package` if set, and a documented default otherwise."*
+  Only the default half shipped, because `/set` did not exist. It does now (`US-11a`, M5), and
+  `Settings` registers exactly one name, `table.max-width`.
+| Wave 1, `US-36` — see <<settings>>.
+
+| `US-32`
+| *"Launch via JBang"* — excluded from M6's `US-32` work as "needs a published JBang catalog
+  entry, unrelated to anything this milestone's own defects named; untouched since M1."
+| Wave 3, or Appendix B by explicit decision — see <<scope>>. It is the one remaining item whose
+  blocker is *publication*, not code.
+
+| `US-35`
+| *"Interactive-only commands degrade cleanly"* — "the scenario is unreachable, not unbuilt ...
+  neither `/edit` nor `/history` exists yet." Both are built this milestone, so it becomes
+  reachable for the first time.
+| Wave 2, as an acceptance obligation on `US-13` and `US-31`, not as new mechanism —
+  `Shell.disableConfirmations()` (`US-35`) is the mechanism and already ships.
+
+| `US-10`/`US-23`
+| *"It appears in ... Tab completion after `/query`"* — moved to `US-33` by `US-10`'s own `NOTE`,
+  which supplied the metadata and left the consumer for later.
+| Wave 2, `US-33`.
+|===
+
+[#the-defect]
+== The defects this milestone must close
+
+Ten, all reproduced against the shipped `0.6.0` jar (`target/drlshell.jar`, commit `1ba56e6`,
+working tree clean) on 2026-08-31, transcribed from real runs. Numbered here and referenced by
+number throughout.
+
+*D1 — a rule with an `agenda-group` is accepted, then kills the shell.* The worst live defect in
+the project, and the only one that destroys state rather than withholding a feature.
+
+[source,text]
+----
+drl> declare Person name : String age : int end
+Declared type Person(name: String, age: int)
+drl> rule "grouped"
+...> agenda-group "validate"
+...> when $p : Person(age >= 18) then System.out.println("CONSEQ"); end
+Defined rule "grouped"  [snippet 2]                                       <1>
+drl> /insert Person(name = "Ann", age = 30)
+$1  Person(name="Ann", age=30)
+drl> /fire
+java.lang.NullPointerException: Cannot invoke
+  "org.drools.core.common.InternalAgendaGroup.add(...)" because "ag" is null
+        at org.drools.core.reteoo.PathMemory.queueRuleAgendaItem(PathMemory.java:169)
+        ... 40 more frames, through AgendaInspector.fire and Shell.execute ...
+$                                                                          <2>
+----
+<1> *Accepted, and confirmed by name.* Nothing in the shell refuses the attribute or warns about
+    it; the author has every reason to believe the rule is installed and working.
+<2> *The process is gone,* exit `1`, every definition and every fact with it. Verified through a
+    real pty as well as in a script, so this is not a script-mode artefact: interactively the
+    stack trace arrives wearing JLine's own red-and-italic styling, which is the shell's error
+    colour being applied to a crash the shell did not catch. `AgendaInspector.fire` catches
+    `ConsequenceException` and `ConstraintEvaluationException` (M5's own review finding) and this
+    is neither — *the third distinct raw-throwable shape to escape that method*, after `C-21`'s
+    `NullPointerException` from a stale handle (M4) and the constraint-side one (M5).
+
+*D2 — the crash also reaches definition time.* With a matching fact already live, the same rule
+kills the shell while *installing*, inside `updateToVersion`, before any confirmation is printed:
+
+[source,text]
+----
+/insert Person(name = "Ann", age = 30)
+/fire                                  → 0 rule(s) fired
+rule "grouped" agenda-group "validate" ...
+                                       → NullPointerException, process ends
+----
+
+`P-6` says a rejected snippet leaves the rule base and working memory exactly as they were. Here
+a snippet that is never even rejected leaves no session at all. This ordering matters to the fix:
+a guard that runs *after* the build is too late (<<c11-decision>>).
+
+*D3 — `US-11b`, the value slot.* `/insert Person(name == "Ann")` →
+`Error: 'Person(name == "Ann")' is not a valid expression — did you mean 'new Person(name ==
+"Ann")'?` **The suggestion is not valid either.** `P-10` requires an error to say what to do
+about it; this one answers with something that does not work.
+
+*D4 — `US-11b`, the constraint slot.* `/delete Person(name = "Ann")` →
+`Error: [ERR 102] Line 3:12 mismatched input '=' in query`, quoted above the author's own line 1.
+`D-10`'s synthetic query leaks a line number, a column and the word `query`, none of which
+correspond to anything the author typed or can see. Unchanged since M5 first recorded it.
+
+*D5 — `/facts <pattern>` unsupported* though Appendix A advertises it and `US-20`'s own `NOTE`
+scheduled the handoff six milestones ago. Reports a `NoOp`, which is honest, and is the third
+consecutive milestone plan to have to write that sentence.
+
+*D6 — a runaway rule set cannot be interrupted.* Measured with a rule whose consequence inserts:
+the process ends with `java.lang.OutOfMemoryError: Java heap space` and a raw `drools-core` stack
+trace on stderr; the session is gone. There is no Ctrl-C path into a blocking `fireAllRules()`,
+exactly as `US-21`'s own deferral `NOTE` predicted there would not be.
+
+*D7 — three advertised commands do not exist* (`/edit`, `/agenda`, `/history`/`/! n`), and *one
+advertised flag does not exist* (`/fire --agenda-group`), whose rejection message is about
+integers because `/fire`'s argument parser reads it as an activation bound. See the table in
+<<why-this-milestone>> for the transcripts.
+
+*D8 — Tab is inert.* `/fi` + Tab → bell, no candidates, and the line is submitted as typed:
+`'/fi' is not a recognized command. Did you mean: /fire, /list, /set?` The suggestion machinery
+`US-05` built already knows the answer; nothing asks it at completion time.
+
+*D9 — no history survives a restart.* `LineReader.HISTORY_FILE` is never configured. In-session
+recall is whatever JLine's default `DefaultHistory` gives; across sessions there is nothing.
+
+*D10 — `/help`'s own syntax line for `/query` omits the named form* it has shipped since M5:
+`/query [--wrap|--vertical] <patterns>`, with no `/query <name>(args)`. Appendix A has it right
+and `/help` does not, which is the same contract disagreeing with itself in two places. Small,
+cheap, and exactly the kind of drift a `1.0.0` should not carry.
+
+One thing that is measurably *correct* today and is recorded so nobody "fixes" it: `--format
+json` is refused by picocli with usage text, because `US-35a` is unbuilt and the option is not
+declared. That is `P-11`-correct behaviour for an unimplemented option and must stay so until
+`US-35a` actually ships.
+
+[#p1-note]
+== `P-1`: what must be amended before implementation
+
+`P-1` — no behaviour without a story — bites harder here than in any previous milestone, because
+three of this milestone's items change behaviour that a *shipped* story already describes.
+
+[cols="1,3",options="header"]
+|===
+| Story | Why it must be amended first
+
+| `US-22`
+| *The whole story, on the strength of <<m-agenda-group>>.* Its four scenarios were written when
+  `agenda-group` was assumed to work like any other attribute. Measured, installing one requires
+  *replacing the live session*, and a replaced session means facts re-created and — per `C-19` —
+  a fully loaded agenda: rules that had already fired over a fact become eligible again. That is
+  visible behaviour and no scenario mentions it. `US-22` must say what happens to working memory
+  and to already-fired activations when a rule with an agenda group is installed, or `P-2` has
+  nothing unambiguous to fail against and the milestone will discover the semantics in the
+  implementation.
+
+| `US-08`
+| *"Rule attributes are respected"* had `agenda-group` removed from it by an amendment `NOTE`
+  that ends "until whichever story first needs a working agenda group — `US-22` — resolves the
+  underlying issue." If `US-22` ships, that `NOTE` must be corrected rather than left standing;
+  if <<c11-decision>> chooses refusal instead, the `NOTE` must be corrected the *other* way, to
+  say that the attribute is refused at definition time rather than silently accepted. Either
+  outcome is an amendment. Leaving it as written is the only wrong answer, because as written it
+  describes neither the current behaviour nor either candidate.
+
+| `US-36`
+| *"Distinguish channels"* names four channels — shell messages, rule consequence output,
+  warnings and errors — and the shell has never had a place to say what a *channel* is. Measured
+  (<<m-channels>>): script mode has two streams and interactive mode has one; consequence output
+  is on the same stream as shell messages in both, with no marker. The story must say whether the
+  distinction is by *stream*, by *colour*, by *prefix*, or by mode — and it must say what
+  interactive mode does, since routing errors to stderr there interleaves them with a prompt JLine
+  owns. See <<channels>>.
+|===
+
+And three amendments that are corrections of record rather than new behaviour:
+
+* *`US-21`'s "with a stack trace on request"* `NOTE` says no flag or follow-up command exists to
+  request one. `/set` exists now. The `NOTE` is stale; the scenario is buildable.
+* *`US-29`'s "Package declaration"* scenario reads "taken from `/set package` if set"; its `NOTE`
+  says "*No `/set package`* exists yet (`US-11a`)". `US-11a` shipped. The `NOTE` is stale.
+* *`US-32`'s "Launch via JBang"* must either be built or moved to Appendix B with a stated
+  reason. At `1.0.0` a `Must`-priority story cannot retain an unbuilt scenario silently — that is
+  the same shape as `US-35`'s `--format json`, which M6 split out rather than ship unbuilt.
+
+One thing that looks like an amendment and is not: *`US-11b`'s "The shell never guesses"* is not a
+scenario in need of rewriting — it is a whole-document invariant already satisfied by every
+command that exists, and this milestone's job is to prove it with a test rather than to restate
+it.
+
+[#scope]
+== Scope
+
+Everything in <<inventory>> is in scope. The three waves below are a build order, not a
+subdivision of the commitment; a wave is done when its stories' acceptance criteria are asserted
+line by line, not when its code compiles.
+
+.Wave 1 — Honesty. The two remaining `Must` stories, and the errors that lie.
+[cols="1,3",options="header"]
+|===
+| Item | Role
+
+| *The `agenda-group` crash* (D1, D2)
+| Not a story: a `P-6` defect, and the milestone's first commit. Whichever way
+  <<c11-decision>> goes, *the shell must stop dying* — a raw `NullPointerException` out of
+  `drools-core` must never again reach a user or end a process. This is fixed first, before
+  `US-22` is planned, so that the story is built on a shell that survives its own subject.
+
+| `US-11b` Distinguish assignment from comparison
+| D3 and D4. The last unbuilt `Must` in Epic B, and the story that makes every command's argument
+  slots explicit. `P-10` throughout: a located error naming which slot takes which operator.
+
+| `/facts <pattern>` (`US-20` → `US-24` handoff)
+| D5. Built *with* `US-11b`, not after it: `/facts` is the third command whose argument is a
+  constraint pattern, and `US-11b`'s slot table is incomplete without it. Reuses `QueryRunner`'s
+  `D-10` machinery, a fourth caller of it, with no new engine work.
+
+| `US-36` Get concise feedback for every command
+| The last unbuilt `Must` overall, and the milestone's largest single decision (<<channels>>).
+  Also picks up `US-21`'s stack-trace-on-request and `US-29`'s `/set package` through
+  <<settings>>, since both are feedback surfaces reaching for the same settings namespace.
+
+| `/help`'s `/query` syntax line (D10)
+| One line. Grouped here because it is the same defect class as the Appendix A table: the command
+  surface disagreeing with itself.
+|===
+
+.Wave 2 — Ergonomics. Four stories and three deferred fragments, all on one seam.
+[cols="1,3",options="header"]
+|===
+| Item | Role
+
+| `US-31` Browse the command history
+| First of the four, because it owns the *data* the other three read. `/history`, `/! n`,
+  `/history --rerun n`. Every input line of the session including rejected snippets and commands
+  — which is a store `Shell` does not keep today and `SnippetStore` deliberately does not
+  (rejected submissions never reach it, `US-26`'s own `NOTE`).
+
+| `US-34` Keep history between sessions
+| `US-31`'s store, persisted. Bounded, relocatable by environment variable, disableable, and
+  degrading to in-memory with one warning when unwritable. Cheap once `US-31` exists; incoherent
+  before it, because there would be two notions of "history".
+
+| `US-33` Complete names with Tab
+| D8. A JLine `Completer` attached to the one `LineReaderBuilder` call site. Consumes metadata
+  four shipped stories already produce and none currently expose to completion: command names
+  (`CommandRegistry.all()`, already used by `/help`), declared and imported type names and their
+  fields (`RuleBaseInspector`, `FactCodec`), defined rule and query names (`US-10`'s own
+  scheduled handoff), and paths. *Also carries `US-21`'s "pending work is visible"*, which M1
+  explicitly deferred to "whichever story next touches the prompt".
+
+| `US-13` Edit a snippet in an external editor
+| `$EDITOR` process control and terminal suspend/resume — the only story in the document that
+  hands the terminal to another process and takes it back. Last of the four for that reason.
+
+| `US-21`'s "Runaway rules can be interrupted"
+| D6. Built with this wave because it needs the same thing `US-13` needs and nothing else does:
+  the `io` layer owning real signal handling, plus a second thread for `KieSession.halt()` to be
+  called from while `/fire` blocks the first. Named as a wave item rather than left inside
+  `US-21`, since `US-21` is otherwise long shipped.
+
+| `US-35`'s "Interactive-only commands degrade cleanly"
+| Becomes reachable the moment `/edit` or `/history` exists. An acceptance obligation on `US-13`
+  and `US-31`, using `Shell.disableConfirmations()`, which already ships — no new mechanism.
+|===
+
+.Wave 3 — The engine, and the machine surface.
+[cols="1,3",options="header"]
+|===
+| Item | Role
+
+| `US-22` Fire a single agenda group
+| `/fire --agenda-group <g>` and `/agenda`, plus restoring `agenda-group` to `US-08`. Gated on
+  <<c11-decision>> and on its own `P-1` amendment. Third wave because it is the only remaining
+  item that can still be found to cost more than it looks, and because a crash fixed in Wave 1
+  makes the shell survivable while it is being built.
+
+| `US-35a` Emit machine-readable output
+| `--format json`. Priority `Could`, and the only item in this plan that may honestly end the
+  milestone unbuilt — but if it does, it moves to Appendix B by decision, not by silence
+  (<<json>>).
+
+| `US-32`'s JBang catalog entry
+| Publication, not code. Same disposition rule as `US-35a`: built, or moved to Appendix B with a
+  reason.
+|===
+
+.Explicitly out of scope, and why
+[cols="2,3",options="header"]
+|===
+| Item | Why
+
+| Open Question 12's open half — the shadow-session swap that preserves facts across a
+  *successful* declared-type redefinition
+| Still its own story, still contradicting four of `US-14`'s scenarios and re-opening Appendix C
+  item 4, exactly as M4 recorded. *But this milestone changes its standing:* `US-22` now needs a
+  session replacement for its own reasons (<<c11-decision>>), so the swap's machinery may get
+  built here for a different customer. If it does, that is a session-replacement primitive, not
+  `US-14`'s redefinition semantics, and the two must not be conflated in the same commit.
+
+| Everything in Appendix B
+| CEP, persisting working memory, `/why`, decision tables, multiple sessions, remote attach,
+  rule-level debugging. Unchanged, and the point of the appendix is that `1.0.0` ships without
+  them.
+
+| Startup latency
+| Measured at M6 with margin (0.54–0.59 s to a usable prompt, 0.13 s for `--version`). Nothing in
+  this milestone's waves is on that path except the completer, which `US-33`'s own "completion
+  never blocks" scenario already constrains.
+|===
+
+[#c11-decision]
+== The first decision: `C-11` is misdiagnosed, and `US-22` costs a session
+
+`docs/solution-design.adoc`'s `C-11`, and `US-08`'s own amendment `NOTE`, both say the same
+thing: a rule with a non-default `agenda-group` crashes `fireAllRules()` "because it is
+necessarily added to the `KieBase` after this shell's one long-lived session already exists. No
+workaround found."
+
+The first half is a correct observation of a symptom. The explanation is wrong, and the "no
+workaround" conclusion follows from the wrong explanation. Measured (<<m-agenda-group>>):
+
+* A rule with an agenda group in the container's **first** build works perfectly — inert
+  unfocused, fires on `setFocus`. So it is not the attribute.
+* Adding it incrementally with a **live session attached** throws, whether the fact is inserted
+  before the add (throws inside `updateToVersion`) or after it (throws inside `fireAllRules`).
+* Adding it incrementally after **disposing every live session**, then taking a new session from
+  *the same container*, works: `0` unfocused, `1` focused. **No fresh `KieFileSystem`, no fresh
+  `KieContainer`, no full rebuild.**
+* Touching the agenda group on the live session before the add does *not* help; neither does
+  taking a fresh session from a container that was updated while a session was live. The damage
+  is done at update time, to the sessions attached at that moment.
+
+The engine's own stack names the mechanism: `EagerPhreakBuilder$Add.insertLiaFacts` walks the
+attached sessions' working memories as the rule is added and queues an agenda item into an agenda
+group the running session's agenda never created.
+
+So `US-22` is buildable, and its price is exactly one thing: **installing a rule that carries an
+agenda group requires replacing the live session.** Three consequences the story must own before
+any code is written:
+
+. *Facts must be re-created into the new session.* Cheaper than `US-14`'s case: `updateToVersion`
+  on the same container does not regenerate declared-type classes (`C-14` is about a genuine
+  `declare` change, which this is not), so the *same object references* can be re-inserted rather
+  than reconstructed from rendered values. `FactHandleRegistry` must remap handles while keeping
+  `$N` ids stable, which is a capability it does not have — it reconciles and resets, it does not
+  re-key.
+. *The new session arrives with a fully loaded agenda* — `C-19`, measured at M4 for the swap that
+  was not built. A fact a rule had already fired over becomes eligible again. This is the
+  behaviour `US-22`'s `P-1` amendment must state, and it is not obviously acceptable.
+. *`D-22`'s indirection is what makes any of this possible*, and it already exists. Every command
+  reads through a `Supplier`; `Shell.replaceRuleBase()` is a production primitive since `US-03`.
+  What is missing is a *session*-only replacement that keeps the rule base — a narrower operation
+  than either `replaceRuleBase()` or `resetSession()`, and a fourth member of the family whose
+  accounting `D-22` documents.
+
+**Three designs, and this plan's recommendation.**
+
+. *Refuse `agenda-group` at definition time.* A rule carrying one is rejected with a located error
+  naming the attribute, before the build — necessarily before, because D2 shows the build itself
+  is what throws. `US-22` then moves to Appendix B. This is *cheap, honest, and closes D1 and D2
+  outright*, and it is the second time this project would pre-empt the compiler rather than defer
+  to it (`D-6`), the first being `Shell.submitImport` for `C-20`.
+. *Replace the session on installation.* `US-22` ships in full, at the cost of items 1–3 above and
+  a `US-08`/`US-22` amendment saying that already-fired facts are re-armed.
+. *Do both, in that order.* Wave 1 lands design 1 as the defect fix. Wave 3 replaces the refusal
+  with design 2 if — and only if — the amendment in <<p1-note>> can state the re-arming semantics
+  in a way `US-22`'s author would accept.
+
+*Design 3 is the recommendation,* and the ordering is the whole of it. It is the only one of the
+three under which the shell is never in a state where `agenda-group` kills it, including on every
+intermediate commit of this milestone; and it makes `US-22` a decision taken with the amendment
+written and in front of the author, rather than one taken implicitly by whoever is mid-refactor.
+It also means that if `US-22` is ultimately declined, what ships is a *stated* refusal rather than
+a silent absence — which is what `P-11` asks for at `1.0.0` and what `US-08`'s `NOTE` has been
+promising since M1.
+
+[#channels]
+== The second decision: what a "channel" is
+
+`US-36`'s "distinguish channels" names four — shell messages, rule consequence output, warnings,
+errors — and the shell has never defined the term. Measured (<<m-channels>>), what exists today
+is:
+
+* *Script mode:* two real streams. `Outcome.isFailure()` routes to stderr, everything else to
+  stdout, verified by capturing the two separately. `--quiet` suppresses confirmations and keeps
+  query results, consequence output and errors, exactly as the story's fifth scenario requires.
+* *Interactive mode:* one stream — `terminal.writer()` — with errors coloured red and `NO_COLOR`
+  and dumb-terminal detection both honoured.
+* *Both modes:* rule consequence output is written by the rule itself, straight to `System.out`,
+  arriving on the same stream as shell messages with nothing to tell them apart. This is the
+  channel the story names that has no distinction of any kind.
+
+Three candidate models, and the trap in each:
+
+. *By stream.* Errors and warnings to stderr in interactive mode too. Honest and uniform — but
+  JLine owns the interactive terminal, and writing to a raw `System.err` beside it interleaves
+  with the prompt in a way the shell cannot sequence. Interactive mode has *one* terminal on
+  purpose.
+. *By colour.* Extend what already exists: a colour per channel, disabled when `NO_COLOR` is set
+  or the terminal is dumb. But then the distinction *vanishes entirely* whenever colour is off —
+  which is every piped run, every CI run, and every `NO_COLOR` user. A channel distinction that
+  disappears in exactly the non-interactive case `P-9` calls first-class is not a distinction.
+. *By prefix, with colour as an enhancement.* A stable, plain-ASCII marker per channel that
+  survives colour being off, coloured when colour is on, and mapped onto stdout/stderr where two
+  streams exist. Consequence output is the case that forces this: it is the one channel the shell
+  does not generate and therefore cannot colour from the inside — it can only be *framed*, by
+  capturing what the consequence writes and re-emitting it marked, which `RuleBase` already does
+  for the engine's own streams around a build (`C-5`).
+
+*Design 3 is the recommendation*, and consequence output is the reason: any model that cannot
+distinguish the one channel the shell does not author is not a model of `US-36`'s four channels.
+The cost is real and must be stated in the amendment rather than discovered — capturing
+consequence output means `System.out` is redirected around `fireAllRules()`, which is `C-5`'s
+existing technique applied to a second window, and a consequence that writes *nothing* must not
+produce an empty frame. `US-36`'s task plan settles it; this plan's job is to make sure the
+decision is made once, in the story, before four commits each answer it differently.
+
+[#settings]
+== The third decision: `Settings` has one entry and four stories want more
+
+`US-11a` shipped `Settings` in M5 with exactly one registered name, `table.max-width`. Four
+separate unbuilt items each need a setting, and three of them are in this milestone:
+
+[cols="1,2,2",options="header"]
+|===
+| Setting | Wanted by | Currently
+
+| `package`
+| `US-29`'s "Package declaration" scenario, whose `NOTE` says "*No `/set package`* exists yet"
+| Unregistered; `/save` always writes the documented default `rules`
+
+| a stack-trace toggle
+| `US-21`'s "with a stack trace on request", whose `NOTE` says no surface exists to request one
+| Unregistered; the exception is carried on the `Outcome` and never rendered
+
+| a history location / cap / off switch
+| `US-34`'s "Bounded and configurable" scenario
+| Unregistered; no history file at all
+
+| a colour or channel override
+| `US-36`, depending on <<channels>>
+| Only `NO_COLOR` and terminal detection, neither of them a setting
+|===
+
+`Settings.set` parses every value as an `int` — the single registered setting is a width — so
+`package` (a string) and a stack-trace toggle (a boolean) both need a typed value model that does
+not exist. That is a small, contained piece of work and it is *the milestone's own*, not any one
+story's: built inside whichever story reaches it first, the other three inherit a namespace shaped
+by one story's needs. **Settle the namespace and the value types once, in Wave 1, with all four
+names on the table** — including `US-34`'s, which lands in Wave 2 — even if only two are
+registered immediately. `P-11` freezes each name the moment it ships.
+
+[#json]
+== The fourth decision: whether `US-35a` ships at all
+
+`US-35a` is `Could`, and it is the only story in this plan that may honestly end the milestone
+unbuilt. It was split out of `US-35` at M6 precisely so that decision could be made explicitly.
+The size is what makes it a decision: **52 variants implement `Outcome`** at `0.6.0`, 14 of them
+overriding `isFailure()`, and every story since M1 has added some.
+
+Two shapes, and the reason this plan does not simply pick one:
+
+. *One JSON shape per `Outcome` variant.* Faithful, and `P-11` then freezes 52 shapes forever.
+  The cost is not writing them; it is that every later story adding a variant inherits a public
+  format obligation, at a version that has just promised stability.
+. *A small versioned envelope with a documented core and a generic tail* — `{"v":1,"ok":…,
+  "kind":…, …}` — where a documented subset of variants carries named fields and everything else
+  degrades to a rendered message plus its kind. Additive by construction, which is what `P-11`
+  asks for; less faithful, and the boundary between "documented" and "tail" is itself a promise.
+
+*Design 2 is the recommendation, with a stated boundary* — the variants a script can actually
+reach — but the recommendation is weaker than this plan's others, and the decision is `US-35a`'s
+own task plan's to make. What is *not* acceptable is the third option nobody proposes and
+everybody drifts into: implementing the twelve variants a script happens to hit and leaving the
+rest looking like an oversight, which M6's plan already ruled out in the same words.
+
+If the answer is "not in `1.0.0`", `US-35a` moves to Appendix B with that reason recorded, and
+`--format json` keeps refusing with usage text, which is already correct (<<the-defect>>).
+
+[#measurements]
+== What was measured before this plan was written
+
+Run 2026-08-31 against the shipped `target/drlshell.jar` at commit `1ba56e6` (`0.6.0`),
+Drools 10.2.0 / Java 21, working tree clean. The process-boundary claims are measured *as a
+process* — `-f` for script paths, a real pty via `script(1)` for interactive ones — because a
+claim about what a user sees, measured in a test harness, is not a claim about the same thing
+(`P-3`). The engine claims in <<m-agenda-group>> are measured against `kie-api` directly, driven
+from the shaded jar's own classpath, because they are claims about Drools rather than about this
+shell. Recorded so the stories inherit the evidence rather than re-deriving it.
+
+[#m-agenda-group]
+.`C-11`: what actually triggers the agenda-group crash
+[cols="3,2",options="header"]
+|===
+| Question | Measured answer
+
+| A `KieBase` built *cold* with both an agenda-group rule and a plain rule; session created
+  afterwards; fact inserted; fire, then `setFocus("validate")` and fire again.
+| *Works completely.* `1` fired (the plain rule) with no focus, then `GROUPED FIRED` and `1`
+  fired after `setFocus`. **The attribute is not the problem, and "the rule is added after the
+  session exists" is not the problem.**
+
+| The shell's own shape: build, create session, insert fact, prime, then add the agenda-group rule
+  by content overlay + `updateToVersion`, then fire.
+| *`NullPointerException: ... "ag" is null`,* thrown from `fireAllRules` →
+  `PathMemory.queueRuleAgendaItem`.
+
+| Same, but touching `session.getAgenda().getAgendaGroup("validate")` *before* the rule is added.
+| *Identical `NullPointerException`.* Pre-creating the group on the live session does not help.
+
+| Same, but disposing the session after the update and taking a *fresh* session from the same
+  container.
+| *Identical `NullPointerException`* — thrown at the update, before a fresh session can be taken.
+  A session that was live at update time poisons the operation itself.
+
+| Same, but with a fact already inserted and the session *live* when the rule is added.
+| *`NullPointerException` from `updateToVersion` itself,* via
+  `EagerPhreakBuilder$Add.insertLiaFacts` → `KnowledgeBaseImpl.kBaseInternal_addRules`. This is
+  D2: the crash reaches *definition* time, not only `/fire`.
+
+| **Dispose every live session first, then `updateToVersion`, then take a new session from the
+  same container.**
+| ***Works.*** `update: ok`; fire with no focus → `0`; `setFocus("validate")` then fire →
+  `GROUPED FIRED`, `1`. No fresh `KieFileSystem`, no fresh `KieContainer`, no full rebuild. **This
+  is the workaround `C-11` says does not exist.**
+|===
+
+[#m-crash]
+.The crash as a user meets it
+[cols="3,2",options="header"]
+|===
+| Question | Measured answer
+
+| Does the shell warn, refuse or hint when a rule carrying `agenda-group` is submitted?
+| *No.* `Defined rule "grouped"  [snippet 2]`, an ordinary confirmation.
+
+| What does the user see at `/fire`?
+| *A 40-frame `drools-core` stack trace and no shell,* exit `1`. Reproduced identically in script
+  mode and through a real pty; interactively the trace arrives styled with JLine's error colour,
+  which is this shell's own red being applied to something it did not catch.
+
+| Is any session state recoverable?
+| *No.* The process is gone with every definition and every fact. In the pty run, the `/facts`
+  line that followed never executed.
+
+| Does `AgendaInspector.fire`'s existing catch help?
+| *No.* It catches `ConsequenceException` and `ConstraintEvaluationException` (M5's review
+  finding); this is a raw `NullPointerException` and is the *third* distinct throwable shape to
+  escape that method across three milestones.
+
+| A runaway rule set (`-Xmx512m`, consequence inserts).
+| *`java.lang.OutOfMemoryError: Java heap space`* with a raw stack trace; process ends; session
+  lost. No interrupt path exists (`US-21`'s "Runaway rules can be interrupted", D6).
+|===
+
+[#m-11b]
+.`US-11b` and the `/facts` handoff, re-measured at `0.6.0`
+[cols="3,2",options="header"]
+|===
+| Question | Measured answer
+
+| `/insert Person(name == "Ann")`
+| `Error: 'Person(name == "Ann")' is not a valid expression — did you mean 'new Person(name ==
+  "Ann")'?` *The suggested command is itself invalid* (`P-10`).
+
+| `/delete Person(name = "Ann")`
+| `Error: [ERR 102] Line 3:12 mismatched input '=' in query`, quoted above the author's own line
+  1. `D-10`'s synthetic query leaks a line, a column and the word `query`. Unchanged since M5.
+
+| `/update Person(name == "Ann") Person(name = "Ann", age = 31)`
+| *Works.* `$1  Person(name="Ann", age=31)`. `US-11b`'s "Both operators in one command" scenario
+  already passes; it is the two single-operator paths that fail.
+
+| `/facts Person(age < 18)`
+| `filtering /facts by a pattern is not supported yet — use /facts <TypeName> instead`. A `NoOp`,
+  which is honest, and the third milestone plan in a row to record it.
+|===
+
+[#m-channels]
+.`US-36`: what is already true, and what is not
+[cols="3,2",options="header"]
+|===
+| Question | Measured answer
+
+| Script mode: are errors on stderr and normal output on stdout?
+| *Yes,* asserted on the two streams captured separately. `Outcome.isFailure()` is the router; a
+  rejected snippet appeared on stderr alone and every confirmation, table and consequence line on
+  stdout alone.
+
+| Does `--quiet` do what the story's fifth scenario says?
+| *Yes.* Confirmations gone; consequence output, the `/fire` report, the `/list` table and errors
+  all retained.
+
+| Is rule consequence output distinguishable from a shell message?
+| *No, in either mode.* `CONSEQUENCE: Ann` arrives on stdout indistinguishable from `1 rule(s)
+  fired:` above it. This is the one channel `US-36` names that has no distinction of any kind.
+
+| Interactive mode: how many streams?
+| *One* — `terminal.writer()`. Errors are red; `NO_COLOR` and dumb-terminal detection are both
+  honoured. There is no stderr path in `InteractiveDriver` at all.
+
+| Does `US-36` have an acceptance feature file?
+| *No.* Its single appearance in any feature file is a *comment* in `define-rules.feature`
+  explaining that "consequence output ... distinguishable from shell messages" is `US-36`'s
+  criterion and deliberately not that file's. Four of its five scenarios hold today by accretion
+  across six milestones, and none of them was ever asserted as `US-36`'s.
+|===
+
+[#m-ergonomics]
+.The interactive seam, measured through a real pty
+[cols="3,2",options="header"]
+|===
+| Question | Measured answer
+
+| `/fi` followed by Tab.
+| *Bell, no candidates, line submitted verbatim* → `'/fi' is not a recognized command. Did you
+  mean: /fire, /list, /set?` The suggestion machinery `US-05` already built knows the answer;
+  completion never asks it.
+
+| Is a `Completer` ever attached?
+| *No.* `LineReaderBuilder.builder().terminal(terminal).build()` — a terminal and nothing else.
+
+| Is `LineReader.HISTORY_FILE` ever set?
+| *No* (verified in `DrlShell.runInteractive`, not inferred from behaviour). In-session recall
+  is JLine's default in-memory `DefaultHistory`; nothing survives a restart. *Arrow-key recall
+  itself was not measured* — a pty harness fed from a file reads `\e[A` as literal text, so the
+  honest statement is that persistence is absent by construction and in-session recall is
+  whatever JLine's default provides, untested either way.
+
+| `/history`, `/edit`, `/agenda`.
+| *All three unrecognized.* `/edit` gets suggestions (`/eval, /list, /reset`); `/history` and
+  `/agenda` get none, since nothing registered is within three edits.
+
+| `/fire --agenda-group validate`.
+| `'--agenda-group validate' is not a valid activation bound — expected a non-negative integer` —
+  `/fire`'s argument parser reading the flag as a bound.
+
+| `/help`'s syntax line for `/query`.
+| `/query [--wrap\|--vertical] <patterns>` — the named-invocation form `US-23` shipped in M5 is
+  missing, though Appendix A has it. D10.
+
+| `--format json`.
+| *Refused with picocli usage text.* Correct for an unimplemented option, and must stay so until
+  `US-35a` ships.
+|===
+
+== Order and Dependencies
+
+[source,text]
+----
+Wave 1  agenda-group crash fix (D1, D2) ──────────────────────────┐
+        │  refuse at definition time, before the build            │
+        │  (D2: the build itself is what throws)                  │
+        ├─ US-11b  ──┬─ /facts <pattern>  (US-20 → US-24 handoff)  │
+        │            └─ the argument-slot table, stated once      │
+        ├─ US-36  ───┬─ <<channels>>: prefix + stream + colour     │
+        │            ├─ US-21's stack trace on request            │
+        │            └─ US-29's /set package    ─┐                │
+        └─ /help's /query syntax line (D10)      ├─ <<settings>>  │
+                                                 │  one namespace │
+Wave 2  US-31 /history, /! n ────────────────────┤  four names    │
+        ├─ US-34  history persistence  ──────────┘                │
+        ├─ US-33  Tab completion ──┬─ US-21 "pending work is visible"
+        │                          └─ US-10's /query-name completion
+        ├─ US-13  /edit ───────────┬─ terminal suspend/resume ────┤
+        └─ US-21  interrupt /fire ─┘  signal handling in io       │
+                                      (shared seam, one owner)    │
+Wave 3  US-22 /fire --agenda-group, /agenda ──────────────────────┘
+        │   gated on <<c11-decision>> and its own P-1 amendment
+        │   replaces Wave 1's refusal, or does not
+        ├─ US-35a --format json   (gated on <<json>>)
+        └─ US-32 JBang catalog    (publication, or Appendix B)
+----
+
+Four orderings are load-bearing and the rest are convenience:
+
+* *The crash fix precedes `US-22`.* Not merely first — a precondition. `US-22` is built by
+  changing how a rule with an agenda group is installed, and building that on a shell that dies
+  when one is submitted means every intermediate commit is one typo away from an unrecoverable
+  session. It also means the refusal exists as a fallback if <<c11-decision>> lands on design 1.
+* *`US-11b` precedes `/facts <pattern>`, and they ship together.* `/facts` is the third
+  constraint-slot command; adding it after `US-11b`'s slot table is settled makes it one row.
+  Adding it before means `US-11b` is written against two commands and then amended for a third.
+* *`US-31` precedes `US-33` and `US-34`.* Both read a history store `US-31` owns. Building
+  completion or persistence first means inventing a second notion of history and reconciling it.
+* *`US-36` may not move to Wave 2.* Every ergonomics story renders output, and `US-36` is what
+  decides how output is rendered. Deciding <<channels>> after four more commands print things is
+  how a channel model becomes four channel models.
+
+`US-35a` and the JBang entry are last for the same reason: both are the kind of item that, when
+descoped, must be descoped *by a decision recorded in Appendix B*, and a decision is easier to
+take honestly when the rest of the version is already done.
+
+== Documents this milestone must amend
+
+[cols="1,3",options="header"]
+|===
+| Document | Amendment
+
+| `docs/user-stories.adoc`
+| *Before any code (`P-1`):* `US-22` gains what happens to working memory and to already-fired
+  activations when an agenda-group rule is installed (<<c11-decision>>); `US-36` gains what a
+  *channel* is (<<channels>>). `US-08`'s `agenda-group` `NOTE` is corrected either way
+  <<c11-decision>> lands. *Before each is reported done:* `US-21`'s "no flag exists to request a
+  stack trace" `NOTE` and `US-29`'s "no `/set package` exists yet" `NOTE` are both stale and must
+  be corrected as those scenarios are built. `US-32`'s JBang scenario and `US-35a` are each built
+  or moved to Appendix B with a reason — no `1.0.0` story keeps an unbuilt scenario silently.
+  *Appendix A's five false rows* (<<why-this-milestone>>) become true as their commands land, and
+  the table is re-checked row by row at the milestone review rather than trusted.
+
+| `docs/solution-design.adoc`
+| **`C-11` must be corrected, not extended** — it currently attributes the crash to the rule being
+  added after the session exists and states no workaround exists; both halves are measurably wrong
+  (<<m-agenda-group>>), so this is a correction in place — the discipline `C-1`, `C-3`, `D-5`,
+  `D-9` and Open Question 12 were each already given — not an appended note. New constraints, each
+  measured here: the incremental add throws
+  at *update* time when a live session holds a matching fact and at *fire* time otherwise; a
+  session live at update time poisons the operation for sessions taken afterwards. A new decision
+  for the session-only replacement primitive `US-22` needs, stated against `D-22`'s existing
+  accounting of what `replaceRuleBase()` and `resetSession()` each touch — this is a *fourth*
+  member of that family and `D-22`'s Javadoc must say so. A new decision for the channel model
+  (<<channels>>), one for the settings namespace and value types (<<settings>>), and one for the
+  history store `US-31`/`US-34` share. `D-18` gains the settings that are actually registered.
+  The Component to Story Map gains `ShellCompleter` and `HistoryStore` — both already *listed*
+  there against `US-31`/`US-33`/`US-34`, which is the map describing components that do not
+  exist, itself worth fixing. *Every Open Question is resolved or explicitly carried into v2 with
+  a reason* — 8, 9, 10 and 11 are open today, and a `1.0.0` that leaves one silently open has not
+  closed the version.
+
+| `CLAUDE.md`
+| An M7 paragraph. The "Before touching the rule-base layer" section's `C-11` bullet is *wrong as
+  written* and must be replaced, not appended to. A new short section on the *interactive* layer
+  if Wave 2 lands — the `LineReaderBuilder` seam, the history store, and the rule that completion
+  never mutates the session (`US-33`'s own scenario) — following the shape M6 established for the
+  input layer.
+
+| `docs/tasks/M7/`
+| One task plan per story as its turn comes, following `us-16.adoc`'s shape, plus one for the
+  agenda-group crash fix, which is a defect rather than a story and should say so in its own
+  first paragraph.
+|===
+
+== Definition of Done for the Milestone
+
+This is the version's Definition of Done as well as the milestone's; the last four lines exist
+only because of that.
+
+[cols="1,6",options="header"]
+|===
+| ✓ | Check
+
+| ☐ | Every story in <<inventory-stories>> is implemented or explicitly moved to Appendix B with a
+      recorded reason — `US-11b`, `US-13`, `US-22`, `US-31`, `US-33`, `US-34`, `US-35a`, `US-36`
+| ☐ | Every fragment in <<inventory-fragments>> is implemented or explicitly moved, by the same
+      rule — all nine, checked individually, since the whole point of that table is that this
+      class of item goes missing
+| ☐ | Each implemented story has its own acceptance feature file, and every Gherkin `Then`/`And`
+      line appears as an assertion — checked line by line, the check M2's review added and M3's,
+      M4's, M5's and M6's each re-ran
+| ☐ | **`US-36` has an acceptance feature file of its own** — it is a `Must` story whose behaviour
+      accreted across six milestones without one, and "it already works" is not the same claim as
+      "a test says so" (`P-2`, `P-17`)
+| ☐ | A rule carrying `agenda-group` never ends the process, on either path measured in
+      <<m-agenda-group>> — installed with a matching fact live, and installed before the fact —
+      with a test *seen to fail* against `0.6.0`'s crash first (`P-2`)
+| ☐ | No raw `Throwable` from `drools-core` reaches a user or escapes `Shell.execute` on any path
+      this milestone touches — the fourth time this class of defect is fixed, so the test asserts
+      the general property at `Shell.execute`, not only the agenda-group instance
+| ☐ | If `US-22` ships: `/fire --agenda-group <g>` fires only that group, `/agenda` lists pending
+      activations grouped and in firing order, an unknown group warns and fires nothing, and the
+      effect on already-fired facts is exactly what `US-22`'s amended text says it is
+| ☐ | If `US-22` does not ship: `agenda-group` is *refused at definition time* with a located
+      error naming the attribute, `US-08`'s `NOTE` and `C-11` both say so, and `US-22` is in
+      Appendix B — a stated refusal, never a silent absence (`P-11`)
+| ☐ | `/insert Person(name == "Ann")` and `/delete Person(name = "Ann")` each produce a located
+      error naming which operator that slot takes, and neither suggests something that does not
+      work (D3) nor leaks a synthetic query's line, column or the word `query` (D4, `P-10`)
+| ☐ | `/facts Person(age < 18)` filters working memory — `US-20`'s handoff, six milestones late
+| ☐ | Rule consequence output is distinguishable from a shell message *with colour disabled* —
+      the case that decides <<channels>>, asserted on a captured stream with `NO_COLOR` set
+| ☐ | Every Appendix A row is true, checked row by row against the shipped jar — all twenty-three,
+      including the five currently false, and `/help`'s own syntax lines agree with it (D10)
+| ☐ | Tab completes commands, type names, field names, definition names and paths; completion
+      never mutates the session and never stalls the prompt (`US-33`'s own last scenario)
+| ☐ | History survives a restart, is bounded and relocatable, is disableable, and degrades to
+      in-memory with one warning when the file is unwritable
+| ☐ | A runaway `/fire` can be interrupted, the shell reports how many activations had fired, and
+      the session remains usable — proven with a real timeout, since the current defect ends the
+      process and a test that dies with it proves nothing (`P-9`'s own discipline for the `-f`
+      hang, applied here)
+| ☐ | `/edit` and `/history` degrade cleanly in a script — skipped with a warning, never consuming
+      the next line — closing `US-35`'s scenario that has been unreachable since it was written
+| ☐ | The settings namespace and its value types are settled once, with all four names in
+      <<settings>> considered together, before the second setting is registered (`P-11` freezes
+      each name on the day it ships)
+| ☐ | Every new command carries `name()`, `syntax()`, `help()` and `example()` so `/help` lists it
+      (`P-11`, and M3's `F7`)
+| ☐ | `docs/solution-design.adoc`'s Revision History has a row per shipped story, added in that
+      story's own commit — M4's `f2`, M5's `f6`, checked again rather than left to a review
+| ☐ | **`C-11` is corrected in place**, with the measurement that corrected it, and `CLAUDE.md`'s
+      own `C-11` bullet is replaced rather than appended to
+| ☐ | **Every Open Question in `docs/solution-design.adoc` is resolved or carried into v2 with a
+      stated reason** — 8, 9, 10 and 11 are open today
+| ☐ | **Appendix B lists everything descoped from v1 by decision**, including anything this
+      milestone moves there, so that "out of scope for v1" is a complete statement on the day v1
+      ships
+| ☐ | `mvn clean verify` is green under both engine profiles; `ShadedJarIT` is not weakened
+| ☐ | No unstated deviation: any principle bent this milestone is named in the change description,
+      with what would have to be true to comply
+|===

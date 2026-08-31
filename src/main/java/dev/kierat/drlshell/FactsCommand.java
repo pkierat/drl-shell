@@ -10,6 +10,8 @@ import org.kie.api.definition.type.FactType;
 import org.kie.api.runtime.KieSession;
 import org.kie.api.runtime.rule.FactHandle;
 
+import dev.kierat.drlshell.definitions.PreambleBuilder;
+import dev.kierat.drlshell.engine.RuleBase;
 import dev.kierat.drlshell.memory.FactCodec;
 import dev.kierat.drlshell.memory.FactHandleRegistry;
 import dev.kierat.drlshell.memory.FieldDetail;
@@ -26,10 +28,11 @@ import dev.kierat.drlshell.memory.FieldValue;
  * insertLogical}) and the shell never saw, so such a fact is listed like any other rather than
  * silently omitted; it never touches the session or a fact's identity.
  *
- * <p>Argument dispatch (US-20 task T1's own amendment): {@code $N} inspects one fact in
- * full; an argument containing {@code (} is the deferred "filter by pattern" shape
- * ({@code US-24}'s job, not this command's — reported rather than misread as a type name);
- * anything else is taken as a bare type name, filtering the listing if it resolves and
+ * <p>Argument dispatch (US-20 task T1's own amendment, US-11b/D5's own follow-through): {@code
+ * $N} inspects one fact in full; an argument containing {@code (} is a constraint pattern,
+ * resolved through {@link PatternAddress} — the identical single-addressable-pattern machinery
+ * {@code /delete}/{@code /update} already use (US-19), making this command's own third caller
+ * of it; anything else is taken as a bare type name, filtering the listing if it resolves and
  * naming it as unknown if it does not.
  */
 final class FactsCommand implements ShellCommand {
@@ -41,13 +44,23 @@ final class FactsCommand implements ShellCommand {
     // that has not been disposed still accepts every call (C-21).
     private final Supplier<KieSession> sessionSupplier;
     private final Function<String, Optional<FactType>> typeResolver;
+    // D-22: a Supplier, never the RuleBase itself — a rule base captured at construction is the
+    // one /reset would have thrown away. The same three PatternAddress-facing dependencies
+    // DeleteCommand/UpdateCommand already carry (US-11b/D5: /facts's own third caller of it).
+    private final Supplier<RuleBase> ruleBaseSupplier;
+    private final Runnable primeIfSafe;
+    private final Supplier<PreambleBuilder.Preamble> preambleSupplier;
 
     FactsCommand(FactHandleRegistry factHandleRegistry, FactCodec factCodec, Supplier<KieSession> session,
-            Function<String, Optional<FactType>> typeResolver) {
+            Function<String, Optional<FactType>> typeResolver, Supplier<RuleBase> ruleBase,
+            Runnable primeIfSafe, Supplier<PreambleBuilder.Preamble> preambleSupplier) {
         this.factHandleRegistry = factHandleRegistry;
         this.factCodec = factCodec;
         this.sessionSupplier = session;
         this.typeResolver = typeResolver;
+        this.ruleBaseSupplier = ruleBase;
+        this.primeIfSafe = primeIfSafe;
+        this.preambleSupplier = preambleSupplier;
     }
 
     @Override
@@ -86,15 +99,45 @@ final class FactsCommand implements ShellCommand {
             return inspect(trimmed);
         }
         if (trimmed.contains("(")) {
-            // The deferred "filter by pattern" shape (US-24, US-20 task T1's amendment) —
-            // named rather than silently mistaken for an unknown type (P-10).
-            return new Outcome.NoOp("filtering /facts by a pattern is not supported yet — "
-                    + "use /facts <TypeName> instead");
+            return listByPattern(trimmed);
         }
         if (typeResolver.apply(trimmed).isEmpty()) {
             return new Outcome.NoOp("unknown type '" + trimmed + "'");
         }
         return listAll(trimmed);
+    }
+
+    /**
+     * US-20 → US-24's own long-deferred handoff, built as US-11b/D5: {@code /facts} filtering
+     * by a pattern is exactly what {@code /delete}/{@code /update} already resolve through
+     * {@link PatternAddress} — a single addressable pattern — with one difference. {@code all}
+     * is unconditionally {@code true}: a read-only listing has no "ambiguous, refuse and ask
+     * for {@code --all}" concept the way a mutating command does — every match is exactly what
+     * this command should show, so {@code Resolution.Ambiguous} can never actually be produced
+     * through this call.
+     */
+    private Outcome listByPattern(String pattern) {
+        PatternAddress.Resolution resolution = PatternAddress.resolve(ruleBase(), primeIfSafe,
+                preambleSupplier, factHandleRegistry, session(), pattern, true, "/facts's argument");
+        return switch (resolution) {
+            case PatternAddress.Resolution.NoMatches ignored -> new Outcome.FactsListed(List.of());
+            case PatternAddress.Resolution.Invalid(var message) -> new Outcome.Rejected(
+                    List.of(new Outcome.Diagnostic(null, message, 1, null, pattern)));
+            case PatternAddress.Resolution.Resolved(var entries) ->
+                    new Outcome.FactsListed(entries.stream().map(this::rowFor).toList());
+            case PatternAddress.Resolution.Ambiguous ignored -> throw new IllegalStateException(
+                    "PatternAddress.Ambiguous is unreachable: /facts always resolves with all=true");
+        };
+    }
+
+    private Outcome.FactRow rowFor(FactHandleRegistry.Entry entry) {
+        Object fact = session().getObject(entry.handle());
+        return new Outcome.FactRow(entry.id(), fact.getClass().getSimpleName(), asOutcomeFields(fact));
+    }
+
+    /** The live rule base, resolved afresh at every use — D-22. */
+    private RuleBase ruleBase() {
+        return ruleBaseSupplier.get();
     }
 
     private Outcome listAll(@Nullable String typeFilter) {

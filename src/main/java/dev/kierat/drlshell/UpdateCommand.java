@@ -130,7 +130,8 @@ final class UpdateCommand implements ShellCommand {
         }
 
         PatternAddress.Resolution resolution = PatternAddress.resolve(
-                ruleBase(), primeIfSafe, preambleSupplier, factHandleRegistry, session(), pattern, all);
+                ruleBase(), primeIfSafe, preambleSupplier, factHandleRegistry, session(), pattern, all,
+                "/update's pattern argument");
         return switch (resolution) {
             case PatternAddress.Resolution.NoMatches ignored ->
                     new Outcome.NoOp("'" + pattern + "' matches 0 facts");

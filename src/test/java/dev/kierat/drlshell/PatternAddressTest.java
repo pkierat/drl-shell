@@ -56,7 +56,7 @@ class PatternAddressTest {
 
     private PatternAddress.Resolution resolve(String pattern, boolean all) {
         return PatternAddress.resolve(ruleBase, ALWAYS_PRIME, () -> PREAMBLE, registry,
-                ruleBase.session(), pattern, all);
+                ruleBase.session(), pattern, all, "/delete's argument");
     }
 
     @Test
@@ -144,5 +144,42 @@ class PatternAddressTest {
 
         assertThat(resolution).isInstanceOfSatisfying(PatternAddress.Resolution.Invalid.class,
                 invalid -> assertThat(invalid.message()).containsIgnoringCase("ghost"));
+    }
+
+    @Test
+    @DisplayName("T4's own first failing test (US-11b, D4): a constraint slot given an "
+            + "assignment is refused before it ever reaches the compiler, naming the argument "
+            + "as a constraint pattern, with no leaked synthetic-query text")
+    void assignmentInConstraintSlotIsInvalidBeforeReachingTheCompiler() {
+        int resourcesBefore = ruleBase.kiePackage().map(pkg -> pkg.getRules().size()).orElse(0);
+
+        PatternAddress.Resolution resolution = resolve("Person(name = \"Ann\")", false);
+
+        assertThat(resolution).isInstanceOfSatisfying(PatternAddress.Resolution.Invalid.class, invalid -> {
+            assertThat(invalid.message()).contains("=");
+            assertThat(invalid.message()).contains("==");
+            assertThat(invalid.message()).contains("/delete's argument");
+            assertThat(invalid.message()).contains("constraint pattern");
+            assertThat(invalid.message()).contains("name == \"Ann\"");
+            assertThat(invalid.message()).doesNotContain("ERR");
+            assertThat(invalid.message()).doesNotContainIgnoringCase("query");
+        });
+        // Nothing was ever built: the guard runs before QueryRunner.matchFacts, not merely
+        // before its message is shown.
+        assertThat(ruleBase.kiePackage().map(pkg -> pkg.getRules().size()).orElse(0)).isEqualTo(resourcesBefore);
+    }
+
+    @Test
+    @DisplayName("a genuine comparison in the constraint slot is unaffected by the new guard")
+    void genuineComparisonInConstraintSlotIsUnaffected() throws Exception {
+        FactHandle handle = ruleBase.session().insert(person("Ann", 30));
+        int id = registry.assign(handle);
+        ruleBase.session().fireAllRules();
+
+        PatternAddress.Resolution resolution = resolve("Person(age >= 18)", false);
+
+        assertThat(resolution).isInstanceOfSatisfying(PatternAddress.Resolution.Resolved.class,
+                resolved -> assertThat(resolved.entries())
+                        .extracting(FactHandleRegistry.Entry::id).containsExactly(id));
     }
 }

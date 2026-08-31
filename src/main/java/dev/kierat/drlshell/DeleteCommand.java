@@ -127,7 +127,8 @@ final class DeleteCommand implements ShellCommand {
 
     private Outcome deleteByPattern(String pattern, boolean all) {
         PatternAddress.Resolution resolution = PatternAddress.resolve(
-                ruleBase(), primeIfSafe, preambleSupplier, factHandleRegistry, session(), pattern, all);
+                ruleBase(), primeIfSafe, preambleSupplier, factHandleRegistry, session(), pattern, all,
+                "/delete's argument");
         return switch (resolution) {
             case PatternAddress.Resolution.NoMatches ignored ->
                     new Outcome.NoOp("'" + pattern + "' matches 0 facts");

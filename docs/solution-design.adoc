@@ -6,7 +6,7 @@
 :sectnumlevels: 3
 :icons: font
 :source-highlighter: rouge
-:revnumber: 1.19
+:revnumber: 1.20
 :revdate: 2026-08-31
 
 [abstract]
@@ -27,6 +27,31 @@ running it — see <<constraints>>. Nothing in that section is inference.
 [cols="1,1,4",options="header"]
 |===
 | Version | Date | Change
+
+| 1.20 | 2026-08-31
+| `US-11b` (`docs/tasks/M7/us-11b.adoc`) ships, the first story of
+  `docs/tasks/M7/milestone-a-shell-you-can-live-in.adoc`, together with `/facts <pattern>` —
+  `US-20`'s own long-deferred handoff to `US-24`, built here instead as a third caller of
+  `PatternAddress` rather than a second caller of the ad-hoc `/query` path. Two new
+  `FactCodec` primitives, `firstRelationalSegment`/`firstAssignmentSegment`, each a quote-aware
+  scan mirroring the existing `bareEqualsIndex`, tell a value slot's comparison-for-assignment
+  mistake apart from a genuine missing-`new` typo, and a constraint slot's assignment-for-
+  comparison mistake apart from a genuine constraint — both reused, unchanged, by every command
+  that owns the relevant slot (`/insert`/`/update`'s value; `/delete`/`/update`/`/facts`'s
+  pattern). The constraint-slot guard, in `PatternAddress.resolve`, runs *before*
+  `QueryRunner.matchFacts` ever builds a synthetic query resource — closing the milestone plan's
+  own `D4` (a `[ERR 102]`/line/column/`query` leak from the real compiler) by never reaching the
+  compiler at all, not by improving how `DiagnosticMapper` reports it. Found writing this
+  story's own acceptance feature: a bare `/` inside a Cucumber Expression string
+  (`"it names /delete's argument..."`) is reserved-character alternation syntax, not literal
+  text — unescaped, it throws `CucumberExpressionException` while `CachingGlue` prepares glue
+  for an unrelated pickle, which read, on first measurement, exactly like dozens of pre-existing,
+  unrelated scenarios spontaneously going undefined; isolating the true cause needed `git stash
+  -u` (a plain `git stash` leaves an untracked file in place) to prove `master` itself was
+  unaffected. Escaped as `\/delete's`, the same convention `FactsSteps.java` already used for
+  `\/insert`/`\/update` — recorded here because it is a general Cucumber Expression hazard, not
+  specific to this story, and the codebase's own existing intentional alternation
+  (`"is/are"` in `DeleteFactsSteps`) shows both the correct and incorrect use one file apart.
 
 | 1.19 | 2026-08-31
 | `US-32` (`docs/tasks/M6/us-32.adoc`) ships `--drl <file>` and `--classpath <path>` at
@@ -2916,8 +2941,8 @@ built too, for `US-03`; the swap itself is not, and stays its own story.
 | `CommandRegistry` | US-05, and every `/command`
 | `SnippetStore`, `DiagnosticMapper` | US-14, US-15, US-26, US-27, US-29, US-30
 | `PreambleBuilder`, `RuleBase` | US-06, US-07, US-08, US-09, US-10, US-11, US-14, US-15
-| `FactCodec`, `FactHandleRegistry` | US-16 – US-20
-| `QueryRunner` | US-09, US-19, US-23, US-24
+| `FactCodec`, `FactHandleRegistry` | US-16 – US-20, US-11b
+| `QueryRunner`, `PatternAddress` | US-09, US-19, US-20, US-23, US-24, US-11b
 | `AgendaInspector`, `SessionHolder` | US-21, US-22
 | `RuleBaseInspector` | US-28
 | `DrlWriter` | US-29

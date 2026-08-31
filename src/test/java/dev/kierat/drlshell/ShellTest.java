@@ -2192,15 +2192,45 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("filtering by a pattern is not supported yet, and says so rather than "
-                + "misreading the pattern as a type name (US-24)")
-        void patternFilterIsNotSupportedYet() {
+        @DisplayName("T5's own first failing test (US-11b/US-20 handoff): filtering by a "
+                + "pattern lists exactly the matching facts, not a 'not supported yet' NoOp")
+        void patternFilterListsMatchingFacts() {
             declarePerson();
+            shell.execute("/insert Person(name = \"Ann\", age = 12)");
+            shell.execute("/insert Person(name = \"Bob\", age = 30)");
 
             Outcome result = shell.execute("/facts Person(age < 18)").orElseThrow();
 
-            assertThat(result).isInstanceOfSatisfying(Outcome.NoOp.class,
-                    noOp -> assertThat(noOp.explanation()).contains("/facts <TypeName>"));
+            assertThat(result).isInstanceOfSatisfying(Outcome.FactsListed.class,
+                    listed -> assertThat(listed.rows()).extracting(Outcome.FactRow::handleId)
+                            .containsExactly(1));
+        }
+
+        @Test
+        @DisplayName("a pattern matching nothing lists zero rows, not an error")
+        void patternFilterWithNoMatchesListsZeroRows() {
+            declarePerson();
+
+            Outcome result = shell.execute("/facts Person(age > 999)").orElseThrow();
+
+            assertThat(result).isInstanceOfSatisfying(Outcome.FactsListed.class,
+                    listed -> assertThat(listed.rows()).isEmpty());
+        }
+
+        @Test
+        @DisplayName("US-11b, D4: /facts's own constraint-slot guard refuses an assignment "
+                + "in a pattern, naming /facts's argument, before it ever reaches the compiler")
+        void patternFilterRefusesAnAssignment() {
+            declarePerson();
+
+            Outcome result = shell.execute("/facts Person(name = \"Ann\")").orElseThrow();
+
+            assertThat(result).isInstanceOfSatisfying(Outcome.Rejected.class, rejected -> {
+                String message = rejected.diagnostics().getFirst().message();
+                assertThat(message).contains("/facts's argument");
+                assertThat(message).contains("==");
+                assertThat(message).doesNotContainIgnoringCase("query");
+            });
         }
 
         @Test

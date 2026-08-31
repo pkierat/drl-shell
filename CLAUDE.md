@@ -516,6 +516,57 @@ as "not implemented". Two things to know:
   because it is the kind of reordering a later refactor could reintroduce without a test
   noticing, since no story's own acceptance criteria mention `-f` and `--drl` interacting.
 
+**M7 (`docs/tasks/M7/`) is under way.** `docs/tasks/M7/milestone-a-shell-you-can-live-in.adoc`
+is the last milestone of the major version — every story and every fragment still unbuilt in
+`docs/user-stories.adoc` is enumerated there, and the plan's own `<<c11-decision>>` corrects
+`C-11` in place: the `agenda-group` crash is not caused by the attribute or by "added after the
+session exists," but by a *live session attached at update time* — dispose it first, update,
+take a new session from the same container, and it works. That fix, and `US-22` it unblocks,
+are this milestone's own centre of gravity and have not landed yet.
+
+**`US-11b` is done** ([`us-11b.adoc`](docs/tasks/M7/us-11b.adoc)), together with `/facts
+<pattern>` — `US-20`'s own handoff to `US-24`, six milestones overdue. Three things to know:
+
+* **A value slot and a constraint slot are told apart by the same technique in opposite
+  directions, and both live in `FactCodec`, not in the commands that use them.**
+  `FactCodec.firstRelationalSegment` (value slot: `/insert`/`/update`'s value) and
+  `FactCodec.firstAssignmentSegment` (constraint slot: `/delete`/`/update`'s pattern/`/facts`'s
+  pattern) are quote-aware scans mirroring the existing `bareEqualsIndex`, each returning the
+  offending segment and — where the fix is unambiguous — the corrected text. `/insert
+  Person(name == "Ann")` used to suggest `new Person(name == "Ann")`, which is not valid Java
+  either; it now states the actual rule and suggests `name = "Ann"`.
+* **The constraint-slot guard runs *before* `PatternAddress.resolve` calls
+  `QueryRunner.matchFacts` at all — closing a real diagnostic leak by never reaching the
+  compiler, not by improving what it reports.** `/delete Person(name = "Ann")` used to reach a
+  real synthetic query build and let the compiler refuse it, leaking `[ERR 102] Line 3:12
+  mismatched input '=' in query` — a line, a column and the word `query`, none of which the
+  author typed or can see. `PatternAddress.resolve` now takes an `argumentLabel` parameter
+  (`"/delete's argument"`, `"/update's pattern argument"`, `"/facts's argument"`) so the
+  located message names the actual command.
+* **`/facts <pattern>` is `PatternAddress`'s third caller, not `QueryRunner`'s ad-hoc-query
+  path's second one.** `US-20`'s own deferred `NOTE` predicted the latter; measured while
+  building this, the former is the better fit — `/facts <pattern>` is exactly the single-
+  addressable-pattern shape `/delete`/`/update` already resolve, and reusing it gives `/facts`
+  the constraint-slot guard for free. `all` is passed unconditionally `true`: a read-only
+  listing has no "ambiguous, refuse and ask for `--all`" concept, so
+  `PatternAddress.Resolution.Ambiguous` is unreachable through this call and is asserted so.
+
+**A bare `/` inside a Cucumber Expression string is reserved syntax, not literal text — found
+writing this story's own acceptance feature, and worth knowing before writing the next one.**
+`@Then("it names /delete's argument as a constraint pattern")` throws
+`CucumberExpressionException: Alternative may not be empty` at glue-preparation time, because
+Cucumber Expressions use `/` for `word1/word2` alternatives and `/delete's` has an empty left
+alternative. The fix is `\/delete's`, the same escaping `FactsSteps.java` already uses for
+`\/insert`/`\/update`; `DeleteFactsSteps`'s own `"{int} fact(s) is/are ..."` is the same syntax
+used *correctly* (both alternatives non-empty), one file away from the mistake. **The failure
+mode is worth naming because it is not confined to the one broken scenario**: a single malformed
+Cucumber Expression anywhere in the glue path can throw while `CachingGlue` is preparing an
+*unrelated* scenario's steps, which reads exactly like a wide, unrelated regression across
+`RunCucumberIT` — dozens of scenarios in unrelated feature files reporting `UndefinedStep`, none
+of them actually missing. Isolating the true cause needed `git stash -u`, not a plain
+`git stash` — the latter leaves an untracked new file in place, which is exactly where a new,
+unescaped `/` would be.
+
 Two things from M3 worth knowing before touching the introspection or
 confirmation layers again:
 

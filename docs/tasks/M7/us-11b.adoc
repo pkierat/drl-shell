@@ -1,0 +1,376 @@
+= Task Plan: US-11b Distinguish Assignment From Comparison
+
+:doctype: book
+:toc: left
+:toclevels: 2
+:sectnums:
+:sectnumlevels: 2
+:icons: font
+:source-highlighter: rouge
+:revnumber: 1.0
+:revdate: 2026-08-31
+
+[abstract]
+--
+The work needed to deliver `US-11b Distinguish assignment from comparison`, the first story of
+the `milestone-a-shell-you-can-live-in` (M7) plan, together with `/facts <pattern>` — the
+`US-20` → `US-24` handoff the milestone plan bundles with it — broken into six commit-sized
+tasks.
+
+This is working material, not authority. `docs/constitution.adoc` governs *how*,
+`docs/user-stories.adoc` governs *what*, and `docs/solution-design.adoc` governs *how it is
+built*; where this plan disagrees with any of them, this plan is wrong. It may be deleted once
+the story is delivered.
+--
+
+== Why This Story Next
+
+`docs/tasks/M7/milestone-a-shell-you-can-live-in.adoc` puts `US-11b` first in Wave 1, ahead of
+the `agenda-group` crash fix's own story-shaped work (the crash fix itself is not a story and is
+this milestone's first *commit*, not its first *task plan*) — `US-11b` is "the last unbuilt
+`Must` in Epic B", and its two defects are measured, not hypothetical: `D3`/`D4` in the milestone
+plan's own `<<the-defect>>` section, re-confirmed in `<<m-11b>>` against the shipped `0.6.0` jar.
+The milestone plan also bundles `/facts <pattern>` into the same wave, explicitly: *"Built with
+`US-11b`, not after it: `/facts` is the third constraint-slot command; adding it after
+`US-11b`'s slot table is settled makes it one row."*
+
+`US-11b` needs **no `P-1` amendment**. Its own `NOTE` — *"The distinction is real in DRL ... so
+the shell teaches it rather than absorbing it. Which slot is which: `/insert` and `/update`'s
+value take `=`; `/facts`, `/delete` and `/update`'s target take `==`."* — already names the
+committed shape for a fourth command, `/facts`, that did not exist when the sentence was
+written. Nothing in the story's own Gherkin needs correcting before this plan could be written
+honestly; `<<t1>>` is confirmation of that fact, not an amendment.
+
+=== Scope
+
+.In scope
+* `FactCodec`: a value-slot guard, reached from `/insert`'s and `/update`'s existing single
+  entry point (`construct`), that tells a genuine "missing `new`" typo apart from a comparison
+  operator typed where an assignment was meant — and reports the *latter* correctly, closing
+  `D3`.
+* `PatternAddress`: a constraint-slot guard, reached from `/delete`'s and `/update`'s existing
+  single entry point (`resolve`), that refuses a bare `=` inside a single addressable pattern
+  *before* the pattern ever reaches `QueryRunner.matchFacts` — closing `D4` by never letting the
+  synthetic query's own coordinates leak, not by improving how they are reported.
+* `FactsCommand`: `/facts <pattern>`, the `US-20` → `US-24` handoff named in that story's own
+  `NOTE` six milestones ago, and — because it is built by adding a third caller to
+  `PatternAddress.resolve` — inherits the constraint-slot guard above for free, the same way
+  `/delete` and `/update` do.
+* The "both operators in one command" scenario (`/update <pattern with ==> <value with =>`) is
+  already correct — proven by a regression test, not re-implemented.
+
+.Out of scope, and why
+[cols="2,3",options="header"]
+|===
+| Excluded | Belongs to
+
+| A caret or column locating the operator inside the terminal line
+| `US-15`'s own Open Question 11 territory — every diagnostic this story produces is a
+  manufactured one (`snippetId` null, no column), the same shape `InsertCommand`/`DeleteCommand`/
+  `UpdateCommand` already use for a rejection that never reached the compiler.
+
+| Widening the guard beyond `=`/`==`/`!=`/`<=`/`>=` to bare `<`/`>` or other DRL operators
+| Not measured as a defect (`<<m-11b>>` covers exactly `=` and `==`), and the story's own
+  Gherkin — "when I have written `=` for `==` or the reverse" — names that one pair. `P-4`.
+
+| A compound pattern's own operator misuse (`Person(a = 1) and Order(b = 2)`)
+| `PatternAddress`'s existing addressability check already refuses any pattern that is not
+  exactly one `Ident(...)` shape spanning the whole argument, before this task's guard would
+  even run — a compound pattern falls through unchanged to that existing path, exactly as it
+  does today.
+
+| `/facts`'s own compound-pattern or full-`from`/`accumulate` support
+| `US-24`'s own richer ad-hoc query surface, a different caller of `QueryRunner`. `/facts
+  <pattern>`'s own story text (`US-20`'s `NOTE`) asks only for what `PatternAddress` already
+  gives `/delete`/`/update`: one addressable pattern.
+|===
+
+== Order and Dependencies
+
+[source,text]
+----
+T1  confirm US-11b needs no amendment (P-1)
+ │
+ ├──▶ T6  Cucumber feature ─────────────────────────────────────────┐  (written FIRST, goes green LAST)
+ │
+ ├──▶ T2  FactCodec: value-slot guard (D3) ──────────────┐
+ ├──▶ T3  FactCodec: constraint-slot primitives ─────────┤
+ │                                                        │
+ └──▶ T4  PatternAddress: constraint-slot guard (D4) ─────┼──▶ T5  FactsCommand: /facts <pattern>
+                                                           │                  │
+                                                           └──────────────────┴──▶ T6 goes green
+----
+
+`T2` and `T3` are independent of each other and may proceed in parallel; both live in
+`FactCodec` but touch disjoint code (the value-slot dispatch in `construct` versus a new pair of
+constraint-slot primitives nothing yet calls). `T4` needs `T3`'s primitives. `T5` needs `T4`,
+since `/facts <pattern>` is `PatternAddress`'s third caller and inherits the guard through it.
+
+'''
+
+= The Tasks
+
+[#t1]
+== T1 Confirm `US-11b` needs no amendment
+
+*Goal.* `P-1` requires this check even when the answer is "no amendment needed" — the same
+discipline every prior story's own `T1` established, here producing a smaller artifact than
+usual because the story text already anticipated `/facts`.
+
+*Do.* Re-read `US-11b`'s four scenarios against this plan's own scope. Confirm: the value-slot
+and constraint-slot scenarios each name a concrete command and input; "both operators in one
+command" already has a worked example using `/update`; "the shell never guesses" is a
+whole-document invariant this plan proves by test, not a scenario needing new text. Confirm the
+story's own `NOTE` already names `/facts` as a constraint-slot command, so `<<t5>>` is inside the
+story's existing scope, not an extension of it.
+
+*Done when.* No edit to `docs/user-stories.adoc` is made, and this section records why.
+
+*References.* `P-1`. `US-11b`, `US-20`.
+
+[#t2]
+== T2 `FactCodec`: a value slot given a comparison (D3)
+
+*Goal.* `/insert Person(name == "Ann")` today matches `construct`'s existing bare-call-shape
+check and is rejected with *"'Person(name == "Ann")' is not a valid expression — did you mean
+'new Person(name == "Ann")'?"* — measured, and the suggestion is not valid Java either (`D3`,
+milestone plan `<<m-11b>>`). This task tells the two failure shapes apart: a genuine missing-`new`
+typo (no relational operator anywhere in the body) keeps today's message; a body containing a
+top-level `==`/`!=`/`<=`/`>=` segment gets a new, correct one.
+
+*Do.*
+
+* A quote-aware `relationalOperatorIndex(String segment)`, the mirror image of the existing
+  private `bareEqualsIndex` — finds the index of the first character of `==`/`!=`/`<=`/`>=`
+  within one comma-split, top-level segment, `-1` if none. Same scanning discipline
+  `bareEqualsIndex`/`splitTopLevel` already use (quotes tracked, nesting ignored since a segment
+  is already one top-level slice).
+* `public static Optional<String> callShapeBody(String text)`: `BARE_CALL_SHAPE` matched
+  against the whole stripped text, returning the parenthesized interior if it matches — the
+  same shape `construct` already tests inline today, extracted so `<<t4>>` can reuse it for a
+  pattern rather than a value.
+* `public static Optional<OperatorMismatch> firstRelationalSegment(String callShapeBody)`:
+  scans `splitTopLevel(callShapeBody, ',')` for the first segment `relationalOperatorIndex`
+  finds one in, returning the segment text and — only for `==`, which has a clean single-
+  character fix — the corrected `=` form; `null` for `!=`/`<=`/`>=`, which do not.
+  `OperatorMismatch(String segment, @Nullable String corrected)` is a small new public record,
+  shared with `<<t3>>`'s own mirror-image use.
+* `construct` gains one branch: when `callShapeBody(value)` is present and
+  `firstRelationalSegment` finds a mismatch, return `FactConstructionResult.Rejected` with a
+  message stating a value position takes `=`, the corrected value when one exists — otherwise
+  today's "did you mean `new ...`" message, unchanged.
+
+*First failing test.* `codec.construct("Person(name == \"Ann\")")` — run first against the
+unfixed code and seen to fail (`P-2`): today it returns `Rejected` whose message suggests `new
+Person(name == "Ann")`. After this task, it returns `Rejected` whose message states that a value
+position takes `=` and suggests `Person(name = "Ann")` (formatted per this task's own wording;
+the test asserts on the two substrings, not the exact sentence, the same style
+`FactCodecTest`'s existing `unknownTypeIsRejected` already uses).
+
+*Done when.*
+
+* `codec.construct("Person(name == \"Ann\")")` and `codec.construct("Person(age >= 18)")` (no
+  clean single-char fix) each reject with a message naming the operator found and stating a
+  value position takes `=`; the first includes a corrected suggestion, the second does not
+  claim one.
+* `codec.construct("Person(\"Ann\", 30)")` (US-16's own existing "missing `new`" scenario,
+  no relational operator anywhere) still returns today's unchanged "did you mean `new ...`"
+  message — proven by a regression test, since this task's own branch must not swallow it.
+* Every existing `FactCodecTest` case still passes unchanged (`P-11`).
+
+*References.* `P-2`, `P-10`, `P-11`. `D-16`. `US-11b`, `US-16`.
+
+[#t3]
+== T3 `FactCodec`: constraint-slot primitives
+
+*Goal.* The mirror image of `<<t2>>`, built here rather than inside `PatternAddress` because
+`bareEqualsIndex`/`splitTopLevel` — the primitives it needs — are already private to this class,
+and `PatternAddress` (a different package: `shell` versus `shell.memory`) already reaches
+`FactCodec`'s public statics for exactly this kind of shape decision
+(`FactCodec.leadingCallShapeEnd`, used by `UpdateCommand` today). Builds the primitive only;
+`<<t4>>` is what calls it.
+
+*Do.*
+
+* `public static Optional<OperatorMismatch> firstAssignmentSegment(String callShapeBody)`:
+  scans `splitTopLevel(callShapeBody, ',')` for the first segment `bareEqualsIndex` finds a
+  *bare* `=` in (an assignment, not a comparison), returning the segment text and the
+  corrected `==` form — always constructible here, unlike `<<t2>>`'s reverse direction: turning
+  `=` into `==` is always a clean one-character insertion.
+
+*First failing test.* `FactCodec.firstAssignmentSegment("name = \"Ann\"")` returns an
+`OperatorMismatch` whose `segment()` is `"name = \"Ann\""` and whose `corrected()` is
+`"name == \"Ann\""`. `FactCodec.firstAssignmentSegment("age >= 18")` (no bare `=`) returns
+`Optional.empty()`.
+
+*Done when.*
+
+* A multi-segment body (`"name = \"Ann\", age == 30"`) finds the *first* offending segment only,
+  in declaration order — proven by a test, since `<<t4>>`'s own message names one segment.
+* A body with no bare `=` anywhere (`"age >= 18, name == \"Ann\""`) returns empty.
+
+*References.* `P-17`. `D-16`. `US-11b`.
+
+[#t4]
+== T4 `PatternAddress`: a constraint slot given an assignment (D4)
+
+*Goal.* `/delete Person(name = "Ann")` today reaches `QueryRunner.matchFacts`, which compiles
+the pattern into a real, throwaway synthetic query and lets the *real compiler* refuse it —
+measured leaking `[ERR 102] Line 3:12 mismatched input '=' in query`, a line, a column and the
+word `query`, none of which the author typed or can see (`D4`, milestone plan `<<m-11b>>`). This
+task refuses the pattern *before* any synthetic resource is built, closing the leak at its
+source rather than improving how `DiagnosticMapper` reports it.
+
+*Do.*
+
+* `PatternAddress.resolve` gains one new parameter, `String argumentLabel` — the same
+  "argument label" every caller already knows for itself (`/delete`'s, `/update`'s, and
+  `<<t5>>`'s own `/facts`), threaded through so the located message can name the actual command
+  argument, per `US-11b`'s own "it names /delete's argument as a constraint pattern".
+* Before `registry.reconcile`/`QueryRunner.matchFacts` run at all: if
+  `FactCodec.callShapeBody(pattern)` is present, and `FactCodec.firstAssignmentSegment` finds a
+  mismatch in it, return `Resolution.Invalid` with a message stating that `=` assigns and `==`
+  matches, naming `argumentLabel` as a constraint pattern, and offering the corrected segment.
+  A pattern that is not a single `Ident(...)` shape (a binding prefix, a join) is unaffected —
+  falls through to the existing path unchanged, exactly as `<<the-defect>>`'s own scope
+  boundary in the milestone plan already draws it.
+* `DeleteCommand` passes `"/delete's argument"`; `UpdateCommand` passes `"/update's pattern
+  argument"` — the two existing callers, each updated at their one call site.
+
+*First failing test.* `PatternAddressTest`'s own `resolve(pattern, all)` helper, extended with
+the new parameter fixed to `"/delete's argument"` for that test class's own purposes:
+`resolve("Person(name = \"Ann\")", false)` — run first against the unfixed code and seen to
+fail (`P-2`): today it reaches the real compiler and returns `Invalid` with the leaked `[ERR
+102]`/line/column text. After this task, it returns `Invalid` with a message containing `"=
+assigns"`/`"=="`/`"/delete's argument"`, and none of `"ERR"`, a line number, or the word
+`"query"`.
+
+*Done when.*
+
+* The regression test above passes, and a second test proves *nothing was built*: `RuleBase`'s
+  own resource count is unchanged before and after the call — `PatternAddress` never reaches
+  `QueryRunner.matchFacts` on this path at all, not merely that the leaked text is gone from a
+  message that still went through the compiler.
+* `/delete Person(age >= 18)` and `/delete Person(name == "Ann")` (no bare `=`, existing
+  scenarios `address-facts-by-pattern.feature` already covers) are unaffected — proven by the
+  existing `PatternAddressTest` suite passing unchanged (`P-11`).
+* `/update Person(name == "Ann") Person(name = "Ann", age = 31)` (US-19's own worked example,
+  operators in their correct slots) is unaffected — the constraint slot has no bare `=`, the
+  value slot's `=` is never seen by this guard at all, since `PatternAddress` only ever reads
+  the pattern half.
+
+*References.* `P-2`, `P-6`, `P-10`, `P-11`. `D-10`. `US-11b`, `US-18`, `US-19`.
+
+[#t5]
+== T5 `FactsCommand`: `/facts <pattern>` (the `US-20` → `US-24` handoff)
+
+*Goal.* `/facts Person(age < 18)` today returns a `NoOp` naming the gap as deferred — honest,
+and the third milestone plan in a row to have to record it. `US-20`'s own `NOTE` named the exact
+mechanism six milestones ago: `/facts` becomes a second caller of `QueryRunner`'s `D-10`
+machinery. This task makes it the *third* caller of `PatternAddress.resolve` specifically —
+the same single-addressable-pattern machinery `/delete`/`/update` already use, which is what a
+bare `Person(age < 18)` filter actually is, and what inherits `<<t4>>`'s guard for free.
+
+*Do.*
+
+* `FactsCommand` gains three constructor dependencies it does not have today —
+  `Supplier<RuleBase>`, `Runnable primeIfSafe`, `Supplier<PreambleBuilder.Preamble>` — the same
+  three `DeleteCommand`/`UpdateCommand` already take, wired in `Shell`'s constructor from
+  `this::ruleBase`/`this::primeAgendaIfSafe`/`this::rulePreamble`, the identical bindings
+  `QueryCommand` already uses one line above it.
+* `execute`'s existing `trimmed.contains("(")` branch — today's `NoOp` — calls
+  `PatternAddress.resolve(..., pattern, /* all = */ true, "/facts's argument")` instead.
+  `all` is unconditionally `true`: unlike `/delete`/`/update`, a read-only listing has no
+  "ambiguous, refuse and ask for `--all`" concept — every match is exactly what `/facts` should
+  show, so `Resolution.Ambiguous` becomes unreachable through this call and is asserted so with
+  an `IllegalStateException`, the same "should never happen, say so" discipline
+  `PatternAddress.entryOf`'s own comment already establishes for a different invariant.
+* `Resolution.Resolved`/`NoMatches`/`Invalid` map onto `Outcome.FactsListed`
+  (with rows, or empty)/`Outcome.FactsListed(List.of())`/`Outcome.Rejected` respectively — a
+  malformed pattern is a genuine error, the same shape `DeleteCommand`'s/`UpdateCommand`'s own
+  `Invalid` handling already gives it, not the `NoOp` this command uses for "no such fact"/
+  "unknown type" today (those remain unchanged; this is a third, new outcome for a third, new
+  input shape).
+
+*First failing test.* `Shell.execute("/facts Person(age < 18)")` against a session with two
+matching and one non-matching `Person` fact — run first against the unfixed code and seen to
+fail (`P-2`): today it returns the "not supported yet" `NoOp`. After this task, it returns
+`Outcome.FactsListed` with exactly the two matching rows.
+
+*Done when.*
+
+* `/facts Person(age < 18)` with zero matches reports an empty listing, not the "not supported
+  yet" wording — proven by a test, matching `US-20`'s own "empty working memory ... 'no facts'"
+  precedent for the shape of a zero-row `FactsListed`.
+* `/facts Person(name = "Ann")` (the constraint-slot defect, now `/facts`'s own third instance)
+  is refused with `<<t4>>`'s own message, naming `/facts`'s argument — proven by a test, closing
+  the loop the milestone plan's own scope table opened.
+* `/facts` never mutates working memory or the rule base on this path — proven the same way
+  `FactsCommand`'s own class Javadoc already states for its other two branches: a `RuleBase`
+  resource-count assertion before and after.
+* Every existing `/facts` scenario (no argument, `$N`, a bare type name, an unknown type) is
+  unaffected — proven by the existing suite passing unchanged (`P-11`).
+
+*References.* `P-2`, `P-6`, `P-10`, `P-11`. `D-10`. `US-11b`, `US-20`, `US-24`.
+
+[#t6]
+== T6 Cucumber acceptance suite
+
+*Goal.* The story is not done until its own scenarios run — written *first*, before `<<t2>>` to
+`<<t5>>`, and watched failing, exactly as every prior story's own final task was.
+
+*Do.*
+
+* `src/test/resources/features/distinguish-assignment-from-comparison.feature`, transcribing
+  `US-11b`'s four scenarios verbatim (`P-17`): constraint slot given an assignment (`/delete`);
+  value slot given a comparison (`/insert`); both operators in one command (`/update`, US-19's
+  own worked example, proving no regression); "the shell never guesses" as a closing assertion
+  that neither `=` nor `==` is ever silently reinterpreted, checked across `/insert`, `/delete`
+  and `/update` in one scenario rather than three near-duplicates.
+* One additional scenario in `src/test/resources/features/list-working-memory.feature`: "Filter
+  by pattern" — `US-20`'s own deferred scenario, transcribed now that `<<t5>>` builds it, in the
+  same file that already explains, in its own header comment, why the scenario was missing.
+* Step definitions reuse `ShellFixture`/the existing `Then I get an error containing` style
+  already established across `InsertFactsSteps`/`DeleteFactsSteps`, asserting on `Outcome`
+  values, not scraped text — except where a scenario is specifically about the message's own
+  wording.
+
+*Done when.*
+
+* Both features were seen failing for the intended reason before the implementation existed
+  (`P-2`).
+* `mvn verify` green under both engine profiles; `RunCucumberIT` picks both features up
+  automatically.
+
+*References.* `P-1`, `P-2`, `P-17`. `D-7`. `US-11b`, `US-20`.
+
+'''
+
+[appendix]
+= Definition of Done for the Story
+
+Beyond each task's own criteria, `US-11b` (and the `/facts <pattern>` handoff bundled with it)
+is done only when Part II of the constitution is satisfied.
+
+[cols="1,6",options="header"]
+|===
+| ✓ | Check
+
+| ☐ | Every `US-11b` scenario runs and passes, and each was seen failing first (`P-1`, `P-2`)
+| ☐ | `/facts <pattern>` (`US-20`'s own handoff) works and is covered by its own feature
+      scenario, closing the item the last three milestone plans each had to re-record
+| ☐ | `mvn clean verify` was actually run; the result is reported as it was (`P-3`)
+| ☐ | `D3`'s wrong suggestion (`did you mean 'new Person(name == "Ann")'`) no longer ships;
+      `D4`'s leaked `[ERR 102]`/line/column/`query` text no longer ships — both proven by a
+      test seen failing against the unfixed code first
+| ☐ | A rejected `/insert`, `/delete`, `/update` or `/facts` leaves the session and working
+      memory untouched, proven by a test for the new rejection paths specifically (`P-6`)
+| ☐ | No existing scenario for any of the four commands regressed — the full existing
+      `FactCodecTest`, `PatternAddressTest`, and `insert-facts.feature`/`delete-facts.feature`/
+      `update-facts.feature`/`address-facts-by-pattern.feature`/`list-working-memory.feature`
+      suites pass unchanged (`P-11`)
+| ☐ | No abstraction added for a caller that does not exist — the guard covers exactly
+      `=`/`==`/`!=`/`<=`/`>=`, the pair (and its two relational cousins) the story's own text
+      names, not every DRL operator (`P-4`)
+| ☐ | Any deviation from a principle is stated in the change description
+|===
