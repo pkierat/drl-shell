@@ -465,11 +465,23 @@ redeclaring a fact type (`US-07`), which retracts every fact of the changed type
 
 NOTE: *"Rule attributes are respected"* originally listed `agenda-group` alongside the other
 three. Found empirically (task T7, `solution-design.adoc` `C-11`): a rule carrying a
-non-default `agenda-group` — or its replacement, `ruleflow-group` — crashes `fireAllRules()`
-outright the moment a matching fact is fired, because it is necessarily added to the
-`KieBase` after this shell's one long-lived session already exists. No workaround was found.
-`agenda-group` is dropped from this story's scope until whichever story first needs a working
-agenda group — `US-22`, "fire a single agenda group" — resolves the underlying issue.
+non-default `agenda-group` — or its replacement, `ruleflow-group` — crashes the engine with a
+raw exception, at submission or at the next `fireAllRules()`, whenever a live session is
+attached with a matching fact already in working memory. `agenda-group` is dropped from this
+story's scope until whichever story first needs a working agenda group — `US-22`, "fire a
+single agenda group" — resolves it for real.
+
+*Correction, M7.* "No workaround was found" and "because it is necessarily added ... after this
+shell's one long-lived session already exists" were both wrong, corrected in place in
+`solution-design.adoc`'s own `C-11` — a workaround exists (dispose every live session, update,
+take a new one from the same container), and the trigger is a live session attached *at update
+time*, not merely a session that predates the rule. `US-22` is unblocked by that correction, at
+the cost of a session replacement it must own; until it ships, the crash itself is closed a
+different way (`docs/tasks/M7/milestone-a-shell-you-can-live-in.adoc`'s own Design 1, the
+milestone's first commit): submitting a rule that carries either attribute is now *refused*, with
+a located error naming the attribute, before the resource ever reaches the engine —
+`RuleBase.checkAgendaGroupAttribute`, the same narrow pre-check discipline `C-7`'s own
+`checkExtendsClause` already established. A rule author sees a stated refusal, never a crash.
 
 === US-09 Define functions
 

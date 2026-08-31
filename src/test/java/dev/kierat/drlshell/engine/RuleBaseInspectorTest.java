@@ -44,17 +44,31 @@ class RuleBaseInspectorTest {
                 .containsExactly("adult");
     }
 
+    /**
+     * Drives {@link SessionFixture} directly rather than {@link #freshRuleBase()} — {@code
+     * RuleBase.checkAgendaGroupAttribute} (M7, C-11) now refuses a rule carrying {@code
+     * agenda-group} at submission, so this is the one case in this class that must reach the
+     * engine a layer below that guard: what {@link RuleBaseInspector} reports is a property of
+     * a compiled {@code KiePackage}, independent of whether {@code RuleBase} would accept the
+     * rule that produced it for real use.
+     */
     @Test
     @DisplayName("an explicit agenda group is reported; a rule declaring none reports empty, "
             + "never the engine's own literal default")
     void agendaGroupIsEmptyForTheDefaultAndPresentForAnExplicitOne() {
-        freshRuleBase();
-        ruleBase.add(p(1), "package shell;\ndeclare Person\n age : int\nend\n");
-        ruleBase.add(p(2), "package shell;\nrule \"plain\"\nwhen\n Person()\nthen\nend\n");
-        ruleBase.add(p(3), "package shell;\nrule \"vip\"\n agenda-group \"special\"\nwhen\n Person()\nthen\nend\n");
+        try (SessionFixture fixture = new SessionFixture()) {
+            fixture.write("declare-person", "package shell;\ndeclare Person\n age : int\nend\n")
+                    .write("plain", "package shell;\nrule \"plain\"\nwhen\n Person()\nthen\nend\n")
+                    .write("vip", "package shell;\nrule \"vip\"\n agenda-group \"special\"\nwhen\n Person()\nthen\nend\n");
+            assertThat(fixture.buildAll()).isEmpty();
+            fixture.newSession();
 
-        assertThat(inspector.rule("plain").orElseThrow().agendaGroup()).isNull();
-        assertThat(inspector.rule("vip").orElseThrow().agendaGroup()).isEqualTo("special");
+            RuleBaseInspector rawInspector = new RuleBaseInspector(
+                    () -> java.util.Optional.ofNullable(fixture.session().getKieBase().getKiePackage("shell")));
+
+            assertThat(rawInspector.rule("plain").orElseThrow().agendaGroup()).isNull();
+            assertThat(rawInspector.rule("vip").orElseThrow().agendaGroup()).isEqualTo("special");
+        }
     }
 
     @Test

@@ -518,11 +518,23 @@ as "not implemented". Two things to know:
 
 **M7 (`docs/tasks/M7/`) is under way.** `docs/tasks/M7/milestone-a-shell-you-can-live-in.adoc`
 is the last milestone of the major version — every story and every fragment still unbuilt in
-`docs/user-stories.adoc` is enumerated there, and the plan's own `<<c11-decision>>` corrects
-`C-11` in place: the `agenda-group` crash is not caused by the attribute or by "added after the
-session exists," but by a *live session attached at update time* — dispose it first, update,
-take a new session from the same container, and it works. That fix, and `US-22` it unblocks,
-are this milestone's own centre of gravity and have not landed yet.
+`docs/user-stories.adoc` is enumerated there.
+
+**The `agenda-group`/`ruleflow-group` crash fix is done — the milestone's own first commit,
+not a story.** `C-11` is corrected in place (`solution-design.adoc`): the crash is not caused by
+the attribute or by "added after the session exists," but by a *live session attached at update
+time* — dispose it first, update, take a new session from the same container, and it works.
+Closing the crash itself did not need that workaround, though: `RuleBase
+.checkAgendaGroupAttribute` refuses a rule carrying either attribute outright at submission,
+before the engine ever sees it, with a located diagnostic naming the attribute — the same
+narrow, regex-based pre-check discipline `C-7`'s `checkExtendsClause` already established
+(scoped to the text before a rule's own `when`, so it can never reach a query, which has no
+`when` at all). A second, deliberate `D-6` departure, alongside `Shell.submitImport`'s `C-20`
+pre-check, and named as such rather than left implicit. `US-22` is unblocked by the corrected
+diagnosis — the workaround above is what it would need — but is not built by this fix; the
+refusal is Design 1 of the milestone plan's own `<<c11-decision>>`, deliberately landed first so
+every later commit in this milestone is built on a shell that survives its own crash, whether or
+not `US-22` ever ships.
 
 **`US-11b` is done** ([`us-11b.adoc`](docs/tasks/M7/us-11b.adoc)), together with `/facts
 <pattern>` — `US-20`'s own handoff to `US-24`, six milestones overdue. Three things to know:
@@ -664,10 +676,14 @@ it bites:
   for real callers by `US-21` — `Shell.primeAgendaIfSafe`, called before every rule
   installation and before every ad-hoc query. Any *new* path that installs a rule or a query
   must call it too; `/fire` itself never reasons about `C-10` at all.
-- **A rule's non-default `agenda-group`/`ruleflow-group` crashes `fireAllRules()` outright,**
-  not merely stays inert — added, as every rule is, after this project's one long-lived
-  session already exists. No workaround found (`C-11`); `agenda-group` is unusable until
-  `US-22` resolves it.
+- **A rule's non-default `agenda-group`/`ruleflow-group` crashes the raw engine** — not because
+  of the attribute itself, and not because a rule is "added after the session exists" (`C-11`,
+  corrected M7): the real trigger is a *live session attached at update time*, and a workaround
+  exists (dispose, update, take a new session from the same container). `RuleBase
+  .checkAgendaGroupAttribute` refuses the attribute outright at submission, before the engine
+  ever sees it — the crash itself is closed regardless of whether `US-22` ships; `US-22` is what
+  would make the attribute actually *work*, and needs the session-replacement primitive `C-11`
+  now names.
 - **A stale fact handle cannot be retracted** (`C-13`). After a `declare` is replaced,
   `delete(handle)` against a fact of that type returns normally and does nothing. Resolved for
   real callers by `US-14`: `Shell.submitDeclaration` now collects, renders and retracts every

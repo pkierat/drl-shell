@@ -61,18 +61,28 @@ class RuleIntrospectionContractTest {
         assertThat(impl.isMainAgendaGroup()).isTrue();
     }
 
+    /**
+     * Drives {@link SessionFixture} directly, never {@link RuleBase} — {@code
+     * RuleBase.checkAgendaGroupAttribute} (M7, C-11) now refuses this exact rule at submission,
+     * so a {@code RuleBase}-routed version of this test would prove nothing about {@code
+     * RuleImpl} any more. This class's own header already states the discipline that matters
+     * here: assert Drools' own behaviour, not this project's code.
+     */
     @Test
     @DisplayName("an explicit agenda-group is readable through RuleImpl without ever firing "
             + "(C-11 is about fireAllRules(), not introspection)")
     void anExplicitAgendaGroupIsReadableWithoutFiring() {
-        ruleBase = new RuleBase();
-        ruleBase.add(p(1), "package shell;\ndeclare Person\n age : int\nend\n");
-        ruleBase.add(p(2), "package shell;\nrule \"vip\"\n agenda-group \"special\"\nwhen\n Person()\nthen\nend\n");
+        try (SessionFixture fixture = new SessionFixture()) {
+            fixture.write("declare-person", "package shell;\ndeclare Person\n age : int\nend\n")
+                    .write("vip", "package shell;\nrule \"vip\"\n agenda-group \"special\"\nwhen\n Person()\nthen\nend\n");
+            assertThat(fixture.buildAll()).isEmpty();
+            fixture.newSession();
 
-        RuleImpl impl = (RuleImpl) onlyRule(ruleBase.kiePackage().orElseThrow());
+            RuleImpl impl = (RuleImpl) onlyRule(fixture.session().getKieBase().getKiePackage("shell"));
 
-        assertThat(impl.getAgendaGroup()).isEqualTo("special");
-        assertThat(impl.isMainAgendaGroup()).isFalse();
+            assertThat(impl.getAgendaGroup()).isEqualTo("special");
+            assertThat(impl.isMainAgendaGroup()).isFalse();
+        }
     }
 
     @Test

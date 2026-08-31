@@ -6,7 +6,7 @@
 :sectnumlevels: 3
 :icons: font
 :source-highlighter: rouge
-:revnumber: 1.20
+:revnumber: 1.21
 :revdate: 2026-08-31
 
 [abstract]
@@ -27,6 +27,20 @@ running it — see <<constraints>>. Nothing in that section is inference.
 [cols="1,1,4",options="header"]
 |===
 | Version | Date | Change
+
+| 1.21 | 2026-08-31
+| **`C-11` corrected in place** (`docs/tasks/M7/milestone-a-shell-you-can-live-in.adoc`'s own
+  `<<m-agenda-group>>`, the milestone's first commit): the `agenda-group`/`ruleflow-group` crash
+  was misdiagnosed as caused by the attribute or by "added after the session exists"; the real
+  trigger is a *live session attached at update time*, and a workaround exists (dispose, update,
+  take a new session from the same container) that `C-11`'s original text said did not.
+  `RuleBase.checkAgendaGroupAttribute` closes the crash itself — the same narrow, regex-based
+  pre-check discipline `C-7`'s `checkExtendsClause` established, refusing the attribute at
+  submission with a located diagnostic naming it, before the engine ever sees it — a second,
+  deliberate `D-6` departure alongside `Shell.submitImport`'s `C-20` pre-check. `US-08`'s own
+  `agenda-group` `NOTE` corrected to match. `US-22` (`fire a single agenda group`) is unblocked
+  by the corrected diagnosis but not built by this change; it is gated on a session-replacement
+  primitive this section's own measurement names, left to that story.
 
 | 1.20 | 2026-08-31
 | `US-11b` (`docs/tasks/M7/us-11b.adoc`) ships, the first story of
@@ -1113,29 +1127,47 @@ java.lang.NullPointerException: Cannot invoke
 added — not merely late, but at every point checked, before and after insert, before and
 after an intervening no-op fire. The group is never registered.
 
-Isolated to one specific condition: it reproduces only when the rule declaring the group is
-added to a `KieBase` **after** the `KieSession` that will fire it already exists. That is
-every rule this project ever installs — `RuleBase`'s constructor creates its one long-lived
-session from an empty `KieBase` before any snippet exists at all (D-1, D-2's whole design),
-so there is no ordering available that avoids this. Tried and failed as workarounds: firing
-once immediately after the rule is added, before any fact exists (C-10's own fix, tried here
-on the chance it primed the same internal registration — it does not); giving the declared
-type and the agenda-group-bearing rule the same initial build (works only when the *session
-itself* is also created from that same already-complete `KieBase`, which `RuleBase` never
-does).
+*Correction, M7 (`docs/tasks/M7/milestone-a-shell-you-can-live-in.adoc`'s own
+`<<m-agenda-group>>`).* The paragraph above, as originally written, blamed "added to a `KieBase`
+after the `KieSession` that will fire it already exists" and concluded no workaround exists.
+Both are wrong, measured directly against `kie-api`:
 
-*Therefore:* `agenda-group`/`ruleflow-group` are not usable in this project's current
-architecture at all — not a documented limitation on wording or a corner case, an outright
-crash on the ordinary path. `US-08`'s "Rule attributes are respected" scenario is amended to
-drop this attribute from what the story proves; `lock-on-active` is proved instead against
-the default `MAIN` group, which every session already has focus on and needs no
-`getAgendaGroup` call at all. Resolving C-11 for real — most plausibly by not sharing one
-session across a KieBase that introduces a new agenda group, though that cuts against D-1/D-2's
-whole "session is long-lived and precious" driver — is left to `US-22` (fire a single agenda
-group), the first story that actually needs a working agenda group to do anything.
+* *A `KieBase` built cold* — the agenda-group rule present from the container's own first
+  build, a session then created from it — works completely: inert with no focus, fires cleanly
+  on `setFocus`. The attribute is not the problem, and "added after the session exists" is not
+  the trigger either, since this is the one case where it manifestly is *not* added after.
+* *The actual trigger is a live session attached to the `KieBase` at the moment the rule is
+  added.* `EagerPhreakBuilder$Add.insertLiaFacts` — the frame directly above
+  `PathMemory.queueRuleAgendaItem` in the trace below — walks every attached session's working
+  memory as the rule is incrementally added, and queues an agenda item into an agenda group the
+  running session's own agenda never created. With a matching fact already live, this throws
+  immediately, inside `updateToVersion` itself, before `fireAllRules` is ever called. With no
+  fact live yet, the add succeeds and the throw is deferred to the first `fireAllRules()` after
+  a matching fact arrives — the shape the original paragraph observed, mistaking the delayed
+  symptom for the cause.
+* *A workaround exists.* Dispose every session attached to the container, `updateToVersion`,
+  then take a **new** session from the *same* container (no fresh `KieFileSystem`, no fresh
+  `KieContainer`) — measured to work cleanly: `0` fired with no focus, then the grouped rule
+  fires on `setFocus`. A session *live* at update time poisons the operation even if later
+  disposed; touching the agenda group on the live session beforehand does not help either — the
+  damage is specifically to sessions attached *when the update happens*.
 
-Where enforced: `RuleAttributeContractTest` pins the crash itself; no passing agenda-group
-test exists, deliberately.
+*Therefore, corrected:* `agenda-group`/`ruleflow-group` are not usable through this project's
+*current* command surface — `Shell` never disposes and replaces the live session merely to
+install a rule — but the underlying engine limitation is no longer "no workaround," it is "a
+workaround that costs a session replacement." `US-08`'s "Rule attributes are respected" scenario
+still drops this attribute from what it proves; `lock-on-active` is still proved instead against
+the default `MAIN` group. Two things changed by this correction: the crash is closed *without*
+waiting for `US-22` — `RuleBase.checkAgendaGroupAttribute` refuses the attribute outright at
+submission, before the engine ever sees it, the milestone's first commit and the same narrow
+pre-check discipline `C-7`'s `checkExtendsClause` already established — and `US-22` itself is
+unblocked, at the cost of the session-replacement primitive this section's own measurement
+names, which `US-22`'s own task plan must build and account for against `D-22`.
+
+Where enforced: `RuleAttributeContractTest` pins the raw engine's own crash, unchanged — it is a
+characterization test of Drools, not of this project's code, and the crash it pins is still
+exactly what the bare engine does. `RuleBaseTest`'s own `AgendaGroupAttribute` nested class pins
+`checkAgendaGroupAttribute`'s refusal, the layer this project adds on top.
 
 [#c12]
 === C-12 `fireAllRules`'s bound signal and its thrown-consequence wrapper

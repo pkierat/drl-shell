@@ -12,6 +12,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.kie.api.definition.type.FactType;
+import org.kie.api.runtime.KieSession;
 
 import dev.kierat.drlshell.Shell;
 
@@ -40,13 +41,17 @@ import dev.kierat.drlshell.Shell;
  * in {@code IncrementalRuleBaseTest}). Skipping that no-op fire here would make these tests
  * about C-10, not about the attribute each is named for.
  *
- * <p><b>C-11:</b> {@code agenda-group} (and its replacement, {@code ruleflow-group}) crash
- * the engine outright the moment a matching fact fires, for any rule carrying one that was
- * added after this project's one long-lived session was created — which is always, given
- * D-1/D-2's design. No workaround was found. {@code lock-on-active} is therefore proved here
- * against the default {@code MAIN} group, which every session already has focus on and never
- * needs {@code getAgendaGroup} called for; {@code agenda-group} itself is only pinned as the
- * crash it currently is, not exercised as a working attribute.
+ * <p><b>C-11 (corrected, M7):</b> {@code agenda-group} (and its replacement,
+ * {@code ruleflow-group}) crash the raw engine outright when a matching fact fires for a rule
+ * carrying one, added to a {@code KieBase} that already has a live session attached — not
+ * because of the attribute itself or because the rule was "added after the session exists"
+ * (both wrong, corrected in `solution-design.adoc`'s own {@code C-11}), but because a session
+ * live at update time is what the crash actually needs. {@code lock-on-active} is therefore
+ * proved here against the default {@code MAIN} group, which every session already has focus on
+ * and never needs {@code getAgendaGroup} called for. The {@code agenda-group} test below is the
+ * one test in this class that deliberately does <em>not</em> go through {@link Shell} any more
+ * — {@code RuleBase.checkAgendaGroupAttribute} now refuses the attribute at submission, so only
+ * a raw {@link SessionFixture} still reaches the engine's own crash this class exists to pin.
  */
 public class RuleAttributeContractTest {
 
@@ -207,18 +212,30 @@ public class RuleAttributeContractTest {
     }
 
     @Nested
-    @DisplayName("agenda-group (C-11: not usable — pinned as the crash it currently is)")
+    @DisplayName("agenda-group (C-11: the raw engine's own crash, corrected M7)")
     class AgendaGroup {
 
+        /**
+         * Drives {@link SessionFixture} directly, deliberately never {@link Shell} —
+         * {@code RuleBase.checkAgendaGroupAttribute} (M7) now refuses this exact rule at
+         * submission, before the engine ever sees it, so a {@code Shell}-routed version of
+         * this test would prove nothing about the engine any more; it would only prove the
+         * pre-check works, which {@code RuleBaseTest.AgendaGroupAttribute} already does. This
+         * test's own job is unchanged since it was written: pin what the <em>raw</em> engine
+         * does, independent of anything this project's code decides to do about it.
+         */
         @Test
         @DisplayName("C-11: fireAllRules() itself crashes — not merely leaves the rule inert "
                 + "— the moment a fact matches a rule whose non-default agenda group was "
-                + "added after this project's one long-lived session was created (always, "
-                + "given D-1/D-2)")
+                + "added after the live session already existed")
         void firingAFactThatMatchesACrossResourceAgendaGroupCrashes() throws Exception {
-            try (Shell shell = new Shell()) {
-                shell.execute(DECLARE_PERSON);
-                shell.execute("""
+            try (SessionFixture fixture = new SessionFixture()) {
+                fixture.write("declare-person", "package shell;\n" + DECLARE_PERSON);
+                assertThat(fixture.buildAll()).isEmpty();
+                KieSession session = fixture.newSession();
+
+                fixture.write("restricted", """
+                        package shell;
                         rule "restricted"
                             agenda-group "restricted-group"
                         when
@@ -226,9 +243,15 @@ public class RuleAttributeContractTest {
                         then
                         end
                         """);
-                shell.session().insert(person(shell.factType("Person"), "Ann", 30));
+                SessionFixture.capturingConsole(() -> {
+                    fixture.incrementalBuild("restricted");
+                    fixture.promote();
+                });
 
-                assertThatThrownBy(() -> shell.session().fireAllRules())
+                FactType personType = fixture.factType("Person");
+                session.insert(person(personType, "Ann", 30));
+
+                assertThatThrownBy(session::fireAllRules)
                         .as("the agenda group was never registered for a session created "
                                 + "before the rule declaring it existed — deep inside "
                                 + "phreak's own activation bookkeeping, not this project's code")

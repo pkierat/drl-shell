@@ -406,6 +406,52 @@ class ShellTest {
                     defined -> assertThat(defined.name()).matches("\\$anon\\$\\d+"));
         }
 
+        @Test
+        @DisplayName("C-11 (corrected, M7): a rule carrying agenda-group is rejected, located "
+                + "and naming the attribute — the milestone plan's own D1: this used to be "
+                + "accepted and confirmed by name, then crash the process at the next /fire")
+        void aRuleCarryingAgendaGroupIsRejected() {
+            declarePerson();
+
+            Optional<Outcome> result = shell.execute("""
+                    rule "grouped"
+                    agenda-group "validate"
+                    when
+                        $p : Person(age >= 18)
+                    then
+                    end
+                    """);
+
+            assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.Rejected.class,
+                    rejected -> assertThat(rejected.diagnostics()).singleElement()
+                            .satisfies(d -> assertThat(d.message()).contains("agenda-group")));
+            assertThat(shell.factType("Person")).isNotNull();
+        }
+
+        @Test
+        @DisplayName("D2 closed: a matching fact already live when the grouped rule is "
+                + "submitted still rejects cleanly — the milestone plan's own measurement had "
+                + "this throw inside the submission itself, not merely at /fire")
+        void aRuleCarryingAgendaGroupIsRejectedEvenWithAMatchingFactAlreadyLive() {
+            declarePerson();
+            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+
+            Optional<Outcome> result = shell.execute("""
+                    rule "grouped"
+                    agenda-group "validate"
+                    when
+                        $p : Person(age >= 18)
+                    then
+                    end
+                    """);
+
+            assertThat(result.orElseThrow()).isInstanceOf(Outcome.Rejected.class);
+            // The session survives, and the fact submitted before the rejected rule is
+            // untouched — P-6, the milestone plan's own Definition of Done line for this fix.
+            assertThat(shell.session().getFactCount()).isEqualTo(1);
+            assertThat(shell.execute("/fire").orElseThrow()).isInstanceOf(Outcome.RulesFired.class);
+        }
+
         private void declarePerson() {
             shell.execute("""
                     declare Person
@@ -1015,19 +1061,25 @@ class ShellTest {
             });
         }
 
+        /**
+         * "An explicit agenda group shows correctly" was this test's other half before M7:
+         * unreachable through {@code Shell} any more, since {@code RuleBase
+         * .checkAgendaGroupAttribute} (C-11) now refuses such a rule at submission — there is
+         * no rule for {@code /rules} to ever show one for. {@code RuleBaseInspectorTest}'s own
+         * equivalent case still proves {@code RuleBaseInspector} reads the field correctly,
+         * one layer below the guard, through a raw {@code SessionFixture}.
+         */
         @Test
-        @DisplayName("/rules adult shows an explicit agenda group; a rule declaring none "
-                + "reports empty, never the engine's own default literal")
-        void rulesDetailShowsAgendaGroupCorrectly() {
+        @DisplayName("/rules plain reports empty for its agenda group, never the engine's own "
+                + "default literal")
+        void rulesDetailReportsEmptyAgendaGroupForAnOrdinaryRule() {
             shell.execute("declare Person\n    age : int\nend");
-            shell.execute("rule \"vip\"\n    agenda-group \"special\"\nwhen\n    Person()\nthen\nend");
+            shell.execute("rule \"plain\"\nwhen\n    Person()\nthen\nend");
 
-            Optional<Outcome> result = shell.execute("/rules vip");
+            Optional<Outcome> result = shell.execute("/rules plain");
 
-            assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.RuleDetailShown.class, detail -> {
-                assertThat(detail.agendaGroup()).isEqualTo("special");
-                assertThat(detail.source()).contains("agenda-group");
-            });
+            assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.RuleDetailShown.class,
+                    detail -> assertThat(detail.agendaGroup()).isNull());
         }
 
         @Test

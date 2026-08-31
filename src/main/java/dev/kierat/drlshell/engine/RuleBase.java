@@ -83,6 +83,26 @@ import org.kie.api.runtime.KieSession;
  * reported diagnostic names the actual problem. It only recognizes declared types and
  * java.lang's default visibility; once imports are real (US-06) this check needs the active
  * import list too. Phase one's {@code try/catch} remains as defence in depth regardless.
+ *
+ * <h2>C-11 (corrected, M7): {@code agenda-group}/{@code ruleflow-group} crashes the engine</h2>
+ *
+ * {@code C-11} originally attributed this to the attribute itself, or to a rule being added
+ * after this project's one long-lived session already exists — both wrong, measured
+ * (`docs/tasks/M7/milestone-a-shell-you-can-live-in.adoc`'s own {@code <<m-agenda-group>>}): a
+ * cold build with the attribute present works perfectly, and the true trigger is a
+ * <em>live session attached at update time</em> — {@code EagerPhreakBuilder$Add.insertLiaFacts}
+ * walks every attached session's working memory as the rule is added and queues an agenda item
+ * into an agenda group the running session's agenda never created, throwing a raw
+ * {@code NullPointerException} either at that moment (a matching fact already live) or later, at
+ * {@code fireAllRules()} (no fact live yet at add time). {@link #checkAgendaGroupAttribute} is
+ * the same narrow, regex-based pre-check discipline {@link #checkExtendsClause} already
+ * established — refusing the attribute outright is `docs/tasks/M7/milestone-a-shell-you-can-
+ * live-in.adoc`'s own Design 1, chosen as the milestone's first commit specifically because it
+ * requires no session-replacement machinery and closes the crash regardless of whether `US-22`
+ * (which needs that machinery to support the attribute for real) ever ships. A second, deliberate
+ * departure from `D-6` — the first being `Shell.submitImport`'s `C-20` pre-check — for the
+ * identical reason: the engine's own failure here is a crash, not a diagnosable compile error,
+ * so deferring to it would mean deferring to a `NullPointerException` naming nothing.
  */
 public final class RuleBase implements AutoCloseable {
 
@@ -90,6 +110,11 @@ public final class RuleBase implements AutoCloseable {
     private static final AtomicInteger SEQUENCE = new AtomicInteger();
     private static final Pattern EXTENDS_CLAUSE =
             Pattern.compile("\\bdeclare\\s+\\w+\\s+extends\\s+([\\w.]+)");
+    // C-11: attributes appear only in a rule's own header, between "rule" and "when" — a
+    // query has no "when" at all, and neither hyphenated word is a legal DRL/Java identifier,
+    // so it cannot appear unquoted anywhere else this scan would reach.
+    private static final Pattern RULE_HEADER_END = Pattern.compile("\\bwhen\\b");
+    private static final Pattern AGENDA_OR_RULEFLOW_GROUP = Pattern.compile("\\b(agenda-group|ruleflow-group)\\b");
 
     private final KieServices kieServices = KieServices.get();
     private final ReleaseId releaseId;
@@ -353,6 +378,11 @@ public final class RuleBase implements AutoCloseable {
             // nothing has touched the KieFileSystem yet — nothing to compensate.
             return new BuildResult.Rejected(List.of(supertypeProblem.get()));
         }
+        Optional<BuildFailure> agendaGroupProblem = checkAgendaGroupAttribute(newPath, newContent);
+        if (agendaGroupProblem.isPresent()) {
+            // nothing has touched the KieFileSystem yet — nothing to compensate.
+            return new BuildResult.Rejected(List.of(agendaGroupProblem.get()));
+        }
 
         Map<String, String> previousContent = new LinkedHashMap<>();
         for (String path : pathsToRemove) {
@@ -495,6 +525,40 @@ public final class RuleBase implements AutoCloseable {
         return Optional.of(new BuildFailure(
                 "cannot resolve supertype '" + supertype
                         + "': it is not a declared type and is not resolvable on the classpath",
+                path, line, column));
+    }
+
+    // ---------------------------------------------------------------------- C-11's narrow pre-check
+
+    /**
+     * Refuses {@code agenda-group}/{@code ruleflow-group} before the resource ever reaches the
+     * builder — the class Javadoc's own C-11 section explains why. Scoped to the text before
+     * the first {@code when}, the same "narrow, regex-based, not a parser" discipline
+     * {@link #checkExtendsClause} already established (D-6): a query has no {@code when} at
+     * all, so this never scans query text, and a {@code declare}/{@code global}/{@code import}/
+     * {@code function} resource never contains {@code when} either.
+     */
+    private Optional<BuildFailure> checkAgendaGroupAttribute(String path, String content) {
+        Matcher headerEnd = RULE_HEADER_END.matcher(content);
+        if (!headerEnd.find()) {
+            return Optional.empty();
+        }
+        String header = content.substring(0, headerEnd.start());
+        Matcher attribute = AGENDA_OR_RULEFLOW_GROUP.matcher(header);
+        if (!attribute.find()) {
+            return Optional.empty();
+        }
+
+        String name = attribute.group(1);
+        int nameStart = attribute.start(1);
+        String beforeName = content.substring(0, nameStart);
+        int line = 1 + (int) beforeName.chars().filter(c -> c == '\n').count();
+        int lastNewline = beforeName.lastIndexOf('\n');
+        int column = nameStart - lastNewline;
+
+        return Optional.of(new BuildFailure(
+                "'" + name + "' is not supported: a rule carrying it crashes the engine when a "
+                        + "matching fact is fired over (C-11) — remove the attribute",
                 path, line, column));
     }
 

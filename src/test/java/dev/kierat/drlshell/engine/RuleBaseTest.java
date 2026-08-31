@@ -368,6 +368,150 @@ class RuleBaseTest {
     }
 
     @Nested
+    @DisplayName("C-11 (corrected, M7): agenda-group/ruleflow-group is refused before it ever "
+            + "reaches the engine")
+    class AgendaGroupAttribute {
+
+        private static final String GROUPED_RULE = """
+                package shell;
+                rule "grouped"
+                agenda-group "validate"
+                when
+                    $p : Person(age >= 18)
+                then
+                end
+                """;
+
+        private static final String RULEFLOW_GROUPED_RULE = """
+                package shell;
+                rule "grouped"
+                ruleflow-group "validate"
+                when
+                    $p : Person(age >= 18)
+                then
+                end
+                """;
+
+        @Test
+        @DisplayName("is refused with a diagnostic naming the attribute, before the engine ever "
+                + "sees it — no fact needs to be present for this, unlike the crash itself")
+        void agendaGroupIsRefusedNamingTheAttribute() {
+            ruleBase = new RuleBase();
+            ruleBase.add("src/main/resources/shell/snippet-1.drl", DECLARE_PERSON);
+
+            RuleBase.BuildResult result = ruleBase.add("src/main/resources/shell/snippet-2.drl", GROUPED_RULE);
+
+            assertThat(result).isInstanceOfSatisfying(RuleBase.BuildResult.Rejected.class,
+                    rejected -> assertThat(rejected.failures())
+                            .anySatisfy(f -> assertThat(f.message()).contains("agenda-group")));
+            assertThat(ruleBase.hasRule("grouped")).isFalse();
+        }
+
+        @Test
+        @DisplayName("ruleflow-group is refused the same way, naming itself rather than "
+                + "agenda-group's own text")
+        void ruleflowGroupIsRefusedNamingItself() {
+            ruleBase = new RuleBase();
+            ruleBase.add("src/main/resources/shell/snippet-1.drl", DECLARE_PERSON);
+
+            RuleBase.BuildResult result =
+                    ruleBase.add("src/main/resources/shell/snippet-2.drl", RULEFLOW_GROUPED_RULE);
+
+            assertThat(result).isInstanceOfSatisfying(RuleBase.BuildResult.Rejected.class,
+                    rejected -> assertThat(rejected.failures())
+                            .anySatisfy(f -> assertThat(f.message()).contains("ruleflow-group")));
+            assertThat(ruleBase.hasRule("grouped")).isFalse();
+        }
+
+        @Test
+        @DisplayName("a plain rule with neither attribute is unaffected")
+        void aPlainRuleIsUnaffected() {
+            ruleBase = new RuleBase();
+            ruleBase.add("src/main/resources/shell/snippet-1.drl", DECLARE_PERSON);
+
+            RuleBase.BuildResult result = ruleBase.add("src/main/resources/shell/snippet-2.drl", """
+                    package shell;
+                    rule "plain"
+                    when
+                        $p : Person(age >= 18)
+                    then
+                    end
+                    """);
+
+            assertThat(result).isInstanceOf(RuleBase.BuildResult.Success.class);
+            assertThat(ruleBase.hasRule("plain")).isTrue();
+        }
+
+        @Test
+        @DisplayName("redefining an existing rule to add the attribute is refused the same way, "
+                + "leaving the original rule in force")
+        void redefiningARuleToAddTheAttributeIsRefused() {
+            ruleBase = new RuleBase();
+            ruleBase.add("src/main/resources/shell/snippet-1.drl", DECLARE_PERSON);
+            ruleBase.add("src/main/resources/shell/snippet-2.drl", """
+                    package shell;
+                    rule "grouped"
+                    when
+                        $p : Person(age >= 18)
+                    then
+                    end
+                    """);
+
+            RuleBase.BuildResult result = ruleBase.replace("src/main/resources/shell/snippet-2.drl",
+                    "src/main/resources/shell/snippet-3.drl", GROUPED_RULE);
+
+            assertThat(result).isInstanceOfSatisfying(RuleBase.BuildResult.Rejected.class,
+                    rejected -> assertThat(rejected.failures())
+                            .anySatisfy(f -> assertThat(f.message()).contains("agenda-group")));
+            assertThat(ruleBase.hasRule("grouped"))
+                    .as("the original, ungrouped rule is still in force")
+                    .isTrue();
+        }
+
+        @Test
+        @DisplayName("recovers cleanly: an unrelated install after the refusal still succeeds — "
+                + "the same compensating discipline every rejection path here already proves")
+        void recoversAfterRefusal() {
+            ruleBase = new RuleBase();
+            ruleBase.add("src/main/resources/shell/snippet-1.drl", DECLARE_PERSON);
+            ruleBase.add("src/main/resources/shell/snippet-2.drl", GROUPED_RULE);
+
+            RuleBase.BuildResult result = ruleBase.add("src/main/resources/shell/snippet-3.drl", """
+                    package shell;
+                    rule "plain"
+                    when
+                        $p : Person(age >= 18)
+                    then
+                    end
+                    """);
+
+            assertThat(result).isInstanceOf(RuleBase.BuildResult.Success.class);
+        }
+
+        @Test
+        @DisplayName("D1/D2 closed end to end: a fact already present when the grouped rule is "
+                + "submitted no longer crashes the process — the refusal is the only outcome, "
+                + "with or without a matching fact live")
+        void refusedEvenWithAMatchingFactAlreadyLive() throws Exception {
+            ruleBase = new RuleBase();
+            ruleBase.add("src/main/resources/shell/snippet-1.drl", DECLARE_PERSON);
+            Object ann = ruleBase.factType("Person").orElseThrow().newInstance();
+            ruleBase.factType("Person").orElseThrow().set(ann, "name", "Ann");
+            ruleBase.factType("Person").orElseThrow().set(ann, "age", 30);
+            ruleBase.session().insert(ann);
+            ruleBase.session().fireAllRules();
+
+            RuleBase.BuildResult result = ruleBase.add("src/main/resources/shell/snippet-2.drl", GROUPED_RULE);
+
+            assertThat(result).isInstanceOf(RuleBase.BuildResult.Rejected.class);
+            assertThatCode(() -> ruleBase.session().fireAllRules())
+                    .as("D1: /fire itself must remain reachable — nothing was ever installed "
+                            + "for it to crash on")
+                    .doesNotThrowAnyException();
+        }
+    }
+
+    @Nested
     @DisplayName("D-13: declare resources are never rewritten by an unrelated install")
     class DeclareResourceStability {
 
