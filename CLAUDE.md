@@ -516,9 +516,27 @@ as "not implemented". Two things to know:
   because it is the kind of reordering a later refactor could reintroduce without a test
   noticing, since no story's own acceptance criteria mention `-f` and `--drl` interacting.
 
-**M7 (`docs/tasks/M7/`) is under way.** `docs/tasks/M7/milestone-a-shell-you-can-live-in.adoc`
-is the last milestone of the major version — every story and every fragment still unbuilt in
-`docs/user-stories.adoc` is enumerated there.
+**M7 (`docs/tasks/M7/`) is complete, released as `0.9.0`.** Not `1.0.0`: the maintainer holds one
+more release to polish a few things first, so the version bump below is one step short of what
+[`milestone-a-shell-you-can-live-in.adoc`](docs/tasks/M7/milestone-a-shell-you-can-live-in.adoc)'s
+own repeated "at `1.0.0`..." framing anticipated — its inventory is fully closed; the major
+version itself is not yet cut. That plan named itself the last milestone of the major version and
+enumerated a fixed inventory — eight stories (`US-11b`, `US-36`, `US-13`, `US-22`, `US-31`,
+`US-33`, `US-34`, `US-35a`), nine fragments left unbuilt inside stories already reported done, and
+ten defects — closing with the line "a milestone that claims to close a version and then
+discovers a tenth item has not closed it." All eight stories shipped; all nine fragments shipped
+or were moved to Appendix B by explicit decision (`US-32`'s "Launch via JBang" is the one, its
+blocker always publication, not code); all ten defects, led by `C-11`'s crash — misdiagnosed
+since M1 as the `agenda-group` attribute itself, actually a live session attached at update time —
+are closed. Three findings
+in [`milestone-review.adoc`](docs/tasks/M7/milestone-review.adoc) are fixed, none a code defect:
+Open Questions 8, 9 and 10 were left bare "open" rather than resolved or explicitly carried into
+v2 with a stated reason; `docs/solution-design.adoc`'s Revision History had shipped `US-33`
+without a row of its own, the same class of gap M4's and M5's own reviews each found once; and
+this file had no dedicated section for the interactive layer Wave 2 built, despite `CLAUDE.md`'s
+own M6-established precedent for exactly this shape of section. `us-11b.adoc`, `us-13.adoc`,
+`us-21-interrupt.adoc`, `us-22.adoc`, `us-31.adoc`, `us-33.adoc`, `us-34.adoc`, `us-35a.adoc`,
+`us-36.adoc` and `agenda-group-crash-fix.adoc` are kept only for reference.
 
 **The `agenda-group`/`ruleflow-group` crash fix is done — the milestone's own first commit,
 not a story.** `C-11` is corrected in place (`solution-design.adoc`): the crash is not caused by
@@ -1021,6 +1039,47 @@ line is worth reading before changing `Shell.classifyFresh`, `Shell.continueBuff
   produced.** Enumerating command-shaped `Outcome` variants instead would silently go stale
   the next time one is added, the same class of defect M5's own review found twice over in
   prose that stopped tracking shipped code.
+
+## Before touching the interactive layer
+
+M7's Wave 2 (`US-31`, `US-34`, `US-33`, `US-13`, plus `US-21`'s interrupt fragment) is the first
+work since M6 to touch JLine again, and it adds three collaborators around the one
+`LineReaderBuilder` call site — worth reading before changing `DrlShell.runInteractive`,
+`ShellCompleter`, or any of the three history classes:
+
+* **`DrlShell.runInteractive` is the only place any of this is wired together, and the wiring
+  order is load-bearing.** `LineReaderBuilder` gets a `SessionHistory` (via `.history(...)`) and a
+  `ShellCompleter` (via `.completer(...)`) in the same call; `HistoryPersistence.configure(...)`
+  runs against the builder *before* `.build()`, because `LineReader.HISTORY_FILE` and its
+  siblings are read only at build time. `Terminal.handle(Signal.INT, ...)` (`US-21`'s interrupt
+  fragment) is registered separately, on the built `LineReader`'s own terminal, once, before
+  `InteractiveDriver.run()`'s read loop starts — see that class's own Javadoc for why one
+  registration is correct for the whole session. Nothing below `Shell.execute` (`D-7`) knows any
+  of this exists; a script or a startup option builds no `LineReader` at all.
+* **The history store is three collaborators, not one, because JLine's own `History` interface,
+  this project's own recording, and on-disk persistence are three different concerns that do not
+  share a lifecycle.** `HistoryStore` (`US-31`) is the `Shell`-package source of truth — no JLine
+  dependency, one entry per *complete* unit, recorded at the exact points `Shell.execute` already
+  knows a unit finished, and it is what `/history`/`/! n` read. `SessionHistory` (`US-31`) is a
+  `DefaultHistory` subclass that discards JLine's own automatic per-line `add(Instant, String)`
+  and exposes a second, non-interface `record(String)` method `InteractiveDriver` calls to mirror
+  `HistoryStore`'s own decision into JLine, so Up/Down/Ctrl-R recall exactly what `/history`
+  lists, once per unit, never once per keystroke. `HistoryPersistence` (`US-34`) only decides
+  *whether* to set `LineReader.HISTORY_FILE`/`.HISTORY_SIZE`/`.HISTORY_FILE_SIZE` on the builder
+  and verifies the location is writable once at startup; it never touches `HistoryStore`, so
+  `/history`'s own listing still shows only the current session even though Up-arrow reaches a
+  previous one. Conflating any two of these three re-introduces a defect this project has already
+  found and fixed once (see `US-31`'s and `US-34`'s own write-ups above for which).
+* **`ShellCompleter` reads `Shell` through dedicated, non-JLine accessors and never calls
+  `Shell.execute` — this is what makes "completion never mutates the session" true by
+  construction, not by a test hoping nothing changed.** It reaches `ruleBaseInspector()`,
+  `factCodec()`, `snippetStore()`, `sessionClassLoader()` and `commandRegistry()`, mirroring the
+  seam `commandRegistry()` already established, and constructs no `Outcome` and calls no command.
+  `tab-completion.feature`'s own "Completion never blocks" scenario asserts both halves of this —
+  a prompt call returns quickly and the session is byte-for-byte unchanged after — and, like every
+  Tab-keypress scenario in that file, does so by calling `ShellCompleter.complete(...)` directly
+  rather than simulating a keypress through this project's own fake terminal harness, which cannot
+  reach an escape sequence (the same substitution `US-31`'s own history scenarios already needed).
 
 ## Before touching the rule-base layer
 

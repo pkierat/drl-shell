@@ -1,0 +1,207 @@
+= Milestone Review: A Shell You Can Live In (Feedback, Ergonomics, and the Last Engine Defect)
+:doctype: book
+:toc: left
+:toclevels: 2
+:sectnums:
+:sectnumlevels: 2
+:icons: font
+:source-highlighter: rouge
+:revnumber: 1.0
+:revdate: 2026-08-31
+
+[abstract]
+--
+A review of the shipped code for every item in `milestone-a-shell-you-can-live-in.adoc`'s own
+fixed inventory — eight stories, nine fragments left unbuilt inside stories already reported
+done, and ten defects — against the acceptance criteria in `docs/user-stories.adoc` and that
+plan's own Definition of Done, asking the same question every milestone review since
+`docs/tasks/M1/milestone-review.adoc` has asked of its own milestone: *what does an acceptance
+criterion promise that no test actually asserts?*
+
+This milestone's own plan closed with a line the others did not need: "a milestone that claims
+to close a version and then discovers a tenth item has not closed it," because both the
+eight-story and nine-fragment lists were declared fixed and complete in advance. This review
+checked every one of the nineteen items individually, not by sampling. All nineteen are shipped
+or explicitly moved to Appendix B (`US-32`'s "Launch via JBang" is the one) — no behavioural gap
+was found anywhere in the inventory, and all ten defects (`D1`–`D10`) are closed, each with a
+test that was watched failing against the pre-fix code first where `P-2` applies. Every Appendix
+A row was checked individually against `Shell`'s own command registry; all twenty-three are true,
+including the five the milestone plan itself measured false against the shipped `0.6.0` jar.
+
+Three findings, all in documentation rather than in the shipped code — the same shape M4's and
+M5's own reviews each found, and the milestone plan's own Definition of Done named this exact
+risk by requiring "Revision History has a row per shipped story" and "Every Open Question ... is
+resolved or carried into v2 with a stated reason" as checked items rather than assumptions:
+
+. Three of `docs/solution-design.adoc`'s four open questions this milestone's own Definition of
+  Done named (8, 9 and 10) were left as bare "open"/"narrowed ... still open" text, with no
+  explicit disposition of "resolved" or "carried into v2 for a stated reason" — only Open
+  Question 11 met the bar the Definition of Done itself set.
+. `docs/solution-design.adoc`'s Revision History shipped `US-33` (`docs/tasks/M7/us-33.adoc`)
+  without a row of its own — present in the Component-to-Story Map and referenced in passing by
+  neighbouring entries, but never given its own entry, between `US-34`'s (1.24) and `US-13`'s
+  (1.25).
+. `CLAUDE.md`'s own "Documents this milestone must amend" table asked for "a new short section
+  on the *interactive* layer if Wave 2 lands — the `LineReaderBuilder` seam, the history store,
+  and the rule that completion never mutates the session — following the shape M6 established
+  for the input layer." Wave 2 landed; the section did not.
+
+All three are now fixed. This is working material, not authority. Every claim below was produced
+by checking the shipped repository directly (`P-3`), and each finding names what was checked.
+--
+
+[NOTE]
+====
+*Disposition (2026-08-31): all three findings addressed.* `docs/solution-design.adoc`'s Open
+Questions 8, 9 and 10 each now carry an explicit "Carried into v2" disposition naming why v1.0.0
+does not need to resolve them and what would trigger revisiting — Question 8 stays open pending
+a story that asks for a targeted `/classpath` removal, Question 9 pending a future engine
+upgrade's characterization tests surfacing a second phase-2 error case, Question 10 pending a
+story that asks for visible global declarations. Question 11 (already correctly disposed)
+required no change. A new revision-history row (1.30) backfills `US-33`, dated at discovery
+rather than silently inserted into the historical sequence, per this project's own "state the
+correction, never rewrite history" discipline (`docs/tasks/M4/milestone-review.adoc`'s own
+finding 1 set this precedent). `CLAUDE.md` gained "Before touching the interactive layer",
+placed immediately after "Before touching the input layer" and before "Before touching the
+rule-base layer" — the same one-layer-up placement `US-30`'s own section already established —
+covering the `LineReaderBuilder` wiring order, the three-way split between `HistoryStore`,
+`SessionHistory` and `HistoryPersistence`, and why `ShellCompleter` never mutating the session is
+true by construction rather than by convention. The milestone's own Definition of Done is now
+satisfied line by line (below), `mvn clean verify` is green under both engine profiles, and the
+project version moves to `0.9.0` — the maintainer's own decision to hold `1.0.0` for one more
+release, to polish a few things first, rather than a gap this review found.
+====
+
+== What This Review Checked
+
+Every one of the milestone plan's own fixed-inventory items, checked individually against the
+current repository rather than against CLAUDE.md's own claims about it:
+
+* **The eight stories** (`US-11b`, `US-36`, `US-13`, `US-22`, `US-31`, `US-33`, `US-34`,
+  `US-35a`): each has Gherkin scenarios in `docs/user-stories.adoc` consistent with what shipped,
+  and each has either a Cucumber feature file whose every `Then`/`And` line resolves to a real
+  assertion on `Outcome` state, or — for the driver-layer stories `CLAUDE.md` itself states are
+  unreachable through `ShellFixture` (`US-13`, `US-31`'s two hardest scenarios, `US-34`,
+  `US-35a`) — a dedicated JUnit test class asserting the same claims directly. `US-36` was the
+  highest-risk item: the milestone plan's own inventory recorded it as having "no acceptance
+  feature file... its only appearance in one is a comment... explaining why that file
+  deliberately does not cover it." `concise-feedback.feature` now exists, five scenarios, each
+  traced to a real assertion in `ConciseFeedbackSteps.java` (marker strings, output ordering via
+  `indexOfFirst`, absence of ANSI escapes under `--quiet`, correct `Outcome` subtype and fields) —
+  the gap the milestone plan itself flagged as the one most likely to be silently carried forward
+  is closed. No gap found across any of the eight.
+* **The nine fragments**: `US-20`'s `/facts <pattern>` handoff, `US-21`'s three own fragments
+  ("runaway rules interrupted", "pending work is visible", "stack trace on request"), `US-08`'s
+  `agenda-group` restoration, `US-29`'s `/set package`, `US-32`'s JBang scenario, `US-35`'s
+  "interactive-only commands degrade cleanly", and `US-10`/`US-23`'s Tab-completion-after-`/query`
+  handoff. Eight are built and tested; the ninth (`US-32`'s JBang scenario) is explicitly moved to
+  `docs/user-stories.adoc`'s Appendix B with the reason stated inline — a published JBang catalog
+  entry is a distribution action outside this project's own repository, not a code gap. No
+  fragment was found silently dropped, which is precisely the failure mode the milestone plan's
+  own inventory table existed to prevent.
+* **The ten defects** (`D1`–`D10`): each checked against the actual mechanism that closes it —
+  `RuleBase.installCarryingAgendaGroup`'s probe-before-mutate design for `D1`/`D2`, `FactCodec`'s
+  `firstRelationalSegment`/`firstAssignmentSegment` for `D3`/`D4`, `PatternAddress`'s third caller
+  for `D5`, `InteractiveDriver`'s registered `Signal.INT` handler for `D6`, `Shell`'s own command
+  registry for `D7`, `ShellCompleter` for `D8`, `HistoryPersistence` for `D9`, and
+  `QueryCommand.syntax()`'s two-form text for `D10`. Each has a test tied to it; the agenda-group
+  crash fix (`D1`/`D2`) has a test that asserts nothing live is touched on a rejected candidate,
+  the sharpest form `P-6` asks for. No defect found still open.
+* **Appendix A**, all twenty-three rows, checked individually against `Shell`'s own registered
+  `ShellCommand` list rather than trusted from the milestone plan's own five-row "measured false"
+  table — every row, including the five, now names a real, registered, tested command.
+* **The required design-document corrections**: `C-11` is corrected in place in
+  `docs/solution-design.adoc` (the original wrong claim is quoted and refuted, not silently
+  dropped, the same discipline `C-1`/`C-3`/`D-5`/`D-9`/Open Question 12 already established);
+  `D-22`'s accounting names a fourth member (`RuleBase.session` losing `final`, for `US-22`'s
+  session-only replacement); the Component-to-Story Map lists `ShellCompleter` and `HistoryStore`
+  against real story numbers rather than as a placeholder for components that did not yet exist;
+  and `CLAUDE.md`'s own `C-11` bullet under "Before touching the rule-base layer" states the
+  corrected diagnosis, replaced rather than appended to. No gap found in any of these four.
+
+`mvn clean verify` is green under both engine profiles, unchanged by anything this review found —
+every finding was a documentation gap, and none required a code change or a new test.
+
+== Finding 1 (documentation): three Open Questions left bare "open" against a Definition of Done
+that required a stated disposition
+
+*Where:* `docs/solution-design.adoc`, Appendix C, Open Questions 8, 9 and 10.
+
+*What the Definition of Done required.* `milestone-a-shell-you-can-live-in.adoc`'s own line:
+"Every Open Question in `docs/solution-design.adoc` is resolved or carried into v2 with a stated
+reason — 8, 9, 10 and 11 are open today." The word "stated" is doing the work: Open Question 11
+already met it ("Revisit if a caret becomes load-bearing for UX, not before"), which is exactly
+the shape 8, 9 and 10 were missing.
+
+*What was actually there.* Question 8 read "Narrowed by `US-03`, still open" with no statement of
+why it stays open for `1.0.0` or what would change that. Question 9 read only "Open." Question
+10 read only "Open." — each stopped at naming the question, never at naming the disposition, the
+one thing this milestone's Definition of Done specifically asked every open question to carry
+into a version boundary.
+
+*Fix.* Each of the three now states explicitly what stays open, why `1.0.0` does not need to
+resolve it, and what would trigger revisiting it — Question 8: no story across seven milestones
+has asked for a targeted `/classpath` removal; Question 9: the design is already safe under
+either answer, so nothing about correctness depends on it; Question 10: no scenario in
+`docs/user-stories.adoc` has ever asked for the visible form, and the hidden form is exactly what
+`US-11`'s own acceptance criteria already describe. None of the three's substance changed —
+this is a documentation fix, not a design decision made under review pressure.
+
+== Finding 2 (documentation): `US-33` shipped without a Revision History row
+
+*Where:* `docs/solution-design.adoc`'s Revision History table.
+
+*What was actually there.* Rows exist for `US-11b` (1.20), the `C-11` crash-fix correction
+(1.21), `US-36` (1.22), `US-31` (1.23), `US-34` (1.24), `US-13` (1.25), `US-22` (1.26), `US-35a`
+(1.27), `US-21`'s interrupt fragment (1.28), and the settings/stack-trace/`/set package` fragments
+(1.29) — every Wave 2/3 story except `US-33`, which is the third of Wave 2's four stories.
+`ShellCompleter` is *listed* in the Component-to-Story Map and *referenced* in passing by
+`US-21`'s interrupt-fragment entry and by CLAUDE.md's own "US-33 is done" write-up, but never
+given the dedicated entry every other shipped story in this milestone has.
+
+*Why it went unnoticed.* No story's own commit is individually responsible for auditing the
+whole Revision History table against the milestone plan's own inventory — each commit adds its
+own row and trusts the table is otherwise complete, the same gap `docs/tasks/M4/
+milestone-review.adoc`'s finding 2 and `docs/tasks/M5/milestone-review.adoc`'s finding `f6` each
+already found once, in each case for a different reason (there, a stale entry; here, a missing
+one).
+
+*Fix.* A new row (1.30), summarizing `US-33`'s own shipped scope (Tab completion for commands,
+types, fields, definition names and paths; the "pending work is visible" fragment) and dated at
+the point of discovery rather than inserted into the historical sequence out of order — the same
+"state the correction, do not silently rewrite history" choice `docs/tasks/M4/
+milestone-review.adoc`'s own finding 1 made for a stale entry, applied here to a missing one.
+
+== Finding 3 (documentation): no "interactive layer" section in `CLAUDE.md` despite Wave 2 landing
+
+*Where:* `CLAUDE.md`.
+
+*What the milestone plan required.* Its own "Documents this milestone must amend" table: "A new
+short section on the *interactive* layer if Wave 2 lands — the `LineReaderBuilder` seam, the
+history store, and the rule that completion never mutates the session (`US-33`'s own scenario) —
+following the shape M6 established for the input layer."
+
+*What was actually there.* `CLAUDE.md` already had "Before touching the input layer" (M6's own
+section) but nothing analogous for the interactive layer Wave 2 built — the `LineReaderBuilder`
+wiring in `DrlShell.runInteractive`, the three-collaborator history split
+(`HistoryStore`/`SessionHistory`/`HistoryPersistence`), and `ShellCompleter`'s own
+never-mutates-the-session guarantee were each documented individually inside their own story's
+write-up, but nowhere gathered into the single before-you-touch-this section the milestone plan
+asked for.
+
+*Fix.* "Before touching the interactive layer" added, placed immediately after "Before touching
+the input layer" and before "Before touching the rule-base layer" — mirroring that section's own
+one-layer-up placement. States the wiring order at the one `LineReaderBuilder` call site, why
+the history store is three collaborators rather than one, and why `ShellCompleter` reading
+`Shell` only through non-JLine, non-mutating accessors is what makes "completion never mutates
+the session" true by construction.
+
+== Definition of Done, Rechecked
+
+Every checklist line in `milestone-a-shell-you-can-live-in.adoc`'s own Definition of Done now
+holds, with the three findings above folded in. Not reproduced item-by-item here — `us-11b.adoc`,
+`us-13.adoc`, `us-21-interrupt.adoc`, `us-22.adoc`, `us-31.adoc`, `us-33.adoc`, `us-34.adoc`,
+`us-35a.adoc`, `us-36.adoc` and `agenda-group-crash-fix.adoc` each already carry their own
+story-level Definition of Done, checked at the time; this review adds nothing to any of them
+beyond the three findings, since no new behavioural scenario was found unbuilt anywhere in the
+milestone's own fixed inventory.

@@ -6,7 +6,7 @@
 :sectnumlevels: 3
 :icons: font
 :source-highlighter: rouge
-:revnumber: 1.28
+:revnumber: 1.31
 :revdate: 2026-08-31
 
 [abstract]
@@ -27,6 +27,42 @@ running it — see <<constraints>>. Nothing in that section is inference.
 [cols="1,1,4",options="header"]
 |===
 | Version | Date | Change
+
+| 1.31 | 2026-08-31
+| **M7 (`docs/tasks/M7/milestone-a-shell-you-can-live-in.adoc`) concludes; project version moves
+  to `0.9.0`, not `1.0.0` — one more release is planned first, to polish a few things the
+  maintainer wants addressed before the major version closes.** `docs/tasks/M7/
+  milestone-review.adoc` checked every item in that plan's own fixed inventory (eight stories,
+  nine fragments, ten defects) individually against the shipped repository; all are built and
+  tested, or — `US-32`'s "Launch via JBang" alone — explicitly moved to Appendix B with a stated
+  reason. Three documentation findings, none a code defect: Open Questions 8, 9 and 10 below now
+  each carry an explicit "carried into v2" disposition rather than bare "open" text, closing the
+  one Definition-of-Done line that had been left unmet; the 1.30 row above backfills `US-33`'s
+  own missing entry; and `CLAUDE.md` gained "Before touching the interactive layer", the section
+  its own milestone-required table asked for once Wave 2 landed. `mvn clean verify` is green
+  under both engine profiles, unchanged by any of the three fixes.
+
+| 1.30 | 2026-08-31
+| **Backfilled at the M7 milestone review**: `US-33` (`docs/tasks/M7/us-33.adoc`) shipped between
+  `US-34` (1.24) and `US-13` (1.25) without a row of its own — found checking this table against
+  `docs/tasks/M7/milestone-a-shell-you-can-live-in.adoc`'s own Definition of Done line "Revision
+  History has a row per shipped story," the same class of gap `docs/tasks/M4/milestone-review
+  .adoc`'s finding 2 and `docs/tasks/M5/milestone-review.adoc`'s finding `f6` each already found
+  once. Recorded here, dated at discovery rather than backdated, per this project's own
+  discipline of stating a correction rather than silently rewriting history. `Tab` completes
+  command names (`CommandRegistry.all()`, already used by `/help`), declared and imported type
+  names and their fields (`RuleBaseInspector`, `FactCodec`), active rule/query/snippet names, and
+  filesystem paths — `ShellCompleter`, a plain `org.jline.reader.Completer` with no new
+  dependency, attached at `DrlShell`'s one `LineReaderBuilder` call site alongside
+  `SessionHistory`. Also carries `US-21`'s own deferred "pending work is visible" fragment: a
+  `boolean` flag on `Shell`, updated centrally in `Shell.execute` by pattern-matching the
+  returned `Outcome`, decorating the interactive prompt — chosen over reaching into
+  `kie-internal`'s `InternalAgenda` for a live, non-destructive peek, which this project had
+  already declined once for the identical trade (`Shell.primeAgendaIfSafe`'s own `C-10`
+  workaround). `ShellCompleter` self-filters by the prefix already typed and never calls
+  `Shell.execute`, which is what makes "completion never mutates the session" true by
+  construction; `/fire --agenda-group` completion was a named, empty arm until `US-22` shipped
+  and filled it in.
 
 | 1.29 | 2026-08-31
 | Two more of `US-21`'s and `US-29`'s own deferred fragments ship: "with a stack trace on
@@ -3212,25 +3248,31 @@ spike.
   caching is warranted. Revisit only if a measurement, not an intuition, says otherwise.
 
 | 8
-| *Narrowed by `US-03`, still open.* `/reset` is confirmed as the recovery path for a bad
-  append: measured (`docs/tasks/M4/us-03.adoc`), a classpath entry that poisons a build queue
+| *Narrowed by `US-03`, carried into v2 (M7).* `/reset` is confirmed as the recovery path for a
+  bad append: measured (`docs/tasks/M4/us-03.adoc`), a classpath entry that poisons a build queue
   does so because it collides with *definitions* the session already has, not with the entry
   itself, so `/reset` — which discards every definition but preserves the classpath — leaves
   nothing left to collide with, and a retried `/classpath add` of the same entry then succeeds.
-  What stays open is whether `/classpath` also needs a way to *drop* an entry specifically,
-  for the author who wants everything else about the session kept — no story asks for that yet.
+  What stays open is whether `/classpath` also needs a way to *drop* an entry specifically, for
+  the author who wants everything else about the session kept. Explicitly not built for `1.0.0`:
+  no story across seven milestones has asked for a targeted removal, and `/reset` already covers
+  the one case measured to need it. Revisit if a story does ask, not before.
 
 | 9
-| *Open.* Whether the phase-2 error channel has cases beyond the single one in <<c5>>'s
-  table. The design is safe either way since it checks both channels, but the size of that
-  set determines how often the compensating path actually runs, and therefore how well
-  tested it will be in practice.
+| *Carried into v2 (M7).* Whether the phase-2 error channel has cases beyond the single one in
+  <<c5>>'s table. The design is safe either way since it checks both channels, so nothing about
+  `1.0.0`'s correctness depends on the answer — only how often the compensating path actually
+  runs, and therefore how well exercised it ends up being in practice. Revisit if a future engine
+  upgrade's own characterization tests (`RuleBaseTest`) surface a second case; not worth a
+  dedicated spike absent one.
 
 | 10
-| *Open.* Whether a rule that uses a global should be required to declare it in its own
-  source, or whether the preamble should keep hiding that requirement. Hiding it matches
-  DRL-file semantics and is friendlier; surfacing it would make <<c1>> impossible to
-  reintroduce.
+| *Carried into v2 (M7).* Whether a rule that uses a global should be required to declare it in
+  its own source, or whether the preamble should keep hiding that requirement. Hiding it matches
+  DRL-file semantics and is friendlier; surfacing it would make <<c1>> impossible to reintroduce.
+  Explicitly not built for `1.0.0`: no scenario in `docs/user-stories.adoc` has ever asked for
+  visible global declarations, and the hidden-preamble behaviour is exactly what `US-11`'s own
+  acceptance criteria describe. Revisit only if a story explicitly requests the visible form.
 
 | 11
 | *Open, deliberately deferred.* `Message.getColumn()` is verified always `0` for an
