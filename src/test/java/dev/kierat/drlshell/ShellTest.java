@@ -4111,8 +4111,10 @@ class ShellTest {
         void freshSessionListsTheDefault() {
             Outcome result = shell.execute("/set").orElseThrow();
 
-            assertThat(result).isEqualTo(new Outcome.SettingsListed(
-                    List.of(new Outcome.SettingRow("table.max-width", "80", "80"))));
+            assertThat(result).isEqualTo(new Outcome.SettingsListed(List.of(
+                    new Outcome.SettingRow("table.max-width", "80", "80"),
+                    new Outcome.SettingRow("package", "rules", "rules"),
+                    new Outcome.SettingRow("fire.stack-trace", "false", "false"))));
         }
 
         @Test
@@ -4123,8 +4125,10 @@ class ShellTest {
             assertThat(changed).isEqualTo(new Outcome.SettingChanged("table.max-width", "120"));
 
             Outcome listed = shell.execute("/set").orElseThrow();
-            assertThat(listed).isEqualTo(new Outcome.SettingsListed(
-                    List.of(new Outcome.SettingRow("table.max-width", "120", "80"))));
+            assertThat(listed).isEqualTo(new Outcome.SettingsListed(List.of(
+                    new Outcome.SettingRow("table.max-width", "120", "80"),
+                    new Outcome.SettingRow("package", "rules", "rules"),
+                    new Outcome.SettingRow("fire.stack-trace", "false", "false"))));
         }
 
         @Test
@@ -4139,8 +4143,10 @@ class ShellTest {
             assertThat(shell.execute("/globals").orElseThrow())
                     .as("the global is gone with the rest of the rule base")
                     .isEqualTo(new Outcome.GlobalsListed(List.of()));
-            assertThat(shell.execute("/set").orElseThrow()).isEqualTo(new Outcome.SettingsListed(
-                    List.of(new Outcome.SettingRow("table.max-width", "120", "80"))));
+            assertThat(shell.execute("/set").orElseThrow()).isEqualTo(new Outcome.SettingsListed(List.of(
+                    new Outcome.SettingRow("table.max-width", "120", "80"),
+                    new Outcome.SettingRow("package", "rules", "rules"),
+                    new Outcome.SettingRow("fire.stack-trace", "false", "false"))));
         }
 
         @Test
@@ -4148,8 +4154,8 @@ class ShellTest {
         void unknownSettingIsRefused() {
             Outcome result = shell.execute("/set bogus 1").orElseThrow();
 
-            assertThat(result).isEqualTo(
-                    new Outcome.UnknownSetting("bogus", List.of("table.max-width")));
+            assertThat(result).isEqualTo(new Outcome.UnknownSetting("bogus",
+                    List.of("table.max-width", "package", "fire.stack-trace")));
         }
 
         @Test
@@ -4159,8 +4165,10 @@ class ShellTest {
             Outcome result = shell.execute("/set table.max-width notanumber").orElseThrow();
 
             assertThat(result).isInstanceOf(Outcome.NoOp.class);
-            assertThat(shell.execute("/set").orElseThrow()).isEqualTo(new Outcome.SettingsListed(
-                    List.of(new Outcome.SettingRow("table.max-width", "80", "80"))));
+            assertThat(shell.execute("/set").orElseThrow()).isEqualTo(new Outcome.SettingsListed(List.of(
+                    new Outcome.SettingRow("table.max-width", "80", "80"),
+                    new Outcome.SettingRow("package", "rules", "rules"),
+                    new Outcome.SettingRow("fire.stack-trace", "false", "false"))));
         }
 
         @Test
@@ -4169,6 +4177,43 @@ class ShellTest {
             Outcome result = shell.execute("/set table.max-width").orElseThrow();
 
             assertThat(result).isInstanceOf(Outcome.NoOp.class);
+        }
+
+        @Test
+        @DisplayName("US-29: /set package changes what Shell.packageName() reads through, "
+                + "reachable by SaveCommand on the very next /save")
+        void setPackageChangesThePackageNameReadThrough() {
+            assertThat(shell.packageName()).isEqualTo("rules");
+
+            Outcome changed = shell.execute("/set package com.acme").orElseThrow();
+
+            assertThat(changed).isEqualTo(new Outcome.SettingChanged("package", "com.acme"));
+            assertThat(shell.packageName()).isEqualTo("com.acme");
+        }
+
+        @Test
+        @DisplayName("US-21: /set fire.stack-trace true/false changes what "
+                + "Shell.stackTraceOnRequest() reads through")
+        void setFireStackTraceChangesTheFlagReadThrough() {
+            assertThat(shell.stackTraceOnRequest()).isFalse();
+
+            Outcome changed = shell.execute("/set fire.stack-trace true").orElseThrow();
+
+            assertThat(changed).isEqualTo(new Outcome.SettingChanged("fire.stack-trace", "true"));
+            assertThat(shell.stackTraceOnRequest()).isTrue();
+
+            shell.execute("/set fire.stack-trace false");
+            assertThat(shell.stackTraceOnRequest()).isFalse();
+        }
+
+        @Test
+        @DisplayName("US-21: a fire.stack-trace value that is not 'true'/'false' is refused, "
+                + "nothing changed (P-6), the same NoOp shape a bad table.max-width uses")
+        void nonBooleanStackTraceValueIsRefusedAndNothingChanges() {
+            Outcome result = shell.execute("/set fire.stack-trace maybe").orElseThrow();
+
+            assertThat(result).isInstanceOf(Outcome.NoOp.class);
+            assertThat(shell.stackTraceOnRequest()).isFalse();
         }
     }
 

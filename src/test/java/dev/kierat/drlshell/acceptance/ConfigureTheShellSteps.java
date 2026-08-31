@@ -27,8 +27,10 @@ public class ConfigureTheShellSteps {
 
     @Then("every shell setting is listed with its current value and its default")
     public void everyShellSettingIsListedWithItsCurrentValueAndItsDefault() {
-        assertThat(fixture.lastOutcome()).isEqualTo(new Outcome.SettingsListed(
-                List.of(new Outcome.SettingRow("table.max-width", "80", "80"))));
+        assertThat(fixture.lastOutcome()).isEqualTo(new Outcome.SettingsListed(List.of(
+                new Outcome.SettingRow("table.max-width", "80", "80"),
+                new Outcome.SettingRow("package", "rules", "rules"),
+                new Outcome.SettingRow("fire.stack-trace", "false", "false"))));
     }
 
     @Then("the setting takes effect immediately and is confirmed")
@@ -39,8 +41,10 @@ public class ConfigureTheShellSteps {
         // "Immediately" is provable only from a second read within the same session, not from
         // Settings' own internals (the same discipline ShellTest's own class Javadoc states).
         fixture.submit("/set");
-        assertThat(fixture.lastOutcome()).isEqualTo(new Outcome.SettingsListed(
-                List.of(new Outcome.SettingRow("table.max-width", "120", "80"))));
+        assertThat(fixture.lastOutcome()).isEqualTo(new Outcome.SettingsListed(List.of(
+                new Outcome.SettingRow("table.max-width", "120", "80"),
+                new Outcome.SettingRow("package", "rules", "rules"),
+                new Outcome.SettingRow("fire.stack-trace", "false", "false"))));
     }
 
     @Given("a shell setting has been changed and a global has been assigned")
@@ -58,8 +62,10 @@ public class ConfigureTheShellSteps {
     @Then("the setting keeps its value")
     public void theSettingKeepsItsValue() {
         fixture.submit("/set");
-        assertThat(fixture.lastOutcome()).isEqualTo(new Outcome.SettingsListed(
-                List.of(new Outcome.SettingRow("table.max-width", "120", "80"))));
+        assertThat(fixture.lastOutcome()).isEqualTo(new Outcome.SettingsListed(List.of(
+                new Outcome.SettingRow("table.max-width", "120", "80"),
+                new Outcome.SettingRow("package", "rules", "rules"),
+                new Outcome.SettingRow("fire.stack-trace", "false", "false"))));
     }
 
     @Then("the global is gone with the rest of the rule base")
@@ -75,8 +81,8 @@ public class ConfigureTheShellSteps {
 
     @Then("an error lists the settings that do")
     public void anErrorListsTheSettingsThatDo() {
-        assertThat(fixture.lastOutcome()).isEqualTo(
-                new Outcome.UnknownSetting("bogus", List.of("table.max-width")));
+        assertThat(fixture.lastOutcome()).isEqualTo(new Outcome.UnknownSetting("bogus",
+                List.of("table.max-width", "package", "fire.stack-trace")));
 
         // The story's own "an error", never suppressed by --quiet (P-7) — UnknownCommand's own
         // treatment, checked directly against TextRenderer since ShellFixture never renders.

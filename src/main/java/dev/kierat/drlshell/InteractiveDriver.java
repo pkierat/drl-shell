@@ -225,7 +225,8 @@ final class InteractiveDriver {
         // Shell.tableMaxWidth() so a /set typed mid-session reaches the very next line
         // rendered, the same "read through, never capture" discipline D-22 established for
         // RuleBase, applied here to a value instead of an object.
-        TextRenderer.Options renderOptions = new TextRenderer.Options(colorEnabled, quiet, shell.tableMaxWidth());
+        TextRenderer.Options renderOptions = new TextRenderer.Options(
+                colorEnabled, quiet, shell.tableMaxWidth(), shell.stackTraceOnRequest());
         TextRenderer.render(outcome, renderOptions).ifPresent(text -> {
             out.println(text);
             out.flush();

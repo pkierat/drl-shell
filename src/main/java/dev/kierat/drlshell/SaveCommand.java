@@ -34,15 +34,18 @@ import dev.kierat.drlshell.definitions.SnippetStore;
  */
 final class SaveCommand implements ShellCommand {
 
-    /** The documented default package (US-29's own amendment) — distinct from {@code "shell"}, this project's internal one. */
-    private static final String DEFAULT_PACKAGE = "rules";
-
     private final SnippetStore snippetStore;
     private final Consumer<Supplier<Outcome>> requestConfirmation;
+    // D-22-style: a Supplier, not a captured value — Settings.packageName() reads through to
+    // whatever /set package last put there, so a change typed mid-session reaches the very
+    // next /save (US-29).
+    private final Supplier<String> packageName;
 
-    SaveCommand(SnippetStore snippetStore, Consumer<Supplier<Outcome>> requestConfirmation) {
+    SaveCommand(SnippetStore snippetStore, Consumer<Supplier<Outcome>> requestConfirmation,
+            Supplier<String> packageName) {
         this.snippetStore = snippetStore;
         this.requestConfirmation = requestConfirmation;
+        this.packageName = packageName;
     }
 
     @Override
@@ -106,7 +109,7 @@ final class SaveCommand implements ShellCommand {
             selected = withMentionedSnippets(named);
         }
 
-        String content = DrlWriter.write(DEFAULT_PACKAGE, selected);
+        String content = DrlWriter.write(packageName.get(), selected);
         int count = selected.size();
 
         if (Files.exists(path) && !force) {

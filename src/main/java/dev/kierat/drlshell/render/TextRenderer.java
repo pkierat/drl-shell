@@ -7,6 +7,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
+import org.jspecify.annotations.Nullable;
+
 import dev.kierat.drlshell.Outcome;
 import dev.kierat.drlshell.definitions.SnippetKind;
 
@@ -1081,7 +1083,24 @@ public final class TextRenderer {
         String header = "Error: rule \"" + failed.ruleName() + "\" threw: " + failed.message();
         text.append(colorize(header, options));
         text.append("\nThe activation for this fact is now lost — re-insert or /update it to re-match.");
+        text.append(stackTraceSuffix(failed.cause(), options));
         return text.toString();
+    }
+
+    /**
+     * US-21: "with a stack trace on request" — {@code /set fire.stack-trace true} is that
+     * request. Empty (no suffix at all, not an empty line — P-8) unless both the setting is on
+     * <em>and</em> a cause actually exists: a constraint's own {@code
+     * ConstraintEvaluationException} (M5's own Hazard 3) carries no cause chain worth printing
+     * beyond the message already shown.
+     */
+    private static String stackTraceSuffix(@Nullable Throwable cause, Options options) {
+        if (!options.stackTraceOnRequest() || cause == null) {
+            return "";
+        }
+        java.io.StringWriter sw = new java.io.StringWriter();
+        cause.printStackTrace(new java.io.PrintWriter(sw));
+        return "\n" + sw;
     }
 
     /**
@@ -1117,6 +1136,7 @@ public final class TextRenderer {
         String header = "Error: rule \"" + failed.ruleName() + "\" threw: " + failed.message();
         text.append(colorize(header, options));
         text.append("\nThe activation for this fact is now lost — re-insert or /update it to re-match.");
+        text.append(stackTraceSuffix(failed.cause(), options));
         return text.toString();
     }
 
@@ -1328,7 +1348,13 @@ public final class TextRenderer {
      * @param tableWidth the real terminal's width (US-25 task T1/T5), never read by this class
      *         from a {@code Terminal} itself — {@code DrlShell} resolves it once, the same
      *         boundary already kept for {@code colorEnabled} (US-36)
+     * @param stackTraceOnRequest US-21: whether {@link #fireFailed}/{@link
+     *         #agendaGroupFireFailed} append the thrown exception's own stack trace.
      */
-    public record Options(boolean colorEnabled, boolean quiet, int tableWidth) {
+    public record Options(boolean colorEnabled, boolean quiet, int tableWidth, boolean stackTraceOnRequest) {
+        /** US-21: every pre-existing call site keeps meaning exactly what it always meant (P-11) — stackTraceOnRequest defaults false. */
+        public Options(boolean colorEnabled, boolean quiet, int tableWidth) {
+            this(colorEnabled, quiet, tableWidth, false);
+        }
     }
 }

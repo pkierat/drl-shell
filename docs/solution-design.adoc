@@ -28,6 +28,29 @@ running it — see <<constraints>>. Nothing in that section is inference.
 |===
 | Version | Date | Change
 
+| 1.29 | 2026-08-31
+| Two more of `US-21`'s and `US-29`'s own deferred fragments ship: "with a stack trace on
+  request" and `/set package`. Both needed the same prerequisite — `Settings` (`D-18`)
+  generalized from a single `int`-only setting to a typed three-setting model (`ValueType`
+  enum: `INT`/`STRING`/`BOOLEAN`), since a `package` (string) and a `fire.stack-trace`
+  (boolean) setting cannot share `table.max-width`'s own `Integer.parseInt`-only validation.
+  `SaveCommand` reads `package` through a `Supplier<String>` (`D-22`'s "read through, never
+  capture" discipline, the same shape `table.max-width` already established) so a `/set
+  package` typed mid-session reaches the very next `/save`; the documented default (`rules`)
+  is unchanged for a session that never touches the setting. `TextRenderer.Options` gained a
+  fourth field, `stackTraceOnRequest`, with a backward-compatible three-argument constructor
+  overload defaulting it `false` — the identical additive-overload pattern this project used
+  for `InteractiveDriver`/`ScriptDriver`'s own `OutputFormat` parameter (`US-35a`) — so every
+  pre-existing call site keeps meaning exactly what it always meant (`P-11`). `FireFailed`/
+  `AgendaGroupFireFailed` append the carried exception's own stack trace only when the
+  setting is on and a cause is actually present; the rule name and message alone, unchanged,
+  otherwise. Neither fragment is reachable through `ShellFixture` (which never renders
+  through `TextRenderer`) or needs to be — both are tested at the `TextRenderer`/`Shell`
+  unit level, the same "driver/render-layer behaviour gets a JUnit test, not a Cucumber
+  scenario" precedent `US-31`/`US-33` already established, alongside a `Shell`-level
+  read-through check and an updated `export-as-drl.feature` scenario proving the `/set
+  package` override actually changes what a real `/save` writes.
+
 | 1.28 | 2026-08-31
 | `US-21`'s own deferred "Runaway rules can be interrupted" fragment ships (`D-23`, new).
   `InteractiveDriver` registers `Terminal.handle(Signal.INT, ...)` once, before the read loop —
@@ -660,6 +683,14 @@ setting survives `/reset`, a global does not" — no conditional inside either m
 it. Deliberately carries its own default literal rather than importing
 `TextRenderer.DEFAULT_TABLE_WIDTH`, even though the two name the same number today — `D-7`
 keeps this layer from depending on `render` at all.
++
+Built with only `table.max-width` (an integer), `set` originally parsed every value as an
+`int` — correct for one setting, wrong the moment a second of a different shape arrived. M7
+added two: `package` (a string — any value is valid, nothing to reject) and
+`fire.stack-trace` (a boolean). A `ValueType` enum (`INT`/`STRING`/`BOOLEAN`) recorded per
+name is the smallest change that lets three settings share one `set` method without three
+copies of its surrounding plumbing — a name lookup, and default-vs-current bookkeeping that
+does not vary by type.
 
 === definitions
 

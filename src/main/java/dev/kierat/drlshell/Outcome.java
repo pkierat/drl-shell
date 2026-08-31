@@ -227,9 +227,10 @@ public sealed interface Outcome {
      * {@code /fire} (US-21): a consequence threw. {@code firedBeforeFailure}/{@code byRule}
      * count only activations that completed before the throw — mirrors {@code
      * AgendaInspector.FireResult.Threw} exactly. {@code cause} carries the underlying
-     * exception even though nothing renders more than its message yet — the story's own
-     * "stack trace on request" is deferred until a request mechanism exists, not lost.
-     * {@code consequenceOutput} (US-36) is whatever was written before the throw.
+     * exception; {@code TextRenderer} appends its stack trace when {@code /set
+     * fire.stack-trace true} is in effect (the story's own "stack trace on request"), the
+     * message alone otherwise. {@code consequenceOutput} (US-36) is whatever was written
+     * before the throw.
      */
     record FireFailed(int firedBeforeFailure, List<RuleFiring> byRule, String ruleName, String message,
             @Nullable Throwable cause, String consequenceOutput) implements Outcome {

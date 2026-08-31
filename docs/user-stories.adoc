@@ -1513,11 +1513,13 @@ exactly the number of eligible activations reaches the limit with nothing left �
 remainder in that case would be wrong, not merely unquantified (found running the shell, milestone
 review F4).
 
-NOTE: *"with a stack trace on request"* — the exception itself is carried on the outcome so
-no information is lost, but this version's command surface has no flag or follow-up command
-that could make the request with. Deferred until one exists; until then only the rule name
-and the exception's message are shown, the same way `solution-design.adoc` Open Question 11
-defers a diagnostic caret it cannot yet locate reliably rather than inventing one.
+NOTE: *"with a stack trace on request" is built (M7).* The request mechanism this note once
+had none of is `/set fire.stack-trace true` — `Settings` (`D-18`) grew a boolean-typed entry
+alongside `table.max-width`, and `TextRenderer` appends the carried exception's own stack
+trace to `FireFailed`/`AgendaGroupFireFailed`'s rendering when it is on, exactly the rule
+name and message alone otherwise (the previously-shipped default, unchanged). The exception
+was never lost — it always rode on `Outcome.FireFailed.cause()` — only the rendering-layer
+request mechanism was missing, and now exists.
 
 NOTE: This is the story that makes `solution-design.adoc`'s `C-10` (a fact inserted but never
 fired over is matched twice by the first rule later added for it) reachable by a real user
@@ -1940,9 +1942,13 @@ explicitly named snippet's own verbatim source is scanned for every other active
 defined name; a direct mention pulls that snippet in, one level only — not transitively (a
 pulled-in type's own `extends` clause, say, is not itself followed). Cheaper than parsing,
 and consistent with this project's own `D-6` choice to scan for completeness and reach for a
-real parser only where scanning cannot answer the question. *No `/set package`* exists yet
-(`US-11a`), so every scenario below reaches the documented default; the story's own wording
-survives unamended; only these three specifics needed writing down.
+real parser only where scanning cannot answer the question. *`/set package` is built (M7).*
+`Settings` (`D-18`) grew a string-typed `package` entry alongside `table.max-width`, defaulting
+to `rules`; `SaveCommand` reads it through a `Supplier` at the moment of writing (`D-22`'s
+"read through, never capture" discipline), so a `/set package <name>` typed mid-session reaches
+the very next `/save`, and the documented default above is exactly what an unchanged session
+still writes. The story's own wording survives unamended; only these three specifics needed
+writing down.
 
 === US-30 Load definitions from a file
 
@@ -1977,12 +1983,13 @@ Scenario: Missing or unreadable file
 
 NOTE: *A file's own `package` declaration is read and skipped, never installed.* Every
 resource this shell builds carries the fixed internal package `shell`
-(`solution-design.adoc` `D-1`), which is not a user-facing setting — there is no `/set
-package` in this version (`US-11a`'s own scenario already documents this gap) for a loaded
-file's package to be reconciled against. A leading `package <name>;` line — what `/save`'s
-own output always writes first (`US-29`) — is therefore recognized and skipped exactly like
-a comment, not rejected and not installed. This is what makes the `/save` → `/open` round
-trip possible at all: without it, a file this shell itself wrote could not be read back.
+(`solution-design.adoc` `D-1`), which `/set package` (`US-29`, M7) never reaches — that
+setting only ever names what `/save` writes into an exported file's own `package` line, and
+has no effect on this project's own internal resources. A leading `package <name>;` line —
+whatever name it carries, `rules` or a `/set package` override — is therefore recognized and
+skipped exactly like a comment, not rejected and not installed. This is what makes the
+`/save` → `/open` round trip possible at all: without it, a file this shell itself wrote
+could not be read back.
 
 NOTE: *Blank lines, and lines whose first non-blank content is `//` or `#` or `/*`, are
 skipped — at the top level only, never inside a pending multi-line snippet, where a DRL
@@ -2064,10 +2071,6 @@ Scenario: Self-contained artifact
   Then the shell starts with the Drools engine bundled
   And no other installation step is required
 
-Scenario: Launch via JBang
-  When I run "jbang drlshell@<org>"
-  Then the shell is fetched and started
-
 Scenario: Startup options
   Then "--drl <file>", "--classpath <path>", "-f/--file <script>", "--version"
   and "--help" are all accepted, and unknown options are rejected with usage text
@@ -2076,6 +2079,14 @@ Scenario: Fast enough to be disposable
   Then the prompt appears in about a second on a warm machine
   And "--version" and "--help" do not start an engine
 ----
+
+NOTE: *"Launch via JBang" is discarded, moved to Appendix B (M7).* Every other scenario in
+this story is code this project builds and tests; this one's own blocker was never code —
+`jbang drlshell@<org>` resolves against a published JBang catalog entry, a distribution
+action outside this project's own repository, no different in kind from publishing to Maven
+Central. `docs/tasks/M7/milestone-a-shell-you-can-live-in.adoc`'s own framing named it "the
+one remaining item whose blocker is publication, not code" before this decision, and nothing
+built since has changed that. See Appendix B for the explicit exclusion.
 
 === US-33 Complete names with Tab
 
@@ -2397,6 +2408,11 @@ recorded here so that the design does not accidentally preclude them.
 * *Multiple concurrent sessions* — one `KieSession` per shell process.
 * *Remote attach* — inspecting a running application's session over the network.
 * *Rule-level debugging* — breakpoints, stepping into a consequence.
+* *Launch via JBang* — `jbang drlshell@<org>`, discarded from US-32 (M7). Its blocker
+  is publication, not code: it needs a published JBang catalog entry, a distribution action
+  outside this project's own repository, unlike `--drl`/`--classpath`/`-f`, which US-32
+  already ships. Revisit if this project ever publishes a catalog entry; nothing in
+  `DrlShell`'s own startup composition precludes it.
 
 == Appendix C: Open Technical Questions
 

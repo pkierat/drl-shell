@@ -922,6 +922,52 @@ own two remaining stories. Three things to know:
   "substitute at the API boundary a test harness cannot reach" discipline already established
   for a keypress (`ShellCompleter`) and for prompt text (`InteractiveDriver.promptFor`).
 
+**Two more deferred fragments are done, and US-32's "Launch via JBang" is formally
+discarded.** `US-21`'s "with a stack trace on request" and `US-29`'s `/set package` both
+ship; JBang is moved to Appendix B with a stated reason, per the constitution's own rule
+that an exclusion must be named, not silent. Three things to know:
+
+* **Both fragments needed the same prerequisite — `Settings` (`D-18`) generalized from one
+  `int`-only setting to a typed three-setting model — because `package` (a string) and
+  `fire.stack-trace` (a boolean) cannot share `table.max-width`'s own `Integer.parseInt`-only
+  validation.** A `ValueType` enum (`INT`/`STRING`/`BOOLEAN`) recorded per name is the
+  smallest change that lets three settings share one `set` method without three copies of its
+  surrounding plumbing; `STRING` never fails validation, since any value is a legitimate
+  package name. `SetCommand` itself needed no change at all — it was already name-agnostic,
+  dispatching through `Shell`'s own `listSettings`/`changeSetting`, which iterate
+  `Settings.names()` rather than naming `table.max-width` anywhere.
+* **`TextRenderer.Options` gained a fourth field, `stackTraceOnRequest`, the identical
+  additive-overload pattern already used for `InteractiveDriver`/`ScriptDriver`'s own
+  `OutputFormat` parameter (`US-35a`) — a three-argument constructor overload defaulting the
+  new field `false`, so every one of the ~50 existing call sites keeps meaning exactly what it
+  always meant (`P-11`).** `FireFailed`/`AgendaGroupFireFailed` append the carried exception's
+  own stack trace only when the setting is on *and* a cause is actually present — a thrown
+  consequence's exception was never lost even before this (it always rode on
+  `Outcome.FireFailed.cause()`), only the rendering-layer request mechanism was missing.
+  `SaveCommand` reads `package` through a `Supplier<String>` (`D-22`'s "read through, never
+  capture" discipline, `table.max-width`'s own shape) so a `/set package` typed mid-session
+  reaches the very next `/save`.
+* **Neither fragment is reachable through `ShellFixture`, and neither needs to be — both are
+  driver/render-layer behaviour, the same class of thing `US-31`'s `SessionHistory` and
+  `US-33`'s `ShellCompleter` already established gets a JUnit test instead of a Cucumber
+  scenario.** `ShellFixture` operates at the `Shell`/`Outcome` level and never renders through
+  `TextRenderer`, so a stack-trace toggle's effect is provable only by asserting on
+  `TextRenderer.render`'s own returned string directly (`TextRendererTest`), and a `Shell`-level
+  read-through check (`shell.stackTraceOnRequest()`/`shell.packageName()` change after
+  `/set`) is what stands in for "takes effect immediately," the same technique `US-11a`'s own
+  `table.max-width` scenario already used. `export-as-drl.feature`'s existing "Package
+  declaration" scenario tested only the default half — its own step took a string parameter
+  and ignored it entirely — so it was split into two scenarios, one exercising `/set package`
+  for real and asserting the file's own `package` line changed.
+* **"Launch via JBang" is not a code gap — every other `US-32` scenario is code this project
+  builds and tests, and this is the one whose blocker was always publication.** `jbang
+  drlshell@<org>` resolves against a published JBang catalog entry, a distribution action
+  outside this project's own repository — no different in kind from publishing to Maven
+  Central, and `docs/tasks/M7/milestone-a-shell-you-can-live-in.adoc`'s own framing had
+  already named this before the decision. Moved to Appendix B with the reason stated inline,
+  not deleted silently; nothing in `DrlShell`'s own startup composition precludes building
+  it later if a catalog entry is ever published.
+
 Two things from M3 worth knowing before touching the introspection or
 confirmation layers again:
 

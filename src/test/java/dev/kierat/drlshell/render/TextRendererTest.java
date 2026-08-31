@@ -877,6 +877,45 @@ class TextRendererTest {
 
             assertThat(rendered).contains("[31m").contains("[0m");
         }
+
+        @Test
+        @DisplayName("US-21: with fire.stack-trace off (the default), the cause's stack trace "
+                + "is not appended, unchanged from before this fragment existed")
+        void stackTraceIsNotAppendedByDefault() {
+            RuntimeException cause = new RuntimeException("kaboom");
+            Outcome.FireFailed failed = new Outcome.FireFailed(0, List.of(), "boom", "kaboom", cause, "");
+
+            String rendered = TextRenderer.render(failed, PLAIN).orElseThrow();
+
+            assertThat(rendered).doesNotContain(getClass().getPackageName())
+                    .doesNotContain("\tat ");
+        }
+
+        @Test
+        @DisplayName("US-21: with fire.stack-trace on, the cause's own stack trace is appended")
+        void stackTraceIsAppendedOnRequest() {
+            RuntimeException cause = new RuntimeException("kaboom");
+            Outcome.FireFailed failed = new Outcome.FireFailed(0, List.of(), "boom", "kaboom", cause, "");
+            TextRenderer.Options stackTraceOnRequest =
+                    new TextRenderer.Options(false, false, TextRenderer.DEFAULT_TABLE_WIDTH, true);
+
+            String rendered = TextRenderer.render(failed, stackTraceOnRequest).orElseThrow();
+
+            assertThat(rendered).contains("kaboom").contains("\tat ")
+                    .contains(RuntimeException.class.getName());
+        }
+
+        @Test
+        @DisplayName("US-21: with fire.stack-trace on but no cause carried, nothing is appended")
+        void noStackTraceAppendedWhenCauseIsNull() {
+            Outcome.FireFailed failed = new Outcome.FireFailed(0, List.of(), "boom", "kaboom", null, "");
+            TextRenderer.Options stackTraceOnRequest =
+                    new TextRenderer.Options(false, false, TextRenderer.DEFAULT_TABLE_WIDTH, true);
+
+            String rendered = TextRenderer.render(failed, stackTraceOnRequest).orElseThrow();
+
+            assertThat(rendered).doesNotContain("\tat ");
+        }
     }
 
     @Nested

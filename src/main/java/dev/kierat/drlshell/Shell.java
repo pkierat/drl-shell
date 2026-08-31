@@ -225,7 +225,7 @@ public final class Shell implements AutoCloseable {
                         () -> ruleBase().classLoader()),
                 new DropCommand(snippetStore, this::ruleBase, this::factsOfType, this::retractByIds,
                         this::requestConfirmation),
-                new SaveCommand(snippetStore, this::requestConfirmation),
+                new SaveCommand(snippetStore, this::requestConfirmation, this::packageName),
                 new OpenCommand(this::execute, this::isPending),
                 new HistoryCommand(this::historyEntries, this::execute),
                 new BangCommand(this::historyEntries, this::execute)));
@@ -513,6 +513,23 @@ public final class Shell implements AutoCloseable {
      */
     int tableMaxWidth() {
         return settings.tableMaxWidth();
+    }
+
+    /**
+     * US-29: the package {@code /save} writes, read fresh on every call (the same "read
+     * through, never capture" discipline {@link #tableMaxWidth} already establishes) so a
+     * {@code /set package} typed mid-session reaches the very next {@code /save}.
+     */
+    String packageName() {
+        return settings.packageName();
+    }
+
+    /**
+     * US-21: whether `/fire`'s own failure report includes the thrown exception's stack
+     * trace, read fresh on every render for the identical reason {@link #tableMaxWidth} is.
+     */
+    boolean stackTraceOnRequest() {
+        return settings.stackTraceOnRequest();
     }
 
     /** {@code /set} with no argument (US-11a): every shell setting, current value and default. */

@@ -80,7 +80,8 @@ final class ScriptDriver {
             (outcome.isFailure() ? err : out).println(json);
             return;
         }
-        TextRenderer.Options options = new TextRenderer.Options(false, quiet, TextRenderer.DEFAULT_TABLE_WIDTH);
+        TextRenderer.Options options = new TextRenderer.Options(
+                false, quiet, TextRenderer.DEFAULT_TABLE_WIDTH, shell.stackTraceOnRequest());
         TextRenderer.render(outcome, options).ifPresent(text -> {
             if (outcome.isFailure()) {
                 err.println(sourceName + ":" + fileLine + ": " + text);

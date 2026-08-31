@@ -29,7 +29,7 @@ Feature: Export the definitions as DRL
     And the shell confirms the path and the number of definitions written
     And the file compiles as a standalone DRL resource
 
-  Scenario: Package declaration
+  Scenario: Package declaration, documented default
     Given a type "Person" has already been declared:
       """
       declare Person
@@ -37,7 +37,18 @@ Feature: Export the definitions as DRL
       end
       """
     When I save "rules.drl"
-    Then the file carries a package declaration, taken from "/set package" if set, and a documented default otherwise
+    Then the file carries the documented default package declaration
+
+  Scenario: Package declaration, overridden by /set package
+    Given a type "Person" has already been declared:
+      """
+      declare Person
+          age : int
+      end
+      """
+    And I type "/set package com.acme"
+    When I save "rules.drl"
+    Then the file carries a package declaration of "com.acme"
 
   Scenario: Working memory is not persisted
     Given a type "Person" has already been declared:

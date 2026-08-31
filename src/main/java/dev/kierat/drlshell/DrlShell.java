@@ -168,6 +168,10 @@ public final class DrlShell implements Callable<Integer> {
     }
 
     private Optional<Integer> reportStartupOutcome(Outcome outcome) {
+        // US-21: no /fire can occur during startup composition (only /classpath add, /open) —
+        // the flag defaults false here rather than reading Shell.stackTraceOnRequest(), since
+        // no /set has run yet and this call site never renders a FireFailed/
+        // AgendaGroupFireFailed outcome.
         String text = format == OutputFormat.JSON
                 ? JsonRenderer.render(outcome)
                 : TextRenderer.render(outcome,

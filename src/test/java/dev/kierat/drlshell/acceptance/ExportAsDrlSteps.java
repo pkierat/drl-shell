@@ -119,10 +119,14 @@ public class ExportAsDrlSteps {
         assertThat(errors).as("compile errors: %s", errors).isEmpty();
     }
 
-    @Then("the file carries a package declaration, taken from {string} if set, and a "
-            + "documented default otherwise")
-    public void theFileCarriesAPackageDeclaration(String setPackageCommand) throws IOException {
+    @Then("the file carries the documented default package declaration")
+    public void theFileCarriesTheDocumentedDefaultPackageDeclaration() throws IOException {
         assertThat(Files.readString(lastTarget)).contains("package rules;");
+    }
+
+    @Then("the file carries a package declaration of {string}")
+    public void theFileCarriesAPackageDeclarationOf(String packageName) throws IOException {
+        assertThat(Files.readString(lastTarget)).contains("package " + packageName + ";");
     }
 
     @Then("facts, globals' values and fact handle ids are not written to the file")
