@@ -27,6 +27,21 @@ import dev.kierat.drlshell.definitions.SnippetStatus;
  */
 public sealed interface Outcome {
 
+    /**
+     * Whether this outcome represents a failure — US-35's own need, deliberately not built
+     * before a caller existed for it (`US-30`'s own task plan named this exact method and
+     * deferred it, `P-4`). Defaults {@code false} and is overridden {@code true} on every
+     * variant {@code TextRenderer}'s own {@code switch} already treats as an error never
+     * suppressed by {@code --quiet} — that comment, at each render case, is this method's own
+     * specification. Deliberately not an exhaustive {@code switch} over the sealed hierarchy
+     * (`P-12`'s own discipline, not invoked here): a future variant answers this the same way
+     * a plain value type answers an unasked question, honestly, by not claiming to be a
+     * failure until it is taught to.
+     */
+    default boolean isFailure() {
+        return false;
+    }
+
     /** A new snippet was compiled and installed. */
     record Defined(int snippetId, SnippetKind kind, String name, List<FieldSpec> fields) implements Outcome {}
 
@@ -62,10 +77,18 @@ public sealed interface Outcome {
      * compensation (D-2) restores it, unaffected by this deviation.
      */
     record TypeRedefinitionFailed(List<Diagnostic> diagnostics, String name,
-            List<FactRow> retracted) implements Outcome {}
+            List<FactRow> retracted) implements Outcome {
+        @Override public boolean isFailure() {
+            return true;
+        }
+    }
 
     /** The submission was rejected; the rule base and working memory are unchanged (P-6). */
-    record Rejected(List<Diagnostic> diagnostics) implements Outcome {}
+    record Rejected(List<Diagnostic> diagnostics) implements Outcome {
+        @Override public boolean isFailure() {
+            return true;
+        }
+    }
 
     /** The command was well-formed but changed nothing; P-7 requires this be said explicitly. */
     record NoOp(String explanation) implements Outcome {}
@@ -187,7 +210,11 @@ public sealed interface Outcome {
      * "stack trace on request" is deferred until a request mechanism exists, not lost.
      */
     record FireFailed(int firedBeforeFailure, List<RuleFiring> byRule, String ruleName, String message,
-            @Nullable Throwable cause) implements Outcome {}
+            @Nullable Throwable cause) implements Outcome {
+        @Override public boolean isFailure() {
+            return true;
+        }
+    }
 
     /**
      * {@code /query <patterns>} (US-24): an ad-hoc query's matches. {@code columns} is
@@ -242,7 +269,11 @@ public sealed interface Outcome {
      * TextRenderer} must not suppress this by {@code --quiet}, the same treatment {@link
      * Rejected} already gets.
      */
-    record UnknownCommand(String attempted, List<String> suggestions) implements Outcome {}
+    record UnknownCommand(String attempted, List<String> suggestions) implements Outcome {
+        @Override public boolean isFailure() {
+            return true;
+        }
+    }
 
     /**
      * {@code /list}, {@code /list --all} or {@code /list <kind>} (US-26): every snippet the
@@ -350,7 +381,11 @@ public sealed interface Outcome {
      * project built itself). An error, per the story's own "an error is reported" wording —
      * never suppressed by {@code --quiet} (P-7).
      */
-    record DropRefused(String target, String reason) implements Outcome {}
+    record DropRefused(String target, String reason) implements Outcome {
+        @Override public boolean isFailure() {
+            return true;
+        }
+    }
 
     /**
      * {@code /save} (US-29): {@code count} active definitions were written to {@code path}.
@@ -367,7 +402,11 @@ public sealed interface Outcome {
      * only after a temp-file-then-atomic-move write has already failed or been abandoned, so
      * {@code path} itself never ends up holding a partial file.
      */
-    record SaveFailed(String path, String reason) implements Outcome {}
+    record SaveFailed(String path, String reason) implements Outcome {
+        @Override public boolean isFailure() {
+            return true;
+        }
+    }
 
     /**
      * {@code /save} (US-29): {@code path} already exists and {@code --force} was not given.
@@ -378,6 +417,23 @@ public sealed interface Outcome {
      * confirmation of a mutation that already happened.
      */
     record OverwriteConfirmationRequired(String path) implements Outcome {}
+
+    /**
+     * {@code /drop}/{@code /save} (US-35): the command just asked {@code D-21}'s own pending
+     * question, but {@code Shell.disableConfirmations()} was called — no human is present to
+     * answer, so the question is refused outright rather than left to consume the caller's
+     * next line (the milestone plan's own `<<confirmation>>` hazard: a script line meant as
+     * its own command would otherwise be silently reinterpreted as a "yes"/"no" answer).
+     * {@code question} is read structurally off whichever of {@link ConfirmationRequired}/
+     * {@link OverwriteConfirmationRequired} the command actually constructed — this type
+     * replaces that outcome, it does not wrap it, so neither command needs to know
+     * non-interactive mode exists.
+     */
+    record NonInteractiveConfirmationRefused(String question) implements Outcome {
+        @Override public boolean isFailure() {
+            return true;
+        }
+    }
 
     // ------------------------------------------------------------------------- US-30: /open
 
@@ -390,10 +446,16 @@ public sealed interface Outcome {
      * amended "a summary states how many succeeded and how many failed": no {@code Outcome}
      * this shell returns marks a command's own result as pass/fail in general, so a command
      * line's own outcome runs and is reported exactly as it would be if typed, uncounted
-     * here. {@code failures} is empty exactly when {@code failed} is zero.
+     * here. {@code failures} is empty exactly when {@code failed} is zero. {@link
+     * #isFailure()} reads {@code failed} rather than a fixed value (US-35): a load where
+     * everything succeeded is not a failure; one with anything failing is.
      */
     record FileLoaded(String path, int succeeded, int failed, List<FileLoadFailure> failures)
-            implements Outcome {}
+            implements Outcome {
+        @Override public boolean isFailure() {
+            return failed() > 0;
+        }
+    }
 
     /**
      * One DRL definition inside a file loaded by {@code /open} that failed to compile.
@@ -408,7 +470,11 @@ public sealed interface Outcome {
     record FileLoadFailure(int fileLine, List<Diagnostic> diagnostics) {}
 
     /** {@code /open <path>} (US-30): {@code path} does not exist or could not be read. An error (P-7), never suppressed, and nothing was replayed — the session is unchanged (P-6). */
-    record FileLoadRefused(String path, String reason) implements Outcome {}
+    record FileLoadRefused(String path, String reason) implements Outcome {
+        @Override public boolean isFailure() {
+            return true;
+        }
+    }
 
     // ---------------------------------------------------------------------------- US-09: /eval
 
@@ -433,7 +499,11 @@ public sealed interface Outcome {
      * actually carried. An error (P-7), never suppressed by {@code --quiet}. The session is
      * never touched either way.
      */
-    record EvalFailed(String expression, String message) implements Outcome {}
+    record EvalFailed(String expression, String message) implements Outcome {
+        @Override public boolean isFailure() {
+            return true;
+        }
+    }
 
     /**
      * Any {@code /word} typed with no command prefix, and any DRL-shaped-but-unrecognised
@@ -444,7 +514,11 @@ public sealed interface Outcome {
      * all), so this is not a reuse of it. An error (P-7), never suppressed by {@code
      * --quiet} — {@link UnknownCommand}'s own reasoning for that applies here verbatim.
      */
-    record NotADefinition(String input) implements Outcome {}
+    record NotADefinition(String input) implements Outcome {
+        @Override public boolean isFailure() {
+            return true;
+        }
+    }
 
     // ------------------------------------------------------------------------- US-06: imports
 
@@ -477,7 +551,11 @@ public sealed interface Outcome {
      * <em>rule</em> the author writes later. See {@code C-20}, and US-14's own amendment note.
      */
     record ImportRebindingRefused(String name, String boundFullyQualifiedName, int boundSnippetId,
-            String attemptedFullyQualifiedName) implements Outcome {}
+            String attemptedFullyQualifiedName) implements Outcome {
+        @Override public boolean isFailure() {
+            return true;
+        }
+    }
 
     // -------------------------------------------------------------------------- US-11: globals
 
@@ -562,7 +640,11 @@ public sealed interface Outcome {
      * so this carries every known name rather than {@code CommandRegistry.suggest}'s narrower
      * list. An error, never suppressed by {@code --quiet} (`P-7`).
      */
-    record UnknownSetting(String attempted, List<String> knownNames) implements Outcome {}
+    record UnknownSetting(String attempted, List<String> knownNames) implements Outcome {
+        @Override public boolean isFailure() {
+            return true;
+        }
+    }
 
     // ------------------------------------------------------------------ US-04: the session classpath
 
@@ -596,7 +678,11 @@ public sealed interface Outcome {
      * only way to keep P-6, and the author needs to be told what to do instead.
      */
     record ClasspathRejected(String path, String reason, List<BrokenSnippet> broken)
-            implements Outcome {}
+            implements Outcome {
+        @Override public boolean isFailure() {
+            return true;
+        }
+    }
 
     // --------------------------------------------------------------------------- US-03: /reset
 

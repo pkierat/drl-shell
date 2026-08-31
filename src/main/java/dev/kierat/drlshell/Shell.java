@@ -102,6 +102,10 @@ public final class Shell implements AutoCloseable {
     // the one place in this project a "command" is data rather than executable code, a
     // deliberate, narrow departure from D-7 named there.
     private Optional<Supplier<Outcome>> pendingConfirmation = Optional.empty();
+    // US-35: false until ScriptDriver calls disableConfirmations() — interactive behaviour
+    // (a confirmation resolves on the next typed line, exactly as D-21 always specified) is
+    // therefore unchanged unless a caller explicitly opts out of it.
+    private boolean confirmationsDisabled = false;
     private final FactCodec factCodec = new FactCodec(name -> ruleBase().factType(name),
             () -> ruleBase().declaredTypeClassLoader());
     private final FactHandleRegistry factHandleRegistry = new FactHandleRegistry();
@@ -206,6 +210,17 @@ public final class Shell implements AutoCloseable {
             return continueConfirmation(line);
         }
         return buffer.isPending() ? continueBuffering(line) : classifyFresh(line);
+    }
+
+    /**
+     * US-35: called once, by {@code ScriptDriver}, before the first line of a non-interactive
+     * run — never by {@code OpenCommand} (`docs/tasks/M6/us-30.adoc`'s own "out of scope"
+     * entry: `/open`'s behaviour is unchanged by this story). Once set, a command that would
+     * otherwise pause on {@code D-21}'s own pending-confirmation mechanism is refused outright
+     * instead — see {@link #handleCommand}, the one place this flag is read.
+     */
+    void disableConfirmations() {
+        confirmationsDisabled = true;
     }
 
     /**
@@ -512,11 +527,32 @@ public final class Shell implements AutoCloseable {
         // to look up or suggest against (US-05's own unknown-command handling, below,
         // needs a name).
         return name.map(s -> commandRegistry.find(s)
-                .map(command -> command.execute(argumentsOf(stripped)))
+                .map(command -> refuseIfNonInteractiveConfirmation(command.execute(argumentsOf(stripped))))
                 // US-05: replaces the earlier "is not implemented in this version" fallback,
                 // which falsely claimed every unrecognized token named a real, merely-unbuilt
                 // command (milestone plan's own reproduced defect, callout 3).
                 .orElseGet(() -> new Outcome.UnknownCommand(s, commandRegistry.suggest(s)))).orElseGet(() -> new Outcome.NoOp("no command given after '/'"));
+    }
+
+    /**
+     * US-35: if the command just run asked {@code D-21}'s own pending question — {@code
+     * pendingConfirmation} is now present — and {@link #confirmationsDisabled} says nobody is
+     * there to answer it, clear it immediately and substitute a refusal for whatever the
+     * command itself returned, rather than leaving the question pending for the next line to
+     * (mis)answer. Reads {@code outcome} structurally, not by asking the command; neither
+     * {@code DropCommand} nor {@code SaveCommand} knows this mode exists.
+     */
+    private Outcome refuseIfNonInteractiveConfirmation(Outcome outcome) {
+        if (!confirmationsDisabled || pendingConfirmation.isEmpty()) {
+            return outcome;
+        }
+        pendingConfirmation = Optional.empty();
+        String question = switch (outcome) {
+            case Outcome.ConfirmationRequired confirmationRequired -> confirmationRequired.action();
+            case Outcome.OverwriteConfirmationRequired overwrite -> "overwrite " + overwrite.path();
+            default -> "this action";
+        };
+        return new Outcome.NonInteractiveConfirmationRefused(question);
     }
 
     /** The token right after the leading {@code /}, up to the first space — {@code CommandRegistry}'s key. */

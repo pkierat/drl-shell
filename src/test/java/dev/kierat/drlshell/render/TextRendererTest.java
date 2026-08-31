@@ -1409,6 +1409,32 @@ class TextRendererTest {
     }
 
     @Nested
+    @DisplayName("NonInteractiveConfirmationRefused (US-35)")
+    class NonInteractiveConfirmationRefusedRendering {
+
+        @Test
+        @DisplayName("T6's own first failing test: names the question that could not be asked")
+        void namesTheQuestion() {
+            Outcome.NonInteractiveConfirmationRefused refused =
+                    new Outcome.NonInteractiveConfirmationRefused("overwrite rules.drl");
+
+            String rendered = TextRenderer.render(refused, PLAIN).orElseThrow();
+
+            assertThat(rendered).contains("overwrite rules.drl").containsIgnoringCase("confirmation");
+        }
+
+        @Test
+        @DisplayName("never suppressed by --quiet (P-7) — an error, not a confirmation")
+        void neverSuppressedByQuiet() {
+            Outcome.NonInteractiveConfirmationRefused refused =
+                    new Outcome.NonInteractiveConfirmationRefused("drop type \"Person\"");
+            TextRenderer.Options quiet = new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH);
+
+            assertThat(TextRenderer.render(refused, quiet)).isPresent();
+        }
+    }
+
+    @Nested
     @DisplayName("OverwriteConfirmationRequired (US-29 task T4)")
     class OverwriteConfirmationRequiredRendering {
 

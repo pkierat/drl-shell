@@ -6,6 +6,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -16,6 +17,7 @@ import java.util.jar.JarFile;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * Guards the distributable artifact (US-32).
@@ -30,6 +32,9 @@ class ShadedJarIT {
 
     private static final Path JAR = Path.of("target", "drlshell.jar");
     private static final String JAVA = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+
+    @TempDir
+    Path tempDir;
 
     @BeforeAll
     static void jarWasBuilt() {
@@ -48,32 +53,37 @@ class ShadedJarIT {
     }
 
     @Test
-    @DisplayName("the jar starts, prints a banner and exits 0 on end of input")
-    void jarStartsAndExitsCleanly() throws Exception {
-        Result result = launch("/exit\n");
+    @DisplayName("empty piped input exits cleanly, 0, with nothing to run — US-35: "
+            + "ProcessBuilder's own stdin is always a pipe, never a real tty, so every launch "
+            + "in this class runs non-interactively since that story shipped; testing the "
+            + "banner/prompt that only a genuine interactive terminal prints is therefore out "
+            + "of this class's reach (P-9: tests must not depend on a real TTY) — DrlShell"
+            + "Test.bannerNamesShellEngineAndJava() still pins the banner's own text")
+    void emptyPipedInputExitsCleanly() throws Exception {
+        Result result = launch("");
 
         assertThat(result.exitCode()).isZero();
-        assertThat(result.output())
-                .contains("DRLShell")
-                .contains(DrlShell.PROMPT.strip());
+        assertThat(result.output()).doesNotContain("DRLShell").doesNotContain(DrlShell.PROMPT.strip());
     }
 
     @Test
-    @DisplayName("T9's first failing test: declaring a type through the packaged jar prints "
-            + "the US-07 confirmation and exits 0 — the continuation prompt while buffering, "
-            + "the ordinary prompt once submitted")
+    @DisplayName("T9's first failing test, re-pointed at US-35's own non-interactive path: "
+            + "declaring a type through the packaged jar prints the US-07 confirmation and "
+            + "exits 0 — no prompt, since piped input never reaches InteractiveDriver anymore")
     void declaringATypePrintsTheUs07ConfirmationThroughTheJar() throws Exception {
-        Result result = launch("declare Person\n    name : String\n    age  : int\nend\n/exit\n");
+        Result result = launch("declare Person\n    name : String\n    age  : int\nend\n");
 
         assertThat(result.exitCode()).isZero();
         assertThat(result.output())
-                .contains(DrlShell.CONTINUATION_PROMPT.strip())
+                .doesNotContain(DrlShell.CONTINUATION_PROMPT.strip())
                 .contains("Declared type Person(name: String, age: int)");
     }
 
     @Test
     @DisplayName("a rejected snippet reports the error and the session is still usable "
-            + "afterwards — P-6, exercised against the jar, not only the classpath")
+            + "afterwards — P-6, exercised against the jar, not only the classpath. "
+            + "--keep-going, since US-35's own default now stops at the first failure and "
+            + "this test's point is what happens on the far side of one, not whether it stops")
     void aRejectedSnippetReportsTheErrorAndTheJarKeepsRunning() throws Exception {
         Result result = launch("""
                 declare Dog extends Mammal
@@ -82,10 +92,9 @@ class ShadedJarIT {
                 declare Person
                     name : String
                 end
-                /exit
-                """);
+                """, "--keep-going");
 
-        assertThat(result.exitCode()).isZero();
+        assertThat(result.exitCode()).isNotZero();
         assertThat(result.output())
                 .contains("Error:")
                 .contains("Declared type Person(name: String)");
@@ -99,6 +108,113 @@ class ShadedJarIT {
 
         assertThat(result.exitCode()).isNotZero();
         assertThat(result.output()).contains("--drl").contains("not implemented");
+    }
+
+    @Test
+    @DisplayName("US-35: -f runs a script file to completion, no hang, exit 0 — the "
+            + "milestone plan's own reproduced defect, run with a real timeout so a "
+            + "regression cannot pass by hanging silently")
+    void scriptFileRunsToCompletionWithoutHanging() throws Exception {
+        Path script = tempDir.resolve("scenario.dsh");
+        Files.writeString(script, """
+                declare Person name : String; age : int; end
+                rule "adult" when $p : Person(age >= 18) then System.out.println($p.getName()); end
+                /insert Person(name = "Ann", age = 30)
+                /fire
+                /query Person($n : name)
+                """);
+
+        SplitResult result = launchSplit("", "-f", script.toString());
+
+        assertThat(result.exitCode()).isZero();
+        assertThat(result.stdout()).contains("Ann").contains("1 row(s)");
+        assertThat(result.stdout()).doesNotContain(DrlShell.PROMPT.strip());
+        assertThat(result.stdout()).doesNotContain("DRLShell");
+    }
+
+    @Test
+    @DisplayName("US-35: a piped stdin with no -f runs in the same non-interactive mode — "
+            + "no banner, no prompt")
+    void pipedStdinRunsNonInteractively() throws Exception {
+        SplitResult result = launchSplit("""
+                declare Person name : String; age : int; end
+                /insert Person(name = "Ann", age = 30)
+                """);
+
+        assertThat(result.exitCode()).isZero();
+        assertThat(result.stdout()).contains("$1  Person(name=\"Ann\", age=30)");
+        assertThat(result.stdout()).doesNotContain(DrlShell.PROMPT.strip());
+        assertThat(result.stdout()).doesNotContain("DRLShell");
+    }
+
+    @Test
+    @DisplayName("US-35: a failing line's error reaches standard error, naming the file and "
+            + "line, execution stops at the first failure, and the process exits non-zero")
+    void failureIsSignalledOnStderrAndStopsExecution() throws Exception {
+        Path script = tempDir.resolve("fail.dsh");
+        Files.writeString(script, """
+                declare Person age : int; end
+                declare Broken age : notAType; end
+                /insert Person(age = 30)
+                """);
+
+        SplitResult result = launchSplit("", "-f", script.toString());
+
+        assertThat(result.exitCode()).isNotZero();
+        assertThat(result.stderr()).contains("fail.dsh:2:");
+        assertThat(result.stdout())
+                .as("execution must stop at the first failure — the /insert on line 3 never runs")
+                .doesNotContain("$1");
+        assertThat(result.stdout()).doesNotContain("Error:");
+        assertThat(result.stderr()).doesNotContain("$1");
+    }
+
+    @Test
+    @DisplayName("US-35: --keep-going continues past a failure; the process still exits "
+            + "non-zero")
+    void keepGoingContinuesPastAFailure() throws Exception {
+        Path script = tempDir.resolve("fail.dsh");
+        Files.writeString(script, """
+                declare Person age : int; end
+                declare Broken age : notAType; end
+                /insert Person(age = 30)
+                """);
+
+        SplitResult result = launchSplit("", "-f", script.toString(), "--keep-going");
+
+        assertThat(result.exitCode()).isNotZero();
+        assertThat(result.stderr()).contains("fail.dsh:2:");
+        assertThat(result.stdout()).contains("$1");
+    }
+
+    @Test
+    @DisplayName("US-35: comments and blank lines are ignored in a script")
+    void commentsAndBlankLinesAreIgnored() throws Exception {
+        Path script = tempDir.resolve("comments.dsh");
+        Files.writeString(script, """
+                // a leading comment
+                # a hash comment
+
+                declare Person
+                    // a field-block comment
+                    age : int
+                end
+                """);
+
+        SplitResult result = launchSplit("", "-f", script.toString());
+
+        assertThat(result.exitCode()).isZero();
+        assertThat(result.stdout()).contains("Declared type Person(age: int)");
+    }
+
+    @Test
+    @DisplayName("US-35: a missing -f file fails cleanly with no hang, before any Shell "
+            + "is even constructed")
+    void aMissingScriptFileFailsCleanly() throws Exception {
+        SplitResult result = launchSplit("", "-f", tempDir.resolve("no-such.dsh").toString());
+
+        assertThat(result.exitCode()).isNotZero();
+        assertThat(result.stderr()).contains("no-such.dsh");
     }
 
     @Test
@@ -167,5 +283,46 @@ class ShadedJarIT {
     }
 
     private record Result(int exitCode, String output) {
+    }
+
+    /**
+     * {@link #launch}'s sibling for US-35's own stdout-versus-stderr scenarios, which need
+     * the two streams told apart — {@link #launch} deliberately merges them, correct for
+     * every story before this one, wrong for this one. Both streams are drained on their own
+     * thread concurrently with writing stdin, the standard {@code ProcessBuilder} precaution
+     * against a full pipe buffer deadlocking the child process.
+     */
+    private static SplitResult launchSplit(String stdin, String... args) throws Exception {
+        List<String> command = new ArrayList<>(List.of(JAVA, "-jar", JAR.toString()));
+        command.addAll(List.of(args));
+
+        Process process = new ProcessBuilder(command).start();
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ByteArrayOutputStream err = new ByteArrayOutputStream();
+        Thread outPump = new Thread(() -> drain(process.getInputStream(), out));
+        Thread errPump = new Thread(() -> drain(process.getErrorStream(), err));
+        outPump.start();
+        errPump.start();
+        try (var toShell = process.getOutputStream()) {
+            toShell.write(stdin.getBytes(StandardCharsets.UTF_8));
+        }
+
+        assertThat(process.waitFor(60, TimeUnit.SECONDS)).as("the shell must not hang").isTrue();
+        outPump.join();
+        errPump.join();
+
+        return new SplitResult(process.exitValue(),
+                out.toString(StandardCharsets.UTF_8), err.toString(StandardCharsets.UTF_8));
+    }
+
+    private static void drain(InputStream in, ByteArrayOutputStream sink) {
+        try {
+            in.transferTo(sink);
+        } catch (IOException ignored) {
+            // The process ended; whatever it had already written is what matters.
+        }
+    }
+
+    private record SplitResult(int exitCode, String stdout, String stderr) {
     }
 }

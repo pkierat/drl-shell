@@ -2,10 +2,12 @@ package dev.kierat.drlshell;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -102,5 +104,88 @@ class ScriptRunnerTest {
         assertThat(shell.execute("declare Order")).isEmpty();
         assertThat(shell.execute("    total : double")).isEmpty();
         assertThat(shell.execute("end").orElseThrow()).isInstanceOf(Outcome.Defined.class);
+    }
+
+    @Nested
+    @DisplayName("replay (US-35, task T3) — additive to run(), never changes it")
+    class Replay {
+
+        @Test
+        @DisplayName("T3's own first failing test: a handler that always stops sees exactly "
+                + "one unit, and nothing after it ran")
+        void aHandlerThatStopsSeesExactlyOneUnit() {
+            List<Outcome> seen = new ArrayList<>();
+
+            ScriptRunner.replay(List.of(
+                    "declare Broken",
+                    "    age : notAType",
+                    "end",
+                    "declare Person",
+                    "    age : int",
+                    "end"), shell::execute, shell::isPending, (fileLine, outcome) -> {
+                seen.add(outcome);
+                return false;
+            });
+
+            assertThat(seen).hasSize(1);
+            assertThat(seen.get(0)).isInstanceOf(Outcome.Rejected.class);
+            assertThat(shell.factType("Person")).as("never reached").isNull();
+        }
+
+        @Test
+        @DisplayName("a handler that always continues sees every unit, in order, with the "
+                + "correct start line each time")
+        void aHandlerThatContinuesSeesEveryUnitWithItsStartLine() {
+            record Seen(int fileLine, Class<? extends Outcome> type) {
+            }
+            List<Seen> seen = new ArrayList<>();
+
+            ScriptRunner.replay(List.of(
+                    "declare Person",
+                    "    age : int",
+                    "end",
+                    "/insert Person(age = 30)",
+                    "declare Broken",
+                    "    age : notAType",
+                    "end"), shell::execute, shell::isPending, (fileLine, outcome) -> {
+                seen.add(new Seen(fileLine, outcome.getClass()));
+                return true;
+            });
+
+            assertThat(seen).containsExactly(
+                    new Seen(1, Outcome.Defined.class),
+                    new Seen(4, Outcome.Inserted.class),
+                    new Seen(5, Outcome.Rejected.class));
+        }
+
+        @Test
+        @DisplayName("an unterminated definition at end of input is reported once, as a "
+                + "failure, and leaves no pending buffer behind")
+        void anUnterminatedDefinitionIsReportedAndCleaned() {
+            List<Outcome> seen = new ArrayList<>();
+
+            ScriptRunner.replay(List.of("declare Person", "    age : int"),
+                    shell::execute, shell::isPending, (fileLine, outcome) -> {
+                seen.add(outcome);
+                return true;
+            });
+
+            assertThat(seen).hasSize(1);
+            assertThat(seen.get(0)).isInstanceOf(Outcome.Rejected.class);
+            assertThat(shell.isPending()).isFalse();
+            assertThat(shell.execute("declare Order")).isEmpty();
+            assertThat(shell.execute("    total : double")).isEmpty();
+            assertThat(shell.execute("end").orElseThrow()).isInstanceOf(Outcome.Defined.class);
+        }
+
+        @Test
+        @DisplayName("run() itself is unchanged by this task — US-30's own suite still passes")
+        void runItselfStillWorksUnchanged() {
+            ScriptRunner.Result result = ScriptRunner.run(
+                    List.of("declare Person", "    age : int", "end"), shell::execute, shell::isPending);
+
+            assertThat(result.succeeded()).isEqualTo(1);
+            assertThat(result.failed()).isZero();
+        }
     }
 }

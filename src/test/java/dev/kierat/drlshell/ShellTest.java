@@ -3,6 +3,7 @@ package dev.kierat.drlshell;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -3907,6 +3908,57 @@ class ShellTest {
 
             TextRenderer.Options quiet = new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH);
             assertThat(TextRenderer.render(result, quiet)).isPresent();
+        }
+    }
+
+    @Nested
+    @DisplayName("disableConfirmations() (US-35, task T4) — the non-interactive answer to D-21")
+    class DisableConfirmations {
+
+        @Test
+        @DisplayName("T4's own first failing test: a /save that would ask to overwrite is "
+                + "refused outright, and the file on disk is untouched")
+        void saveConfirmationIsRefusedOutright(@TempDir Path tempDir) throws IOException {
+            Path target = tempDir.resolve("existing.drl");
+            Files.writeString(target, "original content");
+            shell.disableConfirmations();
+
+            Optional<Outcome> result = shell.execute("/save " + target);
+
+            assertThat(result.orElseThrow()).isInstanceOfSatisfying(
+                    Outcome.NonInteractiveConfirmationRefused.class,
+                    refused -> assertThat(refused.question()).contains(target.toString()));
+            assertThat(Files.readString(target)).isEqualTo("original content");
+            assertThat(shell.isPending()).as("nothing left pending to consume the next line").isFalse();
+        }
+
+        @Test
+        @DisplayName("a /drop needing confirmation is refused the same way, proven "
+                + "independently of /save")
+        void dropConfirmationIsRefusedOutright() {
+            shell.execute("declare Person\n    age : int\nend");
+            shell.execute("/insert Person(age = 30)");
+            shell.disableConfirmations();
+
+            Optional<Outcome> result = shell.execute("/drop 1");
+
+            assertThat(result.orElseThrow()).isInstanceOf(Outcome.NonInteractiveConfirmationRefused.class);
+            assertThat(shell.session().getFactCount()).isEqualTo(1);
+            assertThat(shell.factType("Person")).isNotNull();
+        }
+
+        @Test
+        @DisplayName("without disableConfirmations(), interactive behaviour is unchanged: "
+                + "the confirmation still resolves on the next typed line")
+        void interactiveBehaviourIsUnchanged(@TempDir Path tempDir) throws IOException {
+            Path target = tempDir.resolve("existing.drl");
+            Files.writeString(target, "original content");
+
+            Optional<Outcome> asked = shell.execute("/save " + target);
+            assertThat(asked.orElseThrow()).isInstanceOf(Outcome.OverwriteConfirmationRequired.class);
+
+            Optional<Outcome> answered = shell.execute("yes");
+            assertThat(answered.orElseThrow()).isInstanceOf(Outcome.Saved.class);
         }
     }
 

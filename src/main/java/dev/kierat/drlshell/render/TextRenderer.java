@@ -120,6 +120,10 @@ public final class TextRenderer {
             // D-21) — ConfirmationRequired's own treatment.
             case Outcome.OverwriteConfirmationRequired overwrite ->
                     Optional.of(overwriteConfirmationRequired(overwrite));
+            // An error (US-35, P-7), never suppressed — DropRefused's own treatment: the
+            // action genuinely did not happen, and --quiet must not hide that.
+            case Outcome.NonInteractiveConfirmationRefused refused ->
+                    Optional.of(nonInteractiveConfirmationRefused(refused));
             // /open's own summary (US-30): suppressible by --quiet only when nothing failed —
             // a mixed outcome carries at least one error, and P-7's "--quiet MUST NOT
             // suppress errors" applies to it exactly as it does to a pure Rejected.
@@ -585,6 +589,10 @@ public final class TextRenderer {
 
     private static String fileLoadRefused(Outcome.FileLoadRefused refused) {
         return "Could not open " + refused.path() + ": " + refused.reason();
+    }
+
+    private static String nonInteractiveConfirmationRefused(Outcome.NonInteractiveConfirmationRefused refused) {
+        return refused.question() + " needs confirmation, but no interactive session is available. Not run.";
     }
 
     /** {@code import ...} (US-06): US-04's own transcript — {@code Imported com.acme.pricing.Order}. */

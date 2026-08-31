@@ -108,4 +108,59 @@ final class ScriptRunner {
 
         return new Result(succeeded, failed, failures);
     }
+
+    /**
+     * Called back once for every completed unit — a command or a DRL definition — with the
+     * file line it began on and the {@link Outcome} it produced. Return {@code false} to stop
+     * the replay immediately (US-35's own "execution stops at the first failure unless
+     * {@code --keep-going}"); {@code true} to continue.
+     */
+    @FunctionalInterface
+    interface UnitHandler {
+        boolean onUnit(int fileLine, Outcome outcome);
+    }
+
+    /**
+     * {@link #run}'s sibling for a caller that must render each unit as it completes and may
+     * need to stop early (US-35) — additive, not a replacement: {@link #run} is untouched, and
+     * {@code /open} (US-30) keeps calling it exactly as before (P-11).
+     *
+     * <p>Unlike {@link #run}, this method does not distinguish a command from a DRL
+     * definition — it hands every completed {@link Outcome} to {@code handler} and lets the
+     * caller decide what a failure means (typically via {@link Outcome#isFailure()}), since
+     * US-35's own "a line fails to compile or a rule throws" covers both kinds of line, where
+     * US-30's own summary deliberately covered DRL definitions alone.
+     *
+     * @param lines the source's lines, in order, 1-indexed for reporting purposes
+     * @param executor {@code Shell::execute}, or an equivalent test double
+     * @param isPending {@code Shell::isPending}
+     * @param handler called once per completed unit; a {@code false} return stops the replay
+     */
+    static void replay(List<String> lines, Function<String, Optional<Outcome>> executor,
+            BooleanSupplier isPending, UnitHandler handler) {
+        int currentStartLine = 0;
+
+        for (int i = 0; i < lines.size(); i++) {
+            String line = lines.get(i);
+            int fileLine = i + 1;
+            if (!isPending.getAsBoolean()) {
+                currentStartLine = fileLine;
+            }
+
+            Optional<Outcome> result = executor.apply(line);
+            if (result.isEmpty()) {
+                continue;
+            }
+            if (!handler.onUnit(currentStartLine, result.get())) {
+                return;
+            }
+        }
+
+        if (isPending.getAsBoolean()) {
+            executor.apply("/cancel");
+            handler.onUnit(currentStartLine, new Outcome.Rejected(List.of(new Outcome.Diagnostic(
+                    null, "unexpected end of file: this definition was never completed",
+                    0, null, ""))));
+        }
+    }
 }

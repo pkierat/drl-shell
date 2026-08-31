@@ -6,7 +6,7 @@
 :sectnumlevels: 3
 :icons: font
 :source-highlighter: rouge
-:revnumber: 1.17
+:revnumber: 1.18
 :revdate: 2026-08-31
 
 [abstract]
@@ -27,6 +27,33 @@ running it — see <<constraints>>. Nothing in that section is inference.
 [cols="1,1,4",options="header"]
 |===
 | Version | Date | Change
+
+| 1.18 | 2026-08-31
+| `US-35` (`docs/tasks/M6/us-35.adoc`) ships `-f <script>` and a piped standard input, the
+  milestone's own `P-9` fix: `drlshell -f scenario.dsh` used to hang forever
+  (`TerminalBuilder.system(false)` with nothing attached), and a piped session used to run
+  through `InteractiveDriver` regardless, printing a banner and a prompt nobody asked for.
+  Non-interactive mode is now detected once, at startup, via `Terminal.TYPE_DUMB` — the same
+  signal `resolveTableWidth`/`colorEnabled` already trusted, confirmed by direct measurement
+  against `jline-terminal`/`jline-native` before this shipped (`docs/tasks/M6/us-35.adoc`'s
+  own measurement table) — never a second detection mechanism. `ScriptDriver` is
+  `InteractiveDriver`'s non-interactive sibling: no `Terminal`, no `LineReader`, driving
+  `ScriptRunner.replay(...)` (additive to `US-30`'s own `run()`, which is untouched) and
+  routing a failing unit's own text to standard error, prefixed with the source and the line
+  it began on, everything else to standard output. `Outcome.isFailure()` is the new general
+  signal this required and `US-30` deliberately did not build — a default method, `false`,
+  overridden `true` on every variant `TextRenderer` already treats as a never-suppressed
+  error. `Shell.disableConfirmations()` closes the milestone plan's own `<<confirmation>>`
+  hazard: a script line that would ask `D-21`'s own pending question is now refused outright
+  (`Outcome.NonInteractiveConfirmationRefused`), never left to consume the caller's next line
+  — opt-in, called only by `ScriptDriver`, so interactive confirmation behaviour is unchanged.
+  `US-35a` (`--format json`) split out before this story's own implementation began, per
+  `P-1`: sixty-plus `Outcome` variants, each needing a `P-11`-committed shape, was never a
+  one-line addition. The engine's own `WARN KieProject - No files found for KieBase
+  defaultKieBase` line, printed ahead of the banner on every start since M1, is gone — raised
+  past `warn` for that one `org.slf4j.simpleLogger` logger alone, in
+  `simplelogger.properties`, not a blanket suppression. The `Component to Story Map`'s
+  `DrlShell`/`ScriptDriver` row, already anticipating this story, needed no change.
 
 | 1.17 | 2026-08-31
 | `US-30` (`docs/tasks/M6/us-30.adoc`) ships `/open <path>`, the first story of

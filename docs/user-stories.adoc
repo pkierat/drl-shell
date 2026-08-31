@@ -90,11 +90,12 @@ module and running a test harness.
 | US-30 | Load definitions from a file | Must
 | US-31 | Browse the command history | Should
 
-.5+.^| F. Ergonomics and Delivery
+.6+.^| F. Ergonomics and Delivery
 | US-32 | Launch the shell with one command | Must
 | US-33 | Complete names with Tab | Should
 | US-34 | Keep history between sessions | Should
 | US-35 | Run a script non-interactively | Should
+| US-35a | Emit machine-readable output | Could
 | US-36 | Get concise feedback for every command | Must
 |===
 
@@ -2120,10 +2121,6 @@ Scenario: Comments and blank lines
 Scenario: Interactive-only commands degrade cleanly
   When a script uses /edit or /history
   Then the command is skipped with a warning rather than hanging on input
-
-Scenario: Machine-readable output
-  When "--format json" is passed
-  Then query results and command outcomes are emitted as JSON for downstream tooling
 ----
 
 [source,text]
@@ -2143,6 +2140,57 @@ Ann
 1 row(s)
 OK
 ----
+
+.An amended scenario, split into its own story — read both halves
+[NOTE]
+====
+*What this story originally asked for.* "Machine-readable output — when `--format json` is
+passed, query results and command outcomes are emitted as JSON for downstream tooling" — one
+line among six, written as if it were this story's own small addition.
+
+*Correction, M6.* It is not small. `Outcome` is a sealed interface of over sixty record
+variants by the time this story is built, and `docs/constitution.adoc`'s `P-11` requires
+machine-readable output to be *versioned or additive only* from the moment it ships — once a
+JSON shape is public, changing it breaks whatever CI pipeline depends on it. Designing that
+shape, for every variant, and committing to its stability, is a story in its own right, not a
+flag bolted onto this one.
+
+*What replaced it.* `US-35a`, immediately below. This story's own remaining scope — running a
+script or a pipe non-interactively, with the right exit status and the right stream for each
+kind of output — needs nothing from it and is complete without it.
+====
+
+NOTE: *"Interactive-only commands degrade cleanly"* names `/edit` and `/history` as its own
+examples, and neither exists yet (`US-13`, `US-31`) — the scenario is unreachable, not
+unbuilt, the same "the surface arrives before the dedicated consumer" shape this document
+already accepts elsewhere (e.g. `US-10`'s own note on `/query name`). Nothing about *this*
+story's own scope depends on either command existing; whichever of the two lands first is
+what makes this scenario testable, not this one.
+
+=== US-35a Emit machine-readable output
+
+[quote]
+____
+*As a* rule author, *I want* `--format json` to make every command's outcome and every
+query's results machine-readable, *so that* a CI pipeline or a downstream tool can consume
+what this shell did without scraping its terminal-formatted text.
+____
+
+[source,gherkin]
+----
+Scenario: Machine-readable output
+  When "--format json" is passed
+  Then query results and command outcomes are emitted as JSON for downstream tooling
+----
+
+NOTE: Split out of `US-35` (see that story's own amendment note) once `Outcome`'s own size —
+sixty-plus sealed variants, each needing a stable, `P-11`-committed shape — made it clear this
+was never a one-line addition. Priority `Could`, unlike `US-35`'s own `Should`: nothing else in
+this document depends on it, and `US-35`'s worked example already shows a script's plain-text
+output is usable by a caller that only needs an exit status, which is most of what CI actually
+needs. Deliberately left unscoped beyond the one scenario the original text already had — the
+shape of a JSON `Outcome` encoding is this story's own design work, not something to pre-judge
+here.
 
 === US-36 Get concise feedback for every command
 

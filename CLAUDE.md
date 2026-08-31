@@ -449,6 +449,43 @@ here, once, is what keeps that story from rebuilding it. Three things to know:
   line inside a loaded script still runs and reports exactly as it would if typed, just
   uncounted.
 
+**`US-35` is done** ([`us-35.adoc`](docs/tasks/M6/us-35.adoc)). `-f <script>` and a piped
+standard input ship — closing `P-9`, the one constitution principle this project was violating
+outright: `drlshell -f scenario.dsh` used to hang forever. Four things to know:
+
+* **`ProcessBuilder`'s own stdin is always a pipe, never a real tty — so *every* subprocess
+  test in `ShadedJarIT` now runs non-interactively, including the three written before this
+  story that fed `/exit` and checked for a banner or a prompt.** That was never really testing
+  interactive mode; it was testing the *bug* this story fixes — piped input used to reach
+  `InteractiveDriver` regardless of whether anyone was there to read a prompt. Fixed forward,
+  not preserved: the three tests were re-pointed at the correct non-interactive behaviour they
+  now exercise (no banner, no prompt, `/exit` unnecessary — EOF ends a script on its own), and
+  the general lesson is stated once here rather than left for the next person touching
+  `ShadedJarIT` to rediscover — genuine interactive-terminal behaviour is not testable at the
+  subprocess level at all (`P-9`: tests must not depend on a real TTY), only through
+  `DrlShellTest`'s own unit-level checks on `banner()`'s text and `resolveTableWidth`.
+* **Non-interactive mode is detected once, via `Terminal.TYPE_DUMB`, measured before this
+  shipped rather than assumed** — a piped or redirected stdin resolves to a "dumb" terminal
+  under `TerminalBuilder.builder().system(true).build()`, confirmed with a throwaway probe
+  against `jline-terminal`/`jline-native` directly (`us-35.adoc`'s own measurement table),
+  the same signal `resolveTableWidth`/`colorEnabled` already trusted. `-f` needs no `Terminal`
+  at all — it reads a named file, never standard input — so it skips building one entirely,
+  closing the actual defect (`TerminalBuilder.system(false)` with nothing attached) rather
+  than guarding around it.
+* **`Outcome.isFailure()` is the general failure signal `US-30`'s own task plan named and
+  deliberately deferred — built now because `ScriptDriver` is the caller that actually needs
+  it.** A default method, `false`, overridden `true` on every variant `TextRenderer` already
+  renders as a never-suppressed error. Deliberately not an exhaustive `switch`: a future
+  variant answers `false` until taught otherwise, the same "state what's needed, not what
+  might one day be asked" discipline `P-4` names.
+* **A script line that would ask `/save`/`/drop`'s own confirmation is now refused outright,
+  never left to consume the next line.** Measured and fixed: before this,
+  `Shell.pendingConfirmation` resolved on whatever the *next* submitted line said, so a script
+  containing two `/save`s to the same existing path would silently answer the first with the
+  second — reinterpreting the script rather than running it. `Shell.disableConfirmations()`
+  is opt-in, called only by `ScriptDriver`, so interactive behaviour (a confirmation resolves
+  on the next *typed* line, exactly as `D-21` always specified) is unchanged.
+
 Two things from M3 worth knowing before touching the introspection or
 confirmation layers again:
 

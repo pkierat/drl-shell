@@ -1,8 +1,10 @@
 package dev.kierat.drlshell;
 
+import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.PrintWriter;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -73,18 +75,57 @@ public final class DrlShell implements Callable<Integer> {
         if (classpath.length > 0) {
             unimplemented.add("--classpath");
         }
-        if (keepGoing) {
-            unimplemented.add("--keep-going");
-        }
         if (!unimplemented.isEmpty()) {
             // An accepted-but-ignored option is a false statement about the command surface
-            // (P-7, P-11) — refusing beats silently doing nothing.
+            // (P-7, P-11) — refusing beats silently doing nothing. --keep-going is US-35's
+            // own, implemented below; --drl/--classpath stay refused until US-32.
             System.err.println(String.join(", ", unimplemented) + ": not implemented in this version");
             return 2;
         }
 
-        try (Terminal terminal = TerminalBuilder.builder().system(scriptFile == null).build();
-                Shell shell = new Shell()) {
+        // US-35: -f never needs a Terminal at all — it reads a named file, not standard
+        // input — so building one for it is exactly the defect that used to hang forever
+        // (TerminalBuilder.system(false) with nothing attached, milestone plan's own
+        // <<measurements>>). Read the file first, fail cleanly before any Shell exists if it
+        // cannot be read (P-6: nothing to dispose of, no partial run).
+        if (scriptFile != null) {
+            List<String> lines;
+            try {
+                lines = Files.readAllLines(scriptFile);
+            } catch (IOException e) {
+                System.err.println("cannot read " + scriptFile + ": " + e.getMessage());
+                return 2;
+            }
+            return runNonInteractive(scriptFile.toString(), lines);
+        }
+
+        // No -f: build the terminal once and let JLine's own detection decide. A piped or
+        // redirected stdin resolves to a "dumb" terminal (verified directly against
+        // jline-terminal/jline-native before this was written, docs/tasks/M6/us-35.adoc's
+        // own measurement) — the same signal resolveTableWidth/colorEnabled already trust
+        // below, reused here rather than a second detection mechanism.
+        try (Terminal terminal = TerminalBuilder.builder().system(true).build()) {
+            if (Terminal.TYPE_DUMB.equals(terminal.getType())) {
+                List<String> lines = new BufferedReader(terminal.reader()).lines().toList();
+                return runNonInteractive("<stdin>", lines);
+            }
+            return runInteractive(terminal);
+        }
+    }
+
+    private Integer runNonInteractive(String sourceName, List<String> lines) {
+        try (Shell shell = new Shell()) {
+            PrintWriter out = new PrintWriter(System.out, true);
+            PrintWriter err = new PrintWriter(System.err, true);
+            // A script's own table width is never read from a live terminal — there isn't
+            // one — DEFAULT_TABLE_WIDTH is what a dumb/absent terminal already falls back to.
+            shell.primeTableMaxWidth(TextRenderer.DEFAULT_TABLE_WIDTH);
+            return new ScriptDriver(shell, sourceName, lines, keepGoing, out, err, quiet).run();
+        }
+    }
+
+    private Integer runInteractive(Terminal terminal) {
+        try (Shell shell = new Shell()) {
             PrintWriter out = terminal.writer();
             if (!quiet) {
                 out.println(banner());

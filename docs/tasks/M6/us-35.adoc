@@ -1,0 +1,466 @@
+= Task Plan: US-35 Run a Script Non-Interactively
+:doctype: book
+:toc: left
+:toclevels: 2
+:sectnums:
+:sectnumlevels: 2
+:icons: font
+:source-highlighter: rouge
+:revnumber: 1.0
+:revdate: 2026-08-31
+
+[abstract]
+--
+The work needed to deliver `US-35 Run a script non-interactively`, the second story of the
+`milestone-a-reproducible-session` plan, broken into eight commit-sized tasks.
+
+This is working material, not authority. `docs/constitution.adoc` governs *how*,
+`docs/user-stories.adoc` governs *what*, and `docs/solution-design.adoc` governs *how it is
+built*; where this plan disagrees with any of them, this plan is wrong. It may be deleted
+once the story is delivered.
+--
+
+== Why This Story Next
+
+`docs/tasks/M6/milestone-a-reproducible-session.adoc` names this story second, right after
+`US-30`, and for a reason stronger than sequencing: it closes `P-9`, the one
+`docs/constitution.adoc` principle this project currently violates outright.
+`drlshell -f scenario.dsh` hangs forever — measured, not assumed, in that plan's own
+`<<measurements>>` — and every fix `US-30` built (the comment/blank/package skip, the
+mid-snippet comment survival) was placed in `Shell` itself specifically so this story would
+inherit it for free rather than rediscovering it against a script file.
+
+=== What was measured before this task plan was written
+
+Run 2026-08-31, empirically, because the milestone plan's own `<<m-process>>` measurements
+were taken against the *shipped* `0.5.0` jar and this story changes the very code being
+measured — a claim about JLine's own behaviour has to be re-verified against the library
+directly, not inferred from the milestone plan's prose (`P-3`):
+
+[cols="3,2",options="header"]
+|===
+| Question | Measured answer
+
+| What does `TerminalBuilder.builder().system(true).build()` report for `Terminal.getType()`
+  when standard input is piped, or redirected from `/dev/null`?
+| `"dumb"` — `Terminal.TYPE_DUMB` — in both cases, with `getWidth()`/`getHeight()` both `0`.
+  Confirmed directly against `jline-terminal`/`jline-native`, the same dependency this
+  project already ships, with a throwaway probe outside the main source tree.
+
+| Is this the same signal `DrlShell.resolveTableWidth` and `InteractiveDriver`'s own
+  `colorEnabled` computation already use?
+| Yes — `resolveTableWidth` already documents "a dumb terminal, or output piped to a file,
+  reports width 0" (`US-25` task T5), and `colorEnabled` already computes
+  `!Terminal.TYPE_DUMB.equals(terminal.getType())`. Detecting non-interactivity via
+  `Terminal.TYPE_DUMB` is therefore reusing an already-verified signal, not introducing a
+  third one.
+|===
+
+This settles the one open design question the milestone plan itself left for this story:
+"terminal is not interactive" (the "Read from a pipe" scenario's own wording) is
+`Terminal.TYPE_DUMB.equals(terminal.getType())`, checked once, at startup, after building the
+terminal the same way `DrlShell` already does for every other decision that depends on it.
+
+=== Scope
+
+.In scope
+* `Outcome.isFailure()`: a default method (`false`), overridden `true` on every variant this
+  project already treats as an error in `TextRenderer` (the "never suppressed by `--quiet`"
+  cases) — the general signal `US-30`'s own task plan predicted this story would need and
+  deliberately did not pre-build (`P-4`).
+* `ScriptRunner.replay(...)`: a second, additive entry point beside `US-30`'s own `run()` —
+  calls back once per completed unit (a command or a DRL definition) with its file line and
+  `Outcome`, and stops as soon as the caller says to. `run()` itself is untouched (`P-11`):
+  `/open`'s own behaviour does not change.
+* A non-interactive answer for `D-21`'s pending confirmation (`Shell.disableConfirmations()`)
+  — refuses `/drop`/`/save`'s own confirmation outright rather than letting it consume the
+  script's next line, per the milestone plan's own `<<confirmation>>` recommendation. Opt-in,
+  per `Shell` instance, called only by the new non-interactive entry point — interactive
+  behaviour is unchanged.
+* `ScriptDriver`: the non-interactive read loop, `InteractiveDriver`'s sibling — no `Terminal`,
+  no `LineReader`, no banner, no prompt. Reads a file (`-f`) or standard input (a pipe),
+  drives `ScriptRunner.replay`, renders through the same `TextRenderer` the interactive driver
+  uses, routes a failure's own text to standard error prefixed with the source name and the
+  line it began on, everything else to standard output, and returns the process exit status.
+* `DrlShell.call()`: detect non-interactive mode (`-f`, or a piped/redirected stdin via the
+  measurement above), remove `--keep-going` from the unimplemented-options list, wire the new
+  driver in. `--drl`/`--classpath` stay refused — `US-32`'s own scope, untouched here.
+* Engine-logger suppression at startup — the `WARN KieProject - No files found for KieBase
+  defaultKieBase` line the milestone plan's own `<<the-defect>>` callout 3 found printing
+  ahead of the banner on every start, interactive included.
+
+.Out of scope, and why
+[cols="2,3",options="header"]
+|===
+| Excluded | Belongs to
+
+| `US-35a` `--format json`
+| Split out of this story before any code, per `P-1` — see `docs/user-stories.adoc`'s own
+  amendment note. Sixty-plus `Outcome` variants, each needing a `P-11`-committed shape, is a
+  story of its own.
+
+| `--drl <file>`, `--classpath <path>` at startup
+| `US-32` — this story builds the process-level machinery (`ScriptDriver`, exit codes) that
+  story will eventually reuse for `--drl`, but does not itself change what startup options
+  `DrlShell` accepts beyond `--keep-going`.
+
+| `/edit`/`/history` degrading cleanly in a script
+| Unreachable — neither command exists yet (`US-13`, `US-31`). Noted in the story's own text;
+  nothing to build against a command that is not there.
+
+| Fixing the confirmation hazard for `/open`-loaded files
+| `Shell.disableConfirmations()` exists after this story, but `OpenCommand` does not call it
+  — enabling it there would be a behaviour change to an already-shipped command
+  (`US-30`, `P-11`) outside this story's own acceptance criteria. Recorded, not silently
+  extended.
+|===
+
+== Order and Dependencies
+
+[source,text]
+----
+T1  amend US-35 (already done, ahead of this document — split US-35a per P-1)
+ │
+ ├──▶ T8  Cucumber feature ──────────────────────────────────────────────┐  (written FIRST, goes green LAST)
+ │
+ ├──▶ T2  Outcome.isFailure() ─────────────────────────┐
+ ├──▶ T3  ScriptRunner.replay(...) ────────────────────┼──▶ T5  ScriptDriver ──▶ T6  DrlShell wiring
+ ├──▶ T4  Shell.disableConfirmations() ────────────────┘           │                     │
+ └──▶ T7  engine-logger suppression ─────────────────────────────────────────────────────┘
+                                                                     │
+                                                                     └─────────────────────┴──▶ T8 goes green
+----
+
+`T2`–`T4` and `T7` are independent of one another and may proceed in parallel; `T5` needs all
+three of `T2`–`T4`, since `ScriptDriver` reads `isFailure()` on every rendered outcome and
+must call `disableConfirmations()` before the first line runs. `T6` needs `T5`.
+
+'''
+
+= The Tasks
+
+[#t1]
+== T1 Amend US-35 so its acceptance criteria are testable now
+
+*Goal.* Make the story's own criteria verifiable by the end of this task set, per `P-1`.
+Already done, in `docs/user-stories.adoc`, ahead of this document — recorded here for the
+same reason `us-30.adoc`'s own `T1` records an amendment made before its own writing: the
+task plan should not read as though it discovered the need for an amendment nobody had made
+yet.
+
+*Do.* Two changes, already in place:
+
+* "Machine-readable output" split into `US-35a`, with a `NOTE` on `US-35` explaining why
+  (`Outcome`'s own size, `P-11`'s commitment).
+* A `NOTE` on "Interactive-only commands degrade cleanly": unreachable until `/edit` or
+  `/history` exists, not unbuilt.
+
+*Done when.* `docs/user-stories.adoc` amended; every `US-35` scenario in scope is verifiable
+by the end of this plan; `asciidoctor` renders clean.
+
+*References.* `P-1`, `P-11`. `US-13`, `US-31`, `US-35a`.
+
+[#t2]
+== T2 `Outcome.isFailure()`: the general signal this story needs and `US-30` did not
+
+*Goal.* `ScriptDriver` must know, for *any* `Outcome` — not only the two DRL-submission
+shapes `ScriptRunner.run()` already recognizes — whether a line's own result is a failure, so
+it can decide the exit status and whether to stop. `US-30`'s own task plan named this
+explicitly as a predicted, deliberately-unbuilt need (`docs/tasks/M6/us-30.adoc`'s own
+"Out of scope" table): building it now, for the caller that actually needs it, is `P-4`
+followed rather than pre-empted a milestone early.
+
+*Do.*
+
+* `default boolean isFailure() { return false; }` on the `Outcome` sealed interface.
+* `@Override public boolean isFailure() { return true; }` on every record `TextRenderer`'s
+  own `switch` already comments as "an error, never suppressed by `--quiet`": `Rejected`,
+  `TypeRedefinitionFailed`, `FireFailed`, `UnknownCommand`, `DropRefused`, `SaveFailed`,
+  `EvalFailed`, `NotADefinition`, `ImportRebindingRefused`, `ClasspathRejected`,
+  `UnknownSetting`, `FileLoadRefused`.
+* `FileLoaded.isFailure()` reads its own state rather than being a static `true`/`false`:
+  `return failed() > 0;` — a `/open` with every definition succeeding is not a failure; one
+  with any failing is.
+* `Outcome.NonInteractiveConfirmationRefused` (new, `<<t4>>`) is `true` — added there, not
+  here, since the type does not exist until that task.
+* Every other variant keeps the interface's own default (`false`) — deliberately not
+  enumerated one by one: a future variant that genuinely needs `true` is caught the moment a
+  script exercises it and reports success where a human reading the same output would call it
+  a failure, the honest cost of a default rather than an exhaustive `switch` (which `P-12`
+  would otherwise demand, and which this method deliberately does not use, since "is this an
+  error" is not a claim every future variant is obligated to answer non-trivially).
+
+*First failing test.* `new Outcome.Rejected(List.of()).isFailure()` is `true`;
+`new Outcome.Defined(1, SnippetKind.RULE, "x", List.of()).isFailure()` is `false`;
+`new Outcome.FileLoaded("x", 1, 0, List.of()).isFailure()` is `false`, and the same
+constructor with `1` failed instead of `0` is `true`.
+
+*Done when.* One test per overridden variant (`P-17`), plus the `FileLoaded` conditional case
+proven both ways.
+
+*References.* `P-4`, `P-17`. `US-30`, `US-35`.
+
+[#t3]
+== T3 `ScriptRunner.replay(...)`: per-unit callback, additive to `run()`
+
+*Goal.* `run()` (`US-30`) batches every definition into one summary and never stops early —
+right for `/open`, wrong for a script that must render as it goes and stop at the first
+failure. Rather than bend `run()` to do both, add a second entry point beside it, sharing
+only the "which file line did this unit start on" tracking the two genuinely have in common.
+
+*Do.*
+
+* `ScriptRunner.replay(List<String> lines, Function<String, Optional<Outcome>> executor,
+  BooleanSupplier isPending, UnitHandler handler)`, `UnitHandler` a `@FunctionalInterface`
+  `boolean onUnit(int fileLine, Outcome outcome)` — returning `false` stops the replay
+  immediately, `true` continues to the next line.
+* Same start-line tracking `run()` already has (remember the file line when `isPending()` was
+  `false` before the call); no `currentIsCommand` distinction here — unlike `run()`, this
+  method does not judge command-versus-definition at all, because `US-35`'s own "a line fails
+  to compile or a rule throws" covers both, and it is `ScriptDriver`'s job (via
+  `Outcome.isFailure()`, `<<t2>>`) to decide what a failure means, not this primitive's.
+* End of input with a snippet still pending: `executor.apply("/cancel")` (the same cleanup
+  `run()` already performs), then one final callback with a synthetic `Outcome.Rejected`
+  naming the incomplete definition — reusing the existing failure shape rather than inventing
+  a new one only this path would ever construct.
+* `run()` itself: not one line changed. A test proving both methods coexist and neither
+  regresses the other closes this task (`P-11`).
+
+*First failing test.* `ScriptRunner.replay` fed `["declare Broken", "    age : notAType",
+"end", "declare Person", "    age : int", "end"]` against a real `Shell`, with a handler that
+always returns `false` (stop on first result): the callback fires exactly once, for the
+`Rejected` outcome at file line 1, and `Person` is never declared — proving the stop actually
+stops, not merely that failures are detected.
+
+*Done when.*
+
+* A handler that always returns `true` (the `--keep-going` shape) sees every unit, in order,
+  with the correct start line each time.
+* `US-30`'s own `ScriptRunnerTest` suite still passes unchanged.
+
+*References.* `P-11`, `P-17`. `US-30`, `US-35`.
+
+[#t4]
+== T4 `Shell.disableConfirmations()`: the non-interactive answer to `D-21`
+
+*Goal.* Close the milestone plan's own `<<confirmation>>` measurement: a script line that
+would ask `/save`/`/drop`'s own confirmation is, today, answered by whatever the *next* script
+line happens to say — silently reinterpreting the script rather than running it. A caller that
+knows no human is present must be able to say so.
+
+*Do.*
+
+* `void disableConfirmations()` on `Shell`, package-private, called once by `ScriptDriver`
+  (`<<t5>>`) immediately after construction — never by `OpenCommand` (`<<t1>>`'s own "out of
+  scope" entry: that command's behaviour does not change in this story).
+* In `handleCommand`, after a registered command's own `execute` returns: if confirmations are
+  disabled and `pendingConfirmation` is now present (the command just asked one), clear it
+  immediately and substitute `Outcome.NonInteractiveConfirmationRefused(question)` for
+  whatever the command itself returned — `question` read structurally off the two existing
+  confirmation shapes (`ConfirmationRequired.action()`, `OverwriteConfirmationRequired.path()`
+  prefixed "overwrite "), not by asking either command to know about non-interactive mode at
+  all. `DropCommand`/`SaveCommand` are untouched.
+* New `Outcome.NonInteractiveConfirmationRefused(String question)`, `isFailure() == true`
+  (`<<t2>>`), rendered by `TextRenderer` as an ordinary, never-suppressed error — `"<question>
+  needs confirmation, but no interactive session is available. Not run."`, `DropRefused`'s own
+  register.
+
+*First failing test.* Against a `Shell` with `disableConfirmations()` called and a file
+already on disk at the target path, `shell.execute("/save existing.drl")` returns
+`Outcome.NonInteractiveConfirmationRefused`, not `Outcome.OverwriteConfirmationRequired`, and
+the file on disk is unchanged.
+
+*Done when.*
+
+* The identical scenario against a `Shell` that never called `disableConfirmations()` still
+  returns `Outcome.OverwriteConfirmationRequired` and still resolves on the next line, exactly
+  as before (`P-11`: interactive behaviour is unchanged).
+* `/drop` on a declared type with live facts, non-interactively, is refused the same way,
+  proven by a second test — not assumed from `/save`'s own proof, since the two commands
+  construct their confirmations independently.
+
+*References.* `P-6`, `P-7`, `P-11`. `D-21`. `US-27`, `US-29`, `US-35`.
+
+[#t5]
+== T5 `ScriptDriver`: the non-interactive read loop
+
+*Goal.* `InteractiveDriver`'s sibling, not a flag on it (`P-9`: script mode is not a degraded
+interactive one) — no `Terminal`, no `LineReader`, no banner, no prompt, driving
+`ScriptRunner.replay` and returning the process exit status.
+
+*Do.*
+
+* `ScriptDriver(Shell shell, String sourceName, List<String> lines, boolean keepGoing,
+  PrintWriter out, PrintWriter err, boolean quiet)`. `sourceName` is the path for `-f`, or a
+  documented stand-in (`"<stdin>"`) for a pipe — what a failure's own "naming the file and
+  line" prefixes onto its message.
+* `int run()`: calls `shell.disableConfirmations()` once, then `ScriptRunner.replay(...)`
+  with a handler that, per unit: renders the outcome via the same `TextRenderer.render`
+  `InteractiveDriver` uses (`colorEnabled` always `false` — script output is redirected or
+  piped by construction, and `US-36`'s colour story never claims otherwise for this path);
+  writes to `err`, prefixed `sourceName + ":" + fileLine + ": "`, when `outcome.isFailure()`,
+  to `out` otherwise; returns `keepGoing || !outcome.isFailure()` to the handler contract
+  (`<<t3>>`) — continue unless this was a failure and `--keep-going` was not given.
+* Tracks whether any unit failed across the whole run (even under `--keep-going`, where
+  `replay` keeps going past individual failures) — the process exit status is `1` if any did,
+  `0` otherwise, never a partial-success code no story asks for.
+* Flushes both streams before returning; never closes `shell` — `DrlShell.call()`'s own
+  try-with-resources still owns that, unchanged from the interactive path.
+
+*First failing test.* A two-line script (`declare Person`/`... age : int`/`end` folded into
+one multi-line unit, then a rule referencing an undeclared field) driven through
+`ScriptDriver.run()` with `keepGoing = false`: the second, failing unit's own message appears
+on the captured `err` stream, nothing from a third line (added to prove it never ran) appears
+on either stream, and `run()` returns a non-zero value.
+
+*Done when.*
+
+* The identical script with `keepGoing = true` runs the third line too, and its own success
+  message appears on `out`.
+* A clean script (nothing fails) returns `0`, with every confirmation line's own text on
+  `out`, none on `err`.
+* `shell.disableConfirmations()` is proven called — a `/save` needing confirmation inside the
+  script is refused, not left pending, without a second unconsumed line in the script.
+
+*References.* `P-6`, `P-7`, `P-9`. `D-7`, `D-21`. `US-35`.
+
+[#t6]
+== T6 `DrlShell`: detect non-interactive mode and wire `ScriptDriver` in
+
+*Goal.* The measured fix for the milestone plan's own callouts 1 and 4: `-f` no longer builds
+a terminal with no input attached, and a piped stdin is recognized as non-interactive rather
+than falling through to `InteractiveDriver` with a banner and a prompt nobody asked for.
+
+*Do.*
+
+* `TerminalBuilder.builder().system(true).build()` unconditionally — the `scriptFile == null`
+  conditional that caused the hang (milestone plan callout 1) is removed outright, not
+  guarded; `<<measurements>>`'s own probe is what proves this is safe for every case, not only
+  the one that used to work.
+* `boolean nonInteractive = scriptFile != null || Terminal.TYPE_DUMB.equals(terminal.getType());`
+  computed once, immediately after the terminal exists.
+* Non-interactive branch: read `scriptFile`'s own lines (`Files.readAllLines`) if given, else
+  every line of `System.in` via a plain `BufferedReader` — never through the (now provably
+  dumb) `Terminal`'s own reader, and never building a `LineReader` at all, since no line-
+  editing feature applies to a script or a pipe. A missing or unreadable `-f` file is reported
+  on standard error and exits `2` (this project's existing convention for a command-line-level
+  failure, `--classpath`/`--drl`'s own current "not implemented" refusal), *before* a `Shell`
+  is even constructed — nothing to dispose of, no partial run.
+* Interactive branch: entirely unchanged — banner (unless `--quiet`), `LineReader`,
+  `InteractiveDriver`, `resolveTableWidth`.
+* `--keep-going` removed from the `unimplemented` options list; `--drl`/`--classpath` stay
+  exactly where they are (`US-32`'s own scope).
+
+*First failing test (`ShadedJarIT`).* `java -jar drlshell.jar -f scenario.dsh`, the exact
+script from `US-35`'s own worked example, run as a real subprocess with a real timeout —
+exits `0`, prints `Ann` and the query table, prints no banner and no `drl>` prompt anywhere
+in its output. Run first against the unfixed jar and observed to hang past the timeout
+(`P-2`) before this task exists.
+
+*Done when.*
+
+* The identical script piped on stdin with no `-f` produces the same output and exit code.
+* A script with a deliberately broken second line exits non-zero, and standard error (checked
+  separately from standard output) names the script's own path and the failing line.
+* `--version`/`--help` still exit without starting an engine (`US-32`'s own already-met
+  criterion) — proven unchanged, since this task touches the same method.
+
+*References.* `P-2`, `P-3`, `P-9`. `US-32`, `US-35`.
+
+[#t7]
+== T7 Suppress the engine's own startup log line
+
+*Goal.* `WARN KieProject - No files found for KieBase defaultKieBase` prints ahead of the
+banner on every start, interactive or not — the milestone plan's own `<<the-defect>>` callout
+3. `RuleBase` already captures the engine's stdout/stderr around every *build* (`C-5`); this
+line is logged during the `KieContainer`'s own *construction*, outside that window, through
+Drools' own logger (`org.drools.compiler.kie.builder.impl.KieProject`), not a stream `C-5`'s
+capture ever sees.
+
+*Do.* Narrow the SLF4J/logging configuration this project already ships (or, if none exists
+yet, the smallest one that does) to raise `org.drools.compiler.kie.builder.impl.KieProject`'s
+threshold above `WARN` for exactly this one logger — not a blanket suppression of every
+engine log line, which would bury a genuine warning a future defect might need. Verified by
+inspecting what logging backend is actually on the classpath (`kie-api`'s own transitive
+dependencies) before choosing a configuration mechanism, rather than assuming one.
+
+*First failing test (`ShadedJarIT`).* The captured output of a plain `/exit`-only run
+contains no line matching `KieProject`, checked against the *whole* captured stream, not by
+searching for an expected string elsewhere in it.
+
+*Done when.* Every other engine-level diagnostic this project's own tests already rely on
+(e.g. a genuine build failure's own captured message, `C-5`) still reaches its caller
+unchanged — this task narrows one specific logger, not `RuleBase`'s own capture behaviour.
+
+*References.* `P-3`. `C-5`. `US-35`.
+
+[#t8]
+== T8 Cucumber acceptance suite for US-35
+
+*Goal.* The story is not done until its own scenarios run against the packaged artifact —
+`ShadedJarIT`'s own discipline, the same rig `US-32`'s milestone-plan measurements already
+confirmed exists and needs no new infrastructure (`docs/tasks/M6/milestone-a-reproducible-
+session.adoc`'s own `<<m-process>>`).
+
+*Do.*
+
+* New `ShadedJarIT` cases (this story runs at the *process* boundary — `Shell`-level Cucumber
+  steps cannot observe an exit status or a stream split, so this is not a
+  `RunCucumberIT`-discovered `.feature` file the way every prior story's acceptance suite has
+  been; stated here rather than left for a reviewer to wonder why `src/test/resources/
+  features/` gains nothing for this story).
+* Scenarios, each a real subprocess launch with a real timeout: run a script file, exit `0`,
+  correct stdout; the same script piped with no `-f`; a failing line's error on stderr naming
+  the file and line, execution stopped, non-zero exit; the same script with `--keep-going`,
+  later lines still run; comments/blank lines ignored (already true via `US-30`'s own fix —
+  proven here at the process boundary, not re-derived); a missing `-f` file exits non-zero
+  with no hang.
+
+*Done when.*
+
+* Every `US-35` scenario in scope (per `<<t1>>`'s amendment) is proven against the real jar,
+  not only against `Shell`/`ScriptDriver` directly.
+* Each test was seen failing for the intended reason against the unfixed jar first (`P-2`) —
+  the hang itself is the first and most direct proof.
+* `mvn verify` green under both engine profiles; `ShadedJarIT` is not weakened.
+
+*References.* `P-1`, `P-2`, `P-3`. `US-32`, `US-35`.
+
+'''
+
+[appendix]
+= Definition of Done for the Story
+
+Beyond each task's own criteria, `US-35` is done only when Part II of the constitution is
+satisfied.
+
+[cols="1,6",options="header"]
+|===
+| ✓ | Check
+
+| ☐ | Every `US-35` scenario in scope runs and passes, and each was seen failing first
+      (`P-1`, `P-2`)
+| ☐ | `mvn clean verify` was actually run, against the packaged jar, under both engine
+      profiles; the result is reported as it was (`P-3`)
+| ☐ | `drlshell -f scenario.dsh` no longer hangs — proven with a real timeout, not merely
+      asserted to be fast (`P-9`)
+| ☐ | A piped stdin with no `-f` is recognized as non-interactive by the same
+      already-verified signal `resolveTableWidth`/`colorEnabled` use, not a new one
+| ☐ | A failure's own message on standard error names the source and the line the failing
+      unit began on, checked on the `err` stream alone, never mixed with `out`
+| ☐ | `--keep-going` continues past a failure; its absence stops at the first — both proven,
+      not only the default path
+| ☐ | A `/save`/`/drop` confirmation inside a script is refused outright, never left to
+      consume the script's next line — proven for both commands independently
+| ☐ | Interactive behaviour (banner, prompt, confirmations resolving on the next typed line)
+      is unchanged, proven by the existing `ShellTest`/`InteractiveDriver`-adjacent tests
+      still passing (`P-11`)
+| ☐ | The engine's own startup log line no longer reaches the terminal ahead of the banner,
+      on any path
+| ☐ | `US-35a` exists as its own story, split out before this story's own implementation
+      began, not left as an unbuilt scenario inside a story reported done (`P-1`)
+| ☐ | No abstraction added for a caller that does not exist — `Outcome.isFailure()`'s default
+      is `false`, not an exhaustive `switch` demanding every future variant answer it
+      (`P-4`, `P-12`'s own exhaustiveness discipline deliberately not invoked here)
+| ☐ | Any deviation from a principle is stated in the change description
+|===
