@@ -799,6 +799,50 @@ class TextRendererTest {
     }
 
     @Nested
+    @DisplayName("FireInterrupted (US-21)")
+    class FireInterruptedRendering {
+
+        @Test
+        @DisplayName("states the interruption first, then the wrapped outcome's own rendering "
+                + "in full — \"reports the interruption and how many activations had fired\"")
+        void statesInterruptionThenTheWrappedOutcome() {
+            Outcome.RulesFired inner = new Outcome.RulesFired(
+                    3, List.of(new Outcome.RuleFiring("looper", 3)), false, "");
+
+            String rendered = TextRenderer.render(new Outcome.FireInterrupted(inner), PLAIN).orElseThrow();
+
+            assertThat(rendered).containsIgnoringCase("interrupted")
+                    .contains("3 rule(s) fired:")
+                    .contains("\"looper\"  3");
+            assertThat(rendered.indexOf("interrupted", 0))
+                    .as("the interruption is stated before the fired count, not after")
+                    .isLessThan(rendered.indexOf("3 rule(s) fired"));
+        }
+
+        @Test
+        @DisplayName("never suppressed by --quiet — the fired count must always be visible, "
+                + "the same reasoning RulesFired's own rendering already follows")
+        void neverSuppressedByQuiet() {
+            Outcome.RulesFired inner = new Outcome.RulesFired(
+                    1, List.of(new Outcome.RuleFiring("looper", 1)), false, "");
+            TextRenderer.Options quiet = new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH);
+
+            assertThat(TextRenderer.render(new Outcome.FireInterrupted(inner), quiet)).isPresent();
+        }
+
+        @Test
+        @DisplayName("wraps AgendaGroupFired the same way, naming the focused group")
+        void wrapsAgendaGroupFiredTheSameWay() {
+            Outcome.AgendaGroupFired inner = new Outcome.AgendaGroupFired(
+                    "validate", 2, List.of(new Outcome.RuleFiring("validate", 2)), false, "");
+
+            String rendered = TextRenderer.render(new Outcome.FireInterrupted(inner), PLAIN).orElseThrow();
+
+            assertThat(rendered).containsIgnoringCase("interrupted").contains("validate");
+        }
+    }
+
+    @Nested
     @DisplayName("FireFailed (US-21 task T6)")
     class FireFailedRendering {
 

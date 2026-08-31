@@ -102,6 +102,7 @@ public final class TextRenderer {
             case Outcome.FireFailed failed -> Optional.of(fireFailed(failed, options));
             case Outcome.AgendaGroupFired fired -> Optional.of(agendaGroupFired(fired, options));
             case Outcome.AgendaGroupFireFailed failed -> Optional.of(agendaGroupFireFailed(failed, options));
+            case Outcome.FireInterrupted(var inner) -> Optional.of(fireInterrupted(inner, options));
             case Outcome.AgendaListed listed -> Optional.of(agendaListed(listed));
             // /query's entire answer (US-24 task T6) — same reasoning, not suppressed by --quiet.
             case Outcome.QueryResult result -> Optional.of(queryResult(result, options));
@@ -1117,6 +1118,20 @@ public final class TextRenderer {
         text.append(colorize(header, options));
         text.append("\nThe activation for this fact is now lost — re-insert or /update it to re-match.");
         return text.toString();
+    }
+
+    /**
+     * {@code /fire}/{@code /fire --agenda-group <g>} interrupted (US-21): a warning, not an
+     * error — the author asked for this — stated first, then {@code inner}'s own rendering in
+     * full (the story's own "reports the interruption and how many activations had fired", in
+     * that order), never gated on {@code --quiet}: {@link Outcome.RulesFired}/{@link
+     * Outcome.AgendaGroupFired} are never suppressed by it either (US-36's own "consequence
+     * output... printed" survives quiet mode, and the fired count travels with it).
+     */
+    private static String fireInterrupted(Outcome inner, Options options) {
+        String header = asWarning("Interrupted — the engine was halted.", options);
+        String innerText = render(inner, options).orElse("");
+        return innerText.isBlank() ? header : header + "\n" + innerText;
     }
 
     /**

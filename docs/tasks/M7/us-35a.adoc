@@ -1,0 +1,131 @@
+= Task Plan: US-35a Emit Machine-Readable Output
+
+:doctype: book
+:toc: left
+:toclevels: 2
+:sectnums:
+:sectnumlevels: 2
+:icons: font
+:source-highlighter: rouge
+:revnumber: 1.0
+:revdate: 2026-08-31
+
+[abstract]
+--
+The work needed to deliver `US-35a Emit machine-readable output` — the fourth decision the
+milestone plan itself left open (`<<json>>` in `docs/tasks/M7/milestone-a-shell-you-can-live-
+in.adoc`), and the only story in the whole milestone the plan said might honestly end it
+unbuilt.
+
+This is working material, not authority. `docs/constitution.adoc` governs *how*,
+`docs/user-stories.adoc` governs *what*, and `docs/solution-design.adoc` governs *how it is
+built*; where this plan disagrees with any of them, this plan is wrong. It may be deleted once
+the story is delivered.
+--
+
+== The decision this story had to make
+
+The milestone plan named two shapes and declined to pick one:
+
+. *One JSON shape per `Outcome` variant.* Faithful to `docs/solution-design.adoc`'s own original
+  `D-12` ("a ~60-line writer... switches over it exhaustively"), written when `Outcome` had
+  roughly a dozen variants. At fifty-nine, `P-11` freezes fifty-nine public shapes the moment
+  this ships — most of them never asked for by any caller, since nothing in this document names
+  a use case for, say, `/history`'s or `/globals`'s own JSON shape.
+. *A small versioned envelope with a documented core and a generic tail.* Additive by
+  construction (`P-11`'s own preference), less faithful — the boundary between "documented" and
+  "tail" is itself a promise that has to be stated, not silently drifted into (the milestone
+  plan's own "not acceptable" clause).
+
+**Design 2 was built**, with the boundary stated here and in `docs/solution-design.adoc`'s own
+corrected `D-12`: every `Outcome` gets `{"v":1,"ok":…,"kind":…,"message":…}`; `QueryResult`
+(the story's own named example), every `/fire`-shaped outcome (`RulesFired`, `FireFailed`,
+`AgendaGroupFired`, `AgendaGroupFireFailed`), and `Rejected` carry real structured fields on
+top. Everything else — including the two outcomes that wrap another one, `SessionRefreshed`
+(US-22) and `EditSubmitted` (US-13) — gets the envelope alone.
+
+=== Why this boundary, not a different six
+
+* *`QueryResult`* is the story's own quoted example ("query results... are emitted as JSON").
+* *The four `/fire`-shaped outcomes* are the other primary thing a script does, and their
+  per-rule breakdown (`byRule`) is genuinely structured data a rendered string loses — a CI
+  pipeline asking "did rule X fire, how many times" should not have to parse prose to find out.
+* *`Rejected`* is the primary failure diagnostic a CI pipeline needs a line/column from, to
+  annotate the offending line the way, for example, GitHub Actions' own `::error file=,line=::`
+  annotations expect. `TypeRedefinitionFailed` — a rarer, more specialized failure shape — was
+  deliberately left to the generic tail rather than given a seventh structured case; its own
+  `message` field still carries the full rendered text, diagnostics included as prose.
+* *Nothing about "which variants a script can actually reach"* was used as the boundary
+  literally — nearly every variant is reachable from a script in principle (any command can be
+  typed in one). The boundary actually drawn is narrower and more defensible: which variants
+  carry data a rendered string would *lose*, not merely repeat in a different font.
+
+== Why `message` is never suppressed by `--quiet`
+
+`TextRenderer.confirmation(options, text)` returns `Optional.empty()` when `quiet` is `true` —
+the mechanism `--quiet` uses to suppress an ordinary confirmation. `JsonRenderer` always calls
+`TextRenderer.render` with `quiet=false`, so `message` is present unconditionally, confirmed by
+construction: `confirmation`'s only suppression path is gated on that one boolean, so fixing it
+`false` makes suppression unreachable, not merely unlikely. `--quiet`'s own reason to exist —
+fewer lines for a human watching a terminal — has nothing to say about a downstream tool
+consuming one JSON object per line deterministically; the two concerns are orthogonal, not in
+tension, and `ShadedJarIT`'s own `formatJsonIgnoresQuiet` proves it directly rather than by
+reasoning about `confirmation`'s implementation alone.
+
+== Why no new interface, despite `solution-design.adoc`'s own "Strategy" framing
+
+The architecture diagram and the Design Patterns table both describe `OutcomeRenderer` as a
+Strategy with two implementations. No literal `interface OutcomeRenderer` exists, and none was
+added: `TextRenderer.render(Outcome, Options)` was already a static method, not an instance
+method on an interface, and `JsonRenderer.render(Outcome)` mirrors that exact shape rather than
+forcing both into a shared type for two call sites (`P-4`). The two classes *are* two renderings
+of one result — the diagram's own claim — just not through a Java interface neither needed
+before this story and neither gains a second caller by adding now.
+
+== Tasks
+
+[cols="1,3,4",options="header"]
+|===
+| # | Task | Notes
+
+| T1
+| `JsonRenderer`
+| The envelope plus the six structured cases, a hand-written recursive writer over a fixed set
+  of JDK value types (`D-12`, corrected). Failing test first: `JsonRendererTest`, one nested
+  class for the generic envelope (including the never-suppressed `message` and the escaping of
+  `"`/`\`/control characters), one for the six structured cases, one for the two-argument
+  `source`/`line` form.
+
+| T2
+| `--format` on `DrlShell`
+| A plain `String` option (`"text"`/`"json"`), validated manually rather than via picocli's own
+  enum support — the same "plain stderr message, exit 2" shape `-f`'s own missing-file check
+  already uses, reserved from picocli's "Usage:" banner (that banner is for a genuinely
+  *unknown* option, a different claim from a known option's out-of-range value). Validated
+  before even `-f`'s own file-read check: neither needs a `Shell`, but this needs nothing at
+  all, not even a file system call.
+
+| T3
+| Wire into `InteractiveDriver`/`ScriptDriver`/`reportStartupOutcome`
+| `OutputFormat` (new, package-private enum), threaded through all three render call sites.
+  Both drivers gained a `TEXT`-defaulting constructor overload rather than a new required
+  parameter at every existing call site — every pre-existing production and test call keeps
+  meaning exactly what it always meant (`P-11`). `ScriptDriver`'s own `source`/`line` become
+  structured JSON fields, never the text-format `"file:line: "` prefix, which would not be
+  valid JSON.
+
+| T4
+| Docs
+| `docs/user-stories.adoc`: the shape, decided, as its own `NOTE`. `docs/solution-design.adoc`:
+  `D-12` corrected in place, Component-to-Story-Map gains `JsonRenderer`, revision history.
+  `CLAUDE.md`: the "`US-35a` is done" paragraph.
+|===
+
+== Why `ShadedJarIT`, not a Cucumber feature
+
+`--format` is a `DrlShell`-level startup flag, read by `picocli` before any `Shell` exists —
+`ShellFixture` cannot reach it any more than it can reach `--drl`/`--classpath`, which use the
+identical acceptance layer for the identical reason. Four cases: JSON emitted per line for a
+successful script, a failure's JSON on stderr with `source`/`line` as structured fields (never a
+text-style prefix, which would break JSON parsing), `--quiet` having no effect on `--format
+json`, and an invalid `--format` value rejected before any `Shell` is constructed.

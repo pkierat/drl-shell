@@ -1475,15 +1475,16 @@ Anna is an adult
   "audit-customer"  1
 ----
 
-NOTE: *"Runaway rules can be interrupted"* is out of this story's build scope for now. No
-component in the current architecture owns halting a blocking `fireAllRules()` call from a
-second thread, and `InteractiveDriver`'s own Ctrl-C handling (`US-02`) only catches an
-interrupt raised by the blocking `reader.readLine()` call, never one raised while a command
-is already executing. Halting a genuinely runaway rule set needs `TerminalIo`
-(`solution-design.adoc`'s own `io` layer) to grow real signal handling, and something for
-`KieSession.halt()` to be called against from another thread while `/fire` blocks the first —
-genuine new architecture, not a `/fire` detail. Deferred to whichever story first builds that;
-see `docs/tasks/M1/us-21.adoc`.
+NOTE: *"Runaway rules can be interrupted" is built (M7, `solution-design.adoc` `D-23`).*
+`InteractiveDriver` registers a real `Terminal.handle(Signal.INT, ...)` once, before the read
+loop begins, active for exactly the window `reader.readLine()` is not — precisely the window
+`/fire` blocks in — and calls `KieSession.halt()` on it, from another thread, exactly as this
+scenario asks. Measured directly rather than assumed: an idle `halt()` (nothing firing) is a
+harmless no-op, and halting one from another thread while `fireAllRules()` blocks makes it
+return normally with the true partial count, never throw — closing the "no component owns
+this" gap the original text named. The interruption and the partial count are both reported,
+wrapped in `Outcome.FireInterrupted`; the session remains usable afterward, proven by a real,
+genuinely looping rule interrupted mid-fire in `InteractiveDriverTest`.
 
 NOTE: *"Pending work is visible"* was deferred in full, not half-built, and its own
 "detection half is cheap" claim did not survive contact with a real session (**correction,
@@ -2259,6 +2260,22 @@ output is usable by a caller that only needs an exit status, which is most of wh
 needs. Deliberately left unscoped beyond the one scenario the original text already had — the
 shape of a JSON `Outcome` encoding is this story's own design work, not something to pre-judge
 here.
+
+NOTE: *The shape, decided.* `docs/tasks/M7/milestone-a-shell-you-can-live-in.adoc`'s own
+`<<json>>` decision named two candidates and left the choice to this story: one JSON shape per
+`Outcome` variant (`P-11` then freezes fifty-nine of them forever), or a small versioned
+envelope with a documented core and a generic tail. The envelope was built: every `Outcome`
+gets `{"v":1,"ok":…,"kind":…,"message":…}` — `message` is the identical text a text-format run
+would print, always present regardless of `--quiet` (a downstream consumer needs one object per
+line, deterministically; `--quiet` is a text-formatting nicety with nothing to say about
+structured output). A stated, documented subset carries real structured fields on top:
+`QueryResult` (this story's own named example), every `/fire`-shaped outcome (`RulesFired`,
+`FireFailed`, `AgendaGroupFired`, `AgendaGroupFireFailed` — the other primary machine-actionable
+signal), and `Rejected` (the primary failure diagnostic a CI pipeline needs a line/column from).
+Every other variant is left to the envelope alone, named as such rather than silently — the
+milestone plan's own "not acceptable" clause, met by stating the boundary rather than letting a
+future reader discover it by omission. `docs/solution-design.adoc`'s own `D-12` is corrected in
+place to match.
 
 === US-36 Get concise feedback for every command
 

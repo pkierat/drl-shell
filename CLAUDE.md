@@ -853,6 +853,75 @@ correction predicted. Five things to know:
   rule it had already fired over, not only the newly (or newly changed) grouped one — stated
   as `US-22`'s own `P-1` amendment, not left to be discovered.
 
+**`US-35a` is done** ([`us-35a.adoc`](docs/tasks/M7/us-35a.adoc)) — "Emit machine-readable
+output," the `Could`-priority item the milestone plan itself said might honestly end the
+milestone unbuilt. `--format json` and `JsonRenderer` both ship. Three things to know:
+
+* **A small, versioned envelope with a documented core and a generic tail — not one JSON shape
+  per `Outcome` variant.** The milestone plan's own `<<json>>` decision left this choice to the
+  story; `docs/solution-design.adoc`'s original `D-12` had assumed the exhaustive-per-variant
+  shape, written when `Outcome` had roughly a dozen cases. At fifty-nine, freezing every one of
+  them under `P-11` the moment this shipped was a cost with no caller asking for it. Every
+  `Outcome` gets `{"v":1,"ok":…,"kind":…,"message":…}` — `message` the identical text
+  `TextRenderer` would print; a documented, *stated* subset carries real structured fields on
+  top: `QueryResult` (the story's own named example), every `/fire`-shaped outcome (the other
+  primary machine-actionable signal — the per-rule breakdown a rendered string would lose), and
+  `Rejected` (the primary failure diagnostic a CI pipeline needs a line/column from). Every
+  other variant, including the two that wrap another one (`SessionRefreshed`, `EditSubmitted`),
+  gets the envelope alone — named as such rather than silently, the milestone plan's own "not
+  acceptable" clause.
+* **`message` is never suppressed by `--quiet`, by construction, not by convention.**
+  `TextRenderer.confirmation`'s only suppression path is gated on one boolean;
+  `JsonRenderer` always renders with `quiet=false`, so suppression is unreachable, not merely
+  unlikely — confirmed directly (`ShadedJarIT.formatJsonIgnoresQuiet`), not only reasoned about.
+  A downstream tool needs one JSON object per line deterministically; `--quiet`'s own reason to
+  exist (fewer lines for a human watching a terminal) has nothing to say about that.
+* **`InteractiveDriver`/`ScriptDriver` both gained a `TEXT`-defaulting constructor overload,
+  not a new required parameter at every call site.** Every pre-existing production and test
+  call — five of the former, nine of the latter across both classes — keeps meaning exactly
+  what it always meant (P-11); only `DrlShell`'s own two real callers pass the parsed
+  `OutputFormat` explicitly. `--format`'s own validation runs before even `-f`'s own file-read
+  check: neither needs a `Shell`, but this needs nothing at all, not even a file system call —
+  a plain stderr message and exit 2, `-f`'s own missing-file shape, not picocli's "Usage:"
+  banner (reserved for a genuinely *unknown* option, a different claim from a known option's
+  out-of-range value). No Cucumber feature: `--format` is a `DrlShell`-level startup flag
+  `ShellFixture` cannot reach any more than `--drl`/`--classpath` can — `ShadedJarIT` is this
+  story's acceptance layer, the same one those two already use.
+
+**`US-21`'s own deferred "Runaway rules can be interrupted" fragment is done**
+([`us-21-interrupt.adoc`](docs/tasks/M7/us-21-interrupt.adoc)) — the last of the nine unbuilt
+fragments the milestone plan's own inventory named, closing at the same time as the milestone's
+own two remaining stories. Three things to know:
+
+* **`InteractiveDriver` registers `Terminal.handle(Signal.INT, ...)` once, before its own read
+  loop — never re-registered per iteration — because `readLine()` already saves and restores
+  whatever handler is installed around every one of its own blocking reads, confirmed by reading
+  `LineReaderImpl`'s own source rather than assumed.** This is what makes one handler correct
+  for the whole session: it is active for exactly the window `readLine()` is not, which is
+  exactly the window `/fire` blocks in, and US-02's own Ctrl-C-cancels-a-pending-snippet
+  behaviour (which depends on `readLine()`'s own handler) needed no change at all.
+* **`shell.session().halt()` is called unconditionally, and two things about it were measured,
+  not assumed: an idle `halt()` (nothing firing) never lingers into a later, unrelated fire, and
+  halting one from another thread while `fireAllRules()` blocks makes it return *normally* with
+  the true partial count — never throwing.** `AgendaInspector.fire`'s existing `Completed` path
+  needed no new exception handling; there is no separate "halted" shape, only whichever
+  fire-shaped outcome (`RulesFired`, `FireFailed`, `AgendaGroupFired`, `AgendaGroupFireFailed`)
+  the interrupted call already produced, now wrapped in the new `Outcome.FireInterrupted` — the
+  identical wrap-don't-extend shape `Outcome.SessionRefreshed` (US-22) and `Outcome.EditSubmitted`
+  (US-13) already established, for the identical reason (dozens of existing call sites on each
+  of the four, not worth touching for one rare side effect).
+* **A genuinely end-to-end test — this project's own fake, streams-backed `Terminal` raising a
+  signal from another thread while a real, CPU-bound fire blocks — hung reliably, and the real
+  cause, once traced, was the *test's* own timing, not this mechanism.** Polling for the
+  declared *type* to exist let the test's own interrupt land during the multi-line rule's own
+  compile or the following `/insert` — both of which reset the interrupt flag before `/fire`
+  ever started, silently erasing the request, after which the loop simply ran uninterrupted for
+  as long as its bound actually took. Polling for the *rule* (and separately the fact) fixed it
+  outright. `InteractiveDriver.interrupt()` — a package-private seam exposing exactly the logic
+  the registered handler invokes — is what `InteractiveDriverTest` calls directly, the same
+  "substitute at the API boundary a test harness cannot reach" discipline already established
+  for a keypress (`ShellCompleter`) and for prompt text (`InteractiveDriver.promptFor`).
+
 Two things from M3 worth knowing before touching the introspection or
 confirmation layers again:
 

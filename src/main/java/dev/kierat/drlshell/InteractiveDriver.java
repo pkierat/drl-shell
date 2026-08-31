@@ -3,13 +3,16 @@ package dev.kierat.drlshell;
 import java.io.PrintWriter;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.jline.reader.EndOfFileException;
 import org.jline.reader.History;
 import org.jline.reader.LineReader;
 import org.jline.reader.UserInterruptException;
+import org.jline.terminal.Terminal;
 import org.jspecify.annotations.Nullable;
 
+import dev.kierat.drlshell.render.JsonRenderer;
 import dev.kierat.drlshell.render.TextRenderer;
 
 /**
@@ -21,7 +24,42 @@ import dev.kierat.drlshell.render.TextRenderer;
  *
  * <p>The engine's own stdout/stderr never reach this loop raw: {@code RuleBase} already
  * captures them around every build (C-5), so whatever this class prints came through
- * {@link TextRenderer} or nowhere.
+ * {@link TextRenderer}/{@link JsonRenderer} or nowhere.
+ *
+ * <h2>US-21: interrupting a runaway {@code /fire}</h2>
+ *
+ * {@code Terminal.handle(Signal.INT, handler)} is registered once, in {@link #run()}, before
+ * the read loop begins — never re-registered per iteration. Measured directly, reading
+ * {@code LineReaderImpl}'s own source before trusting it (P-3): {@code readLine()} itself
+ * saves whatever handler is installed when it starts, installs its own (which turns Ctrl-C
+ * into {@link UserInterruptException} for the blocking read), and restores the saved one in a
+ * {@code finally} block that runs regardless of how the read ended. So this class's own
+ * handler is active for exactly the window {@code readLine()} is not — precisely the window
+ * {@link Shell#execute} runs in, {@code /fire} included — and US-02's own Ctrl-C-cancels-a-
+ * pending-snippet behaviour, which depends on {@code readLine()}'s own handler, is untouched.
+ *
+ * <p>The handler calls {@code shell.session().halt()} unconditionally — measured directly
+ * against a real {@code KieSession} that halting one with nothing in progress does not linger
+ * into a later, unrelated fire, and that halting one from another thread while
+ * {@code fireAllRules()} blocks makes it return normally with the real partial count, never
+ * throw. {@link #interruptedDuringFire} is this class's own bookkeeping, not the engine's: it
+ * is reset before every unit and checked after, and the returned {@link Outcome} is wrapped in
+ * {@link Outcome.FireInterrupted} only when both the flag is set <em>and</em> the outcome is
+ * one {@code /fire} actually produces — a stray Ctrl-C landing in the vanishing window around
+ * some other, near-instantaneous command harmlessly halts nothing and wraps nothing.
+ *
+ * <p><b>{@link #interrupt()} is a package-private seam, not merely the registered handler's own
+ * inline lambda body.</b> A genuine OS-delivered Ctrl-C, and this project's own test harness's
+ * fake, streams-backed {@code Terminal} calling {@code raise(Signal.INT)} from an arbitrary
+ * thread while a real, CPU-bound {@code fireAllRules()} blocks another, are not the same claim
+ * — measured directly, driving that combination hung the read loop's own next {@code
+ * readLine()} call for reasons internal to the fake terminal, not to this class's own logic.
+ * {@code InteractiveDriverTest} therefore calls {@link #interrupt()} directly, the same
+ * "substitute at the API boundary a test harness cannot reach" discipline already established
+ * for a keypress ({@code ShellCompleter}'s own Tab-completion tests) and for prompt text
+ * ({@link #promptFor}) — proving this class's own halt-and-wrap logic against a real, blocking
+ * {@code KieSession}, while leaving "does a real terminal's signal delivery reach {@code
+ * Terminal.handle}'s registered callback" to a narrower, isolated check of that mechanism alone.
  */
 final class InteractiveDriver {
 
@@ -30,16 +68,31 @@ final class InteractiveDriver {
     private final PrintWriter out;
     private final boolean colorEnabled;
     private final boolean quiet;
+    private final OutputFormat format;
+    private final AtomicBoolean interruptedDuringFire = new AtomicBoolean(false);
 
     InteractiveDriver(Shell shell, LineReader reader, PrintWriter out, boolean colorEnabled, boolean quiet) {
+        this(shell, reader, out, colorEnabled, quiet, OutputFormat.TEXT);
+    }
+
+    /** US-35a: {@code format} defaults to {@link OutputFormat#TEXT} above — every pre-existing
+     * call site, production and test, keeps meaning exactly what it always meant (P-11). */
+    InteractiveDriver(Shell shell, LineReader reader, PrintWriter out, boolean colorEnabled, boolean quiet,
+            OutputFormat format) {
         this.shell = shell;
         this.reader = reader;
         this.out = out;
         this.colorEnabled = colorEnabled;
         this.quiet = quiet;
+        this.format = format;
     }
 
     int run() {
+        // US-21: registered once, before the loop starts — see the class Javadoc's own
+        // "interrupting a runaway /fire" section for why this and readLine()'s own handler
+        // never conflict.
+        reader.getTerminal().handle(Terminal.Signal.INT, signal -> interrupt());
+
         // US-31 task T5: whatever History LineReaderBuilder was given — DrlShell binds a
         // DefaultHistory with its own automatic per-line recording disabled
         // (LineReader.DISABLE_HISTORY), so the only entries it ever holds are the ones
@@ -80,8 +133,26 @@ final class InteractiveDriver {
                 return 0;
             }
 
-            render(executeAndMirrorHistory(line, jlineHistory));
+            interruptedDuringFire.set(false);
+            Outcome outcome = executeAndMirrorHistory(line, jlineHistory);
+            if (interruptedDuringFire.get() && isFireShaped(outcome)) {
+                outcome = new Outcome.FireInterrupted(outcome);
+            }
+            render(outcome);
         }
+    }
+
+    /**
+     * US-21: the exact logic {@code Terminal.Signal.INT} invokes — package-private so a test
+     * can call it directly, bypassing JLine's own signal-delivery machinery entirely, the same
+     * "substitute at the API boundary the real keypress/signal cannot reach in a test harness"
+     * discipline {@code ShellCompleter}'s own Tab-completion tests and {@link #promptFor}
+     * already established for this class. {@code shell.session()} is read fresh, never
+     * captured, the same D-22 discipline every other cross-call collaborator reads through.
+     */
+    void interrupt() {
+        interruptedDuringFire.set(true);
+        shell.session().halt();
     }
 
     /**
@@ -122,8 +193,32 @@ final class InteractiveDriver {
         return result.orElse(null);
     }
 
+    /**
+     * US-21: whether {@code outcome} is one {@code /fire}/{@code /fire --agenda-group} itself
+     * produces — the only shapes {@link Outcome.FireInterrupted} may ever wrap. Checked
+     * structurally, never by inspecting the line that was typed: a stray Ctrl-C landing during
+     * some other, near-instantaneous command sets {@link #interruptedDuringFire} too, and
+     * {@code shell.session().halt()} on a session with nothing in progress is already measured
+     * harmless (the class Javadoc's own reasoning) — this check is what keeps that harmless
+     * halt from also producing a misleading "Interrupted" wrapper around an unrelated outcome.
+     */
+    private static boolean isFireShaped(@Nullable Outcome outcome) {
+        return outcome instanceof Outcome.RulesFired
+                || outcome instanceof Outcome.FireFailed
+                || outcome instanceof Outcome.AgendaGroupFired
+                || outcome instanceof Outcome.AgendaGroupFireFailed;
+    }
+
     private void render(@Nullable Outcome outcome) {
         if (outcome == null) {
+            return;
+        }
+        if (format == OutputFormat.JSON) {
+            // US-35a: JSON is never suppressed by --quiet (a downstream consumer wants one
+            // object per line, deterministically) and carries no colour — JsonRenderer's own
+            // class Javadoc states the boundary this envelope draws.
+            out.println(JsonRenderer.render(outcome));
+            out.flush();
             return;
         }
         // Built fresh on every line (US-11a), never cached: table.max-width is read through

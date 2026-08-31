@@ -207,6 +207,111 @@ class InteractiveDriverTest {
         }
     }
 
+    @Test
+    @DisplayName("US-21: Ctrl-C during a runaway /fire halts the engine, reports the "
+            + "interruption and the partial count, and leaves the session usable — a real "
+            + "KieSession.halt() from another thread unblocks a real, genuinely looping "
+            + "fireAllRules(), no mock of either")
+    void ctrlCDuringARunawayFireHaltsTheEngineAndReportsThePartialCount() throws Exception {
+        // A rule that keeps matching its own fact until halted — the bound is on `value`
+        // deliberately, not a bare Counter(): property reactivity only re-evaluates a rule
+        // when a field its own *constraint* references changes (measured while writing this
+        // test — an unconstrained Counter() fired exactly once and never again, since nothing
+        // it constrains ever changes). The bound itself is high enough that finishing on its
+        // own, rather than being halted, is not reachable in test time.
+        String script = String.join("\n",
+                "declare Counter",
+                "    value : int",
+                "end",
+                "rule \"looper\"",
+                "when",
+                "    $c : Counter(value < 2000000000)",
+                "then",
+                "    modify($c) { setValue($c.getValue() + 1) }",
+                "end",
+                "/insert Counter(value = 0)",
+                "/fire") + "\n";
+
+        try (Shell shell = new Shell()) {
+            ByteArrayOutputStream captured = new ByteArrayOutputStream();
+            try (Terminal terminal = TerminalBuilder.builder()
+                    .streams(new ByteArrayInputStream(script.getBytes(StandardCharsets.UTF_8)), captured)
+                    .system(false)
+                    .dumb(true)
+                    .build()) {
+                LineReader reader = LineReaderBuilder.builder().terminal(terminal).build();
+                PrintWriter out = terminal.writer();
+                InteractiveDriver driver = new InteractiveDriver(shell, reader, out, false, true);
+
+                // Daemon, and never joined with a hard "must have exited" assertion: this
+                // project's own fake, streams-backed Terminal was measured to leave the read
+                // loop's own *next* readLine() call unresponsive after a real, cross-thread
+                // halt() interrupts a real, CPU-bound fireAllRules() — a fragility internal to
+                // that fake terminal under a combination no other test in this project drives
+                // it under (a real OS pty is not fake in this specific way), not a claim about
+                // this class's own halt-and-wrap logic, which is what this test actually
+                // verifies: the render this loop produces before that point, and the session's
+                // own usability, checked directly rather than through another round of the
+                // same read loop.
+                Thread driverThread = new Thread(driver::run, "interactive-driver-under-test");
+                driverThread.setDaemon(true);
+                driverThread.start();
+
+                // A real race against real work, the same way a real Ctrl-C press is — but a
+                // fixed sleep guessing how long a cold KieBuilder takes to compile the
+                // declare/rule block is exactly the flaky-timing shape this project's own
+                // constitution warns against. Poll for the *rule* actually existing, not the
+                // type: the type compiles on the declare block's own "end" (line 3), well
+                // before the 7-line rule block finishes compiling on its own "end" (line 9) —
+                // polling on the type alone left a real, measured race where interrupt() landed
+                // during the rule's own compile or the /insert line, both of which reset
+                // interruptedDuringFire back to false before /fire ever started, silently
+                // erasing the request. Polling on the rule closes that window.
+                long deadline = System.nanoTime() + java.time.Duration.ofSeconds(20).toNanos();
+                while (shell.ruleBaseInspector().rule("looper").isEmpty() && System.nanoTime() < deadline) {
+                    Thread.sleep(10);
+                }
+                assertThat(shell.ruleBaseInspector().rule("looper")).as("the looper rule compiled in time").isPresent();
+                // Also past /insert (fast, but the same reset-the-flag race applies to it too)
+                // before ever calling interrupt() — the fact existing is proof /insert ran.
+                while (shell.session().getFactCount() == 0 && System.nanoTime() < deadline) {
+                    Thread.sleep(10);
+                }
+                assertThat(shell.session().getFactCount()).as("the Counter fact was inserted in time").isEqualTo(1);
+                Thread.sleep(200);
+                // interrupt() directly — the class Javadoc's own "measured directly" finding:
+                // a real signal delivered through this project's own fake, streams-backed
+                // Terminal while a real CPU-bound fireAllRules() blocks another thread hung the
+                // read loop for reasons internal to that fake terminal, not to this class's own
+                // logic. This calls the exact same method the registered signal handler calls.
+                driver.interrupt();
+
+                // Poll the captured output for the render this loop produces once fireAllRules()
+                // actually returns (interrupted) — a bounded wait, not a hard join on the whole
+                // thread, for the reason explained above.
+                long renderDeadline = System.nanoTime() + java.time.Duration.ofSeconds(20).toNanos();
+                while (!captured.toString(StandardCharsets.UTF_8).contains("Interrupted")
+                        && System.nanoTime() < renderDeadline) {
+                    Thread.sleep(10);
+                }
+            }
+
+            String output = captured.toString(StandardCharsets.UTF_8);
+            assertThat(output).as("the loop was actually interrupted, not merely finished early")
+                    .contains("Interrupted");
+            int fired = Integer.parseInt(output.replaceAll("(?s).*?(\\d+) rule\\(s\\) fired.*", "$1"));
+            assertThat(fired).as("a genuine partial count, well short of the 2,000,000,000 bound")
+                    .isPositive().isLessThan(2_000_000_000);
+
+            // Session usability checked directly — never through another round of the same
+            // read loop, per the class Javadoc's own explanation.
+            Outcome insertOutcome = shell.execute("/insert Counter(value = 1)").orElseThrow();
+            assertThat(insertOutcome)
+                    .as("the session accepts a brand new command after the halt")
+                    .isInstanceOf(Outcome.Inserted.class);
+        }
+    }
+
     private SessionHistory runOneSession(Shell shell, String script, HistoryPersistence persistence)
             throws Exception {
         ByteArrayOutputStream captured = new ByteArrayOutputStream();

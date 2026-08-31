@@ -6,7 +6,7 @@
 :sectnumlevels: 3
 :icons: font
 :source-highlighter: rouge
-:revnumber: 1.26
+:revnumber: 1.28
 :revdate: 2026-08-31
 
 [abstract]
@@ -27,6 +27,45 @@ running it — see <<constraints>>. Nothing in that section is inference.
 [cols="1,1,4",options="header"]
 |===
 | Version | Date | Change
+
+| 1.28 | 2026-08-31
+| `US-21`'s own deferred "Runaway rules can be interrupted" fragment ships (`D-23`, new).
+  `InteractiveDriver` registers `Terminal.handle(Signal.INT, ...)` once, before the read loop —
+  measured against `LineReaderImpl`'s own source that this and `readLine()`'s own Ctrl-C
+  handling never conflict, since `readLine()` saves/restores whatever handler was installed
+  around its own blocking read. The handler calls `shell.session().halt()` unconditionally;
+  measured directly that an idle `halt()` is a harmless no-op and that halting from another
+  thread makes a blocking `fireAllRules()` return normally with the real partial count, never
+  throw — no new exception handling needed. `Outcome.FireInterrupted` wraps whichever
+  fire-shaped outcome the halted call produced, the same wrap-don't-extend shape
+  `Outcome.SessionRefreshed`/`Outcome.EditSubmitted` already established. **A genuinely
+  end-to-end test — this project's own fake Terminal raising a signal from another thread
+  while a real fire blocks — hung reliably, for reasons internal to that fake terminal, not
+  this mechanism**; `InteractiveDriverTest` instead calls the new package-private
+  `InteractiveDriver.interrupt()` directly, proving the real halt-and-wrap logic against a
+  real, genuinely looping rule, the same "substitute at the API boundary" discipline already
+  used for Tab completion and prompt text. No Cucumber feature: entirely behaviour above
+  `Shell.execute` (D-7), the same reasoning `US-13`/`US-31` already gave.
+
+| 1.27 | 2026-08-31
+| `US-35a` (`docs/tasks/M7/us-35a.adoc`) ships — "Emit machine-readable output," the `Could`-
+  priority item the milestone plan itself said might honestly end the milestone unbuilt.
+  `--format json` and `JsonRenderer` (new, `render` package): a small, versioned envelope
+  (`{"v":1,"ok":…,"kind":…,"message":…}`, `message` the identical text `TextRenderer` would
+  print) with a stated, documented subset carrying real structured fields on top —
+  `QueryResult`, every `/fire`-shaped outcome, `Rejected` — chosen over one shape per `Outcome`
+  variant precisely because `Outcome` has grown to fifty-nine of them, and `P-11` would freeze
+  every one the moment this shipped. `D-12` is corrected in place: written for a dozen variants,
+  now describing the envelope instead, with the "hand-written, not Jackson" reasoning intact
+  regardless of which shape won (a fixed, closed set of JDK value types, not the `Outcome`
+  hierarchy itself, is what stays small enough for a hand-rolled writer). `--format`'s own
+  validation is the cheapest possible startup check, ahead of even `-f`'s own file-read check —
+  neither needs a `Shell`, but this needs nothing at all. `InteractiveDriver`/`ScriptDriver`
+  both gained an `OutputFormat` constructor parameter with a `TEXT`-defaulting overload, so
+  every pre-existing call site, production and test, keeps meaning exactly what it always meant
+  (`P-11`). No Cucumber feature: `--format` is a `DrlShell`-level startup flag `ShellFixture`
+  cannot reach any more than `--drl`/`--classpath` can — `ShadedJarIT` is this story's
+  acceptance layer, the same one those two already use.
 
 | 1.26 | 2026-08-31
 | `US-22` (`docs/tasks/M7/us-22.adoc`) ships — "Fire a single agenda group," third of Wave 3
@@ -2388,9 +2427,23 @@ the append-only design itself is sound. See <<c17>> for the argument that must b
 [#d12]
 === D-12 Hand-written JSON writer, not Jackson
 
-The `Outcome` hierarchy is small, closed and rendered by code that already switches over it
-exhaustively. A ~60-line writer inside `JsonRenderer` avoids Jackson's transitive weight
-and reflection for no loss of capability. Revisit if the shape ever stops being closed.
+*Written when `Outcome` had roughly a dozen variants; corrected building `US-35a` (M7), at
+fifty-nine.* The paragraph below assumed a JSON shape for every variant, switched over
+exhaustively — the milestone plan's own `<<json>>` decision (`docs/tasks/M7/milestone-a-shell-
+you-can-live-in.adoc`) found that assumption itself was the cost: `P-11` would freeze fifty-nine
+public shapes the moment this shipped, most of them never asked for by any caller. What ships
+instead is a small, versioned envelope — every `Outcome` gets `{"v":1,"ok":…,"kind":…,
+"message":…}`, `message` the identical text `TextRenderer` would print — with a stated,
+documented subset carrying real structured fields on top (`QueryResult`, every `/fire`-shaped
+outcome, `Rejected`); everything else gets the envelope alone, named as such rather than
+silently (`docs/tasks/M7/us-35a.adoc`).
+
+*The reasoning below still holds regardless of which shape won, and is why `JsonRenderer`
+remains hand-written rather than adopting Jackson now that the shape changed:* the value tree
+this class ever produces is a fixed set of JDK types (an ordered map, a list, a string, a
+boolean, an integer, or `null`), so a small recursive writer covers it with no reflection and
+no transitive dependency, whether it is serializing fifty-nine hand-matched shapes or one
+envelope plus six. Revisit only if that value-tree shape itself stops being closed.
 
 [#d14]
 === D-14 One construction path: `/insert` and `/update` both evaluate a value expression
@@ -2737,6 +2790,64 @@ because both of those deliberately keep their id sequence monotonic and `/reset`
 does not. `replaceRuleBase()` also gained what no caller had needed of it before: it replays the
 discarded rule base's classpath entries onto the fresh one, so `/reset`'s own "the session
 classpath is preserved" holds without a second mechanism.
+
+[#d23]
+=== D-23 Interrupting a runaway `/fire`: one signal handler, one flag, one wrapper
+
+*Built for `US-21`'s own deferred "Runaway rules can be interrupted" fragment, M7.* That
+scenario was deferred at M1 with a stated reason: nothing owned halting a blocking
+`fireAllRules()` from a second thread, and `InteractiveDriver`'s own Ctrl-C handling only caught
+an interrupt raised by the blocking `reader.readLine()` call, never one raised while a command
+was already executing.
+
+*The mechanism, measured before trusting it (P-3).* `Terminal.handle(Signal.INT, handler)` —
+`jline-terminal`'s own documented way to register a signal callback independent of a blocking
+read — is registered once, in `InteractiveDriver.run()`, before the read loop begins. Reading
+`LineReaderImpl`'s own source (not assuming its behaviour) showed why this and `readLine()`'s
+own handling never conflict: `readLine()` itself saves whatever handler is installed when it
+starts, installs its own (which turns Ctrl-C into `UserInterruptException` for the blocking
+read alone), and restores the saved one in a `finally` block that runs regardless of how the
+read ended. So `InteractiveDriver`'s own handler is active for exactly the window `readLine()`
+is not — precisely the window `Shell.execute` runs in, `/fire` included — and US-02's own
+Ctrl-C-cancels-a-pending-snippet behaviour, which depends on `readLine()`'s own handler, needed
+no change.
+
+The handler calls `shell.session().halt()` unconditionally, read fresh each time rather than
+captured (`D-22`'s own discipline, extended here to a plain method call). Measured directly
+against a real `KieSession`, not assumed from the API's own Javadoc: halting one with nothing
+in progress does not linger into a later, unrelated fire (an idle `halt()` is a safe no-op), and
+halting one from another thread while `fireAllRules()` blocks makes it return *normally* with
+the real partial count — it never throws. `AgendaInspector.fire`'s existing `Completed` path
+therefore needed no new exception handling at all; there is no separate "halted" shape to
+invent, only whichever fire-shaped outcome the interrupted call already produced.
+
+*`InteractiveDriver`'s own bookkeeping, not the engine's.* A single `AtomicBoolean`
+(`interruptedDuringFire`) is reset before every unit and checked after; the returned `Outcome`
+is wrapped in `Outcome.FireInterrupted` only when both the flag is set *and* the outcome is
+structurally one of the four fire-shaped variants (`RulesFired`, `FireFailed`,
+`AgendaGroupFired`, `AgendaGroupFireFailed`) — never by inspecting the line that was typed. A
+stray Ctrl-C landing in the vanishing window around some other, near-instantaneous command
+harmlessly halts nothing (the idle-halt measurement above) and wraps nothing (the structural
+check). `Outcome.FireInterrupted` wraps rather than extends any of the four, the identical
+shape `Outcome.SessionRefreshed` (`US-22`) and `Outcome.EditSubmitted` (`US-13`) already
+established for "an existing outcome, plus one more fact the caller needs" — touching a record
+with dozens of call sites for one construct's own rare side effect is the wrong trade.
+
+*What this project's own test harness cannot do, and what it does instead.* A genuinely
+end-to-end test — this project's own fake, streams-backed `Terminal` calling
+`raise(Signal.INT)` from an arbitrary thread while a real, CPU-bound `fireAllRules()` blocks
+another — was attempted and hung, reliably, for reasons internal to that fake terminal's own
+handling of the combination, not to this mechanism: reading a real pty is not fake in the same
+way. `InteractiveDriverTest` instead calls `InteractiveDriver.interrupt()` directly — a
+package-private seam exposing exactly the logic the registered signal handler invokes — the
+same "substitute at the API boundary a test harness cannot reach" discipline already
+established for a keypress (`ShellCompleter`'s own Tab-completion tests) and for prompt text
+(`InteractiveDriver.promptFor`). This proves the real halt-and-wrap logic against a real,
+genuinely looping rule and a real, blocking `KieSession`, while leaving "does a real terminal's
+own signal delivery reach `Terminal.handle`'s registered callback" to a narrower, already-
+measured check of that mechanism alone (JLine's own documented contract, confirmed by reading
+`LineReaderImpl`'s source, not by fighting a fake terminal under a load no other test in this
+project drives it under).
 
 == Design Patterns
 
@@ -3181,7 +3292,7 @@ built too, for `US-03`; the swap itself is not, and stays its own story.
 | `SessionClassLoader` | US-04
 | `ResetCommand` | US-03
 | Session-supplier indirection (<<d22>>) | US-03, US-04, and <<open>>'s question 12
-| `OutcomeRenderer` | US-25, US-28, US-35, US-36
+| `OutcomeRenderer`, `JsonRenderer` | US-25, US-28, US-35, US-35a, US-36
 | `GlobalCommand`, `GlobalsCommand` | US-11
 | `Settings` | US-11a
 | `OpenCommand`, `ScriptRunner` | US-30

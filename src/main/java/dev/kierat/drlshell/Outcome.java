@@ -256,6 +256,25 @@ public sealed interface Outcome {
     }
 
     /**
+     * US-21: Ctrl-C was pressed while {@code inner}'s own fire was in progress, and
+     * {@code InteractiveDriver} halted the engine (the only layer that constructs this — D-7,
+     * {@code Shell}/{@code AgendaInspector} know nothing of terminals or signals). {@code
+     * inner} is whichever fire-shaped outcome the halted call actually produced ({@link
+     * RulesFired}, {@link FireFailed}, {@link AgendaGroupFired} or {@link
+     * AgendaGroupFireFailed}) — {@code KieSession.fireAllRules()} returns normally with the
+     * real partial count once halted from another thread, measured directly, never throwing,
+     * so there is no separate "halted" shape to invent; this wraps whatever {@code inner}
+     * already is. {@code isFailure()} defers to it — an interrupted fire is not itself a
+     * failure (the author asked for it), but a consequence that also threw around the same
+     * moment still is.
+     */
+    record FireInterrupted(Outcome inner) implements Outcome {
+        @Override public boolean isFailure() {
+            return inner.isFailure();
+        }
+    }
+
+    /**
      * {@code /agenda} (US-22): every pending activation, grouped by agenda group (the default
      * group renders as {@code "MAIN"}, {@code kie-api}'s own name for it — {@code
      * AgendaGroup.MAIN}), each group's own entries in firing order (salience descending, ties

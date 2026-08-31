@@ -364,6 +364,68 @@ class ShadedJarIT {
     }
 
     @Test
+    @DisplayName("US-35a: --format json emits one JSON object per line on stdout, never the "
+            + "coloured/table text a text-format run would")
+    void formatJsonEmitsOneObjectPerLine() throws Exception {
+        Path script = tempDir.resolve("scenario.dsh");
+        Files.writeString(script, """
+                declare Person name : String; age : int; end
+                /insert Person(name = "Ann", age = 30)
+                """);
+
+        SplitResult result = launchSplit("", "-f", script.toString(), "--format", "json");
+
+        assertThat(result.exitCode()).isZero();
+        assertThat(result.stdout())
+                .as("one compact JSON object per line, not the coloured/table text a text-format run would print")
+                .contains("\"kind\":\"Defined\"").contains("\"kind\":\"Inserted\"")
+                .doesNotContain(DrlShell.PROMPT.strip());
+    }
+
+    @Test
+    @DisplayName("US-35a: a failing line's JSON reaches stderr with source/line as structured "
+            + "fields, ok:false — never a text-style \"file:line:\" prefix, which would not be "
+            + "valid JSON")
+    void formatJsonFailureReachesStderrWithStructuredLocation() throws Exception {
+        Path script = tempDir.resolve("fail.dsh");
+        Files.writeString(script, """
+                declare Broken age : notAType; end
+                """);
+
+        SplitResult result = launchSplit("", "-f", script.toString(), "--format", "json");
+
+        assertThat(result.exitCode()).isNotZero();
+        assertThat(result.stderr()).contains("\"ok\":false")
+                .contains("\"source\":\"" + script + "\"")
+                .contains("\"line\":1");
+        assertThat(result.stderr()).doesNotStartWith(script + ":1:");
+    }
+
+    @Test
+    @DisplayName("US-35a: --quiet has no effect on --format json — every outcome still gets "
+            + "its own JSON object, since a downstream consumer needs one per line")
+    void formatJsonIgnoresQuiet() throws Exception {
+        Path script = tempDir.resolve("scenario.dsh");
+        Files.writeString(script, """
+                declare Person name : String; age : int; end
+                """);
+
+        SplitResult result = launchSplit("", "-f", script.toString(), "--format", "json", "--quiet");
+
+        assertThat(result.stdout()).contains("\"kind\":\"Defined\"");
+    }
+
+    @Test
+    @DisplayName("US-35a: an invalid --format value is rejected before any Shell is "
+            + "constructed, exit 2, naming the bad value")
+    void invalidFormatValueIsRejectedCleanly() throws Exception {
+        Result result = launch("", "--format", "xml");
+
+        assertThat(result.exitCode()).isEqualTo(2);
+        assertThat(result.output()).contains("--format").contains("xml");
+    }
+
+    @Test
     @DisplayName("the engine's own configuration files survive shading")
     void engineConfigurationFilesSurvive() throws Exception {
         try (JarFile jar = new JarFile(JAR.toFile())) {

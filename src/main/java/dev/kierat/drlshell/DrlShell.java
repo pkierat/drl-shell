@@ -20,6 +20,7 @@ import picocli.CommandLine;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 
+import dev.kierat.drlshell.render.JsonRenderer;
 import dev.kierat.drlshell.render.TextRenderer;
 
 /**
@@ -73,12 +74,36 @@ public final class DrlShell implements Callable<Integer> {
             description = "Suppress per-command confirmations (US-36).")
     private boolean quiet;
 
+    @Option(names = "--format", paramLabel = "<format>", defaultValue = "text",
+            description = "Output format: text (default) or json, for downstream tooling (US-35a).")
+    private String formatOption;
+
+    // Parsed from formatOption once, in call(), before either driver or reportStartupOutcome
+    // needs it — never re-parsed, and never null past that point.
+    private OutputFormat format;
+
     public static void main(String[] args) {
         System.exit(new CommandLine(new DrlShell()).execute(args));
     }
 
     @Override
     public Integer call() throws Exception {
+        // US-35a: the cheapest possible startup validation, ahead of even -f's own file-read
+        // check — neither needs a Shell, but this needs nothing at all, not even a file system
+        // call. A plain stderr message and exit 2, the same shape -f's own missing-file check
+        // already uses, not picocli's "Usage:" banner: that banner is reserved for a genuinely
+        // unknown option (ShadedJarIT's own pinned scenario), and --format is a known option
+        // with an out-of-range value, a different claim.
+        format = switch (formatOption) {
+            case "text" -> OutputFormat.TEXT;
+            case "json" -> OutputFormat.JSON;
+            default -> null;
+        };
+        if (format == null) {
+            System.err.println("--format must be 'text' or 'json', not '" + formatOption + "'");
+            return 2;
+        }
+
         // US-35: -f never needs a Terminal at all — it reads a named file, not standard
         // input — so building one for it is exactly the defect that used to hang forever
         // (TerminalBuilder.system(false) with nothing attached, milestone plan's own
@@ -143,9 +168,13 @@ public final class DrlShell implements Callable<Integer> {
     }
 
     private Optional<Integer> reportStartupOutcome(Outcome outcome) {
-        TextRenderer.Options options = new TextRenderer.Options(false, quiet, TextRenderer.DEFAULT_TABLE_WIDTH);
-        TextRenderer.render(outcome, options)
-                .ifPresent((outcome.isFailure() ? System.err : System.out)::println);
+        String text = format == OutputFormat.JSON
+                ? JsonRenderer.render(outcome)
+                : TextRenderer.render(outcome,
+                        new TextRenderer.Options(false, quiet, TextRenderer.DEFAULT_TABLE_WIDTH)).orElse(null);
+        if (text != null) {
+            (outcome.isFailure() ? System.err : System.out).println(text);
+        }
         return outcome.isFailure() ? Optional.of(1) : Optional.empty();
     }
 
@@ -155,7 +184,7 @@ public final class DrlShell implements Callable<Integer> {
         // A script's own table width is never read from a live terminal — there isn't
         // one — DEFAULT_TABLE_WIDTH is what a dumb/absent terminal already falls back to.
         shell.primeTableMaxWidth(TextRenderer.DEFAULT_TABLE_WIDTH);
-        return new ScriptDriver(shell, sourceName, lines, keepGoing, out, err, quiet).run();
+        return new ScriptDriver(shell, sourceName, lines, keepGoing, out, err, quiet, format).run();
     }
 
     private Integer runInteractive(Shell shell, Terminal terminal) {
@@ -198,7 +227,7 @@ public final class DrlShell implements Callable<Integer> {
         // a startup option never calls this, so Shell's own default (always "unavailable")
         // stands for both, exactly as intended (P-9).
         shell.enableInteractiveEditing(new TerminalEditorInvoker(terminal));
-        int exitCode = new InteractiveDriver(shell, reader, out, colorEnabled, quiet).run();
+        int exitCode = new InteractiveDriver(shell, reader, out, colorEnabled, quiet, format).run();
         if (historyPersistenceViable) {
             historyPersistence.saveOnExit(jlineHistory);
         }

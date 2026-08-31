@@ -1,11 +1,15 @@
 # Acceptance criteria transcribed from docs/user-stories.adoc, US-21 (as amended by task T1,
 # docs/tasks/M1/us-21.adoc).
 #
-# "Runaway rules can be interrupted" is not transcribed here: no component in the current
-# architecture owns halting a blocking fireAllRules() call from a second thread, and this
-# version's InteractiveDriver only catches Ctrl-C raised by the blocking readLine() call, never
-# one raised while a command is already executing. Deferred to whichever story first gives
-# TerminalIo real signal handling; see US-21's own NOTE in user-stories.adoc.
+# "Runaway rules can be interrupted" is built, but not transcribed here: it is entirely
+# behaviour above Shell.execute (D-7) — a real Terminal, a real signal handler, a real second
+# thread calling KieSession.halt() while /fire blocks the first — none of which ShellFixture
+# can reach any more than it can reach a keypress or a subprocess (US-13's/US-31's own "why no
+# Cucumber feature" reasoning). InteractiveDriverTest's own
+# ctrlCDuringARunawayFireHaltsTheEngineAndReportsThePartialCount is this scenario's acceptance
+# proof instead: a real InteractiveDriver, a real dumb Terminal, a real genuinely-looping rule,
+# interrupted from another thread, reporting the interruption and the true partial count, with
+# the session still usable afterward.
 #
 # "Pending work is visible" is not transcribed here either: its detection half needs nothing
 # this story doesn't already build, but its display half means changing the prompt string or
