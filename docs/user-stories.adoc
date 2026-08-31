@@ -572,10 +572,11 @@ drl> query "adults"(int minAge)
 Defined query "adults"(int minAge)  [snippet 5]
 ----
 
-NOTE: *"It appears in ... Tab completion after `/query`"* moves to `US-33` — no completion
+NOTE: *"It appears in ... Tab completion after `/query`"* moved to `US-33` — no completion
 mechanism exists yet, and this story only supplies the metadata (a defined query's name)
 that story would consume, exactly as `US-05`'s own `ShellCommand` metadata predates `/help`
-consuming it.
+consuming it. **Landed**: `ShellCompleter`'s definition-name arm offers every active query's
+own name after `/query` (`docs/tasks/M7/us-33.adoc` task T5).
 
 NOTE: *"It is invocable as `/query name` and as `/query name()`"* moves to `US-23` — running a
 named query by name is that story's own subject, not this one's. This story is done once a
@@ -1468,15 +1469,18 @@ is already executing. Halting a genuinely runaway rule set needs `TerminalIo`
 genuine new architecture, not a `/fire` detail. Deferred to whichever story first builds that;
 see `docs/tasks/M1/us-21.adoc`.
 
-NOTE: *"Pending work is visible"* is deferred in full, not half-built. Its detection half is
-cheap — `AgendaInspector` (built for this story) can answer "is anything eligible to fire"
-with zero side effects. Its display half is not: it means changing the prompt string or
-`InteractiveDriver`'s empty-line handling, which no story before this one has touched.
-Reporting "pending" only through `/facts`'s own output, never through the prompt itself,
-would satisfy the letter of the scenario while missing its point — a glance at the prompt, not
-a second command. Left to whichever story next touches the prompt (`US-33`'s completion work
-is the likeliest home) or a small follow-up once `/agenda` (`US-22`) exists to make "pending"
-a richer answer than a boolean.
+NOTE: *"Pending work is visible"* was deferred in full, not half-built, and its own
+"detection half is cheap" claim did not survive contact with a real session (**correction,
+`US-33`**): no side-effect-free way to ask the engine "is anything eligible to fire" exists in
+`kie-api`, and reaching into `kie-internal`'s `InternalAgenda` for one — measured to work,
+technically — was rejected as the identical trade this project had already declined once, in
+`Shell.primeAgendaIfSafe`'s own `C-10` workaround, for the same underlying question
+(`solution-design.adoc`'s `US-21` section, and `docs/tasks/M7/us-33.adoc`'s own measurement).
+**Landed** (`US-33`) as a shell-level flag instead — "facts have changed since the last
+`/fire`", this scenario's own literal wording, tracked in `Shell.execute` itself, never an
+engine query — surfaced as a marker on the interactive prompt, satisfying both of this
+scenario's own triggers (`/facts`, and Enter on an empty line) the same way, since both
+re-display the already-updated prompt on their very next read.
 
 NOTE: *"the number of activations fired is reported, with a per-rule breakdown"* — the
 breakdown's order is the order rules actually fired, never insertion or definition order.
@@ -2075,6 +2079,14 @@ Scenario: Completion never blocks
   Then completion is computed without stalling the prompt, and never mutates the session
 ----
 
+NOTE: *"or /fire --agenda-group"* and *"or agenda groups are offered"* are unreachable at the
+time this story ships — `/fire --agenda-group` does not exist yet (`US-22`, Wave 3, gated on
+`solution-design.adoc`'s own corrected `C-11`). `ShellCompleter` offers no candidates for a
+command that is not registered; the same "surface arrives before the dedicated consumer" shape
+`US-10`'s own deferred completion `NOTE` already accepted for `/query name`. No change to this
+story's own code is needed once `US-22` ships — agenda-group names become a fourth
+definition-name source the same way `/query name` became reachable the moment `US-23` shipped.
+
 === US-34 Keep history between sessions
 
 [quote]
@@ -2102,6 +2114,14 @@ Scenario: Bounded and configurable
 Scenario: Unwritable history file
   Then the shell warns once at startup and runs normally with in-memory history only
 ----
+
+NOTE: "Restore on start" and "Bounded and configurable" both name Up-arrow and Ctrl-R
+specifically, not `/history` (`US-31`) — deliberately. `/history`'s own listing keeps showing
+only the *current* session's input; a previous session's lines become reachable through raw
+recall (Up/Down/Ctrl-R) only. Confirmed by driving two real sessions against the same file,
+one after another: the second session's Up-arrow history holds the first session's own input
+verbatim, while `/list` and `/facts` in that same second session both come back empty —
+"only the text of what was typed" is exact, not approximate.
 
 === US-35 Run a script non-interactively
 

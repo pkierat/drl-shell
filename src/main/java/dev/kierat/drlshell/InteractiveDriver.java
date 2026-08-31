@@ -46,7 +46,7 @@ final class InteractiveDriver {
         // mirrored below, one per complete unit, never one per physical line.
         History jlineHistory = reader.getHistory();
         while (true) {
-            String prompt = shell.isPending() ? DrlShell.CONTINUATION_PROMPT : DrlShell.PROMPT;
+            String prompt = promptFor(shell);
             String line;
             try {
                 line = reader.readLine(prompt);
@@ -82,6 +82,19 @@ final class InteractiveDriver {
 
             render(executeAndMirrorHistory(line, jlineHistory));
         }
+    }
+
+    /**
+     * US-33: "pending work is visible" (US-21's own deferred fragment). Computed fresh on every
+     * loop iteration, exactly as the pending-snippet/continuation choice already is — no state
+     * cached in this class. Satisfies the scenario's own two "When" clauses (typing {@code
+     * /facts}, or pressing Enter on an empty line) the same way: both re-display this
+     * already-updated prompt on their very next {@code readLine} call, so one ambient marker
+     * covers both without a second, {@code /facts}-specific rendering path.
+     */
+    static String promptFor(Shell shell) {
+        String base = shell.isPending() ? DrlShell.CONTINUATION_PROMPT : DrlShell.PROMPT;
+        return shell.hasPendingWork() ? "*" + base : base;
     }
 
     /**

@@ -119,6 +119,20 @@ public final class Shell implements AutoCloseable {
     // (US-11a).
     private final Settings settings = new Settings();
     private final CommandRegistry commandRegistry;
+    // US-33: promoted from a constructor-local variable so ruleBaseInspector() (ShellCompleter's
+    // own seam, D-7 — a JLine-aware class outside this one) reads the identical instance the
+    // constructor already wires into ClasspathCommand/RulesCommand/TypesCommand, rather than a
+    // second one built fresh against the same Supplier<Optional<KiePackage>>.
+    private final RuleBaseInspector ruleBaseInspector;
+    // US-33: "facts have changed since the last /fire" (US-21's own deferred "pending work is
+    // visible" fragment) — a shell-level flag, deliberately not an engine query. A prior spike
+    // (reaching into kie-internal's InternalAgenda) works technically but was rejected: this
+    // project already declined that exact trade once, in this exact file, for this exact
+    // question (see primeAgendaIfSafe's own Javadoc and solution-design.adoc's US-21 section) —
+    // re-deciding it differently here would mean two contradictory answers to "is kie-internal
+    // worth it for an approximate pending signal" a few hundred lines apart. Updated centrally
+    // in execute(), never per command (see updatePendingFlag).
+    private boolean factsChangedSincePriorFire = false;
 
     public Shell() {
         // /help (US-05 task T5) is registered first, so /help's own topic grouping (Session
@@ -166,7 +180,7 @@ public final class Shell implements AutoCloseable {
         // so that replacing the holder replaces what all of them address. Note that a *bound*
         // method reference (ruleBase::kiePackage) would be no better than a value: it fixes the
         // receiver here, at construction. Hence the lambdas, which read the field when they run.
-        RuleBaseInspector ruleBaseInspector = new RuleBaseInspector(() -> ruleBase().kiePackage());
+        this.ruleBaseInspector = new RuleBaseInspector(() -> ruleBase().kiePackage());
         this.commandRegistry = new CommandRegistry(List.of(
                 new HelpCommand(this::commandRegistry),
                 new ClasspathCommand(this::ruleBase, ruleBaseInspector, snippetStore),
@@ -200,6 +214,7 @@ public final class Shell implements AutoCloseable {
     /** Test seam (US-16 task T2): inject a registry pre-populated with test doubles. */
     Shell(CommandRegistry commandRegistry) {
         this.commandRegistry = commandRegistry;
+        this.ruleBaseInspector = new RuleBaseInspector(() -> ruleBase().kiePackage());
     }
 
     /**
@@ -213,11 +228,75 @@ public final class Shell implements AutoCloseable {
         return commandRegistry;
     }
 
+    /**
+     * US-33: the same read `RuleBaseInspector`/`FactCodec`/`SnippetStore` already give every
+     * `ShellCommand`, exposed for `ShellCompleter` — a JLine-aware, driver-layer class living
+     * outside `Shell` on purpose (`D-7`: nothing below `Shell.execute` may know a terminal
+     * exists, and a `Completer`-typed method here would violate that as surely as a
+     * `Terminal`-typed one would). Mirrors {@link #commandRegistry()}'s existing shape exactly.
+     */
+    RuleBaseInspector ruleBaseInspector() {
+        return ruleBaseInspector;
+    }
+
+    FactCodec factCodec() {
+        return factCodec;
+    }
+
+    SnippetStore snippetStore() {
+        return snippetStore;
+    }
+
+    /**
+     * The classloader an *imported* type resolves through (D-11) — never the declared-type
+     * one `FactCodec`'s own constructor captured, exactly the mistake `/types` made first
+     * (US-06's own recorded correction). The identical value `TypesCommand` already receives
+     * as a bound supplier, exposed here for `ShellCompleter`'s own field-name completion.
+     */
+    ClassLoader sessionClassLoader() {
+        return ruleBase().classLoader();
+    }
+
+    /** US-33: "is anything possibly pending" — see {@link #factsChangedSincePriorFire}'s own field Javadoc. */
+    boolean hasPendingWork() {
+        return factsChangedSincePriorFire;
+    }
+
     public Optional<Outcome> execute(String line) {
-        if (pendingConfirmation.isPresent()) {
-            return continueConfirmation(line);
+        Optional<Outcome> result = pendingConfirmation.isPresent()
+                ? continueConfirmation(line)
+                : (buffer.isPending() ? continueBuffering(line) : classifyFresh(line));
+        result.ifPresent(this::updatePendingFlag);
+        return result;
+    }
+
+    /**
+     * US-33: the single choke point every {@link #execute} caller passes through — interactive,
+     * script, `/open`, `/!` replay — the same "one recording point" discipline `US-31`'s own
+     * history recording already established, reused here for a second cross-cutting concern
+     * rather than re-derived per call site. A conservative, presence-only signal (`P-8`'s own
+     * "boolean disclosure, not a count" precedent, `US-21`'s deferred `NOTE`): a working-memory
+     * mutation sets it, a fully-consumed fire clears it, and a rule/query definition alone
+     * leaves it unchanged — extending it to cover "a new rule now matches a pre-existing fact"
+     * would fire on every rule definition regardless of whether any live fact could ever match
+     * it, worse noise than the gap it would close, the same trade-off {@link
+     * #primeAgendaIfSafe()}'s own residual gap already accepts.
+     */
+    private void updatePendingFlag(Outcome outcome) {
+        switch (outcome) {
+            case Outcome.Inserted ignored -> factsChangedSincePriorFire = true;
+            case Outcome.InsertedMany ignored -> factsChangedSincePriorFire = true;
+            case Outcome.FactReplaced ignored -> factsChangedSincePriorFire = true;
+            case Outcome.FactReplacedMany ignored -> factsChangedSincePriorFire = true;
+            case Outcome.Retracted ignored -> factsChangedSincePriorFire = true;
+            case Outcome.RetractedMany ignored -> factsChangedSincePriorFire = true;
+            case Outcome.AllRetracted ignored -> factsChangedSincePriorFire = false;
+            case Outcome.SessionReset ignored -> factsChangedSincePriorFire = false;
+            case Outcome.RulesFired(var ignored1, var ignored2, boolean limitReached, var ignored3) ->
+                    factsChangedSincePriorFire = limitReached;
+            case Outcome.FireFailed ignored -> factsChangedSincePriorFire = true;
+            default -> { /* every other Outcome leaves the flag unchanged, see method Javadoc */ }
         }
-        return buffer.isPending() ? continueBuffering(line) : classifyFresh(line);
     }
 
     /**

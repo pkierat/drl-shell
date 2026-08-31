@@ -4231,4 +4231,71 @@ class ShellTest {
         }
     }
 
+    @Nested
+    @DisplayName("US-33: \"pending work is visible\" (US-21's own deferred fragment)")
+    class PendingWork {
+
+        @Test
+        @DisplayName("false on a fresh session")
+        void falseOnAFreshSession() {
+            assertThat(shell.hasPendingWork()).isFalse();
+        }
+
+        @Test
+        @DisplayName("true after an insert, false again after an unbounded /fire consumes it")
+        void trueAfterInsertFalseAfterUnboundedFire() {
+            shell.execute("declare Person\n    age : int\nend");
+            shell.execute("rule \"adult\" when $p : Person(age >= 18) then end");
+
+            shell.execute("/insert Person(age = 30)");
+            assertThat(shell.hasPendingWork()).isTrue();
+
+            shell.execute("/fire");
+            assertThat(shell.hasPendingWork()).isFalse();
+        }
+
+        @Test
+        @DisplayName("still true after a bounded /fire whose limit was reached")
+        void stillTrueAfterABoundedFireThatHitItsLimit() {
+            shell.execute("declare Person\n    age : int\nend");
+            shell.execute("rule \"r1\" when $p : Person(age >= 0) then end");
+            shell.execute("rule \"r2\" when $p : Person(age >= 0) then end");
+
+            shell.execute("/insert Person(age = 30)");
+            shell.execute("/fire 1");
+
+            assertThat(shell.hasPendingWork())
+                    .as("one of the two matching activations was left unfired")
+                    .isTrue();
+        }
+
+        @Test
+        @DisplayName("/reset and /reset --facts both clear the flag")
+        void resetClearsTheFlag() {
+            shell.execute("declare Person\n    age : int\nend");
+            shell.execute("/insert Person(age = 30)");
+            assertThat(shell.hasPendingWork()).isTrue();
+
+            shell.execute("/reset");
+            assertThat(shell.hasPendingWork()).isFalse();
+
+            shell.execute("declare Person\n    age : int\nend");
+            shell.execute("/insert Person(age = 30)");
+            assertThat(shell.hasPendingWork()).isTrue();
+
+            shell.execute("/reset --facts");
+            assertThat(shell.hasPendingWork()).isFalse();
+        }
+
+        @Test
+        @DisplayName("a bare rule/query definition alone leaves the flag unchanged - the accepted, documented residual gap")
+        void aBareDefinitionAloneLeavesTheFlagUnchanged() {
+            shell.execute("declare Person\n    age : int\nend");
+
+            assertThat(shell.hasPendingWork()).isFalse();
+            shell.execute("rule \"adult\" when $p : Person(age >= 18) then end");
+            assertThat(shell.hasPendingWork()).isFalse();
+        }
+    }
+
 }

@@ -172,14 +172,33 @@ public final class DrlShell implements Callable<Integer> {
         // InteractiveDriver is what calls SessionHistory.record, once per complete unit,
         // mirroring Shell's own recording (task T3) rather than JLine's per-line default.
         SessionHistory jlineHistory = new SessionHistory();
-        LineReader reader = LineReaderBuilder.builder().terminal(terminal).history(jlineHistory).build();
+        HistoryPersistence historyPersistence = HistoryPersistence.resolve();
+        LineReaderBuilder readerBuilder = LineReaderBuilder.builder()
+                .terminal(terminal)
+                .history(jlineHistory)
+                // US-33: one Completer, attached at this one call site alongside the history
+                // it shares no state with.
+                .completer(new ShellCompleter(shell));
+        historyPersistence.configure(readerBuilder);
+        LineReader reader = readerBuilder.build();
+        // US-34: a real write attempt with nothing new to write — the file's parent directory
+        // is created and the file opened for append, so an unwritable location fails here,
+        // once, before the prompt appears, rather than silently at exit (docs/tasks/M7/
+        // us-34.adoc). HISTORY_INCREMENTAL (a LineReader.Option on by default) means every
+        // later SessionHistory.record already saves on its own; this call is what proves that
+        // will actually work, or clears HISTORY_FILE so it stops trying and stops warning.
+        boolean historyPersistenceViable = historyPersistence.attachAndVerify(jlineHistory, reader, out);
         boolean colorEnabled = !Terminal.TYPE_DUMB.equals(terminal.getType())
                 && System.getenv("NO_COLOR") == null;
         // Primed once, from the real terminal, bypassing /set's own Outcome plumbing
         // (US-11a) — Settings itself defaults to TextRenderer.DEFAULT_TABLE_WIDTH, which
         // this overwrites whenever the terminal reports a real width.
         shell.primeTableMaxWidth(resolveTableWidth(terminal));
-        return new InteractiveDriver(shell, reader, out, colorEnabled, quiet).run();
+        int exitCode = new InteractiveDriver(shell, reader, out, colorEnabled, quiet).run();
+        if (historyPersistenceViable) {
+            historyPersistence.saveOnExit(jlineHistory);
+        }
+        return exitCode;
     }
 
     /**

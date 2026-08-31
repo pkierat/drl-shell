@@ -654,6 +654,94 @@ owns the data the other three [`US-33`, `US-34`, `US-13`] read." `/history [--re
   special-casing — a side effect of there being exactly one recording point, not a second
   decision made for replay specifically.
 
+**`US-34` is done** ([`us-34.adoc`](docs/tasks/M7/us-34.adoc)), second of Wave 2 — "`US-31`'s
+store, persisted... cheap once `US-31` exists." History now survives a restart: Up-arrow and
+Ctrl-R reach a previous session's own input. Three things to know:
+
+* **Nearly everything this story needed already existed inside `DefaultHistory`, unread until
+  now.** `LineReader.HISTORY_FILE`/`.HISTORY_SIZE`/`.HISTORY_FILE_SIZE` already implement load,
+  save, an exact in-memory cap and a batched on-disk cap (`max + max/4` headroom before a
+  rewrite — probed directly: after 8 records against a cap of 5, the file held 6 lines, not 5,
+  a real, documented slop worth knowing before assuming the cap is exact), both trimming
+  oldest-first. `HistoryPersistence` (new) only decides *whether* to set those three variables
+  and reports a write failure once; `us-34.adoc`'s own measurement is what found this, before
+  any of this project's own persistence code was written.
+* **`LineReaderBuilder.build()` never attaches history to the reader — `LineReaderImpl
+  .readLine()` does, lazily, on the session's first keystroke.** Too late for "warns once at
+  startup" (the story's fourth scenario): `HistoryPersistence.attachAndVerify` calls `attach()`
+  then one real `save()` with nothing new to write — still a genuine write-path exercise
+  (`DefaultHistory.save` creates the parent directory and opens the file `WRITE`/`APPEND`
+  regardless of how many entries there are to flush) — explicitly, before the banner prints,
+  rather than relying on the reader's own lazy, exception-swallowing first attach.
+* **`HISTORY_INCREMENTAL` (a `LineReader.Option`, on by default) makes every later `record()`
+  attempt its own save internally — a second real defect, found only because the "unwritable"
+  test kept running after the first probe failed.** Left alone, a session that started against
+  an unwritable location would log JLine's own "Failed to save history" to the console on
+  *every* subsequent command, not once — silently contradicting "warns once at startup."
+  `attachAndVerify` clears the `HISTORY_FILE` variable on a failed probe, so every later
+  internal attempt becomes a silent no-op for the rest of that session; the fix was verified by
+  counting occurrences of JLine's own log line before and after, not merely by re-reading the
+  code. `HistoryStore` (`US-31`) is untouched by any of this on purpose — `/history`'s own
+  listing keeps showing only the current session; only raw Up/Down/Ctrl-R recall reaches across
+  sessions, confirmed end to end (`InteractiveDriverTest`: two real `InteractiveDriver` sessions
+  sharing one temp file, the second session's own `/list`/`/facts` both empty while its
+  Up-arrow-reachable history holds the first session's input verbatim) — the acceptance proof
+  this story has in place of a Cucumber feature, since every scenario here is behaviour above
+  `Shell.execute` (`D-7`) with nothing to assert against through `ShellFixture`.
+
+**`US-33` is done** ([`us-33.adoc`](docs/tasks/M7/us-33.adoc)), third of Wave 2 — `Tab` now
+completes command names, type names, a type's field names, active query/rule/snippet names, and
+filesystem paths, and carries `US-21`'s own deferred "pending work is visible" fragment. Three
+things to know:
+
+* **`picocli-shell-jline3` was evaluated and rejected before writing any completion code.**
+  `picocli` touches this project exactly once — `DrlShell`, parsing four startup flags — and
+  every REPL command is dispatched through `CommandRegistry`/`ShellCommand` with deliberately no
+  argument-parsing framework at all (`D-8`: `/insert`'s argument is one opaque string until
+  `FactCodec` parses it). Adopting `picocli-shell-jline3` would mean rewriting every command as
+  an annotated picocli command for a reason unrelated to completion, and would still not reach
+  most of what this story needs — a declared type's current fields, a session's live rule/query
+  names — since those are dynamic, session-state lookups no annotation framework supplies.
+  `ShellCompleter` is a plain `org.jline.reader.Completer`, one new class, no new dependency.
+* **"Pending work is visible" tried the identical `kie-internal` cast `US-21`'s own `C-10`
+  workaround had already tried and rejected, independently confirmed it still works, and
+  rejected it anyway for the same reason.** `session.fireAllRules(0)` (a genuine zero-bound
+  fire) flushes the network's lazy propagation without firing anything, after which
+  `((InternalAgenda) session.getAgenda()).peekNextRule()` answers non-destructively — measured
+  directly, before finding that `solution-design.adoc`'s own `US-21` section had already
+  recorded rejecting exactly this trade once, for `primeAgendaIfSafe`'s own narrower question.
+  Re-deciding it differently here would leave this project with two contradictory answers to
+  "is `kie-internal` worth it for an approximate pending signal" a few hundred lines apart. What
+  shipped instead: a `boolean` flag on `Shell`, updated centrally in `Shell.execute` by
+  pattern-matching the returned `Outcome` (a working-memory mutation sets it, a fully-consumed
+  `/fire` clears it, a bare rule/query definition alone leaves it unchanged — extending it to
+  cover that last case would fire on every rule definition regardless of whether any live fact
+  could match it, worse noise than the gap it closes, the same trade-off `primeAgendaIfSafe`'s
+  own residual gap already accepts). `InteractiveDriver` decorates the prompt with it, computed
+  fresh every loop iteration, never cached.
+* **A dumb `Terminal` does not echo the literal prompt text `readLine(prompt)` is given at
+  all** — measured writing this story's own `InteractiveDriverTest` case: it substitutes a fixed
+  `"=>...."` placeholder instead, a rendering limitation none of this suite's earlier tests had
+  hit, since none previously asserted on prompt *text*. `InteractiveDriver.promptFor(Shell)`
+  (package-private, `static`) is what the acceptance proof asserts against directly instead —
+  the exact function `run()`'s own loop already calls, not a simulation of it. `ShellCompleter`
+  itself has the same class of limitation for a Tab keypress specifically (an escape sequence
+  reads as literal characters through this harness, `US-31`'s own already-recorded finding), so
+  every completion scenario asserts directly against `ShellCompleter.complete(...)`'s returned
+  candidates too — `tab-completion.feature`'s own step glue constructs the collaborator and
+  skips the keypress, the same substitution `browse-command-history.feature` made first.
+* **`ShellCompleter` self-filters by the prefix already typed**, deliberately not
+  `Completer`'s own "let the `LineReader` filter and sort" convention — every candidate this
+  class returns already matches what was typed, which is what makes a direct, unit-level
+  assertion on `complete(...)`'s own returned list meaningful regardless of how a real
+  `LineReaderImpl` would additionally filter it. It reads `Shell` only through new,
+  package-private, non-JLine accessors (`ruleBaseInspector()`, `factCodec()`, `snippetStore()`,
+  `sessionClassLoader()`, mirroring the existing `commandRegistry()` seam) — `Shell`'s own
+  signature still names no JLine type anywhere (`D-7`); `ShellCompleter` lives in the `shell`
+  package but is driver-layer code, the same company `InteractiveDriver`/`DrlShell` keep.
+  `/fire --agenda-group` offers no candidates yet — `US-22` (Wave 3) is unbuilt; the seam is a
+  named, empty `switch` arm rather than an absent one, so it is easy to find once `US-22` ships.
+
 Two things from M3 worth knowing before touching the introspection or
 confirmation layers again:
 

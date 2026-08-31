@@ -1,0 +1,133 @@
+package dev.kierat.drlshell;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.util.ArrayList;
+import java.util.List;
+
+import org.jline.reader.Candidate;
+import org.jline.reader.LineReader;
+import org.jline.reader.LineReaderBuilder;
+import org.jline.reader.ParsedLine;
+import org.jline.reader.impl.DefaultParser;
+import org.jline.terminal.Terminal;
+import org.jline.terminal.TerminalBuilder;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Unit-level completion tests (US-33, docs/tasks/M7/us-33.adoc task T2) — the edge cases the
+ * acceptance feature's own happy-path scenarios do not cover: an empty registry, zero declared
+ * types, and the cross-command negatives that keep the type/field arm from silently starting to
+ * answer for {@code /rules}/{@code /drop} or vice versa.
+ */
+class ShellCompleterTest {
+
+    private final Shell shell = new Shell();
+    private final Terminal terminal = buildDumbTerminal();
+    private final LineReader reader = LineReaderBuilder.builder().terminal(terminal).build();
+    private final ShellCompleter completer = new ShellCompleter(shell);
+
+    private static Terminal buildDumbTerminal() {
+        try {
+            return TerminalBuilder.builder()
+                    .streams(new ByteArrayInputStream(new byte[0]), new ByteArrayOutputStream())
+                    .system(false)
+                    .dumb(true)
+                    .build();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @AfterEach
+    void tearDown() throws Exception {
+        shell.close();
+        terminal.close();
+    }
+
+    private List<Candidate> complete(String typedSoFar) {
+        List<Candidate> candidates = new ArrayList<>();
+        ParsedLine parsedLine = new DefaultParser().parse(typedSoFar, typedSoFar.length());
+        completer.complete(reader, parsedLine, candidates);
+        return candidates;
+    }
+
+    @Test
+    @DisplayName("a line not starting with '/' offers nothing")
+    void aLineNotStartingWithSlashOffersNothing() {
+        assertThat(complete("declare Pers")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("a bare '/' offers command names, never throws")
+    void aBareSlashOffersCommandNames() {
+        assertThatCode(() -> complete("/")).doesNotThrowAnyException();
+        assertThat(complete("/").stream().map(Candidate::value)).contains("/fire", "/help", "/insert");
+    }
+
+    @Test
+    @DisplayName("zero declared types and zero imports offers no type-name candidates, never throws")
+    void noDeclaredTypesOrImportsOffersNothing() {
+        assertThatCode(() -> complete("/insert Pers")).doesNotThrowAnyException();
+        assertThat(complete("/insert Pers")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("an unknown command offers no candidates")
+    void anUnknownCommandOffersNothing() {
+        assertThat(complete("/frobnicate some")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("/rules never reaches the type/field completion arm")
+    void rulesNeverReachesTypeOrFieldCompletion() {
+        shell.execute("declare Person\n    name : String\nend");
+        // A field-shaped argument to /rules must not be mistaken for a pattern - /rules takes
+        // only a bare name, T4's own dispatch arm is /insert|/facts|/delete|/update, not /rules.
+        assertThat(complete("/rules Person(")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("/classpath with no 'add' yet offers no path candidates")
+    void classpathWithNoAddYetOffersNothing() {
+        assertThat(complete("/classpath ")).isEmpty();
+        assertThat(complete("/classpath a")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("completion never calls Shell.execute or mutates the session")
+    void completionNeverMutatesTheSession() {
+        shell.execute("declare Person\n    name : String\n    age : int\nend");
+        shell.execute("/insert Person(name = \"Ann\", age = 30)");
+
+        complete("/insert Pers");
+        complete("/insert Person(na");
+        complete("/rules adu");
+        complete("/drop ");
+
+        Outcome after = shell.execute("/facts").orElseThrow();
+        assertThat(after).isInstanceOfSatisfying(Outcome.FactsListed.class,
+                listed -> assertThat(listed.rows()).hasSize(1));
+    }
+
+    @Test
+    @DisplayName("a field already present in the current argument is not offered again")
+    void anAlreadyTypedFieldIsNotOfferedAgain() {
+        shell.execute("declare Person\n    name : String\n    age : int\nend");
+        List<String> values = complete("/insert Person(name = \"Ann\", a").stream()
+                .map(Candidate::value).toList();
+        assertThat(values).contains("age = ");
+        assertThat(values).doesNotContain("name = ");
+    }
+
+    @Test
+    @DisplayName("/fire --agenda-group offers nothing - US-22 is unbuilt")
+    void fireAgendaGroupOffersNothingYet() {
+        assertThat(complete("/fire --agenda-group va")).isEmpty();
+    }
+}

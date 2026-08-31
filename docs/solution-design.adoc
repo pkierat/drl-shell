@@ -6,7 +6,7 @@
 :sectnumlevels: 3
 :icons: font
 :source-highlighter: rouge
-:revnumber: 1.23
+:revnumber: 1.24
 :revdate: 2026-08-31
 
 [abstract]
@@ -27,6 +27,34 @@ running it — see <<constraints>>. Nothing in that section is inference.
 [cols="1,1,4",options="header"]
 |===
 | Version | Date | Change
+
+| 1.24 | 2026-08-31
+| `US-34` (`docs/tasks/M7/us-34.adoc`) ships, second of Wave 2 — "`US-31`'s store, persisted...
+  cheap once `US-31` exists." `HistoryPersistence` (new, `Shell` package) resolves a location
+  from two environment variables, each with exactly one job (`DRLSHELL_HISTORY_FILE`,
+  `DRLSHELL_NO_HISTORY`'s mere presence — the `NO_COLOR` shape this project already uses,
+  not a single variable overloaded to also mean "off"), then wires it onto the same
+  `LineReaderBuilder` call site `SessionHistory` (`US-31`) already owns. **The design leans
+  entirely on `DefaultHistory`'s own, previously-unread persistence code, not on anything new**:
+  `HISTORY_FILE`/`HISTORY_SIZE`/`HISTORY_FILE_SIZE` already implement load, save, an exact
+  in-memory cap and a batched (`max + max/4` headroom) on-disk cap, oldest-dropped-first both
+  places — measured directly against a real temp file before any of this project's own code was
+  written (`us-34.adoc`'s own probe), including that `LineReaderBuilder.build()` never attaches
+  history to the reader itself (`LineReaderImpl.readLine()` does, lazily, on the first
+  keystroke — too late for "warns once at startup"), so `HistoryPersistence.attachAndVerify`
+  calls `attach()` then one real `save()` with nothing new to write, explicitly, before the
+  banner prints. **A second, real defect was found and fixed the same way**: `HISTORY_INCREMENTAL`
+  (a `LineReader.Option`, on by default) makes every later `record()` attempt its own save
+  internally — left alone, a session started against an unwritable location would log JLine's
+  own "Failed to save history" to the console on *every* subsequent command, not once, silently
+  contradicting the story's own "warns once." Fixed by clearing the `HISTORY_FILE` variable on
+  a failed probe, so every later internal attempt is a silent no-op for the rest of that
+  session. `HistoryStore` (`US-31`) is deliberately untouched — `/history`'s own listing still
+  shows only the current session; only raw Up/Down/Ctrl-R recall reaches a previous session's
+  lines, confirmed end to end by `InteractiveDriverTest` running two real sessions against one
+  shared temp file. No Cucumber feature file: every scenario here is behaviour above
+  `Shell.execute` (`D-7`), and unlike `US-31`'s own two hard-to-reach scenarios, none of it
+  shares data with any `Shell`-level command a `ShellFixture` step could assert against.
 
 | 1.23 | 2026-08-31
 | `US-31` (`docs/tasks/M7/us-31.adoc`) ships, first of Wave 2 in
@@ -474,13 +502,30 @@ three angles, rather than three separate code paths.
   `/edit` hand-off to `$EDITOR`. (US-12, US-13)
 
 | `ShellCompleter`
-| A JLine `Completer` fed by `CommandRegistry` (command names, syntax) and the
-  `definitions` layer (type names, field names, rule and query names, agenda groups).
-  Built on `picocli-shell-jline3`'s plumbing. Never mutates session state. (US-33)
+| A plain `org.jline.reader.Completer`, not `picocli-shell-jline3` — considered and rejected
+  (`docs/tasks/M7/us-33.adoc`'s own measurement): this project's REPL commands are dispatched
+  through `CommandRegistry`/`ShellCommand` with no argument-parsing framework at all (`D-8`),
+  the opposite of what `picocli-shell-jline3` assumes, and it would not reach most of what
+  this class needs anyway — a declared type's current fields, a session's live rule/query
+  names — since those are dynamic, session-state-dependent lookups no annotation framework
+  supplies. Fed by `Shell`'s own plain, non-JLine accessors: `commandRegistry()` (command
+  names, syntax), `ruleBaseInspector()`/`activeImportedTypeNames()`/`factCodec()` (type names,
+  field names), `snippetStore()` (query/rule/snippet names). Agenda-group names are not yet a
+  source — `US-22` is unbuilt. Self-filters by the prefix already typed (deliberately not
+  `Completer`'s own "let the `LineReader` filter" convention, so a direct, unit-level call to
+  `complete(...)` is meaningful on its own). Never mutates session state, never calls
+  `Shell.execute`. (US-33)
 
 | `HistoryStore`
-| Persistent history file, bounded, overridable, degrading to memory-only on an unwritable
-  path. (US-31, US-34)
+| Every input unit of the *current* session, in order — never persisted, never trimmed. Backs
+  `/history`/`/! n`. (US-31)
+
+| `SessionHistory` / `HistoryPersistence`
+| JLine's own bound history (Up/Down/Ctrl-R), mirrored from `HistoryStore`'s recording rather
+  than JLine's own per-line default (`SessionHistory`, US-31), optionally backed by a file:
+  bounded, relocatable by environment variable, disableable, degrading to memory-only on an
+  unwritable path with one startup warning (`HistoryPersistence`, US-34). A different list from
+  `HistoryStore` on purpose — only this one reaches across sessions.
 
 | `ScriptDriver`
 | Reads lines from a file or pipe, skips comments and blanks, stops at the first failure
@@ -1089,6 +1134,18 @@ fired count is exactly right in every interleaving" and "a rule never fires befo
 asks," this project chooses the second, unconditionally — the first is given up only in this
 narrow, documented overlap. Where pinned: `ShellTest`'s
 `FactNeverFiredBeforeAMatchingRuleIsAdded` (both the core fix and the accepted overlap gap).
+
+*Confirmed again, `US-33`.* "Pending work is visible" (`docs/user-stories.adoc`'s `US-21`
+scenario, built by `US-33`) needed the identical question answered a second time — is
+*anything* eligible to fire, for a prompt marker rather than a priming decision — and the
+identical `kie-internal` cast was tried again, independently, before this paragraph was found:
+`session.fireAllRules(0)` (a genuine zero-bound fire, not a filter) does flush the network's
+lazy propagation without firing anything, after which `((InternalAgenda) session.getAgenda())
+.peekNextRule()` answers non-destructively and repeatably. *It works, and is rejected anyway* —
+re-deciding the `kie-internal` trade differently for a second question in the same file would
+leave this project with two contradictory answers to it. `US-33` ships a shell-level flag
+instead ("facts have changed since the last `/fire`", tracked in `Shell.execute` itself), never
+an engine query — see the `io` layer's `ShellCompleter`/prompt entry.
 ====
 
 Where enforced: `IncrementalRuleBaseTest` (the characterization of the defect itself, its
@@ -3009,7 +3066,8 @@ built too, for `US-03`; the swap itself is not, and stays its own story.
 
 | `DrlShell`, `ScriptDriver` | US-01, US-02, US-32, US-35
 | `TerminalIo`, `SnippetBuffer` | US-12, US-13, US-36
-| `ShellCompleter`, `HistoryStore` | US-31, US-33, US-34
+| `ShellCompleter`, `HistoryStore` | US-31, US-33
+| `SessionHistory`, `HistoryPersistence` | US-31, US-34
 | `InputClassifier` | US-06 – US-12, US-24
 | `CommandRegistry` | US-05, and every `/command`
 | `SnippetStore`, `DiagnosticMapper` | US-14, US-15, US-26, US-27, US-29, US-30
