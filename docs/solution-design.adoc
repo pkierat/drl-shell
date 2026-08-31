@@ -498,8 +498,25 @@ three angles, rather than three separate code paths.
 
 | `SnippetBuffer`
 | Accumulates a multi-line snippet. Asks `InputClassifier` after each line whether the text
-  is complete; switches the prompt to `   ...>` while it is not. Owns `/cancel` and the
-  `/edit` hand-off to `$EDITOR`. (US-12, US-13)
+  is complete; switches the prompt to `   ...>` while it is not. Owns `/cancel`. (US-12)
+
+| `EditCommand`, `EditorInvoker`, `TerminalEditorInvoker`
+| `/edit [id]` (US-13) — the one command that hands the terminal to another process and
+  takes it back, and the one place this split matters most: `EditCommand` is an ordinary
+  `ShellCommand` living in `shell`, and `EditorInvoker` (`String -> EditResult`, one of
+  `Edited`/`Unchanged`/`Unavailable`) is a plain, JLine-free interface it depends on. `Shell`
+  holds an `Optional<EditorInvoker>`, empty until `DrlShell.runInteractive` calls `Shell
+  .enableInteractiveEditing` once it has a real `Terminal` (mirroring `primeTableMaxWidth`'s
+  own "primed once from outside" shape, US-11a) — only `TerminalEditorInvoker` actually
+  touches `Terminal.pause()`/`.resume()` and `ProcessBuilder`. `EditCommand` tells an *empty*
+  gateway (a script, a startup option — nothing ever wired in) apart from a *present* one
+  answering `Unavailable` (a real, interactive launch that failed): the first is `US-35`'s
+  own "Interactive-only commands degrade cleanly", reported as a non-failing `Outcome.NoOp`
+  so a script with no `--keep-going` is not halted by it; the second is this story's own "No
+  editor available" scenario, a genuine `Outcome.EditorUnavailable` error. An edited unit's
+  saved text is replayed through `ScriptRunner` exactly as `/open`/`-f` already do — "one
+  primitive wearing three surfaces" a fourth time — so `/edit <id>`'s redefinition behaviour
+  (US-14) is inherited for free rather than rebuilt.
 
 | `ShellCompleter`
 | A plain `org.jline.reader.Completer`, not `picocli-shell-jline3` — considered and rejected
@@ -3065,7 +3082,8 @@ built too, for `US-03`; the swap itself is not, and stays its own story.
 | Component | Stories
 
 | `DrlShell`, `ScriptDriver` | US-01, US-02, US-32, US-35
-| `TerminalIo`, `SnippetBuffer` | US-12, US-13, US-36
+| `TerminalIo`, `SnippetBuffer` | US-12, US-36
+| `EditCommand`, `EditorInvoker`, `TerminalEditorInvoker` | US-13
 | `ShellCompleter`, `HistoryStore` | US-31, US-33
 | `SessionHistory`, `HistoryPersistence` | US-31, US-34
 | `InputClassifier` | US-06 – US-12, US-24

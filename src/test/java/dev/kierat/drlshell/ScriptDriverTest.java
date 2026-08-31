@@ -77,6 +77,25 @@ class ScriptDriverTest {
     }
 
     @Test
+    @DisplayName("US-35's own \"Interactive-only commands degrade cleanly\": a script using "
+            + "/edit is skipped with a warning, not treated as a failure, and the rest of the "
+            + "script keeps running with no --keep-going needed")
+    void interactiveOnlyCommandDegradesCleanlyInAScript() {
+        ScriptDriver driver = new ScriptDriver(shell, "scenario.dsh", List.of(
+                "/edit",
+                "declare Person",
+                "    age : int",
+                "end"), false, out, err, false);
+
+        int exitCode = driver.run();
+
+        assertThat(exitCode).as("skipped, not failed — the script ran to completion").isZero();
+        assertThat(errBuffer.toString()).as("a warning, never an error").isEmpty();
+        assertThat(outBuffer.toString()).contains("interactive");
+        assertThat(shell.factType("Person")).as("the rest of the script still ran").isNotNull();
+    }
+
+    @Test
     @DisplayName("a clean script returns 0, with every confirmation on stdout and nothing "
             + "on stderr")
     void aCleanScriptReturnsZero() {

@@ -481,6 +481,34 @@ public sealed interface Outcome {
         }
     }
 
+    // ---------------------------------------------------------------------------- US-13: /edit
+
+    /**
+     * {@code /edit [id]} (US-13): the editor exited having produced more than one complete
+     * unit — a rare shape none of the story's own scenarios exercise (each names exactly one
+     * definition), but a real one an editor session is not prevented from producing, and P-8
+     * forbids silently keeping only the last of them. Exactly one unit uses the unit's own
+     * {@code Outcome} directly instead of wrapping it here — indistinguishable from having
+     * typed it at the prompt, which is what every one of the story's scenarios describes.
+     */
+    record EditSubmitted(List<Outcome> results) implements Outcome {
+        @Override public boolean isFailure() {
+            return results.stream().anyMatch(Outcome::isFailure);
+        }
+    }
+
+    /**
+     * {@code /edit} (US-13): no candidate editor command — neither {@code $EDITOR} nor the
+     * built-in fallback — could be launched. Whatever was pending (a partial snippet, a
+     * recorded snippet's own text) is untouched; nothing was ever handed to
+     * {@code Shell.execute} (P-6).
+     */
+    record EditorUnavailable(String reason) implements Outcome {
+        @Override public boolean isFailure() {
+            return true;
+        }
+    }
+
     // ---------------------------------------------------------------------------- US-09: /eval
 
     /**

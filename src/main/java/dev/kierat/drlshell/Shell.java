@@ -133,35 +133,50 @@ public final class Shell implements AutoCloseable {
     // worth it for an approximate pending signal" a few hundred lines apart. Updated centrally
     // in execute(), never per command (see updatePendingFlag).
     private boolean factsChangedSincePriorFire = false;
+    // US-13: empty until DrlShell.runInteractive calls enableInteractiveEditing, after it
+    // has a real Terminal to hand off to — a script, a startup option, or a Shell never handed
+    // one stays empty for its whole lifetime. EditCommand tells this apart from a real,
+    // interactive launch attempt that failed (EditResult.Unavailable, from a wired
+    // TerminalEditorInvoker): "no session to edit in at all" is US-35's own "Interactive-only
+    // commands degrade cleanly" — a skipped warning, never a script-halting error — while "a
+    // launch was attempted and nothing could be started" is US-13's own "No editor available"
+    // scenario, reported as an error naming what to configure. Read fresh by EditCommand on
+    // every call (this::editorInvoker), the same "supplier, never a captured value" discipline
+    // D-22 established for RuleBase.
+    private Optional<EditorInvoker> editorInvoker = Optional.empty();
 
     public Shell() {
         // /help (US-05 task T5) is registered first, so /help's own topic grouping (Session
         // Lifecycle, then Defining the Rule Base, then Working Memory, then Querying) falls
         // out of CommandRegistry's registration order with no second, separately-maintained
-        // ordering table. /eval (US-09) is this registry's fifth real entry, /insert
-        // (US-16 task T7) its sixth, /facts (US-20 task T5) its seventh, /fire (US-21 task T5)
-        // its eighth, /global and /globals (US-11) its ninth and tenth — Working Memory's own
-        // block, extended once a global's *value* became session state to inspect, the same
-        // category /facts already belongs to even though the bare `global` keyword's own Epic
-        // is B, like a function's or a query's — /query (US-24 task T5) its eleventh, /delete
-        // (US-18 task T5) its twelfth, /update (US-17 task T5) its thirteenth, /list
-        // (US-26 task T5) its fourteenth, /rules and /types (US-28 task T6) its fifteenth and
-        // sixteenth, /drop (US-27 task T5) its seventeenth, /save (US-29 task T5) its
-        // eighteenth, /open (US-30 task T5) its nineteenth — every other /command is
-        // reported as unknown (US-05) until its own story lands.
+        // ordering table. /eval (US-09) is this registry's fifth real entry, /edit (US-13)
+        // its sixth, /insert (US-16 task T7) its seventh, /facts (US-20 task T5) its eighth,
+        // /fire (US-21 task T5) its ninth, /global and /globals (US-11) its tenth and
+        // eleventh — Working Memory's own block, extended once a global's *value* became
+        // session state to inspect, the same category /facts already belongs to even though
+        // the bare `global` keyword's own Epic is B, like a function's or a query's — /query
+        // (US-24 task T5) its twelfth, /delete (US-18 task T5) its thirteenth, /update
+        // (US-17 task T5) its fourteenth, /list (US-26 task T5) its fifteenth, /rules and
+        // /types (US-28 task T6) its sixteenth and seventeenth, /drop (US-27 task T5) its
+        // eighteenth, /save (US-29 task T5) its nineteenth, /open (US-30 task T5) its
+        // twentieth, /history and /! (US-31) its twenty-first and twenty-second — every other
+        // /command is reported as unknown (US-05) until its own story lands.
         //
         // /classpath, /reset and /set are registered second, third and fourth, right after
         // /help and ahead of /eval: registration order *is* /help's topic order, and the three
         // of them are the whole of Session Lifecycle, so registering any of them anywhere else
         // would split that topic's own block in /help's output. /set (US-11a) joins here last
-        // of the three because its own third scenario needs a global — /reset's own tenth
+        // of the three because its own third scenario needs a global — /reset's own eleventh
         // registrant — to exist to destroy; the ordering is this milestone's build order, not
         // a /help requirement.
         //
         // /eval registers next, ahead of /insert: it is Epic B's own command ("Defining the
         // Rule Base"), which precedes Epic C ("Working Memory") in docs/user-stories.adoc's
         // own index — the same registration-order-is-topic-order mechanism, applied to a
-        // third topic.
+        // third topic. /edit (US-13) registers right after /eval, for the identical reason:
+        // it is Epic B's own story too (US-09 through US-15's own block in the story index),
+        // and registering it anywhere in Working Memory's own block would split Epic B's
+        // /help section in two.
         //
         // /list, /rules, /types, /drop and /save are registered
         // last, after /query: the first of the five opens its own /help section (Epic E,
@@ -187,6 +202,8 @@ public final class Shell implements AutoCloseable {
                 new ResetCommand(this::resetSession, this::resetFacts),
                 new SetCommand(this::listSettings, this::changeSetting),
                 new EvalCommand(this::ruleBase, factCodec),
+                new EditCommand(snippetStore, this::pendingSnippetText, this::editorInvoker,
+                        this::execute, this::isPending),
                 new InsertCommand(factCodec, factHandleRegistry, this::session),
                 new FactsCommand(factHandleRegistry, factCodec, this::session,
                         name -> ruleBase().factType(name), this::ruleBase, this::primeAgendaIfSafe,
@@ -260,6 +277,27 @@ public final class Shell implements AutoCloseable {
     /** US-33: "is anything possibly pending" — see {@link #factsChangedSincePriorFire}'s own field Javadoc. */
     boolean hasPendingWork() {
         return factsChangedSincePriorFire;
+    }
+
+    /** US-13: the pending snippet's own raw text, for {@code EditCommand} — empty if nothing is buffered. */
+    Optional<String> pendingSnippetText() {
+        return buffer.isPending() ? Optional.of(buffer.contents()) : Optional.empty();
+    }
+
+    private Optional<EditorInvoker> editorInvoker() {
+        return editorInvoker;
+    }
+
+    /**
+     * US-13: {@code DrlShell.runInteractive}'s own call, once, after it has a real
+     * {@code Terminal} to build a {@code TerminalEditorInvoker} from — the same "primed once,
+     * from outside {@code /set}'s own plumbing" shape {@link #primeTableMaxWidth} already
+     * established for a different piece of terminal-derived state (US-11a). Never called by
+     * {@code ScriptDriver} or by startup-option composition, so {@code /edit} keeps degrading
+     * cleanly (P-9) in both.
+     */
+    void enableInteractiveEditing(EditorInvoker invoker) {
+        this.editorInvoker = Optional.of(invoker);
     }
 
     public Optional<Outcome> execute(String line) {
@@ -568,6 +606,20 @@ public final class Shell implements AutoCloseable {
         if (stripped.equals("/cancel")) {
             buffer.clear();
             return Optional.of(new Outcome.NoOp("Cancelled pending snippet."));
+        }
+        // US-13: bare "/edit" mid-snippet is not a genuine command attempt to refuse below —
+        // it is the story's own "Edit a pending snippet" scenario, and EditCommand itself
+        // reads the still-pending buffer (pendingSnippetText()) and decides whether to clear
+        // it, exactly as /cancel's own branch just above does directly. "/edit <id>" is not
+        // carved out here: editing a *different*, already-recorded snippet while a new one is
+        // still being typed is not a scenario this story describes, so it falls through to the
+        // ordinary refusal below like any other mid-snippet command attempt.
+        if (stripped.equals("/edit")) {
+            // Recorded here for the same reason classifyFresh's own Command branch records
+            // every command but /cancel: this is a genuine unit of input, unlike /cancel's own
+            // pure discard, which has nothing worth replaying.
+            historyStore.record(line);
+            return Optional.of(handleCommand(line));
         }
         // US-30 (milestone plan's own reproduced defect, callout 7): a "//" line comment or
         // a "/*"-opened block comment is legitimate DRL the author typed as part of the

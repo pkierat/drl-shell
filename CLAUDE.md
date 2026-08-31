@@ -742,6 +742,57 @@ things to know:
   `/fire --agenda-group` offers no candidates yet — `US-22` (Wave 3) is unbuilt; the seam is a
   named, empty `switch` arm rather than an absent one, so it is easy to find once `US-22` ships.
 
+**`US-13` is done** ([`us-13.adoc`](docs/tasks/M7/us-13.adoc)), fourth of Wave 2 and the last
+item the milestone plan named as needing genuinely new mechanism — "the only story in the
+document that hands the terminal to another process and takes it back." `/edit` and
+`/edit <id>` both ship. Four things to know:
+
+* **`EditorInvoker` (`String initialText -> EditResult`) carries no JLine or `Process` type
+  in its own signature, and that split is the whole design.** `EditCommand` is an ordinary
+  `ShellCommand`, reached through `Shell.execute` exactly like every other one — visible to
+  `/help`, Tab completion and `/history` for free, unlike a design considered and rejected
+  (intercepting `/edit` structurally in `InteractiveDriver`, the way `/exit` already is, which
+  would have made it the first command whose behaviour was not fully observable through
+  `Shell.execute` alone). `Shell` holds an `Optional<EditorInvoker>`, empty until
+  `DrlShell.runInteractive` calls `enableInteractiveEditing` once, with a real
+  `TerminalEditorInvoker` built from the real `Terminal` — the identical "primed once, from
+  outside `/set`'s own plumbing" shape `primeTableMaxWidth` already established (US-11a). A
+  script or a startup option never calls it, so `/edit` degrades cleanly (P-9) with no
+  special-casing at either call site.
+* **An empty gateway and a present one answering `EditResult.Unavailable` are two different
+  claims, and collapsing them was the first design tried, then rejected once `US-35`'s own
+  scenario was read closely.** "Interactive-only commands degrade cleanly" (`US-35`) needs
+  `/edit` in a script to be a *warning* that does not stop the script — that story's own
+  "execution stops at the first failure unless `--keep-going`" would otherwise halt on the
+  very thing this scenario says must not even count as a failure. But this story's own "No
+  editor available" scenario, run interactively, genuinely is an error: a real launch was
+  attempted and nothing could start. `EditCommand` branches on `editorInvoker.isEmpty()`
+  first (script/startup option — nothing ever wired in, an `Outcome.NoOp`) before ever
+  invoking a present one (a real, interactive attempt that may still answer `Unavailable`,
+  an `Outcome.EditorUnavailable`, deliberately failure-shaped) — a single default lambda
+  answering `Unavailable` unconditionally cannot make both scenarios true at once, and a
+  `ScriptDriverTest` case (`/edit` as a script's only line, no `--keep-going`) is what caught
+  it: exit code was non-zero against the first design, where the story requires zero.
+* **`Terminal.pause()`/`.resume()` are documented no-ops on a terminal that does not support
+  them, confirmed against the jar before writing `TerminalEditorInvoker`, not assumed from
+  the javadoc alone** (`AbstractTerminal`, jline-terminal 3.30.16: `canPauseResume()` returns
+  `false`, both methods do nothing). Calling them unconditionally around the subprocess is
+  therefore always safe, including on the dumb, streams-backed `Terminal` this project's own
+  tests build — no `canPauseResume()` guard needed anywhere, and `InteractiveDriverTest` proves
+  it end to end: a real `InteractiveDriver`, a real dumb `Terminal`, and a real subprocess
+  wired in as `$EDITOR`, no mock of any of the three.
+* **A saved edit is replayed through `ScriptRunner`, the identical primitive `/open` (US-30)
+  and `-f`/a pipe (US-35) already use — "one primitive wearing three surfaces" a fourth
+  time — which is what makes `/edit <id>`'s "saving replaces it under the redefinition rules
+  of US-14" true for free.** No redefinition-specific code was written for this story at all:
+  the edited text still names the same rule/type/query, so it collides and replaces exactly
+  as retyping it would. The one case no scenario names — an editor session saved with more
+  than one complete definition in it — reports every one of them (`Outcome.EditSubmitted`,
+  P-8's "nothing is truncated silently"), not only the last; a single unit's own `Outcome` is
+  returned directly, indistinguishable from having typed it at the prompt, which is what
+  every one of the story's own scenarios actually describes. `docs/user-stories.adoc` gets a
+  `NOTE` saying so, the same discipline `US-34`'s own scope-boundary `NOTE` already used.
+
 Two things from M3 worth knowing before touching the introspection or
 confirmation layers again:
 

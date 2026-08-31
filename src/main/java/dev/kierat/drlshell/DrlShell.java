@@ -194,6 +194,10 @@ public final class DrlShell implements Callable<Integer> {
         // (US-11a) — Settings itself defaults to TextRenderer.DEFAULT_TABLE_WIDTH, which
         // this overwrites whenever the terminal reports a real width.
         shell.primeTableMaxWidth(resolveTableWidth(terminal));
+        // US-13: the one place a real Terminal is handed to /edit's own gateway — a script or
+        // a startup option never calls this, so Shell's own default (always "unavailable")
+        // stands for both, exactly as intended (P-9).
+        shell.enableInteractiveEditing(new TerminalEditorInvoker(terminal));
         int exitCode = new InteractiveDriver(shell, reader, out, colorEnabled, quiet).run();
         if (historyPersistenceViable) {
             historyPersistence.saveOnExit(jlineHistory);

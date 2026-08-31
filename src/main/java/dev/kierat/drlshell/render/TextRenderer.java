@@ -134,6 +134,21 @@ public final class TextRenderer {
                     : Optional.of(fileLoaded(loaded, options));
             // An error (US-30, P-7), never suppressed — SaveFailed's own treatment.
             case Outcome.FileLoadRefused refused -> Optional.of(asError(fileLoadRefused(refused), options));
+            // US-13: each inner Outcome renders exactly as it would on its own — including its
+            // own --quiet suppression — joined by a blank line; nothing here re-derives
+            // confirmation/error/warning for the wrapper itself; there is no text that belongs
+            // to EditSubmitted and not to one of the units it carries.
+            case Outcome.EditSubmitted(var results) -> {
+                List<String> rendered = results.stream()
+                        .map(inner -> render(inner, options))
+                        .flatMap(Optional::stream)
+                        .toList();
+                yield rendered.isEmpty() ? Optional.empty() : Optional.of(String.join("\n\n", rendered));
+            }
+            // An error (US-13, P-7), never suppressed: a pending or recorded snippet's text is
+            // preserved, but the author still needs to know why nothing happened.
+            case Outcome.EditorUnavailable unavailable ->
+                    Optional.of(asError("could not edit: " + unavailable.reason(), options));
             case Outcome.Imported imported -> confirmation(options, imported(imported));
             case Outcome.Reimported reimported -> confirmation(options, reimported(reimported));
             // An error (US-14 as amended, C-20), never suppressed by --quiet.

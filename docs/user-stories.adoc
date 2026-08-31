@@ -787,6 +787,12 @@ Scenario: No editor available
   And the buffer is preserved
 ----
 
+NOTE: *An editor session that produces more than one complete definition reports every one
+of them, not only the last.* None of the four scenarios above name this — each describes
+editing exactly one definition — but nothing stops a person from typing several before
+saving. Silently keeping only the last would violate `P-8`; the shell reports each unit's
+own result, in order, exactly as if each had been typed at the prompt in turn.
+
 === US-14 Redefine an existing snippet
 
 [quote]
@@ -2194,12 +2200,14 @@ script or a pipe non-interactively, with the right exit status and the right str
 kind of output — needs nothing from it and is complete without it.
 ====
 
-NOTE: *"Interactive-only commands degrade cleanly"* names `/edit` and `/history` as its own
-examples, and neither exists yet (`US-13`, `US-31`) — the scenario is unreachable, not
-unbuilt, the same "the surface arrives before the dedicated consumer" shape this document
-already accepts elsewhere (e.g. `US-10`'s own note on `/query name`). Nothing about *this*
-story's own scope depends on either command existing; whichever of the two lands first is
-what makes this scenario testable, not this one.
+NOTE: *"Interactive-only commands degrade cleanly" is now proven, not merely reachable.*
+Both examples it names exist (`/history`, `US-31`; `/edit`, `US-13`), and `/edit` is what
+made the scenario testable — proved at `ScriptDriverTest` rather than a new feature file,
+since this story's own scope was never reachable through `ShellFixture` either
+(`docs/tasks/M7/us-13.adoc`'s own "Why no Cucumber feature file"). Reported as
+`Outcome.NoOp` (a warning), never a failure-shaped `Outcome` — this story's own "execution
+stops at the first failure unless `--keep-going`" would otherwise halt a script on the very
+command this scenario says must not even count as one.
 
 === US-35a Emit machine-readable output
 

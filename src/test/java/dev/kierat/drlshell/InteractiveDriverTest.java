@@ -6,7 +6,9 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintWriter;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 import org.jline.reader.LineReader;
 import org.jline.reader.LineReaderBuilder;
@@ -170,6 +172,38 @@ class InteractiveDriverTest {
                     .as("no fact carried over either")
                     .isInstanceOfSatisfying(Outcome.FactsListed.class,
                             shown -> assertThat(shown.rows()).isEmpty());
+        }
+    }
+
+    @Test
+    @DisplayName("US-13 end to end: /edit through a real InteractiveDriver, a real (dumb) "
+            + "Terminal and a real subprocess wired in as $EDITOR — no mock of any of the "
+            + "three, only the editor command itself is a stand-in for a real one")
+    void editThroughTheRealDriverAndARealSubprocessDefinesTheType() throws Exception {
+        Path savedContent = tempDir.resolve("saved.drl");
+        Files.writeString(savedContent, "declare Widget\n    code : String\nend");
+
+        String script = String.join("\n", "/edit", "/exit") + "\n";
+
+        try (Shell shell = new Shell()) {
+            ByteArrayOutputStream captured = new ByteArrayOutputStream();
+            int exitCode;
+            try (Terminal terminal = TerminalBuilder.builder()
+                    .streams(new ByteArrayInputStream(script.getBytes(StandardCharsets.UTF_8)), captured)
+                    .system(false)
+                    .dumb(true)
+                    .build()) {
+                shell.enableInteractiveEditing(new TerminalEditorInvoker(terminal,
+                        name -> "EDITOR".equals(name) ? "cp " + savedContent : null, List.of("true")));
+                LineReader reader = LineReaderBuilder.builder().terminal(terminal).build();
+                PrintWriter out = terminal.writer();
+                exitCode = new InteractiveDriver(shell, reader, out, false, true).run();
+            }
+
+            assertThat(exitCode).isZero();
+            assertThat(shell.factType("Widget"))
+                    .as("the subprocess-edited, saved text was submitted for compilation")
+                    .isNotNull();
         }
     }
 
