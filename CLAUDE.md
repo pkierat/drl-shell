@@ -411,6 +411,44 @@ correctly amended `D-3`, `D-13`, `C-1` and Open Question 6, but `US-10`'s and `U
 changed no design prose at all despite the milestone plan assigning each one items to add. All
 now added; see the review for the full list.
 
+**M6 (`docs/tasks/M6/`) is under way.**
+[`milestone-a-reproducible-session.adoc`](docs/tasks/M6/milestone-a-reproducible-session.adoc)
+takes `US-30` `/open`, `US-35` `-f`/piped scripts and `US-32`'s `--drl`/`--classpath` startup
+options — deferred three times since M3, each time correctly, and each time the milestone plan
+named a defect that got worse while it waited: `drlshell -f scenario.dsh` **hangs forever**
+(`P-9`, this project's own "script mode must not block on a terminal that is not there",
+violated outright). Measured directly against the shipped `0.5.0` jar before any code, not
+inferred — see that plan's own `<<measurements>>`.
+
+**`US-30` is done** ([`us-30.adoc`](docs/tasks/M6/us-30.adoc)). `/open <path>` ships —
+`ScriptRunner` is the new replay primitive `US-35` will reuse for `-f`/a pipe, so building it
+here, once, is what keeps that story from rebuilding it. Three things to know:
+
+* **A DRL comment inside a pending multi-line snippet used to be silently deleted, and this
+  had nothing to do with `/open`.** `Shell.continueBuffering`'s own `startsWith("/")` guard
+  refused any line starting with `/` while a snippet was pending, on the theory that it was an
+  attempted command — a `//` or `/*` line is neither, and is legitimate DRL the author typed as
+  part of the definition. The rule then went on to compile *successfully*, just without the
+  line the author typed; under `--quiet` the refusal that used to at least hint at this was
+  itself suppressed, so the deletion left no message at all. Fixed by narrowing the guard to
+  exclude `//` and `/*` — `US-12`'s own "commands are refused mid-snippet" needed no change,
+  since a genuine command never starts with either.
+* **A blank line, a top-level `//`/`#`/`/*` comment, and a `package` declaration are now
+  silently accepted wherever a fresh line is classified — one rule, stated once, in
+  `Shell.classifyFresh`, reached identically by `/open`, the interactive prompt, and `US-35`'s
+  later script/pipe path.** Before this, each was reported `Outcome.NotADefinition`, which
+  blocked the most obvious end-to-end property this shell has: `/save`'s own output always
+  opens with `package rules;`, so this shell could not read back a file it had just written.
+  Measured and fixed together, in that order — see `us-30.adoc` task T3.
+* **`ScriptRunner` judges a command versus a DRL definition by whether the unit's own first
+  line starts with `/`, never by inspecting the `Outcome` it produced.** The alternative —
+  enumerating every command-shaped `Outcome` variant — would silently go stale the next time
+  one is added, the same class of defect M5's own review found twice in prose that stopped
+  tracking shipped code. `/open`'s own summary ("how many succeeded, how many failed") counts
+  DRL definitions only, per `docs/user-stories.adoc`'s own `US-30` amendment — a `/command`
+  line inside a loaded script still runs and reports exactly as it would if typed, just
+  uncounted.
+
 Two things from M3 worth knowing before touching the introspection or
 confirmation layers again:
 

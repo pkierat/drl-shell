@@ -1346,6 +1346,69 @@ class TextRendererTest {
     }
 
     @Nested
+    @DisplayName("FileLoaded (US-30)")
+    class FileLoadedRendering {
+
+        @Test
+        @DisplayName("T6's own first failing test: a clean load names the path and the count")
+        void aCleanLoadNamesPathAndCount() {
+            Outcome.FileLoaded loaded = new Outcome.FileLoaded("x.drl", 2, 0, List.of());
+
+            String rendered = TextRenderer.render(loaded, PLAIN).orElseThrow();
+
+            assertThat(rendered).isEqualTo("Loaded 2 definition(s) from x.drl.");
+        }
+
+        @Test
+        @DisplayName("a clean load is suppressed by --quiet, like Saved")
+        void aCleanLoadIsSuppressedByQuiet() {
+            Outcome.FileLoaded loaded = new Outcome.FileLoaded("x.drl", 2, 0, List.of());
+            TextRenderer.Options quiet = new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH);
+
+            assertThat(TextRenderer.render(loaded, quiet)).isEmpty();
+        }
+
+        @Test
+        @DisplayName("a mixed outcome names the file line separately from the diagnostic's own "
+                + "located line, and is never suppressed by --quiet")
+        void aMixedOutcomeNamesTheFileLineAndIsNeverSuppressed() {
+            Outcome.Diagnostic diagnostic = new Outcome.Diagnostic(null, "unable to resolve type 'Broken'", 1, null, "");
+            Outcome.FileLoaded loaded = new Outcome.FileLoaded("x.drl", 1, 1,
+                    List.of(new Outcome.FileLoadFailure(5, List.of(diagnostic))));
+            TextRenderer.Options quiet = new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH);
+
+            String rendered = TextRenderer.render(loaded, quiet).orElseThrow();
+
+            assertThat(rendered).contains("1 definition(s)").contains("1 failed")
+                    .contains("file line 5").contains("unable to resolve type 'Broken'");
+        }
+    }
+
+    @Nested
+    @DisplayName("FileLoadRefused (US-30)")
+    class FileLoadRefusedRendering {
+
+        @Test
+        @DisplayName("T6's own first failing test: names the path and the reason")
+        void namesPathAndReason() {
+            Outcome.FileLoadRefused refused = new Outcome.FileLoadRefused("no-such.drl", "No such file or directory");
+
+            String rendered = TextRenderer.render(refused, PLAIN).orElseThrow();
+
+            assertThat(rendered).contains("no-such.drl").contains("No such file or directory");
+        }
+
+        @Test
+        @DisplayName("never suppressed by --quiet (P-7) — an error, not a confirmation")
+        void neverSuppressedByQuiet() {
+            Outcome.FileLoadRefused refused = new Outcome.FileLoadRefused("x.drl", "reason");
+            TextRenderer.Options quiet = new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH);
+
+            assertThat(TextRenderer.render(refused, quiet)).isPresent();
+        }
+    }
+
+    @Nested
     @DisplayName("OverwriteConfirmationRequired (US-29 task T4)")
     class OverwriteConfirmationRequiredRendering {
 

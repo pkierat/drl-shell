@@ -67,6 +67,13 @@ public final class Shell implements AutoCloseable {
             Pattern.compile("^\\s*import\\s+(static\\s+)?([\\w.$]+(?:\\.\\*)?)\\s*;?\\s*$");
     private static final String ANONYMOUS_RULE_PREFIX = "$anon$";
 
+    // US-30. A file's own package declaration (what /save itself always writes first,
+    // US-29) is read and skipped, never installed — every resource this shell builds
+    // carries the fixed internal package `shell` (D-1), which is not a user-facing setting
+    // for a loaded file's own package to be reconciled against. Same anchored-line shape as
+    // IMPORT_STATEMENT, trailing ';' optional for the same reason.
+    private static final Pattern PACKAGE_STATEMENT = Pattern.compile("^\\s*package\\s+[\\w.]+\\s*;?\\s*$");
+
     // US-11. Single-line like IMPORT_STATEMENT, trailing ';' optional for the same reason
     // (InputClassifier's own GLOBAL completion rule, mirroring IMPORT's). The type's character
     // class is FUNCTION_HEADER's own ([\w.\[\]<>]+) — a global's declared type is written the
@@ -117,8 +124,8 @@ public final class Shell implements AutoCloseable {
         // (US-18 task T5) its twelfth, /update (US-17 task T5) its thirteenth, /list
         // (US-26 task T5) its fourteenth, /rules and /types (US-28 task T6) its fifteenth and
         // sixteenth, /drop (US-27 task T5) its seventeenth, /save (US-29 task T5) its
-        // eighteenth — every other /command is reported as unknown (US-05) until its own
-        // story lands.
+        // eighteenth, /open (US-30 task T5) its nineteenth — every other /command is
+        // reported as unknown (US-05) until its own story lands.
         //
         // /classpath, /reset and /set are registered second, third and fourth, right after
         // /help and ahead of /eval: registration order *is* /help's topic order, and the three
@@ -174,7 +181,8 @@ public final class Shell implements AutoCloseable {
                         () -> ruleBase().classLoader()),
                 new DropCommand(snippetStore, this::ruleBase, this::factsOfType, this::retractByIds,
                         this::requestConfirmation),
-                new SaveCommand(snippetStore, this::requestConfirmation)));
+                new SaveCommand(snippetStore, this::requestConfirmation),
+                new OpenCommand(this::execute, this::isPending)));
     }
 
     /** Test seam (US-16 task T2): inject a registry pre-populated with test doubles. */
@@ -387,6 +395,9 @@ public final class Shell implements AutoCloseable {
     // --------------------------------------------------------------------------- classification
 
     private Optional<Outcome> classifyFresh(String line) {
+        if (isIgnorable(line)) {
+            return Optional.empty();
+        }
         return switch (InputClassifier.classify(line)) {
             case InputClassifier.Classification.Command ignored -> Optional.of(handleCommand(line));
             case InputClassifier.Classification.Complete(var kind) -> Optional.of(submit(kind, line));
@@ -402,13 +413,45 @@ public final class Shell implements AutoCloseable {
         };
     }
 
+    /**
+     * US-30: a blank line, a line comment ({@code //} or {@code #}), a block comment opener
+     * ({@code /*}), or a {@code package} declaration — none of them a command or a DRL
+     * construct, so none of them worth reporting {@link Outcome.NotADefinition} for. Stated
+     * once, here, at the one point every fresh line passes through regardless of caller
+     * (`docs/user-stories.adoc`'s own US-30 amendment): {@code /open} (US-30), a later
+     * script/pipe path (US-35) and the interactive prompt all reach this the same way, so a
+     * {@code // note to self} typed at {@code drl> } is now silently accepted exactly as
+     * it would be inside a loaded file — one rule, not three.
+     *
+     * <p>Checked only for a <em>fresh</em> line, never while {@link #buffer} is pending — a
+     * comment or a blank line inside a multi-line snippet is part of the definition's own
+     * text and must reach the buffer unchanged; see {@link #continueBuffering}'s own narrowed
+     * guard for the mid-snippet half of this same story.
+     */
+    private static boolean isIgnorable(String line) {
+        String stripped = line.strip();
+        return stripped.isEmpty()
+                || stripped.startsWith("//")
+                || stripped.startsWith("#")
+                || stripped.startsWith("/*")
+                || PACKAGE_STATEMENT.matcher(stripped).matches();
+    }
+
     private Optional<Outcome> continueBuffering(String line) {
         String stripped = line.strip();
         if (stripped.equals("/cancel")) {
             buffer.clear();
             return Optional.of(new Outcome.NoOp("Cancelled pending snippet."));
         }
-        if (stripped.startsWith("/")) {
+        // US-30 (milestone plan's own reproduced defect, callout 7): a "//" line comment or
+        // a "/*"-opened block comment is legitimate DRL the author typed as part of the
+        // pending definition, not an attempted command — both start with '/' but neither is
+        // one. Refusing them here, as an earlier version of this guard did, silently deleted
+        // the comment from the stored snippet: the definition went on to compile
+        // successfully, just without the line the author typed. A genuine command mid-
+        // snippet (US-12's own "commands are refused mid-snippet") never starts with "//" or
+        // "/*", so this narrowing changes nothing about that scenario.
+        if (stripped.startsWith("/") && !stripped.startsWith("//") && !stripped.startsWith("/*")) {
             return Optional.of(new Outcome.NoOp("Cannot process '" + stripped
                     + "' while a snippet is pending. Finish it, or use /cancel to discard it."));
         }

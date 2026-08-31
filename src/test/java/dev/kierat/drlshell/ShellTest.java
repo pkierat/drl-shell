@@ -640,6 +640,91 @@ class ShellTest {
     }
 
     @Nested
+    @DisplayName("comments, blank lines and package declarations (US-30)")
+    class CommentsAndBlankLines {
+
+        @Test
+        @DisplayName("a // comment mid-snippet is appended to the buffer, not refused as a "
+                + "command — the milestone plan's own reproduced defect, callout 7")
+        void aLineCommentInsideAPendingSnippetSurvivesIntoTheStoredSource() {
+            declarePerson();
+            assertThat(shell.execute("rule \"adult\"")).isEmpty();
+            assertThat(shell.execute("when")).isEmpty();
+            assertThat(shell.execute("    // only adults may fire")).as("appended, not refused").isEmpty();
+            assertThat(shell.execute("    $p : Person(age >= 18)")).isEmpty();
+            assertThat(shell.execute("then")).isEmpty();
+            assertThat(shell.execute("end").orElseThrow()).isInstanceOf(Outcome.Defined.class);
+
+            Outcome.SnippetShown shown = (Outcome.SnippetShown) shell.execute("/list 2").orElseThrow();
+            assertThat(shown.source()).contains("// only adults may fire");
+        }
+
+        @Test
+        @DisplayName("a /* block comment opener mid-snippet is also appended, not refused")
+        void aBlockCommentOpenerInsideAPendingSnippetSurvives() {
+            declarePerson();
+            assertThat(shell.execute("rule \"adult\"")).isEmpty();
+            assertThat(shell.execute("when")).isEmpty();
+            assertThat(shell.execute("    /* only adults may fire */")).isEmpty();
+            assertThat(shell.execute("    $p : Person(age >= 18)")).isEmpty();
+            assertThat(shell.execute("then")).isEmpty();
+            assertThat(shell.execute("end").orElseThrow()).isInstanceOf(Outcome.Defined.class);
+
+            Outcome.SnippetShown shown = (Outcome.SnippetShown) shell.execute("/list 2").orElseThrow();
+            assertThat(shown.source()).contains("/* only adults may fire */");
+        }
+
+        @Test
+        @DisplayName("a genuine command mid-snippet is still refused — the comment fix "
+                + "narrows the guard, it does not remove it")
+        void aGenuineCommandMidSnippetIsStillRefused() {
+            assertThat(shell.execute("declare Person")).isEmpty();
+
+            Outcome refusal = shell.execute("/list").orElseThrow();
+
+            assertThat(refusal).isInstanceOf(Outcome.NoOp.class);
+            assertThat(shell.execute("    name : String")).isEmpty();
+            assertThat(shell.execute("end").orElseThrow()).isInstanceOf(Outcome.Defined.class);
+        }
+
+        @Test
+        @DisplayName("a top-level // or # comment, a blank line, and a package declaration "
+                + "are all silently skipped — not NotADefinition, the prior behaviour")
+        void topLevelSkippableLinesProduceNoOutcome() {
+            assertThat(shell.execute("// a note to self")).isEmpty();
+            assertThat(shell.execute("# also a note")).isEmpty();
+            assertThat(shell.execute("")).isEmpty();
+            assertThat(shell.execute("   ")).isEmpty();
+            assertThat(shell.execute("package com.acme;")).isEmpty();
+            assertThat(shell.execute("package com.acme")).as("trailing ; optional").isEmpty();
+        }
+
+        @Test
+        @DisplayName("skipping a package line does not install it as this session's package")
+        void aPackageLineIsSkippedNotInstalled() {
+            shell.execute("package com.acme;");
+
+            assertThat(shell.execute("declare Person")).isEmpty();
+            assertThat(shell.execute("    age : int")).isEmpty();
+            assertThat(shell.execute("end").orElseThrow()).isInstanceOf(Outcome.Defined.class);
+        }
+
+        @Test
+        @DisplayName("a line that merely mentions \"package\" without leading it is not skipped")
+        void aLineMerelyMentioningPackageIsUnaffected() {
+            Outcome outcome = shell.execute("not a package declaration").orElseThrow();
+
+            assertThat(outcome).isInstanceOf(Outcome.NotADefinition.class);
+        }
+
+        private void declarePerson() {
+            shell.execute("declare Person");
+            shell.execute("    age : int");
+            shell.execute("end");
+        }
+    }
+
+    @Nested
     @DisplayName("command dispatch through CommandRegistry (US-16 task T2)")
     class CommandDispatch {
 

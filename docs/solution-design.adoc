@@ -6,8 +6,8 @@
 :sectnumlevels: 3
 :icons: font
 :source-highlighter: rouge
-:revnumber: 1.16
-:revdate: 2026-08-30
+:revnumber: 1.17
+:revdate: 2026-08-31
 
 [abstract]
 --
@@ -27,6 +27,25 @@ running it — see <<constraints>>. Nothing in that section is inference.
 [cols="1,1,4",options="header"]
 |===
 | Version | Date | Change
+
+| 1.17 | 2026-08-31
+| `US-30` (`docs/tasks/M6/us-30.adoc`) ships `/open <path>`, the first story of
+  `docs/tasks/M6/milestone-a-reproducible-session.adoc`. `ScriptRunner` is the new replay
+  primitive: it feeds a source's lines through `Shell.execute` one at a time and tallies DRL
+  definitions — never `/command` lines, which run and report exactly as they would
+  interactively — as succeeded or failed, judging which is which by whether the unit's own
+  first line starts with `/`, never by inspecting the `Outcome` it produced (a list of
+  command-shaped variants that would silently go stale the next time one is added). Two
+  defects fixed ahead of `/open` reading its first file, both reachable with no file
+  involved: a `//`/`/*` comment inside a pending multi-line snippet used to be refused by
+  `Shell.continueBuffering`'s own `startsWith("/")` guard and silently dropped from the
+  stored snippet — the definition went on to compile *without* the line the author typed,
+  invisibly under `--quiet`; and a blank line, a top-level comment (`//`, `#`, `/*`), or a
+  `package` declaration used to be reported `Outcome.NotADefinition`, which blocked reading
+  back this shell's own `/save` output (its first line is always `package rules;`). Both are
+  now stated once, in `Shell.classifyFresh`/`continueBuffering`, so every caller — `/open`,
+  the interactive prompt, and `US-35`'s later script/pipe path — gets the fix identically.
+  The `Component to Story Map` gains `OpenCommand`/`ScriptRunner` against `US-30`.
 
 | 1.16 | 2026-08-30
 | `US-11a` (`docs/tasks/M5/us-11a.adoc`) ships `/set` and `/set <name> <value>`: `D-18`'s
@@ -2862,6 +2881,7 @@ built too, for `US-03`; the swap itself is not, and stays its own story.
 | `OutcomeRenderer` | US-25, US-28, US-35, US-36
 | `GlobalCommand`, `GlobalsCommand` | US-11
 | `Settings` | US-11a
+| `OpenCommand`, `ScriptRunner` | US-30
 |===
 
 [appendix]

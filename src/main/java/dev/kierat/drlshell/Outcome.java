@@ -379,6 +379,37 @@ public sealed interface Outcome {
      */
     record OverwriteConfirmationRequired(String path) implements Outcome {}
 
+    // ------------------------------------------------------------------------- US-30: /open
+
+    /**
+     * {@code /open <path>} (US-30) replayed every line of {@code path} through {@code
+     * Shell.execute}, as {@code ScriptRunner} does. {@code succeeded} and {@code failed}
+     * count DRL <em>definitions</em> only — a {@code declare}, {@code rule}, {@code query},
+     * {@code function}, {@code global} or {@code import} that reached the compiler — never a
+     * {@code /command} line the file also replayed, per `docs/user-stories.adoc`'s own
+     * amended "a summary states how many succeeded and how many failed": no {@code Outcome}
+     * this shell returns marks a command's own result as pass/fail in general, so a command
+     * line's own outcome runs and is reported exactly as it would be if typed, uncounted
+     * here. {@code failures} is empty exactly when {@code failed} is zero.
+     */
+    record FileLoaded(String path, int succeeded, int failed, List<FileLoadFailure> failures)
+            implements Outcome {}
+
+    /**
+     * One DRL definition inside a file loaded by {@code /open} that failed to compile.
+     * {@code fileLine} is where the definition <em>began</em> in the file — not a coordinate
+     * merged with {@code diagnostics}' own, which stays located in the definition's own text
+     * exactly as {@link Diagnostic} always is (US-15, C-4): inventing one combined number
+     * would misreport whichever half it did not come from (P-10). {@code diagnostics} is
+     * empty only for a definition that was still incomplete when the file ended — a
+     * synthetic diagnostic with no source line, since nothing was ever submitted to the
+     * engine to diagnose.
+     */
+    record FileLoadFailure(int fileLine, List<Diagnostic> diagnostics) {}
+
+    /** {@code /open <path>} (US-30): {@code path} does not exist or could not be read. An error (P-7), never suppressed, and nothing was replayed — the session is unchanged (P-6). */
+    record FileLoadRefused(String path, String reason) implements Outcome {}
+
     // ---------------------------------------------------------------------------- US-09: /eval
 
     /**

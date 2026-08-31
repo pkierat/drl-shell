@@ -120,6 +120,14 @@ public final class TextRenderer {
             // D-21) — ConfirmationRequired's own treatment.
             case Outcome.OverwriteConfirmationRequired overwrite ->
                     Optional.of(overwriteConfirmationRequired(overwrite));
+            // /open's own summary (US-30): suppressible by --quiet only when nothing failed —
+            // a mixed outcome carries at least one error, and P-7's "--quiet MUST NOT
+            // suppress errors" applies to it exactly as it does to a pure Rejected.
+            case Outcome.FileLoaded loaded -> loaded.failed() == 0
+                    ? confirmation(options, fileLoaded(loaded, options))
+                    : Optional.of(fileLoaded(loaded, options));
+            // An error (US-30, P-7), never suppressed — SaveFailed's own treatment.
+            case Outcome.FileLoadRefused refused -> Optional.of(fileLoadRefused(refused));
             case Outcome.Imported imported -> confirmation(options, imported(imported));
             case Outcome.Reimported reimported -> confirmation(options, reimported(reimported));
             // An error (US-14 as amended, C-20), never suppressed by --quiet.
@@ -549,6 +557,34 @@ public final class TextRenderer {
     /** {@code /save} (US-29): an error (P-7), never suppressed by {@code --quiet}. */
     private static String saveFailed(Outcome.SaveFailed failed) {
         return "Could not save to " + failed.path() + ": " + failed.reason();
+    }
+
+    /**
+     * {@code Loaded N definition(s) from <path>.} when nothing failed — {@link #saved}'s own
+     * style; with a per-failure {@link #diagnosticBlock}, each prefixed by the file line it
+     * began on, when {@code failed > 0} (US-30). The file line and the diagnostic's own
+     * located line are two different coordinate systems and are printed separately, never
+     * merged into one invented number (P-10) — the same discipline {@code DiagnosticMapper}
+     * already follows for the preamble offset (C-4).
+     */
+    private static String fileLoaded(Outcome.FileLoaded loaded, Options options) {
+        String summary = "Loaded " + loaded.succeeded() + " definition(s) from " + loaded.path()
+                + (loaded.failed() == 0 ? "." : ", " + loaded.failed() + " failed:");
+        if (loaded.failed() == 0) {
+            return summary;
+        }
+        StringBuilder text = new StringBuilder(summary);
+        for (Outcome.FileLoadFailure failure : loaded.failures()) {
+            text.append("\n  file line ").append(failure.fileLine()).append(':');
+            for (Outcome.Diagnostic diagnostic : failure.diagnostics()) {
+                text.append('\n').append(diagnosticBlock(diagnostic, options).indent(4).stripTrailing());
+            }
+        }
+        return text.toString();
+    }
+
+    private static String fileLoadRefused(Outcome.FileLoadRefused refused) {
+        return "Could not open " + refused.path() + ": " + refused.reason();
     }
 
     /** {@code import ...} (US-06): US-04's own transcript — {@code Imported com.acme.pricing.Order}. */
