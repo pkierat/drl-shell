@@ -1,10 +1,10 @@
 # Acceptance criteria transcribed from docs/user-stories.adoc, US-23.
 #
 # "Named and ad-hoc forms are distinguished" (US-24's own scenario, picked back up by this
-# story per US-24's own NOTE) is not re-transcribed here — QueryFactsSteps' existing suite
+# story per US-24's own NOTE) is not re-transcribed here - QueryFactsSteps' existing suite
 # already proves the ad-hoc path still runs unchanged for a declared-type pattern, and this
 # story's own "Invoke with arguments" scenario proves the named path is reached for a query
-# name — together they are the distinction, without a scenario asserting the negative twice.
+# name - together they are the distinction, without a scenario asserting the negative twice.
 Feature: Run a named query
   As a rule author I want to invoke a query I defined earlier, so that I can check that it
   returns what my application expects.

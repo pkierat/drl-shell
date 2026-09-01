@@ -1,27 +1,28 @@
-package dev.kierat.drlshell;
+package dev.kierat.drlshell.command;
 
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
+import dev.kierat.drlshell.HistoryReplay;
+import dev.kierat.drlshell.HistoryStore;
+import dev.kierat.drlshell.Outcome;
+import dev.kierat.drlshell.Shell;
+
 /**
- * {@code /history [--rerun <n>]} (US-31): lists every complete input unit the session has
- * recorded, or replays one by its sequence number — the long spelling of {@link BangCommand},
- * both funnelled through {@link HistoryReplay} so the two can never drift apart.
- *
- * <p>Takes {@code Shell::historyEntries}/{@code Shell::execute} as function references, not a
- * {@link Shell} — the same narrow-interface discipline {@link OpenCommand} already follows
- * (D-8), bound in {@code Shell}'s own constructor.
+ * {@code /history [--rerun <n>]}: lists every complete input unit the session has recorded, or
+ * replays one by its sequence number - the long spelling of {@link BangCommand}, both
+ * funnelled through {@link HistoryReplay} so the two can never drift apart.
  */
 final class HistoryCommand implements ShellCommand {
 
     private final Supplier<List<HistoryStore.Entry>> historyEntries;
     private final Function<String, Optional<Outcome>> executor;
 
-    HistoryCommand(Supplier<List<HistoryStore.Entry>> historyEntries, Function<String, Optional<Outcome>> executor) {
-        this.historyEntries = historyEntries;
-        this.executor = executor;
+    HistoryCommand(Shell shell) {
+        this.historyEntries = shell::historyEntries;
+        this.executor = shell::execute;
     }
 
     @Override
@@ -68,7 +69,7 @@ final class HistoryCommand implements ShellCommand {
         return new Outcome.HistoryListed(rows);
     }
 
-    /** The entry's own first line — {@code /list}'s own "brief by default" split, applied here. */
+    /** The entry's own first line - {@code /list}'s "brief by default" split, applied here. */
     private static String headline(String text) {
         return text.lines().findFirst().orElse("");
     }

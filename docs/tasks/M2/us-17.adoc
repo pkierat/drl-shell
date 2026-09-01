@@ -23,7 +23,7 @@ once the story is delivered.
 == Why This Story Next
 
 `docs/tasks/M2/milestone-correcting-a-scenario.adoc` names `US-17` independent of `US-18`:
-unlike `/delete`, `/update` needs no retraction at all — `D-14` (re-measured at the start of
+unlike `/delete`, `/update` needs no retraction at all - `D-14` (re-measured at the start of
 this milestone) confirms `KieSession.update(handle, newInstance)` replaces the object behind
 a handle without retracting it, preserving the handle, the id and the fact count. `US-18` has
 already shipped; this story does not depend on anything it built, only on `FactCodec` and
@@ -32,17 +32,17 @@ already shipped; this story does not depend on anything it built, only on `FactC
 === Scope
 
 .In scope
-* `/update <$id> <value>` — the new value in the identical notation `/insert` accepts
+* `/update <$id> <value>` - the new value in the identical notation `/insert` accepts
   (`D-16`), constructed through the same `FactCodec.construct` entry point.
 * Two mandatory guards (`D-14`): refuse a type-changing update, and compare the new value to
   the current one field-by-field so an unmodified update is reported as a no-op without
   touching the engine.
-* `FactCodec.fieldsEqual` — the no-op comparison, field-by-field for a declared type (via
+* `FactCodec.fieldsEqual` - the no-op comparison, field-by-field for a declared type (via
   `fieldsOf`, since a declared type's generated class has no meaningful `equals` of its own),
   `Object.equals` for anything else (a record's own generated one, which already compares by
-  value correctly — `FactCodec` has no field-by-field access to a non-declared type's
+  value correctly - `FactCodec` has no field-by-field access to a non-declared type's
   internals to do otherwise, per `P-14`).
-* Rejecting an unknown handle, a value that cannot be constructed, or a type-changing update —
+* Rejecting an unknown handle, a value that cannot be constructed, or a type-changing update -
   each a located diagnostic, working memory and the registry untouched (`P-6`).
 
 .Out of scope, and why
@@ -51,16 +51,16 @@ already shipped; this story does not depend on anything it built, only on `FactC
 | Excluded | Belongs to
 
 | `/update <pattern> <value>`
-| `US-19` — needs the stricter `QueryRunner` whole-fact-binding rewrite `US-18`'s own task
+| `US-19` - needs the stricter `QueryRunner` whole-fact-binding rewrite `US-18`'s own task
   plan already flagged as missing. This story only ever resolves a `$N` the user typed.
 
 | A field-assignment shorthand (`/update $1 age = 31`, updating one field without restating
   the rest)
-| Explicitly deferred by the story's own NOTE — "may be added later as sugar over this same
+| Explicitly deferred by the story's own NOTE - "may be added later as sugar over this same
   path." Whole-value replacement is the only path this task builds.
 
 | Retracting facts of a redeclared type
-| `US-14` — unrelated to `/update`, which never touches a `declare` resource.
+| `US-14` - unrelated to `/update`, which never touches a `declare` resource.
 |===
 
 == Order and Dependencies
@@ -99,12 +99,12 @@ gap.
 == T2 `FactCodec.fieldsEqual`
 
 *Goal.* `D-14`'s no-op comparison. Must not be `Object.equals` uniformly: a declared type's
-generated class has no meaningful `equals` of its own (confirmed by this task, not assumed —
+generated class has no meaningful `equals` of its own (confirmed by this task, not assumed -
 see the first failing test), so two structurally identical `Person` instances would otherwise
 always compare unequal and no update could ever be a no-op. Must not be `fieldsOf`-based
 uniformly either: `fieldsOf` returns `List.of()` for anything outside `FactCodec`'s
 declared-type reflection boundary (`P-14`), so two *different* record values would otherwise
-always compare equal — silently turning `<<t5>>`'s own "update an immutable fact" scenario
+always compare equal - silently turning `<<t5>>`'s own "update an immutable fact" scenario
 into a permanent no-op that never calls `session.update` at all, the opposite of what the
 story requires.
 
@@ -114,11 +114,11 @@ story requires.
   (`isDeclaredType`, already public), compare `fieldsOf(a)` to `fieldsOf(b)`; otherwise fall
   back to `Objects.equals(a, b)`. Callers only ever pass two values already known to share a
   runtime `Class` (`<<t5>>`'s own type guard runs first), so `isDeclaredType(a)` and
-  `isDeclaredType(b)` agree by construction — checked on `a` alone rather than both, since
+  `isDeclaredType(b)` agree by construction - checked on `a` alone rather than both, since
   nothing this class exposes can produce a mismatch here.
 
 *First failing test.* Two separately constructed `Person(name = "Ann", age = 30)` declared-type
-instances — distinct objects, no shared identity — compare equal through `fieldsEqual`, proving
+instances - distinct objects, no shared identity - compare equal through `fieldsEqual`, proving
 a declared type's absent `equals` does not leak through.
 
 *Done when.*
@@ -127,7 +127,7 @@ a declared type's absent `equals` does not leak through.
 * Two `PersonRecord` instances with the same values compare equal (proving the `Objects.equals`
   fallback is not merely present but correct for the one non-declared-type case the story
   actually exercises).
-* Two `PersonRecord` instances with different values compare unequal — the regression that
+* Two `PersonRecord` instances with different values compare unequal - the regression that
   would otherwise silently defeat `<<t5>>`'s immutable-fact scenario.
 
 *References.* `D-14`. `P-14`. `US-17`.
@@ -135,7 +135,7 @@ a declared type's absent `equals` does not leak through.
 [#t3]
 == T3 `Outcome.FactReplaced`
 
-*Goal.* One new sealed case, mirroring `Inserted`'s own shape — the story's own transcript
+*Goal.* One new sealed case, mirroring `Inserted`'s own shape - the story's own transcript
 echoes the updated fact exactly as `/insert` echoes a new one, no verb prefix (unlike
 `US-18`'s own `Retracted`, which had no transcript to follow and so invented one).
 
@@ -152,14 +152,14 @@ echoes the updated fact exactly as `/insert` echoes a new one, no verb prefix (u
 [#t4]
 == T4 `TextRenderer`: rendering `FactReplaced`
 
-*Goal.* `$1  Person(name="Ann", age=31)` — identical shape to `inserted()`, reusing the same
+*Goal.* `$1  Person(name="Ann", age=31)` - identical shape to `inserted()`, reusing the same
 `factLiteral` helper, per `<<t3>>`.
 
 *Do.*
 
 * `private static String factReplaced(Outcome.FactReplaced replaced)` →
   `"$" + replaced.handleId() + "  " + factLiteral(replaced.typeName(), replaced.fields())`.
-* Goes through the existing `confirmation(options, text)` wrapper — a mutation confirmation,
+* Goes through the existing `confirmation(options, text)` wrapper - a mutation confirmation,
   suppressed by `--quiet` exactly as `Inserted`/`Retracted` already are.
 
 *First failing test.* `TextRenderer.render(new Outcome.FactReplaced(1, "Person",
@@ -178,29 +178,29 @@ exactly `$1  Person(name="Ann", age=31)`.
 *Do.*
 
 * Argument split: the first whitespace-delimited token is the handle id, everything after the
-  first run of whitespace is the value text (`arguments.strip().split("\\s+", 2)`) — the
+  first run of whitespace is the value text (`arguments.strip().split("\\s+", 2)`) - the
   value text itself may contain arbitrary internal whitespace, commas and parens, so it is
   never itself tokenised. Fewer than two tokens is a located `NoOp` naming what is missing,
   never a thrown exception.
-* Resolve the handle first (`FactHandleRegistry.resolve`, read-only) — empty resolves to
+* Resolve the handle first (`FactHandleRegistry.resolve`, read-only) - empty resolves to
   `Outcome.Rejected` with the story's own exact wording, "the handle … is unknown or has been
   retracted", the same phrase `US-18`'s own unknown-handle rejection already established as
   this project's convention for the concept.
-* Construct the new value via `FactCodec.construct` (identical entry point `/insert` uses) —
+* Construct the new value via `FactCodec.construct` (identical entry point `/insert` uses) -
   a `Rejected` construction result becomes `Outcome.Rejected`, mirroring `InsertCommand`'s own
   `rejectedOutcome` helper exactly (same shape, not a second implementation).
-* Guard 1 (type change): compare `current.getClass()` to `updated.getClass()` — not simple
+* Guard 1 (type change): compare `current.getClass()` to `updated.getClass()` - not simple
   name, the strict identity `D-14`'s own guard-1 example (`Customer` silently replacing a
   `Person`) requires. A mismatch is `Outcome.Rejected`, naming both types and suggesting
   `/delete` then `/insert`, per the story's own scenario wording.
 * Guard 2 (no-op): `FactCodec.fieldsEqual(current, updated)` (`<<t2>>`). Equal → `Outcome.NoOp`
   naming the unchanged handle, engine never touched. Unequal → `session.update(handle,
-  updated)`, then echo via `Outcome.FactReplaced` — the handle and id are unchanged by
+  updated)`, then echo via `Outcome.FactReplaced` - the handle and id are unchanged by
   construction (`D-14`, re-measured at the top of this milestone: `session.update` preserves
   handle identity), so `FactHandleRegistry` needs no update at all, unlike `US-18`'s own
   `/delete`.
 * Every read (`session.getObject`, `FactCodec.construct`, both guards) happens before the one
-  and only mutation (`session.update`) — nothing above this point has touched the session, so
+  and only mutation (`session.update`) - nothing above this point has touched the session, so
   any rejection above leaves it exactly as it was (`P-6`), the same ordering discipline
   `InsertCommand` and `DeleteCommand` already established.
 
@@ -213,15 +213,15 @@ id is still `$1`.
 
 * Updating an immutable fact (`new
   dev.kierat.drlshell.fixtures.PersonRecord("Ann", 31)`, replacing a previously
-  inserted `PersonRecord("Ann", 30)`) succeeds exactly as the mutable case does — the story's
+  inserted `PersonRecord("Ann", 30)`) succeeds exactly as the mutable case does - the story's
   own scenario, and `<<t2>>`'s own reason for existing.
-* A field left unrestated is visible as `null` in the echo — `/update $1 Person(age = 31)`
+* A field left unrestated is visible as `null` in the echo - `/update $1 Person(age = 31)`
   against `Person(name = "Ann", age = 30)` echoes `Person(name=null, age=31)`, not silently
   keeping the old name.
-* An update equal to the current value is a `NoOp`, and `session.update` is never called —
+* An update equal to the current value is a `NoOp`, and `session.update` is never called -
   proven by a spy-free check: the fact's identity (`session.getFactHandle`) is unchanged and
   no `FactReplaced` outcome was produced.
-* A type-changing update is `Outcome.Rejected`, naming both types, and changes nothing —
+* A type-changing update is `Outcome.Rejected`, naming both types, and changes nothing -
   proven the same way `US-16`'s/`US-18`'s own `Pristine` classes prove it: the original fact
   is still readable, unchanged, afterward.
 * An unknown or already-retracted handle is `Outcome.Rejected` naming it, and changes nothing.
@@ -247,7 +247,7 @@ construction path and rejection shape). `US-17`.
   (`P-17`).
 * Step definitions in a new `UpdateFactsSteps` class, reusing `InsertFactsSteps`' `"I type
   {string}"` and `DeclareFactTypesSteps`' `"a type {string} has already been declared:"`
-  steps — the same reuse discipline `DeleteFactsSteps`'s own header already documents.
+  steps - the same reuse discipline `DeleteFactsSteps`'s own header already documents.
 
 *Done when.*
 
@@ -271,25 +271,25 @@ satisfied:
 | ✓ | Check
 
 | ☑ | Every `US-17` scenario in scope runs and passes, and each was seen failing first
-      (`P-1`, `P-2`) — `FactCodecTest`/`TextRendererTest` watched failing on a missing symbol
+      (`P-1`, `P-2`) - `FactCodecTest`/`TextRendererTest` watched failing on a missing symbol
       before `<<t2>>`/`<<t4>>` existed; `update-facts.feature` run against the real
       implementation (written after, per `<<t6>>`'s own named deviation, same as
       `insert-facts.feature`'s and `delete-facts.feature`'s own precedent)
-| ☑ | `mvn clean verify` was actually run; the result is reported as it was (`P-3`) — 320
+| ☑ | `mvn clean verify` was actually run; the result is reported as it was (`P-3`) - 320
       surefire tests, 65 failsafe tests, green under both the default and
       `-Pexecutable-model` profiles (up from 306/58 after `US-18`)
-| ☑ | A rejected `/update` — unknown handle, bad value, type change — leaves the session
-      exactly as it was, proven by a test (`P-6`) — `Update.Pristine` in `ShellTest`
+| ☑ | A rejected `/update` - unknown handle, bad value, type change - leaves the session
+      exactly as it was, proven by a test (`P-6`) - `Update.Pristine` in `ShellTest`
 | ☑ | A no-op update never calls `session.update`, proven by a test, not merely by absence of
-      a `FactReplaced` outcome — `anUpdateEqualToTheCurrentValueIsANoOp` asserts the object
+      a `FactReplaced` outcome - `anUpdateEqualToTheCurrentValueIsANoOp` asserts the object
       behind the handle is still the *same instance* (`isSameAs`), not merely field-equal
 | ☑ | `FactCodec` remains the only class touching `FactType.get`/`set` or a POJO
-      getter/setter for these purposes — `fieldsEqual` reads through `fieldsOf`, never adds a
-      second reflective path (`P-14`) — confirmed by grep across `src/main/java`
+      getter/setter for these purposes - `fieldsEqual` reads through `fieldsOf`, never adds a
+      second reflective path (`P-14`) - confirmed by grep across `src/main/java`
 | ☑ | `/update` is a `CommandRegistry` entry with non-blank name, syntax and help text,
-      asserted against the real `new Shell()` registry, not a stub —
+      asserted against the real `new Shell()` registry, not a stub -
       `CommandRegistryTest.theRealShellRegistryHasAllMilestoneCommandsWithNonBlankMetadata`
-| ☑ | Any deviation from a principle is stated in the change description — this story's own
+| ☑ | Any deviation from a principle is stated in the change description - this story's own
       "written after the implementation, not before" deviation from `P-2` for `<<t6>>`'s
       Cucumber feature is named in that task's own text, mirroring `US-16`'s and `US-18`'s
       precedent

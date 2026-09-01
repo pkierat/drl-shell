@@ -4,7 +4,7 @@
 # The abstract "I enter a complete DRL function declaration" and "I define a function whose
 # name already exists" steps carry a concrete docstring, the same shape
 # DeclareFactTypesSteps' own "I enter a complete {string} block:" already established for
-# US-07 — the story's own wording names the *shape* of the input, the docstring supplies it.
+# US-07 - the story's own wording names the *shape* of the input, the docstring supplies it.
 Feature: Define functions
   As a rule author I want to define DRL functions, so that I can factor logic out of
   constraints and consequences.

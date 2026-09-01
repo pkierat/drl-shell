@@ -13,7 +13,7 @@
 --
 The work needed to deliver `US-11 Declare and assign globals`, the fourth story of
 `milestone-a-complete-rule-language.adoc` and, by the milestone plan's own account, its
-hardest — the only one of the four that touches `D-3`'s preamble-invalidation mechanism.
+hardest - the only one of the four that touches `D-3`'s preamble-invalidation mechanism.
 Broken into eleven commit-sized tasks.
 
 This is working material, not authority. `docs/constitution.adoc` governs *how*,
@@ -26,37 +26,37 @@ the story is delivered.
 
 The milestone's own order is `US-09` → `US-10` → `US-23` → `US-11` → `US-11a`, and the first
 three are done. `US-11` is last of the four construct stories because preamble invalidation has
-to rewrite *query* resources as well as rule ones, so `US-10` had to land first — and because
+to rewrite *query* resources as well as rule ones, so `US-10` had to land first - and because
 the function exclusion (`<<d3-correction>>` in the milestone plan) is only meaningful once
 function resources exist to exclude, which `US-09` provides.
 
 Three measurements, re-verified directly against this codebase before this plan was written
 (the milestone plan's own `<<globals-hazards>>`/`<<refire>>` sections recorded the first two;
-the third is new — found while designing this plan, not in the milestone document):
+the third is new - found while designing this plan, not in the milestone document):
 
 * **Redefining a global via `RuleBase.replace` cleanly changes its type.** `getGlobalVariables()`
   reports only the new type afterward, and `setGlobal` with the new type succeeds. Confirms the
   milestone's own "a global can genuinely be redefined; an import cannot" finding.
-* **The raw hazard — two *live*, never-superseding resources declaring one name with conflicting
-  types — is accepted silently, last one wins,** exactly as the milestone plan's own
+* **The raw hazard - two *live*, never-superseding resources declaring one name with conflicting
+  types - is accepted silently, last one wins,** exactly as the milestone plan's own
   `<<globals-hazards>>` found. But this is reachable only by bypassing `Shell` and calling
   `RuleBase.add()` twice directly, the *identical* shape to `US-09`'s own pinned-but-unreachable
   duplicate-function diagnostic (`FunctionContractTest`). `Shell.submitGlobal` redefining
-  by name — `snippetStore.activeByName`, `RuleBase.replace`, the same kind-agnostic mechanism
-  every other construct already uses — closes this **by construction**, the identical fix
+  by name - `snippetStore.activeByName`, `RuleBase.replace`, the same kind-agnostic mechanism
+  every other construct already uses - closes this **by construction**, the identical fix
   `US-09` task `T3` already applied for functions: never let two live resources declare the
   same name simultaneously, and the compiler's own silent-acceptance hazard is never reached.
 * **The hazard the milestone plan did not measure: rewriting a *dependent* rule under an
-  incompatible new global type fails, cleanly, as an ordinary `Rejected` — and `RuleBase
+  incompatible new global type fails, cleanly, as an ordinary `Rejected` - and `RuleBase
   .install`'s own restore/compensate leaves that ONE resource exactly as it was.** Measured
   directly: `global java.util.List auditLog` plus `rule "r" ... auditLog.add($p) ...`, then
   redefining the global to `java.lang.String` and attempting to rewrite `"r"`'s own resource
-  under the new preamble — `Rejected`, `The method add(Person) is undefined for the type
+  under the new preamble - `Rejected`, `The method add(Person) is undefined for the type
   String`, fact count unchanged. This is real, reachable, and the milestone's own
   `<<refire>>` section never tested it (it measured *cost*, never *failure*). It matters because
   of what happens *between* two live steps of a naive sequential rewrite: if the global's own
   resource is replaced live *before* every dependent is confirmed rewritable, a rejected
-  dependent rewrite leaves that ONE resource stale — back in the exact "two live resources,
+  dependent rewrite leaves that ONE resource stale - back in the exact "two live resources,
   conflicting types, silent last-wins" shape the previous bullet's fix was supposed to close,
   reintroduced through the failure path instead of the happy one. `<<probe-first>>` is this
   plan's answer.
@@ -66,11 +66,11 @@ the third is new — found while designing this plan, not in the milestone docum
 .In scope
 * `RuleBase.probeMultiReplacement`: a third instance of the "probe before mutating, because a
   later failure cannot be taken back cheaply" discipline `C-18` (`/classpath add`) and Open
-  Question 12 (declare redefinition) already established — generalized from one resource to
+  Question 12 (declare redefinition) already established - generalized from one resource to
   several, reusing the existing private `probeContent` machinery both already funnel through.
   See `<<probe-first>>`.
 * `DiagnosticMapper.mapAgainstSnippet`: maps a `RuleBase.BuildFailure` back to a *pre-existing*
-  snippet's own text — needed because a rejected invalidation rewrite's failure is never in the
+  snippet's own text - needed because a rejected invalidation rewrite's failure is never in the
   `global` line the user just typed, it is in whichever dependent rule or query broke. `map`'s
   existing signature assumes the failure is against the text the caller already holds; this is
   a second, small entry point for "the failure is against a snippet already in `SnippetStore`",
@@ -78,7 +78,7 @@ the third is new — found while designing this plan, not in the milestone docum
 * `Snippet.Global` and `SnippetStore.installGlobal`: the sixth and last installable `Snippet`
   subtype, carrying its declared type (`/globals` needs it, and the type-conflict guard above
   needs it) beside the name every kind already carries.
-* `Shell.activeGlobalDeclarations()` and `rulePreamble()`, wired at last — the method's own
+* `Shell.activeGlobalDeclarations()` and `rulePreamble()`, wired at last - the method's own
   Javadoc has said "every active global, rebuilt whenever one changes... called by `submitRule`"
   since `US-08` task `T4` and has been a lie by omission ever since; this task makes it true.
 * `Shell.submitGlobal`: probes the whole invalidation batch (the global's own new/changed
@@ -86,16 +86,16 @@ the third is new — found while designing this plan, not in the milestone docum
   committing any of it; commits sequentially once the probe is clean; reports `Outcome
   .GlobalDeclared`/`GlobalRedeclared` naming how many rules and queries were invalidated
   (`<<refire>>`'s own "the cost must be *reported*"). Wired into `Shell.submit`'s `switch` as
-  its sixth and final case — the `default -> "... is not supported yet"` branch is **deleted**,
+  its sixth and final case - the `default -> "... is not supported yet"` branch is **deleted**,
   not narrowed, making the switch exhaustive over `SnippetKind` (`P-12`), since `GLOBAL` was
   the last kind still falling through it.
 * `GlobalCommand` (`/global <name> = <expr>`): evaluates the expression through `FactCodec
-  .evaluateExpression` — `US-23`'s own addition, its second real caller — and calls `session
+  .evaluateExpression` - `US-23`'s own addition, its second real caller - and calls `session
   .setGlobal`, mapping the two attributable `RuntimeException`s the engine already throws
   (unassigned name, wrong type) rather than pre-validating either.
 * `GlobalsCommand` (`/globals`): joins `KiePackage.getGlobalVariables()` (every *declared*
   global, with its type) and `session.getGlobals().getGlobalKeys()`/`getGlobal` (only the
-  *assigned* ones) — the milestone plan's own measured "two sources, joined".
+  *assigned* ones) - the milestone plan's own measured "two sources, joined".
 * The consumed-activation note on `Outcome.FireFailed`'s own rendering (`<<unassigned>>`):
   general to *any* thrown consequence (measured: the activation is discarded regardless of
   cause, not specifically because a global was null), stated unconditionally rather than
@@ -108,7 +108,7 @@ the third is new — found while designing this plan, not in the milestone docum
 | Excluded | Belongs to
 
 | `/set`, shell-side settings, `table.max-width`'s new home
-| `US-11a` — deliberately last of the milestone's five items, and independent of everything
+| `US-11a` - deliberately last of the milestone's five items, and independent of everything
   here.
 
 | Pre-validating an assignment's expression *type* against the global's declared type before
@@ -124,14 +124,14 @@ the third is new — found while designing this plan, not in the milestone docum
 
 | Generic declared-parameter types shared between a function's signature and a query's
 | Already built (`US-09`/`US-10`); a global's own declared type is not a parameter list and
-  reuses none of that machinery — a global has exactly one name and one type, never a list.
+  reuses none of that machinery - a global has exactly one name and one type, never a list.
 |===
 
 == Order and Dependencies
 
 [source,text]
 ----
-T1  (done: US-11 needs no amendment — its own scenario is exactly right, milestone plan's own
+T1  (done: US-11 needs no amendment - its own scenario is exactly right, milestone plan's own
      finding)
  │
  ├──▶ T10 engine/ characterization tests (all three <<why-this-story-next>> findings, plus
@@ -155,10 +155,10 @@ T1  (done: US-11 needs no amendment — its own scenario is exactly right, miles
 
 `T2`–`T5` have no dependency on one another and may proceed in any order; all four are needed
 by `T6`, the story's own centre of gravity. `T7`/`T8` need `T6` only for `Snippet.Global` and
-`activeGlobalDeclarations` to exist, not for `submitGlobal` itself — they could in principle
+`activeGlobalDeclarations` to exist, not for `submitGlobal` itself - they could in principle
 land in parallel with it, but are sequenced after here because `T9`'s renderer cases are
 clearest written once every `Outcome` shape they render already exists. `T10` is pure
-engine-layer work, independent of everything else, and is written first regardless — the same
+engine-layer work, independent of everything else, and is written first regardless - the same
 role every earlier story's own characterization-test task has played. `T11` is written before
 `T2`–`T9` per `P-2`, watched failing, and goes green only once they all land.
 
@@ -175,25 +175,25 @@ independently re-derive (the unassigned-global shapes).
 
 *Do.*
 
-* Redefining a global via `RuleBase.replace` changes its type cleanly — `getGlobalVariables()`
+* Redefining a global via `RuleBase.replace` changes its type cleanly - `getGlobalVariables()`
   and a subsequent `setGlobal` with the new type both confirm it, run *with* a control
   (`setGlobal` with the *old* type, now refused).
-* The raw hazard: two live `RuleBase.add()` calls for the same global name, different types —
+* The raw hazard: two live `RuleBase.add()` calls for the same global name, different types -
   `getGlobalVariables()` reports only the last, `setGlobal` with the first type throws. Pinned
   as unreachable through `Shell.submitGlobal` (`<<t6>>`'s own redefine-by-name discipline), the
   identical shape `FunctionContractTest`'s own duplicate-name case already established for a
   different construct.
 * The hazard this plan's design answers: redefining a global to an incompatible type, then
-  rewriting a *dependent* rule's resource under the new preamble, is `Rejected` — and the fact
+  rewriting a *dependent* rule's resource under the new preamble, is `Rejected` - and the fact
   count, and the dependent rule's own resource content, are both unchanged afterward (`RuleBase
   .install`'s own restore/compensate, proven for this specific caller).
 * `C-20`'s own contrast, run here rather than only read from the milestone plan: remove a
   global's resource, redeclare the same name with a *different* type, and `setGlobal` with the
-  new type is accepted — unlike an import, whose simple-name binding survives its own resource's
+  new type is accepted - unlike an import, whose simple-name binding survives its own resource's
   removal.
 * Unassigned global, consequence: `ConsequenceException` wrapping a plain `NullPointerException`
   naming the global; the session remains usable (fact count unchanged); the activation is
-  consumed — a second `fireAllRules()` after `setGlobal` returns `0` for that fact.
+  consumed - a second `fireAllRules()` after `setGlobal` returns `0` for that fact.
 * Unassigned global, constraint: no exception at all, `fireAllRules()` returns `0`, the rule
   silently does not match.
 
@@ -206,7 +206,7 @@ independently re-derive (the unassigned-global shapes).
 [#probe-first]
 == T2 `RuleBase.probeMultiReplacement`
 
-*Goal.* Probe a *multi*-resource candidate overlay before any of it touches the live session —
+*Goal.* Probe a *multi*-resource candidate overlay before any of it touches the live session -
 the third instance of the "probe first" discipline `C-18` and Open Question 12 already
 established, generalized from one changed resource to several at once. Needed because a global
 redefinition that breaks a dependent rule must be refused *before* the global's own resource
@@ -219,19 +219,19 @@ types" hazard `<<t6>>`'s redefine-by-name discipline was built to close (`<<why-
 * `public BuildResult probeMultiReplacement(List<String> pathsToRemove, Map<String, String>
   newContentByPath)`: build a candidate `Map<String,String>` from `currentContent` with
   `pathsToRemove` removed and every entry of `newContentByPath` overlaid, then delegate to the
-  existing private `probeContent(candidate, classLoader, ...)` — the exact machinery `probeWith`
+  existing private `probeContent(candidate, classLoader, ...)` - the exact machinery `probeWith`
   and `probeReplacement` already share, generalized to more than one new path rather than
   duplicated a third time (`P-4`).
 * Same "touches nothing live" property as its two siblings: no `KieContainer`, nothing promoted,
-  `currentContent` itself untouched — there is nothing to compensate.
+  `currentContent` itself untouched - there is nothing to compensate.
 
 *First failing test.* A candidate overlay replacing two resources at once, one of which would
 fail to compile (an incompatible global type against a dependent rule's own body), reports
-`Rejected` with both `currentContent` and the live session completely unaffected — proven by
+`Rejected` with both `currentContent` and the live session completely unaffected - proven by
 inserting a fact, probing a doomed multi-replacement, and confirming the fact and every existing
 resource are exactly as they were.
 
-*Done when.* `probeWith`/`probeReplacement`'s own existing tests pass unchanged — this task adds
+*Done when.* `probeWith`/`probeReplacement`'s own existing tests pass unchanged - this task adds
 a case to `probeContent`'s shared machinery, it does not touch either existing caller.
 
 *References.* `C-18`. `docs/tasks/M4/open-question-12.adoc`. `P-4`, `P-6`. `US-11`.
@@ -240,7 +240,7 @@ a case to `probeContent`'s shared machinery, it does not touch either existing c
 == T3 `DiagnosticMapper.mapAgainstSnippet`
 
 *Goal.* A rejected invalidation rewrite's failure is never in the text the user just typed for
-`global ...` — it is in whichever *pre-existing* rule or query broke. `map`'s existing signature
+`global ...` - it is in whichever *pre-existing* rule or query broke. `map`'s existing signature
 assumes the caller already holds the right `verbatimSource`; this is a second, small entry point
 for when the caller does not know which snippet a failure belongs to until the failure names it.
 
@@ -250,11 +250,11 @@ for when the caller does not know which snippet a failure belongs to until the f
   preambleLineCount, SnippetStore snippetStore)`: resolves `failure.path()` to a `SnippetId` via
   the existing `ResourceNamer.idFor` (unchanged), looks that snippet up in `snippetStore` for its
   own `verbatimSource`, then applies the identical line-offset arithmetic `map` already uses.
-  `preambleLineCount` is `rulePreamble()`'s own line count — the same value for *every* rule and
+  `preambleLineCount` is `rulePreamble()`'s own line count - the same value for *every* rule and
   query resource in one invalidation batch, since they all carry an identical new preamble
   (`<<t6>>` computes it once, passes it to every call).
 * A failure against the `global` resource itself (its declared type does not resolve at all)
-  uses the *existing* `map`, not this new method — that failure is against the text the caller
+  uses the *existing* `map`, not this new method - that failure is against the text the caller
   already has directly, exactly the shape every other kind's own submission failure already is.
 
 *First failing test.* A `BuildFailure` whose path resolves to a known, pre-existing rule
@@ -274,12 +274,12 @@ unchanged.
 *Do.*
 
 * `Snippet.Global` record: `id, definedName, declaredType, verbatimSource, resourcePath,
-  status` — the one field no other kind needs (`/globals` reports it; `<<t6>>`'s invalidation
+  status` - the one field no other kind needs (`/globals` reports it; `<<t6>>`'s invalidation
   batch needs it to build the global's own new resource content without re-parsing
   `verbatimSource`), `kind() = SnippetKind.GLOBAL`.
 * `SnippetStore.installGlobal(String definedName, String declaredType, String verbatimSource,
   String resourcePath)`: redefinition via the same kind-agnostic `activeByName` lookup
-  `installRule`/`installFunction`/`installQuery` already use — a global is *not* sticky like an
+  `installRule`/`installFunction`/`installQuery` already use - a global is *not* sticky like an
   import (`C-20`'s own contrast, `<<t10>>`), so there is no `installImport`-style extra key to
   supersede on.
 
@@ -301,17 +301,17 @@ unchanged.
 
 * `List<String> activeGlobalDeclarations()`: every active `GLOBAL` snippet's own
   `verbatimSource`, each normalized to end in `;` (DRL's own terminator; the classifier accepts
-  the line with or without one, `US-06`'s own precedent for `import`) — mirrors
+  the line with or without one, `US-06`'s own precedent for `import`) - mirrors
   `activeImportedTypeNames()`'s own shape exactly.
 * `rulePreamble()`: `PreambleBuilder.build(List.of(), activeGlobalDeclarations())`, replacing
   the `List.of()` placeholder its own Javadoc already apologizes for.
-* `declarePreamble()` is untouched — `D-13`'s carve-out, unaffected.
+* `declarePreamble()` is untouched - `D-13`'s carve-out, unaffected.
 
 *First failing test.* With one global declared and one rule submitted afterward, the rule's own
 built content contains the global's declaration line ahead of the rule's own text.
 
 *Done when.* Every existing test that calls `rulePreamble()` indirectly (every `submitRule`/
-`submitQuery` test) still passes with zero active globals — proving this task changed the
+`submitQuery` test) still passes with zero active globals - proving this task changed the
 *policy*, not the *value*, until a global actually exists.
 
 *References.* `C-1`, `D-3`. `US-08` task `T4`'s own deferred claim. `US-11`.
@@ -325,37 +325,37 @@ it is proven clean, report how much was invalidated.
 *Do.*
 
 * A `GLOBAL_STATEMENT` regex, single-line like `IMPORT_STATEMENT`'s own precedent: captures the
-  declared type (dotted name, optional `<...>` generic argument and `[]` array suffix — `FUNCTION
+  declared type (dotted name, optional `<...>` generic argument and `[]` array suffix - `FUNCTION
   _HEADER`'s own character class, reused for consistency) and the name, trailing `;` optional.
-* Resolve `previousActive = snippetStore.activeByName(name)` — a same-named redefinition,
+* Resolve `previousActive = snippetStore.activeByName(name)` - a same-named redefinition,
   regardless of whether the type changed (`C-20`'s own contrast: unlike an import, this is
   never refused merely for being a redefinition).
 * Build the candidate batch: the global's own new content (`package shell;\n global <type>
-  <name>;\n`, `declarePreamble()`'s own shape — a global's resource needs no preamble of its
-  own, `C-1` never reaches a `global` line itself) at a fresh path, plus — for *every* currently
-  active `RULE` and `QUERY` snippet — a fresh path and its own `verbatimSource` under the
+  <name>;\n`, `declarePreamble()`'s own shape - a global's resource needs no preamble of its
+  own, `C-1` never reaches a `global` line itself) at a fresh path, plus - for *every* currently
+  active `RULE` and `QUERY` snippet - a fresh path and its own `verbatimSource` under the
   *new* `rulePreamble()` (reflecting the full new global set, this one included).
 * `ruleBase.probeMultiReplacement(pathsToRemove, newContentByPath)` (`<<t2>>`) over the whole
   batch. A rejection maps every failure via `DiagnosticMapper.mapAgainstSnippet` (`<<t3>>`) for
   a path belonging to an existing snippet, or the ordinary `DiagnosticMapper.map` for a failure
-  against the global's own new resource — combined into one `Outcome.Rejected`, nothing
+  against the global's own new resource - combined into one `Outcome.Rejected`, nothing
   committed (`P-6`).
 * Once probed clean, commit sequentially: the global's own resource first (`build(...)`, this
   task's own two-phase call, mirroring every other kind), then each rewritten rule/query
   resource via `ruleBase.replace` + `snippetStore.installRule`/`installQuery` with the *same*
-  `definedName` and *unchanged* `verbatimSource` — a fresh path, D-1's own rule, but the same
+  `definedName` and *unchanged* `verbatimSource` - a fresh path, D-1's own rule, but the same
   redefinition bookkeeping every other rewrite already uses. No `primeAgendaIfSafe()` call
   anywhere in this sequence: `C-10` is about a *never-fired* fact being matched twice by a
   *newly installed* left-hand side, and an invalidation rewrite introduces no new LHS for any
-  rule — confirmed by contrast with `<<refire>>`'s own finding that the re-fire here is a
+  rule - confirmed by contrast with `<<refire>>`'s own finding that the re-fire here is a
   *different*, desired phenomenon (an already-fired fact re-matching a rule whose *preamble*
   changed), not `C-10`'s defect.
 * Report `Outcome.GlobalDeclared`/`Outcome.GlobalRedeclared` (new records:
-  `snippetId, [previousSnippetId,] name, declaredType, rulesInvalidated, queriesInvalidated`) —
+  `snippetId, [previousSnippetId,] name, declaredType, rulesInvalidated, queriesInvalidated`) -
   the counts are exactly how many rule/query resources this call rewrote, satisfying `<<refire>>`
   '"the cost must be reported, not merely incurred."
 * `Shell.submit`'s `switch`: `case GLOBAL -> submitGlobal(verbatimSource);`, and the `default ->
-  new Outcome.NoOp(kind + " is not supported yet")` branch is **deleted** — every `SnippetKind`
+  new Outcome.NoOp(kind + " is not supported yet")` branch is **deleted** - every `SnippetKind`
   now has a case, so the `switch` is exhaustive over the enum (`P-12`): a seventh kind cannot
   compile without one. `Shell`'s own class Javadoc, which has said "`SnippetStore` has no
   install method for `GLOBAL` yet... until `US-11` lands" since `US-10`, is corrected.
@@ -368,10 +368,10 @@ submission reports `rulesInvalidated() == 1`, and that rule's own resource, read
 
 *Done when.*
 
-* A global crosses to a sibling rule/query exactly as `C-1` predicts — proven end to end through
+* A global crosses to a sibling rule/query exactly as `C-1` predicts - proven end to end through
   `Shell.execute`, not only at the engine layer.
 * Redefining a global to an incompatible type, with a dependent rule that would break, is
-  `Rejected`, and *nothing* changed afterward — not the global's own registration, not any
+  `Rejected`, and *nothing* changed afterward - not the global's own registration, not any
   rule's resource, not the fact count (`<<why-this-story-next>>`'s third finding, closed for the
   real caller, proven through `Shell`).
 * Redefining a global to a *compatible* type (or one nothing depends on) succeeds and reports the
@@ -389,17 +389,17 @@ submission reports `rulesInvalidated() == 1`, and that rule's own resource, read
 *Do.*
 
 * `GlobalCommand implements ShellCommand`: `name() = "global"`, `syntax() = "/global <name> =
-  <expr>"`, `topic() = "Working Memory"` (`/facts`'s own topic — a global's *value* is session
+  <expr>"`, `topic() = "Working Memory"` (`/facts`'s own topic - a global's *value* is session
   state, the same category, even though its *declaration* is Epic B like a function's).
 * `execute`: split on the first bare `=` (`FactCodec`'s own `splitTopLevel`/bare-equals scan
-  reused, not a second hand-rolled parser — same discipline `FactCodec.parseAssignmentList`
+  reused, not a second hand-rolled parser - same discipline `FactCodec.parseAssignmentList`
   already established), evaluate the right-hand side via `factCodec.evaluateExpression`
   (`US-23`'s own addition, its second real caller), call `session.setGlobal(name, value)`.
 * Two attributable `RuntimeException`s, mapped rather than pre-validated (`<<globals-hazards>>`
   measured both): an undeclared name (`Unexpected global [...]`) and a wrong-typed value
-  (`Illegal class for global. Expected [...], found [...]`) — both become `Outcome.Rejected`,
+  (`Illegal class for global. Expected [...], found [...]`) - both become `Outcome.Rejected`,
   never an uncaught exception (`P-6`).
-* Success: `Outcome.GlobalAssigned(String name, String renderedValue)` — `renderedValue` via
+* Success: `Outcome.GlobalAssigned(String name, String renderedValue)` - `renderedValue` via
   `factCodec.renderAny` (`US-09`'s own extraction, its Nth real caller), the same
   declared-type-or-plain-value rendering rule every other value display already uses.
 
@@ -423,9 +423,9 @@ attributable message, proven by two dedicated tests, not merely one representati
 * `GlobalsCommand implements ShellCommand`: `name() = "globals"`, `syntax() = "/globals"`,
   `topic() = "Working Memory"`.
 * `execute`: `KiePackage.getGlobalVariables()` for every declared global (name + type, present
-  even before assignment — `<<globals-hazards>>`'s own "two sources, joined" finding), joined
+  even before assignment - `<<globals-hazards>>`'s own "two sources, joined" finding), joined
   with `session.getGlobals().getGlobalKeys()`/`getGlobal(name)` for whichever are currently
-  assigned — unassigned reports as `null` (`FactCodec.renderValue`'s own existing rule, not a
+  assigned - unassigned reports as `null` (`FactCodec.renderValue`'s own existing rule, not a
   new one).
 * `Outcome.GlobalsListed(List<GlobalRow> rows)`, `GlobalRow(String name, String declaredType,
   String renderedValue)`.
@@ -435,7 +435,7 @@ reports one row: name `auditLog`, type `java.util.List`, value `"null"`. After `
 = new java.util.ArrayList()`, the same command reports the assigned value's own literal instead.
 
 *Done when.* The declared-but-unassigned row and the declared-and-assigned row are both proven,
-not only one of the two — `<<globals-hazards>>`'s own point that they come from different APIs.
+not only one of the two - `<<globals-hazards>>`'s own point that they come from different APIs.
 
 *References.* `D-16`. `P-10`, `P-12`. `US-11`.
 
@@ -451,19 +451,19 @@ reporting gap.
   "  [snippet N]"`, and for a redefinition, `"Redeclared global ..."` with the `[snippet N, was
   snippet M]` suffix `Replaced`'s own siblings already use. When `rulesInvalidated +
   queriesInvalidated > 0`, an appended line states the count and that `/fire` will re-match them
-  — `<<refire>>`'s own "the cost must be reported" satisfied here, not silently left to a
+  - `<<refire>>`'s own "the cost must be reported" satisfied here, not silently left to a
   surprised second `/fire`.
-* `Outcome.GlobalAssigned`: `"auditLog = " + renderedValue` — the story's own "confirmed with
+* `Outcome.GlobalAssigned`: `"auditLog = " + renderedValue` - the story's own "confirmed with
   the value's type" read as "confirmed with the value's own rendering", the same convention
   `Outcome.Evaluated`'s bare-value rendering already uses (a declared type's value already
   carries its type name in `FactCodec.renderAny`'s own literal).
 * `Outcome.GlobalsListed`: an aligned table, `FactsListed`'s own column-gap convention
   (`COLUMN_GAP`) reused rather than a fourth near-identical table layout.
 * `fireFailed`'s own rendering gains one unconditional trailing line: the activation for this
-  fact/rule pairing is now spent — re-insert or `/update` the fact to have it re-matched. Not
+  fact/rule pairing is now spent - re-insert or `/update` the fact to have it re-matched. Not
   gated on the failure's cause (measured general, `<<t10>>`'s own control-free confirmation
   mirrors the fact that no cause-sniffing was needed to observe the consumption in the first
-  place) — `TextRendererTest`'s existing `FireFailedRendering` cases use `.contains(...)`, not
+  place) - `TextRendererTest`'s existing `FireFailedRendering` cases use `.contains(...)`, not
   exact-match, so this is additive, not a rewrite (`P-11`).
 
 *First failing test.* `TextRenderer.render(new Outcome.GlobalDeclared(5, "auditLog",
@@ -520,15 +520,15 @@ satisfied.
       `switch` is exhaustive over `SnippetKind` (`P-12`)
 | ☐ | A global crosses to a sibling rule and a sibling query, proven through `Shell.execute`,
       matching `C-1`
-| ☐ | A global redefinition that would break a dependent rule is refused with nothing changed —
+| ☐ | A global redefinition that would break a dependent rule is refused with nothing changed -
       not the global, not any rule's resource, not working memory (`P-6`, this plan's own third
       finding)
-| ☐ | The re-fire cost of a global's arrival is *reported* — a test proves the message names the
+| ☐ | The re-fire cost of a global's arrival is *reported* - a test proves the message names the
       invalidated count, not merely that firing afterward happens to show it
 | ☐ | An unassigned global's fire failure states the activation is lost and the fact must be
       re-matched; a test proves the second `/fire` does not silently report `0`
 | ☐ | A global declared twice with conflicting types is refused, attributably, rather than left
-      to the engine's silent last-wins — closed by construction (redefine-by-name) for the live
+      to the engine's silent last-wins - closed by construction (redefine-by-name) for the live
       case and by the probe (`<<t2>>`) for the dependent-breaking case
 | ☐ | `/globals` shows a declared-but-unassigned global's `null` value and a declared-and
       -assigned one's real value, both proven

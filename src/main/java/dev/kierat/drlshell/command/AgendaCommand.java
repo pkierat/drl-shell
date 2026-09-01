@@ -1,4 +1,4 @@
-package dev.kierat.drlshell;
+package dev.kierat.drlshell.command;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -9,25 +9,24 @@ import java.util.function.Supplier;
 
 import org.kie.api.runtime.rule.Match;
 
+import dev.kierat.drlshell.Outcome;
+import dev.kierat.drlshell.Shell;
 import dev.kierat.drlshell.engine.RuleBase;
 import dev.kierat.drlshell.engine.RuleBaseInspector;
 import dev.kierat.drlshell.memory.FactCodec;
 
 /**
- * {@code /agenda} (US-22): every pending activation, grouped by agenda group, in firing order.
+ * {@code /agenda}: lists every pending activation, grouped by agenda group, in firing order.
  *
- * <p>Reads {@link RuleBase#pendingActivations()} — a list this project maintains itself, from a
- * persistent {@code AgendaEventListener} attached for the whole life of whichever session is
- * currently live, entirely through public {@code kie-api} events ({@code matchCreated}/{@code
+ * <p>Reads {@link RuleBase#pendingActivations()} - a list maintained from a persistent
+ * {@code AgendaEventListener} attached for the whole life of whichever session is currently
+ * live, entirely through public {@code kie-api} events ({@code matchCreated}/{@code
  * matchCancelled}/{@code afterMatchFired}). {@code kie-api}'s own {@code Agenda}/{@code
- * AgendaGroup} expose neither a listing nor a count (measured directly reading their class
- * files before writing this) — reaching for {@code kie-internal}'s {@code InternalAgenda} was
- * considered and was not necessary: the listener approach answers exactly this story's own
- * scenario without a second, internals-coupled dependency the project has already declined once
- * for a narrower question ({@code ShellCompleter}'s own "pending work is visible", US-33).
+ * AgendaGroup} expose neither a listing nor a count, which is why this listener exists instead
+ * of a dependency on {@code kie-internal}'s {@code InternalAgenda}.
  *
  * <p>{@code RuleBaseInspector.rules()} (already built for {@code /rules}) supplies which agenda
- * group each rule belongs to — {@code null}/{@code "MAIN"} for a rule with none. Groups are
+ * group each rule belongs to - {@code null}/{@code "MAIN"} for a rule with none. Groups are
  * listed {@code MAIN} first, then every other name encountered, alphabetically; within a group,
  * entries are ordered by salience descending (a single active group's own real tie-break),
  * never firing order across groups, which depends on a focus stack {@code kie-api} does not
@@ -41,10 +40,10 @@ final class AgendaCommand implements ShellCommand {
     private final RuleBaseInspector ruleBaseInspector;
     private final FactCodec factCodec;
 
-    AgendaCommand(Supplier<RuleBase> ruleBaseSupplier, RuleBaseInspector ruleBaseInspector, FactCodec factCodec) {
-        this.ruleBaseSupplier = ruleBaseSupplier;
-        this.ruleBaseInspector = ruleBaseInspector;
-        this.factCodec = factCodec;
+    AgendaCommand(Shell shell) {
+        this.ruleBaseSupplier = shell::ruleBase;
+        this.ruleBaseInspector = shell.ruleBaseInspector();
+        this.factCodec = shell.factCodec();
     }
 
     @Override
@@ -75,14 +74,10 @@ final class AgendaCommand implements ShellCommand {
     @Override
     public Outcome execute(String arguments) {
         RuleBase ruleBase = ruleBaseSupplier.get();
-        // Phreak's own propagation is lazy: a fact inserted against an already-existing rule
-        // does not create a Match — and so never fires this class's own matchCreated listener
-        // — until something forces network evaluation (measured directly: /agenda reported
-        // nothing pending for a fact inserted after its matching rule already existed, until
-        // this call was added). A bound of 0 is the same genuine no-op C-10's own fix already
-        // relies on elsewhere (AgendaInspector.Bound.of(0)/Shell.primeAgendaIfSafe) — it forces
-        // propagation without ever firing a consequence, so /agenda never mutates anything it
-        // is only meant to inspect.
+        // Phreak's own propagation is lazy: a fact inserted against an already-existing rule does
+        // not create a Match, and so never fires this class's own matchCreated listener, until
+        // something forces network evaluation. A bound of 0 forces propagation without ever
+        // firing a consequence, so /agenda never mutates anything it is only meant to inspect.
         ruleBase.session().fireAllRules(0);
 
         Map<String, String> groupByRuleName = new LinkedHashMap<>();

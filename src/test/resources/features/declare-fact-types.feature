@@ -7,7 +7,7 @@
 # inventing new assertions.
 #
 # "RuntimeException" is used as the classpath-supertype example because java.lang types
-# resolve without an explicit import (US-06's "pre-imported defaults" scenario) — so this
+# resolve without an explicit import (US-06's "pre-imported defaults" scenario) - so this
 # exercises "resolved from ... imports" without reaching into US-06's /import command,
 # which is out of scope for this feature.
 Feature: Declare fact types

@@ -24,7 +24,7 @@ shape; this document is the map across all of them, not a replacement for any on
 == Why This Milestone
 
 `US-07` (declare fact types) and `US-08` (define rules) are done: a rule author can build a
-rule base from nothing. But nothing in the shell can yet touch working memory — there is no
+rule base from nothing. But nothing in the shell can yet touch working memory - there is no
 `/insert`, no `/fire`, no way to ask the engine anything. Every engine-level test this project
 has written so far reaches into `RuleBase`/`Shell.session()` directly, a seam that exists for
 tests, not users. This milestone is what turns "I can define things" into "I can run a
@@ -39,8 +39,8 @@ scenario": insert facts, fire the rules that already exist, and read back what a
 
 | `US-16` Insert a fact
 | The foundation. Nothing else in this milestone has anything to fire against or query
-  without it. Also where the shell's first real slash command — and the `CommandRegistry`
-  infrastructure every other story here reuses — gets built.
+  without it. Also where the shell's first real slash command - and the `CommandRegistry`
+  infrastructure every other story here reuses - gets built.
 
 | `US-20` List working memory
 | `/facts`. Cheap once `US-16` lands: the same fact-rendering convention `US-16` establishes
@@ -49,12 +49,12 @@ scenario": insert facts, fire the rules that already exist, and read back what a
 
 | `US-21` Fire the rules
 | `/fire`. Makes the rules `US-08` already builds actually run. This is also where `C-10`
-  (`solution-design.adoc`) stops being a latent, unreachable defect and becomes a live one —
+  (`solution-design.adoc`) stops being a latent, unreachable defect and becomes a live one -
   see <<c10-risk>> below.
 
 | `US-24` Run an ad-hoc query
 | `/query <pattern>`. Lets a rule author check a condition directly, without first defining
-  a named query. Self-contained per `D-10` — synthesizes its own transient query, so it does
+  a named query. Self-contained per `D-10` - synthesizes its own transient query, so it does
   not need `US-10` (named queries) built first.
 
 | `US-25` Read results as a table
@@ -73,19 +73,19 @@ scenario": insert facts, fire the rules that already exist, and read back what a
   imported POJO" scenario is split off in its `T1` and cross-referenced here.
 
 | `US-04` Extend the session classpath
-| The other half of the same gap — nothing to import until there is a classpath to import
+| The other half of the same gap - nothing to import until there is a classpath to import
   *from*. Paired with `US-06` in a later milestone.
 
 | `US-10` Define named queries
 | `US-24` does not need it (`D-10`). Worth building once someone wants to *re-run* an
-  interrogation instead of typing it fresh each time — not this milestone's problem.
+  interrogation instead of typing it fresh each time - not this milestone's problem.
 
 | `US-17` Update a fact, `US-18` Delete a fact, `US-19` Address facts by pattern
 | None of them are "insert, fire, query." All three build directly on `US-16`'s
   `FactCodec`/`FactHandleRegistry`, so they are the natural *next* milestone, not this one.
 
 | `US-22` Fire a single agenda group
-| Blocked outright by `C-11` (`solution-design.adoc`) — a non-default agenda group crashes
+| Blocked outright by `C-11` (`solution-design.adoc`) - a non-default agenda group crashes
   `fireAllRules()` in this project's architecture, with no workaround found. `US-21`'s own
   Must-priority scenarios do not touch agenda groups at all, so this milestone is unaffected;
   `US-22` waits for whoever resolves `C-11` for real.
@@ -94,7 +94,7 @@ scenario": insert facts, fire the rules that already exist, and read back what a
 === New architecture this milestone introduces
 
 Nothing below exists in the codebase yet. `solution-design.adoc`'s own component map already
-names all of it — this milestone is where it actually gets built, not where it gets designed.
+names all of it - this milestone is where it actually gets built, not where it gets designed.
 
 [cols="1,3,1",options="header"]
 |===
@@ -104,14 +104,14 @@ names all of it — this milestone is where it actually gets built, not where it
 | Maps a command name to an object declaring its name, syntax, help text and an
   `execute(...)` method. Today `Shell.handleCommand` only recognizes `/cancel`; everything
   else is `"not implemented in this version."` This milestone's first command, `/insert`, is
-  what finally earns this — three more commands (`/facts`, `/fire`, `/query`) are already
+  what finally earns this - three more commands (`/facts`, `/fire`, `/query`) are already
   known to be coming in the same milestone, so this is not P-4's "abstraction before a second
   caller": the second, third and fourth callers are already on the roadmap.
 | `US-16`
 
 | `FactHandleRegistry`
 | The bidirectional map between shell ids (`$1`) and Drools `FactHandle`s. Ids are monotonic,
-  never reused — the same discipline `SnippetId` already applies to definitions, applied here
+  never reused - the same discipline `SnippetId` already applies to definitions, applied here
   to facts.
 | `US-16`
 
@@ -122,7 +122,7 @@ names all of it — this milestone is where it actually gets built, not where it
 | `US-16`
 
 | `QueryRunner`
-| Runs a query — named or, for now, only the ad-hoc, self-cleaning kind (`D-10`) — and
+| Runs a query - named or, for now, only the ad-hoc, self-cleaning kind (`D-10`) - and
   formats rows.
 | `US-24`
 
@@ -137,11 +137,11 @@ names all of it — this milestone is where it actually gets built, not where it
 `solution-design.adoc`'s `C-10` records a real double-firing defect: a fact inserted but never
 fired over is matched *twice*, not once, by the first rule later added for it. It was found
 during `US-08`'s own engine contract tests and left unfixed because, at the time, *nothing in
-the shipped shell ever called `fireAllRules()`* — no `/insert`, no `/fire`. That is exactly
+the shipped shell ever called `fireAllRules()`* - no `/insert`, no `/fire`. That is exactly
 what this milestone builds. Once `US-16` and `US-21` both exist, a rule author can trivially
 reach the defect: declare a type, insert a fact, define a rule after the fact already exists,
-`/fire`. The workaround this project already found — call `fireAllRules()` once, as a no-op,
-before the first rule able to match a fact is added — is not something a user should have to
+`/fire`. The workaround this project already found - call `fireAllRules()` once, as a no-op,
+before the first rule able to match a fact is added - is not something a user should have to
 know. Whoever builds `US-21` must decide how `/fire` (or `RuleBase`) absorbs this, so a rule
 author never sees it. Flagged here because `US-16` is what makes the defect reachable, even
 though `US-16` itself never fires anything and so never triggers it on its own.
@@ -170,19 +170,19 @@ Beyond each story's own task plan and its own Definition of Done:
 | ✓ | Check
 
 | ☑ | A rule author can, in one session: declare a type, insert two facts, define a rule,
-      fire, and see the query results as a readable table — end to end, no test-only seam.
+      fire, and see the query results as a readable table - end to end, no test-only seam.
       Proven by `ShellTest.milestoneEndToEndThroughThePublicCommandSurface` (US-25), driving
-      only `Shell.execute` and `TextRenderer.render` — the same public surface a real session
+      only `Shell.execute` and `TextRenderer.render` - the same public surface a real session
       uses.
-| ☑ | `C-10` is resolved for real callers, not just documented — `/insert` then `/fire` never
+| ☑ | `C-10` is resolved for real callers, not just documented - `/insert` then `/fire` never
       double-fires a rule added after the fact, without the user ever needing to know why
 | ☑ | Every command this milestone adds (`/insert`, `/facts`, `/fire`, `/query`) is a
-      `CommandRegistry` entry with name, syntax and help text — not a special case in `Shell`
-| ☑ | `FactCodec` carries this project's heaviest tests, per `P-14` — no other class calls
+      `CommandRegistry` entry with name, syntax and help text - not a special case in `Shell`
+| ☑ | `FactCodec` carries this project's heaviest tests, per `P-14` - no other class calls
       `FactType.set`, a POJO setter, or a POJO getter for these purposes
 | ☑ | Every command that can fail leaves the session exactly as it was, proven by a test
-      (`P-6`) — an unresolvable type, a bad field, an ambiguous input all covered
-| ☑ | `mvn clean verify` is green, including the acceptance suite, for the whole milestone —
+      (`P-6`) - an unresolvable type, a bad field, an ambiguous input all covered
+| ☑ | `mvn clean verify` is green, including the acceptance suite, for the whole milestone -
       confirmed under both the default and `-Pexecutable-model` engine profiles (`US-25`)
 |===
 

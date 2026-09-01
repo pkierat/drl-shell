@@ -15,14 +15,14 @@ import dev.kierat.drlshell.definitions.SnippetStatus;
  *
  * <p>Reuses {@code InsertFactsSteps}' {@code "I type {string}"} step, {@code
  * DeclareFactTypesSteps}' {@code "a type {string} has already been declared:"} step, and
- * {@code DefineRulesSteps}' {@code "a rule {string} already exists:"} step — none of those
+ * {@code DefineRulesSteps}' {@code "a rule {string} already exists:"} step - none of those
  * are this story's own concern to re-implement, the same reuse discipline {@code
  * DiscoverCommandsSteps}' own header already documents.
  *
  * <p>Written after {@code Shell} already dispatches {@code /list} for real (US-26 tasks
- * T2–T5) — the same deviation from P-2's "written first" discipline {@code InsertFactsSteps}
+ * T2–T5) - the same deviation from P-2's "written first" discipline {@code InsertFactsSteps}
  * already names, and for the same reason. What still holds: every scenario below was watched
- * failing — undefined, for every step this class defines — before this class existed, and run
+ * failing - undefined, for every step this class defines - before this class existed, and run
  * and seen to pass against the real implementation afterwards.
  */
 public class ListSnippetsSteps {

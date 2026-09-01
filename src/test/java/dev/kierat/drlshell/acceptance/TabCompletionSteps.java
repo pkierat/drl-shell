@@ -29,7 +29,7 @@ import dev.kierat.drlshell.ShellCompleter;
  * Steps for {@code features/tab-completion.feature} (US-33, docs/tasks/M7/us-33.adoc task T7).
  *
  * <p>Every "press Tab" step calls {@link ShellCompleter#complete} directly rather than
- * simulating a keypress, for the reason the feature file's own header comment states — a
+ * simulating a keypress, for the reason the feature file's own header comment states - a
  * dumb/streams-backed {@code Terminal} cannot receive a real Tab key event, the identical
  * limitation {@code browse-command-history.feature} already recorded for arrow-key recall.
  */
@@ -46,7 +46,7 @@ public class TabCompletionSteps {
         this.fixture = fixture;
         this.sandboxDir = Files.createTempDirectory("tab-completion");
         // A real (dumb) Terminal/LineReader pair, needed only because org.jline.builtins
-        // .Completers.FileNameCompleter dereferences its own `reader` argument — this class
+        // .Completers.FileNameCompleter dereferences its own `reader` argument - this class
         // never reads a line through it, exactly as ShellCompleter itself never does either.
         // Empty streams, the same InteractiveDriverTest rig uses: nothing here ever calls
         // readLine(), so there is nothing to feed and nothing to capture.

@@ -21,7 +21,7 @@ import org.kie.api.runtime.KieSession;
  * mean a snippet compiled: one class of failure is reported only by
  * {@code updateToVersion}, after the version has already been promoted. If the compensating
  * rollback below ever stops working, the shell will install rules that silently never fire
- * and report them as defined — breaching P-6 and P-7 together.
+ * and report them as defined - breaching P-6 and P-7 together.
  */
 class BuildErrorPhaseTest {
 
@@ -198,7 +198,7 @@ class BuildErrorPhaseTest {
                         .isTrue();
                 fixture.session().fireAllRules();
                 assertThat(state.fired())
-                        .as("and contributes nothing, silently — which is why both channels "
+                        .as("and contributes nothing, silently - which is why both channels "
                                 + "must be checked")
                         .isEmpty();
             }

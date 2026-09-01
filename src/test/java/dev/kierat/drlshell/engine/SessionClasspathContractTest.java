@@ -25,7 +25,7 @@ import dev.kierat.drlshell.fixtures.CompiledClasses;
  * Pins C-17 and C-18: what a classloader handed to the <em>builder</em> buys, and what an
  * appended classpath entry can cost.
  *
- * <p>Asserts Drools' behaviour, not this project's — like every other test in this package, it
+ * <p>Asserts Drools' behaviour, not this project's - like every other test in this package, it
  * is written against raw {@code KieServices} and is the regression suite for the next engine
  * upgrade. When one of these fails, the engine has changed and {@code D-11}/{@code RuleBase}
  * need revisiting; do not adjust the assertion to make it pass.
@@ -33,7 +33,7 @@ import dev.kierat.drlshell.fixtures.CompiledClasses;
  * <p>Every class these tests resolve is compiled at test time into a temporary directory
  * ({@link CompiledClasses}). A fixture class under {@code src/test/java} would already be
  * visible to the parent classloader, and would resolve identically with or without the
- * argument C-17 is about — the test would assert nothing.
+ * argument C-17 is about - the test would assert nothing.
  */
 class SessionClasspathContractTest {
 
@@ -210,7 +210,7 @@ class SessionClasspathContractTest {
 
     /**
      * One {@code KieFileSystem} rebuilt as often as a test likes, with a different classloader
-     * each time — the whole point of these two constraints. Deliberately not
+     * each time - the whole point of these two constraints. Deliberately not
      * {@code SessionFixture}, which builds incrementally and takes no classloader.
      */
     private static final class Build {

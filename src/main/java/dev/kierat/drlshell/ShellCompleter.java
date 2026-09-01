@@ -11,6 +11,7 @@ import org.jline.reader.LineReader;
 import org.jline.reader.ParsedLine;
 import org.jline.reader.impl.DefaultParser;
 
+import dev.kierat.drlshell.command.ShellCommand;
 import dev.kierat.drlshell.definitions.SnippetKind;
 import dev.kierat.drlshell.definitions.SnippetStatus;
 import dev.kierat.drlshell.definitions.Snippet;
@@ -18,31 +19,29 @@ import dev.kierat.drlshell.engine.RuleBaseInspector;
 import dev.kierat.drlshell.memory.FieldDetail;
 
 /**
- * `Tab` completion (US-33, `docs/tasks/M7/us-33.adoc`): command names, type names, field names,
- * definition names (query/rule/snippet) and filesystem paths, all from one {@link Completer}
- * attached at the single `LineReaderBuilder` call site (`DrlShell.runInteractive`).
+ * {@code Tab} completion: command names, type names, field names, definition names
+ * (query/rule/snippet) and filesystem paths, all from one {@link Completer} attached at the
+ * single {@code LineReaderBuilder} call site ({@code DrlShell.runInteractive}).
  *
- * <p><b>Lives outside {@link Shell} on purpose (`D-7`).</b> Nothing below {@code Shell.execute}
- * may know a terminal exists — this class is driver-layer, JLine-aware, the same company
+ * <p><b>Lives outside {@link Shell} on purpose.</b> Nothing below {@code Shell.execute} may
+ * know a terminal exists - this class is driver-layer, JLine-aware, the same company
  * {@link InteractiveDriver}/{@link DrlShell} already keep. It reads {@link Shell} only
- * through the plain, non-JLine accessors ({@code ruleBaseInspector()}, {@code factCodec()},
+ * through plain, non-JLine accessors ({@code ruleBaseInspector()}, {@code factCodec()},
  * {@code snippetStore()}, {@code activeImportedTypeNames()}, {@code sessionClassLoader()},
- * {@code commandRegistry()}) US-33 added for exactly this purpose.
+ * {@code commandRegistry()}).
  *
  * <p><b>Self-filters by the prefix already typed, deliberately not JLine's own default
- * convention.</b> {@link Completer}'s own contract says a completer need not filter — the
+ * convention.</b> {@link Completer}'s own contract says a completer need not filter - the
  * {@code LineReader} sorts and filters candidates by whatever is already typed. This class does
- * it anyway: every candidate this class returns already matches what the user typed so far,
- * which is what makes {@code ShellCompleterTest}/`tab-completion.feature`'s own direct,
- * unit-level assertions on {@link #complete}'s returned candidates meaningful regardless of how
- * a real {@code LineReaderImpl} would additionally filter them.
+ * it anyway: every candidate it returns already matches what the user typed so far, which is
+ * what makes a direct, unit-level assertion on {@link #complete}'s returned candidates
+ * meaningful regardless of how a real {@code LineReaderImpl} would additionally filter them.
  *
- * <p><b>Never calls {@link Shell#execute}, never mutates anything</b> — the story's own last
- * scenario ("completion never blocks... never mutates the session"). Every read below is a
+ * <p><b>Never calls {@link Shell#execute}, never mutates anything.</b> Every read below is a
  * plain getter or a local string scan; nothing here can fail for a malformed line, so this
- * class never throws — an unrecognized command, an unparsable argument, or a type this project
+ * class never throws - an unrecognized command, an unparsable argument, or a type this project
  * cannot resolve all fall through to "no candidates," the same "degrade, never throw" discipline
- * {@code RuleBaseInspector}'s own `C-15` cast already established.
+ * {@code RuleBaseInspector}'s own cast to {@code RuleImpl} already established.
  */
 public final class ShellCompleter implements Completer {
 
@@ -57,7 +56,7 @@ public final class ShellCompleter implements Completer {
         String beforeCursor = parsedLine.line().substring(0, parsedLine.cursor());
         int slash = firstNonWhitespace(beforeCursor);
         if (slash < 0 || beforeCursor.charAt(slash) != '/') {
-            return; // only a /command context is completable — US-33's own stated scope
+            return; // only a /command context is completable
         }
         String afterSlash = beforeCursor.substring(slash + 1);
         int space = afterSlash.indexOf(' ');
@@ -109,7 +108,7 @@ public final class ShellCompleter implements Completer {
                     }
                 }
                 // "/classpath" bare, or "/classpath a..." with "add" not yet fully typed: no
-                // path position exists yet to complete (docs/tasks/M7/us-33.adoc task T3).
+                // path position exists yet to complete.
             }
             case "query" -> {
                 if (argsSoFar.indexOf('(') >= 0) {
@@ -121,14 +120,12 @@ public final class ShellCompleter implements Completer {
             case "rules" -> completeRuleNames(argsSoFar, candidates);
             case "drop" -> completeDropTargets(argsSoFar, candidates);
             case "insert", "facts", "delete", "update" -> completeTypeOrField(lastTopLevelSegment(argsSoFar), candidates);
-            // US-22: the seam docs/tasks/M7/us-33.adoc's own task T1/T5 left named and empty —
-            // filled in now that /fire --agenda-group exists.
             case "fire" -> completeAgendaGroupNames(argsSoFar, candidates);
             default -> { /* no completion source for this command */ }
         }
     }
 
-    /** `/insert`'s own multi-fact syntax separates facts with a top-level `;` — only the last matters here. */
+    /** `/insert`'s own multi-fact syntax separates facts with a top-level `;` - only the last matters here. */
     private static String lastTopLevelSegment(String argsSoFar) {
         List<String> segments = dev.kierat.drlshell.memory.FactCodec.splitTopLevel(argsSoFar, ';');
         return segments.isEmpty() ? argsSoFar : segments.get(segments.size() - 1).stripLeading();
@@ -145,9 +142,9 @@ public final class ShellCompleter implements Completer {
     // ------------------------------------------------------------------- type / field completion
 
     /**
-     * "Complete a type name" / "Complete a field name" (US-33's own two hardest scenarios):
-     * before the pattern's first unmatched `(`, a type name is being typed; after it, a field
-     * name is. Reuses {@code FactCodec}'s own quote-aware scanners rather than a second parser.
+     * Completes a type name or a field name: before the pattern's first unmatched {@code (}, a
+     * type name is being typed; after it, a field name is. Reuses {@code FactCodec}'s own
+     * quote-aware scanners rather than a second parser.
      */
     private void completeTypeOrField(String patternText, List<Candidate> candidates) {
         int openParen = patternText.indexOf('(');
@@ -238,7 +235,7 @@ public final class ShellCompleter implements Completer {
 
     private static final String AGENDA_GROUP_FLAG = "--agenda-group ";
 
-    /** {@code /fire --agenda-group <g>} (US-22): every distinct group name some rule declares. */
+    /** {@code /fire --agenda-group <g>}: every distinct group name some rule declares. */
     private void completeAgendaGroupNames(String argsSoFar, List<Candidate> candidates) {
         if (!argsSoFar.startsWith(AGENDA_GROUP_FLAG)) {
             return;
@@ -253,7 +250,7 @@ public final class ShellCompleter implements Completer {
         }
     }
 
-    /** `/drop <id> | <kind> <name>` (US-27): both documented forms, offered together. */
+    /** {@code /drop <id> | <kind> <name>}: both documented forms, offered together. */
     private void completeDropTargets(String typedSoFar, List<Candidate> candidates) {
         List<Snippet> active = new ArrayList<>();
         for (SnippetKind kind : SnippetKind.values()) {

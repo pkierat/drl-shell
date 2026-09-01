@@ -18,10 +18,10 @@ import org.kie.api.definition.rule.Global;
  * measured before choosing to redefine a global by name rather than pre-empt the compiler the
  * way `Shell.submitImport` does for `C-20`.
  *
- * <p>Asserts Drools' behaviour, not this project's — {@link ImportContractTest}'s own
+ * <p>Asserts Drools' behaviour, not this project's - {@link ImportContractTest}'s own
  * discipline, applied to globals. `Shell.submitGlobal` always redefines by name, so the raw
  * hazard below is never reachable through the real shell; that closure is proven separately, at
- * the {@code Shell} level, by {@code ShellTest}'s own {@code Globals} class — this file exists
+ * the {@code Shell} level, by {@code ShellTest}'s own {@code Globals} class - this file exists
  * only to pin what the engine does when nothing stops it.
  */
 class GlobalContractTest {
@@ -30,7 +30,7 @@ class GlobalContractTest {
     private static final String GLOBAL_LIST = "package shell;\nglobal java.util.List auditLog;\n";
     private static final String GLOBAL_STRING = "package shell;\nglobal java.lang.String auditLog;\n";
     // Carries its own preamble copy of the global declaration (D-3's own mechanism, the shape
-    // Shell.submitRule actually generates) — C-1 already established a rule cannot see a global
+    // Shell.submitRule actually generates) - C-1 already established a rule cannot see a global
     // declared in a sibling resource at all, so a rule that means to test what happens once a
     // global's own declaration changes must not also be testing C-1's own unrelated rejection.
     private static final String RULE_USING_GLOBAL =
@@ -85,7 +85,7 @@ class GlobalContractTest {
     }
 
     @Nested
-    @DisplayName("A global's binding is not sticky — C-20's own contrast")
+    @DisplayName("A global's binding is not sticky - C-20's own contrast")
     class NotSticky {
 
         @Test
@@ -111,7 +111,7 @@ class GlobalContractTest {
     class UnassignedAtFireTime {
 
         @Test
-        @DisplayName("Hazard 2: referenced in a consequence — a ConsequenceException wrapping a "
+        @DisplayName("Hazard 2: referenced in a consequence - a ConsequenceException wrapping a "
                 + "plain NullPointerException, naming neither a Diagnostic nor a location")
         void referencedInAConsequenceThrows() throws Exception {
             try (RuleBase ruleBase = new RuleBase()) {
@@ -127,7 +127,7 @@ class GlobalContractTest {
         }
 
         @Test
-        @DisplayName("Hazard 3: referenced in a constraint via a method call — throws "
+        @DisplayName("Hazard 3: referenced in a constraint via a method call - throws "
                 + "ConstraintEvaluationException, a type distinct from Hazard 2's "
                 + "ConsequenceException, and NOT the silent no-match the milestone plan's own "
                 + "measurement first assumed (corrected here, empirically, P-3)")
@@ -140,7 +140,7 @@ class GlobalContractTest {
                 ruleBase.session().insert(ruleBase.factType("Ping").orElseThrow().newInstance());
 
                 assertThatThrownBy(() -> ruleBase.session().fireAllRules())
-                        .as("a distinct exception type from Hazard 2's own ConsequenceException — "
+                        .as("a distinct exception type from Hazard 2's own ConsequenceException - "
                                 + "AgendaInspector must catch both, separately")
                         .isInstanceOf(org.drools.mvel.ConstraintEvaluationException.class)
                         .hasMessageContaining("auditLog")
@@ -149,7 +149,7 @@ class GlobalContractTest {
         }
 
         @Test
-        @DisplayName("referenced in a constraint via a direct null comparison (no method call) — "
+        @DisplayName("referenced in a constraint via a direct null comparison (no method call) - "
                 + "genuinely silent, no exception, the rule simply never matches")
         void referencedInAConstraintViaDirectComparisonIsSilent() throws Exception {
             String ruleUsingGlobalInConstraint = "package shell;\nglobal java.util.List auditLog;\n"

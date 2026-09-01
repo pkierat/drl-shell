@@ -2,7 +2,7 @@
 # plus the "Redefine a rule" scenario from US-14, which US-08 itself cross-references.
 #
 # "Consequence output reaches the terminal, distinguishable from shell messages" is US-21's
-# and US-36's criterion, not this one's (see US-08's own note) — every scenario here proves a
+# and US-36's criterion, not this one's (see US-08's own note) - every scenario here proves a
 # rule's effect through working memory, never through captured console output. "/insert" and
 # "/fire" do not exist yet either, so scenarios reach the engine through ShellFixture's
 # insertFact/fireAllRules helpers, the same seam Shell.factType already provides for US-07.

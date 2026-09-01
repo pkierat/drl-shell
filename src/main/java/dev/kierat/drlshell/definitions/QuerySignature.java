@@ -12,22 +12,19 @@ import dev.kierat.drlshell.Outcome;
 import dev.kierat.drlshell.memory.FactCodec;
 
 /**
- * A named query's own parameter list, recovered from its {@code verbatimSource} — never from
+ * A named query's own parameter list, recovered from its {@code verbatimSource} - never from
  * the {@code KieBase}: {@code QueryImpl.getParameters()} reports every declared type as
- * {@code Object} (`US-10`'s own finding,
- * `docs/tasks/M5/milestone-a-complete-rule-language.adoc`'s {@code <<query-columns>>}).
- * {@code Shell.submitQuery} reads a signature once, at definition time, for its own
- * confirmation; `US-23`'s named-query invocation path is this class's second real caller,
+ * {@code Object}. {@code Shell.submitQuery} reads a signature once, at definition time, for
+ * its own confirmation; the named-query invocation path is this class's second real caller,
  * reading the same signature again at invocation time to check arity and to render an
- * "expected signature" rejection message — the reuse `P-4` asks for on a second real caller,
- * not before.
+ * "expected signature" rejection message.
  */
 public record QuerySignature(String definedName, List<Outcome.FieldSpec> parameters) {
 
-    // Moved from Shell (US-10) unchanged. Quoted form only — RULE_NAME's own precedent (a bare,
-    // unquoted query name is valid DRL, measured, but no story scenario exercises one). The
-    // parameter list is optional because DRL itself accepts a query with no parens at all
-    // (`query "everyone" $p : Person() end`, measured) — group 2 is null in that case.
+    // Quoted form only - RULE_NAME's own precedent (a bare, unquoted query name is valid DRL,
+    // but nothing here needs to accept one). The parameter list is optional because DRL itself
+    // accepts a query with no parens at all (query "everyone" $p : Person() end) - group 2 is
+    // null in that case.
     private static final Pattern QUERY_HEADER =
             Pattern.compile("\\bquery\\s+\"([^\"]*)\"\\s*(?:\\(([^)]*)\\))?");
 
@@ -40,10 +37,10 @@ public record QuerySignature(String definedName, List<Outcome.FieldSpec> paramet
     }
 
     /**
-     * {@code "(" + "type name, ..." + ")"} — the story's own transcript shape (raw
-     * {@code type name} pairs, no colons), not {@code TextRenderer.fieldList}'s {@code "name:
-     * type"} shape. Kept here rather than in {@code render} (a different package, a different
-     * concern): this renders a signature for a rejection message, not a confirmation.
+     * {@code "(" + "type name, ..." + ")"} - raw {@code type name} pairs, no colons, not
+     * {@code TextRenderer.fieldList}'s {@code "name: type"} shape. Kept here rather than in
+     * {@code render} (a different package, a different concern): this renders a signature for
+     * a rejection message, not a confirmation.
      */
     public String parameterListText() {
         StringBuilder text = new StringBuilder("(");
@@ -59,11 +56,11 @@ public record QuerySignature(String definedName, List<Outcome.FieldSpec> paramet
 
     /**
      * {@code <params>} split on top-level commas ({@link FactCodec#splitTopLevel}), each
-     * segment split on its last run of whitespace into a {@code (type, name)} pair. Moved from
-     * {@code Shell} unchanged (US-09, US-10): shared by a function's parameter list and a
-     * query's — the identical DRL shape. {@code rawParameters} is {@code null} for a query with
-     * no parens at all ({@link #QUERY_HEADER}'s own optional group) — treated as an empty
-     * parameter list, never a {@code NullPointerException}.
+     * segment split on its last run of whitespace into a {@code (type, name)} pair. Shared by
+     * a function's parameter list and a query's - the identical DRL shape.
+     * {@code rawParameters} is {@code null} for a query with no parens at all
+     * ({@link #QUERY_HEADER}'s own optional group) - treated as an empty parameter list, never
+     * a {@code NullPointerException}.
      */
     public static List<Outcome.FieldSpec> parseParameterList(@Nullable String rawParameters) {
         if (rawParameters == null || rawParameters.isBlank()) {

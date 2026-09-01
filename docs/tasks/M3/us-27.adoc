@@ -22,8 +22,8 @@ once the story is delivered.
 
 == Why This Story Next
 
-`docs/tasks/M3/milestone-knowing-the-session.adoc` names `US-27` the milestone's hard story —
-the one carrying its own `<<cascade>>`/`<<confirmation-design>>` cross-cutting problems — and
+`docs/tasks/M3/milestone-knowing-the-session.adoc` names `US-27` the milestone's hard story -
+the one carrying its own `<<cascade>>`/`<<confirmation-design>>` cross-cutting problems - and
 places it after `US-26`/`US-28` deliberately: it needs `US-26`'s enumeration to name what it
 removes, and both of the milestone's genuinely new pieces of machinery (a pending confirmation,
 `SnippetStore.drop`'s first real caller) are cheaper to build once everything else in the
@@ -31,30 +31,30 @@ milestone already exists to lean on.
 
 Like `US-28`, `US-27` could not proceed on its own Gherkin as written: "Drop a type still in
 use" asked for one behaviour ("warn, then confirm-or-`--force`") regardless of *why* a type
-was in use, and measurement showed a dependent rule cannot reach that behaviour at all — the
+was in use, and measurement showed a dependent rule cannot reach that behaviour at all - the
 engine refuses the removal outright, with its own compensation, before any confirmation could
 matter. `user-stories.adoc`'s `US-27` section is now two scenarios instead of one, with a
-`NOTE` explaining why. That amendment is done — see <<t1>>.
+`NOTE` explaining why. That amendment is done - see <<t1>>.
 
 === Scope
 
 .In scope
-* `/drop <id>` — a rule or an unused type, removed and confirmed immediately.
-* `/drop <kind> <name>` — `/drop rule "adult"`, `/drop query adults` (kind-agnostic: any
+* `/drop <id>` - a rule or an unused type, removed and confirmed immediately.
+* `/drop <kind> <name>` - `/drop rule "adult"`, `/drop query adults` (kind-agnostic: any
   `SnippetKind` whose `label()` names it, whether or not that kind has an installable
-  `Snippet` yet — the same discipline the milestone plan's own `<<partial-kinds>>` note
+  `Snippet` yet - the same discipline the milestone plan's own `<<partial-kinds>>` note
   established for `/list`/`/rules`).
-* `/drop <id\|kind name> --force` — skips the confirmation a type's live facts would
+* `/drop <id\|kind name> --force` - skips the confirmation a type's live facts would
   otherwise ask for; means nothing else (`D-20`).
 * Dropping a type with live facts: read and render them, ask for confirmation (or proceed
   under `--force`), retract them only once the removal itself has actually succeeded.
 * Dropping a type or rule another rule still references: refuse outright, naming the
   dependent rule and its snippet id, exactly what `RuleBase.remove`'s own rejection already
-  computes (`D-20`) — no dependency graph built.
+  computes (`D-20`) - no dependency graph built.
 * Dropping an unknown id or name: refused, nothing changes.
-* The pending-confirmation mechanism (`Shell`, `D-21`) — reusing `SnippetBuffer`'s own
+* The pending-confirmation mechanism (`Shell`, `D-21`) - reusing `SnippetBuffer`'s own
   pending shape, not inventing a second one.
-* `SnippetStore.drop`'s first production caller — built ahead of one since `US-27`'s own
+* `SnippetStore.drop`'s first production caller - built ahead of one since `US-27`'s own
   first mention in the milestone plan.
 
 .Out of scope, and why
@@ -63,7 +63,7 @@ matter. `user-stories.adoc`'s `US-27` section is now two scenarios instead of on
 | Excluded | Belongs to
 
 | Cascading a drop through every dependent definition
-| `D-20`'s own rejected option 1 — needs a dependency graph this project does not have, and
+| `D-20`'s own rejected option 1 - needs a dependency graph this project does not have, and
   is not the resolution chosen. `/drop 2 1` (drop several snippets as one build, so the user
   can perform the cascade `/drop` itself named in one command) is a small increment on the
   chosen design, not built here since no scenario asks for it (the same "one argument shape
@@ -71,13 +71,13 @@ matter. `user-stories.adoc`'s `US-27` section is now two scenarios instead of on
 
 | A non-interactive script's own behaviour when a confirmation is pending and the next line
   is not an answer
-| `US-35` — no script runner exists yet to make that decision (M3's own deferred-stories
-  table). `P-9`'s actual concern — nothing blocks waiting on a terminal that is not there —
+| `US-35` - no script runner exists yet to make that decision (M3's own deferred-stories
+  table). `P-9`'s actual concern - nothing blocks waiting on a terminal that is not there -
   is satisfied by construction: `Shell.execute` never blocks regardless of who calls it next,
   interactive human, a future script reader, or this story's own Cucumber steps.
 
 | Reusing the pending-confirmation mechanism for `/save`
-| `US-29` — `D-21` builds the mechanism generally (a `Supplier<Outcome>` `Shell` holds and
+| `US-29` - `D-21` builds the mechanism generally (a `Supplier<Outcome>` `Shell` holds and
   resolves), but wires only `/drop` to it. `US-29` is free to reuse it unchanged, or decide it
   needs something different, when it is actually built.
 |===
@@ -101,7 +101,7 @@ T1  amend US-27 (done, see user-stories.adoc)
 
 `T2` is this story's own refactor of already-shipped, tested `US-14` code (`retractFactsOfType`
 split into a pure read and a pure retract, per `<<c16>>`'s own finding about when rendering
-stops being possible) — done first because `T5` needs both halves, and because a refactor of
+stops being possible) - done first because `T5` needs both halves, and because a refactor of
 working code deserves its own commit, run against the existing `US-14` suite before anything
 new is layered on top (`P-2`'s spirit, even though no new test drives the refactor itself).
 `T3`/`T4` proceed in parallel with `T2`; `T5` needs all three.
@@ -114,8 +114,8 @@ new is layered on top (`P-2`'s spirit, even though no new test drives the refact
 == T1 Amend US-27 so its acceptance criteria are testable now
 
 *Status: done.* `user-stories.adoc`'s `US-27` section now splits "Drop a type still in use"
-into two scenarios — "Drop a type with live facts" (confirm-or-`--force`) and "Drop a
-definition another definition depends on" (flat refusal, naming the dependent) — with a
+into two scenarios - "Drop a type with live facts" (confirm-or-`--force`) and "Drop a
+definition another definition depends on" (flat refusal, naming the dependent) - with a
 `NOTE` recording why the original, unified scenario could not be built as written
 (`solution-design.adoc` `C-16`/`D-20`).
 
@@ -123,7 +123,7 @@ definition another definition depends on" (flat refusal, naming the dependent) �
 == T2 `Shell`: split `retractFactsOfType`, add `factsOfType`/`retractByIds`; pending-confirmation plumbing
 
 *Goal.* `<<c16>>`'s own finding: a fact's fields must be read *before* a type's removal is
-attempted (the `FactType` is gone afterward), but the retraction itself is safe *after* —
+attempted (the `FactType` is gone afterward), but the retraction itself is safe *after* -
 the opposite ordering from `US-14`'s own `C-13` constraint, and incompatible with
 `retractFactsOfType`'s current all-in-one shape, which reads, renders and retracts in a
 single pass no caller can split.
@@ -131,18 +131,18 @@ single pass no caller can split.
 *Do.*
 
 * Extract `factsOfType(String typeName) -> List<Outcome.FactRow>` from
-  `retractFactsOfType`'s existing read-and-render half, widened to package-private —
+  `retractFactsOfType`'s existing read-and-render half, widened to package-private -
   `DropCommand`'s own pre-removal read.
-* Extract `retractByIds(List<Integer> ids)` — resolves each id through
+* Extract `retractByIds(List<Integer> ids)` - resolves each id through
   `FactHandleRegistry.resolve`, deletes from the session, releases from the registry; no
   re-render, since by the time `DropCommand` calls this the type may already be gone
   (`<<c16>>`). Widened to package-private.
 * `retractFactsOfType` itself becomes `factsOfType(name)` followed by
-  `retractByIds(rows.stream().map(FactRow::handleId).toList())` — same behaviour, same
+  `retractByIds(rows.stream().map(FactRow::handleId).toList())` - same behaviour, same
   callers (`submitDeclaration`, `retractFactsOfAllDeclaredTypes`), now composed from the two
   pieces `US-27` also needs. Stays `private`; nothing outside `Shell` calls it.
 * `Optional<Supplier<Outcome>> pendingConfirmation` field, mirroring `buffer`'s own role.
-  `execute(String line)` checks it *first*, ahead of `buffer.isPending()` — a `/drop` is
+  `execute(String line)` checks it *first*, ahead of `buffer.isPending()` - a `/drop` is
   itself refused while a snippet is buffering (`continueBuffering`'s existing behaviour, `/`
   already refused there), so the two pending states can never both exist, exactly `D-21`'s
   own requirement.
@@ -150,18 +150,18 @@ single pass no caller can split.
   `Supplier`, clears the field, returns its `Outcome`; `"no"`/`"n"`/`"/cancel"` clears the
   field and returns `NoOp("Cancelled.")`; anything else is refused with `continueBuffering`'s
   own "finish it, or use /cancel" wording, adapted for a confirmation.
-* `isPending()` widened to `buffer.isPending() || pendingConfirmation.isPresent()` — the one
+* `isPending()` widened to `buffer.isPending() || pendingConfirmation.isPresent()` - the one
   change `InteractiveDriver` needs, and it needs no change at all: the existing prompt-switch
   call site already means "show the continuation prompt," true for either pending state.
 
 *First failing test.* After `factsOfType` is called on a type with two live facts, both
-facts are still readable through `/facts` afterward (nothing was retracted) — proving the
+facts are still readable through `/facts` afterward (nothing was retracted) - proving the
 split actually separates read from mutate, not merely renames one method.
 
 *Done when.*
 
 * Every existing `US-14` test (`redefining a fact type retracts its facts`,
-  `RedefineFactType`'s own nested classes) still passes unchanged — the refactor changes no
+  `RedefineFactType`'s own nested classes) still passes unchanged - the refactor changes no
   observable behaviour (`P-11`).
 * `retractByIds` on an id that resolves to nothing (already released) is a no-op, not a
   thrown exception.
@@ -177,27 +177,27 @@ split actually separates read from mutate, not merely renames one method.
 
 *Goal.* Three new outcome shapes, and the one small addition `SnippetKind` still needs:
 `/drop <kind> <name>` parses the *singular* word (`"rule"`, `"type"`) `US-28`'s own
-`label()` already defines — a deliberately different vocabulary from `/list`'s plural
+`label()` already defines - a deliberately different vocabulary from `/list`'s plural
 `filterKeyword()` (`"rules"`, `"types"`), each natural for the command that uses it.
 
 *Do.*
 
-* `SnippetKind.fromLabel(String) -> Optional<SnippetKind>` — the reverse of `label()`, the
+* `SnippetKind.fromLabel(String) -> Optional<SnippetKind>` - the reverse of `label()`, the
   same exhaustive-by-construction shape `fromFilterKeyword` already has.
 * `record ConfirmationRequired(String action, List<FactRow> factsToRetract) implements
-  Outcome {}` — `action` names what is being confirmed (`"drop type \"Person\""`);
+  Outcome {}` - `action` names what is being confirmed (`"drop type \"Person\""`);
   `factsToRetract` is never empty when this is constructed (confirmation is only ever asked
-  when there is something to warn about). Carries no callback — the callback is `Shell`'s own
+  when there is something to warn about). Carries no callback - the callback is `Shell`'s own
   `pendingConfirmation` field (`D-21`), never part of this record, so equality and rendering
   stay ordinary data operations.
 * `record Dropped(int snippetId, SnippetKind kind, String name, List<FactRow> retracted)
-  implements Outcome {}` — one shape for all three "actually removed" cases (a rule, an
+  implements Outcome {}` - one shape for all three "actually removed" cases (a rule, an
   unused type, a type with facts retracted): `retracted` is `List.of()` for the first two,
   the same "empty list, not a second outcome case" discipline `TypeRedefined.retracted`
   already established.
-* `record DropRefused(String target, String reason) implements Outcome {}` — an unknown
+* `record DropRefused(String target, String reason) implements Outcome {}` - an unknown
   snippet (`reason = "no such snippet"`) and a dependent-rule refusal (`reason = "rule
-  \"adult\" (snippet 2) uses it — drop it first"`) share this one shape; an error, per
+  \"adult\" (snippet 2) uses it - drop it first"`) share this one shape; an error, per
   `US-27`'s own "an error is reported" wording, so `TextRenderer` must not suppress it by
   `--quiet` (`P-7`).
 
@@ -210,7 +210,7 @@ to compile until `<<t4>>` adds their cases; `SnippetKind.fromLabel("type")` is
 [#t4]
 == T4 `TextRenderer`: rendering the three new cases
 
-*Goal.* `ConfirmationRequired` and `DropRefused` are never suppressed by `--quiet` — the
+*Goal.* `ConfirmationRequired` and `DropRefused` are never suppressed by `--quiet` - the
 first is a question that must be seen to be answered, the second an error (`P-7`).
 `Dropped` is an ordinary confirmation of a mutation, suppressible like `Inserted`/`Retracted`.
 
@@ -221,12 +221,12 @@ first is a question that must be seen to be answered, the second an error (`P-7`
   'yes' to proceed, 'no' or /cancel to abandon it."`
 * `Dropped` → `"Dropped " + kind.label() + " \"" + name + "\"  [snippet " + snippetId + "]"`,
   followed by `" and retracted N fact(s):"` plus each retracted fact's own line, only when
-  `retracted` is non-empty — the plain case (a rule, or a type with nothing live) stays the
+  `retracted` is non-empty - the plain case (a rule, or a type with nothing live) stays the
   one-line confirmation the story's "Drop by snippet id" scenario shows.
 * `DropRefused` → `"Cannot drop " + target + ": " + reason`.
 
 *First failing test.* `TextRenderer.render(new Outcome.DropRefused("Person", "rule
-\"adult\" (snippet 2) uses it — drop it first"), quiet)` is still present — the one assertion
+\"adult\" (snippet 2) uses it - drop it first"), quiet)` is still present - the one assertion
 that could not have passed before `<<t1>>`'s amendment existed to demand this exact shape.
 
 *Done when.* Every existing `TextRendererTest` case still passes unchanged (`P-11`).
@@ -236,22 +236,22 @@ that could not have passed before `<<t1>>`'s amendment existed to demand this ex
 [#t5]
 == T5 `DropCommand`
 
-*Goal.* The command itself — `CommandRegistry`'s eleventh entry, and the one place
+*Goal.* The command itself - `CommandRegistry`'s eleventh entry, and the one place
 `D-20`/`D-21` meet: it asks `RuleBase` to remove a resource, joins the answer against
-`SnippetStore`, and — for a type with live facts — either asks first or proceeds under
+`SnippetStore`, and - for a type with live facts - either asks first or proceeds under
 `--force`.
 
 *Do.*
 
 * Argument parsing: strip a trailing `" --force"` token only (never split the whole string on
-  whitespace, which would break a quoted multi-word name — this story's own scope cut,
+  whitespace, which would break a quoted multi-word name - this story's own scope cut,
   `ShellCommand`'s own "no argument-parsing framework" precedent). What remains is either a
   bare non-negative integer (`FireCommand.parseBound`'s own style) or `<kind> <name>`, `name`
   optionally quoted, `kind` resolved via `SnippetKind.fromLabel`.
 * Resolve the target: by id, `snippetStore.byId(id)` filtered to `ACTIVE`; by kind and name,
   `snippetStore.activeByName(name)` filtered to that kind. Either miss is
   `Outcome.DropRefused(description, "no such snippet")`.
-* If the resolved snippet's kind is not `DECLARE`: no facts are possible — go straight to
+* If the resolved snippet's kind is not `DECLARE`: no facts are possible - go straight to
   `finishDrop`.
 * If `DECLARE`: `factsOfType(definedName)` (read-only, `<<t2>>`) *before* anything else. Empty
   or `--force` → `finishDrop` immediately. Otherwise → register
@@ -259,13 +259,13 @@ that could not have passed before `<<t1>>`'s amendment existed to demand this ex
   `Outcome.ConfirmationRequired("drop type \"" + name + "\"", rows)`.
 * `finishDrop(snippet, rows)`: `ruleBase.remove(snippet.resourcePath())`. `Rejected` →
   translate every failure's `path()` through `ResourceNamer.idFor` then `snippetStore.byId`
-  (deduplicated — a single dependent rule can produce more than one failure, measured in
+  (deduplicated - a single dependent rule can produce more than one failure, measured in
   `<<c15-measurement>>`'s own spike, both against the same resource) into
-  `Outcome.DropRefused(name, "rule \"...\" (snippet N) uses it — drop it first")`; nothing
-  else runs, so nothing changes (`P-6`, for free — the engine's own rollback already did the
+  `Outcome.DropRefused(name, "rule \"...\" (snippet N) uses it - drop it first")`; nothing
+  else runs, so nothing changes (`P-6`, for free - the engine's own rollback already did the
   work). `Success` → `snippetStore.drop(snippet.id())`, `retractByIds` on `rows`' own ids
   (`<<t2>>`, no re-render), `Outcome.Dropped(snippetId, kind, name, rows)`.
-* `topic()` → `"Introspection and Persistence"` — the topic `/list`/`/rules`/`/types` already
+* `topic()` → `"Introspection and Persistence"` - the topic `/list`/`/rules`/`/types` already
   opened; no new `/help` section.
 
 *First failing test.* `Shell.execute("/drop 2")` for a rule snippet returns
@@ -276,7 +276,7 @@ that could not have passed before `<<t1>>`'s amendment existed to demand this ex
 * `/drop rule "adult"` and `/drop query adults` both resolve by kind and name.
 * `/drop <id>` for a type with two live facts returns `Outcome.ConfirmationRequired` naming
   both, in the notation `/insert` accepts; `Shell.session().getFactCount()` and the type are
-  both still present — nothing has happened yet.
+  both still present - nothing has happened yet.
 * Answering `"yes"` retracts both facts, drops the type, and reports `Outcome.Dropped` with
   both facts listed as retracted.
 * Answering `"no"` (and, separately, `/cancel`) leaves the type, its facts and the snippet
@@ -285,7 +285,7 @@ that could not have passed before `<<t1>>`'s amendment existed to demand this ex
   `Outcome.Dropped` a confirmed "yes" would have.
 * Dropping a type a rule still references is refused, naming the rule by name and snippet id,
   and afterward the type, the rule and any of the type's facts are all provably unaffected
-  (`P-6`) — including when the type *also* has live facts and `--force` was given, proving
+  (`P-6`) - including when the type *also* has live facts and `--force` was given, proving
   `--force` only ever skips the confirmation, never the engine's own dependency check
   (`D-20`).
 * `/drop 99` and `/drop rule "nonexistent"` are both `Outcome.DropRefused` naming "no such
@@ -334,26 +334,26 @@ satisfied:
 
 | ☑ | Every `US-27` scenario in scope runs and passes, and each was seen failing first
       (`P-1`, `P-2`); `drop-a-snippet.feature` run against the real implementation
-| ☑ | `mvn clean verify` was actually run under both engine profiles, and both were green —
+| ☑ | `mvn clean verify` was actually run under both engine profiles, and both were green -
       473 surefire tests, 93 failsafe tests (85 acceptance scenarios plus `ShadedJarIT`'s 8)
 | ☑ | Dropping a type with live facts warns and asks, never retracts or removes anything
       until confirmed or forced; dropping a type a rule depends on always refuses, naming the
       dependent, never cascades
-| ☑ | No `/drop` outcome — confirmed, cancelled, forced, or refused — ever leaves a fact
+| ☑ | No `/drop` outcome - confirmed, cancelled, forced, or refused - ever leaves a fact
       silently field-stripped (`<<c16>>`'s own risk): every retracted fact's fields were read
       *before* the type's removal, proven by a test comparing the reported fields against
       what `/facts` showed before the drop
-| ☑ | A rejected or refused `/drop` — unknown snippet, dependent rule, cancelled confirmation
-      — leaves the session exactly as it was, proven by a test (`P-6`)
+| ☑ | A rejected or refused `/drop` - unknown snippet, dependent rule, cancelled confirmation
+      - leaves the session exactly as it was, proven by a test (`P-6`)
 | ☑ | `/drop` is a `CommandRegistry` entry with non-blank name, syntax, help, topic and
-      example, asserted against the real `new Shell()` registry — extending
+      example, asserted against the real `new Shell()` registry - extending
       `CommandRegistryTest.theRealShellRegistryHasAllMilestoneCommandsWithNonBlankMetadata`
 | ☑ | No confirmation ever blocks, and none needs a TTY (`P-9`): the acceptance suite drives
       the whole confirm/cancel/force flow through `Shell.execute` alone
 | ☑ | `FactCodec` still holds the whole reflection boundary (`P-14`): `DropCommand` never
       calls `FactType.get`/`set` directly, reading fields only through `Shell.factsOfType`
 | ☑ | `solution-design.adoc`'s `C-16`, `D-20` and `D-21` are recorded
-| ☑ | Any deviation from a principle is stated in the change description — `D-21`'s own
+| ☑ | Any deviation from a principle is stated in the change description - `D-21`'s own
       callback-in-an-Outcome-adjacent-field departure from `D-7` is named there, not left
       silent
 |===

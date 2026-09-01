@@ -13,7 +13,7 @@ import org.kie.api.builder.Message;
 
 /**
  * {@code DrlWriter} (US-29 task T2): {@code PreambleBuilder}'s inverse (solution-design.adoc
- * D-3's own amendment) — one package line, then each selected snippet's own verbatim body, in
+ * D-3's own amendment) - one package line, then each selected snippet's own verbatim body, in
  * the story's own file order (package, imports, globals, declares, functions, queries,
  * rules), never {@code PreambleBuilder}'s per-resource repetition.
  */
@@ -37,7 +37,7 @@ class DrlWriterTest {
 
     @Test
     @DisplayName("declares are written before rules regardless of the order the snippets "
-            + "were passed in — the story's own file order, not incidental list order")
+            + "were passed in - the story's own file order, not incidental list order")
     void declaresAreWrittenBeforeRulesRegardlessOfPassedOrder() {
         String written = DrlWriter.write("rules", List.of(RULE_ADULT, DECLARE_PERSON));
 
@@ -54,7 +54,7 @@ class DrlWriterTest {
 
     @Test
     @DisplayName("the output compiles as a standalone DRL resource, fed to a fresh "
-            + "KieBuilder — not merely inspected as text (P-3)")
+            + "KieBuilder - not merely inspected as text (P-3)")
     void theOutputCompilesAsAStandaloneDrlResource() {
         String written = DrlWriter.write("rules", List.of(DECLARE_PERSON, RULE_ADULT));
 

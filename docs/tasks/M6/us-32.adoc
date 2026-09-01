@@ -24,14 +24,14 @@ once the story is delivered.
 
 `docs/tasks/M6/milestone-a-reproducible-session.adoc` names this story third, and says why:
 both `--drl` and `--classpath` are one-liners once `US-30`'s `/open` and `US-35`'s
-`ScriptDriver`/exit-status machinery exist — `--drl` is `/open` run before the prompt appears,
+`ScriptDriver`/exit-status machinery exist - `--drl` is `/open` run before the prompt appears,
 `--classpath` is `/classpath add` (`M4`) run before that. `US-32` may not move earlier than
 `US-35`, for the milestone plan's own stated reason: `--drl` at startup is only meaningful if a
 failure in the loaded file can be *reported* and *signalled*, and until `US-35` shipped there
 was no exit status to signal it with.
 
 Per the milestone plan's own `<<p1-note>>` table, `US-32`'s "Startup options" scenario needed
-no amendment — it was already correct, unlike `US-30`'s and `US-35`'s own scenarios. `Appendix
+no amendment - it was already correct, unlike `US-30`'s and `US-35`'s own scenarios. `Appendix
 A`'s command table already lists `/open <file>` against `US-30`; nothing there names `--drl`/
 `--classpath` as commands, so nothing needed adding for this story either.
 
@@ -39,13 +39,13 @@ A`'s command table already lists `/open <file>` against `US-30`; nothing there n
 
 .In scope
 * `--classpath <path>` and `--drl <file>` accepted at startup, in that order, applied to the
-  one `Shell` the process builds — `--classpath` through `/classpath add` (`US-04`),
+  one `Shell` the process builds - `--classpath` through `/classpath add` (`US-04`),
   `--drl` through `/open` (`US-30`), both already built for the interactive command surface
   and reused verbatim rather than duplicated. `DrlShell.applyStartupOptions` is the new,
   small piece of composition logic; `ClasspathCommand` and `OpenCommand` are untouched.
 * A failing startup step (a rejected classpath entry, a missing or broken `--drl` file) is
-  reported and the process exits before either driver runs — no interactive prompt, no
-  script — closing the milestone plan's own `<<the-defect>>` callout 2 (`--classpath`
+  reported and the process exits before either driver runs - no interactive prompt, no
+  script - closing the milestone plan's own `<<the-defect>>` callout 2 (`--classpath`
   refused as "not implemented") and the Definition of Done's own "the shell does not
   silently start a prompt over a half-loaded session" line.
 * `-f`'s own "fail before any `Shell` is even constructed" invariant (`US-35` task `T6`) is
@@ -71,7 +71,7 @@ A`'s command table already lists `/open <file>` against `US-30`; nothing there n
 
 `DrlShell.call()` no longer refuses `--drl`/`--classpath` with "not implemented". It now:
 
-. Checks `-f`'s own file readability first, unchanged from `US-35` — before any `Shell`
+. Checks `-f`'s own file readability first, unchanged from `US-35` - before any `Shell`
   exists (`P-6`).
 . Builds the one `Shell` the rest of the method shares.
 . `applyStartupOptions(shell)`: for each `--classpath` entry, `shell.execute("/classpath add
@@ -79,18 +79,18 @@ A`'s command table already lists `/open <file>` against `US-30`; nothing there n
   outcome is rendered exactly as `/classpath add`/`/open` already render interactively
   (`TextRenderer`, respecting `--quiet`); a failing outcome's text goes to standard error, a
   successful one to standard output, and a failure returns the process exit code `1`
-  immediately — neither driver is built.
+  immediately - neither driver is built.
 . Only once composition succeeds does the method proceed to `-f`, a piped stdin, or an
   interactive terminal, exactly as before this story.
 
 The order is not arbitrary: a `--drl` file naming a type from a `--classpath` entry compiles
 only because the classpath entry was appended first (`C-17`'s own diagnostic is what a
-reversed order produces, and reversing it is not offered — the code always applies
+reversed order produces, and reversing it is not offered - the code always applies
 `--classpath` before `--drl`).
 
 === Measured
 
-Run 2026-08-31 against the real `target/drlshell.jar`, via `ShadedJarIT` — the same rig
+Run 2026-08-31 against the real `target/drlshell.jar`, via `ShadedJarIT` - the same rig
 `US-35`'s own task plan used, and the milestone plan's own `<<m-process>>` measurements
 already confirmed needs no new infrastructure.
 
@@ -101,45 +101,45 @@ already confirmed needs no new infrastructure.
 | `--drl rules.drl` with a clean file, piped scenario referencing its declared type and rule.
 | *Loaded, reported, and usable.* `Loaded 2 definition(s) from rules.drl.` on standard
   output, then the piped `/insert`/`/fire` lines run against the freshly loaded rule and
-  print `Ann` — proving "each definition in the file is registered as a snippet, as if I had
+  print `Ann` - proving "each definition in the file is registered as a snippet, as if I had
   typed it", not merely that the file was read.
 
 | `--drl broken.drl` naming an unresolvable field type, with a piped scenario after it.
 | *Exit `1`, the failure on standard error, the piped scenario never runs.* `Loaded 0
   definition(s) from broken.drl, 1 failed:` on `stderr`; the piped `/insert`'s own `$1`
-  confirmation never appears on `stdout` — proving the "half-loaded session" line: no driver
+  confirmation never appears on `stdout` - proving the "half-loaded session" line: no driver
   started once composition failed.
 
 | `--drl no-such.drl` (missing file).
-| *Exit `1`, `stderr` names the path* — `OpenCommand`'s own existing `FileLoadRefused`
+| *Exit `1`, `stderr` names the path* - `OpenCommand`'s own existing `FileLoadRefused`
   handling, reached through the new composition path unchanged.
 
 | `--classpath <dir>` alone, a directory that exists.
-| *Exit `0`, `Added: <dir>` on standard output* — `/classpath add`'s own existing
+| *Exit `0`, `Added: <dir>` on standard output* - `/classpath add`'s own existing
   confirmation, unchanged.
 
 | `--classpath <nonexistent>`.
-| *Exit `1`, `stderr` contains "no such path"* — `ClasspathCommand`'s own existing rejection,
+| *Exit `1`, `stderr` contains "no such path"* - `ClasspathCommand`'s own existing rejection,
   unchanged.
 
 | `--classpath <dir with Order.class>` then `--drl <file importing Order>`, in that order.
 | *Exit `0`, `Loaded 2 definition(s) from <file>.`* The identical `--drl` file with no
-  `--classpath` entry: *exit non-zero* — `Order` is unresolvable. Proves the two compose in
+  `--classpath` entry: *exit non-zero* - `Order` is unresolvable. Proves the two compose in
   the required order, not merely that each works in isolation.
 
 | An unknown option, e.g. `--bogus-option`.
-| *Exit `2`, `Unknown option` and a `Usage: drlshell ...` block* — picocli's own
+| *Exit `2`, `Unknown option` and a `Usage: drlshell ...` block* - picocli's own
   `mixinStandardHelpOptions` contract, previously unpinned by any test in this project.
 
 | The engine's own `WARN KieProject - No files found for KieBase defaultKieBase` line,
   fixed in `US-35` via `simplelogger.properties`, on a plain empty piped run.
-| *Absent — the whole captured stream is empty*, asserted directly (`result.output()
+| *Absent - the whole captured stream is empty*, asserted directly (`result.output()
   .isEmpty()`) rather than by searching for an expected string, which is what the
   Definition of Done for `US-35`'s own `T7` asked for and had not, until now, been pinned by
   a `ShadedJarIT` case.
 |===
 
-The last two rows are not new behaviour — both were already true, shipped by `US-35` — but
+The last two rows are not new behaviour - both were already true, shipped by `US-35` - but
 neither had a `ShadedJarIT` assertion pinning it at the process boundary before this story.
 Added here rather than left for a milestone review to find, since this story's own `T`-work
 already required rebuilding and re-running the whole suite.
@@ -153,18 +153,18 @@ already required rebuilding and re-running the whole suite.
 | ☑ | `--drl <file>` and `--classpath <path>` are accepted, applied to the same `Shell` both
       drivers then use, in that order
 | ☑ | A `--drl` file naming a type from a `--classpath` entry compiles only because of the
-      order — proven both ways, not only the positive case
+      order - proven both ways, not only the positive case
 | ☑ | A broken `--drl`/`--classpath` step reports the failure, the process's exit status
-      says so, and no driver starts — proven for both a broken definition and a missing file
-| ☑ | `-f`'s own "fail before any `Shell` exists" invariant (`US-35`) is unchanged — the
+      says so, and no driver starts - proven for both a broken definition and a missing file
+| ☑ | `-f`'s own "fail before any `Shell` exists" invariant (`US-35`) is unchanged - the
       readability check still runs first
 | ☑ | An unknown option is rejected with usage text (`US-32`'s own Gherkin line), now pinned
       by a test rather than assumed from picocli's documentation
 | ☑ | `docs/solution-design.adoc`'s Revision History gains a row for this story, in this
       story's own commit
-| ☑ | `mvn clean verify` is green under both engine profiles; `ShadedJarIT` is not weakened —
+| ☑ | `mvn clean verify` is green under both engine profiles; `ShadedJarIT` is not weakened -
       it gains eight cases and loses the one that pinned the now-obsolete refusal
 | ☑ | No new command was added, so the `name()`/`syntax()`/`help()`/`example()` check does
-      not apply — `ClasspathCommand`/`OpenCommand` are unchanged
+      not apply - `ClasspathCommand`/`OpenCommand` are unchanged
 | ☑ | No unstated deviation
 |===

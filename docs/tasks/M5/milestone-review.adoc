@@ -17,7 +17,7 @@ acceptance criteria in `docs/user-stories.adoc` and the Definition of Done in
 milestone-review.adoc` through `docs/tasks/M4/milestone-review.adoc` each asked of their own
 milestone: *what does an acceptance criterion promise that no test actually asserts?*
 
-Unlike the four before it, this review was not run at the boundary of one story landing — the
+Unlike the four before it, this review was not run at the boundary of one story landing - the
 milestone's own four construct stories were built and merged one at a time, each with its own
 task-plan document, but no single pass ever checked the finished whole against the milestone
 plan's own "Documents this milestone must amend" table and Definition of Done until this review
@@ -31,11 +31,11 @@ Seven findings, six in documentation and one in shipped code. The code finding i
 reading first even in an abstract: `AgendaInspector.fire`, built for `US-21` and never revisited
 since, caught only `ConsequenceException`. `US-11`'s own hazard table
 (`milestone-a-complete-rule-language.adoc`'s `<<globals-hazards>>`) predicted that an unassigned
-global referenced in a rule's *constraint* fails silently — measured wrong, empirically, while
+global referenced in a rule's *constraint* fails silently - measured wrong, empirically, while
 writing this review's own `GlobalContractTest`: a constraint that calls a method on the
 unassigned global throws `org.drools.mvel.ConstraintEvaluationException`, an entirely different,
 unrelated exception type, and it escaped `AgendaInspector`, `FireCommand` and `Shell.execute`
-uncaught — the same class of raw, process-ending exception `C-21`'s own discovery once
+uncaught - the same class of raw, process-ending exception `C-21`'s own discovery once
 described for a stale fact handle, reproduced fresh by a different construct. Fixed, and proven
 fixed against a real `Shell`, not only against `RuleBase`.
 
@@ -52,7 +52,7 @@ through the same `Outcome.FireFailed`; `drools-mvel` is declared as an explicit 
 both engine profiles resolve one version of a type this project's own code now imports
 directly. `GlobalContractTest` exists and pins the corrected hazard table (three shapes, not
 two: a thrown consequence, a thrown constraint, and a genuinely silent constraint, told apart
-by whether a method is invoked on the possibly-null global — not by which half of the rule it
+by whether a method is invoked on the possibly-null global - not by which half of the rule it
 appears in). `docs/user-stories.adoc`'s `US-11` gained three `NOTE` blocks (the two the
 milestone plan named, plus the corrected constraint-hazard finding); `docs/solution-design.adoc`
 gained the remaining "new constraints" the milestone plan's own table listed, its `Component to
@@ -60,7 +60,7 @@ Story Map` gained `Settings` and `GlobalCommand`/`GlobalsCommand`, and its Revis
 gained the three rows it had skipped (`US-09`, `US-10`, `US-23`), renumbering `US-11a`'s own
 entry to keep chronological order. `EvalCommand.help()` now states `/eval`'s null-versus-void
 limitation, closing the one Definition-of-Done clause that named "`/help`" explicitly and was
-not met. `mvn clean verify` is green under both engine profiles after every fix — 678 unit
+not met. `mvn clean verify` is green under both engine profiles after every fix - 678 unit
 tests, 143 failsafe tests (135 acceptance scenarios), up from 672/142/134 before this review,
 the difference being `GlobalContractTest`'s five tests and one new acceptance scenario proving
 the constraint-hazard fix end to end.
@@ -74,11 +74,11 @@ would otherwise read as a verdict on the milestone as a whole, and are not.
 * Every one of `US-09`/`US-10`/`US-23`/`US-11`/`US-11a`'s own acceptance feature files
   (`define-functions.feature`, `define-named-queries.feature`, `run-named-queries.feature`,
   `declare-and-assign-globals.feature`, `configure-the-shell.feature`) carries a genuine
-  assertion for every `Then`/`And` line, spot-checked in depth rather than merely counted —
+  assertion for every `Then`/`And` line, spot-checked in depth rather than merely counted -
   `DeclareAndAssignGlobalsSteps.theFailureStatesTheActivationIsLost` in particular checks both
   the rendered text *and* re-fires to prove the activation is genuinely spent, not merely
   worded that way.
-* `Shell.submit`'s `default -> "... is not supported yet"` branch is gone outright — the
+* `Shell.submit`'s `default -> "... is not supported yet"` branch is gone outright - the
   `switch` over `SnippetKind` is exhaustive, confirmed by the compiler, not by a test that could
   itself go stale.
 * The milestone's two hardest empirical claims are each pinned by a test built specifically to
@@ -92,17 +92,17 @@ would otherwise read as a verdict on the milestone as a whole, and are not.
   and query it touches and reports the re-fire cost in the same confirmation, proven by
   `TextRendererTest.rendersTheInvalidationCount`.
 * `/eval` leaves nothing behind on success and on every failure shape measured, including a
-  throwing one — `QueryRunnerTest.everyCallRemovesItsTransientResource` runs all three back to
+  throwing one - `QueryRunnerTest.everyCallRemovesItsTransientResource` runs all three back to
   back and asserts the `KiePackage`'s own rule count is unchanged afterward.
-* A named query's own invocation path (`US-23`) never touches the `KieFileSystem` — confirmed
+* A named query's own invocation path (`US-23`) never touches the `KieFileSystem` - confirmed
   directly, and distinguished cleanly in the acceptance suite from `/query`'s ad-hoc path, which
   `<<the-defect>>`'s own callout 3 named as the milestone's worst-transcribed defect before this
   milestone existed.
-* Every command this milestone added — `EvalCommand`, `GlobalCommand`, `GlobalsCommand`,
-  `SetCommand` — carries a real `name()`/`syntax()`/`help()`/`example()`, none placeholder text,
+* Every command this milestone added - `EvalCommand`, `GlobalCommand`, `GlobalsCommand`,
+  `SetCommand` - carries a real `name()`/`syntax()`/`help()`/`example()`, none placeholder text,
   and `/help`'s own topic grouping places each correctly by registration order.
 * `Settings` survives `/reset`, exactly as `US-11a` promises, because `replaceRuleBase()`/
-  `resetSession()` were never modified to reach it — the mechanism is an omission, not a guard,
+  `resetSession()` were never modified to reach it - the mechanism is an omission, not a guard,
   confirmed by reading both methods directly rather than trusting a passing test alone.
 
 == Findings
@@ -112,7 +112,7 @@ would otherwise read as a verdict on the milestone as a whole, and are not.
 | # | Finding | Severity
 
 | <<f1>> | An unassigned global referenced in a rule's *constraint* via a method call throws
-  `ConstraintEvaluationException`, which `AgendaInspector.fire` did not catch — the exception
+  `ConstraintEvaluationException`, which `AgendaInspector.fire` did not catch - the exception
   escaped `/fire` and terminated the shell, contradicting both `US-11`'s "the session remains
   usable" and the milestone plan's own "Hazard 3" prediction of a silent failure | High
 | <<f2>> | `CLAUDE.md` named a `GlobalContractTest` as the pin for the raw
@@ -149,10 +149,10 @@ org.drools.mvel.ConstraintEvaluationException: Error evaluating constraint
 Caused by: [Error: null pointer: auditLog.size()]
 ----
 
-Reproduced next against the real `Shell`, not only `RuleBase` — `AgendaInspector.fire`'s own
+Reproduced next against the real `Shell`, not only `RuleBase` - `AgendaInspector.fire`'s own
 `try`/`catch` named only `ConsequenceException`, and `ConstraintEvaluationException` is unrelated
 to it (`extends RuntimeException` directly, no `getRule()`). The exception propagated through
-`FireCommand.execute`, through `Shell.handleCommand`, out of `Shell.execute` itself — confirmed
+`FireCommand.execute`, through `Shell.handleCommand`, out of `Shell.execute` itself - confirmed
 with a throwaway driver: the process terminated before printing anything after the `/fire` call,
 the same "SURVIVED" line other probes in this project's own history print never printing here
 either. What decides the two behaviours the milestone plan conflated is not which clause the
@@ -161,19 +161,19 @@ comparison (`auditLog != null`) is genuinely silent; `auditLog.size()` throws, i
 exactly as it does in a consequence, just under a different, unrelated exception type.
 
 *Fixed by:* `AgendaInspector.fire` now catches `ConstraintEvaluationException` alongside
-`ConsequenceException`, mapping it to the same `FireResult.Threw`/`Outcome.FireFailed` shape —
+`ConsequenceException`, mapping it to the same `FireResult.Threw`/`Outcome.FireFailed` shape -
 `ruleName` reported as `"unknown"` (the type carries no `getRule()`), `message` taken from the
 exception's own outer text rather than its cause (its cause is Drools' own MVEL-internal
 parse-context dump, not a message written by the rule's own author, the opposite of
 `ConsequenceException`'s own cause chain). `drools-mvel` is now an explicit top-level `pom.xml`
-dependency — previously arriving transitively, under the default profile only, with the
+dependency - previously arriving transitively, under the default profile only, with the
 `executable-model` profile carrying its own separate declaration; both now resolve one version
 from the same declaration, `drools-drl-parser`'s and `drools-base`'s own precedent.
 `GlobalContractTest` pins the corrected, three-shape hazard table at the engine level;
 `declare-and-assign-globals.feature`'s new "Unassigned global dereferenced in a constraint"
 scenario proves the fix end to end through the real `Shell`, reusing both of `US-11`'s own
 existing steps (`"the failure is reported as a rule-execution error naming the global"`,
-`"the session remains usable"`) unchanged — the fix needed no new vocabulary, only a caught
+`"the session remains usable"`) unchanged - the fix needed no new vocabulary, only a caught
 exception.
 
 [#f2]
@@ -183,14 +183,14 @@ exception.
 `GlobalContractTest` as unreachable through `Shell`, not guarded against a second way."*
 `docs/tasks/M5/us-11.adoc`'s own task plan (task T10) had named `GlobalContractTest` as a
 deliverable; it was never built. `grep -rn "GlobalContractTest"` across the whole repository,
-before this review, found the name only in `CLAUDE.md` itself and in two task-plan documents —
+before this review, found the name only in `CLAUDE.md` itself and in two task-plan documents -
 never in `src/`.
 
 *Reproduction.* `find src/test -iname "*GlobalContractTest*"` returned nothing;
 `git log --all --oneline -- "*GlobalContractTest*"` returned nothing. This is precisely the
-class of error `docs/tasks/M4/milestone-review.adoc`'s own finding `f2` describes — a document
+class of error `docs/tasks/M4/milestone-review.adoc`'s own finding `f2` describes - a document
 this project names as authoritative making a claim about test coverage the shipped code does
-not back up — recurring here as a claim about a file's *existence* rather than a claim's
+not back up - recurring here as a claim about a file's *existence* rather than a claim's
 currency.
 
 *Fixed by:* `GlobalContractTest` now exists, `ImportContractTest`'s own discipline (a raw
@@ -205,17 +205,17 @@ proves rather than repeating the plan's own prediction of what it would prove.
 *Severity: low.* `milestone-a-complete-rule-language.adoc`'s "Documents this milestone must
 amend" table: *"`US-11` gains a `NOTE` on the consumed activation (`<<unassigned>>`) and on the
 conflicting-declaration hazard."* `docs/user-stories.adoc`'s `US-11` section, before this review,
-ended at its fifth scenario with no `NOTE` block at all — `grep -n "consumed\|activation is
+ended at its fifth scenario with no `NOTE` block at all - `grep -n "consumed\|activation is
 lost\|re-matched\|conflicting.declar"` found nothing under that heading.
 
 *Reproduction.* Reading `US-11`'s own Gherkin against the milestone plan's stated requirement,
 side by side: the *acceptance feature file* (`declare-and-assign-globals.feature`) already
-tested the consumed-activation behaviour — `"And the failure states that the activation is lost
-and the fact must be re-matched"` — while the *story text* that behaviour is supposed to
+tested the consumed-activation behaviour - `"And the failure states that the activation is lost
+and the fact must be re-matched"` - while the *story text* that behaviour is supposed to
 originate from said nothing about it. The test suite was ahead of the story it was meant to be
 proving.
 
-*Fixed by:* three `NOTE` blocks under `US-11`'s own Gherkin — the two the milestone plan named,
+*Fixed by:* three `NOTE` blocks under `US-11`'s own Gherkin - the two the milestone plan named,
 plus a third recording <<f1>>'s own correction, so a future reader of the story text alone (not
 just the design document) learns that a constraint's own hazard is not the silent one a first
 reading might assume.
@@ -225,7 +225,7 @@ reading might assume.
 
 *Severity: low.* Of the six items `milestone-a-complete-rule-language.adoc`'s own table listed
 under "New constraints", two were already folded into existing sections when `US-09` shipped
-(`<<fn-crossing>>` into `C-1`'s third correction, `<<eval>>` into Open Question 6) — correctly,
+(`<<fn-crossing>>` into `C-1`'s third correction, `<<eval>>` into Open Question 6) - correctly,
 since the milestone plan itself permitted folding rather than minting a new numbered constraint
 for every finding. The remaining four were simply absent: the duplicate-function diagnostic's
 own three-fold defect (`<<fn-diagnostic>>`), the globals-hazards table's silent-conflict and
@@ -239,7 +239,7 @@ finding (`<<unassigned>>`), and the query-columns technical findings
 anywhere in it.
 
 *Fixed by:* each folded into the most relevant existing section, the same choice already made
-for the other two — `<<fn-diagnostic>>` appended to `C-9` (a sibling diagnostic-quality defect,
+for the other two - `<<fn-diagnostic>>` appended to `C-9` (a sibling diagnostic-quality defect,
 not a naming-grammar one); `<<globals-hazards>>` and `<<unassigned>>` appended to `C-20` as a
 contrast paragraph, corrected in place per <<f1>>'s own finding rather than transcribed as
 originally measured; `<<query-columns>>` folded into the `QueryRunner` entry in the `=== memory`
@@ -257,7 +257,7 @@ shipping both.
 *Reproduction.* Reading `== Component to Story Map`'s own table top to bottom found seventeen
 rows, none naming either component.
 
-*Fixed by:* two rows added — `GlobalCommand`, `GlobalsCommand` | `US-11`, and `Settings` |
+*Fixed by:* two rows added - `GlobalCommand`, `GlobalsCommand` | `US-11`, and `Settings` |
 `US-11a`.
 
 [#f6]
@@ -271,8 +271,8 @@ review) with nothing between.
 
 *Reproduction.* `grep -n "^| [0-9]\+\.[0-9]\+ |" docs/solution-design.adoc`, before this review,
 showed exactly this gap. This is the same *shape* of defect `docs/tasks/M4/milestone-review.adoc`
-finding `f2` already found and fixed once for this same table — a changelog silently skipping
-shipped changes — recurring here across three commits instead of one.
+finding `f2` already found and fixed once for this same table - a changelog silently skipping
+shipped changes - recurring here across three commits instead of one.
 
 *Fixed by:* three rows inserted in chronological order (`1.12` `US-09`, `1.13` `US-10`, `1.14`
 `US-23`, `1.15` `US-11`), `US-11a`'s own entry renumbered to `1.16` to keep the table in
@@ -290,11 +290,11 @@ correctly. `EvalCommand.help()` read only: *"Evaluate an expression once, in the
 context; the session is not modified."*
 
 *Reproduction.* `/help eval` against the shipped jar showed the story's own limitation nowhere
-in the command's own documentation — an author who never reads `docs/user-stories.adoc` and
+in the command's own documentation - an author who never reads `docs/user-stories.adoc` and
 relies on `/help` alone would have no way to learn it from the shell itself.
 
 *Fixed by:* `EvalCommand.help()` now ends *"A null result and a void call are indistinguishable
-— both print null."*
+- both print null."*
 
 == A clarification, not a finding: "naming both declarations"
 
@@ -303,13 +303,13 @@ naming both declarations." Read literally, this is not quite what ships, and is 
 as a clarification rather than a defect: the refusal comes from `RuleBase.probeMultiReplacement`
 rejecting the *rewritten dependent rule*, not from a dedicated conflicting-globals diagnostic, so
 the message names the incompatible *usage* and the *new* type (`"The method add(Person) is
-undefined for the type String"`) rather than both declared types by name. This is attributable —
-an author can see exactly what broke — but is a different claim than "naming both declarations"
+undefined for the type String"`) rather than both declared types by name. This is attributable -
+an author can see exactly what broke - but is a different claim than "naming both declarations"
 read literally. No test asserted the message's content at all before this review;
 `ShellTest.redefiningToAnIncompatibleTypeIsRejectedAndNothingChanges` now does, checked against
 what the engine actually reports rather than against the Definition of Done's own paraphrase of
 it. Not counted among the seven findings above because nothing was changed to produce a
-different message — only a test was added to stop the gap from being silent.
+different message - only a test was added to stop the gap from being silent.
 
 == Why this shape of finding, and not M1's through M4's
 
@@ -317,11 +317,11 @@ different message — only a test was added to stop the gap from being silent.
 assertion mistaken for a wording one. `M3` found a vacuous precondition and a missing
 consolidated regression test. `M4` found two places a design document's own prose had not caught
 up to code that already correctly superseded it. This review found one defect of `M4`'s own
-shape, magnified: not a sentence lagging the code, but an entire predicted *behaviour* — Hazard
-3's silence — that turned out false the moment it was actually measured against a real `Shell`
+shape, magnified: not a sentence lagging the code, but an entire predicted *behaviour* - Hazard
+3's silence - that turned out false the moment it was actually measured against a real `Shell`
 rather than left as a planning-time prediction nothing ever re-verified. `US-11`'s own milestone
 plan measured the *shape* of three hazards before any code existed, which is exactly this
-project's own discipline (`P-3`) done at the right time — but "measured before the code exists"
+project's own discipline (`P-3`) done at the right time - but "measured before the code exists"
 and "verified again once the code exists, with a dedicated test" are different claims, and this
 milestone's own task plans never scheduled the second one for `GlobalContractTest` at all; `T10`
 of `us-11.adoc` named it as a deliverable and no later task ever built it, so the gap between
@@ -331,7 +331,7 @@ review went looking for the file `CLAUDE.md` already claimed existed.
 The documentation findings (<<f3>> through <<f6>>) share one further cause worth naming for the
 next milestone's own review: this milestone's four construct stories were built and merged one
 at a time across a single working session, each updating `solution-design.adoc` as its own task
-plan required — a discipline that worked exactly as intended for `US-09` (`D-3`, `D-13`, `C-1`,
+plan required - a discipline that worked exactly as intended for `US-09` (`D-3`, `D-13`, `C-1`,
 Open Question 6 all landed correctly, in that commit). It stopped being followed for `US-10` and
 `US-23`, whose own commits changed no design-document prose at all despite the milestone plan
 assigning each one items in the "must amend" table. Nothing enforced that the table's own claims
@@ -348,21 +348,21 @@ updating correctly.
 |===
 | ✓ | Check
 
-| ☑ | Every finding above names its own reproduction (`P-3`) — a change that, if made, would
+| ☑ | Every finding above names its own reproduction (`P-3`) - a change that, if made, would
       have left the test suite green with the promise broken (<<f1>>), or the document silently
       wrong (<<f2>>–<<f7>>)
 | ☑ | The one code defect (<<f1>>) is fixed and proven fixed at both the engine level
       (`GlobalContractTest`) and through the real `Shell` (a new acceptance scenario in
       `declare-and-assign-globals.feature`), not merely reasoned about
 | ☑ | `mvn clean verify` is green under both the default and `-Pexecutable-model` profiles after
-      every fix — 678 unit tests, 143 failsafe tests (135 acceptance scenarios), up from
+      every fix - 678 unit tests, 143 failsafe tests (135 acceptance scenarios), up from
       672/142/134 before this review
 | ☑ | Every "Documents this milestone must amend" item in `milestone-a-complete-rule-language
-      .adoc`'s own table is now satisfied — `docs/user-stories.adoc`, `docs/solution-design.adoc`
+      .adoc`'s own table is now satisfied - `docs/user-stories.adoc`, `docs/solution-design.adoc`
       (including its Revision History and Component to Story Map) and `CLAUDE.md` all checked
       individually, not assumed from the stories themselves having shipped
 | ☑ | No finding required a story or behaviour amendment beyond what `US-11`'s own text already
-      promised ("the session remains usable") — <<f1>>'s fix makes an existing promise true for
+      promised ("the session remains usable") - <<f1>>'s fix makes an existing promise true for
       a case that was silently violating it, not a new promise
 | ☑ | The one Definition-of-Done clause naming `/eval`'s own `/help` text specifically (<<f7>>)
       was checked by actually running `/help eval` against the packaged jar, not by reading the

@@ -15,7 +15,7 @@ This document states the principles that govern how DRLShell is built. It is
 normative, not aspirational: a change that violates a principle here is not finished,
 however well it works.
 
-It binds every author equally — human contributors and AI coding agents alike. An agent
+It binds every author equally - human contributors and AI coding agents alike. An agent
 working in this repository is expected to have read this document and to be held to it in
 review exactly as a person would be.
 --
@@ -34,10 +34,10 @@ built. Where the two appear to conflict:
 |===
 | Conflict | Resolution
 
-| About behaviour — what the shell should do
+| About behaviour - what the shell should do
 | `docs/user-stories.adoc` wins. Change the story, then the code.
 
-| About method — how the change is made, tested, structured or reported
+| About method - how the change is made, tested, structured or reported
 | This document wins.
 
 | A principle here makes a story impossible to implement
@@ -63,7 +63,7 @@ merged; the story is written or amended first.
 .Why
 The story document is the single description of what this product is. When code leads and
 the specification follows, the specification stops being true, and once it stops being
-true nobody reads it — which is how a project loses the ability to say what it does.
+true nobody reads it - which is how a project loses the ability to say what it does.
 
 .In practice
 * New behaviour: amend `docs/user-stories.adoc`, then implement.
@@ -81,7 +81,7 @@ intended reason before the implementation is written.
 
 .Why
 A test written after the code it validates tests what the code does, not what the
-requirement was. The two coincide only when the code is already correct — which is exactly
+requirement was. The two coincide only when the code is already correct - which is exactly
 the case where the test was least needed. Writing the test first is the only cheap way to
 know the test can fail at all.
 
@@ -146,7 +146,7 @@ shell already carries a rule engine; it can afford little else.
 
 .In practice
 * Versions *MUST* be managed through a BOM where the ecosystem publishes one, and *MUST*
-  be pinned — never a range, never a snapshot.
+  be pinned - never a range, never a snapshot.
 * A dependency *SHOULD NOT* be added for functionality achievable in roughly fifty lines
   of straightforward Java.
 * Mutually exclusive dependencies *MUST* be expressed as such (see the engine profiles in
@@ -261,8 +261,8 @@ Code *MUST* target Java 21 and *SHOULD* use its idioms where they make the inten
 records, sealed hierarchies, pattern-matching `switch`, text blocks, enhanced `instanceof`.
 
 .Why
-The language features that matter here — records for values, sealed types plus pattern
-matching for the snippet and command hierarchies — remove exactly the boilerplate a REPL
+The language features that matter here - records for values, sealed types plus pattern
+matching for the snippet and command hierarchies - remove exactly the boilerplate a REPL
 would otherwise be full of.
 
 .In practice
@@ -289,8 +289,8 @@ place a bug can hide.
 [#p14]
 === P-14 Reflection stays at the engine boundary
 
-Reflective and dynamically typed access — `FactType`, generated declared types, POJO
-field access — *MUST* be confined to a single, named adapter layer. The rest of the
+Reflective and dynamically typed access - `FactType`, generated declared types, POJO
+field access - *MUST* be confined to a single, named adapter layer. The rest of the
 codebase *MUST* work against typed abstractions.
 
 .Why
@@ -321,7 +321,7 @@ them translate, and makes the code and the stories drift apart.
 [#p16]
 === P-16 Comments carry the why
 
-Comments *MUST* explain intent, constraint or consequence — never restate the code.
+Comments *MUST* explain intent, constraint or consequence - never restate the code.
 Load-bearing configuration *MUST* carry a comment naming what breaks without it.
 
 .Why
@@ -388,7 +388,7 @@ A principle *MAY* be set aside when following it would produce a worse result. D
 have to be true to comply.
 
 An unstated deviation is a defect, regardless of the code's quality. Silence is the
-violation being ruled out here — not the deviation.
+violation being ruled out here - not the deviation.
 
 == When a principle blocks you
 

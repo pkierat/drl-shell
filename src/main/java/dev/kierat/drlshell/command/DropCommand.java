@@ -1,4 +1,4 @@
-package dev.kierat.drlshell;
+package dev.kierat.drlshell.command;
 
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -9,6 +9,8 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
+import dev.kierat.drlshell.Outcome;
+import dev.kierat.drlshell.Shell;
 import dev.kierat.drlshell.definitions.ResourceNamer;
 import dev.kierat.drlshell.definitions.Snippet;
 import dev.kierat.drlshell.definitions.SnippetId;
@@ -18,38 +20,36 @@ import dev.kierat.drlshell.definitions.SnippetStore;
 import dev.kierat.drlshell.engine.RuleBase;
 
 /**
- * {@code /drop <id> | <kind> <name> [--force]} (US-27): the registry's eleventh entry, and
- * `SnippetStore.drop`'s first production caller.
+ * {@code /drop <id> | <kind> <name> [--force]}: removes a rule, query, function, import or
+ * declared type, retracting its facts first if any exist.
  *
- * <p>A type's fields are always read (via {@code factsOfType}) *before* {@code RuleBase} is
- * ever asked to remove anything — C-16: the {@code FactType} is gone once the removal
- * succeeds, so rendering has to happen first regardless of whether a confirmation is asked.
- * The retraction itself, given the already-rendered rows, happens only *after* a successful
- * removal (`retractByIds`, no re-render) — the opposite ordering from `US-14`'s own `C-13`
- * constraint, not the same one.
+ * <p>A type's fields are always read (via {@code factsOfType}) <em>before</em> {@code RuleBase}
+ * is ever asked to remove anything: removing a declared type makes its fields unreadable the
+ * instant the removal succeeds, so rendering has to happen first regardless of whether a
+ * confirmation is asked. The retraction itself, given the already-rendered rows, happens only
+ * <em>after</em> a successful removal ({@code retractByIds}, no re-render) - the opposite
+ * ordering from a type <em>redefinition</em>, which must retract before replacing.
  *
- * <p>A dependent rule is never cascaded past (D-20): `RuleBase.remove`'s own rejection, with
- * its own automatic rollback, *is* the dependency check this command relies on — asked fresh
+ * <p>A dependent rule is never cascaded past: {@code RuleBase.remove}'s own rejection, with its
+ * own automatic rollback, <em>is</em> the dependency check this command relies on - asked fresh
  * on every attempt, never precomputed into a graph this project does not otherwise need.
  */
 final class DropCommand implements ShellCommand {
 
     private final SnippetStore snippetStore;
-    // D-22: a Supplier, never the RuleBase itself — a rule base captured at construction is the
-    // one /reset would have thrown away.
+    // A Supplier, never the RuleBase itself - a rule base captured at construction would be the
+    // one /reset had thrown away.
     private final Supplier<RuleBase> ruleBaseSupplier;
     private final Function<String, List<Outcome.FactRow>> factsOfType;
     private final Consumer<List<Integer>> retractByIds;
     private final Consumer<Supplier<Outcome>> requestConfirmation;
 
-    DropCommand(SnippetStore snippetStore, Supplier<RuleBase> ruleBase,
-            Function<String, List<Outcome.FactRow>> factsOfType,
-            Consumer<List<Integer>> retractByIds, Consumer<Supplier<Outcome>> requestConfirmation) {
-        this.snippetStore = snippetStore;
-        this.ruleBaseSupplier = ruleBase;
-        this.factsOfType = factsOfType;
-        this.retractByIds = retractByIds;
-        this.requestConfirmation = requestConfirmation;
+    DropCommand(Shell shell) {
+        this.snippetStore = shell.snippetStore();
+        this.ruleBaseSupplier = shell::ruleBase;
+        this.factsOfType = shell::factsOfType;
+        this.retractByIds = shell::retractByIds;
+        this.requestConfirmation = shell::requestConfirmation;
     }
 
     @Override
@@ -169,17 +169,17 @@ final class DropCommand implements ShellCommand {
                                     + "\" (snippet " + dependent.id().value() + ")"));
         }
         if (dependents.isEmpty()) {
-            // Defensive depth, not a reachable path under the measured C-16 behaviour — the
-            // engine's own rejection always names the resource that failed to compile.
-            return "still referenced elsewhere — drop the dependent first";
+            // Defensive depth, not a reachable path in practice - the engine's own rejection
+            // always names the resource that failed to compile.
+            return "still referenced elsewhere - drop the dependent first";
         }
         List<String> ordered = new ArrayList<>(dependents);
         String joined = String.join(", ", ordered);
-        return joined + (ordered.size() == 1 ? " uses it" : " use it") + " — drop "
+        return joined + (ordered.size() == 1 ? " uses it" : " use it") + " - drop "
                 + (ordered.size() == 1 ? "it" : "them") + " first";
     }
 
-    /** The live rule base, resolved afresh at every use — D-22. */
+    /** The live rule base, resolved afresh at every use. */
     private RuleBase ruleBase() {
         return ruleBaseSupplier.get();
     }

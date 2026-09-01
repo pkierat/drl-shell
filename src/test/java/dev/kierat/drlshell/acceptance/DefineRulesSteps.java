@@ -13,12 +13,12 @@ import org.kie.api.definition.type.FactType;
  * Steps for {@code features/define-rules.feature} (US-08, task T9).
  *
  * <p>Reuses {@link DeclareFactTypesSteps}' {@code "a type {string} has already been
- * declared:"} and {@code "I enter a complete {string} block:"} steps (US-07, task T10) —
+ * declared:"} and {@code "I enter a complete {string} block:"} steps (US-07, task T10) -
  * both are generic over the construct they submit, so declaring "rule" a second time here
  * would be a duplicate step definition, not a new one.
  *
  * <p>Written before {@code Shell} dispatches {@code RULE} snippets anywhere past
- * {@code Outcome.NoOp} (task T5) — every scenario here is expected to fail for that reason
+ * {@code Outcome.NoOp} (task T5) - every scenario here is expected to fail for that reason
  * until T2 through T8 land, per P-2.
  */
 public class DefineRulesSteps {

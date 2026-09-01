@@ -12,7 +12,7 @@ import dev.kierat.drlshell.Outcome;
  *
  * <p>Reuses {@code InsertFactsSteps}' {@code "I type {string}"} step, {@code
  * DeclareFactTypesSteps}' {@code "a type {string} has already been declared:"} step, and
- * {@code InsertFactsSteps}' own {@code "nothing is inserted"} step — none of those are this
+ * {@code InsertFactsSteps}' own {@code "nothing is inserted"} step - none of those are this
  * story's own concern to re-implement, the same reuse discipline every other {@code *Steps}
  * class in this package already follows.
  */
@@ -65,13 +65,13 @@ public class DistinguishAssignmentFromComparisonSteps {
         fixture.submit("/insert Person(name = \"Ann\", age = 30)");
         assertThat(fixture.lastOutcome()).isInstanceOf(Outcome.Inserted.class);
 
-        // /insert's value slot: '==' is never silently read as '=' — the fact is refused,
+        // /insert's value slot: '==' is never silently read as '=' - the fact is refused,
         // not constructed with a wrong value.
         fixture.submit("/insert Person(name == \"Ann\")");
         assertThat(fixture.lastOutcome()).isInstanceOf(Outcome.Rejected.class);
         assertThat(fixture.factCount()).isEqualTo(1);
 
-        // /delete's constraint slot: '=' is never silently read as '==' — the fact named $1
+        // /delete's constraint slot: '=' is never silently read as '==' - the fact named $1
         // is never touched by a comparison the author did not actually write.
         fixture.submit("/delete Person(name = \"Ann\")");
         assertThat(fixture.lastOutcome()).isInstanceOf(Outcome.Rejected.class);

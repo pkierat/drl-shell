@@ -7,7 +7,7 @@
 # story; see US-24's own NOTE in user-stories.adoc.
 #
 # "Full conditional-element support" is exercised through "not" below, rather than every
-# construct the story names (or, forall, accumulate, from) — QueryRunnerTest's own component
+# construct the story names (or, forall, accumulate, from) - QueryRunnerTest's own component
 # tests already exercise the raw pattern text surviving this class's rewriting unchanged for a
 # representative case; this suite's own job is proving the real /query command reaches that
 # component, not re-proving every construct a second time at this level.

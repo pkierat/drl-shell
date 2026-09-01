@@ -25,8 +25,8 @@ once the story is delivered.
 `docs/tasks/M4/milestone-a-replaceable-session.adoc` puts `US-04` first for three reasons,
 all still standing after this plan's own reading of the code:
 
-* It is the only item in the milestone that changes the *engine* layer — `<<c17>>`'s one
-  argument to `newKieBuilder` — and everything above it inherits the fix.
+* It is the only item in the milestone that changes the *engine* layer - `<<c17>>`'s one
+  argument to `newKieBuilder` - and everything above it inherits the fix.
 * `US-06`'s third scenario suggests `/classpath add <path>` on an unresolvable import, and
   `P-11` makes the command surface a contract: a suggestion naming a command that does not
   exist is a false statement about it.
@@ -46,30 +46,30 @@ append second.**
 |===
 | Design | Verdict
 
-| A — *trial first, append second*
+| A - *trial first, append second*
 | **Chosen.** Build a candidate rule base from the current snippet set against a classloader
   carrying the new entry, off to the side. Compiles clean → append for real. Fails → name
   every snippet that broke, and leave the live classloader untouched.
 
-| B — *append, then quarantine*
+| B - *append, then quarantine*
 | Rejected. A fourth `SnippetStatus` (`BROKEN`) touches `/list`, `/save`, `/drop` and
   `US-14`'s supersession chain, and a quarantined `declare` takes `C-16`'s consequences with
-  it — its facts survive but their fields become unreadable. That is a large, permanent
+  it - its facts survive but their fields become unreadable. That is a large, permanent
   widening of the snippet model bought to make an *irreversible* mistake slightly more
   legible.
 
-| C — *swap the whole session*
-| Rejected for this story. Inherits `<<c19>>` in full — re-activation, renumbered handles —
+| C - *swap the whole session*
+| Rejected for this story. Inherits `<<c19>>` in full - re-activation, renumbered handles -
   for an operation the author thinks of as purely additive. `/reset` (`US-03`) gives the
   author the same power explicitly, which is what `<<d11>>` already documents.
 |===
 
-A's cost is one extra full build per `/classpath add` — 481 ms at 21 rules, measured in the
+A's cost is one extra full build per `/classpath add` - 481 ms at 21 rules, measured in the
 milestone spike. That is paid once per command, by a command nobody types in a loop.
 
 A's real cost is different and worth stating plainly: **an entry that would break existing
 snippets is refused, even if the author wanted it anyway.** The escape hatch is `/reset`,
-exactly as `<<d11>>` says. This is not a hidden limitation — the rejection message names it.
+exactly as `<<d11>>` says. This is not a hidden limitation - the rejection message names it.
 
 === The `P-1` amendment this story needs
 
@@ -85,7 +85,7 @@ Scenario: Add a JAR after definitions already exist
   And any snippet that no longer compiles is reported and marked in /list
 ----
 
-The milestone plan is right that this is not defensive over-specification — `<<c18>>` is
+The milestone plan is right that this is not defensive over-specification - `<<c18>>` is
 exactly this scenario, measured. But its last clause, "*marked in `/list`*", is design B's
 answer, and design B is not the one being built. Under A nothing is ever marked, because a
 breaking entry is never appended in the first place.
@@ -93,15 +93,15 @@ breaking entry is never appended in the first place.
 So the scenario must be *amended before code* (`P-1`), not implemented as written and not
 quietly reinterpreted. See `<<t1>>`. It becomes two scenarios: the harmless entry that is
 proved harmless and then appended, and the breaking entry that is named and refused. The
-danger the original clause was reaching for is preserved — it is now the *subject* of the
+danger the original clause was reaching for is preserved - it is now the *subject* of the
 second scenario rather than a trailing `And` on the first.
 
 === Scope
 
 .In scope
-* `/classpath` — every entry in resolution order, or a plain statement that the session
+* `/classpath` - every entry in resolution order, or a plain statement that the session
   classpath is empty.
-* `/classpath add <path>` — resolve to an absolute path, reject what does not exist, prove
+* `/classpath add <path>` - resolve to an absolute path, reject what does not exist, prove
   the entry harmless in a candidate rule base, then append; confirm with the resolved
   absolute path and what the rebuild found.
 * Rejecting an entry that stops an existing snippet compiling (`<<c18>>`), naming every
@@ -165,7 +165,7 @@ T1  amend US-04's second scenario (P-1)
 
 `T2` comes before `T3` deliberately. `<<c17>>` and `<<c18>>` are claims about *Drools*, and
 the constitution's own rule for the `engine/` suite is that those tests assert the engine's
-behaviour, not this project's — so they are written against raw `KieServices`, and they are
+behaviour, not this project's - so they are written against raw `KieServices`, and they are
 what the `RuleBase` change in `T3` is then built to satisfy. If `T2` cannot reproduce
 `<<c18>>`, design A has no justification and this plan is wrong before any production code
 exists.
@@ -185,8 +185,8 @@ exists.
   proved harmless and appended, and the entry that breaks an existing snippet and is refused
   by name.
 * Add a `NOTE` recording why the original "marked in `/list`" clause could not be built as
-  written — `<<c18>>` makes an append irreversible, so the only way to keep `P-6` is to not
-  append at all — and naming `/reset` as the author's own escape hatch. Follow `US-27`'s and
+  written - `<<c18>>` makes an append irreversible, so the only way to keep `P-6` is to not
+  append at all - and naming `/reset` as the author's own escape hatch. Follow `US-27`'s and
   `US-28`'s own amendment notes in style: state what was originally asked for, what was
   measured, and what replaced it.
 * Add a `NOTE` to `US-04` that "types on that path become importable" is proved this story by
@@ -195,7 +195,7 @@ exists.
 *Done when.*
 
 * `docs/user-stories.adoc` renders clean under `asciidoctor --failure-level=WARN`.
-* `redefine-fact-type.feature` and the rest of the suite are untouched — this amendment
+* `redefine-fact-type.feature` and the rest of the suite are untouched - this amendment
   touches no shipped behaviour.
 
 *References.* `P-1`, `P-6`. `C-18`, `D-11`. `US-04`.
@@ -215,7 +215,7 @@ regression tests for the next Drools upgrade, not tests of this project.
   class in `src/test/java` is already visible to the parent classloader, so it would resolve
   whether or not `<<c17>>`'s fix is present.
 * `C-17`: a type reachable only through the classloader handed to `newKieContainer` cannot be
-  named in DRL — and the diagnostic says the opposite of what is true. Then the control:
+  named in DRL - and the diagnostic says the opposite of what is true. Then the control:
   `newKieBuilder(fileSystem, classLoader)` resolves it.
 * `C-18`: a rival `shell.Person` on an appended entry stops an already-built `declare Person`
   compiling, and the *next* build keeps failing. Two halves, both asserted: the live session
@@ -224,10 +224,10 @@ regression tests for the next Drools upgrade, not tests of this project.
 
 *Done when.*
 
-* Both tests pass under the default and `-Pexecutable-model` profiles — the `C-15` precedent:
+* Both tests pass under the default and `-Pexecutable-model` profiles - the `C-15` precedent:
   a cross-profile claim is measured, never assumed.
 * The `C-17` test fails, with the misleading "resolves to a package" message, when the
-  classloader argument is removed — checked by hand before the fix lands, since the test's
+  classloader argument is removed - checked by hand before the fix lands, since the test's
   whole point is that the argument matters.
 
 *References.* `P-2`, `P-3`. `C-8`, `C-15`, `C-17`, `C-18`. `US-04`.
@@ -245,11 +245,11 @@ anything live.
   `protected`, so the subclass exists to expose one `append(Path)`, to keep the resolved
   absolute entries in resolution order for `entries()`, and to refuse a duplicate rather than
   silently adding a second copy. A directory URL must end in `/` or `URLClassLoader` treats
-  it as a jar — asserted in a unit test, not assumed from `Path.toUri()`'s behaviour.
-* `RuleBase`: `newKieBuilder(fileSystem, classLoader)` in *both* places — the constructor's
+  it as a jar - asserted in a unit test, not assumed from `Path.toUri()`'s behaviour.
+* `RuleBase`: `newKieBuilder(fileSystem, classLoader)` in *both* places - the constructor's
   initial build and `build()`'s phase one. This is the whole of `<<c17>>`.
-* `RuleBase.appendToClasspath(Path)` — delegates, no build of its own.
-* `RuleBase.probeWith(ClassLoader)` — the candidate build. A *second*, throwaway
+* `RuleBase.appendToClasspath(Path)` - delegates, no build of its own.
+* `RuleBase.probeWith(ClassLoader)` - the candidate build. A *second*, throwaway
   `KieFileSystem` and `ReleaseId` carrying exactly the current resource content, built with
   `buildAll()` through the candidate classloader, its console captured like every other build
   (`C-5`). Returns the same `BuildResult` an install returns. It never creates a
@@ -275,15 +275,15 @@ anything live.
 
 *Do.*
 
-* `ClasspathListed(List<String> entries)` — resolved absolute paths, resolution order.
-* `ClasspathExtended(String resolvedPath, int ruleCount, int queryCount, long factCount)` —
+* `ClasspathListed(List<String> entries)` - resolved absolute paths, resolution order.
+* `ClasspathExtended(String resolvedPath, int ruleCount, int queryCount, long factCount)` -
   the story's own transcript reports the rebuild's shape and that facts were preserved, so the
   record carries the pieces and `TextRenderer` composes the sentence (`D-16`, the same
   division every other outcome follows).
-* `ClasspathRejected(String path, String reason, List<BrokenSnippet> broken)` — one shape for
+* `ClasspathRejected(String path, String reason, List<BrokenSnippet> broken)` - one shape for
   both refusals, "does not exist" and "breaks what already built", because the *outcome* is
   identical: nothing changed. `broken` is empty for the first.
-* `BrokenSnippet(OptionalInt snippetId, String name, List<String> reasons)` — *reasons*,
+* `BrokenSnippet(OptionalInt snippetId, String name, List<String> reasons)` - *reasons*,
   plural: measured, one broken resource routinely draws several messages, and the first is not
   reliably the one that explains the clash (a redeclaration clash reports "does not include
   field u" before "can't declare a different set of fields"). `OptionalInt`, not
@@ -294,7 +294,7 @@ anything live.
   preamble line counts this command does not have. Reporting a line number it cannot compute
   would be inventing a position.
 
-*Done when.* `TextRendererTest` compiles — i.e. the exhaustive `switch` in `T5` is what
+*Done when.* `TextRendererTest` compiles - i.e. the exhaustive `switch` in `T5` is what
 forces this task to be complete (`P-12`).
 
 *References.* `P-10`, `P-12`. `D-16`. `US-04`.
@@ -307,17 +307,17 @@ forces this task to be complete (`P-12`).
 *Do.*
 
 * `ClasspathExtended` → `Added: <absolute path>` then
-  `Rebuilt rule base: N rule(s), M query(-ies). K fact(s) preserved.` — the story's
+  `Rebuilt rule base: N rule(s), M query(-ies). K fact(s) preserved.` - the story's
   transcript, verbatim in shape. A *confirmation*, so it goes through `confirmation()` and
   `--quiet` suppresses it (`P-7`).
 * `ClasspathListed` → one entry per line, or `The session classpath is empty.` The command's
-  entire answer, not a confirmation of a mutation — so not suppressed, the same reasoning
+  entire answer, not a confirmation of a mutation - so not suppressed, the same reasoning
   `FactsListed` and `SnippetsListed` already carry.
 * `ClasspathRejected` → an error, never suppressed. Names the path and the reason; when
   `broken` is non-empty, lists each broken snippet by id and name with every reason the engine
   gave beneath it, and closes with the sentence that makes design A honest: the entry was not
   added and the session is unchanged, so a fresh session is the way to take it anyway. That
-  sentence must say *restart the shell*, not `/reset` — `/reset` is `US-03`, later in this
+  sentence must say *restart the shell*, not `/reset` - `/reset` is `US-03`, later in this
   milestone, and `P-11` is the same rule that puts `US-04` before `US-06`. `US-03` sharpens the
   wording when the command exists.
 
@@ -341,7 +341,7 @@ forces this task to be complete (`P-12`).
 * Any other argument shape → `NoOp` naming it, the same wording discipline `ListCommand`
   already uses. `/classpath add` with no path is that case.
 * Wire into `Shell`'s constructor. Registration order is `/help`'s topic order, and
-  `/classpath` is Session Lifecycle — the *first* topic — so it registers immediately after
+  `/classpath` is Session Lifecycle - the *first* topic - so it registers immediately after
   `/help` and before `/insert`, or `/help` grows a Session Lifecycle section in the wrong
   place.
 * Extend `CommandRegistryTest`'s real-registry metadata assertion to include it.
@@ -364,10 +364,10 @@ forces this task to be complete (`P-12`).
   `src/test/resources/features/extend-classpath.feature`, verbatim (`P-17`).
 * `ExtendClasspathSteps`, reusing the shared `"I type {string}"` step where the argument is
   fixed text, and adding steps that compile a class into a scenario-scoped temporary
-  directory — the same isolation discipline `ExportAsDrlSteps` already applies to `/save`'s
+  directory - the same isolation discipline `ExportAsDrlSteps` already applies to `/save`'s
   target path, so a failing assertion cannot leave anything behind in the repository.
 * "Types on that path become importable" is proved by submitting DRL that names the type by
-  its fully-qualified name and watching it compile — see this plan's own scope note.
+  its fully-qualified name and watching it compile - see this plan's own scope note.
 
 *Done when.*
 
@@ -387,27 +387,27 @@ forces this task to be complete (`P-12`).
 | ✓ | Check
 
 | ☑ | Every `US-04` scenario in scope runs and passes, and each was seen failing first
-      (`P-1`, `P-2`) — all five watched failing as undefined steps before any production task
+      (`P-1`, `P-2`) - all five watched failing as undefined steps before any production task
       existed; every Gherkin `Then`/`And` line appears as an assertion, checked line by line
 | ☑ | `US-04`'s second scenario was amended *before* any code, and the amendment says why
       (`P-1`)
 | ☑ | `C-17` and `C-18` are each pinned by `SessionClasspathContractTest` asserting Drools'
       own behaviour, green under the default and `-Pexecutable-model` profiles (`P-3`)
-| ☑ | A refused `/classpath add` — missing path, or an entry that breaks existing snippets —
+| ☑ | A refused `/classpath add` - missing path, or an entry that breaks existing snippets -
       leaves the classpath, the rule base and working memory exactly as they were, and the
       *next* submission still builds, proven by `RuleBaseTest` and by the acceptance
       scenario's own last two `And` lines (`P-6`, `C-18`)
 | ☑ | `/classpath` is a `CommandRegistry` entry with non-blank name, syntax, help, topic and
       example, asserted against the real `new Shell()` registry (`P-11`, M3's `F7`), and
-      `/help` prints it under Session Lifecycle — verified against the shaded jar, not only
+      `/help` prints it under Session Lifecycle - verified against the shaded jar, not only
       in a test
 | ☑ | `mvn clean verify` was actually run under both engine profiles and both were green
-      (`P-3`) — 517 surefire tests, 104 failsafe (96 acceptance scenarios plus `ShadedJarIT`'s
+      (`P-3`) - 517 surefire tests, 104 failsafe (96 acceptance scenarios plus `ShadedJarIT`'s
       8); `ShadedJarIT` is not weakened
 | ☑ | `solution-design.adoc`'s `C-17`, `C-18` and `D-11`'s third cost are recorded, each with
       a "Built, `US-04`" paragraph, and the "every constraint in this section is a test" claim
       no longer lists `C-17`/`C-18` as owed
-| ☑ | Any deviation from a principle is stated in the change description — see below
+| ☑ | Any deviation from a principle is stated in the change description - see below
 |===
 
 == Deviations, stated
@@ -416,8 +416,8 @@ Two, neither silent:
 
 * **`P-2`, partially.** The acceptance feature was written first and all five scenarios were
   watched failing (undefined) before any production code existed, which is the discipline this
-  project holds itself to. The *unit* tests — `SessionClassLoaderTest`,
-  `RuleBaseTest.SessionClasspath`, `TextRendererTest`'s three new nested classes — were written
+  project holds itself to. The *unit* tests - `SessionClassLoaderTest`,
+  `RuleBaseTest.SessionClasspath`, `TextRendererTest`'s three new nested classes - were written
   after their subjects, not before. What still holds is that each was run and seen to pass
   against the real implementation, and that `SessionClasspathContractTest` was written and run
   *before* `RuleBase` changed, so the platform claims the design rests on were established
@@ -425,6 +425,6 @@ Two, neither silent:
   class.
 * **`P-11`, deliberately inverted for one sentence.** The rejection message points the author
   at restarting the shell rather than at `/reset`, because `/reset` does not exist yet. This is
-  `P-11` being *honoured*, not bent — but it leaves the shell giving slightly clumsier advice
+  `P-11` being *honoured*, not bent - but it leaves the shell giving slightly clumsier advice
   than it eventually should, and `US-03` owes the sharpening. Recorded so the wording is
   revisited rather than inherited.

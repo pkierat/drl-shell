@@ -15,7 +15,7 @@ import dev.kierat.drlshell.definitions.SnippetStatus;
 
 /**
  * {@code TextRenderer} turns each {@code Outcome} case into exactly what the stories
- * transcribe, with no stream writes (D-7) — every assertion here is on the returned
+ * transcribe, with no stream writes (D-7) - every assertion here is on the returned
  * {@code String}, never on captured output. {@code Defined}/{@code Replaced}/{@code Rejected}/
  * {@code NoOp} are US-07's/US-08's own subset (task T7); {@code Inserted}/{@code InsertedMany}
  * are US-16's (task T8).
@@ -65,7 +65,7 @@ class TextRendererTest {
 
         @Test
         @DisplayName("an anonymous rule's generated name renders exactly like any other "
-                + "rule's — nothing here knows it was generated (task T3)")
+                + "rule's - nothing here knows it was generated (task T3)")
         void anAnonymousRulesGeneratedNameRendersLikeAnyOther() {
             Outcome.Defined defined = new Outcome.Defined(4, SnippetKind.RULE, "$anon$4", List.of());
 
@@ -85,7 +85,7 @@ class TextRendererTest {
         }
 
         @Test
-        @DisplayName("US-10: a query renders the story's own transcript line exactly — "
+        @DisplayName("US-10: a query renders the story's own transcript line exactly - "
                 + "quoted name, raw 'type name' parameter order, no colons")
         void rendersTheUs10TranscriptLineForAQuery() {
             Outcome.Defined defined = new Outcome.Defined(5, SnippetKind.QUERY, "adults",
@@ -106,7 +106,7 @@ class TextRendererTest {
     }
 
     @Nested
-    @DisplayName("Replaced (RULE, FUNCTION and QUERY after US-09/US-10 — DECLARE renders as "
+    @DisplayName("Replaced (RULE, FUNCTION and QUERY after US-09/US-10 - DECLARE renders as "
             + "TypeRedefined)")
     class ReplacedRendering {
 
@@ -177,7 +177,7 @@ class TextRendererTest {
 
         @Test
         @DisplayName("C-14: retracted rows of more than one type render each in its own "
-                + "type — the header names no single type, since it may not have one")
+                + "type - the header names no single type, since it may not have one")
         void retractedFactsOfMoreThanOneTypeRenderEachInItsOwnType() {
             Outcome.TypeRedefined redefined = new Outcome.TypeRedefined(7, 2, "Person", List.of(),
                     List.of(
@@ -222,7 +222,7 @@ class TextRendererTest {
                     .doesNotContain("Rule base and working memory unchanged");
             assertThat(rendered)
                     .as("US-14: 'the shell states plainly that this command could not fully "
-                            + "honor its usual guarantee' — positively, not merely by omission")
+                            + "honor its usual guarantee' - positively, not merely by omission")
                     .contains("could not be restored")
                     .contains("remains in force");
         }
@@ -407,7 +407,7 @@ class TextRendererTest {
 
         @Test
         @DisplayName("T4's own first failing test: renders exactly the US-17 transcript line "
-                + "— same shape as Inserted, no verb prefix")
+                + "- same shape as Inserted, no verb prefix")
         void rendersTheUs17TranscriptLine() {
             Outcome.FactReplaced replaced = new Outcome.FactReplaced(1, "Person", List.of(
                     new Outcome.FieldValue("name", "\"Ann\""),
@@ -502,7 +502,7 @@ class TextRendererTest {
     class NoOpRendering {
 
         @Test
-        @DisplayName("renders the explanation verbatim — P-7 requires a no-op to say so")
+        @DisplayName("renders the explanation verbatim - P-7 requires a no-op to say so")
         void rendersTheExplanation() {
             assertThat(TextRenderer.render(new Outcome.NoOp("nothing to cancel"), PLAIN).orElseThrow())
                     .contains("nothing to cancel");
@@ -510,7 +510,7 @@ class TextRendererTest {
 
         @Test
         @DisplayName("US-36 T3's own first failing test: marked 'Warning: ', the warning "
-                + "channel — plain text, no ANSI, when colour is disabled")
+                + "channel - plain text, no ANSI, when colour is disabled")
         void isMarkedAsAWarning() {
             String rendered = TextRenderer.render(
                     new Outcome.NoOp("'pattern' matches 0 facts"), PLAIN).orElseThrow();
@@ -535,7 +535,7 @@ class TextRendererTest {
         @Test
         @DisplayName("T6's own first failing test: an aligned table, id/type/fact columns "
                 + "each padded to their own widest value plus a fixed gap, followed by the "
-                + "count — the story's own example data, though not its exact hand-typed "
+                + "count - the story's own example data, though not its exact hand-typed "
                 + "spacing (its two columns are not reproducible from a single uniform gap; "
                 + "see the code comment on COLUMN_GAP)")
         void rendersAnAlignedTable() {
@@ -596,7 +596,7 @@ class TextRendererTest {
 
         @Test
         @DisplayName("D-16's round trip: the trailing line is the bare value notation "
-                + "/insert <value> and /update $N <value> accept — no '$N  ' handle prefix, "
+                + "/insert <value> and /update $N <value> accept - no '$N  ' handle prefix, "
                 + "since that prefix is not itself part of a pasteable value")
         void trailingLineIsThePasteBackNotation() {
             Outcome.FactInspected inspected = new Outcome.FactInspected(1, "Person", List.of(
@@ -666,7 +666,7 @@ class TextRendererTest {
         }
 
         @Test
-        @DisplayName("does not suppress FactsListed — it is /facts' entire answer, not a "
+        @DisplayName("does not suppress FactsListed - it is /facts' entire answer, not a "
                 + "confirmation of a mutation (US-20 task T6)")
         void doesNotSuppressFactsListed() {
             Outcome.FactsListed listed = new Outcome.FactsListed(
@@ -701,7 +701,7 @@ class TextRendererTest {
         }
 
         @Test
-        @DisplayName("does not suppress QueryResult — it is /query's entire answer (US-24 task T6)")
+        @DisplayName("does not suppress QueryResult - it is /query's entire answer (US-24 task T6)")
         void doesNotSuppressQueryResult() {
             Outcome.QueryResult result = new Outcome.QueryResult(List.of("$n"), List.of(), Outcome.Layout.TABLE);
 
@@ -735,7 +735,7 @@ class TextRendererTest {
         }
 
         @Test
-        @DisplayName("limitReached appends a line stating the bound was reached — never that "
+        @DisplayName("limitReached appends a line stating the bound was reached - never that "
                 + "activations remain, which the boolean alone cannot verify (milestone review F4)")
         void limitReachedAppendsALine() {
             Outcome.RulesFired fired =
@@ -746,7 +746,7 @@ class TextRendererTest {
             assertThat(rendered).contains("1 rule(s) fired:").contains("\"adult\"");
             assertThat(rendered).containsIgnoringCase("limit").containsIgnoringCase("reached");
             assertThat(rendered)
-                    .as("limitReached==true does not mean something genuinely remains — the "
+                    .as("limitReached==true does not mean something genuinely remains - the "
                             + "boolean cannot tell that case apart from an exactly-exhausted "
                             + "bound without a second, speculative fire, so the wording must not "
                             + "claim a remainder")
@@ -765,7 +765,7 @@ class TextRendererTest {
 
         @Test
         @DisplayName("US-36 T4: captured consequence output is framed '> ', shown before the "
-                + "summary — matching US-21's own worked transcript order")
+                + "summary - matching US-21's own worked transcript order")
         void consequenceOutputIsFramedBeforeTheSummary() {
             Outcome.RulesFired fired = new Outcome.RulesFired(
                     1, List.of(new Outcome.RuleFiring("adult", 1)), false, "Anna is an adult");
@@ -804,7 +804,7 @@ class TextRendererTest {
 
         @Test
         @DisplayName("states the interruption first, then the wrapped outcome's own rendering "
-                + "in full — \"reports the interruption and how many activations had fired\"")
+                + "in full - \"reports the interruption and how many activations had fired\"")
         void statesInterruptionThenTheWrappedOutcome() {
             Outcome.RulesFired inner = new Outcome.RulesFired(
                     3, List.of(new Outcome.RuleFiring("looper", 3)), false, "");
@@ -820,7 +820,7 @@ class TextRendererTest {
         }
 
         @Test
-        @DisplayName("never suppressed by --quiet — the fired count must always be visible, "
+        @DisplayName("never suppressed by --quiet - the fired count must always be visible, "
                 + "the same reasoning RulesFired's own rendering already follows")
         void neverSuppressedByQuiet() {
             Outcome.RulesFired inner = new Outcome.RulesFired(
@@ -1105,7 +1105,7 @@ class TextRendererTest {
         }
 
         @Test
-        @DisplayName("never suppressed by --quiet — this is the command's entire answer, not a "
+        @DisplayName("never suppressed by --quiet - this is the command's entire answer, not a "
                 + "confirmation of a mutation")
         void neverSuppressedByQuiet() {
             Outcome.CommandsListed listed = new Outcome.CommandsListed(
@@ -1169,7 +1169,7 @@ class TextRendererTest {
         }
 
         @Test
-        @DisplayName("never suppressed by --quiet — this is an error, not a confirmation (P-7)")
+        @DisplayName("never suppressed by --quiet - this is an error, not a confirmation (P-7)")
         void neverSuppressedByQuiet() {
             Outcome.UnknownCommand unknown = new Outcome.UnknownCommand("nonsense", List.of());
             TextRenderer.Options quiet = new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH);
@@ -1221,7 +1221,7 @@ class TextRendererTest {
         }
 
         @Test
-        @DisplayName("never suppressed by --quiet — this is the command's entire answer")
+        @DisplayName("never suppressed by --quiet - this is the command's entire answer")
         void neverSuppressedByQuiet() {
             Outcome.SnippetsListed listed = new Outcome.SnippetsListed(List.of());
             TextRenderer.Options quiet = new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH);
@@ -1299,7 +1299,7 @@ class TextRendererTest {
         }
 
         @Test
-        @DisplayName("never suppressed by --quiet — this is the command's entire answer")
+        @DisplayName("never suppressed by --quiet - this is the command's entire answer")
         void neverSuppressedByQuiet() {
             Outcome.RulesOverview overview = new Outcome.RulesOverview(List.of(), 0, 0, 0, 0, 0);
             TextRenderer.Options quiet = new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH);
@@ -1382,7 +1382,7 @@ class TextRendererTest {
         }
 
         @Test
-        @DisplayName("never suppressed by --quiet — this is a question, not a confirmation of "
+        @DisplayName("never suppressed by --quiet - this is a question, not a confirmation of "
                 + "a mutation that already happened")
         void neverSuppressedByQuiet() {
             Outcome.ConfirmationRequired confirmation = new Outcome.ConfirmationRequired(
@@ -1428,7 +1428,7 @@ class TextRendererTest {
         @DisplayName("T4's own first failing test: names the target and the reason")
         void namesTargetAndReason() {
             Outcome.DropRefused refused = new Outcome.DropRefused(
-                    "Person", "rule \"adult\" (snippet 2) uses it — drop it first");
+                    "Person", "rule \"adult\" (snippet 2) uses it - drop it first");
 
             String rendered = TextRenderer.render(refused, PLAIN).orElseThrow();
 
@@ -1436,7 +1436,7 @@ class TextRendererTest {
         }
 
         @Test
-        @DisplayName("never suppressed by --quiet (P-7) — an error, not a confirmation")
+        @DisplayName("never suppressed by --quiet (P-7) - an error, not a confirmation")
         void neverSuppressedByQuiet() {
             Outcome.DropRefused refused = new Outcome.DropRefused("Person", "no such snippet");
             TextRenderer.Options quiet = new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH);
@@ -1477,7 +1477,7 @@ class TextRendererTest {
         }
 
         @Test
-        @DisplayName("never suppressed by --quiet (P-7) — an error, not a confirmation")
+        @DisplayName("never suppressed by --quiet (P-7) - an error, not a confirmation")
         void neverSuppressedByQuiet() {
             Outcome.SaveFailed failed = new Outcome.SaveFailed("x.drl", "reason");
             TextRenderer.Options quiet = new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH);
@@ -1540,7 +1540,7 @@ class TextRendererTest {
         }
 
         @Test
-        @DisplayName("never suppressed by --quiet (P-7) — an error, not a confirmation")
+        @DisplayName("never suppressed by --quiet (P-7) - an error, not a confirmation")
         void neverSuppressedByQuiet() {
             Outcome.FileLoadRefused refused = new Outcome.FileLoadRefused("x.drl", "reason");
             TextRenderer.Options quiet = new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH);
@@ -1565,7 +1565,7 @@ class TextRendererTest {
         }
 
         @Test
-        @DisplayName("never suppressed by --quiet (P-7) — an error, not a confirmation")
+        @DisplayName("never suppressed by --quiet (P-7) - an error, not a confirmation")
         void neverSuppressedByQuiet() {
             Outcome.NonInteractiveConfirmationRefused refused =
                     new Outcome.NonInteractiveConfirmationRefused("drop type \"Person\"");
@@ -1591,7 +1591,7 @@ class TextRendererTest {
         }
 
         @Test
-        @DisplayName("never suppressed by --quiet — a question, not a confirmation of a "
+        @DisplayName("never suppressed by --quiet - a question, not a confirmation of a "
                 + "mutation that already happened")
         void neverSuppressedByQuiet() {
             Outcome.OverwriteConfirmationRequired confirmation =
@@ -1627,7 +1627,7 @@ class TextRendererTest {
         }
 
         @Test
-        @DisplayName("never suppressed by --quiet — the command's entire answer, not a "
+        @DisplayName("never suppressed by --quiet - the command's entire answer, not a "
                 + "confirmation of a mutation")
         void neverSuppressedByQuiet() {
             TextRenderer.Options quiet = new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH);
@@ -1641,7 +1641,7 @@ class TextRendererTest {
     class ClasspathExtendedRendering {
 
         @Test
-        @DisplayName("T5's own first failing test: the story's transcript — resolved path, "
+        @DisplayName("T5's own first failing test: the story's transcript - resolved path, "
                 + "then what the rebuild found")
         void followsTheStorysTranscript() {
             Outcome.ClasspathExtended extended = new Outcome.ClasspathExtended(
@@ -1655,7 +1655,7 @@ class TextRendererTest {
         }
 
         @Test
-        @DisplayName("suppressed by --quiet — it confirms a mutation (P-7)")
+        @DisplayName("suppressed by --quiet - it confirms a mutation (P-7)")
         void suppressedByQuiet() {
             TextRenderer.Options quiet = new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH);
 
@@ -1717,7 +1717,7 @@ class TextRendererTest {
         }
 
         @Test
-        @DisplayName("never suppressed by --quiet — an error (P-7)")
+        @DisplayName("never suppressed by --quiet - an error (P-7)")
         void neverSuppressedByQuiet() {
             TextRenderer.Options quiet = new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH);
 
@@ -1775,7 +1775,7 @@ class TextRendererTest {
         }
 
         @Test
-        @DisplayName("the refusal names '/reset', not 'restart the shell' — US-03 shipped, so "
+        @DisplayName("the refusal names '/reset', not 'restart the shell' - US-03 shipped, so "
                 + "P-11 no longer forbids naming it")
         void theRefusalNamesTheRealCommand() {
             String rendered = TextRenderer.render(new Outcome.ImportRebindingRefused(
@@ -1808,7 +1808,7 @@ class TextRendererTest {
         }
 
         @Test
-        @DisplayName("suppressed by --quiet — a confirmation of a mutation, like Dropped/Saved")
+        @DisplayName("suppressed by --quiet - a confirmation of a mutation, like Dropped/Saved")
         void suppressedByQuiet() {
             TextRenderer.Options quiet = new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH);
 
@@ -1934,7 +1934,7 @@ class TextRendererTest {
 
         @Test
         @DisplayName("SettingChanged is suppressed by --quiet like GlobalAssigned; SettingsListed "
-                + "and UnknownSetting are not — the latter is P-7's 'errors are never suppressed'")
+                + "and UnknownSetting are not - the latter is P-7's 'errors are never suppressed'")
         void quietSuppressesOnlyTheConfirmation() {
             TextRenderer.Options quiet = new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH);
 
@@ -1952,7 +1952,7 @@ class TextRendererTest {
     class FireFailedConsumedActivation {
 
         @Test
-        @DisplayName("unconditional — present regardless of the failure's own cause")
+        @DisplayName("unconditional - present regardless of the failure's own cause")
         void appearsRegardlessOfCause() {
             Outcome.FireFailed failed = new Outcome.FireFailed(0, List.of(), "audit",
                     "Cannot invoke \"java.util.List.add(Object)\" because \"auditLog\" is null", null, "");
@@ -2049,7 +2049,7 @@ class TextRendererTest {
         }
 
         @Test
-        @DisplayName("ClasspathRejected is marked — the one existing exact-match test this "
+        @DisplayName("ClasspathRejected is marked - the one existing exact-match test this "
                 + "task must update deliberately, not loosen")
         void classpathRejectedIsMarked() {
             String rendered = TextRenderer.render(
@@ -2059,7 +2059,7 @@ class TextRendererTest {
         }
 
         @Test
-        @DisplayName("EvalFailed is deliberately untouched — already coloured, already starts "
+        @DisplayName("EvalFailed is deliberately untouched - already coloured, already starts "
                 + "with 'Error', not rewritten to avoid unrelated regression risk")
         void evalFailedIsUntouched() {
             String rendered = TextRenderer.render(

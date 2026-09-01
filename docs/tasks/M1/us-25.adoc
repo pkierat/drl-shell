@@ -25,7 +25,7 @@ once the story is delivered.
 
 `docs/tasks/M1/milestone-working-memory.adoc` names `US-25` the story that closes the
 milestone: `US-24` already renders an aligned table sufficient for its own scenarios
-(`docs/tasks/M1/us-24.adoc` task `T6`), and states plainly what it left out —
+(`docs/tasks/M1/us-24.adoc` task `T6`), and states plainly what it left out -
 wide-value truncation, `--wrap`/`--vertical`, the exact `"0 row(s)"` wording for an empty
 result, and a test proving row order is deterministic across two runs. All four are this
 story's own scope, and nothing else is: `US-24`'s own `<<us25-relationship>>` section already
@@ -36,19 +36,19 @@ promises this split, and this document keeps to it rather than re-opening `Query
 === Scope
 
 .In scope
-* `Outcome.QueryResult` grows a third field selecting how `TextRenderer` lays the result out —
-  `TABLE` (today's default, unchanged), `WRAP` or `VERTICAL` — picked up from `D-7`'s own
+* `Outcome.QueryResult` grows a third field selecting how `TextRenderer` lays the result out -
+  `TABLE` (today's default, unchanged), `WRAP` or `VERTICAL` - picked up from `D-7`'s own
   original sketch of a `Truncation` marker on this record, resolved here as a layout selector
   rather than a boolean, since three renderings (not two) are in play (`<<t3>>`).
-* `/query`'s argument grammar grows two leading, mutually exclusive flags — `--wrap` and
-  `--vertical` — parsed by `QueryCommand` before the remainder is handed to `QueryRunner` as
+* `/query`'s argument grammar grows two leading, mutually exclusive flags - `--wrap` and
+  `--vertical` - parsed by `QueryCommand` before the remainder is handed to `QueryRunner` as
   patterns, exactly as today (`<<t4>>`).
 * A real terminal width, threaded into `TextRenderer` the same way `colorEnabled` already is
-  (`DrlShell`, US-36) — not read from the environment inside the pure renderer itself
+  (`DrlShell`, US-36) - not read from the environment inside the pure renderer itself
   (`<<t5>>`).
 * `TABLE`'s own hardening: any single cell wider than the table width is truncated with an
   ellipsis (`<<t6>>`).
-* `WRAP`: the same aligned table, every cell rendered in full, no truncation — the terminal's
+* `WRAP`: the same aligned table, every cell rendered in full, no truncation - the terminal's
   own line-wrapping is what makes the value visible, which is the story's own word for the
   flag (`<<t6>>`).
 * `VERTICAL`: one row per record, `"column: value"` lines separated by a blank line, no
@@ -56,7 +56,7 @@ promises this split, and this document keeps to it rather than re-opening `Query
 * The exact `"0 row(s)"` wording for an empty result, under both the tabular layouts
   (`TABLE`/`WRAP`) and `VERTICAL`, pinned by a test (`<<t6>>`).
 * A characterization test proving `QueryRunner`'s row order is stable across two calls against
-  unchanged working memory (`<<t2>>`) — the empirical proof `US-24` deferred.
+  unchanged working memory (`<<t2>>`) - the empirical proof `US-24` deferred.
 
 .Out of scope, and why
 [cols="2,3",options="header"]
@@ -64,12 +64,12 @@ promises this split, and this document keeps to it rather than re-opening `Query
 | Excluded | Belongs to
 
 | A `/set table.max-width` override
-| `US-11a` — not built in this milestone (`milestone-working-memory.adoc`'s own "Explicitly
+| `US-11a` - not built in this milestone (`milestone-working-memory.adoc`'s own "Explicitly
   deferred" table). The table width this story reads comes from the real terminal or a fixed
   fallback (`<<t5>>`), never a session setting that does not exist yet.
 
 | Reusing this table/vertical rendering for `/facts`
-| Nothing today asks for it — `FactsListed`'s own table has no wide-value problem in any
+| Nothing today asks for it - `FactsListed`'s own table has no wide-value problem in any
   story's scenario, and `P-4` rules out building it a second home before a second caller
   exists.
 
@@ -115,30 +115,30 @@ building against it.
 
 *Do.*
 
-* *Flag placement.* `/query [--wrap|--vertical] <patterns>` — a flag, if present, is the
+* *Flag placement.* `/query [--wrap|--vertical] <patterns>` - a flag, if present, is the
   argument's leading token, exactly the position `/reset --facts` and the (unbuilt)
   `/fire --agenda-group` already use for a leading option in this project's own command
   vocabulary. Not `/query <patterns> --wrap`: patterns are free-form DRL and may contain
   anything after the first token, so a trailing flag would be ambiguous with pattern text a
   flag-like string could legitimately contain.
-* *Both flags at once.* Refused as a located `NoOp` naming the conflict (`P-10`) — never
+* *Both flags at once.* Refused as a located `NoOp` naming the conflict (`P-10`) - never
   "last one wins", which would silently discard what the user typed.
 * *Table width source.* The real terminal's width (JLine `Terminal.getWidth()`), read once in
-  `DrlShell` alongside `colorEnabled` (US-36) and passed into `TextRenderer.Options` — never
+  `DrlShell` alongside `colorEnabled` (US-36) and passed into `TextRenderer.Options` - never
   read inside `TextRenderer` itself, which stays a pure function of `Outcome` and `Options`
-  (`D-7`). `Terminal.getWidth()` reporting `0` (a dumb terminal, or output piped to a file) — a
-  fact, not a hypothesis; `<<t5>>` confirms it against a real dumb terminal (`P-3`) — falls
+  (`D-7`). `Terminal.getWidth()` reporting `0` (a dumb terminal, or output piped to a file) - a
+  fact, not a hypothesis; `<<t5>>` confirms it against a real dumb terminal (`P-3`) - falls
   back to a fixed default of `80`, the same number the story's own `US-11a` example
   (`/set table.max-width 120`) uses as its point of comparison.
 * *Truncation rule.* Whole-cell, not column-budget: a single rendered cell value longer than
-  the table width is truncated to `width - 3` characters plus `"..."` (three ASCII dots — this
+  the table width is truncated to `width - 3` characters plus `"..."` (three ASCII dots - this
   project renders no other output in anything but plain ASCII, the caret included). Column
   widths themselves are never redistributed to fit a narrower terminal; only an individual
   overlong *value* is shortened, matching the scenario's own wording ("a value is too wide"),
   not "a table is too wide."
-* *Empty-result wording.* `TABLE`/`WRAP`: the header row, then `"0 row(s)"`, no data rows — the
+* *Empty-result wording.* `TABLE`/`WRAP`: the header row, then `"0 row(s)"`, no data rows - the
   story's own words, and already what `US-24` task `T6` produces without a test pinning it.
-  `VERTICAL`: `"0 row(s)"` alone, no header — a vertical layout has no header row concept (each
+  `VERTICAL`: `"0 row(s)"` alone, no header - a vertical layout has no header row concept (each
   row's own column names are printed beside its values), so there is nothing to print when
   there are no rows.
 
@@ -150,18 +150,18 @@ every `US-25` scenario is verifiable by the end of this plan; `asciidoctor` rend
 [#t2]
 == T2 Characterization test: `QueryRunner` row order is deterministic
 
-*Goal.* `US-24` deferred the proof, not the claim — this task supplies it, empirically
+*Goal.* `US-24` deferred the proof, not the claim - this task supplies it, empirically
 (`P-3`), before `<<t6>>`'s empty-result and truncation work builds on row order being
 meaningful to test at all.
 
 *Do.* Insert ten facts of one declared type in an order chosen to *not* match any obvious
 sort (alphabetical, insertion, reverse), fire once, then call `QueryRunner.run` three times
 in a row with the same pattern text and no working-memory change in between. Assert all three
-results report facts in the identical order — added to `QueryRunnerTest`, alongside the
+results report facts in the identical order - added to `QueryRunnerTest`, alongside the
 existing `C10Priming` nested class it is closest in shape to.
 
 *Found, empirically.* Row order is stable across repeated calls against unchanged working
-memory, under both the default (DRL) and `-Pexecutable-model` engine profiles — but the two
+memory, under both the default (DRL) and `-Pexecutable-model` engine profiles - but the two
 profiles do not agree with *each other* on the order, which the story never asks them to.
 Neither profile's order matches insertion order, alphabetical order, or `getIdentifiers()`'s
 own name-keyed order (`D-10`'s existing `WARNING`); it is some other internal ordering neither
@@ -175,7 +175,7 @@ under both engine profiles (`P-3`).
 [#t3]
 == T3 `Outcome.QueryResult`: add `Layout`
 
-*Goal.* One new field, no new record — `D-7`'s original sketch already reserved a third
+*Goal.* One new field, no new record - `D-7`'s original sketch already reserved a third
 component on this record (`Truncation`) for exactly this kind of rendering instruction; this
 resolves it as a three-valued layout selector, since the story needs three renderings, not a
 present/absent truncation flag.
@@ -183,14 +183,14 @@ present/absent truncation flag.
 *Do.*
 
 * `enum Layout { TABLE, WRAP, VERTICAL }`, alongside `Outcome`'s existing nested types.
-* `Outcome.QueryResult(List<String> columns, List<QueryRow> rows, Layout layout)` —
+* `Outcome.QueryResult(List<String> columns, List<QueryRow> rows, Layout layout)` -
   `columns`/`rows` unchanged from `US-24`.
 * Update every existing call site the compiler now flags: `QueryCommand` (constructs it),
   `ShellTest` and `TextRendererTest` (both construct it directly in several tests). Every
   existing test that does not care about layout passes `Layout.TABLE`, preserving today's
   rendering exactly (`P-11`: no existing output changes meaning).
 
-*First failing test.* None on its own, the same as `US-24` task `T4` — the compiler failing
+*First failing test.* None on its own, the same as `US-24` task `T4` - the compiler failing
 everywhere this record is constructed is the signal that this task is not yet wired through.
 
 *Done when.* `Outcome.java` compiles; every existing caller updated to pass `Layout.TABLE`
@@ -208,7 +208,7 @@ left it.
 *Do.*
 
 * Strip a single leading `--wrap` or `--vertical` token (followed by whitespace, or the entire
-  remaining argument) before the existing blank-argument check runs — `/query --wrap` alone,
+  remaining argument) before the existing blank-argument check runs - `/query --wrap` alone,
   with no patterns following, still reaches that check and is still a located `NoOp`, not
   silently treated as "re-run the last query" (no such feature exists; `<<scope>>`'s own "out
   of scope" table names nothing like it, and inventing one here would be new, unspecified
@@ -221,8 +221,8 @@ left it.
 with one matching `Person` returns an `Outcome.QueryResult` whose `layout()` is
 `Layout.VERTICAL`.
 
-*Done when.* Every combination — no flag, `--wrap`, `--vertical`, both, a flag with no
-patterns, a flag with a malformed pattern — is covered in `ShellTest`, and a malformed pattern
+*Done when.* Every combination - no flag, `--wrap`, `--vertical`, both, a flag with no
+patterns, a flag with a malformed pattern - is covered in `ShellTest`, and a malformed pattern
 under either flag still leaves the session unchanged (`P-6`).
 
 *References.* `P-6`, `P-10`. `US-16` (task `T2`, `CommandRegistry` precedent). `US-24`, `US-25`.
@@ -231,7 +231,7 @@ under either flag still leaves the session unchanged (`P-6`).
 == T5 Real terminal width into `TextRenderer.Options`
 
 *Goal.* `<<t1>>`'s width source, wired the same way `colorEnabled` already reaches
-`TextRenderer` from `DrlShell` (US-36) — never read from inside the renderer, which stays
+`TextRenderer` from `DrlShell` (US-36) - never read from inside the renderer, which stays
 a pure function (`D-7`).
 
 *Do.*
@@ -240,7 +240,7 @@ a pure function (`D-7`).
   test) updated. A `PLAIN` test constant of `80` keeps every pre-existing `TextRendererTest`
   case's assertions meaningful without each one choosing a width it does not care about.
 * `DrlShell` reads `terminal.getWidth()` once, alongside its existing `colorEnabled`
-  computation, and falls back to `80` when it reports `0` — confirmed against a real
+  computation, and falls back to `80` when it reports `0` - confirmed against a real
   `TerminalBuilder.builder().dumb(true).build()` terminal in a test (`P-3`: not assumed from
   JLine's documentation alone).
 
@@ -261,16 +261,16 @@ constructor arg (`P-11`); the dumb-terminal fallback is proven, not assumed.
 
 * `TABLE` (the existing `queryResult` path): after computing each column's width exactly as
   today, truncate any *value* cell (never a header cell) longer than `options.tableWidth()`
-  to `tableWidth - 3` characters plus `"..."`, before column-width alignment is computed —
+  to `tableWidth - 3` characters plus `"..."`, before column-width alignment is computed -
   the truncated text is what gets padded, so a truncated column is never wider than the
   terminal on its own account.
 * `WRAP`: identical column layout and alignment to `TABLE`, with the truncation step skipped
-  entirely — full values, full column widths, whatever the terminal does with a line longer
+  entirely - full values, full column widths, whatever the terminal does with a line longer
   than itself.
 * `VERTICAL`: for each row, one `"<column>: <value>"` line per cell, in column order, values
   never truncated; a blank line between rows, none after the last; the story's own count
   footer (`"N row(s)"`) follows, on its own line.
-* Empty result: `TABLE`/`WRAP` render the header row followed by `"0 row(s)"`, no data rows —
+* Empty result: `TABLE`/`WRAP` render the header row followed by `"0 row(s)"`, no data rows -
   today's existing behaviour, now pinned by a test. `VERTICAL` renders `"0 row(s)"` alone.
 
 *First failing test.* `TextRenderer.render` of an `Outcome.QueryResult` with one column whose
@@ -289,7 +289,7 @@ alignment rule, extended here rather than replaced. `US-25`.
 [#t7]
 == T7 Cucumber acceptance suite for US-25
 
-*Goal.* The story is not done until its own scenarios run — written *first*, watched
+*Goal.* The story is not done until its own scenarios run - written *first*, watched
 failing, exactly as every prior story's own suite in this milestone was (`P-2`).
 
 *Do.*
@@ -297,7 +297,7 @@ failing, exactly as every prior story's own suite in this milestone was (`P-2`).
 * Transcribe `US-25`'s scenarios (post-`<<t1>>`) into
   `src/test/resources/features/query-result-tables.feature`, verbatim (`P-17`).
 * Step definitions drive `Shell.execute` directly, sharing `ShellFixture` with
-  `QueryFactsSteps` (`D-7`) — assertions are on `Outcome.QueryResult`'s structured fields
+  `QueryFactsSteps` (`D-7`) - assertions are on `Outcome.QueryResult`'s structured fields
   (`layout()`, `columns()`, `rows()`), the same split `US-24` task `T7` already established:
   exact rendered text is `<<t6>>`'s `TextRendererTest` to pin, not this suite's.
 * Scenarios: aligned columns with quoting and `null` (reuses `US-24`'s own fixture facts);
@@ -322,8 +322,8 @@ failing, exactly as every prior story's own suite in this milestone was (`P-2`).
 [appendix]
 = Definition of Done for the Story
 
-Beyond each task's own criteria, `US-25` — and with it, the whole `milestone-working-memory`
-plan — is done only when Part II of the constitution is satisfied. The items most at risk
+Beyond each task's own criteria, `US-25` - and with it, the whole `milestone-working-memory`
+plan - is done only when Part II of the constitution is satisfied. The items most at risk
 here, following this milestone's own prior stories' template:
 
 [cols="1,6",options="header"]
@@ -332,28 +332,28 @@ here, following this milestone's own prior stories' template:
 
 | ☑ | Every `US-25` scenario in scope runs and passes (`query-result-tables.feature`, `41
       scenarios (41 passed)` across the whole suite), and each was seen undefined before
-      `<<t7>>`'s steps class existed — the same "written after wiring" deviation `US-24` task
+      `<<t7>>`'s steps class existed - the same "written after wiring" deviation `US-24` task
       `T7` already named, repeated and stated below (`P-1`, `P-2`)
 | ☑ | `mvn clean verify` was actually run, under both engine profiles (default and
       `-Pexecutable-model`); both reported `BUILD SUCCESS` (`P-3`)
 | ☑ | Deterministic row ordering is pinned by a characterization test
-      (`QueryRunnerTest.DeterministicOrdering`), not merely cited from `US-24`'s own deferral —
+      (`QueryRunnerTest.DeterministicOrdering`), not merely cited from `US-24`'s own deferral -
       stable under both engine profiles, though the two profiles do not agree with each other
       on the order (`<<t2>>`, `P-3`)
 | ☑ | A malformed pattern under `--wrap` or `--vertical` leaves the rule base, working memory
       and every existing snippet unchanged, proven by a test
       (`ShellTest.aMalformedPatternUnderVerticalIsStillRejected`) (`P-6`)
 | ☑ | No existing `/query` output changed meaning for the case no story before this one
-      exercised a flag or an overlong value — every pre-existing `TextRendererTest`/`ShellTest`
+      exercised a flag or an overlong value - every pre-existing `TextRendererTest`/`ShellTest`
       case for `/query` still passes unchanged (`P-11`)
 | ☑ | The terminal-width fallback (a dumb or non-real terminal reporting width `0`) is
       confirmed against a real dumb terminal
       (`DrlShellTest.aDumbTerminalFallsBackToTheDefaultTableWidth`), not assumed from
       documentation (`P-3`)
-| ☑ | No abstraction added for a caller that does not exist — this story's rendering stays
+| ☑ | No abstraction added for a caller that does not exist - this story's rendering stays
       `/query`'s own, not generalised to `/facts` ahead of a second caller (`P-4`)
 | ☑ | `milestone-working-memory.adoc`'s own Definition of Done is re-checked against the
-      finished milestone, not only this story's own — all six of its checklist items are now
+      finished milestone, not only this story's own - all six of its checklist items are now
       checked, and `ShellTest.milestoneEndToEndThroughThePublicCommandSurface` proves the
       milestone's own end-to-end scenario through the public command surface alone
 | ☑ | Any deviation from a principle is stated in the change description
@@ -364,12 +364,12 @@ here, following this milestone's own prior stories' template:
 ====
 * **`<<t7>>`, P-2's "written first" discipline.** `query-result-tables.feature` and
   `QueryResultTableSteps` were written after `QueryCommand`, `TextRenderer` and `Outcome`
-  already carried `US-25`'s own behaviour (tasks T2-T6 landed first) — the same deviation
+  already carried `US-25`'s own behaviour (tasks T2-T6 landed first) - the same deviation
   `query-facts.feature`/`QueryFactsSteps` already named for `US-24`, for the same reason: the
   behaviour itself was TDD'd bottom-up (`QueryRunnerTest`, `TextRendererTest`, `ShellTest`,
   each written and watched failing before its own production code), and the acceptance suite
   was assembled once every step it needed already existed. What still holds: every scenario
-  here was watched failing — undefined, for every step this class defines — before this class
+  here was watched failing - undefined, for every step this class defines - before this class
   existed, and passed against the real implementation afterward, not merely written and
   assumed correct.
 ====

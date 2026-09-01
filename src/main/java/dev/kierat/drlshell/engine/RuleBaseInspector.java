@@ -13,22 +13,21 @@ import org.kie.api.definition.rule.Rule;
 import org.kie.api.definition.type.FactType;
 
 /**
- * The engine-layer reader `/rules`/`/types` are built on (US-28): {@code KiePackage}/{@code
- * Rule}/{@code FactType} in, plain records out. Knows nothing of {@code SnippetStore} — the
- * snippet id and verbatim source a listing also needs are a join the command layer performs
- * (D-19), not this class's concern.
+ * The engine-layer reader {@code /rules}/{@code /types} are built on: {@code KiePackage}/
+ * {@code Rule}/{@code FactType} in, plain records out. Knows nothing of {@code SnippetStore} -
+ * the snippet id and verbatim source a listing also needs are a join the command layer
+ * performs, not this class's concern.
  *
- * <p>The one place this project casts to {@code RuleImpl} (C-15): {@code kie-api}'s own
- * {@code Rule} exposes neither salience nor agenda group, both of which exist only on the
- * runtime object every {@code Rule} actually is, in {@code drools-base}, not {@code kie-api}.
- * Measured identical under both engine profiles this project ships before this cast was
- * written (C-15's own spike) — but still an internal class, so every read here is guarded by
- * {@code instanceof} and degrades to reporting nothing rather than throwing if that shape
- * ever changes upstream.
+ * <p>The one place this codebase casts to {@code RuleImpl}: {@code kie-api}'s own {@code Rule}
+ * exposes neither salience nor agenda group, both of which exist only on the runtime object
+ * every {@code Rule} actually is, in {@code drools-base}, not {@code kie-api}. Identical under
+ * both engine profiles this project ships, but still an internal class, so every read here is
+ * guarded by {@code instanceof} and degrades to reporting nothing rather than throwing if that
+ * shape ever changes upstream.
  *
  * <p>Takes a {@code Supplier}, not a cached {@code KiePackage}: a genuine {@code declare}
- * redefinition regenerates the whole package (C-14), so a reference captured once would
- * silently describe a package that no longer backs the live session.
+ * redefinition regenerates the whole package, so a reference captured once would silently
+ * describe a package that no longer backs the live session.
  */
 public final class RuleBaseInspector {
 
@@ -38,7 +37,7 @@ public final class RuleBaseInspector {
         this.kiePackage = kiePackage;
     }
 
-    /** Every compiled rule, never a query (C-15: {@code getKnowledgeType()}, not {@code instanceof Query}). */
+    /** Every compiled rule, never a query - filtered via {@code getKnowledgeType()}, not {@code instanceof Query}. */
     public List<RuleAttributes> rules() {
         return kiePackage.get()
                 .map(kp -> kp.getRules().stream()
@@ -54,11 +53,11 @@ public final class RuleBaseInspector {
     }
 
     /**
-     * Every declared type, with its fields in declaration order, sorted by name —
-     * {@code KiePackage.getFactTypes()} itself does not preserve declaration order (measured:
-     * unlike {@code getRules()}, its iteration order is not stable across identical builds),
-     * so this class imposes the one deterministic order a listing actually needs rather than
-     * exposing that instability to a caller.
+     * Every declared type, with its fields in declaration order, sorted by name -
+     * {@code KiePackage.getFactTypes()} itself does not preserve declaration order (unlike
+     * {@code getRules()}, its iteration order is not stable across identical builds), so this
+     * class imposes the one deterministic order a listing actually needs rather than exposing
+     * that instability to a caller.
      */
     public List<TypeAttributes> types() {
         return kiePackage.get()
@@ -69,7 +68,7 @@ public final class RuleBaseInspector {
                 .orElseGet(List::of);
     }
 
-    /** Declared types/queries/functions/globals, for `/rules`'s own "summarized by count" line. */
+    /** Declared types/queries/functions/globals, for {@code /rules}'s own "summarized by count" line. */
     public Counts counts() {
         return kiePackage.get()
                 .map(kp -> new Counts(kp.getFactTypes().size(), kp.getQueries().size(),
@@ -84,7 +83,7 @@ public final class RuleBaseInspector {
                     impl.isNoLoop(), impl.isLockOnActive(), impl.getDialect());
         }
         // Defensive depth, not a reachable path under either engine profile this project
-        // ships (C-15's own spike) — never throws for a shape this class does not recognize.
+        // ships - never throws for a shape this class does not recognize.
         return new RuleAttributes(rule.getName(), 0, null, false, false, "unknown");
     }
 
@@ -96,8 +95,8 @@ public final class RuleBaseInspector {
     }
 
     /**
-     * One rule's readable attributes (US-28). {@code agendaGroup} is {@code null} whenever the
-     * rule declared none — never the engine's own default literal, so a rule is never shown as
+     * One rule's readable attributes. {@code agendaGroup} is {@code null} whenever the rule
+     * declared none - never the engine's own default literal, so a rule is never shown as
      * though its author assigned a group they did not.
      */
     public record RuleAttributes(String name, int salience, @Nullable String agendaGroup,
@@ -110,9 +109,8 @@ public final class RuleBaseInspector {
     public record FieldAttribute(String name, String type) {}
 
     /**
-     * Declared types/queries/functions/globals (US-28's "summarized by count"). {@code
-     * import} is deliberately absent — a {@code SnippetStore} concept this class does not
-     * touch (D-19).
+     * Declared types/queries/functions/globals, summarized by count. {@code import} is
+     * deliberately absent - a {@code SnippetStore} concept this class does not touch.
      */
     public record Counts(int types, int queries, int functions, int globals) {}
 }

@@ -12,17 +12,17 @@ import dev.kierat.drlshell.Outcome;
 import dev.kierat.drlshell.definitions.SnippetKind;
 
 /**
- * {@code JsonRenderer} (US-35a) — the envelope every {@code Outcome} gets, and the documented,
+ * {@code JsonRenderer} (US-35a) - the envelope every {@code Outcome} gets, and the documented,
  * stated subset that gets real structured fields on top. Every assertion here is on the
  * returned {@code String}; no JSON parser is on this project's classpath (`D-12`'s own "hand
  * written, not Jackson" reasoning), so a hand-rolled parser to verify a hand-rolled writer
- * would only prove the two agree with each other, not that either produces valid JSON — the
+ * would only prove the two agree with each other, not that either produces valid JSON - the
  * escaping/structure tests below assert on the literal characters this class must produce.
  */
 class JsonRendererTest {
 
     @Nested
-    @DisplayName("the generic envelope — v/ok/kind/message")
+    @DisplayName("the generic envelope - v/ok/kind/message")
     class GenericEnvelope {
 
         @Test
@@ -51,7 +51,7 @@ class JsonRendererTest {
 
         @Test
         @DisplayName("message is present even for an outcome TextRenderer would suppress "
-                + "under --quiet — JSON is never suppressed (US-35a's own stated boundary)")
+                + "under --quiet - JSON is never suppressed (US-35a's own stated boundary)")
         void messageIsNeverSuppressed() {
             Outcome.NoOp noOp = new Outcome.NoOp("nothing matched");
 
@@ -62,7 +62,7 @@ class JsonRendererTest {
 
         @Test
         @DisplayName("an unstructured variant (not among the documented subset) still gets a "
-                + "complete envelope — never left looking like an oversight")
+                + "complete envelope - never left looking like an oversight")
         void unstructuredVariantStillGetsACompleteEnvelope() {
             String json = JsonRenderer.render(new Outcome.SessionReset());
 
@@ -71,7 +71,7 @@ class JsonRendererTest {
 
         @Test
         @DisplayName("US-21: FireInterrupted is a deliberate generic-tail case, not structured "
-                + "— message still carries the interruption and the wrapped fired count in full")
+                + "- message still carries the interruption and the wrapped fired count in full")
         void fireInterruptedIsGenericTail() {
             Outcome.RulesFired inner = new Outcome.RulesFired(
                     5, List.of(new Outcome.RuleFiring("looper", 5)), false, "");
@@ -160,7 +160,7 @@ class JsonRendererTest {
         }
 
         @Test
-        @DisplayName("Rejected: diagnostics as an array of {message, line, column, sourceLine} — "
+        @DisplayName("Rejected: diagnostics as an array of {message, line, column, sourceLine} - "
                 + "a null column serializes as JSON null, not the string \"null\"")
         void rejectedIsStructuredWithANullableColumn() {
             Outcome.Rejected rejected = new Outcome.Rejected(List.of(
@@ -176,7 +176,7 @@ class JsonRendererTest {
     }
 
     @Nested
-    @DisplayName("source/line — ScriptDriver's own two-argument form")
+    @DisplayName("source/line - ScriptDriver's own two-argument form")
     class SourceAndLine {
 
         @Test

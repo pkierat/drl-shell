@@ -23,11 +23,11 @@ import dev.kierat.drlshell.render.TextRenderer;
  *
  * <p>Reuses {@code InsertFactsSteps}' {@code "I type {string}"} step. The classes these
  * scenarios import are compiled at test time into a scenario-scoped temporary directory and
- * added with a real {@code /classpath add} — a fixture class under {@code src/test/java} is
+ * added with a real {@code /classpath add} - a fixture class under {@code src/test/java} is
  * already visible to the parent classloader, so importing one would prove nothing about
  * resolution. Same discipline, and the same reason, as {@code ExtendClasspathSteps}.
  *
- * <p>Written and watched failing — undefined, for every step this class defines — before any
+ * <p>Written and watched failing - undefined, for every step this class defines - before any
  * of US-06's production tasks existed (P-2).
  */
 public class AddImportsSteps {
@@ -60,7 +60,7 @@ public class AddImportsSteps {
                 try {
                     Files.deleteIfExists(path);
                 } catch (IOException ignored) {
-                    // best effort only — a leftover temp file is a nuisance, not a test failure
+                    // best effort only - a leftover temp file is a nuisance, not a test failure
                 }
             });
         }
@@ -194,7 +194,7 @@ public class AddImportsSteps {
                 end
                 """);
         assertThat(fixture.lastOutcome())
-                .as("String and Integer resolve with no import — java.lang is pre-imported")
+                .as("String and Integer resolve with no import - java.lang is pre-imported")
                 .isInstanceOf(Outcome.Defined.class);
     }
 

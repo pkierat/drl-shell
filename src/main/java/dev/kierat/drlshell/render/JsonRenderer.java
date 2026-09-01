@@ -7,41 +7,36 @@ import java.util.Map;
 import dev.kierat.drlshell.Outcome;
 
 /**
- * {@code --format json} (US-35a): one compact JSON object per {@code Outcome}, one line per
- * call — NDJSON, the standard shape for a stream a downstream tool consumes incrementally
- * rather than one giant array closed only at the very end (which script mode, an unbounded
- * sequence of lines, cannot produce until it is already over).
+ * {@code --format json}: one compact JSON object per {@code Outcome}, one line per call -
+ * NDJSON, the standard shape for a stream a downstream tool consumes incrementally rather than
+ * one giant array closed only at the very end (which script mode, an unbounded sequence of
+ * lines, cannot produce until it is already over).
  *
- * <p><b>A small, versioned envelope with a documented core and a generic tail — not one shape
- * per {@code Outcome} variant.</b> `docs/solution-design.adoc`'s own original {@code D-12}
- * assumed the latter ("a ~60-line writer... switches over it exhaustively"), written when
- * {@code Outcome} had a dozen variants; at fifty-nine, freezing a public shape for every one of
- * them under `P-11` the moment this ships is a cost with no caller asking for it (the milestone
- * plan's own `<<json>>` decision, which left the boundary to this story). Every {@code Outcome}
- * gets {@code v}/{@code ok}/{@code kind}/{@code message} — {@code message} is the identical
- * text {@link TextRenderer} would print, rendered with colour off and {@code quiet} off so it
- * is never suppressed (a JSON consumer wants one object per line, deterministically, and
+ * <p><b>A small, versioned envelope with a documented core and a generic tail - not one shape
+ * per {@code Outcome} variant.</b> Freezing a public shape for every one of {@code Outcome}'s
+ * many variants would be a cost with no caller asking for it. Every {@code Outcome} gets
+ * {@code v}/{@code ok}/{@code kind}/{@code message} - {@code message} is the identical text
+ * {@link TextRenderer} would print, rendered with colour off and {@code quiet} off so it is
+ * never suppressed (a JSON consumer wants one object per line, deterministically, and
  * {@code --quiet} is a text-formatting nicety with nothing to say about structured output). A
- * documented, stated subset carries real structured fields on top: {@link Outcome.QueryResult}
- * (the story's own named example), every {@code /fire}-shaped outcome (the other primary
- * machine-actionable signal — {@link Outcome.RulesFired}, {@link Outcome.FireFailed}, {@link
- * Outcome.AgendaGroupFired}, {@link Outcome.AgendaGroupFireFailed}), and {@link Outcome.Rejected}
- * (the primary failure diagnostic a CI pipeline needs a line/column from). Every other variant —
- * including the two outcomes that wrap another one, {@link Outcome.SessionRefreshed} and
- * {@link Outcome.EditSubmitted} — is deliberately, not silently, left to the generic envelope;
- * naming that boundary here is what the milestone plan's own "not acceptable" clause asked for.
+ * documented, stated subset carries real structured fields on top: {@link Outcome.QueryResult},
+ * every {@code /fire}-shaped outcome (the other primary machine-actionable signal - {@link
+ * Outcome.RulesFired}, {@link Outcome.FireFailed}, {@link Outcome.AgendaGroupFired}, {@link
+ * Outcome.AgendaGroupFireFailed}), and {@link Outcome.Rejected} (the primary failure diagnostic
+ * a CI pipeline needs a line/column from). Every other variant - including the two outcomes
+ * that wrap another one, {@link Outcome.SessionRefreshed} and {@link Outcome.EditSubmitted} -
+ * is deliberately, not silently, left to the generic envelope.
  *
- * <p>Hand-written, not Jackson — {@code D-12}'s own reasoning still holds regardless of which
- * shape won: the value tree this class ever produces is a fixed set of JDK types (an ordered
- * map, a list, a string, a boolean, an integer, or {@code null}), so a ~40-line recursive writer
- * covers it with no reflection and no transitive dependency.
+ * <p>Hand-written, not Jackson: the value tree this class ever produces is a fixed set of JDK
+ * types (an ordered map, a list, a string, a boolean, an integer, or {@code null}), so a
+ * ~40-line recursive writer covers it with no reflection and no transitive dependency.
  */
 public final class JsonRenderer {
 
     private JsonRenderer() {
     }
 
-    /** No source/line context — interactive mode, or a startup-option outcome. */
+    /** No source/line context - interactive mode, or a startup-option outcome. */
     public static String render(Outcome outcome) {
         return write(envelope(outcome));
     }
@@ -98,15 +93,15 @@ public final class JsonRenderer {
             }
             case Outcome.Rejected rejected -> fields.put("diagnostics", diagnosticList(rejected.diagnostics()));
             default -> {
-                // The generic tail (US-35a's own documented boundary, class Javadoc above) —
-                // v/ok/kind/message is the whole of what this variant gets, deliberately.
+                // The generic tail (class Javadoc above) - v/ok/kind/message is the whole of
+                // what this variant gets, deliberately.
             }
         }
         return fields;
     }
 
     /**
-     * Rendered with colour off (JSON carries no ANSI) and {@code quiet} off — {@code
+     * Rendered with colour off (JSON carries no ANSI) and {@code quiet} off - {@code
      * TextRenderer.confirmation} only ever suppresses when {@code quiet} is {@code true}, so
      * this is always present; every other outcome renders unconditionally regardless.
      */

@@ -23,14 +23,14 @@ once the story is delivered.
 == Why This Story Now
 
 `US-04` shipped, so `/classpath add <path>` exists and `US-06`'s third scenario can suggest it
-without lying (`P-11` — the ordering the milestone plan fixed and this story inherits). And
+without lying (`P-11` - the ordering the milestone plan fixed and this story inherits). And
 `US-04` fixed `C-17`, which is what makes an import worth having at all: before it, a type on
 the session classpath could not be named in DRL by *any* spelling, so importing one would have
 imported nothing.
 
 `US-06` is also the milestone's cheap story, and measurably so. The M4 planning spike
-established that `C-1` is a globals constraint, not an import one — an import declared in any
-resource is visible to every resource — so this story needs no preamble, no invalidation, and
+established that `C-1` is a globals constraint, not an import one - an import declared in any
+resource is visible to every resource - so this story needs no preamble, no invalidation, and
 no rebuild of anything. An `import` is one more ordinary single-line snippet in its own
 resource, installed by the path `US-07`'s `declare` already uses.
 
@@ -47,7 +47,7 @@ bold changed the design.
 | Yes, clean.
 
 | Is the trailing `;` required?
-| No. `import java.util.Date` with no semicolon builds identically — confirming `US-06`'s own
+| No. `import java.util.Date` with no semicolon builds identically - confirming `US-06`'s own
   `NOTE`. The shell, not the language, is what demands it today.
 
 | Is an unresolvable import reported, or accepted silently?
@@ -56,28 +56,28 @@ bold changed the design.
   shell only has to translate the wording.
 
 | Is a *wildcard* import of a non-existent package reported?
-| No — `import com.nope.*` is silently clean. Out of scope; recorded so nobody assumes
+| No - `import com.nope.*` is silently clean. Out of scope; recorded so nobody assumes
   otherwise.
 
 | Does a sibling import resolve, in all four positions?
-| Yes — pattern type, Java consequence, static import in a constraint, `declare` field type —
+| Yes - pattern type, Java consequence, static import in a constraint, `declare` field type -
   each with its control failing. `C-1`'s correction, re-confirmed.
 
 | *Can a simple name be rebound to a different type?*
-| **No — not by any route, for the life of the session.** Both imports install silently and a
+| **No - not by any route, for the life of the session.** Both imports install silently and a
   *rule* using the name is rejected afterwards. Replacing the first import's resource does not
   rebind; nor does removing it; nor does putting the import in the rule's own resource. See
-  `<<c20>>` — this is the finding that reshaped the story.
+  `<<c20>>` - this is the finding that reshaped the story.
 
 | Does removing an import at least stop the name resolving?
-| Yes — `Unable to resolve ObjectType 'List'`. Removal works for *resolution* and not for
+| Yes - `Unable to resolve ObjectType 'List'`. Removal works for *resolution* and not for
   *rebinding*, which is what makes this a constraint rather than a bug report.
 
 | Is re-importing the *same* type idempotent?
 | Yes, clean, by addition or by replacement. That half of "the later import wins" survives.
 
 | Do two *static* imports of the same member name collide?
-| No — clean. Recorded, and deliberately not exploited (`<<naming>>`).
+| No - clean. Recorded, and deliberately not exploited (`<<naming>>`).
 
 | Does `declare Date` beside `import java.util.Date` collide?
 | Yes, the engine rejects it with its ordinary redeclaration diagnostic. So the shell needs no
@@ -85,12 +85,12 @@ bold changed the design.
 
 | Does `declare X extends Y` work for an imported `Y` in a sibling resource?
 | At the *engine* level, yes, clean. But `RuleBase.checkExtendsClause` runs first and would
-  reject it — see `<<t7>>`. That pre-check's own Javadoc has named this as `US-06`'s job since
+  reject it - see `<<t7>>`. That pre-check's own Javadoc has named this as `US-06`'s job since
   it was written.
 
 | *Where does `C-1`'s global half actually bite?*
 | **Only when a rule is added to a live container.** A cold `buildAll()` with the global in a
-  sibling resource compiles *and fires* — `C-1` says so itself, and this plan re-measured it.
+  sibling resource compiles *and fires* - `C-1` says so itself, and this plan re-measured it.
   Through `RuleBase`, the same rule is *rejected*: `Rule Compilation error auditLog cannot be
   resolved`. See `<<c1-instrument>>`.
 |===
@@ -99,8 +99,8 @@ bold changed the design.
 === The instrument matters: `C-1` must be measured through a live container
 
 The milestone's Definition of Done asks for "a test that runs the sibling *import* case green
-and the sibling *global* case red". Writing that test naively — one `KieFileSystem`, one cold
-`buildAll()` — produces **both green**, which would look like a refutation of `C-1` and is
+and the sibling *global* case red". Writing that test naively - one `KieFileSystem`, one cold
+`buildAll()` - produces **both green**, which would look like a refutation of `C-1` and is
 not one. `C-1`'s own text already says the initial `buildAll()` resolves sibling globals
 perfectly well; the failure belongs to *adding a rule to a container that already exists*,
 which is what `RuleBase` does on every submission and what a REPL does by definition.
@@ -120,7 +120,7 @@ Measured through `RuleBase`, the pair is unambiguous:
 |===
 
 One thing worth recording while here: under `C-8`'s full-rebuild strategy the global failure is
-now **build-visible** — a rejection with a diagnostic — where `C-1` originally described it as
+now **build-visible** - a rejection with a diagnostic - where `C-1` originally described it as
 silent, installed-but-never-fires. That is a strict improvement and `P-6` covers it, but
 `C-1`'s prose still describes the old, silent shape. `<<t1>>` corrects it in place.
 
@@ -131,7 +131,7 @@ Candidate `C-20`, written into `solution-design.adoc` by `<<t1>>`, and the reaso
 required a `P-1` amendment after all.
 
 `import java.util.List` then `import java.awt.List`: both install cleanly, nothing warns, and
-the *rule* that later uses `List` is rejected —
+the *rule* that later uses `List` is rejected -
 
 [source,text]
 ----
@@ -141,12 +141,12 @@ Rule Compilation error The import java.awt.List collides with another import sta
 The binding outlives the resource that created it. Measured through `RuleBase`: replacing the
 first import's resource does not rebind, removing it does not rebind, and putting the import in
 the rule's own resource does not rebind. Removing it *does* stop the name resolving
-(`Unable to resolve ObjectType 'List'`) — so resolution and collision-detection are separate
+(`Unable to resolve ObjectType 'List'`) - so resolution and collision-detection are separate
 records, and `updateToVersion` clears only the first. A cold `buildAll()` of the same final
 content is clean; this is promotion state, the family `C-6`, `C-8`, `C-13` and `C-14` belong to.
 
-*This falsified the first draft of this plan.* That draft read a cold-build probe — where the
-collision does appear on the *first* build — and concluded that supersession was the mechanism
+*This falsified the first draft of this plan.* That draft read a cold-build probe - where the
+collision does appear on the *first* build - and concluded that supersession was the mechanism
 `US-14`'s "the later import wins" needed. Measured through the real code path, supersession does
 not rebind anything. The scenario cannot be implemented as written, so it was amended before any
 code existed (`<<t1>>`), which is what `P-1` is for.
@@ -157,7 +157,7 @@ snippet that holds the binding. Re-importing the *same* type stays ordinary supe
 
 *The deviation this records.* `D-6`'s discipline is that the shell does not second-guess the
 compiler, and this pre-check does. It is justified narrowly: the compiler's behaviour here is not
-wrong, it is *deferred and misattributed* — it accepts the import, stays silent, and later blames
+wrong, it is *deferred and misattributed* - it accepts the import, stays silent, and later blames
 a rule the author has just written. Everywhere the engine reports accurately, including the
 unresolvable-import case in `<<t6>>`, the shell still defers and only improves the wording. The
 deviation is stated in `US-14`'s own amendment note and in the change description, not left
@@ -167,7 +167,7 @@ silent.
 === What an import's `definedName` is, and why
 
 `SnippetStore` keys redefinition on `definedName`. For an import, that is *the name the import
-introduces into scope* — the last dot-separated segment:
+introduces into scope* - the last dot-separated segment:
 
 [cols="2,1,3",options="header"]
 |===
@@ -175,12 +175,12 @@ introduces into scope* — the last dot-separated segment:
 
 | `import com.acme.pricing.Order`
 | `Order`
-| It is what the author will type in a pattern, and — `<<c20>>` — what may be bound only once
+| It is what the author will type in a pattern, and - `<<c20>>` - what may be bound only once
   in the whole session.
 
 | `import static java.lang.Math.max`
 | `max`
-| The same rule for *naming*. **Not** for supersession — corrected during implementation. This
+| The same rule for *naming*. **Not** for supersession - corrected during implementation. This
   plan first proposed superseding static imports on the member name too, "stricter than the
   platform requires", and building it showed why that was wrong: `import static
   java.lang.Integer.max` after `java.lang.Math.max` silently evicted a working import and
@@ -193,13 +193,13 @@ introduces into scope* — the last dot-separated segment:
 | `import java.util.*`
 | `*`
 | Degenerate, and left that way rather than special-cased. Two wildcard imports of *different*
-  packages would supersede each other, which is wrong — recorded in `<<out-of-scope>>` as a
+  packages would supersede each other, which is wrong - recorded in `<<out-of-scope>>` as a
   known limitation with no scenario behind it, not pretended away.
 |===
 
 *Supersession is scoped to `IMPORT`,* not `SnippetStore.activeByName`'s existing kind-agnostic
 lookup. `declare Order` followed by `import com.acme.Order` must not make the import supersede
-the declaration — they are different things that happen to share a name, and measurement shows
+the declaration - they are different things that happen to share a name, and measurement shows
 the *engine* already rejects the genuinely conflicting case (`declare Date` beside
 `import java.util.Date`) with its own diagnostic. The compiler stays the authority; the shell
 adds no cross-kind rule of its own (`P-6`, and `D-6`'s "the classifier does not second-guess
@@ -209,20 +209,20 @@ the compiler", applied one layer up).
 
 .In scope
 * `import com.acme.pricing.Order` and `import static java.lang.Math.max`, with or without the
-  trailing `;` — the classifier fix that makes the unterminated form work, which `US-11`'s
+  trailing `;` - the classifier fix that makes the unterminated form work, which `US-11`'s
   `global` inherits.
 * `Snippet.Import`, the fourth subtype, and `SnippetStore`'s install path for it.
 * Reporting an import; reporting a re-import of the same type as supersession; and refusing a
   rebinding of a bound simple name to a different type (`US-14`, as amended by `<<t1>>`).
 * An unresolvable import: rejected, nothing recorded, with a diagnostic that says the type
-  cannot be resolved and suggests `/classpath add <path>` — the message-vocabulary translation
+  cannot be resolved and suggests `/classpath add <path>` - the message-vocabulary translation
   `DiagnosticMapper`'s own Javadoc has deferred to this story since it was written.
-* `RuleBase.checkExtendsClause` resolving a supertype through the active imports (`<<t7>>`) —
+* `RuleBase.checkExtendsClause` resolving a supertype through the active imports (`<<t7>>`) -
   named as `US-06`'s job in that method's own Javadoc.
 * `/types` listing imported types with `TypeOrigin.IMPORTED`, which has been dead since
   `US-28` declared it (`<<t8>>`).
 * `/list imports`, `/drop import <name>`, `/save`'s import section and `/rules`' import count:
-  all four are already kind-agnostic and need no code — but each gets an assertion, because
+  all four are already kind-agnostic and need no code - but each gets an assertion, because
   "free" is a claim, not a fact.
 
 [#out-of-scope]
@@ -237,7 +237,7 @@ the compiler", applied one layer up).
   should start from.
 
 | Wildcard imports as a first-class thing
-| `import java.util.*` compiles and installs like any other import — a bogus package is
+| `import java.util.*` compiles and installs like any other import - a bogus package is
   silently accepted by the engine, and two wildcards of different packages would wrongly
   supersede each other under `<<naming>>`'s rule. No scenario exercises either. Recorded as a
   known limitation rather than special-cased for a caller that does not exist (`P-4`).
@@ -270,8 +270,8 @@ T5  Outcome + TextRenderer ─────────────────�
                                                           └──▶ T8  /types: IMPORTED
 ----
 
-`T3` is independently useful and independently testable — `InputClassifierTest` pins it with no
-other task in place — so it goes first among the production tasks. `T7` and `T8` both need a
+`T3` is independently useful and independently testable - `InputClassifierTest` pins it with no
+other task in place - so it goes first among the production tasks. `T7` and `T8` both need a
 real import to exist, so they follow `T6`.
 
 '''
@@ -287,9 +287,9 @@ implemented as written.
 *Do.*
 
 * **`US-14`'s "Redefine an import" scenario must be replaced** (`P-1`), because `<<c20>>` makes
-  it false: the later import cannot win, by any route. It becomes two scenarios — re-importing
+  it false: the later import cannot win, by any route. It becomes two scenarios - re-importing
   the *same* type (ordinary supersession, meaning unchanged) and rebinding a name to a
-  *different* type (refused outright, naming both types and the escape hatch) — with a `NOTE`
+  *different* type (refused outright, naming both types and the escape hatch) - with a `NOTE`
   recording what was originally asked for, what was measured, and what replaced it, in the same
   style `US-27` and `US-04` already use. The `D-6` deviation the refusal represents is named
   there.
@@ -299,14 +299,14 @@ implemented as written.
   declared types and imports" have been passing vacuously and become real here, and neither
   promises anything this story cannot deliver.
 * New `C-20` (`<<c20>>`): a simple name is bound once per session, the binding outlives its
-  resource, and the engine's own report of the clash is deferred and misattributed — with the
+  resource, and the engine's own report of the clash is deferred and misattributed - with the
   four failed rebinding routes and the removal control that distinguishes resolution from
   collision-detection.
-* `C-1`: correct the *instrument* in place (`<<c1-instrument>>`) — the global half is measured
+* `C-1`: correct the *instrument* in place (`<<c1-instrument>>`) - the global half is measured
   through a live container, never a cold `buildAll()`, and under `C-8` it is now a build-visible
   rejection rather than the silent never-fires the original text describes. House style: mark
   it as a correction, do not rewrite history.
-* `D-3`/`D-13`/`PreambleBuilder` need no further narrowing — M4 planning already did it.
+* `D-3`/`D-13`/`PreambleBuilder` need no further narrowing - M4 planning already did it.
 
 *Done when.* Both documents render clean under `asciidoctor --failure-level=WARN`; the whole
 suite is untouched and still green.
@@ -316,7 +316,7 @@ suite is untouched and still green.
 [#t2]
 == T2 Engine characterization: `C-1`'s pair, and `C-20`
 
-*Goal.* Pin, against Drools, the two platform facts this story rests on — and pin them with the
+*Goal.* Pin, against Drools, the two platform facts this story rests on - and pin them with the
 instrument that can actually see them (`<<c1-instrument>>`).
 
 *Do.*
@@ -325,12 +325,12 @@ instrument that can actually see them (`<<c1-instrument>>`).
 * `C-1`'s pair, **through `RuleBase`**, because that is where the constraint lives: a rule using
   a sibling *global* is rejected; the identical rule using a sibling *import* installs and
   fires. Both halves in one test class so neither can be read without the other.
-* The cold-`buildAll()` control alongside it, asserting *both green* — the measurement that
+* The cold-`buildAll()` control alongside it, asserting *both green* - the measurement that
   would otherwise look like a refutation of `C-1`, recorded as the reason the instrument
   matters rather than left for the next reader to rediscover.
 * `C-20`: all four routes to rebinding a simple name, each ending in the collision message
-  against a *rule* rather than against either import — added beside, replaced, removed-then-added,
-  and carried in the rule's own resource — plus the two controls that make the constraint precise:
+  against a *rule* rather than against either import - added beside, replaced, removed-then-added,
+  and carried in the rule's own resource - plus the two controls that make the constraint precise:
   removing the import *does* stop the name resolving, and re-importing the *same* type is clean.
 * The supporting facts `<<t3>>` and `<<t6>>` lean on: an import-only resource builds; the
   semicolon is optional; an unresolvable import is reported by phase one (and a static one
@@ -350,11 +350,11 @@ semicolon is swallowed into the multi-line buffer and waits forever.
 *Do.*
 
 * `IMPORT` and `GLOBAL` become complete unconditionally once their leading keyword is
-  recognized — they are single-line constructs, and end of line terminates them whether or not
+  recognized - they are single-line constructs, and end of line terminates them whether or not
   a `;` is present. The scanner's `topLevelSemicolon` stays (the other kinds do not use it, but
   deleting a measured, working scan result to save one field would be churn); it simply stops
   being what decides these two.
-* `InputClassifierTest` pins both forms for both kinds — `US-11` inherits the `global` half and
+* `InputClassifierTest` pins both forms for both kinds - `US-11` inherits the `global` half and
   must not have to rediscover it.
 
 *Done when.* Both forms classify `Complete`; nothing else in `InputClassifierTest` moves.
@@ -371,7 +371,7 @@ semicolon is swallowed into the multi-line buffer and waits forever.
 * `Snippet.Import` beside `Declaration` and `Rule`, carrying the fully-qualified name and
   whether it is static, in addition to what every `Snippet` carries. `definedName` is the last
   dot-segment (`<<naming>>`).
-* `SnippetStore.installImport`, and — this is the substantive change — `activeImportOf(fqn)`,
+* `SnippetStore.installImport`, and - this is the substantive change - `activeImportOf(fqn)`,
   so an import supersedes only an earlier *import*, and only one naming the same type.
   `activeByName`'s existing kind-agnostic behaviour is left exactly as it is: `US-14`'s
   declare/rule redefinition depends on it and nothing here improves it.
@@ -392,14 +392,14 @@ does *not* supersede a same-named declaration.
 
 * `Imported(int snippetId, String name, String fullyQualifiedName, boolean staticImport)` →
   `Imported com.acme.pricing.Order`, the transcript `US-04` already prints in its own example.
-* `Reimported(int snippetId, int previousSnippetId, String name, String fullyQualifiedName)` —
+* `Reimported(int snippetId, int previousSnippetId, String name, String fullyQualifiedName)` -
   a re-import of the same type: a new snippet supersedes the old one and nothing about meaning
   changes, which the wording must say so the author is not left wondering what moved.
 * `ImportRebindingRefused(String name, String boundFullyQualifiedName, int boundSnippetId,
-  String attemptedFullyQualifiedName)` — `<<c20>>`'s refusal. A *dedicated* record rather than a
+  String attemptedFullyQualifiedName)` - `<<c20>>`'s refusal. A *dedicated* record rather than a
   reuse of `Rejected`, for the same reason `TypeRedefined` and `OverwriteConfirmationRequired`
   are dedicated: it carries two fully-qualified names and a snippet id, and it is not a
-  compilation diagnostic at all — nothing was compiled.
+  compilation diagnostic at all - nothing was compiled.
 * The first two are confirmations of a mutation and go through `confirmation()`, so `--quiet`
   suppresses them; the refusal is an error and is never suppressed (`P-7`).
 
@@ -414,25 +414,25 @@ does *not* supersede a same-named declaration.
 
 *Do.*
 
-* `Shell.submit`'s `IMPORT` case: parse the name, apply `<<c20>>`'s pre-check — refuse if any
+* `Shell.submit`'s `IMPORT` case: parse the name, apply `<<c20>>`'s pre-check - refuse if any
   import snippet *ever installed*, whatever its status, bound this simple name to a different
-  type, since a dropped import still holds its binding — then build the resource as
-  `declarePreamble().text() + verbatimSource` — a package line and the import, nothing else
-  (`C-1`: no globals belong in an import resource, and no import belongs in a preamble) —
+  type, since a dropped import still holds its binding - then build the resource as
+  `declarePreamble().text() + verbatimSource` - a package line and the import, nothing else
+  (`C-1`: no globals belong in an import resource, and no import belongs in a preamble) -
   resolve supersession through `<<t4>>`, and submit through the same `build(...)` helper
   `submitDeclaration`/`submitRule` already share.
 * *No* pre-check for the unresolvable case, in deliberate contrast to `<<c20>>`'s. Measured, the
   engine reports an unresolvable import itself, accurately and against the right resource, and
   `D-6`'s discipline is that the shell does not second-guess a compiler that is doing its job.
   What the shell owes here is only the *wording*: `DiagnosticMapper` translates `Error importing : 'X'` into a message that says the
-  type cannot be resolved and suggests `/classpath add <path>` — the translation that class's
+  type cannot be resolved and suggests `/classpath add <path>` - the translation that class's
   Javadoc has named and deferred since it was written, now honest because `US-04` shipped.
 * Position degrades honestly. The engine reports line 1 for a resource whose preamble is one
   line (so the mapped line is 0), and line `-1` for a static import. Neither is a position in
   the user's own text, and `DiagnosticMapper` already renders no source line and no column in
   that case (`P-10`). Do not invent one; an import is a single line and the message names the
   type.
-* Nothing is recorded on rejection — `SnippetStore` is only ever written after the engine has
+* Nothing is recorded on rejection - `SnippetStore` is only ever written after the engine has
   accepted, which is already how every other kind works (`P-6`).
 
 *Done when.* `ShellTest` covers a clean import, a shadowing import, and an unresolvable one
@@ -450,7 +450,7 @@ needs the active import list too."
 *Do.*
 
 * Measured: `declare MyList extends ArrayList` beside `import java.util.ArrayList` compiles
-  *cleanly at the engine level*. It is this project's own pre-check that would reject it — a
+  *cleanly at the engine level*. It is this project's own pre-check that would reject it - a
   false negative on valid DRL, which is worse than the `C-7` crash the pre-check exists to
   prevent, because the engine would have handled it fine.
 * `RuleBase` gains a supplier of the active fully-qualified import names, defaulting to none so
@@ -468,7 +468,7 @@ real import for the first time rather than through a fully-qualified name.
 == T8 `/types` lists imported types (`TypeOrigin.IMPORTED`)
 
 *Goal.* Make `US-28`'s "declared and imported types are listed with their fields and their
-origin" true, and `TypeOrigin.IMPORTED` — declared by `US-28`, dead ever since — reachable.
+origin" true, and `TypeOrigin.IMPORTED` - declared by `US-28`, dead ever since - reachable.
 
 *Do.*
 
@@ -478,11 +478,11 @@ origin" true, and `TypeOrigin.IMPORTED` — declared by `US-28`, dead ever since
 * Static and wildcard imports are not listed: a static import introduces a member, not a type,
   and a wildcard introduces no specific one. Stated in the command's Javadoc, not left to be
   inferred from what the code happens to do.
-* An imported type's *fields* are read reflectively, so the read goes in `FactCodec` — `P-14`
+* An imported type's *fields* are read reflectively, so the read goes in `FactCodec` - `P-14`
   puts the whole reflection boundary there and this is not the story to make an exception.
   `FactCodec` today reads fields of an *instance*; this adds the `Class`-based read beside it.
-* An import that no longer resolves — possible in principle, since nothing re-validates an
-  import after it installs — is listed with no fields rather than crashing the command.
+* An import that no longer resolves - possible in principle, since nothing re-validates an
+  import after it installs - is listed with no fields rather than crashing the command.
 
 *Done when.* `/types` shows a declared and an imported type together, each with its origin, and
 `inspect-rule-base.feature`'s "List types" scenario exercises both.
@@ -507,7 +507,7 @@ origin" true, and `TypeOrigin.IMPORTED` — declared by `US-28`, dead ever since
   imports`, `/drop`, `/save` and `/rules` are inherited free" a fact rather than a claim.
 * A class on the session classpath is needed for the resolvable-import scenarios; reuse
   `CompiledClasses` and the temporary-directory discipline `ExtendClasspathSteps` established,
-  for the same reason — a fixture class under `src/test/java` is already visible to the parent
+  for the same reason - a fixture class under `src/test/java` is already visible to the parent
   classloader and would prove nothing about the classpath.
 
 *Done when.*
@@ -527,7 +527,7 @@ origin" true, and `TypeOrigin.IMPORTED` — declared by `US-28`, dead ever since
 |===
 | ✓ | Check
 
-| ☑ | Every `US-06` scenario runs and passes, and each was seen failing first (`P-1`, `P-2`) —
+| ☑ | Every `US-06` scenario runs and passes, and each was seen failing first (`P-1`, `P-2`) -
       all eight new scenarios watched failing as undefined steps before any production task
       existed; every Gherkin `Then`/`And` line appears as an assertion, checked line by line
 | ☑ | `US-14`'s import scenarios were *replaced before any code* (`P-1`), the amendment records
@@ -539,21 +539,21 @@ origin" true, and `TypeOrigin.IMPORTED` — declared by `US-28`, dead ever since
 | ☑ | Both `import com.acme.Order` and `import com.acme.Order;` are accepted, and
       `InputClassifierTest` covers the `global` form too, so `US-11` inherits the fix
 | ☑ | `C-1`'s narrowing is pinned by `ImportContractTest` running the sibling *import* case
-      green and the sibling *global* case red, *through a live container* — with the
+      green and the sibling *global* case red, *through a live container* - with the
       cold-`buildAll()` control asserting both green beside it, so the instrument cannot be
       misread as a refutation
-| ☑ | `C-20` is pinned by a characterization test — all four rebinding routes, plus the two
-      controls that make it precise — and recorded in `solution-design.adoc`
+| ☑ | `C-20` is pinned by a characterization test - all four rebinding routes, plus the two
+      controls that make it precise - and recorded in `solution-design.adoc`
 | ☑ | An unresolvable import is rejected, records nothing, and its diagnostic names the type and
-      suggests `/classpath add <path>` — no invented line or column (`P-10`)
+      suggests `/classpath add <path>` - no invented line or column (`P-10`)
 | ☑ | `/list imports`, `/drop import <name>`, `/save` and `/rules`' import count each carry an
-      assertion, not an assumption — `add-imports.feature`'s "An import is an ordinary snippet"
+      assertion, not an assumption - `add-imports.feature`'s "An import is an ordinary snippet"
 | ☑ | `/types` lists an imported type with `IMPORTED` origin, and the reflective read lives in
-      `FactCodec` (`P-14`) — resolved through the *session* classloader (`D-11`), not the
+      `FactCodec` (`P-14`) - resolved through the *session* classloader (`D-11`), not the
       declared-type one (`D-15`)
-| ☑ | `mvn clean verify` green under both engine profiles — 553 surefire, 112 failsafe (104
+| ☑ | `mvn clean verify` green under both engine profiles - 553 surefire, 112 failsafe (104
       acceptance scenarios plus `ShadedJarIT`'s 8); `ShadedJarIT` not weakened (`P-3`)
-| ☑ | Any deviation from a principle is stated in the change description — see below
+| ☑ | Any deviation from a principle is stated in the change description - see below
 |===
 
 == Deviations, stated
@@ -567,7 +567,7 @@ Three, none silent:
   engine would have to reject the second import at the point it is submitted. The contrasting
   case is left alone on purpose: an unresolvable import is reported accurately by the engine, so
   the shell only improves its wording.
-* **`P-2`, partially — the same shape as `US-04`.** `add-imports.feature` and the two amended
+* **`P-2`, partially - the same shape as `US-04`.** `add-imports.feature` and the two amended
   `US-14` scenarios were written first and watched failing. The unit tests
   (`SnippetStoreTest`'s and `ShellTest`'s new nested classes, `TextRendererTest`'s,
   `RuleBaseTest`'s two) were written after their subjects. `ImportContractTest` was written and
@@ -576,5 +576,5 @@ Three, none silent:
 * **Not a deviation, but worth recording as one nearly was:** this plan's first draft settled
   `<<c20>>` on a cold-build probe and concluded that supersession could deliver "the later
   import wins". Measured through `RuleBase` it cannot, and `US-14` had to be amended. The plan
-  is corrected in place rather than rewritten, so the wrong turn stays visible — the same house
+  is corrected in place rather than rewritten, so the wrong turn stays visible - the same house
   style the design document uses for its own corrections.

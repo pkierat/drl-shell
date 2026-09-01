@@ -38,13 +38,13 @@ public class ShellFixture {
     }
 
     /**
-     * Submits one complete snippet — either a whole multi-line block in one call, or one line
-     * of an already-buffered one — and records the resulting {@link Outcome}. Deliberately
+     * Submits one complete snippet - either a whole multi-line block in one call, or one line
+     * of an already-buffered one - and records the resulting {@link Outcome}. Deliberately
      * does not swallow an exception: {@link Shell#execute} promising never to throw for user
      * input (task T8) is exactly the kind of claim a scenario should be free to disprove.
      *
      * <p>{@code System.out}/{@code System.err} are captured for the duration of the call and
-     * recorded ({@link #lastConsoleOutput}) — needed for US-21's own "any output produced by
+     * recorded ({@link #lastConsoleOutput}) - needed for US-21's own "any output produced by
      * consequences appears in the terminal" scenario, since a consequence's own {@code
      * println} reaches the real terminal directly (task T6: {@code TextRenderer} never
      * captures it). This test fixture is the only place that would otherwise let it leak into
@@ -80,8 +80,8 @@ public class ShellFixture {
     /**
      * The most recent {@link Outcome} of a given type, searching backwards through everything
      * this scenario has submitted (US-04 task T7). Needed where one {@code Then} step has to
-     * submit a further command of its own to read the shell's state — {@code /classpath}, to
-     * check what the classpath now holds — which would otherwise overwrite the very outcome
+     * submit a further command of its own to read the shell's state - {@code /classpath}, to
+     * check what the classpath now holds - which would otherwise overwrite the very outcome
      * the next {@code Then} is about. Deliberately narrow: it asserts against a real outcome
      * this scenario actually produced, never a remembered copy of one.
      */
@@ -95,7 +95,7 @@ public class ShellFixture {
     }
 
     /**
-     * Reaches into {@link Shell#session} to insert a fact directly — the narrow, test-only
+     * Reaches into {@link Shell#session} to insert a fact directly - the narrow, test-only
      * substitute for {@code /insert} (US-16), which does not exist yet (US-08 task T9).
      * Kept centralized here, rather than each step class reaching into {@code Shell}
      * ad hoc, so there is exactly one seam to revisit once {@code /insert} lands for real.
@@ -106,7 +106,7 @@ public class ShellFixture {
         return fact;
     }
 
-    /** The most recently inserted fact — every US-08 scenario inserts exactly one. */
+    /** The most recently inserted fact - every US-08 scenario inserts exactly one. */
     public Object lastInsertedFact() {
         if (insertedFacts.isEmpty()) {
             throw new IllegalStateException("no fact has been inserted yet");
@@ -119,7 +119,7 @@ public class ShellFixture {
         shell.session().fireAllRules();
     }
 
-    /** How many facts working memory currently holds — used to prove US-14's "facts survive". */
+    /** How many facts working memory currently holds - used to prove US-14's "facts survive". */
     public long factCount() {
         return shell.session().getFactCount();
     }

@@ -33,103 +33,91 @@ import org.kie.api.runtime.rule.Match;
 
 /**
  * Owns the {@code KieFileSystem}, {@code KieBuilder}, {@code KieContainer} and the one live
- * {@code KieSession} for a session (solution-design.adoc D-1, D-2). Every mutation either
- * succeeds, or reports diagnostics having left the rule base — and the {@code KieFileSystem}
- * itself, not only what is promoted — exactly as it found it.
+ * {@code KieSession} for a session. Every mutation either succeeds, or reports diagnostics
+ * having left the rule base - and the {@code KieFileSystem} itself, not only what is promoted
+ * - exactly as it found it.
  *
  * <p>Deliberately knows nothing about {@code Snippet}, {@code SnippetKind}, or preamble
  * policy: callers pass a path and fully-assembled content (package declaration and whatever
  * imports/globals belong in it already prepended, per {@code PreambleBuilder}), and decide
- * for themselves — per D-13 — what a declare resource's preamble should contain. This keeps
- * the {@code engine} layer with no dependency on {@code definitions} at all.
+ * for themselves what a declare resource's preamble should contain. This keeps the
+ * {@code engine} layer with no dependency on {@code definitions} at all.
  *
- * <h2>The commit protocol (D-2)</h2>
+ * <h2>The commit protocol</h2>
  *
  * <pre>
  * phase 1   a brand new KieBuilder's buildAll() over the whole KieFileSystem
- *             throws            → reject                                        (C-7)
- *             returns errors    → reject                                    (C-1, C-5)
+ *             throws            → reject
+ *             returns errors    → reject
  * phase 2   container.updateToVersion(releaseId)
- *             returns errors    → reject                                    (C-1, C-5)
+ *             returns errors    → reject
  * </pre>
  *
  * <p><b>Phase one is a fresh, whole-project {@code buildAll()}, not an incremental
- * {@code createFileSet(paths).build()} — C-8.</b> The original design reused one
- * {@code KieBuilder} across every install, updating it incrementally, on the strength of D-2's
- * own claim that this was "verified equivalent to rewriting a single path in place, for both
- * rules and declared types." That claim was true for rules and for a declared type whose
- * field <em>count</em> stays the same, but not beyond: redeclaring a type with a different
- * number of fields — through a fresh path, exactly as D-1 prescribes, never a same-path
- * rewrite — still failed, with the engine unable to create field accessors because it reused
- * a stale, incrementally-cached shape of the type by name. Verified not to be about combined
- * versus sequential builds: a fully separate {@code remove()} then {@code add()} reproduced it
- * identically. A fresh {@code KieBuilder} doing a full {@code buildAll()} over the current
- * {@code KieFileSystem} on every attempt does not carry that cache forward and was verified to
- * fix it, at the cost of a full rebuild — not an incremental one — on every submission. Left
- * for whoever hits it that this trades some performance at large snippet counts for
- * correctness; revisit only with a measurement, not an intuition, per the constitution.
+ * {@code createFileSet(paths).build()}.</b> Reusing one {@code KieBuilder} across every
+ * install and updating it incrementally works for rules and for a declared type whose field
+ * <em>count</em> stays the same, but not beyond: redeclaring a type with a different number
+ * of fields - through a fresh path, never a same-path rewrite - still fails, with the engine
+ * unable to create field accessors because it reuses a stale, incrementally-cached shape of
+ * the type by name. This is not about combined versus sequential builds - a fully separate
+ * {@code remove()} then {@code add()} reproduces it identically. A fresh {@code KieBuilder}
+ * doing a full {@code buildAll()} over the current {@code KieFileSystem} on every attempt does
+ * not carry that cache forward, at the cost of a full rebuild - not an incremental one - on
+ * every submission. This trades some performance at large snippet counts for correctness.
  *
- * <p><b>Every rejection compensates, not just phase two's.</b> This was not in the original
- * design and was found empirically while building this class: content written to the
- * {@code KieFileSystem} for a phase-one failure — whether the build threw or merely returned
- * errors — is not automatically withdrawn. Left alone, it is silently reprocessed by the
+ * <p><b>Every rejection compensates, not just phase two's.</b> Content written to the
+ * {@code KieFileSystem} for a phase-one failure - whether the build threw or merely returned
+ * errors - is not automatically withdrawn. Left alone, it is silently reprocessed by the
  * next unrelated build and poisons it, even though nothing was ever promoted.
  * {@link #compensate} therefore runs after every failure, not only phase two's: it restores
  * whatever the {@code KieFileSystem} held before the attempt and rebuilds that restoration,
  * so a subsequent fresh {@code KieBuilder} sees only the restored content, never the bad
  * attempt.
  *
- * <h2>C-7: an unresolvable {@code extends} clause</h2>
+ * <h2>An unresolvable {@code extends} clause</h2>
  *
  * {@code declare X extends Y} for an unresolvable {@code Y} does not return a {@code Message}
- * from either phase — it throws an uncaught {@code NullPointerException} naming neither
+ * from either phase - it throws an uncaught {@code NullPointerException} naming neither
  * {@code X}, {@code Y}, nor a line. {@link #checkExtendsClause} is a narrow, regex-based
- * pre-check — not a parser (D-6 leaves structure-reading to {@code drools-drl-parser}) — that
+ * pre-check - not a parser, leaving structure-reading to {@code drools-drl-parser} - that
  * catches exactly this one pattern before the resource ever reaches the builder, so the
- * reported diagnostic names the actual problem. It only recognizes declared types and
- * java.lang's default visibility; once imports are real (US-06) this check needs the active
- * import list too. Phase one's {@code try/catch} remains as defence in depth regardless.
+ * reported diagnostic names the actual problem. It only recognizes declared types, imported
+ * names, and java.lang's default visibility. Phase one's {@code try/catch} remains as defence
+ * in depth regardless.
  *
- * <h2>C-11 (corrected, M7): {@code agenda-group}/{@code ruleflow-group} crashes the engine</h2>
+ * <h2>{@code agenda-group}/{@code ruleflow-group} crashes the engine</h2>
  *
- * {@code C-11} originally attributed this to the attribute itself, or to a rule being added
- * after this project's one long-lived session already exists — both wrong, measured
- * (`docs/tasks/M7/milestone-a-shell-you-can-live-in.adoc`'s own {@code <<m-agenda-group>>}): a
- * cold build with the attribute present works perfectly, and the true trigger is a
- * <em>live session attached at update time</em> — {@code EagerPhreakBuilder$Add.insertLiaFacts}
+ * A cold build with either attribute present works perfectly; the true trigger is a
+ * <em>live session attached at update time</em> - {@code EagerPhreakBuilder$Add.insertLiaFacts}
  * walks every attached session's working memory as the rule is added and queues an agenda item
  * into an agenda group the running session's agenda never created, throwing a raw
  * {@code NullPointerException} either at that moment (a matching fact already live) or later, at
- * {@code fireAllRules()} (no fact live yet at add time — a dormant crash, not a deferred safe
+ * {@code fireAllRules()} (no fact live yet at add time - a dormant crash, not a deferred safe
  * one, so this can never be detected by attempting the live path and catching a throw: by the
  * time it would throw, the resource is already committed).
  *
- * <p><b>`US-22` (M7): the attribute now works, at the cost of a session replacement.</b>
- * {@link #hasAgendaGroupAttribute} — the same narrow, regex-based scan {@link
- * #checkExtendsClause} already established (`D-6`'s second deliberate departure, after
- * {@code Shell.submitImport}'s `C-20` pre-check) — routes a resource carrying either attribute
- * to {@link #installCarryingAgendaGroup} instead of the ordinary live path. That method proves
- * the candidate clean in a throwaway build first (this project's own "probe before mutating"
- * discipline, `C-18`/Open Question 12/`US-11`'s globals — a fourth instance), then disposes the
- * live session, promotes for real (guaranteed clean by the probe, `C-8`'s own reasoning), and
- * takes a fresh session from the same container, re-inserting every live fact by the same
- * object reference (a rule-only change never regenerates a declared type, `C-14`) and
- * correlating old and new {@code FactHandle}s <em>by position</em>, never by {@code equals()} —
- * measured directly that two {@code FactHandle}s from two different sessions can be equal to
- * each other (the same "first fact inserted" shape in both), which would make a naive
- * {@code Map<FactHandle,FactHandle>} keyed by the old handle unsound.
+ * <p><b>The attribute works, at the cost of a session replacement.</b> {@link
+ * #hasAgendaGroupAttribute} - the same narrow, regex-based scan {@link #checkExtendsClause}
+ * already established - routes a resource carrying either attribute to {@link
+ * #installCarryingAgendaGroup} instead of the ordinary live path. That method proves the
+ * candidate clean in a throwaway build first, then disposes the live session, promotes for
+ * real (guaranteed clean by the probe), and takes a fresh session from the same container,
+ * re-inserting every live fact by the same object reference (a rule-only change never
+ * regenerates a declared type) and correlating old and new {@code FactHandle}s <em>by
+ * position</em>, never by {@code equals()} - two {@code FactHandle}s from two different
+ * sessions can be equal to each other (the same "first fact inserted" shape in both), which
+ * would make a naive {@code Map<FactHandle,FactHandle>} keyed by the old handle unsound.
  *
- * <p><b>Measured, not merely reasoned:</b> installing a <em>second</em> (or later) agenda-group-
- * carrying rule, or removing one, on a session that already survived the swap once, does
- * <em>not</em> reproduce the crash — the trigger is specific to the transition from zero to one
- * agenda group in the {@code KieBase}. This method does not try to detect that distinction and
- * skip the dance for a "later" group: it always probes-then-swaps whenever the new content
- * carries the attribute, trading a redundant swap on rare later cases for never depending on a
- * narrower rule this project has not stress-tested. `C-19` (solution-design.adoc) is the
- * unavoidable cost either way: a session cannot be handed an agenda, so every re-inserted fact
- * is eligible to match and fire again against <em>every</em> rule it had already fired over, not
- * only the grouped one — `US-22`'s own `P-1` amendment states this plainly, and
- * {@code Shell.submitRule} reports the count through {@code Outcome.SessionRefreshed}.
+ * <p>Installing a <em>second</em> (or later) agenda-group-carrying rule, or removing one, on
+ * a session that already survived the swap once, does <em>not</em> reproduce the crash - the
+ * trigger is specific to the transition from zero to one agenda group in the {@code KieBase}.
+ * This method does not try to detect that distinction and skip the dance for a "later" group:
+ * it always probes-then-swaps whenever the new content carries the attribute, trading a
+ * redundant swap on rare later cases for never depending on a narrower rule that has not been
+ * stress-tested. The unavoidable cost either way: a session cannot be handed an agenda, so
+ * every re-inserted fact is eligible to match and fire again against <em>every</em> rule it
+ * had already fired over, not only the grouped one; {@code Shell.submitRule} reports the count
+ * through {@code Outcome.SessionRefreshed}.
  */
 public final class RuleBase implements AutoCloseable {
 
@@ -137,9 +125,9 @@ public final class RuleBase implements AutoCloseable {
     private static final AtomicInteger SEQUENCE = new AtomicInteger();
     private static final Pattern EXTENDS_CLAUSE =
             Pattern.compile("\\bdeclare\\s+\\w+\\s+extends\\s+([\\w.]+)");
-    // C-11: attributes appear only in a rule's own header, between "rule" and "when" — a
-    // query has no "when" at all, and neither hyphenated word is a legal DRL/Java identifier,
-    // so it cannot appear unquoted anywhere else this scan would reach.
+    // Attributes appear only in a rule's own header, between "rule" and "when" - a query has
+    // no "when" at all, and neither hyphenated word is a legal DRL/Java identifier, so it
+    // cannot appear unquoted anywhere else this scan would reach.
     private static final Pattern RULE_HEADER_END = Pattern.compile("\\bwhen\\b");
     private static final Pattern AGENDA_OR_RULEFLOW_GROUP = Pattern.compile("\\b(agenda-group|ruleflow-group)\\b");
 
@@ -147,24 +135,23 @@ public final class RuleBase implements AutoCloseable {
     private final ReleaseId releaseId;
     private final KieFileSystem fileSystem;
     private final KieContainer container;
-    // US-22: not final. Every other holder in this class is a value that outlives the session
-    // (the container, the file system); this is the one D-22 makes replaceable, mirroring
-    // Shell.ruleBase's own reasoning — a rule carrying agenda-group cannot be installed without
-    // replacing it (installCarryingAgendaGroup). Read through session(), never captured.
+    // Not final. Every other holder in this class is a value that outlives the session (the
+    // container, the file system); this one is replaceable, mirroring Shell.ruleBase's own
+    // reasoning - a rule carrying agenda-group cannot be installed without replacing it
+    // (installCarryingAgendaGroup). Read through session(), never captured.
     private KieSession session;
     private final SessionClassLoader classLoader;
-    // US-22: every Match currently pending in `session` — created via matchCreated, removed via
-    // matchCancelled or afterMatchFired, entirely through public kie-api events (no kie-internal
-    // reach needed; kie-api's own Agenda/AgendaGroup expose neither a listing nor a count, but
-    // an AgendaEventListener attached from session creation onward sees every one as it happens,
-    // measured directly against a real KieSession before this was trusted). Reassigned, never
-    // merely cleared, whenever session itself is replaced — attachPendingTracker's own job.
+    // Every Match currently pending in `session` - created via matchCreated, removed via
+    // matchCancelled or afterMatchFired, entirely through public kie-api events. kie-api's own
+    // Agenda/AgendaGroup expose neither a listing nor a count, but an AgendaEventListener
+    // attached from session creation onward sees every one as it happens. Reassigned, never
+    // merely cleared, whenever session itself is replaced - attachPendingTracker's own job.
     private List<Match> pendingMatches = new ArrayList<>();
     private final Map<String, String> currentContent = new LinkedHashMap<>();
-    // US-06. The fully-qualified names of the imports currently in force, so C-7's pre-check can
-    // resolve `declare X extends Y` for an imported Y. A supplier, not a snapshot, for the same
-    // reason RuleBaseInspector takes one: the set changes under this class's feet. Defaults to
-    // none so every caller and test that predates US-06 behaves exactly as it did.
+    // The fully-qualified names of the imports currently in force, so the extends-clause
+    // pre-check can resolve `declare X extends Y` for an imported Y. A supplier, not a
+    // snapshot, for the same reason RuleBaseInspector takes one: the set changes under this
+    // class's feet. Defaults to none so every caller behaves as though nothing is imported.
     private Supplier<List<String>> activeImports = List::of;
 
     public RuleBase() {
@@ -180,8 +167,8 @@ public final class RuleBase implements AutoCloseable {
     }
 
     /**
-     * US-22: registers the persistent listener {@link #pendingActivations} reads, and replaces
-     * {@link #pendingMatches} with a fresh list — called once from the constructor and again,
+     * Registers the persistent listener {@link #pendingActivations} reads, and replaces
+     * {@link #pendingMatches} with a fresh list - called once from the constructor and again,
      * on the fresh session, every time {@link #installCarryingAgendaGroup} replaces {@link
      * #session}. A match from the discarded session is never carried forward: the new session's
      * own re-inserted facts generate entirely new matches, which this same listener, attached
@@ -209,8 +196,8 @@ public final class RuleBase implements AutoCloseable {
     }
 
     /**
-     * US-22: every activation currently pending in {@link #session} — {@code /agenda}'s own
-     * primitive. A defensive copy each call (P-13): the backing list is mutated by the listener
+     * Every activation currently pending in {@link #session} - {@code /agenda}'s own
+     * primitive. A defensive copy each call: the backing list is mutated by the listener
      * {@link #attachPendingTracker} installs, live, between calls.
      */
     public List<Match> pendingActivations() {
@@ -224,10 +211,10 @@ public final class RuleBase implements AutoCloseable {
 
     /**
      * Replaces {@code supersededPath}'s content with a resource at {@code newPath}, as one
-     * atomic build (C-8: a fresh {@code KieBuilder}'s {@code buildAll()}, not an incremental
-     * one — needed for a declared type whose field count changes, see the class Javadoc).
-     * Every snippet gets its own permanent path (D-1), so redefinition is a fresh path
-     * superseding an old one, never a rewrite of the same file.
+     * atomic build (a fresh {@code KieBuilder}'s {@code buildAll()}, not an incremental one -
+     * needed for a declared type whose field count changes, see the class Javadoc). Every
+     * snippet gets its own permanent path, so redefinition is a fresh path superseding an old
+     * one, never a rewrite of the same file.
      */
     public BuildResult replace(String supersededPath, String newPath, String content) {
         return install(List.of(supersededPath), newPath, content);
@@ -247,9 +234,9 @@ public final class RuleBase implements AutoCloseable {
             compensate();
             return new BuildResult.Rejected(attempt.failures());
         }
-        // US-22: measured directly that removing an agenda-group-carrying rule, live, does not
-        // reproduce C-11's crash (the trigger is specific to introducing the attribute, not
-        // removing it) — remove() needs no installCarryingAgendaGroup-style dance.
+        // Removing an agenda-group-carrying rule, live, does not reproduce the crash - the
+        // trigger is specific to introducing the attribute, not removing it - so remove()
+        // needs no installCarryingAgendaGroup-style dance.
         return new BuildResult.Success(List.of());
     }
 
@@ -270,7 +257,7 @@ public final class RuleBase implements AutoCloseable {
     }
 
     /**
-     * This project's one {@code KiePackage} (US-28), for {@code RuleBaseInspector} — the same
+     * This project's one {@code KiePackage}, for {@code RuleBaseInspector} - the same
      * centralising role {@link #factType}/{@link #hasRule}/{@link #hasQuery} already play, so
      * no other class needs to know the literal package name. {@code null} (an empty session)
      * becomes {@link Optional#empty()}, the same handling {@link #declaredTypeClassLoader}
@@ -286,13 +273,12 @@ public final class RuleBase implements AutoCloseable {
 
     /**
      * Tells this class which imports are in force, so {@link #checkExtendsClause} can resolve a
-     * supertype named by its simple name (US-06 — the task this class's own Javadoc has carried
-     * since US-07: "once imports are real (US-06) this check needs the active import list too").
+     * supertype named by its simple name.
      *
-     * <p>Measured, {@code declare MyList extends ArrayList} beside {@code import
-     * java.util.ArrayList} compiles cleanly at the engine level. Without this, the pre-check
-     * would reject it — a false negative on valid DRL, which is worse than the C-7 crash the
-     * pre-check exists to prevent, because the engine would have handled it fine.
+     * <p>{@code declare MyList extends ArrayList} beside {@code import java.util.ArrayList}
+     * compiles cleanly at the engine level. Without this, the pre-check would reject it - a
+     * false negative on valid DRL, which is worse than the crash the pre-check exists to
+     * prevent, because the engine would have handled it fine.
      */
     public void importsInForce(Supplier<List<String>> activeImports) {
         this.activeImports = activeImports;
@@ -300,22 +286,22 @@ public final class RuleBase implements AutoCloseable {
 
     /**
      * Rebuilds the current resource set against {@code candidateClassLoader}, off to the side,
-     * and reports whether it still compiles — US-04's answer to C-18, where an appended
-     * classpath entry can stop resources that had already built from compiling, and cannot be
-     * withdrawn afterwards. The only safe order is therefore: try, then append.
+     * and reports whether it still compiles - because an appended classpath entry can stop
+     * resources that had already built from compiling, and cannot be withdrawn afterwards. The
+     * only safe order is therefore: try, then append.
      *
      * <p>Touches nothing live. A second {@code KieFileSystem} under a fresh {@code ReleaseId}
      * receives exactly what {@link #currentContent} holds; no {@code KieContainer} is created,
-     * nothing is promoted, and {@code currentContent} is not written to — so unlike
+     * nothing is promoted, and {@code currentContent} is not written to - so unlike
      * {@link #install}, there is nothing here to compensate. The engine's own console output
-     * is captured for the duration like every other build (C-5).
+     * is captured for the duration like every other build.
      *
      * <p>The candidate build sees the same content the live one would, so its verdict is the
-     * live build's verdict — with one caveat worth stating rather than hiding: it is a
+     * live build's verdict - with one caveat worth stating rather than hiding: it is a
      * <em>different</em> {@code KieBuilder} over a <em>different</em> {@code ReleaseId}, so it
-     * cannot observe anything the live build's own accumulated state would contribute. C-8's
-     * fix is what makes this sound: every live build is already a fresh {@code KieBuilder} over
-     * the whole file system, so there is no accumulated state for the candidate to be missing.
+     * cannot observe anything the live build's own accumulated state would contribute. This is
+     * sound because every live build is already a fresh {@code KieBuilder} over the whole file
+     * system, so there is no accumulated state for the candidate to be missing.
      */
     public BuildResult probeWith(ClassLoader candidateClassLoader) {
         return probeContent(currentContent, candidateClassLoader,
@@ -325,23 +311,19 @@ public final class RuleBase implements AutoCloseable {
     /**
      * Rebuilds {@link #currentContent} with {@code pathsToRemove} removed and
      * {@code newPath} → {@code newContent} overlaid, off to the side, over the <em>live</em>
-     * classloader — a content question, not a classpath one, so unlike {@link #probeWith} this
-     * never needs a different classloader (D-11/D-15 unaffected). Open Question 12's bounded
-     * retirement of US-14's D-5 deviation: proves a {@code declare} redefinition compiles
-     * <em>before</em> C-13 forces the live session to retract anything for it, in a place a
+     * classloader - a content question, not a classpath one, so unlike {@link #probeWith} this
+     * never needs a different classloader. Proves a {@code declare} redefinition compiles
+     * <em>before</em> the live session is forced to retract anything for it, in a place a
      * failure costs nothing, because nothing here is ever promoted.
      *
-     * <p><b>{@link #checkExtendsClause} runs first, exactly as {@link #install} runs it —
-     * measured, not assumed.</b> A bare {@code buildAll()} with no such guard throws a raw
-     * {@code NullPointerException} for an unresolvable {@code extends} clause (C-7's own shape),
-     * which would reintroduce for this candidate build the exact crash US-14 already fixed for
-     * the live one.
+     * <p><b>{@link #checkExtendsClause} runs first, exactly as {@link #install} runs it.</b> A
+     * bare {@code buildAll()} with no such guard throws a raw {@code NullPointerException} for
+     * an unresolvable {@code extends} clause, which would reintroduce for this candidate build
+     * the same crash the live path already guards against.
      *
      * <p>Otherwise identical to {@link #probeWith}: same "touches nothing live" property, same
-     * console capture, same C-8 reasoning for why the candidate's verdict is the live build's
-     * verdict — measured to hold for a plain {@code declare} redefinition specifically
-     * (`docs/tasks/M4/open-question-12.adoc`), not merely assumed by analogy with the classpath
-     * case.
+     * console capture, and the candidate's verdict is the live build's verdict for a plain
+     * {@code declare} redefinition just as it is for a classpath entry.
      */
     public BuildResult probeReplacement(List<String> pathsToRemove, String newPath, String newContent) {
         Optional<BuildFailure> supertypeProblem = checkExtendsClause(newPath, newContent);
@@ -358,24 +340,23 @@ public final class RuleBase implements AutoCloseable {
     }
 
     /**
-     * {@link #probeReplacement} generalized from one changed resource to several at once — a
-     * third instance of the same "probe before mutating" discipline C-18 and Open Question 12
-     * already established, reusing the identical {@link #probeContent} machinery both funnel
-     * through (US-11: redefining or adding a global rewrites every active rule and query
-     * resource under a new preamble, and a rewrite that would fail must be known <em>before</em>
-     * any of the batch — including the global's own resource — touches the live session; a
-     * failure discovered only partway through a live sequential commit would leave some
-     * resources rewritten and others stale, which is the exact "two live resources, conflicting
-     * declarations" hazard this project already refuses to leave the compiler to arbitrate).
+     * {@link #probeReplacement} generalized from one changed resource to several at once,
+     * reusing the identical {@link #probeContent} machinery both funnel through: redefining or
+     * adding a global rewrites every active rule and query resource under a new preamble, and a
+     * rewrite that would fail must be known <em>before</em> any of the batch - including the
+     * global's own resource - touches the live session. A failure discovered only partway
+     * through a live sequential commit would leave some resources rewritten and others stale,
+     * which is exactly the "two live resources, conflicting declarations" hazard this project
+     * refuses to leave the compiler to arbitrate.
      *
      * <p>Unlike {@link #probeReplacement}, this does not run {@link #checkExtendsClause}: no
-     * caller of this method rewrites a {@code declare} resource (D-13's own carve-out excludes
-     * declared types from preamble invalidation), so there is no {@code extends} clause among
-     * {@code newContentByPath}'s values for C-7 to reach.
+     * caller of this method rewrites a {@code declare} resource, since declared types are
+     * excluded from preamble invalidation, so there is no {@code extends} clause among
+     * {@code newContentByPath}'s values to reach.
      *
-     * @param pathsToRemove every resource being superseded — the old path of a global being
+     * @param pathsToRemove every resource being superseded - the old path of a global being
      *         redefined, and the old path of every rule/query resource being rewritten
-     * @param newContentByPath every new path (D-1: a fresh one per rewritten resource) mapped
+     * @param newContentByPath every new path (a fresh one per rewritten resource) mapped
      *         to its full new content
      */
     public BuildResult probeMultiReplacement(List<String> pathsToRemove, Map<String, String> newContentByPath) {
@@ -390,11 +371,11 @@ public final class RuleBase implements AutoCloseable {
     /**
      * The low-level candidate build both {@link #probeWith} and {@link #probeReplacement}
      * share: a second {@code KieFileSystem} under a fresh {@code ReleaseId}, built once against
-     * {@code candidateClassLoader}, with no {@code KieContainer} created and nothing promoted —
+     * {@code candidateClassLoader}, with no {@code KieContainer} created and nothing promoted -
      * so there is nothing here to compensate, unlike {@link #install}. {@code
-     * internalErrorMessage} is the caller's own wording for C-7's "no one resource to blame"
-     * fallback (P-10: a classpath entry and a redefinition are different things to have gone
-     * wrong, and the message should say which).
+     * internalErrorMessage} is the caller's own wording for the "no one resource to blame"
+     * fallback: a classpath entry and a redefinition are different things to have gone wrong,
+     * and the message should say which.
      */
     private BuildResult probeContent(Map<String, String> content, ClassLoader candidateClassLoader,
             String internalErrorMessage) {
@@ -409,8 +390,8 @@ public final class RuleBase implements AutoCloseable {
                 return toFailures(kieServices.newKieBuilder(candidate, candidateClassLoader)
                         .buildAll().getResults().getMessages(Message.Level.ERROR));
             } catch (RuntimeException e) {
-                // C-7's shape, for a build nobody asked for by typing a snippet: there is no
-                // one resource to blame, so the whole attempt is reported as the failure.
+                // For a build nobody asked for by typing a snippet: there is no one resource
+                // to blame, so the whole attempt is reported as the failure.
                 return List.of(new BuildFailure(internalErrorMessage, "", 0, null));
             }
         });
@@ -423,13 +404,13 @@ public final class RuleBase implements AutoCloseable {
     }
 
     /**
-     * The classloader every declared type's generated class is actually loaded through — D-15's
-     * "{@code DefaultInternalTypesClassLoader}" — deliberately not {@link #classLoader()}: D-11
-     * documents that the append-only {@code SessionClassLoader} returned there cannot load a
+     * The classloader every declared type's generated class is actually loaded through - the
+     * engine's own {@code DefaultInternalTypesClassLoader} - deliberately not {@link
+     * #classLoader()}: the append-only {@code SessionClassLoader} returned there cannot load a
      * declared type at all. Derived from whichever declared type happens to be found first,
-     * since D-15 verified every declared type shares the one instance. Before any type is
-     * declared there is nothing for a caller to resolve by simple name anyway, so any
-     * classloader that can still see the JDK is a harmless placeholder.
+     * since every declared type shares the one instance. Before any type is declared there is
+     * nothing for a caller to resolve by simple name anyway, so any classloader that can still
+     * see the JDK is a harmless placeholder.
      */
     public ClassLoader declaredTypeClassLoader() {
         KiePackage kiePackage = session.getKieBase().getKiePackage(PACKAGE);
@@ -455,12 +436,12 @@ public final class RuleBase implements AutoCloseable {
     private BuildResult install(List<String> pathsToRemove, String newPath, String newContent) {
         Optional<BuildFailure> supertypeProblem = checkExtendsClause(newPath, newContent);
         if (supertypeProblem.isPresent()) {
-            // nothing has touched the KieFileSystem yet — nothing to compensate.
+            // nothing has touched the KieFileSystem yet - nothing to compensate.
             return new BuildResult.Rejected(List.of(supertypeProblem.get()));
         }
-        // US-22: a resource carrying agenda-group/ruleflow-group takes an entirely different
-        // path — see the class Javadoc's own C-11 section for why the ordinary live path below
-        // can never be attempted for it at all, not even speculatively.
+        // A resource carrying agenda-group/ruleflow-group takes an entirely different path -
+        // see the class Javadoc for why the ordinary live path below can never be attempted
+        // for it at all, not even speculatively.
         if (hasAgendaGroupAttribute(newContent)) {
             return installCarryingAgendaGroup(pathsToRemove, newPath, newContent);
         }
@@ -488,24 +469,24 @@ public final class RuleBase implements AutoCloseable {
     }
 
     /**
-     * US-22: the class Javadoc's own C-11 section names the sequence; this is it. The candidate
-     * is proven clean in a throwaway build first — {@link #probeContent}, the same primitive
-     * {@link #probeWith}/{@link #probeReplacement}/{@link #probeMultiReplacement} already share
-     * — so a rejection here touches nothing: no session is disposed, no content is written,
-     * {@link #currentContent} is exactly what it was (P-6, trivially, since this method has not
-     * yet done anything to undo).
+     * The class Javadoc names the sequence; this is it. The candidate is proven clean in a
+     * throwaway build first - {@link #probeContent}, the same primitive {@link #probeWith}/
+     * {@link #probeReplacement}/{@link #probeMultiReplacement} already share - so a rejection
+     * here touches nothing: no session is disposed, no content is written, {@link
+     * #currentContent} is exactly what it was, trivially, since this method has not yet done
+     * anything to undo.
      *
      * <p>Only once the probe is clean does anything live change: every fact currently in
      * {@link #session} is read <em>before</em> disposal (a disposed session throws on
      * {@code getObject}), the session is disposed, the real {@code KieFileSystem}/{@code
      * KieContainer} are updated exactly as {@link #install}'s own ordinary path would, and a
-     * fresh session takes over — re-inserting every captured object by the same reference (no
-     * declared-type regenerates for a rule-only change, {@code C-14}), and pairing each
-     * resulting new {@link FactHandle} with its old one <em>by list position</em>, never by
-     * {@code FactHandle} equality (the class Javadoc's own measured reason).
+     * fresh session takes over - re-inserting every captured object by the same reference (no
+     * declared-type regenerates for a rule-only change), and pairing each resulting new {@link
+     * FactHandle} with its old one <em>by list position</em>, never by {@code FactHandle}
+     * equality, per the class Javadoc.
      *
      * <p>There is deliberately no restore-and-compensate path here matching {@link #install}'s
-     * own — once {@link #session} is disposed there is no live session left to restore
+     * own - once {@link #session} is disposed there is no live session left to restore
      * <em>into</em>, and the probe already removed the reason a failure at this point would
      * ordinarily occur. Trusting that is the same trust {@link #probeReplacement}'s own Javadoc
      * already states for a redefinition candidate, applied here to a second kind of candidate.
@@ -551,21 +532,21 @@ public final class RuleBase implements AutoCloseable {
     }
 
     /**
-     * Phase one and two, guarded against every failure shape (C-5, C-7) — and with the
-     * engine's own console output captured for the duration, never let through to the real
-     * {@code System.out}/{@code System.err}. The engine prints compilation errors on its own
-     * initiative, outside any API (C-5); left alone, that print can surface at an
-     * unpredictable point relative to whatever the shell itself is reporting for a different,
-     * unrelated operation, and contradicts it on screen. The actual failure information is
-     * read from the {@code Message} API regardless — this capture exists purely to keep the
-     * engine off the terminal, not as a diagnostic source.
+     * Phase one and two, guarded against every failure shape - and with the engine's own
+     * console output captured for the duration, never let through to the real {@code
+     * System.out}/{@code System.err}. The engine prints compilation errors on its own
+     * initiative, outside any API; left alone, that print can surface at an unpredictable point
+     * relative to whatever the shell itself is reporting for a different, unrelated operation,
+     * and contradicts it on screen. The actual failure information is read from the {@code
+     * Message} API regardless - this capture exists purely to keep the engine off the terminal,
+     * not as a diagnostic source.
      *
      * <p>Phase one is a brand new {@code KieBuilder}'s {@code buildAll()} over the whole
-     * {@code KieFileSystem}, not the single, reused, incrementally-updated builder the
-     * original design used (C-8, class Javadoc). {@code paths} is no longer what phase one
-     * builds — {@code buildAll()} always covers everything currently in the file system — but
-     * callers still pass it, both to name the resource an internal-error fallback should
-     * blame and because phase two's compensation still needs to know what it touched.
+     * {@code KieFileSystem}, not a single, reused, incrementally-updated builder (see the class
+     * Javadoc). {@code paths} is no longer what phase one builds - {@code buildAll()} always
+     * covers everything currently in the file system - but callers still pass it, both to name
+     * the resource an internal-error fallback should blame and because phase two's compensation
+     * still needs to know what it touched.
      */
     private Attempt build(List<String> paths) {
         return withConsoleCaptured(() -> {
@@ -573,7 +554,7 @@ public final class RuleBase implements AutoCloseable {
             try {
                 phase1 = kieServices.newKieBuilder(fileSystem, classLoader).buildAll().getResults();
             } catch (RuntimeException e) {
-                // C-7: the message itself names nothing useful — that is exactly why
+                // The message itself names nothing useful - that is exactly why
                 // checkExtendsClause exists. This catch is defence in depth for whatever
                 // pattern it does not anticipate.
                 return new Attempt(List.of(new BuildFailure(
@@ -619,10 +600,10 @@ public final class RuleBase implements AutoCloseable {
 
     /**
      * Rebuilds and promotes the restoration performed by {@link #restore}, so the next fresh
-     * {@code KieBuilder} (C-8) sees only that restoration, never the failed attempt — not only
-     * the {@code KieFileSystem}'s staged content. Without this, the next unrelated build
-     * silently reprocesses the failed resource and is rejected for a problem that has nothing
-     * to do with it (verified against raw Drools before this method was written).
+     * {@code KieBuilder} sees only that restoration, never the failed attempt - not only the
+     * {@code KieFileSystem}'s staged content. Without this, the next unrelated build silently
+     * reprocesses the failed resource and is rejected for a problem that has nothing to do
+     * with it.
      */
     private void compensate() {
         withConsoleCaptured(() -> {
@@ -633,11 +614,11 @@ public final class RuleBase implements AutoCloseable {
     }
 
     /**
-     * {@code Message.getColumn()} is part of the API but is not useful: verified to always
-     * return 0 for every real error class this project produces. No column is reported here;
-     * {@code DiagnosticMapper} (task T6) omits the caret entirely for these rather than
-     * drawing one in the wrong place — recovering a column heuristically from the message
-     * text is deferred (solution-design.adoc Open Question 11), not built.
+     * {@code Message.getColumn()} is part of the API but is not useful: it always returns 0
+     * for every real error class this project produces. No column is reported here; {@code
+     * DiagnosticMapper} omits the caret entirely for these rather than drawing one in the
+     * wrong place - recovering a column heuristically from the message text is deferred, not
+     * built.
      */
     private List<BuildFailure> toFailures(List<Message> messages) {
         return messages.stream()
@@ -645,7 +626,7 @@ public final class RuleBase implements AutoCloseable {
                 .toList();
     }
 
-    // ------------------------------------------------------------------- C-7's narrow pre-check
+    // -------------------------------------------------------------- the extends-clause pre-check
 
     private Optional<BuildFailure> checkExtendsClause(String path, String content) {
         Matcher matcher = EXTENDS_CLAUSE.matcher(content);
@@ -658,8 +639,8 @@ public final class RuleBase implements AutoCloseable {
         }
 
         // Unlike a Message-based failure, the exact position of the offending name is known
-        // here — it is what the regex just matched — so the diagnostic can carry a real
-        // column, not a heuristic one (DiagnosticMapper, task T6, computes those instead).
+        // here - it is what the regex just matched - so the diagnostic can carry a real
+        // column, not a heuristic one.
         int nameStart = matcher.start(1);
         String beforeName = content.substring(0, nameStart);
         int line = 1 + (int) beforeName.chars().filter(c -> c == '\n').count();
@@ -672,16 +653,16 @@ public final class RuleBase implements AutoCloseable {
                 path, line, column));
     }
 
-    // ---------------------------------------------------------------------- C-11's narrow scan
+    // -------------------------------------------------------------------- the agenda-group scan
 
     /**
-     * Whether {@code content} carries {@code agenda-group}/{@code ruleflow-group} — {@link
+     * Whether {@code content} carries {@code agenda-group}/{@code ruleflow-group} - {@link
      * #install}'s own routing to {@link #installCarryingAgendaGroup} instead of the ordinary
-     * live path (US-22). Scoped to the text before the first {@code when}, the same "narrow,
-     * regex-based, not a parser" discipline {@link #checkExtendsClause} already established
-     * (D-6): a query has no {@code when} at all, so this never scans query text, and a
-     * {@code declare}/{@code global}/{@code import}/{@code function} resource never contains
-     * {@code when} either — the attribute can only ever appear in a rule's own header.
+     * live path. Scoped to the text before the first {@code when}, the same "narrow,
+     * regex-based, not a parser" discipline {@link #checkExtendsClause} already established: a
+     * query has no {@code when} at all, so this never scans query text, and a {@code
+     * declare}/{@code global}/{@code import}/{@code function} resource never contains {@code
+     * when} either - the attribute can only ever appear in a rule's own header.
      */
     private boolean hasAgendaGroupAttribute(String content) {
         Matcher headerEnd = RULE_HEADER_END.matcher(content);
@@ -702,7 +683,7 @@ public final class RuleBase implements AutoCloseable {
         return classExists(name) || classExists("java.lang." + name) || isImported(name);
     }
 
-    /** Whether an import in force ends in {@code .name} — US-06, see {@link #importsInForce}. */
+    /** Whether an import in force ends in {@code .name} - see {@link #importsInForce}. */
     private boolean isImported(String simpleName) {
         return activeImports.get().stream()
                 .anyMatch(imported -> imported.endsWith("." + simpleName) && classExists(imported));
@@ -724,11 +705,11 @@ public final class RuleBase implements AutoCloseable {
 
     public sealed interface BuildResult {
         /**
-         * {@code remapped} is empty for every ordinary install — populated only by {@link
+         * {@code remapped} is empty for every ordinary install - populated only by {@link
          * #installCarryingAgendaGroup}, whose session replacement discards every live {@code
-         * FactHandle} and mints new ones (US-22). {@code Shell.submitRule} is the one caller
-         * that reads it, remapping {@code FactHandleRegistry} so {@code $N} keeps meaning what
-         * it meant before the swap.
+         * FactHandle} and mints new ones. {@code Shell.submitRule} is the one caller that reads
+         * it, remapping {@code FactHandleRegistry} so {@code $N} keeps meaning what it meant
+         * before the swap.
          */
         record Success(List<HandleRemap> remapped) implements BuildResult {}
 
@@ -736,30 +717,27 @@ public final class RuleBase implements AutoCloseable {
     }
 
     /**
-     * US-22: one fact's old and new {@link FactHandle} across a session replacement, paired by
-     * list position during {@link #installCarryingAgendaGroup} — never by {@code FactHandle}
-     * equality, measured unsound (class Javadoc's own C-11 section).
+     * One fact's old and new {@link FactHandle} across a session replacement, paired by list
+     * position during {@link #installCarryingAgendaGroup} - never by {@code FactHandle}
+     * equality, which the class Javadoc explains is unsound.
      */
     public record HandleRemap(FactHandle oldHandle, FactHandle newHandle) {}
 
     /**
-     * A build failure in the engine's own coordinates — not yet located in the user's text.
-     * {@code DiagnosticMapper} (task T6) subtracts the preamble's line count (C-4) and
-     * inverts {@code path} back to a {@code SnippetId} (via {@code ResourceNamer}) to
-     * produce a diagnostic the user can act on; this type deliberately does not attempt
-     * either translation.
+     * A build failure in the engine's own coordinates - not yet located in the user's text.
+     * {@code DiagnosticMapper} subtracts the preamble's line count and inverts {@code path}
+     * back to a {@code SnippetId} (via {@code ResourceNamer}) to produce a diagnostic the user
+     * can act on; this type deliberately does not attempt either translation.
      *
-     * <p>{@code path} is read from {@code Message.getPath()} for an engine-reported
-     * failure — verified accurate even when one incremental build touches several
-     * resources (a {@link #replace} spans two) — or is the new resource's own path for
-     * {@link #checkExtendsClause}'s manufactured diagnostic, since that is where the
-     * offending {@code extends} clause lives.
+     * <p>{@code path} is read from {@code Message.getPath()} for an engine-reported failure -
+     * accurate even when one incremental build touches several resources (a {@link #replace}
+     * spans two) - or is the new resource's own path for {@link #checkExtendsClause}'s
+     * manufactured diagnostic, since that is where the offending {@code extends} clause lives.
      *
      * <p>{@code column} is present only for that same manufactured diagnostic, where the
      * offending name's exact position is known rather than guessed. Every other failure
-     * carries {@code OptionalInt.empty()} — verified that {@code Message.getColumn()}
-     * always reports 0, so reporting it as a real column would be inventing one, which
-     * P-10 and this class's Javadoc both rule out.
+     * carries {@code null}: {@code Message.getColumn()} always reports 0, so reporting it as
+     * a real column would be inventing one.
      */
     public record BuildFailure(String message, String path, int line, @Nullable Integer column) {
     }

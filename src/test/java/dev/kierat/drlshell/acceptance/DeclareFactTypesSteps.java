@@ -12,7 +12,7 @@ import org.kie.api.definition.type.FactType;
  * Steps for {@code features/declare-fact-types.feature} (US-07, task T10).
  *
  * <p>Drives {@link dev.kierat.drlshell.Shell#execute} directly rather than a
- * terminal, per D-7's "test seam" — exactly the seam {@code T9}'s {@code InteractiveDriver}
+ * terminal, per D-7's "test seam" - exactly the seam {@code T9}'s {@code InteractiveDriver}
  * will also call, so these scenarios exercise the real path a terminal session takes, minus
  * the terminal itself.
  */

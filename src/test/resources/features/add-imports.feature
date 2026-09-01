@@ -4,7 +4,7 @@
 # One deliberate paraphrase, for the same reason extend-classpath.feature makes it: a class the
 # scenario imports must genuinely be absent from the test JVM's own classpath, or the scenario
 # proves nothing about resolution. ImportSteps compiles it into a scenario-scoped temporary
-# directory and adds that directory with a real "/classpath add <path>" first — US-04, which
+# directory and adds that directory with a real "/classpath add <path>" first - US-04, which
 # this story is deliberately sequenced behind.
 Feature: Add imports
   As a rule author I want to import types the way I would at the top of a .drl file, so that

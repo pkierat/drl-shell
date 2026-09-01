@@ -17,7 +17,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 /**
  * {@link TerminalEditorInvoker} (US-13) against a real {@link Terminal} and a real {@code
- * Process} — never a mock of either, per P-3: the whole point of this class is the sequence
+ * Process} - never a mock of either, per P-3: the whole point of this class is the sequence
  * {@code Terminal.pause()}, {@code ProcessBuilder(...).inheritIO().start()}, {@code
  * process.waitFor()}, {@code Terminal.resume()}, and a mocked collaborator would only prove
  * this class calls a mock correctly, not that a real subprocess and a real (if dumb, streams-
@@ -108,7 +108,7 @@ class TerminalEditorInvokerTest {
 
         try (Terminal terminal = dumbTerminal()) {
             // EDITOR resolves to blank/whitespace, which must be treated as unset, not as a
-            // (broken) command literally named "" — the same convention HistoryPersistence's
+            // (broken) command literally named "" - the same convention HistoryPersistence's
             // own blank-override handling already established for a different env var.
             TerminalEditorInvoker invoker = new TerminalEditorInvoker(terminal, name -> "   ",
                     List.of("cp", savedContent.toString()));

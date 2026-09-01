@@ -27,7 +27,7 @@ the fragment is delivered.
 == What was measured before any code, per P-3
 
 * **`Terminal.handle(Signal.INT, handler)` is `jline-terminal`'s own documented mechanism for
-  exactly this** — read directly from the jar's own class files and the Javadoc's own worked
+  exactly this** - read directly from the jar's own class files and the Javadoc's own worked
   example (`terminal.pause()`... wait, that is `pause()`'s own example; `handle()`'s own
   Javadoc gives no subprocess example, but its signature and `Signal.INT`'s own presence in the
   enum confirmed it is the right primitive before anything was written against it).
@@ -42,25 +42,25 @@ the fragment is delivered.
   `session.halt()` called with nothing in progress, then a normal `fireAllRules()` against a
   freshly matching fact fires exactly as if `halt()` had never been called.
 * **`halt()` called from another thread while `fireAllRules()` blocks makes it return normally
-  with the real partial count — it does not throw.** Spiked directly, first against a raw
+  with the real partial count - it does not throw.** Spiked directly, first against a raw
   `KieSession` built straight from `KieServices`, then again through this project's own
-  `Shell`/`RuleBase`-managed session (the two are not the same claim — `RuleBase` wraps the
-  session in ways a raw one is not) — both confirmed the identical shape. The session remains
+  `Shell`/`RuleBase`-managed session (the two are not the same claim - `RuleBase` wraps the
+  session in ways a raw one is not) - both confirmed the identical shape. The session remains
   usable afterward in both cases.
-* **A genuinely end-to-end test — this project's own fake, streams-backed `Terminal` raising
-  `Signal.INT` from another thread while a real, CPU-bound `fireAllRules()` blocks — hung
+* **A genuinely end-to-end test - this project's own fake, streams-backed `Terminal` raising
+  `Signal.INT` from another thread while a real, CPU-bound `fireAllRules()` blocks - hung
   reliably.** Traced at length before concluding this was a test-harness artefact, not a
-  production bug: the *actual* root cause, once found, was the test's own timing — polling for
+  production bug: the *actual* root cause, once found, was the test's own timing - polling for
   the declared *type* to exist (which completes on the `declare` block's own early `end`, well
   before the multi-line `rule` block finishes compiling) let the test's own `interrupt()` call
   land during the rule's own compile or the following `/insert`, both of which reset
   `interruptedDuringFire` back to `false` before `/fire` ever started, silently erasing the
-  request — after which the loop ran uninterrupted for however long the bound actually took.
+  request - after which the loop ran uninterrupted for however long the bound actually took.
   Polling for the *rule* to exist, and separately for the fact to exist, before interrupting,
   fixed the test outright; kept as the true finding, not discarded once the fix was found.
 * **Given that, a *second*, narrower design question:** does a real OS-delivered Ctrl-C, routed
   through `jline`'s own native signal delivery, behave the same as this project's own fake
-  terminal's `raise()` call from an arbitrary `Thread`? Not fully answered by automation — the
+  terminal's `raise()` call from an arbitrary `Thread`? Not fully answered by automation - the
   fake terminal is not a real pty in this one respect, and this project's own established
   precedent (Tab completion, prompt text, history recall) already accepts that some
   terminal/keypress behaviour is provable only by substituting at the API boundary, not by
@@ -84,12 +84,12 @@ void interrupt() {
 is executed, and checked immediately after. The returned `Outcome` is wrapped in the new
 `Outcome.FireInterrupted(Outcome inner)` only when the flag is set *and* `inner` is
 structurally one of the four fire-shaped variants (`RulesFired`, `FireFailed`,
-`AgendaGroupFired`, `AgendaGroupFireFailed`) — never by inspecting the line the user typed. A
+`AgendaGroupFired`, `AgendaGroupFireFailed`) - never by inspecting the line the user typed. A
 stray Ctrl-C landing in the vanishing window around some other, near-instantaneous command
 harmlessly halts nothing (the idle-halt measurement above) and wraps nothing (the structural
 check).
 
-`Outcome.FireInterrupted` wraps rather than extends any of the four fire-shaped outcomes — the
+`Outcome.FireInterrupted` wraps rather than extends any of the four fire-shaped outcomes - the
 identical shape `Outcome.SessionRefreshed` (`US-22`) and `Outcome.EditSubmitted` (`US-13`)
 already established for "an existing outcome, plus one more fact the caller needs to know."
 Touching any of the four (each with dozens of existing call sites across the codebase) for one
@@ -132,6 +132,6 @@ already carries the full text, interruption included.
 == Why no Cucumber feature file
 
 Identical reasoning to `US-13`/`US-31`/`US-33`/`US-34`: every part of this scenario is
-behaviour above `Shell.execute` (D-7) — a real terminal, a real signal, a real second thread —
+behaviour above `Shell.execute` (D-7) - a real terminal, a real signal, a real second thread -
 none of which `ShellFixture` can reach. `InteractiveDriverTest`'s own new case is this
 scenario's acceptance proof instead.

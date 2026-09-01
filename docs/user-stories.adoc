@@ -35,7 +35,7 @@ continuously evolving rule application rather than a series of one-shot runs.
 All stories are written from one point of view.
 
 [.lead]
-*The rule author* — a developer or business-rules analyst who is comfortable with DRL
+*The rule author* - a developer or business-rules analyst who is comfortable with DRL
 and works on a real Drools-based project. They reach for the shell to try out a
 pattern, reproduce a misbehaving rule against a handful of facts, or check what a
 query actually returns, without the round-trip of editing a `.drl` file, rebuilding a
@@ -245,25 +245,25 @@ drl> import com.acme.pricing.Order
 Imported com.acme.pricing.Order
 ----
 
-.An amended scenario, and the measurement that forced it — read both halves
+.An amended scenario, and the measurement that forced it - read both halves
 [NOTE]
 ====
 *What this story originally asked for.* "Add a JAR after definitions already exist" ended
-with *"And any snippet that no longer compiles is reported and marked in `/list`"* — a
+with *"And any snippet that no longer compiles is reported and marked in `/list`"* - a
 classpath entry is appended, whatever it costs, and the casualties are labelled afterwards.
 That was written on the assumption that an append is an ordinary, additive operation whose
 worst case is some snippets going quiet.
 
 *Correction, M4.* It is not additive and its worst case is worse. `solution-design.adoc`'s
-`C-18`, measured: a rival class on the appended path stops the author's own `declare` — and
-the rules over it — from compiling, and because `D-11`'s classloader is append-only, *the
+`C-18`, measured: a rival class on the appended path stops the author's own `declare` - and
+the rules over it - from compiling, and because `D-11`'s classloader is append-only, *the
 entry cannot be withdrawn*. Every later submission then fails, blaming resources nobody
 touched. Marking the casualties in `/list` would be reporting an irreversible loss accurately
 rather than preventing it. The live session survives the append itself intact, so `P-6` holds
 at that instant; what breaks is the *next* command, and every one after it.
 
-*What replaced it.* The entry is proved harmless first — the existing snippets are rebuilt
-against a candidate classloader carrying it, off to the side — and appended only if that
+*What replaced it.* The entry is proved harmless first - the existing snippets are rebuilt
+against a candidate classloader carrying it, off to the side - and appended only if that
 build is clean. A breaking entry is named, refused, and nothing changes. The author who wants
 it regardless starts a fresh session, which is the escape hatch `D-11` already documents. The
 danger the original clause was reaching for is not dropped; it is now the subject of the
@@ -271,7 +271,7 @@ second scenario rather than a trailing `And` on the first.
 ====
 
 NOTE: *"Types on that path become importable" is proved here without `import`.* `import` is
-`US-06`, the next story. What this story actually fixes is `C-17` — the classloader handed to
+`US-06`, the next story. What this story actually fixes is `C-17` - the classloader handed to
 `newKieContainer` was never handed to the builder, so a type on the session classpath could
 not be named in DRL *at all*, by any spelling. That is demonstrated by naming the type by its
 fully-qualified name and watching the snippet compile; `US-06` then makes the simple name
@@ -303,11 +303,11 @@ Scenario: Unknown command
 ----
 
 NOTE: *Topic* is this shell's own Epic grouping (Session Lifecycle, Defining the Rule Base,
-Working Memory, Querying, Introspection and Persistence, Ergonomics and Delivery) — the same
+Working Memory, Querying, Introspection and Persistence, Ergonomics and Delivery) - the same
 one this document's Story Index already uses, so a command's help entry and its story live
 under the same name. A topic with no shipped command simply does not appear; `/help` lists
 what exists, not the whole roadmap. *"Up to three"* bounds how many suggestions are shown,
-not how different a name may be from a real command — a name with no sufficiently close match
+not how different a name may be from a real command - a name with no sufficiently close match
 suggests nothing, which is itself within "up to three." *The unknown-command error is an
 error*, not a confirmation: `US-11a`/`P-7`'s "`--quiet` suppresses confirmations; it MUST NOT
 suppress errors" applies to it exactly as it does to a rejected snippet.
@@ -318,7 +318,7 @@ suppress errors" applies to it exactly as it does to a rejected snippet.
 
 Anything typed at the prompt that does not begin with `/` is DRL. The shell classifies
 it as an import, a type declaration, a rule, a query, a function or a global
-declaration, compiles it, and — on success — records it as a numbered *snippet*.
+declaration, compiles it, and - on success - records it as a numbered *snippet*.
 
 === US-06 Add imports
 
@@ -352,15 +352,15 @@ Scenario: Java and Drools defaults are pre-imported
 ----
 
 NOTE: *The trailing `;` is optional, and both forms must be accepted.* The scenarios above
-write an import the way DRL itself permits — `import com.acme.pricing.Order`, no semicolon —
+write an import the way DRL itself permits - `import com.acme.pricing.Order`, no semicolon -
 and that form was measured to compile and resolve exactly like the terminated one. The shell,
 not the language, is what requires the semicolon today: `InputClassifier` completes an
 `IMPORT` only on a top-level `;`, so the unterminated form is swallowed into the multi-line
 buffer and waits forever. Completing an `import` at end of line is part of this story, and
-`US-11`'s `global` — a single-line construct with the same terminator rule — inherits the fix.
+`US-11`'s `global` - a single-line construct with the same terminator rule - inherits the fix.
 
 NOTE: *Order with `US-04`.* "Suggests `/classpath add <path>`" is honest only once `US-04`
-ships that command; the two are planned into the same milestone in that order (`P-11` — the
+ships that command; the two are planned into the same milestone in that order (`P-11` - the
 command surface is a contract, and a suggestion naming a command that does not exist is a
 false statement about it).
 
@@ -451,44 +451,44 @@ Defined rule "adult"  [snippet 4]
 
 NOTE: *"Consequence output reaches the terminal, distinguishable from shell messages"* is
 `US-21`'s and `US-36`'s criterion to meet, not this story's: `/fire` (`US-21`) and channel
-distinction (`US-36`) do not exist yet. What this story proves is narrower and testable now —
-that the consequence *executes* — independently of `/fire`, exactly as `US-07`'s own criteria
+distinction (`US-36`) do not exist yet. What this story proves is narrower and testable now -
+that the consequence *executes* - independently of `/fire`, exactly as `US-07`'s own criteria
 were proved independent of `/insert`.
 
 NOTE: A rule's name is written as a quoted string, `rule "adult"`, as in every example above.
 An unquoted bare name, if the DRL grammar even permits one, is exercised by no scenario here.
 
-NOTE: Redefining a rule follows `US-14`'s *non-destructive* path — the old rule is replaced
+NOTE: Redefining a rule follows `US-14`'s *non-destructive* path - the old rule is replaced
 and working memory is left exactly as it was. This is deliberately the opposite of
 redeclaring a fact type (`US-07`), which retracts every fact of the changed type; see
 `US-14`'s "Redefine a rule" scenario for the full behaviour.
 
 NOTE: *"Rule attributes are respected"* originally listed `agenda-group` alongside the other
 three. Found empirically (task T7, `solution-design.adoc` `C-11`): a rule carrying a
-non-default `agenda-group` — or its replacement, `ruleflow-group` — crashes the engine with a
+non-default `agenda-group` - or its replacement, `ruleflow-group` - crashes the engine with a
 raw exception, at submission or at the next `fireAllRules()`, whenever a live session is
 attached with a matching fact already in working memory. `agenda-group` is dropped from this
-story's scope until whichever story first needs a working agenda group — `US-22`, "fire a
-single agenda group" — resolves it for real.
+story's scope until whichever story first needs a working agenda group - `US-22`, "fire a
+single agenda group" - resolves it for real.
 
 *Correction, M7.* "No workaround was found" and "because it is necessarily added ... after this
 shell's one long-lived session already exists" were both wrong, corrected in place in
-`solution-design.adoc`'s own `C-11` — a workaround exists (dispose every live session, update,
+`solution-design.adoc`'s own `C-11` - a workaround exists (dispose every live session, update,
 take a new one from the same container), and the trigger is a live session attached *at update
 time*, not merely a session that predates the rule. `US-22` is unblocked by that correction, at
 the cost of a session replacement it must own; until it ships, the crash itself is closed a
 different way (`docs/tasks/M7/milestone-a-shell-you-can-live-in.adoc`'s own Design 1, the
 milestone's first commit): submitting a rule that carries either attribute is now *refused*, with
-a located error naming the attribute, before the resource ever reaches the engine —
+a located error naming the attribute, before the resource ever reaches the engine -
 `RuleBase.checkAgendaGroupAttribute`, the same narrow pre-check discipline `C-7`'s own
 `checkExtendsClause` already established. A rule author sees a stated refusal, never a crash.
 
-*Second correction, `US-22`.* `agenda-group`/`ruleflow-group` now work — `RuleBase
+*Second correction, `US-22`.* `agenda-group`/`ruleflow-group` now work - `RuleBase
 .installCarryingAgendaGroup` replaced the refusal above with the session-replacement primitive
 this section's first correction named. This scenario's own listed attributes stay "salience,
 no-loop or lock-on-active": `agenda-group` is proven by `US-22`'s own four scenarios instead of
 being folded back in here, the same "the surface arrives before the dedicated consumer" split
-this document already uses elsewhere (e.g. `US-10`'s own note on `/query name`) — a rule
+this document already uses elsewhere (e.g. `US-10`'s own note on `/query name`) - a rule
 carrying `agenda-group` needs a session replacement and a re-armed-agenda consequence (`US-22`'s
 own amendment note, `C-19`) neither of which any *other* attribute in this scenario has, so
 proving it here would understate what it actually costs.
@@ -532,26 +532,26 @@ Scenario: A bare expression is not evaluated
 ----
 
 NOTE: *"Redefine a function"* originally read "rules that call it use the new behaviour on
-the next `/fire`" without qualification — measured false as written (M5 milestone plan): a
+the next `/fire`" without qualification - measured false as written (M5 milestone plan): a
 rule that has already matched and fired over a fact does not re-activate merely because a
 function it calls was redefined, so that fact's own `/fire` behaviour does not change. Only a
-fact matched for the *first time* after the redefinition sees the new function body — the
+fact matched for the *first time* after the redefinition sees the new function body - the
 same "add versus replace" distinction `US-14` already draws for a `declare`, here found to
 apply to a redefined function's *callers* rather than to the function resource itself. Split
 into two scenarios so `P-2`'s failing test has an unambiguous claim to fail against, rather
 than one scenario a reader could satisfy either way.
 
-NOTE: *"Confirmed with its signature"* is the function's name and parameter list — the same
-`name: type` notation a declared type's own confirmation already uses for its fields — not
+NOTE: *"Confirmed with its signature"* is the function's name and parameter list - the same
+`name: type` notation a declared type's own confirmation already uses for its fields - not
 its return type, which the confirmation does not currently show. A deliberate, stated
 narrowing (`P-4`): the return type is available to a reader from the function's own verbatim
 source, one line up, the moment they defined it.
 
 NOTE: *`/eval`'s one stated limitation.* A function that returns `null`, and one declared
-`void`, are indistinguishable in `/eval`'s output — both print `null`. Measured: neither the
+`void`, are indistinguishable in `/eval`'s output - both print `null`. Measured: neither the
 Drools query mechanism `/eval` is built on, nor any wrapping this shell applies to it, can
 tell the two apart from the caller's side. Stated here rather than left for an author to
-discover, per `P-8`'s "nothing is truncated or capped silently" — the same discipline applied
+discover, per `P-8`'s "nothing is truncated or capped silently" - the same discipline applied
 to a distinction that is lost rather than a value that is cut short.
 
 === US-10 Define named queries
@@ -582,13 +582,13 @@ drl> query "adults"(int minAge)
 Defined query "adults"(int minAge)  [snippet 5]
 ----
 
-NOTE: *"It appears in ... Tab completion after `/query`"* moved to `US-33` — no completion
+NOTE: *"It appears in ... Tab completion after `/query`"* moved to `US-33` - no completion
 mechanism exists yet, and this story only supplies the metadata (a defined query's name)
 that story would consume, exactly as `US-05`'s own `ShellCommand` metadata predates `/help`
 consuming it. **Landed**: `ShellCompleter`'s definition-name arm offers every active query's
 own name after `/query` (`docs/tasks/M7/us-33.adoc` task T5).
 
-NOTE: *"It is invocable as `/query name` and as `/query name()`"* moves to `US-23` — running a
+NOTE: *"It is invocable as `/query name` and as `/query name()`"* moves to `US-23` - running a
 named query by name is that story's own subject, not this one's. This story is done once a
 query *compiles*; a compiled-but-unreachable query is still exactly what `US-14`'s own
 redefinition rules and `/rules`/`/list`/`/save`/`/drop` already know how to show, drop and
@@ -633,24 +633,24 @@ Scenario: Unassigned global at fire time
 
 NOTE: *The activation is consumed, not merely reported.* "The session remains usable" is exactly
 right, but incomplete on its own: the match that failed is spent. Assigning the global
-afterwards and firing again does not re-match the same fact — the failure report itself must
+afterwards and firing again does not re-match the same fact - the failure report itself must
 say the activation was lost and the fact needs re-inserting or updating, or an author who fixes
 exactly what the error told them to fix sees a bare, unexplained `0` on the next `/fire` and
 reads it as a second, unrelated bug in their own rule
 (`docs/tasks/M5/milestone-a-complete-rule-language.adoc`'s own `<<unassigned>>`).
 
-NOTE: *An unassigned global dereferenced in a constraint, not a consequence, can throw too — and
+NOTE: *An unassigned global dereferenced in a constraint, not a consequence, can throw too - and
 does not always fail silently.* A direct null comparison (`auditLog != null`) fails silently, as
 the scenario above implies; a constraint that calls a method on the global
 (`auditLog.size()`) throws `org.drools.mvel.ConstraintEvaluationException`, a type distinct from
-a consequence's own exception. Both shapes are "the session remains usable" — neither corrupts
-working memory — but both must be caught and reported the same way `/fire` already reports a
+a consequence's own exception. Both shapes are "the session remains usable" - neither corrupts
+working memory - but both must be caught and reported the same way `/fire` already reports a
 consequence's own failure; an early implementation caught only the consequence-side exception
 and let the constraint-side one escape `Shell.execute` uncaught, ending the process. Found and
 fixed characterizing this story's own hazard table, not predicted by it.
 
 NOTE: *Two `global` declarations of one name with conflicting types are silently accepted by the
-engine, and the last one wins* — a rule already compiled against the first declaration keeps
+engine, and the last one wins* - a rule already compiled against the first declaration keeps
 compiling, then fails at fire time with a wrong-typed or null global, exactly `C-20`'s shape for
 an import, with the opposite fix: a global's binding is not sticky, so this shell closes the
 hazard by always redefining an existing global *by name* (the way redefining a rule or a query
@@ -798,8 +798,8 @@ Scenario: No editor available
 ----
 
 NOTE: *An editor session that produces more than one complete definition reports every one
-of them, not only the last.* None of the four scenarios above name this — each describes
-editing exactly one definition — but nothing stops a person from typing several before
+of them, not only the last.* None of the four scenarios above name this - each describes
+editing exactly one definition - but nothing stops a person from typing several before
 saving. Silently keeping only the last would violate `P-8`; the shell reports each unit's
 own result, in order, exactly as if each had been typed at the prompt in turn.
 
@@ -904,7 +904,7 @@ migrated values, the shell retracts and shows you what it retracted.
 .An amended scenario: an import cannot be rebound, and the engine will not say so
 [NOTE]
 ====
-*What this story originally asked for.* "Redefine an import — when I import a different type
+*What this story originally asked for.* "Redefine an import - when I import a different type
 under the same simple name, the later import wins and the shadowing is reported." That reads
 naturally, and it is how `import` behaves in a Java source file, where the file is recompiled
 from scratch every time.
@@ -912,28 +912,28 @@ from scratch every time.
 *Correction, `US-06`.* A session is not recompiled from scratch. `solution-design.adoc`'s
 `C-20`, measured: the `KieContainer` records every simple name an import has ever bound and
 never clears that record, so a second import binding the same name to a different type cannot
-win. It is worse than merely not winning — both imports install silently, and the failure
+win. It is worse than merely not winning - both imports install silently, and the failure
 surfaces later, against whatever *rule* first uses the name: `The import java.awt.List collides
 with another import statement`. Replacing the first import's resource does not rebind. Nor does
 removing it, though removing does stop the name resolving at all. Nor does putting the import in
 the rule's own resource.
 
 *What replaced it.* Two scenarios. Re-importing the *same* type is ordinary supersession and
-changes nothing about meaning — that much of "the later import wins" survives. Rebinding a name
+changes nothing about meaning - that much of "the later import wins" survives. Rebinding a name
 to a *different* type is refused outright, immediately, naming both types, before the engine
 can accept it and mislead the author about where the problem is. A fresh session rebinds; this
-is the same escape hatch `C-18` forced on `/classpath add`, and for the same reason — an
+is the same escape hatch `C-18` forced on `/classpath add`, and for the same reason - an
 irreversible session-level commitment is worth refusing rather than half-honouring.
 
 *The deliberate deviation this records.* `D-6` says the shell does not second-guess the
 compiler, and this pre-check does exactly that. It is justified by the compiler's own behaviour
 here being deferred and misattributed rather than wrong: it blames a rule the author has just
-written for an import they wrote earlier. Everywhere the engine reports a problem accurately —
-an unresolvable import, for instance — the shell still defers to it and only improves the
+written for an import they wrote earlier. Everywhere the engine reports a problem accurately -
+an unresolvable import, for instance - the shell still defers to it and only improves the
 wording.
 ====
 
-NOTE: *"Redefine a rule"* — "all facts remain in working memory" — is not this story's own
+NOTE: *"Redefine a rule"* - "all facts remain in working memory" - is not this story's own
 build: it already shipped with `US-08`'s own rule-redefinition work
 (`ShellTest.RuleRedefinitionRegression`, `define-rules.feature`), true by construction since a
 rule redefinition never touches working memory at all. This story's actual remaining scope is
@@ -942,19 +942,19 @@ the *type* half alone.
 NOTE: *Why "facts of other types are untouched" was dropped, not merely reworded.*
 `solution-design.adoc`'s `C-14`, found preparing this story, measures that a *genuine* change
 to any `declare` resource regenerates every currently declared type's class, not only the one
-named — the engine's own `RuleBase.replace` rebuilds the whole rule base from scratch on every
+named - the engine's own `RuleBase.replace` rebuilds the whole rule base from scratch on every
 submission (forced by `C-8`), and that rebuild is what regenerates every type, unrelated ones
 included. A byte-identical redeclaration, or adding a brand-new type or rule, does not have
-this effect — only a genuine change to an existing `declare` does. No way to narrow this within
+this effect - only a genuine change to an existing `declare` does. No way to narrow this within
 the engine's own API was found (`C-14`'s own investigation), so the shell retracts every
-declared type's facts on any genuine redefinition, not only the redefined type's — the new
+declared type's facts on any genuine redefinition, not only the redefined type's - the new
 scenario above. Costlier than the story originally scoped, and shipped anyway rather than
 silently leaving the contradiction between the old scenario line and the shipped jar
 unresolved.
 
 [NOTE]
 ====
-*A declared deviation from `P-6`, narrowed by amendment — read both halves.* As
+*A declared deviation from `P-6`, narrowed by amendment - read both halves.* As
 shipped in `0.2.0`, a type redefinition that failed to compile still cost the facts of every
 declared type, because they had to be retracted *before* the redefinition was attempted:
 `solution-design.adoc`'s `C-13`, found preparing this story, shows that retracting *after* a
@@ -963,13 +963,13 @@ whether a `declare` resource will compile without regenerating the type it defin
 "validate, then retract" was not available. `solution-design.adoc`'s `D-5` amendments record
 the decisions and the alternatives weighed against each.
 
-*Correction, M4.* "Validate, then retract" *is* available — just not in the live rule base. A
+*Correction, M4.* "Validate, then retract" *is* available - just not in the live rule base. A
 second rule base built off to the side compiles the candidate redeclaration against the same
 content and answers the question destructively in a place where destruction costs nothing;
 only once it answers *yes* does the live session retract anything. Measured while planning M4
 (`docs/tasks/M4/milestone-a-replaceable-session.adoc`): two rule bases coexist without
 disturbing one another, and a candidate build costs ~480 ms at 1 `declare` + 21 rules. The
-first scenario above is therefore replaced — a broken redeclaration now costs nothing — and
+first scenario above is therefore replaced - a broken redeclaration now costs nothing - and
 the deviation survives only in the second one, for the single path where the two builds could
 still disagree. It is kept rather than deleted because deleting it would rest the `P-6`
 promise on an assumption instead of a test; a test must prove the two builds agree, and this
@@ -977,13 +977,13 @@ scenario says what happens if one day they do not.
 
 This narrows, but does not contradict, `US-15`'s own blanket promise that a rejected snippet
 leaves "the previous KieBase, its rules and all facts" untouched: that promise now holds for
-every snippet kind unconditionally, except on the disagreement path above — and the shell says
+every snippet kind unconditionally, except on the disagreement path above - and the shell says
 so plainly rather than leaving it undescribed (`P-7`).
 ====
 
 NOTE: *What this story deliberately did not change with that correction.* Preserving the facts
-across a *successful* redefinition — reconstructing them into the candidate rule base and
-swapping it in whole — is a different story, not a consequence of this one. It would
+across a *successful* redefinition - reconstructing them into the candidate rule base and
+swapping it in whole - is a different story, not a consequence of this one. It would
 contradict the "Redefine a fact type" and "The shell never invents a fact value" scenarios
 above and re-open Appendix C item 4: a fact reconstructed into a type that has gained a field
 carries exactly one value its author never wrote. Measured alongside the above: a swapped-in
@@ -993,10 +993,10 @@ exactly as the scenarios above describe.
 
 NOTE: The transcript above renders a fact's fields with spaces around `=`
 (`Person(name = "Ann", age = 31)`) and a trailing period after `Replaced type Person  [snippet
-7, was snippet 2].` — neither matches the actual, already-tested rendering this story's own
+7, was snippet 2].` - neither matches the actual, already-tested rendering this story's own
 `/insert`-notation echo reuses unchanged (no spaces, no trailing period). The rule
 transcript's own "4 fact(s) preserved" line is likewise aspirational: no scenario above asks
-for a count, and none is built — a rule redefinition preserves working memory by never
+for a count, and none is built - a rule redefinition preserves working memory by never
 touching it, which needs no announcement.
 
 === US-15 Recover from a compilation error
@@ -1045,7 +1045,7 @@ Snippet rejected. Rule base and working memory unchanged.
 
 NOTE: This example has no caret. Verified: the engine reports column `0` for this class of
 error (unresolved type, unresolved field), so a caret would have to be invented rather than
-read — ruled out by P-10. A caret does appear for errors where the engine (or the shell's own
+read - ruled out by P-10. A caret does appear for errors where the engine (or the shell's own
 pre-check, as for an unresolvable `declare … extends` supertype) reports a real position. See
 solution-design.adoc's Open Question 11 for a possible future improvement.
 
@@ -1055,7 +1055,7 @@ except one: a `declare` redefinition that failed to compile while facts of that 
 existed, because `C-13` (`solution-design.adoc`) forces those facts to be retracted before the
 attempt can be known to fail. `US-14`'s M4 amendment removes that exception by trying the
 redeclaration in a candidate rule base first, so the promise above now holds for every
-rejected snippet outright — except on `US-14`'s own "The two builds disagree" scenario, where
+rejected snippet outright - except on `US-14`'s own "The two builds disagree" scenario, where
 the loss is still reported precisely rather than left undescribed. See `US-14`'s own NOTEs and
 `solution-design.adoc` `D-5`'s amendments for the full reasoning.
 
@@ -1127,7 +1127,7 @@ scenario above concerns a `declare`d type, which needs no import at all.
 
 NOTE: *"The two notations are told apart by shape"* is `FactCodec`'s own concern, not
 `InputClassifier`'s. `/insert <anything>` is already a `Command` under `InputClassifier`'s
-existing rule that any input starting with `/` is one — confirmed by the existing case
+existing rule that any input starting with `/` is one - confirmed by the existing case
 `"/insert Person(name = \"Ann\")"` (`InputClassifierTest`), not assumed. Nothing in that
 class changes for this story; the dispatch between an assignment list and a Java expression
 happens entirely inside `FactCodec`, once `/insert`'s argument string reaches it.
@@ -1145,7 +1145,7 @@ working-memory state, never on a fired consequence.
 [quote]
 ____
 *As a* rule author, *I want* to replace a fact already in working memory, *so that* I can
-watch how the rules react to the change — including when the fact's type is immutable.
+watch how the rules react to the change - including when the fact's type is immutable.
 ____
 
 An update states the fact's *new value in full*, in the same notation `/insert` accepts.
@@ -1209,7 +1209,7 @@ $1  Person(name = null, age = 31)
 ----
 
 NOTE: Stating the whole value is more typing than naming one field, and that is a
-deliberate v1 trade. It is what makes immutable types — records, builder-built values — work
+deliberate v1 trade. It is what makes immutable types - records, builder-built values - work
 through the same path as mutable ones. The echo is what makes it safe: because the shell
 prints the fact's complete new value, a field dropped by mistake is visible on the next
 line. `/update` therefore reports exactly what `/insert` reports, and US-20's re-insertable
@@ -1219,23 +1219,23 @@ shorthand may be added later as sugar over this same path.
 NOTE: The transcript above renders a fact's fields with spaces around `=`
 (`Person(name = "Ann", age = 31)`); the notation `/insert` and `/facts` actually print, and
 that this story's own `/update` echo reuses unchanged, has none
-(`Person(name="Ann", age=31)`) — established by `US-16` and pinned by its own tests. Prefer
+(`Person(name="Ann", age=31)`) - established by `US-16` and pinned by its own tests. Prefer
 the established rendering to this transcript's own spacing, per the constitution's own "prefer
 the tests to the prose" discipline; the transcript is illustrative of the *values*, not a
 second, competing notation.
 
 NOTE: *"Update an immutable fact"* is testable today without waiting on `US-06` (imports):
 the story's own value notation includes any Java expression (`D-16`), so a record fixture can
-be constructed by its fully-qualified name — `/update $1 new
-dev.kierat.drlshell.fixtures.PersonRecord("Ann", 31)` — the identical
+be constructed by its fully-qualified name - `/update $1 new
+dev.kierat.drlshell.fixtures.PersonRecord("Ann", 31)` - the identical
 fully-qualified-name workaround `insert-facts.feature` already uses for
 `java.util.List.of(...)`. Its fields, like any non-`declare`d type's, render as an empty list
-in the echo — `US-16`'s own already-accepted, already-tested limitation for a fact `FactCodec`
+in the echo - `US-16`'s own already-accepted, already-tested limitation for a fact `FactCodec`
 has no declared type to read fields from, not a new gap this story opens.
 
 NOTE: *"An update that changes nothing is a no-op"* compares field-by-field for a `declare`d
-type — reading through `FactCodec.fieldsOf`, since a declared type's generated class has no
-meaningful `equals` of its own — but by `Object.equals` for anything else, a record's own
+type - reading through `FactCodec.fieldsOf`, since a declared type's generated class has no
+meaningful `equals` of its own - but by `Object.equals` for anything else, a record's own
 generated one included. `FactCodec` has no field-by-field access to an arbitrary Java
 expression's result (`P-14`'s reflection boundary stops at declared types), so a record must
 be compared the way it already compares itself correctly, rather than left permanently unable
@@ -1270,11 +1270,11 @@ Scenario: Reject an unknown handle
   Then an error is reported and no other fact is affected
 ----
 
-NOTE: *"Delete several handles"* — this and the "reject an unknown handle" scenario compose:
+NOTE: *"Delete several handles"* - this and the "reject an unknown handle" scenario compose:
 a multi-id `/delete` validates every id first and mutates nothing until every one resolves,
 the same all-or-nothing discipline `US-16`'s own multi-insert already established for `;`.
 One unknown id among several therefore rejects the whole command, retracting none of the
-others — not a partial delete. An id repeated in the same command is deduplicated rather
+others - not a partial delete. An id repeated in the same command is deduplicated rather
 than rejected or double-processed. Confirmation wording is this story's own design choice,
 since it has no worked transcript: each retracted fact echoes in the notation `/insert` and
 `/facts` already print, prefixed `Retracted`, e.g. `Retracted $2  Person(name="Bob",
@@ -1379,43 +1379,43 @@ drl> /facts
 
 NOTE: *"Filter by pattern"* (`/facts Person(age < 18)`) moved to `US-24` when this story shipped
 (M1): matching a full constraint, not just a bare type name, needs the transient-synthetic-query
-technique `solution-design.adoc` D-10 describes, and `QueryRunner` — the component that runs it —
+technique `solution-design.adoc` D-10 describes, and `QueryRunner` - the component that runs it -
 was `US-24`'s to build. *Built at last in M7*, as `US-11b`'s own `/facts` D5 task: `/facts` is a
 third caller of `PatternAddress`'s single-addressable-pattern machinery (US-19's own `/delete`/
 `/update` mechanism, itself built on `QueryRunner`), not a second caller of the ad-hoc `/query`
-path `US-24` built — the two share `D-10`'s underlying technique but not a call site. Six
+path `US-24` built - the two share `D-10`'s underlying technique but not a call site. Six
 milestones passed between the deferral and the fix; see `docs/tasks/M7/us-11b.adoc`.
 
 NOTE: *"Filter by an unknown type"* and *"Inspect a fact id that does not exist"* are this
-amendment's own addition — the story as first written covered only the successful paths.
+amendment's own addition - the story as first written covered only the successful paths.
 Both name what went wrong rather than returning an empty or misleading result, and neither
 throws: `Shell.execute` promising never to throw for user input (`US-16` task `T8`) applies
 to this story exactly as it did to that one.
 
 NOTE: *"A rendered fact can be fed straight back in"* reuses the assignment-notation
-renderer `US-16` built for `/insert`'s own echo, unchanged — this story is that renderer's
+renderer `US-16` built for `/insert`'s own echo, unchanged - this story is that renderer's
 second caller, exactly as `US-16`'s own cross-reference to this story already anticipated.
 
 NOTE: A fact left behind by a `declare` redefinition (`US-14`'s own remaining scenario,
-`solution-design.adoc` D-5 — not yet built) does not crash `/facts` — measured, not assumed
+`solution-design.adoc` D-5 - not yet built) does not crash `/facts` - measured, not assumed
 (`solution-design.adoc` C-3's own amendment records it): the engine still counts such a fact,
 but the session no longer resolves it through its own handle, so `/facts` silently omits the
 row rather than showing one with unreadable fields, which earlier drafts of this note
 predicted and which the engine does not actually allow. This does not migrate or retract the
-fact, or reconcile the resulting undercount against the working-memory total — that remains
-`US-14`'s job — it only keeps `/facts` from turning an existing, already-documented gap into
+fact, or reconcile the resulting undercount against the working-memory total - that remains
+`US-14`'s job - it only keeps `/facts` from turning an existing, already-documented gap into
 a crash.
 
 NOTE: *"A fact inserted by a rule's own consequence"* is this amendment's own addition,
 found running the shell rather than reading the spec: `FactHandleRegistry` (US-16 task T3)
-was built to assign an id only when the shell itself calls `session.insert` — from
-`/insert` or `/update` — because at the time no story yet had a rule whose consequence
+was built to assign an id only when the shell itself calls `session.insert` - from
+`/insert` or `/update` - because at the time no story yet had a rule whose consequence
 inserted anything. `US-21`'s own examples do exactly that (`insert(new Fired())`), and
 `insertLogical` is the same gap by the same mechanism: either way, the engine hands the new
 `FactHandle` to the *consequence*, not to the shell, so it was never registered and `/facts`
 silently omitted a fact `getObjects()` plainly still counted. Fixed by having `/facts`
 reconcile against `session.getFactHandles()` before listing, assigning a `$N` id to any live
-handle the registry does not yet recognize (`FactHandleRegistry`, extended, not replaced —
+handle the registry does not yet recognize (`FactHandleRegistry`, extended, not replaced -
 ids stay monotonic and, once assigned, stable across repeated `/facts` calls). This is a
 conformance fix to this story's own first scenario ("every live fact is listed"), not new
 behaviour: nothing about *what* `/facts` promises changes, only which facts it actually
@@ -1477,11 +1477,11 @@ Anna is an adult
 
 NOTE: *"Runaway rules can be interrupted" is built (M7, `solution-design.adoc` `D-23`).*
 `InteractiveDriver` registers a real `Terminal.handle(Signal.INT, ...)` once, before the read
-loop begins, active for exactly the window `reader.readLine()` is not — precisely the window
-`/fire` blocks in — and calls `KieSession.halt()` on it, from another thread, exactly as this
+loop begins, active for exactly the window `reader.readLine()` is not - precisely the window
+`/fire` blocks in - and calls `KieSession.halt()` on it, from another thread, exactly as this
 scenario asks. Measured directly rather than assumed: an idle `halt()` (nothing firing) is a
 harmless no-op, and halting one from another thread while `fireAllRules()` blocks makes it
-return normally with the true partial count, never throw — closing the "no component owns
+return normally with the true partial count, never throw - closing the "no component owns
 this" gap the original text named. The interruption and the partial count are both reported,
 wrapped in `Outcome.FireInterrupted`; the session remains usable afterward, proven by a real,
 genuinely looping rule interrupted mid-fire in `InteractiveDriverTest`.
@@ -1489,41 +1489,41 @@ genuinely looping rule interrupted mid-fire in `InteractiveDriverTest`.
 NOTE: *"Pending work is visible"* was deferred in full, not half-built, and its own
 "detection half is cheap" claim did not survive contact with a real session (**correction,
 `US-33`**): no side-effect-free way to ask the engine "is anything eligible to fire" exists in
-`kie-api`, and reaching into `kie-internal`'s `InternalAgenda` for one — measured to work,
-technically — was rejected as the identical trade this project had already declined once, in
+`kie-api`, and reaching into `kie-internal`'s `InternalAgenda` for one - measured to work,
+technically - was rejected as the identical trade this project had already declined once, in
 `Shell.primeAgendaIfSafe`'s own `C-10` workaround, for the same underlying question
 (`solution-design.adoc`'s `US-21` section, and `docs/tasks/M7/us-33.adoc`'s own measurement).
-**Landed** (`US-33`) as a shell-level flag instead — "facts have changed since the last
+**Landed** (`US-33`) as a shell-level flag instead - "facts have changed since the last
 `/fire`", this scenario's own literal wording, tracked in `Shell.execute` itself, never an
-engine query — surfaced as a marker on the interactive prompt, satisfying both of this
+engine query - surfaced as a marker on the interactive prompt, satisfying both of this
 scenario's own triggers (`/facts`, and Enter on an empty line) the same way, since both
 re-display the already-updated prompt on their very next read.
 
-NOTE: *"the number of activations fired is reported, with a per-rule breakdown"* — the
+NOTE: *"the number of activations fired is reported, with a per-rule breakdown"* - the
 breakdown's order is the order rules actually fired, never insertion or definition order.
 `solution-design.adoc` `D-2` records that a rule-base update reorders activations unrelated
 to insertion, so nothing in this story's implementation, or its tests, may assume otherwise.
 
 NOTE: *"states whether the limit was reached and activations remain"* is a boolean
-disclosure, not a count of what remains — the engine does not cheaply expose that number
+disclosure, not a count of what remains - the engine does not cheaply expose that number
 without a second, speculative fire, and `P-8` requires only that the bound be disclosed, not
 quantified. The rendered wording is narrower still, and deliberately so: it states only that
 the limit was reached, never that activations remain, since a bound that happens to equal
-exactly the number of eligible activations reaches the limit with nothing left — asserting a
+exactly the number of eligible activations reaches the limit with nothing left - asserting a
 remainder in that case would be wrong, not merely unquantified (found running the shell, milestone
 review F4).
 
 NOTE: *"with a stack trace on request" is built (M7).* The request mechanism this note once
-had none of is `/set fire.stack-trace true` — `Settings` (`D-18`) grew a boolean-typed entry
+had none of is `/set fire.stack-trace true` - `Settings` (`D-18`) grew a boolean-typed entry
 alongside `table.max-width`, and `TextRenderer` appends the carried exception's own stack
 trace to `FireFailed`/`AgendaGroupFireFailed`'s rendering when it is on, exactly the rule
 name and message alone otherwise (the previously-shipped default, unchanged). The exception
-was never lost — it always rode on `Outcome.FireFailed.cause()` — only the rendering-layer
+was never lost - it always rode on `Outcome.FireFailed.cause()` - only the rendering-layer
 request mechanism was missing, and now exists.
 
 NOTE: This is the story that makes `solution-design.adoc`'s `C-10` (a fact inserted but never
 fired over is matched twice by the first rule later added for it) reachable by a real user
-for the first time — `/insert` (`US-16`) made the first half of the trigger sequence
+for the first time - `/insert` (`US-16`) made the first half of the trigger sequence
 reachable, `/fire` is the second. Resolved for real callers as part of this story's own
 build, not merely documented further; see `docs/tasks/M1/us-21.adoc`.
 
@@ -1561,17 +1561,17 @@ Scenario: Salience is honoured
 
 NOTE: *Installing a rule carrying `agenda-group`/`ruleflow-group` re-arms every fact already
 present, not only against the new rule.* `solution-design.adoc` `C-11`'s own correction found
-the only way to make the attribute work at all is a session replacement — the live session is
+the only way to make the attribute work at all is a session replacement - the live session is
 disposed and a fresh one takes over, with every fact re-inserted by the same object reference.
 `C-19` (`solution-design.adoc`) is what that costs: a session cannot be handed an agenda, so
 every carried-over fact is eligible to match and fire again, against *every* rule it had
 already fired over, not only the one whose installation triggered the swap. None of this
 story's own four scenarios exercises that shape (each installs a grouped rule before any fact
 is live, or fires one already installed), so it was not obvious from the acceptance criteria
-alone — stated here because `P-1` requires it stated somewhere, and reported to the author
+alone - stated here because `P-1` requires it stated somewhere, and reported to the author
 through `Outcome.SessionRefreshed`, naming how many facts were carried over, whenever it
 actually happens. A rule/query/type submission that carries no such attribute is completely
-unaffected — this is the one construct in the whole language that costs a session replacement
+unaffected - this is the one construct in the whole language that costs a session replacement
 to define, and it costs it *only when defined*, never on every later `/fire`.
 
 '''
@@ -1669,7 +1669,7 @@ drl> /query Person($n : name, $a : age) and Order(buyer == $n, $t : total)
 ----
 
 NOTE: *"Named and ad-hoc forms are distinguished"* has no named form to distinguish from
-until `US-10` (define named queries) exists — no query can be defined by name yet, so the
+until `US-10` (define named queries) exists - no query can be defined by name yet, so the
 "defined query name" branch of this scenario is currently unreachable, not merely untested.
 `/query`'s entire argument is read as ad-hoc patterns for as long as that remains true;
 `US-23` picks the dispatch back up once a named query can actually be typed.
@@ -1677,18 +1677,18 @@ until `US-10` (define named queries) exists — no query can be defined by name 
 NOTE: *"Matches are shown as a table with a column per bound variable"* is built here only
 to the depth this story's own transcript needs: an aligned table with a `"N row(s)"` footer.
 Wide-value truncation, `--wrap`/`--vertical`, the exact wording for an empty result, and a
-test proving row order is stable across two runs of the same query are `US-25`'s own scope —
+test proving row order is stable across two runs of the same query are `US-25`'s own scope -
 see that story's "Wide values" and "Empty result" scenarios.
 
 NOTE: *"The shell binds each pattern's fact implicitly"* reaches an unbound base pattern
-anywhere in the LHS except inside `not`, `exists` or `forall` — verified that a binding there,
+anywhere in the LHS except inside `not`, `exists` or `forall` - verified that a binding there,
 explicit or synthetic, compiles but cannot be read back at all (`QueryResultsRow.get` throws),
 because `not`/`exists`/`forall` semantically have nothing to bind, not because
 `drools-drl-parser` cannot reach that far. See `solution-design.adoc` `D-10` and
 `docs/tasks/M1/us-24.adoc` task `T2`.
 
 NOTE: *"The error is reported as in US-15"* still means a located `Outcome.Diagnostic`, but
-an ad-hoc query is never a `Snippet` (`solution-design.adoc` `D-10`) — it has no snippet id
+an ad-hoc query is never a `Snippet` (`solution-design.adoc` `D-10`) - it has no snippet id
 for the diagnostic to carry, unlike every other rejection this shell reports.
 
 === US-25 Read results as a table
@@ -1723,23 +1723,23 @@ Scenario: Deterministic ordering
   Then the rows appear in the same order both times
 ----
 
-NOTE: *Flag placement.* A flag, when present, is `/query`'s argument's leading token —
-`"/query --wrap <patterns>"`, `"/query --vertical <patterns>"` — the same position
+NOTE: *Flag placement.* A flag, when present, is `/query`'s argument's leading token -
+`"/query --wrap <patterns>"`, `"/query --vertical <patterns>"` - the same position
 `"/reset --facts"` already uses for a leading option. Not trailing: patterns are free-form DRL
 and may contain anything after the first token, so a flag appearing after them would be
 ambiguous with pattern text. `--wrap` and `--vertical` are mutually exclusive; both together
 is refused with a located error naming the conflict, never "last one wins". Neither flag
-changes how the ad-hoc query itself is compiled or matched — only how `TextRenderer` lays out
+changes how the ad-hoc query itself is compiled or matched - only how `TextRenderer` lays out
 what `QueryRunner` already found.
 
 NOTE: *Table width.* Read from the real terminal (`Terminal.getWidth()`), the same way the
-shell already decides whether colour is enabled (`US-36`) — never a `/set table.max-width`
+shell already decides whether colour is enabled (`US-36`) - never a `/set table.max-width`
 override, since `US-11a` is not built in this milestone. A terminal reporting width `0` (a
 dumb terminal, or output piped to a file) falls back to a fixed default of `80`.
 
 NOTE: *Truncation is per value, not per table.* "A value is too wide for the terminal" is
 read literally: a single rendered cell longer than the table width is shortened to
-`width - 3` characters plus three ASCII dots, `"..."` — this project's plain-ASCII register,
+`width - 3` characters plus three ASCII dots, `"..."` - this project's plain-ASCII register,
 the same one the diagnostic caret already uses. Column widths are never redistributed to
 squeeze a table narrower than its columns' combined width; only an individual overlong value
 is shortened. `--wrap` renders every value in full at the cost of a line the terminal itself
@@ -1748,7 +1748,7 @@ width to exceed.
 
 NOTE: *Empty result under each layout.* The default and `--wrap` layouts print the column
 headers, then `"0 row(s)"`, exactly as the "Empty result" scenario states. `--vertical` has no
-header row of its own — each row already carries its own column names beside its values — so
+header row of its own - each row already carries its own column names beside its values - so
 an empty result there is `"0 row(s)"` alone.
 
 See `docs/tasks/M1/us-25.adoc` for the task breakdown that built the above.
@@ -1789,12 +1789,12 @@ Scenario: Empty session
 ----
 
 NOTE: *Kind* filters on the plural noun a rule author would use for what a snippet defines,
-not the DRL keyword — `types` for `declare` (a `declare` block defines a *type*), `rules` for
+not the DRL keyword - `types` for `declare` (a `declare` block defines a *type*), `rules` for
 `rule`, and the same pattern for `query`/`function`/`global`/`import` once each has an
 installable snippet (`US-09`/`US-10`/`US-11`); filtering on a kind with nothing installed yet
 reports the same "nothing is defined" the empty scenario does, not an error naming the kind
 unsupported. *Source text* in the default listing is the snippet's own first line (e.g.
-`declare Person`, `rule "adult"`) — enough to recognize which snippet is which — and the
+`declare Person`, `rule "adult"`) - enough to recognize which snippet is which - and the
 complete, verbatim, multi-line text is what `/list <id>` alone shows in full; this mirrors
 `US-20`'s existing `/facts` (one-line-per-fact table) versus `/facts $N` (one fact's full
 detail) split rather than inventing a new one. *"Rejected"* in "superseded and rejected
@@ -1838,18 +1838,18 @@ Scenario: Drop an unknown snippet
   Then an error is reported and nothing changes
 ----
 
-NOTE: The original "Drop a type still in use" scenario bundled two triggers — live facts, or a
-dependent rule — under one consequence: warn, then confirm-or-`--force`. Measured against the
+NOTE: The original "Drop a type still in use" scenario bundled two triggers - live facts, or a
+dependent rule - under one consequence: warn, then confirm-or-`--force`. Measured against the
 shipped engine (`solution-design.adoc` `C-16`, `docs/tasks/M3/milestone-knowing-the-session.adoc`'s
 own `<<cascade>>`), only the first trigger can actually reach that consequence. When a rule
 still references the type, the engine rejects the removal outright and rolls it back with no
-side effect at all — there is no state in which the type is gone and a snippet is "broken" for
+side effect at all - there is no state in which the type is gone and a snippet is "broken" for
 `--force` to push through, so nothing is left for a confirmation to authorise. The two
 scenarios above replace the one: live facts alone are safe to proceed past, once confirmed (or
-forced) — retracting them is non-destructive (`C-16`: they stay readable and retractable
-throughout) — while a rule dependency is a flat refusal naming exactly what to drop first,
+forced) - retracting them is non-destructive (`C-16`: they stay readable and retractable
+throughout) - while a rule dependency is a flat refusal naming exactly what to drop first,
 never a cascade. A type with both a rule dependency and live facts is asked to confirm the
-facts, then still refused if the rule dependency is discovered at that point — confirming an
+facts, then still refused if the rule dependency is discovered at that point - confirming an
 attempt is not a guarantee it succeeds, the same honest limit any such prompt has.
 
 === US-28 Inspect the compiled rule base
@@ -1878,19 +1878,19 @@ Scenario: List types
 ----
 
 NOTE: *Salience and agenda group* are read from the compiled rule's own internal
-representation, not `kie-api`'s public `Rule` (which exposes neither) — measured identical
+representation, not `kie-api`'s public `Rule` (which exposes neither) - measured identical
 under both engine profiles this project ships (`solution-design.adoc` `C-15`), and falls back
 to reporting nothing for either rather than throwing if a future engine upgrade ever changes
 that internal shape. An agenda group a rule's author never wrote (the engine's own default)
 renders as `(default)`, never the literal internal marker, so a rule is never shown as though
 someone assigned it a group they did not. *Snippet id* is `SnippetStore`'s own concept, not
-the engine's, exactly as `US-26` already established for `/list` — `/rules` and `/rules
+the engine's, exactly as `US-26` already established for `/list` - `/rules` and `/rules
 <name>` each join the two. *Attributes* for `/rules <name>` are salience, agenda group,
-`no-loop` and `lock-on-active` — the ones most likely to be forgotten once set, since they
-change behaviour silently — plus the dialect; *source* is the snippet's own verbatim text,
+`no-loop` and `lock-on-active` - the ones most likely to be forgotten once set, since they
+change behaviour silently - plus the dialect; *source* is the snippet's own verbatim text,
 the same one `/list <id>` already shows. *Imports* are summarised by count from
 `SnippetStore`, since `kie-api`'s `KiePackage` has no concept of an import at all; until
-`US-06` ships, that count is always zero — the same "zero until the story ships" `US-26`
+`US-06` ships, that count is always zero - the same "zero until the story ships" `US-26`
 already accepted for a kind with no installable snippet yet. Until `US-06` ships, every
 listed type's origin in `/types` is `declared`; there is nothing yet for `imported` to mean.
 
@@ -1932,14 +1932,14 @@ Scenario: Unwritable target
   Then the failure is reported with the path and the reason, and no partial file is left
 ----
 
-NOTE: *The documented default package* is `rules` — distinct from `shell`, the internal
+NOTE: *The documented default package* is `rules` - distinct from `shell`, the internal
 package name every `KieFileSystem` resource carries (`ResourceNamer.PACKAGE`), so an exported
 file never leaks this project's own implementation detail into whatever the user's project
 calls its own rules. *"The imports and types they need"* is resolved the same way this
 project already decides whether a fact's type is still referenced elsewhere (`Shell`'s own
 `mentionsTypeName`, a word-boundary text scan, not a DRL-AST dependency graph): each
 explicitly named snippet's own verbatim source is scanned for every other active snippet's
-defined name; a direct mention pulls that snippet in, one level only — not transitively (a
+defined name; a direct mention pulls that snippet in, one level only - not transitively (a
 pulled-in type's own `extends` clause, say, is not itself followed). Cheaper than parsing,
 and consistent with this project's own `D-6` choice to scan for completeness and reach for a
 real parser only where scanning cannot answer the question. *`/set package` is built (M7).*
@@ -1983,45 +1983,45 @@ Scenario: Missing or unreadable file
 
 NOTE: *A file's own `package` declaration is read and skipped, never installed.* Every
 resource this shell builds carries the fixed internal package `shell`
-(`solution-design.adoc` `D-1`), which `/set package` (`US-29`, M7) never reaches — that
+(`solution-design.adoc` `D-1`), which `/set package` (`US-29`, M7) never reaches - that
 setting only ever names what `/save` writes into an exported file's own `package` line, and
-has no effect on this project's own internal resources. A leading `package <name>;` line —
-whatever name it carries, `rules` or a `/set package` override — is therefore recognized and
+has no effect on this project's own internal resources. A leading `package <name>;` line -
+whatever name it carries, `rules` or a `/set package` override - is therefore recognized and
 skipped exactly like a comment, not rejected and not installed. This is what makes the
 `/save` → `/open` round trip possible at all: without it, a file this shell itself wrote
 could not be read back.
 
 NOTE: *Blank lines, and lines whose first non-blank content is `//` or `#` or `/*`, are
-skipped — at the top level only, never inside a pending multi-line snippet, where a DRL
+skipped - at the top level only, never inside a pending multi-line snippet, where a DRL
 comment is part of the definition's own text and must reach the buffer unchanged.* This
 rule is stated once, in `Shell`'s own classification step, so it applies identically
 whether the line came from `/open`, from `US-35`'s `-f`/piped-script path, or was typed
-directly at the interactive prompt — a line consisting only of `// a note to self`, typed
+directly at the interactive prompt - a line consisting only of `// a note to self`, typed
 at `drl> `, is now silently accepted as a no-op, the same behaviour it would have inside
 a loaded file. This was, until this story, also a live defect with no file involved at
 all: a `//` comment typed as part of a pending `rule`/`declare`/`query` block was refused
 with a message about a pending snippet and never appended to the buffer, so the definition
-compiled successfully *without* the line the author typed — silently, under `--quiet`, with
+compiled successfully *without* the line the author typed - silently, under `--quiet`, with
 no message at all. Fixed as part of this story, ahead of `/open` reading its first file,
 since `/open`ing a commented `.drl` file with that defect still in place would delete the
 author's comments from every multi-line definition in it and report success.
 
-NOTE: *"The failure is reported with the file name and line number"* — the line number is
+NOTE: *"The failure is reported with the file name and line number"* - the line number is
 where the failing definition *began* in the file, not a merged coordinate combining the
 file's own line numbering with the definition's internal one. The definition's own
 compile diagnostic is reported exactly as `US-15` already specifies (located in the
 definition's own text, offset by `C-4`'s preamble arithmetic as always); the file line is
-reported alongside it, not folded into it — inventing one combined number would misreport
+reported alongside it, not folded into it - inventing one combined number would misreport
 whichever half it did not come from (`P-10`).
 
 NOTE: *"A summary states how many succeeded and how many failed"* counts DRL *definitions*
-— a `declare`, `rule`, `query`, `function`, `global` or `import` that reached the compiler
-— exactly as this scenario's own wording ("a definition in the file fails") specifies. A
+- a `declare`, `rule`, `query`, `function`, `global` or `import` that reached the compiler
+- exactly as this scenario's own wording ("a definition in the file fails") specifies. A
 `/command` line inside a loaded shell script runs exactly as it would if typed (the
 "Load a shell script" scenario above), and any error it produces is exactly the error that
 command would produce interactively; it is not additionally tallied into this summary,
 since no `Outcome` this shell returns marks a command's own result as pass/fail in general
-— only a rejected DRL submission has that shape today.
+- only a rejected DRL submission has that shape today.
 
 === US-31 Browse the command history
 
@@ -2081,7 +2081,7 @@ Scenario: Fast enough to be disposable
 ----
 
 NOTE: *"Launch via JBang" is discarded, moved to Appendix B (M7).* Every other scenario in
-this story is code this project builds and tests; this one's own blocker was never code —
+this story is code this project builds and tests; this one's own blocker was never code -
 `jbang drlshell@<org>` resolves against a published JBang catalog entry, a distribution
 action outside this project's own repository, no different in kind from publishing to Maven
 Central. `docs/tasks/M7/milestone-a-shell-you-can-live-in.adoc`'s own framing named it "the
@@ -2123,11 +2123,11 @@ Scenario: Completion never blocks
 ----
 
 NOTE: *"or /fire --agenda-group" and "or agenda groups are offered" are now proven, not merely
-reachable.* Both were unreachable at the time this story shipped — `/fire --agenda-group` did
-not exist yet (`US-22`, Wave 3) — and `ShellCompleter.dispatchArgumentCompletion`'s own "fire"
+reachable.* Both were unreachable at the time this story shipped - `/fire --agenda-group` did
+not exist yet (`US-22`, Wave 3) - and `ShellCompleter.dispatchArgumentCompletion`'s own "fire"
 case was left as a named, empty arm rather than an absent one for exactly this reason. Filled
 in once `US-22` shipped: every distinct agenda group some active rule declares, matching what
-was typed after the flag — the identical "surface arrives before the dedicated consumer" shape
+was typed after the flag - the identical "surface arrives before the dedicated consumer" shape
 `US-10`'s own deferred completion `NOTE` already accepted for `/query name`, closed the same
 way `US-23` closed that one.
 
@@ -2160,11 +2160,11 @@ Scenario: Unwritable history file
 ----
 
 NOTE: "Restore on start" and "Bounded and configurable" both name Up-arrow and Ctrl-R
-specifically, not `/history` (`US-31`) — deliberately. `/history`'s own listing keeps showing
+specifically, not `/history` (`US-31`) - deliberately. `/history`'s own listing keeps showing
 only the *current* session's input; a previous session's lines become reachable through raw
 recall (Up/Down/Ctrl-R) only. Confirmed by driving two real sessions against the same file,
 one after another: the second session's Up-arrow history holds the first session's own input
-verbatim, while `/list` and `/facts` in that same second session both come back empty —
+verbatim, while `/list` and `/facts` in that same second session both come back empty -
 "only the text of what was typed" is exact, not approximate.
 
 === US-35 Run a script non-interactively
@@ -2219,31 +2219,31 @@ Ann
 OK
 ----
 
-.An amended scenario, split into its own story — read both halves
+.An amended scenario, split into its own story - read both halves
 [NOTE]
 ====
-*What this story originally asked for.* "Machine-readable output — when `--format json` is
-passed, query results and command outcomes are emitted as JSON for downstream tooling" — one
+*What this story originally asked for.* "Machine-readable output - when `--format json` is
+passed, query results and command outcomes are emitted as JSON for downstream tooling" - one
 line among six, written as if it were this story's own small addition.
 
 *Correction, M6.* It is not small. `Outcome` is a sealed interface of over sixty record
 variants by the time this story is built, and `docs/constitution.adoc`'s `P-11` requires
-machine-readable output to be *versioned or additive only* from the moment it ships — once a
+machine-readable output to be *versioned or additive only* from the moment it ships - once a
 JSON shape is public, changing it breaks whatever CI pipeline depends on it. Designing that
 shape, for every variant, and committing to its stability, is a story in its own right, not a
 flag bolted onto this one.
 
-*What replaced it.* `US-35a`, immediately below. This story's own remaining scope — running a
+*What replaced it.* `US-35a`, immediately below. This story's own remaining scope - running a
 script or a pipe non-interactively, with the right exit status and the right stream for each
-kind of output — needs nothing from it and is complete without it.
+kind of output - needs nothing from it and is complete without it.
 ====
 
 NOTE: *"Interactive-only commands degrade cleanly" is now proven, not merely reachable.*
 Both examples it names exist (`/history`, `US-31`; `/edit`, `US-13`), and `/edit` is what
-made the scenario testable — proved at `ScriptDriverTest` rather than a new feature file,
+made the scenario testable - proved at `ScriptDriverTest` rather than a new feature file,
 since this story's own scope was never reachable through `ShellFixture` either
 (`docs/tasks/M7/us-13.adoc`'s own "Why no Cucumber feature file"). Reported as
-`Outcome.NoOp` (a warning), never a failure-shaped `Outcome` — this story's own "execution
+`Outcome.NoOp` (a warning), never a failure-shaped `Outcome` - this story's own "execution
 stops at the first failure unless `--keep-going`" would otherwise halt a script on the very
 command this scenario says must not even count as one.
 
@@ -2263,12 +2263,12 @@ Scenario: Machine-readable output
   Then query results and command outcomes are emitted as JSON for downstream tooling
 ----
 
-NOTE: Split out of `US-35` (see that story's own amendment note) once `Outcome`'s own size —
-sixty-plus sealed variants, each needing a stable, `P-11`-committed shape — made it clear this
+NOTE: Split out of `US-35` (see that story's own amendment note) once `Outcome`'s own size -
+sixty-plus sealed variants, each needing a stable, `P-11`-committed shape - made it clear this
 was never a one-line addition. Priority `Could`, unlike `US-35`'s own `Should`: nothing else in
 this document depends on it, and `US-35`'s worked example already shows a script's plain-text
 output is usable by a caller that only needs an exit status, which is most of what CI actually
-needs. Deliberately left unscoped beyond the one scenario the original text already had — the
+needs. Deliberately left unscoped beyond the one scenario the original text already had - the
 shape of a JSON `Outcome` encoding is this story's own design work, not something to pre-judge
 here.
 
@@ -2276,14 +2276,14 @@ NOTE: *The shape, decided.* `docs/tasks/M7/milestone-a-shell-you-can-live-in.ado
 `<<json>>` decision named two candidates and left the choice to this story: one JSON shape per
 `Outcome` variant (`P-11` then freezes fifty-nine of them forever), or a small versioned
 envelope with a documented core and a generic tail. The envelope was built: every `Outcome`
-gets `{"v":1,"ok":…,"kind":…,"message":…}` — `message` is the identical text a text-format run
+gets `{"v":1,"ok":…,"kind":…,"message":…}` - `message` is the identical text a text-format run
 would print, always present regardless of `--quiet` (a downstream consumer needs one object per
 line, deterministically; `--quiet` is a text-formatting nicety with nothing to say about
 structured output). A stated, documented subset carries real structured fields on top:
 `QueryResult` (this story's own named example), every `/fire`-shaped outcome (`RulesFired`,
-`FireFailed`, `AgendaGroupFired`, `AgendaGroupFireFailed` — the other primary machine-actionable
+`FireFailed`, `AgendaGroupFired`, `AgendaGroupFireFailed` - the other primary machine-actionable
 signal), and `Rejected` (the primary failure diagnostic a CI pipeline needs a line/column from).
-Every other variant is left to the envelope alone, named as such rather than silently — the
+Every other variant is left to the envelope alone, named as such rather than silently - the
 milestone plan's own "not acceptable" clause, met by stating the boundary rather than letting a
 future reader discover it by omission. `docs/solution-design.adoc`'s own `D-12` is corrected in
 place to match.
@@ -2323,38 +2323,38 @@ Scenario: Quiet mode
 
 [NOTE]
 ====
-*"Channel," defined — amended before implementation began, per `P-1`.* The four channels this
+*"Channel," defined - amended before implementation began, per `P-1`.* The four channels this
 story names are not choices of colour, they are four different *kinds* of output, distinguished
 by a stable, plain-ASCII marker that survives colour being disabled, coloured as an enhancement
 when it is not:
 
-* *Shell messages* — an ordinary confirmation, a listing, a query result: the shell's own
+* *Shell messages* - an ordinary confirmation, a listing, a query result: the shell's own
   successful report of what it did. Unmarked; this is the baseline every other channel is
   distinguished *from*.
-* *Warnings* — every `NoOp` this shell returns, uniformly: the same shape US-19's own "a
+* *Warnings* - every `NoOp` this shell returns, uniformly: the same shape US-19's own "a
   pattern matching nothing is a warning, not an error" already establishes for one case,
   generalised to all of them. Marked `Warning: `, coloured yellow when colour is enabled. Still
-  suppressed by `--quiet`, exactly as an ordinary confirmation is — a `NoOp` is not an error,
+  suppressed by `--quiet`, exactly as an ordinary confirmation is - a `NoOp` is not an error,
   and this story's own "Quiet mode" scenario does not name warnings among what survives it.
-* *Errors* — every outcome that reports a genuine failure (`Rejected`, an unknown command, a
+* *Errors* - every outcome that reports a genuine failure (`Rejected`, an unknown command, a
   refused `/drop`/`/save`/`/classpath`, and every other shape this document already calls an
-  error). Marked `Error: `, coloured red when colour is enabled — the marker `Rejected`'s own
+  error). Marked `Error: `, coloured red when colour is enabled - the marker `Rejected`'s own
   diagnostic already uses, now applied uniformly rather than to some error shapes and not
   others.
-* *Rule consequence output* — whatever a rule's own consequence writes (typically
+* *Rule consequence output* - whatever a rule's own consequence writes (typically
   `System.out.println`) while `/fire` runs. The one channel this shell does not author and
   therefore cannot colour from the inside; it can only be *framed*: `/fire` captures the
-  process's own standard output for the duration of `fireAllRules()` — the identical technique
+  process's own standard output for the duration of `fireAllRules()` - the identical technique
   `solution-design.adoc` `C-5` already uses around a *build*, a second window on the same
-  mechanism — and each captured line is marked `> `, coloured cyan when colour is enabled, and
+  mechanism - and each captured line is marked `> `, coloured cyan when colour is enabled, and
   shown *before* the "N rule(s) fired" summary, matching this story's own worked transcript
-  order. A consequence that writes nothing produces no frame at all — not an empty one — the
+  order. A consequence that writes nothing produces no frame at all - not an empty one - the
   same "nothing is truncated or capped, and nothing is invented, silently" discipline `P-8`
   already requires elsewhere.
 
 *Interactive mode keeps its one stream* (`P-9`'s own reasoning: JLine owns the terminal, and a
 raw `System.err` write beside it cannot be sequenced against the prompt). The marker is what
-carries the distinction there; script mode's own stdout/stderr split (`US-35`) is unaffected —
+carries the distinction there; script mode's own stdout/stderr split (`US-35`) is unaffected -
 `Outcome.isFailure()` still routes an error to stderr, and its text there carries the identical
 `Error: ` marker, so the two modes agree on what an error *looks like*, not only on which
 channel it exits through.
@@ -2398,17 +2398,17 @@ channel it exits through.
 The following are deliberately excluded so that the first version stays small. They are
 recorded here so that the design does not accidentally preclude them.
 
-* *CEP and temporal reasoning* — `@role(event)`, entry points, sliding windows, a
+* *CEP and temporal reasoning* - `@role(event)`, entry points, sliding windows, a
   pseudo-clock and a `/advance <duration>` command. The session uses a realtime clock.
-* *Persisting working memory* — `/save` writes DRL only. Restoring a populated session
+* *Persisting working memory* - `/save` writes DRL only. Restoring a populated session
   is done by re-running a shell script (US-35).
-* *Truth maintenance inspection* — logical insertions work as the engine implements
+* *Truth maintenance inspection* - logical insertions work as the engine implements
   them, but there is no `/why` command explaining why a fact or activation exists.
-* *Decision tables and DMN* — spreadsheet, DSL/DSLR and DMN resources are not loadable.
-* *Multiple concurrent sessions* — one `KieSession` per shell process.
-* *Remote attach* — inspecting a running application's session over the network.
-* *Rule-level debugging* — breakpoints, stepping into a consequence.
-* *Launch via JBang* — `jbang drlshell@<org>`, discarded from US-32 (M7). Its blocker
+* *Decision tables and DMN* - spreadsheet, DSL/DSLR and DMN resources are not loadable.
+* *Multiple concurrent sessions* - one `KieSession` per shell process.
+* *Remote attach* - inspecting a running application's session over the network.
+* *Rule-level debugging* - breakpoints, stepping into a consequence.
+* *Launch via JBang* - `jbang drlshell@<org>`, discarded from US-32 (M7). Its blocker
   is publication, not code: it needs a published JBang catalog entry, a distribution action
   outside this project's own repository, unlike `--drl`/`--classpath`/`-f`, which US-32
   already ships. Revisit if this project ever publishes a catalog entry; nothing in
@@ -2417,8 +2417,8 @@ recorded here so that the design does not accidentally preclude them.
 == Appendix C: Open Technical Questions
 
 . *Fact handle sigil.* Handle ids are written `$1`, `$2`. DRL already uses `$` for
-  variable bindings. The two never occupy the same syntactic position — handles appear
-  only as arguments to `/update`, `/delete` and `/facts` — but if the lexer proves
+  variable bindings. The two never occupy the same syntactic position - handles appear
+  only as arguments to `/update`, `/delete` and `/facts` - but if the lexer proves
   ambiguous in practice, switch to `#1` before the syntax is documented publicly.
 . *Compilation strategy.* Executable model versus the DRL parser at runtime. The
   executable-model path is faster to fire but needs a code-generation step per
@@ -2432,7 +2432,7 @@ recorded here so that the design does not accidentally preclude them.
   invent values the author never wrote, which is the opposite of the whole-value discipline
   `/insert` and `/update` follow.
 . *Resolved.* `/insert` and `/update` accept either an assignment list,
-  `Person(name = "Ann", age = 30)`, or any Java expression yielding an object —
+  `Person(name = "Ann", age = 30)`, or any Java expression yielding an object -
   `new Person("Ann", 30)`, `Invoice.builder()…build()`, `Coord.of(7, 8)`. Immutable types,
   records and builder-built values therefore need no special support. See US-16, US-17.
 . *Expression evaluation for `/eval` and `/global`.* MVEL (consistent with DRL

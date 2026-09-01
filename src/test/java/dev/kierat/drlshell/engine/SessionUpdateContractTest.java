@@ -17,7 +17,7 @@ import org.kie.api.runtime.rule.FactHandle;
  *
  * <p>`/update` states a fact's new value in full and the shell swaps the object behind the
  * existing handle. That is only defensible because the engine treats it as a modification
- * rather than a retraction and an insertion — which is what the first test here asserts. The
+ * rather than a retraction and an insertion - which is what the first test here asserts. The
  * second asserts the opposite kind of fact: the engine will happily let a fact change type,
  * so the shell has to refuse that itself.
  */

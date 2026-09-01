@@ -15,7 +15,7 @@ import dev.kierat.drlshell.Shell;
 import dev.kierat.drlshell.engine.RuleBase;
 
 /**
- * T3 (US-16): {@link FactHandleRegistry} in isolation — the bidirectional map between a shell
+ * T3 (US-16): {@link FactHandleRegistry} in isolation - the bidirectional map between a shell
  * id ({@code $1}, {@code $2}, …) and a Drools {@link FactHandle}. Real {@link FactHandle}
  * instances are sourced from a live {@link Shell}'s session (no mocking library is on this
  * project's classpath, and a hand-rolled fake would not be a genuine {@code FactHandle}
@@ -98,7 +98,7 @@ class FactHandleRegistryTest {
     }
 
     @Test
-    @DisplayName("an id, once assigned, keeps its position in entries() — the same "
+    @DisplayName("an id, once assigned, keeps its position in entries() - the same "
             + "monotonic discipline idsAreMonotonicAndNeverReused already proves for assign")
     void entriesKeepsIdsInTheOrderTheyWereAssigned() {
         FactHandleRegistry registry = new FactHandleRegistry();
@@ -120,7 +120,7 @@ class FactHandleRegistryTest {
 
     @Test
     @DisplayName("US-20 amendment: reconcile() assigns an id to a handle the registry never "
-            + "saw through assign() — the shape a rule's own consequence leaves behind, "
+            + "saw through assign() - the shape a rule's own consequence leaves behind, "
             + "insertLogical included, since the engine hands that handle to the consequence "
             + "rather than to the shell")
     void reconcileAssignsIdsToHandlesNeverPassedToAssign() {
@@ -334,10 +334,10 @@ class FactHandleRegistryTest {
 
     @Test
     @DisplayName("US-22: remapAfterSessionReplacement points $N at the new handle, using two "
-            + "genuinely different sessions' own real FactHandles — never a handle from the "
+            + "genuinely different sessions' own real FactHandles - never a handle from the "
             + "same session twice, which would not exercise the identity-keyed lookup this "
             + "method depends on (two FactHandles from different sessions can be equal to "
-            + "each other, measured while building this — see RuleBase's own C-11 section)")
+            + "each other, measured while building this - see RuleBase's own C-11 section)")
     void remapAfterSessionReplacementPointsIdsAtTheNewHandle() {
         try (Shell otherShell = new Shell()) {
             FactHandleRegistry registry = new FactHandleRegistry();
@@ -352,7 +352,7 @@ class FactHandleRegistryTest {
     }
 
     @Test
-    @DisplayName("an id whose handle is not among the remapped pairs is left untouched — its "
+    @DisplayName("an id whose handle is not among the remapped pairs is left untouched - its "
             + "fact was already retracted before the swap, and the stale handle it holds is "
             + "already the \"not live\" signal every caller treats it as (measured directly: "
             + "a new session answers null for a handle from a disposed one, never throws)")

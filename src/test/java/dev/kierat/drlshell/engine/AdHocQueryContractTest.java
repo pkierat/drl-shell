@@ -14,7 +14,7 @@ import org.kie.api.runtime.rule.QueryResultsRow;
 
 /**
  * Pins what {@code KieSession.getQueryResults} actually returns for a transient, ad-hoc
- * query (solution-design.adoc D-10) — verified against this project's own {@code kie-api}
+ * query (solution-design.adoc D-10) - verified against this project's own {@code kie-api}
  * version (US-24 task T2, P-3), not assumed from `IncrementalRuleBaseTest`'s own
  * {@code transientQueryRoundTrip}, which only ever exercised one bound field and never
  * checked row count, identifier order, or a query added before a matching fact was ever
@@ -110,7 +110,7 @@ class AdHocQueryContractTest {
 
             List<String> identifiers = List.of(fixture.session().getQueryResults("$adhoc$2").getIdentifiers());
             assertThat(identifiers)
-                    .as("found empirically: NOT [$p, $n, $a] (declaration order) — $p, the "
+                    .as("found empirically: NOT [$p, $n, $a] (declaration order) - $p, the "
                             + "whole-fact binding declared first, does not sort first. A caller "
                             + "must not treat this array's order as the pattern's own "
                             + "declaration order (solution-design.adoc D-10's own warning)")
@@ -158,7 +158,7 @@ class AdHocQueryContractTest {
     /**
      * Found spiking `US-24` task `T2`: `C-10` (a fact inserted but never fired over is matched
      * twice by the first construct later added for it) is not specific to a rule. It reproduces
-     * identically for a query — the first ad-hoc query added incrementally for a type double
+     * identically for a query - the first ad-hoc query added incrementally for a type double
      * -counts every fact of that type still waiting on its first fire, whether or not the
      * query's own pattern carries a binding.
      */
@@ -176,7 +176,7 @@ class AdHocQueryContractTest {
             FactType type = fixture.factType("Person");
             session.insert(person(type, "Ann", 30));
             session.insert(person(type, "Bob", 40));
-            // Deliberately no fireAllRules() here — the exact C-10 trigger sequence.
+            // Deliberately no fireAllRules() here - the exact C-10 trigger sequence.
 
             fixture.write("adhoc", """
                     package shell;
@@ -215,7 +215,7 @@ class AdHocQueryContractTest {
             fixture.promote();
 
             assertThat(rowCount(fixture.session().getQueryResults("$adhoc$5")))
-                    .as("this rules out 'no binding' as C-10's own trigger for a query — it is "
+                    .as("this rules out 'no binding' as C-10's own trigger for a query - it is "
                             + "the same defect as the rule case, about a new terminal node "
                             + "meeting facts no prior construct has propagated through, not "
                             + "about whether the pattern happens to bind anything")
@@ -225,7 +225,7 @@ class AdHocQueryContractTest {
         }
 
         @Test
-        @DisplayName("priming with fireAllRules() once, before the query is added, closes it — C-10's own fix")
+        @DisplayName("priming with fireAllRules() once, before the query is added, closes it - C-10's own fix")
         void primingBeforeTheQueryIsAddedClosesIt() {
             SessionFixture fixture = new SessionFixture();
             fixture.write("declare-person", DECLARE_PERSON);

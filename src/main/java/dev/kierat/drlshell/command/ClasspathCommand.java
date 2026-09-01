@@ -1,4 +1,4 @@
-package dev.kierat.drlshell;
+package dev.kierat.drlshell.command;
 
 import java.io.IOException;
 import java.net.URLClassLoader;
@@ -12,6 +12,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Supplier;
 
+import dev.kierat.drlshell.Outcome;
+import dev.kierat.drlshell.Shell;
 import dev.kierat.drlshell.definitions.ResourceNamer;
 import dev.kierat.drlshell.definitions.Snippet;
 import dev.kierat.drlshell.definitions.SnippetId;
@@ -20,40 +22,40 @@ import dev.kierat.drlshell.engine.RuleBase;
 import dev.kierat.drlshell.engine.RuleBaseInspector;
 
 /**
- * {@code /classpath [add <path>]} (US-04): the registry's thirteenth entry, and the first
- * command that can extend what the session is able to compile against at all.
+ * {@code /classpath [add <path>]}: the first command that can extend what the session is able
+ * to compile against at all.
  *
- * <h2>Try, then append — and why it cannot be the other way round</h2>
+ * <h2>Try, then append - and why it cannot be the other way round</h2>
  *
- * {@code D-11}'s session classloader is append-only, and {@code C-18} is the cost that design
- * did not originally know it had: an appended entry can stop resources that had <em>already
- * built</em> from compiling — a rival class sharing a declared type's binary name is enough —
- * and it cannot be withdrawn. The live session survives the append itself; it is every
- * subsequent submission that fails, blaming resources the author never touched.
+ * The session classloader is append-only, and that has a cost: an appended entry can stop
+ * resources that had <em>already built</em> from compiling - a rival class sharing a declared
+ * type's binary name is enough - and it cannot be withdrawn. The live session survives the
+ * append itself; it is every subsequent submission that fails, blaming resources the author
+ * never touched.
  *
  * <p>So this command never appends first. It builds the current snippet set against a
  * throwaway classloader carrying the candidate entry ({@link RuleBase#probeWith}), and
  * appends only if that build is clean. A breaking entry is named, refused, and nothing
- * changes — {@code P-6} in full, which no other ordering can deliver for an irreversible
- * operation. The author who wants the entry regardless starts a fresh session, which is the
- * escape hatch {@code D-11} already documents; the refusal says so.
+ * changes - no other ordering can deliver that for an irreversible operation. The author who
+ * wants the entry regardless starts a fresh session, which is the escape hatch a rejection
+ * points to.
  *
- * <p>The alternative designs — append then quarantine the casualties under a fourth
- * {@code SnippetStatus}, or swap the whole session onto a new classloader — are recorded in
- * {@code docs/tasks/M4/us-04.adoc}, with why neither was built.
+ * <p>Two alternative designs were considered and rejected: appending unconditionally and
+ * quarantining the casualties under a fourth snippet status, or swapping the whole session
+ * onto a new classloader on every append.
  */
 final class ClasspathCommand implements ShellCommand {
 
-    // D-22: a Supplier, never the RuleBase itself — a rule base captured at construction is the
-    // one /reset would have thrown away.
+    // A Supplier, never the RuleBase itself - a rule base captured at construction is the one
+    // /reset would have thrown away.
     private final Supplier<RuleBase> ruleBaseSupplier;
     private final RuleBaseInspector inspector;
     private final SnippetStore snippetStore;
 
-    ClasspathCommand(Supplier<RuleBase> ruleBase, RuleBaseInspector inspector, SnippetStore snippetStore) {
-        this.ruleBaseSupplier = ruleBase;
-        this.inspector = inspector;
-        this.snippetStore = snippetStore;
+    ClasspathCommand(Shell shell) {
+        this.ruleBaseSupplier = shell::ruleBase;
+        this.inspector = shell.ruleBaseInspector();
+        this.snippetStore = shell.snippetStore();
     }
 
     @Override
@@ -88,14 +90,14 @@ final class ClasspathCommand implements ShellCommand {
             return new Outcome.ClasspathListed(ruleBase().classLoader().entries());
         }
         if (trimmed.equals("add")) {
-            return new Outcome.NoOp("/classpath add needs a path — " + example());
+            return new Outcome.NoOp("/classpath add needs a path - " + example());
         }
         if (trimmed.startsWith("add ")) {
             return add(trimmed.substring("add ".length()).strip());
         }
         // The same shape ListCommand's own unrecognized-argument branch uses: name what was
         // given rather than guess what was meant.
-        return new Outcome.NoOp("'" + trimmed + "' is not a recognized /classpath argument — "
+        return new Outcome.NoOp("'" + trimmed + "' is not a recognized /classpath argument - "
                 + "expected nothing, or 'add <path>'");
     }
 
@@ -114,8 +116,8 @@ final class ClasspathCommand implements ShellCommand {
                     entry.toString(), "already on the session classpath", List.of());
         }
 
-        // C-18: the whole point of this story's design. Nothing below this line touches the
-        // live classloader unless the candidate build came back clean.
+        // The whole point of this class's design. Nothing below this line touches the live
+        // classloader unless the candidate build came back clean.
         try (URLClassLoader candidate = ruleBase().classLoader().withCandidate(entry)) {
             RuleBase.BuildResult probe = ruleBase().probeWith(candidate);
             if (probe instanceof RuleBase.BuildResult.Rejected(var failures)) {
@@ -125,7 +127,7 @@ final class ClasspathCommand implements ShellCommand {
             }
         } catch (IOException e) {
             // Closing a classloader that was only ever read from. Nothing was appended, so
-            // the session is untouched either way; report it rather than swallow it (P-10).
+            // the session is untouched either way; report it rather than swallow it.
             return new Outcome.ClasspathRejected(
                     entry.toString(), "could not be examined: " + e.getMessage(), List.of());
         }
@@ -142,7 +144,7 @@ final class ClasspathCommand implements ShellCommand {
      * whole-project {@code buildAll()} follows the resources themselves.
      *
      * <p>A failure whose path this shell never wrote keeps its raw path as its name and no id,
-     * rather than being dropped or given a manufactured one (P-10).
+     * rather than being dropped or given a manufactured one.
      */
     private List<Outcome.BrokenSnippet> brokenSnippets(List<RuleBase.BuildFailure> failures) {
         Map<String, List<String>> reasonsByPath = new LinkedHashMap<>();
@@ -163,7 +165,7 @@ final class ClasspathCommand implements ShellCommand {
         return broken;
     }
 
-    /** The live rule base, resolved afresh at every use — D-22. */
+    /** The live rule base, resolved afresh at every use. */
     private RuleBase ruleBase() {
         return ruleBaseSupplier.get();
     }

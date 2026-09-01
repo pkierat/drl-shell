@@ -241,7 +241,7 @@ class FactValueContractTest {
             assertThatThrownBy(() -> evaluate(
                     "with (new PersonRecord(\"Eve\", 30)) { name = \"Nope\" }", context))
                     .as("the diagnostic names java.lang.String, the value's type, not the "
-                            + "target's — which is why D-9 evaluates values individually")
+                            + "target's - which is why D-9 evaluates values individually")
                     .isInstanceOf(RuntimeException.class);
         }
 

@@ -12,14 +12,14 @@ import dev.kierat.drlshell.Outcome;
  *
  * <p>Reuses {@code InsertFactsSteps}' {@code "I type {string}"} step, {@code
  * DeclareFactTypesSteps}' {@code "a type {string} has already been declared:"} step, and
- * {@code DefineRulesSteps}' {@code "a rule {string} already exists:"} step — none of those
+ * {@code DefineRulesSteps}' {@code "a rule {string} already exists:"} step - none of those
  * are this story's own concern to re-implement, the same reuse discipline every prior
  * story's steps in this milestone already document.
  *
  * <p>Written after {@code Shell} already dispatches {@code /rules}/{@code /types} for real
- * (US-28 tasks T3–T6) — the same deviation from P-2's "written first" discipline every prior
+ * (US-28 tasks T3–T6) - the same deviation from P-2's "written first" discipline every prior
  * acceptance suite already names. What still holds: every scenario below was watched failing
- * — undefined, for every step this class defines — before this class existed, and run and
+ * - undefined, for every step this class defines - before this class existed, and run and
  * seen to pass against the real implementation afterwards, under both engine profiles.
  */
 public class InspectRuleBaseSteps {
@@ -63,7 +63,7 @@ public class InspectRuleBaseSteps {
     /**
      * Both halves, since US-06 made the second one real: until an import could exist, this
      * scenario passed on the declared half alone and {@code TypeOrigin.IMPORTED} was
-     * unreachable. The scenario's own wording — "declared *and* imported" — is now asserted in
+     * unreachable. The scenario's own wording - "declared *and* imported" - is now asserted in
      * full.
      */
     @Then("declared and imported types are listed with their fields and their origin")

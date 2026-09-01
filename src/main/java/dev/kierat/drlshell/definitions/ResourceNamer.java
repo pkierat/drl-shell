@@ -5,31 +5,30 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Maps a {@link SnippetId} to its location in the in-memory {@code KieFileSystem}, and
- * back (solution-design.adoc D-1) — {@code DiagnosticMapper} (task T6) needs the inverse to
- * resolve an engine diagnostic back to the snippet the user actually typed.
+ * Maps a {@link SnippetId} to its location in the in-memory {@code KieFileSystem}, and back -
+ * {@code DiagnosticMapper} needs the inverse to resolve an engine diagnostic back to the
+ * snippet the user actually typed.
  *
  * <p>The path deliberately mirrors {@link #PACKAGE}: a resource whose folder does not match
  * its {@code package} declaration makes {@code KieBuilder} warn once per resource on every
- * single build, which would bury the shell's own output. Established while landing the
- * engine contract tests — see {@code SessionFixture.pathOf} in the {@code engine} test
- * package, which independently follows the same convention this class now owns for
- * production code.
+ * single build, which would bury the shell's own output. The {@code engine} test package's
+ * own {@code SessionFixture.pathOf} independently follows the same convention this class owns
+ * for production code.
  *
  * <p>{@link #idFor} accepts two forms of the same resource, not one: the full
  * {@code src/main/resources/...} path this class hands to {@code KieFileSystem}, and the
- * shorter form — {@code shell/snippet-<id>.drl}, without the source-root prefix — that
- * {@code Message.getPath()} actually reports for an engine-side build failure (verified;
- * see {@code RuleBase.BuildFailure}'s Javadoc). {@code RuleBase} deliberately keeps that
- * path raw rather than normalising it, so the inversion has to handle both.
+ * shorter form - {@code shell/snippet-<id>.drl}, without the source-root prefix - that
+ * {@code Message.getPath()} actually reports for an engine-side build failure (see
+ * {@code RuleBase.BuildFailure}'s Javadoc). {@code RuleBase} deliberately keeps that path raw
+ * rather than normalising it, so the inversion has to handle both.
  */
 public final class ResourceNamer {
 
     /**
-     * The DRL package every generated resource declares. Fixed for the whole project — every
-     * engine contract test already assumes it — so it is a constant here rather than a
-     * configuration point no caller needs (P-4). {@link PreambleBuilder} depends on this
-     * exact value too, rather than holding its own copy, so the two can never drift apart.
+     * The DRL package every generated resource declares. Fixed for the whole project - every
+     * engine contract test already assumes it - so it is a constant here rather than a
+     * configuration point no caller needs. {@link PreambleBuilder} depends on this exact value
+     * too, rather than holding its own copy, so the two can never drift apart.
      */
     static final String PACKAGE = "shell";
 

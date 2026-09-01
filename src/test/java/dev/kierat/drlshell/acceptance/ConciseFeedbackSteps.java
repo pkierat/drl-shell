@@ -17,12 +17,12 @@ import dev.kierat.drlshell.render.TextRenderer;
  * {@code "a type {string} has already been declared:"} steps, {@code DefineRulesSteps}' own
  * {@code "a rule {string} already exists:"} step, {@code InsertFactsSteps}' {@code "I type
  * {string}"} step, and {@code LoadDefinitionsSteps}' {@code "a file {string} containing:"}/
- * {@code "I open {string}"} steps — none of those are this story's own concern to
+ * {@code "I open {string}"} steps - none of those are this story's own concern to
  * re-implement.
  *
  * <p>The channel assertions render {@link #fixture}'s own {@link ShellFixture#lastOutcome()}
  * directly through {@link TextRenderer}, the same seam {@code DiscoverCommandsSteps}' own
- * {@code --quiet} test already uses — {@code Shell.execute} never writes a stream (D-7), so a
+ * {@code --quiet} test already uses - {@code Shell.execute} never writes a stream (D-7), so a
  * channel's marker can only be observed by rendering the returned {@code Outcome} explicitly.
  */
 public class ConciseFeedbackSteps {

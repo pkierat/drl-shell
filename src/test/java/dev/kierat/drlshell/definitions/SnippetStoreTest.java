@@ -11,13 +11,13 @@ import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * The definitions layer's repository (solution-design.adoc D-1, "shell" architecture
- * overview). Pure domain code: no engine, no I/O — every test here runs in well under a
+ * overview). Pure domain code: no engine, no I/O - every test here runs in well under a
  * millisecond, which is the point of keeping this layer free of {@code kie-*}.
  *
  * <p>What this store deliberately does <em>not</em> cover: whether a submitted declaration
  * compiles. That decision belongs to {@code RuleBase} (task T5) and {@code Shell} (task T8),
  * which call {@link SnippetStore#installDeclaration} only once the engine has already
- * accepted the snippet. A rejected snippet therefore never reaches this class at all — P-6's
+ * accepted the snippet. A rejected snippet therefore never reaches this class at all - P-6's
  * "leaves the session unchanged" is satisfied by never calling in, not by this store having
  * a rollback path of its own. Every method here either succeeds outright or throws before
  * touching any state; there is no partial-failure code path to test.
@@ -278,7 +278,7 @@ class SnippetStoreTest {
         }
 
         @Test
-        @DisplayName("two static imports of the same member name coexist — supersession keys on "
+        @DisplayName("two static imports of the same member name coexist - supersession keys on "
                 + "the full name, so Math.max does not evict Integer.max")
         void twoStaticImportsOfTheSameMemberNameCoexist() {
             SnippetStore store = new SnippetStore();
@@ -312,7 +312,7 @@ class SnippetStoreTest {
         }
 
         @Test
-        @DisplayName("an import never supersedes a same-named declaration — they are different "
+        @DisplayName("an import never supersedes a same-named declaration - they are different "
                 + "things that happen to share a name, and the engine judges the real conflict")
         void anImportNeverSupersedesASameNamedDeclaration() {
             SnippetStore store = new SnippetStore();
@@ -328,7 +328,7 @@ class SnippetStoreTest {
         }
 
         @Test
-        @DisplayName("everByKind reports a dropped import too — C-20's pre-check is a question "
+        @DisplayName("everByKind reports a dropped import too - C-20's pre-check is a question "
                 + "about history, since a dropped import still holds its binding")
         void everByKindIncludesDroppedImports() {
             SnippetStore store = new SnippetStore();

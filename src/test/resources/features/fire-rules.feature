@@ -2,8 +2,8 @@
 # docs/tasks/M1/us-21.adoc).
 #
 # "Runaway rules can be interrupted" is built, but not transcribed here: it is entirely
-# behaviour above Shell.execute (D-7) — a real Terminal, a real signal handler, a real second
-# thread calling KieSession.halt() while /fire blocks the first — none of which ShellFixture
+# behaviour above Shell.execute (D-7) - a real Terminal, a real signal handler, a real second
+# thread calling KieSession.halt() while /fire blocks the first - none of which ShellFixture
 # can reach any more than it can reach a keypress or a subprocess (US-13's/US-31's own "why no
 # Cucumber feature" reasoning). InteractiveDriverTest's own
 # ctrlCDuringARunawayFireHaltsTheEngineAndReportsThePartialCount is this scenario's acceptance
@@ -22,16 +22,16 @@
 #
 # "Nothing to fire"'s own "Then the shell reports ..." is reworded below to "the shell prints
 # ...": that exact phrase is already bound, in InsertFactsSteps, to an exact-text assertion on
-# the rendered Outcome — the same reuse-driven rewording list-working-memory.feature's own
+# the rendered Outcome - the same reuse-driven rewording list-working-memory.feature's own
 # header already explains for a comparable case.
 #
 # The last scenario is not one of the story's own five: it re-proves, through the real /fire
 # command rather than the raw-session workaround, the C-10 regression US-21 task T2 resolved in
-# Shell.submitRule — the story's whole reason to name C-10 explicitly in the first place.
+# Shell.submitRule - the story's whole reason to name C-10 explicitly in the first place.
 #
 # "An invalid bound is rejected..." is likewise not one of the story's own five: milestone review
 # finding F5 found /fire's argument parsing had no test at any level, at this layer or any other
-# — added here, alongside ShellTest.Fire, to close that gap.
+# - added here, alongside ShellTest.Fire, to close that gap.
 Feature: Fire the rules
   As a rule author I want rules to run only when I say so, so that I control exactly which
   state the engine sees and can set up a scenario in several steps.
@@ -65,7 +65,7 @@ Feature: Fire the rules
 
   Scenario: An invalid bound is rejected, never silently treated as unbounded
     When I type "/fire abc"
-    Then the shell prints "Warning: 'abc' is not a valid activation bound — expected a non-negative integer"
+    Then the shell prints "Warning: 'abc' is not a valid activation bound - expected a non-negative integer"
 
   Scenario: Bound the number of activations
     Given a type "Person" has already been declared:

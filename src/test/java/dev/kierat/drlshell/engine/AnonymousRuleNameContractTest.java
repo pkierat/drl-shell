@@ -39,7 +39,7 @@ class AnonymousRuleNameContractTest {
             var errors = fixture.buildAll();
 
             assertThat(errors)
-                    .as("a name token — bare or quoted — is grammatically required; the "
+                    .as("a name token - bare or quoted - is grammatically required; the "
                             + "shell must never submit a rule without one and rely on the "
                             + "engine to default it")
                     .isNotEmpty();
@@ -61,7 +61,7 @@ class AnonymousRuleNameContractTest {
             assertThat(fixture.buildAll()).isEmpty();
             assertThat(ruleNames(fixture))
                     .as("an empty string is a legal DRL rule name, not a signal the shell "
-                            + "could treat as 'no name was given' after the fact — the check "
+                            + "could treat as 'no name was given' after the fact - the check "
                             + "has to happen on the shell's own input, before this point")
                     .containsExactly("");
         }
@@ -94,7 +94,7 @@ class AnonymousRuleNameContractTest {
 
             assertThat(bare.buildAll())
                     .as("correction: a bare DRL rule name is a single lexer token that may "
-                            + "itself start with '$' — the same reason '$p' works as a "
+                            + "itself start with '$' - the same reason '$p' works as a "
                             + "pattern binding everywhere else in DRL. An earlier draft of "
                             + "solution-design.adoc assumed '$' could not start a bare "
                             + "identifier; it can. The anonymous-name scheme therefore rests "

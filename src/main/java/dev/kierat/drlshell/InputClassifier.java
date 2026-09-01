@@ -6,36 +6,35 @@ import java.util.regex.Pattern;
 import dev.kierat.drlshell.definitions.SnippetKind;
 
 /**
- * Answers three questions about a line or an accumulated buffer, compiling nothing
- * (solution-design.adoc D-6): is this a {@code /command}, a DRL definition, or neither; if
- * DRL, which kind; and is it complete, or should buffering continue.
+ * Answers three questions about a line or an accumulated buffer, compiling nothing: is this a
+ * {@code /command}, a DRL definition, or neither; if DRL, which kind; and is it complete, or
+ * should buffering continue.
  *
- * <p>Deliberately does not judge validity — that is the compiler's job, and a classifier
+ * <p>Deliberately does not judge validity - that is the compiler's job, and a classifier
  * that second-guesses the compiler will eventually disagree with it. This is a hand-written
  * lexical scanner, not a parser: it tracks string, character, comment and text-block state
  * so that none of their contents are mistaken for structure, and it tracks brace/paren
  * depth so that {@code end} or {@code ;} inside a nested block is not mistaken for the
  * construct's own terminator. {@code declare}, {@code rule} and {@code query} are
  * terminated by a top-level {@code end} keyword; {@code function} bodies are Java-style and
- * are terminated by their opening {@code {} returning to depth zero (verified empirically —
- * DRL functions do not use {@code end}); {@code import} and {@code global} are single-line
- * constructs terminated by the end of their line, with the {@code ;} optional (US-06).
+ * are terminated by their opening {@code {} returning to depth zero (DRL functions do not
+ * use {@code end}); {@code import} and {@code global} are single-line constructs terminated
+ * by the end of their line, with the {@code ;} optional.
  *
- * <p><b>Correction (US-06).</b> This class used to require a top-level {@code ;} to complete an
- * {@code import} or a {@code global}. DRL does not: {@code import java.util.Date} compiles and
- * resolves identically to the terminated form, measured. The semicolon rule was this class's
- * own, and its effect was that the unterminated form — the one every {@code US-06} scenario is
- * written in — buffered forever with no way out but {@code /cancel}.
+ * <p>An {@code import} or a {@code global} completes at end of line whether or not a
+ * trailing {@code ;} is present - DRL compiles {@code import java.util.Date} identically to
+ * the terminated form. Requiring the semicolon would make the unterminated form buffer
+ * forever with no way out but {@code /cancel}.
  *
  * <p><b>Known, deliberate limitation.</b> Because a single-line construct must be
  * recognized (e.g. {@code declare Marker end} typed on one line), the terminating
- * {@code end} need not stand alone on its own line — only at brace/paren depth zero,
+ * {@code end} need not stand alone on its own line - only at brace/paren depth zero,
  * word-bounded. A rule consequence that used a bare local variable literally named
  * {@code end} (e.g. {@code Date end = ...;}) would therefore be seen as ending the rule
  * prematurely. This is accepted rather than solved: distinguishing "end the keyword" from
  * "end the identifier" in general requires parser-level context, which is exactly what this
- * class exists to avoid — the compiler remains the authority, and would reject whatever this
- * scanner submits too early with an ordinary, recoverable syntax error (P-6 still holds).
+ * class exists to avoid - the compiler remains the authority, and would reject whatever this
+ * scanner submits too early with an ordinary, recoverable syntax error.
  */
 public final class InputClassifier {
 
@@ -58,15 +57,12 @@ public final class InputClassifier {
 
         Scan scan = scan(buffer);
         boolean complete = switch (kind) {
-            // US-06: an import and a global are single-line constructs, and end of line
-            // terminates them whether or not a ';' is present — measured, DRL compiles
-            // `import java.util.Date` identically to `import java.util.Date;`. Requiring the
-            // semicolon was this class's own rule, not the language's, and it made the
-            // unterminated form buffer forever with no way out but /cancel. `scan` still
-            // computes topLevelSemicolon for no other caller; it is kept rather than deleted
-            // because it is measured, working scanner state that US-11's own `global` work may
-            // want back, and removing it would be churn in a class that is deliberately hard
-            // to change.
+            // An import and a global are single-line constructs, and end of line terminates
+            // them whether or not a ';' is present - DRL compiles `import java.util.Date`
+            // identically to `import java.util.Date;`. `scan` still computes
+            // topLevelSemicolon for no caller here; it is kept rather than deleted because it
+            // is working scanner state a future construct may want, and removing it would be
+            // churn in a class that is deliberately hard to change.
             case IMPORT, GLOBAL -> true;
             case DECLARE, RULE, QUERY -> scan.topLevelEnd();
             case FUNCTION -> scan.braceBodyClosed();
@@ -141,7 +137,7 @@ public final class InputClassifier {
     }
 
     /**
-     * Note that {@code braceBodyClosed} tracks {@code { }} alone, never {@code ( )} — a
+     * Note that {@code braceBodyClosed} tracks {@code { }} alone, never {@code ( )} - a
      * function's parameter list closes its parens before the body's brace ever opens, and
      * conflating the two would report the function complete as soon as its signature was
      * typed.
@@ -160,7 +156,7 @@ public final class InputClassifier {
     /**
      * Replaces the content of every string literal, character literal, text block, line
      * comment and block comment with spaces (newlines preserved), leaving structural
-     * characters — braces, parens, semicolons, the {@code end} keyword — exactly where they
+     * characters - braces, parens, semicolons, the {@code end} keyword - exactly where they
      * were. {@link #scan} then only has to look at structure, never at content that merely
      * resembles it.
      */
@@ -233,7 +229,7 @@ public final class InputClassifier {
                 && text.charAt(i + 1) == '"' && text.charAt(i + 2) == '"';
     }
 
-    /** What a line or accumulated buffer is, and — for DRL — whether it is ready to submit. */
+    /** What a line or accumulated buffer is, and - for DRL - whether it is ready to submit. */
     public sealed interface Classification {
 
         /** A {@code /command}: always single-line, never buffered. */
@@ -245,7 +241,7 @@ public final class InputClassifier {
         /** A recognized DRL construct, still being typed; buffering should continue. */
         record Incomplete(SnippetKind kind) implements Classification {}
 
-        /** Neither a command nor a recognized DRL construct. Never buffered (US-09). */
+        /** Neither a command nor a recognized DRL construct. Never buffered. */
         record Unknown() implements Classification {}
     }
 }

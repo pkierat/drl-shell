@@ -1,4 +1,4 @@
-# Acceptance criteria transcribed from docs/user-stories.adoc, US-14 (as amended — see that
+# Acceptance criteria transcribed from docs/user-stories.adoc, US-14 (as amended - see that
 # story's own NOTEs, and docs/tasks/M4/open-question-12.adoc for the retirement that replaced
 # "A broken redefinition still costs the facts of that type" with "A broken redefinition costs
 # nothing").
@@ -8,17 +8,17 @@
 # is retained" is SnippetStore's own existing bookkeeping, unrelated to working memory.
 #
 # "The two builds disagree" is deliberately not transcribed here. It is still in
-# user-stories.adoc, on purpose — solution-design.adoc's D-5 keeps the narrowed deviation coded
+# user-stories.adoc, on purpose - solution-design.adoc's D-5 keeps the narrowed deviation coded
 # and reachable in principle, not deleted on the strength of an assumption. But
 # docs/tasks/M4/open-question-12.adoc's own spike could not reproduce a disagreement between
 # the candidate probe and the live build for a plain `declare` with no globals involved (the one
 # confirmed phase-1-vs-phase-2 gap, C-5's own, needs two resources added to a live container at
-# different times — a single content-overlay redefinition never does that). The story's own
-# stated honesty requirement — "a test must prove the two builds agree" — is met instead by
+# different times - a single content-overlay redefinition never does that). The story's own
+# stated honesty requirement - "a test must prove the two builds agree" - is met instead by
 # RuleBaseTest's RedefinitionProbe suite.
 Feature: Redefine a fact type
   As a rule author I want to retype a declared type to correct it, so that I can iterate on
-  a definition while keeping the facts I have already set up — and know exactly what happens
+  a definition while keeping the facts I have already set up - and know exactly what happens
   to those facts when I cannot keep them.
 
   Scenario: Redefine a fact type
@@ -126,7 +126,7 @@ Feature: Redefine a fact type
     And the error is the ordinary compilation diagnostic, with nothing said about lost facts
 
   # US-06's own C-20: a simple name, once bound by an import, is bound for the life of the
-  # session — the binding outlives the resource that created it, and the engine reports the
+  # session - the binding outlives the resource that created it, and the engine reports the
   # clash late, against whatever rule first uses the name. See US-14's amendment note.
   Scenario: Re-import the same type
     Given "com.acme.pricing.Order" is on the session classpath

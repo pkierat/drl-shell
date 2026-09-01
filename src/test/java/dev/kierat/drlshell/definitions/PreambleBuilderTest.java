@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
  * every active import and global, prepended to rule, query and function resources so a
  * consequence can see a global declared in a sibling snippet.
  *
- * <p>This class has no notion of "declare" — it does not know, and must not know, that
+ * <p>This class has no notion of "declare" - it does not know, and must not know, that
  * declare resources are handled differently. D-13 makes that a policy decision for whoever
  * assembles a declare resource's preamble (task T5's {@code RuleBase}): pass a snapshot of
  * imports taken at declaration time, and always an empty globals list, since a declaration
@@ -71,7 +71,7 @@ class PreambleBuilderTest {
 
     @Test
     @DisplayName("declare resources use this same builder with an empty globals list "
-            + "(D-13 — the caller's responsibility, not this class's)")
+            + "(D-13 - the caller's responsibility, not this class's)")
     void declareResourcesGetNoGlobalsByCallerConvention() {
         PreambleBuilder.Preamble preamble =
                 PreambleBuilder.build(List.of("import java.util.List;"), List.of());

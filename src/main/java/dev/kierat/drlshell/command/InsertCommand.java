@@ -1,4 +1,4 @@
-package dev.kierat.drlshell;
+package dev.kierat.drlshell.command;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -7,33 +7,35 @@ import java.util.function.Supplier;
 import org.kie.api.runtime.KieSession;
 import org.kie.api.runtime.rule.FactHandle;
 
+import dev.kierat.drlshell.Outcome;
+import dev.kierat.drlshell.Shell;
 import dev.kierat.drlshell.memory.FactCodec;
 import dev.kierat.drlshell.memory.FactConstructionResult;
 import dev.kierat.drlshell.memory.FactHandleRegistry;
 
 /**
- * {@code /insert <value>[; <value>]} (US-16): the shell's first real command.
+ * {@code /insert <value>[; <value>]}.
  *
  * <p>Splits the argument list on top-level {@code ;} ({@link FactCodec#splitTopLevel}, the
  * same scanning discipline {@code InputClassifier} applies elsewhere), constructs every value
- * through {@link FactCodec} first, and inserts none of them until every one has succeeded — a
+ * through {@link FactCodec} first, and inserts none of them until every one has succeeded - a
  * rejection anywhere in the list leaves working memory and {@link FactHandleRegistry} exactly
- * as they were, with no fact handle id consumed (P-6). Never calls {@code fireAllRules()}: no
- * rule fires as a result of {@code /insert} alone (US-21's job, not this command's).
+ * as they were, with no fact handle id consumed. Never calls {@code fireAllRules()}: no rule
+ * fires as a result of {@code /insert} alone, only of {@code /fire}.
  */
 final class InsertCommand implements ShellCommand {
 
     private final FactCodec factCodec;
     private final FactHandleRegistry factHandleRegistry;
-    // D-22: a Supplier, never the KieSession itself. A session captured at construction goes on
-    // being addressed after the live one is replaced — silently, because a discarded session
-    // that has not been disposed still accepts every call (C-21).
+    // A Supplier, never the KieSession itself. A session captured at construction would go on
+    // being addressed after the live one is replaced - silently, because a discarded session
+    // that has not been disposed still accepts every call.
     private final Supplier<KieSession> sessionSupplier;
 
-    InsertCommand(FactCodec factCodec, FactHandleRegistry factHandleRegistry, Supplier<KieSession> session) {
-        this.factCodec = factCodec;
-        this.factHandleRegistry = factHandleRegistry;
-        this.sessionSupplier = session;
+    InsertCommand(Shell shell) {
+        this.factCodec = shell.factCodec();
+        this.factHandleRegistry = shell.factHandleRegistry();
+        this.sessionSupplier = shell::session;
     }
 
     @Override
@@ -76,7 +78,7 @@ final class InsertCommand implements ShellCommand {
             FactConstructionResult result = factCodec.construct(valueText);
             if (result instanceof FactConstructionResult.Rejected(var message)) {
                 // Nothing constructed so far was ever inserted or handed to
-                // FactHandleRegistry — returning here leaves both exactly as they were.
+                // FactHandleRegistry - returning here leaves both exactly as they were.
                 return rejectedOutcome(message, valueText);
             }
             facts.add(((FactConstructionResult.Constructed) result).fact());
@@ -100,7 +102,7 @@ final class InsertCommand implements ShellCommand {
                 null, message, 1, null, sourceText)));
     }
 
-    /** The live session, resolved afresh at every use — D-22. */
+    /** The live session, resolved afresh at every use. */
     private KieSession session() {
         return sessionSupplier.get();
     }

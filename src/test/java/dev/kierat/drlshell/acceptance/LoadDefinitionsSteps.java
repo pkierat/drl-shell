@@ -20,7 +20,7 @@ import dev.kierat.drlshell.Shell;
  * <p>Follows {@code ExportAsDrlSteps}' own shape: every file this suite reads or writes
  * lives in a scenario-scoped temporary directory, never this project's own source tree.
  * "A file this shell itself wrote can be read back" needs a second, independent {@link
- * Shell} — the one scenario in this class that does not go through {@link ShellFixture}'s
+ * Shell} - the one scenario in this class that does not go through {@link ShellFixture}'s
  * own single shell, since the whole point is that nothing about the fresh session was set
  * up by hand.
  */
@@ -46,7 +46,7 @@ public class LoadDefinitionsSteps {
                 try {
                     Files.deleteIfExists(path);
                 } catch (IOException ignored) {
-                    // best effort only — a leftover temp file is a nuisance, not a test failure
+                    // best effort only - a leftover temp file is a nuisance, not a test failure
                 }
             });
         }
@@ -97,7 +97,7 @@ public class LoadDefinitionsSteps {
         assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.FileLoaded.class,
                 loaded -> {
                     // Only the rule counts as a "definition" (US-30's own amendment): the
-                    // /insert line still ran — proven by the fact count below — but is not
+                    // /insert line still ran - proven by the fact count below - but is not
                     // tallied into this summary.
                     assertThat(loaded.succeeded()).isEqualTo(1);
                     assertThat(loaded.failed()).isZero();

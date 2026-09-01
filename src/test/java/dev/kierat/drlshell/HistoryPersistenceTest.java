@@ -23,12 +23,12 @@ import org.junit.jupiter.api.io.TempDir;
 /**
  * {@code US-34}: {@link HistoryPersistence}'s own resolution logic (task T1, no filesystem, no
  * JLine) and its real file behaviour (task T2, a real temp file and a real, dumb-terminal
- * {@link LineReader} — the same rig {@code InteractiveDriverTest} already uses).
+ * {@link LineReader} - the same rig {@code InteractiveDriverTest} already uses).
  */
 class HistoryPersistenceTest {
 
     @Nested
-    @DisplayName("resolve(): location and disable logic, pure — no filesystem touched")
+    @DisplayName("resolve(): location and disable logic, pure - no filesystem touched")
     class Resolution {
 
         private final Path home = Path.of("/home/example");
@@ -170,7 +170,7 @@ class HistoryPersistenceTest {
             ByteArrayOutputStream captured = new ByteArrayOutputStream();
             boolean viable = persistence.attachAndVerify(history, reader, new PrintWriter(captured));
 
-            assertThat(viable).as("not viable — the session must not try to save again on exit").isFalse();
+            assertThat(viable).as("not viable - the session must not try to save again on exit").isFalse();
             assertThat(captured.toString(StandardCharsets.UTF_8))
                     .as("one warning, naming the unwritable path")
                     .containsOnlyOnce("Warning:")
@@ -194,7 +194,7 @@ class HistoryPersistenceTest {
             persistence.saveOnExit(history);
 
             assertThat(viable).isFalse();
-            assertThat(Files.exists(file)).as("disabled — nothing written").isFalse();
+            assertThat(Files.exists(file)).as("disabled - nothing written").isFalse();
             assertThat(history.size()).as("still recorded in memory for this session's own Up/Down").isEqualTo(1);
         }
     }

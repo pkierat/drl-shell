@@ -16,12 +16,12 @@ import dev.kierat.drlshell.engine.RuleBase;
 import dev.kierat.drlshell.memory.QueryRunner.QueryOutcome;
 
 /**
- * US-24 task T3. Drives {@link QueryRunner} end to end (solution-design.adoc D-10) — synthesize,
- * add, run, remove — against a real {@link RuleBase}, the same seam {@link AgendaInspectorTest}
+ * US-24 task T3. Drives {@link QueryRunner} end to end (solution-design.adoc D-10) - synthesize,
+ * add, run, remove - against a real {@link RuleBase}, the same seam {@link AgendaInspectorTest}
  * already established for a {@code memory}-package component.
  *
  * <p>{@code primeIfSafe} is a plain {@code Runnable} in every test here, never {@code
- * Shell.primeAgendaIfSafe} itself — that gating heuristic is {@code Shell}'s own concern,
+ * Shell.primeAgendaIfSafe} itself - that gating heuristic is {@code Shell}'s own concern,
  * covered by {@code ShellTest}. What this class proves is narrower and just as load-bearing:
  * that {@link QueryRunner#run} actually calls whatever {@code Runnable} it is given, at the one
  * point that closes the query-shaped extension of {@code C-10} (found in {@code
@@ -151,7 +151,7 @@ class QueryRunnerTest {
                 assertThat(result).isInstanceOf(QueryOutcome.Matched.class);
                 QueryOutcome.Matched matched = (QueryOutcome.Matched) result;
                 assertThat(matched.columns())
-                        .as("only $n is a column — the not-pattern contributes none, "
+                        .as("only $n is a column - the not-pattern contributes none, "
                                 + "explicit or synthetic (verified in AdHocQueryContractTest)")
                         .containsExactly("$n");
                 assertThat(matched.rows()).hasSize(1);
@@ -161,7 +161,7 @@ class QueryRunnerTest {
 
     @Nested
     @DisplayName("full conditional-element support (US-24's own \"or, not, exists, forall, "
-            + "accumulate, from\" scenario) — one case per named construct not already "
+            + "accumulate, from\" scenario) - one case per named construct not already "
             + "covered by ImplicitBinding's own not/exists case")
     class FullConditionalElementSupport {
 
@@ -186,7 +186,7 @@ class QueryRunnerTest {
                         .as("the branch that actually matched is bound to the fact")
                         .isNotNull();
                 assertThat(row.get(matched.columns().get(1)))
-                        .as("the branch that did not match has nothing to bind — rendered as "
+                        .as("the branch that did not match has nothing to bind - rendered as "
                                 + "null rather than thrown")
                         .isNull();
             }
@@ -214,7 +214,7 @@ class QueryRunnerTest {
 
         @Test
         @DisplayName("forall: contributes no column, explicit or synthetic, but the query still "
-                + "reports the match — same reasoning already established for not/exists")
+                + "reports the match - same reasoning already established for not/exists")
         void forallContributesNoColumnButTheQueryStillRuns() throws Exception {
             try (RuleBase ruleBase = declaredTypesRuleBase()) {
                 KieSession session = ruleBase.session();
@@ -354,7 +354,7 @@ class QueryRunnerTest {
                 FactType personType = ruleBase.factType("Person").orElseThrow();
                 session.insert(person(personType, "Ann", 30));
                 session.insert(person(personType, "Bob", 40));
-                // Deliberately no fireAllRules() here — the exact C-10 trigger sequence.
+                // Deliberately no fireAllRules() here - the exact C-10 trigger sequence.
 
                 QueryOutcome result = QueryRunner.run(
                         ruleBase, session::fireAllRules, PREAMBLE, "Person(age > 25)");
@@ -367,7 +367,7 @@ class QueryRunnerTest {
         }
 
         @Test
-        @DisplayName("QueryRunner defers entirely to the given Runnable — a no-op one leaves C-10 open")
+        @DisplayName("QueryRunner defers entirely to the given Runnable - a no-op one leaves C-10 open")
         void aNoOpRunnableLeavesTheDefectOpen() throws Exception {
             try (RuleBase ruleBase = declaredTypesRuleBase()) {
                 KieSession session = ruleBase.session();
@@ -379,7 +379,7 @@ class QueryRunnerTest {
 
                 assertThat(result).isInstanceOf(QueryOutcome.Matched.class);
                 assertThat(((QueryOutcome.Matched) result).rows())
-                        .as("proves QueryRunner does not implement its own safety check — it "
+                        .as("proves QueryRunner does not implement its own safety check - it "
                                 + "relies entirely on the caller's Runnable, which here does nothing")
                         .hasSize(4);
             }
@@ -447,7 +447,7 @@ class QueryRunnerTest {
         }
 
         @Test
-        @DisplayName("zero matches is Matched with an empty list, not Rejected — a warning "
+        @DisplayName("zero matches is Matched with an empty list, not Rejected - a warning "
                 + "shape belongs to the command layer, not this class")
         void zeroMatchesIsMatchedWithAnEmptyList() throws Exception {
             try (RuleBase ruleBase = declaredTypesRuleBase()) {
@@ -462,7 +462,7 @@ class QueryRunnerTest {
         }
 
         @Test
-        @DisplayName("two patterns joined by and is NotAddressable — not exactly one pattern")
+        @DisplayName("two patterns joined by and is NotAddressable - not exactly one pattern")
         void twoPatternsJoinedIsNotAddressable() throws Exception {
             try (RuleBase ruleBase = declaredTypesRuleBase()) {
                 QueryRunner.MatchOutcome result = QueryRunner.matchFacts(ruleBase, ALWAYS_PRIME, PREAMBLE,
@@ -473,7 +473,7 @@ class QueryRunnerTest {
         }
 
         @Test
-        @DisplayName("not is NotAddressable — nothing to bind, so nothing this method can hand back")
+        @DisplayName("not is NotAddressable - nothing to bind, so nothing this method can hand back")
         void notIsNotAddressable() throws Exception {
             try (RuleBase ruleBase = declaredTypesRuleBase()) {
                 QueryRunner.MatchOutcome result = QueryRunner.matchFacts(
@@ -485,7 +485,7 @@ class QueryRunnerTest {
 
         @Test
         @DisplayName("an unresolvable type inside an otherwise single, well-shaped pattern is "
-                + "Rejected by the real compiler, not NotAddressable — the shape is fine")
+                + "Rejected by the real compiler, not NotAddressable - the shape is fine")
         void unresolvableTypeIsRejectedNotNotAddressable() throws Exception {
             try (RuleBase ruleBase = declaredTypesRuleBase()) {
                 QueryRunner.MatchOutcome result =
@@ -511,7 +511,7 @@ class QueryRunnerTest {
     }
 
     @Nested
-    @DisplayName("evaluate (US-09 task T5): /eval's transient-query mechanism — D-10's own "
+    @DisplayName("evaluate (US-09 task T5): /eval's transient-query mechanism - D-10's own "
             + "machinery, a second real caller, never MVEL (measured unreachable for a DRL "
             + "function: docs/tasks/M5/milestone-a-complete-rule-language.adoc's own <<eval>>)")
     class Evaluate {
@@ -559,7 +559,7 @@ class QueryRunnerTest {
 
         @Test
         @DisplayName("a collection-returning expression evaluates to the whole collection, "
-                + "one value — not flattened into several rows (the bare from() trap)")
+                + "one value - not flattened into several rows (the bare from() trap)")
         void aCollectionDoesNotFlatten() {
             try (RuleBase ruleBase = functionsRuleBase()) {
                 QueryRunner.EvalOutcome result =
@@ -618,7 +618,7 @@ class QueryRunnerTest {
         }
 
         @Test
-        @DisplayName("a throwing function is a distinct, runtime EvalOutcome.Failed — not a "
+        @DisplayName("a throwing function is a distinct, runtime EvalOutcome.Failed - not a "
                 + "build rejection, since the expression itself compiled")
         void aThrowingFunctionIsFailed() {
             try (RuleBase ruleBase = functionsRuleBase()) {

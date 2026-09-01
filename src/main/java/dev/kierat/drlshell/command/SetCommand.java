@@ -1,12 +1,14 @@
-package dev.kierat.drlshell;
+package dev.kierat.drlshell.command;
 
 import java.util.function.BiFunction;
 import java.util.function.Supplier;
 
+import dev.kierat.drlshell.Outcome;
+import dev.kierat.drlshell.Shell;
+
 /**
- * {@code /set} and {@code /set <name> <value>} (US-11a): {@code D-18}'s shell-side settings,
- * kept apart from every rule-base command in this registry — a setting survives {@code
- * /reset}; a global does not (`US-11a`'s own third scenario).
+ * {@code /set} and {@code /set <name> <value>}: shell-side settings, kept apart from every
+ * rule-base command in this registry - a setting survives {@code /reset}; a global does not.
  *
  * <p>Carries no logic of its own beyond dispatch, {@code ResetCommand}'s own shape: both
  * branches are bound to {@code Shell} itself, never to a value a swap could make stale.
@@ -16,9 +18,9 @@ final class SetCommand implements ShellCommand {
     private final Supplier<Outcome> list;
     private final BiFunction<String, String, Outcome> change;
 
-    SetCommand(Supplier<Outcome> list, BiFunction<String, String, Outcome> change) {
-        this.list = list;
-        this.change = change;
+    SetCommand(Shell shell) {
+        this.list = shell::listSettings;
+        this.change = shell::changeSetting;
     }
 
     @Override
@@ -33,7 +35,7 @@ final class SetCommand implements ShellCommand {
 
     @Override
     public String help() {
-        return "List shell settings, or change one — kept separate from rule-base state (D-18).";
+        return "List shell settings, or change one - kept separate from rule-base state.";
     }
 
     @Override

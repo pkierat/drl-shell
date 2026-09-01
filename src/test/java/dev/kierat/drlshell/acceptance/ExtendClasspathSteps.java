@@ -23,15 +23,15 @@ import dev.kierat.drlshell.render.TextRenderer;
  * story's own, for one reason: every class these scenarios resolve must be compiled at test
  * time into a scenario-scoped temporary directory. A fixture class under {@code
  * src/test/java} is already visible to the parent classloader every {@code SessionClassLoader}
- * delegates to, so it would resolve whether or not this story's {@code C-17} fix exists — the
+ * delegates to, so it would resolve whether or not this story's {@code C-17} fix exists - the
  * scenarios would pass against no implementation at all. See {@link CompiledClasses}.
  *
- * <p>Written and watched failing — undefined, for every step this class defines — before any
+ * <p>Written and watched failing - undefined, for every step this class defines - before any
  * of US-04's production tasks existed (P-2).
  *
  * <p>{@code "working memory is preserved"} is deliberately <em>not</em> defined here:
  * {@code DropSnippetSteps} already owns it, asserting exactly what this story means by it, and
- * cucumber's glue is one flat namespace — a second definition of the same text does not
+ * cucumber's glue is one flat namespace - a second definition of the same text does not
  * shadow, it breaks the whole suite's glue loading.
  */
 public class ExtendClasspathSteps {
@@ -76,7 +76,7 @@ public class ExtendClasspathSteps {
                 try {
                     Files.deleteIfExists(path);
                 } catch (IOException ignored) {
-                    // best effort only — a leftover temp file is a nuisance, not a test failure
+                    // best effort only - a leftover temp file is a nuisance, not a test failure
                 }
             });
         }
@@ -162,7 +162,7 @@ public class ExtendClasspathSteps {
     @Then("types on that path become importable")
     public void typesOnThatPathBecomeImportable() {
         // US-06 owns `import`; what US-04 fixes is that the type is resolvable in DRL at all
-        // (C-17). Proved here by its fully-qualified name — see US-04's own NOTE.
+        // (C-17). Proved here by its fully-qualified name - see US-04's own NOTE.
         fixture.submit("""
                 rule "big order"
                 when
@@ -234,7 +234,7 @@ public class ExtendClasspathSteps {
     @Then("the shell says that starting a fresh session is the way to take the entry anyway")
     public void theShellNamesTheEscapeHatch() {
         Outcome.ClasspathRejected rejected = fixture.lastOutcomeOfType(Outcome.ClasspathRejected.class);
-        // US-03: /reset is the escape hatch now that it exists — see TextRenderer.
+        // US-03: /reset is the escape hatch now that it exists - see TextRenderer.
         assertThat(TextRenderer.render(rejected, PLAIN).orElseThrow())
                 .contains("/reset");
     }
@@ -264,7 +264,7 @@ public class ExtendClasspathSteps {
     // ----------------------------------------------------------------------------------- helpers
 
     /**
-     * The classpath as the shell itself reports it — read through {@code /classpath}, never a
+     * The classpath as the shell itself reports it - read through {@code /classpath}, never a
      * test-only seam into {@code RuleBase}. Submitting a command inside an assertion moves
      * {@code lastOutcome} on, which is exactly why the steps above read theirs through {@link
      * ShellFixture#lastOutcomeOfType} instead.

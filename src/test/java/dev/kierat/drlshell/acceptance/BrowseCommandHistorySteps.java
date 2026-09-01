@@ -10,7 +10,7 @@ import dev.kierat.drlshell.Outcome;
  * Steps for {@code features/browse-command-history.feature} (US-31, task T6).
  *
  * <p>Reuses {@code DeclareFactTypesSteps}' {@code "a type {string} has already been declared:"}
- * step and {@code InsertFactsSteps}' {@code "I type {string}"} step — none of those are this
+ * step and {@code InsertFactsSteps}' {@code "I type {string}"} step - none of those are this
  * story's own concern to re-implement.
  */
 public class BrowseCommandHistorySteps {
@@ -25,7 +25,7 @@ public class BrowseCommandHistorySteps {
     public void everyInputLineIsListedWithASequenceNumber() {
         assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.HistoryListed.class, listed -> {
             // Both the declare and the /insert are entries; /history itself, which triggered
-            // this very listing, is recorded too — the third row, present by construction
+            // this very listing, is recorded too - the third row, present by construction
             // (US-31 task T4's own finding, not an oversight).
             assertThat(listed.entries()).hasSizeGreaterThanOrEqualTo(2);
             assertThat(listed.entries().get(0).sequenceNumber()).isEqualTo(1);
@@ -53,7 +53,7 @@ public class BrowseCommandHistorySteps {
                     .filter(row -> row.headline().contains("Ann")).count();
             assertThat(matchingAnn)
                     .as("a search for a fragment like 'Ann' finds exactly the entry that "
-                            + "contains it — the same text Ctrl-R would search over")
+                            + "contains it - the same text Ctrl-R would search over")
                     .isEqualTo(1);
         });
     }

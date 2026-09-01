@@ -13,7 +13,7 @@
 [abstract]
 --
 The work needed to deliver `US-34 Keep history between sessions`, second of Wave 2 in
-`docs/tasks/M7/milestone-a-shell-you-can-live-in.adoc` — "`US-31`'s store, persisted... cheap
+`docs/tasks/M7/milestone-a-shell-you-can-live-in.adoc` - "`US-31`'s store, persisted... cheap
 once `US-31` exists; incoherent before it." Five commit-sized tasks.
 
 This is working material, not authority. `docs/constitution.adoc` governs *how*,
@@ -28,39 +28,39 @@ the story is delivered.
 `HistoryStore` (`US-31`'s own in-session, never-persisted store): "Up-arrow and Ctrl-R reach
 lines from previous sessions" and "input lines are appended to a history file" are both about
 JLine's own bound history, the thing `SessionHistory` (`US-31`) already is. Before designing
-anything new, `DefaultHistory` itself — `SessionHistory`'s superclass — was read end to end
+anything new, `DefaultHistory` itself - `SessionHistory`'s superclass - was read end to end
 (`jline-reader-3.30.16-sources.jar`) and probed directly against a temp file, because it turned
 out to already implement most of what this story asks for:
 
 * **`LineReader.HISTORY_FILE`, `.HISTORY_SIZE` and `.HISTORY_FILE_SIZE` are reader variables
-  `DefaultHistory.load()`/`.save()`/`.attach()` already read** — set them on the same
+  `DefaultHistory.load()`/`.save()`/`.attach()` already read** - set them on the same
   `LineReaderBuilder` call site that already builds `SessionHistory`'s reader, and loading,
   saving and both caps (in-memory and on-disk) are the library's own code, not this project's.
 * **`LineReaderBuilder.build()` never calls `history.attach(reader)`.** Its own javadoc example
   suggests otherwise; read closely, `LineReaderImpl.readLine()` is what calls it, once, lazily,
-  on the *first* keystroke read of the session — too late for "warns once at startup" (the
+  on the *first* keystroke read of the session - too late for "warns once at startup" (the
   fourth scenario), so this story calls `attach()` explicitly, once, right after building the
   reader, before the banner is printed.
-* **`attach()` never throws** — a failed `load()` (unreadable existing file, corrupt content) is
+* **`attach()` never throws** - a failed `load()` (unreadable existing file, corrupt content) is
   caught internally and logged through JLine's own `Log`, not this project's `Outcome`/renderer
   machinery, and the session simply starts with empty history. That degrade is silent by
-  JLine's own design and is *not* what the fourth scenario's "warns once" is about — a *read*
+  JLine's own design and is *not* what the fourth scenario's "warns once" is about - a *read*
   failure of an existing file is not the scenario's concern, a *write* failure is.
 * **`save()` with nothing new to write is a genuine, safe write-path probe.** With zero pending
   entries, `internalWrite` still creates the parent directory, creates the file with owner-only
   permissions (`rw-------`, confirmed by reading the file's own POSIX permissions after a probe
-  save — a JLine 3.30.16 feature already present, not something this story adds), and opens it
-  `WRITE`/`APPEND` — the exact operation that will later fail if the location is not writable.
+  save - a JLine 3.30.16 feature already present, not something this story adds), and opens it
+  `WRITE`/`APPEND` - the exact operation that will later fail if the location is not writable.
   Probed directly: pointing `HISTORY_FILE` at a path whose parent is a regular file (not a
   directory) makes `save()` throw `java.nio.file.FileSystemException` immediately. Calling
   `attach()` then `save()` once, before the prompt loop starts, is therefore the whole of the
-  fourth scenario — a real I/O attempt, not a heuristic writability guess.
+  fourth scenario - a real I/O attempt, not a heuristic writability guess.
 * **The on-disk cap is not a hard ceiling, and the story's "documented number" wording matters
   more than it looks.** `DefaultHistory.internalWrite` only rewrites the file when entries
-  exceed `max + max / 4` — a 25% batching allowance so every `save()` does not rewrite the whole
+  exceed `max + max / 4` - a 25% batching allowance so every `save()` does not rewrite the whole
   file. Probed with `HISTORY_FILE_SIZE = 5`: after eight total records across two sessions the
   file held 6 lines, not 5, and was not yet trimmed. The *in-memory* cap (`HISTORY_SIZE`), by
-  contrast, is exact — `maybeResize()` runs on every `add`. Both are set to the same constant
+  contrast, is exact - `maybeResize()` runs on every `add`. Both are set to the same constant
   here (`HistoryPersistence.MAX_ENTRIES = 1000`) so the two numbers this story's own scenario
   calls "a documented number" stay one number, not two that can drift apart.
 * **Oldest-dropped-first is already the trim order, both places.** In memory,
@@ -68,7 +68,7 @@ out to already implement most of what this story asks for:
   first (keeping the most recent occurrence of a repeated line) then drops from the front of
   the remaining list until at or under the cap. Reloading a trimmed file in a fresh session
   (probed: session 2, a new `SessionHistory` against session 1's already-trimmed file) shows
-  exactly the newest `max` entries, oldest gone — the second scenario's "reach lines from
+  exactly the newest `max` entries, oldest gone - the second scenario's "reach lines from
   previous sessions" holds across a real reload, not just within one process.
 
 The probe script (`HistPersistProbe.java`, not checked in) is summarised here because the
@@ -78,10 +78,10 @@ result, not the script, is what this design leans on.
 
 `HistoryStore` (`US-31`) and JLine's bound `SessionHistory` remain two different lists after
 this story, on purpose. `/history`/`/! n` keep reading only the *current* session's own
-`HistoryStore` — nothing this story adds makes a previous session's lines appear in `/history`'s
+`HistoryStore` - nothing this story adds makes a previous session's lines appear in `/history`'s
 own listing. Only Up-arrow/Ctrl-R (`SessionHistory`, this story) reach across sessions. The
-story's own text supports this reading — both of its cross-session scenarios name "Up-arrow and
-Ctrl-R" specifically, never `/history` — but it is not obvious from the text alone, so
+story's own text supports this reading - both of its cross-session scenarios name "Up-arrow and
+Ctrl-R" specifically, never `/history` - but it is not obvious from the text alone, so
 `docs/user-stories.adoc` gets a `NOTE` saying so explicitly (task T5), the same discipline
 `US-31`'s own "third row, present by construction" comment already established for a different
 surprise in the same area.
@@ -89,23 +89,23 @@ surprise in the same area.
 == Location and the two environment variables
 
 Default: `~/.drlshell-history` (`Path.of(System.getProperty("user.home"), ...)`), a plain
-JLine history file — one line per entry, JLine's own `\n`/`\r`/`\` escaping, no format this
+JLine history file - one line per entry, JLine's own `\n`/`\r`/`\` escaping, no format this
 project invents.
 
 Two environment variables, each with exactly one job, mirroring the one environment variable
 this project already reads (`NO_COLOR`, `DrlShell.runInteractive`) rather than overloading a
 single variable's value to also mean "disabled":
 
-* `DRLSHELL_HISTORY_FILE=<path>` — overrides the location. A blank value (unset, or set to
+* `DRLSHELL_HISTORY_FILE=<path>` - overrides the location. A blank value (unset, or set to
   only whitespace) falls back to the default rather than being treated as "no file".
-* `DRLSHELL_NO_HISTORY` — disables persistence outright when *present*, any value, the exact
+* `DRLSHELL_NO_HISTORY` - disables persistence outright when *present*, any value, the exact
   presence-not-value test `NO_COLOR` already uses. `HISTORY_FILE` is never set on the builder in
-  this case: no load, no save, no startup write-probe, no warning — `SessionHistory` behaves
+  this case: no load, no save, no startup write-probe, no warning - `SessionHistory` behaves
   exactly as it did before this story, in-memory for the session's own lifetime only.
 
 Resolution is a pure function of an injected environment lookup and home directory
 (`HistoryPersistence.resolve(UnaryOperator<String> env, Path home)`), not a direct
-`System.getenv()`/`System.getProperty()` call inside the class — the one seam this story adds
+`System.getenv()`/`System.getProperty()` call inside the class - the one seam this story adds
 purely for testability, since this class's branching (default / override / blank-override /
 disabled) is real logic worth a direct unit test, unlike the single-line `NO_COLOR` check it
 sits beside.
@@ -117,7 +117,7 @@ sits beside.
 | # | Task | Notes
 
 | T1
-| `HistoryPersistence.resolve` — location/env-var logic
+| `HistoryPersistence.resolve` - location/env-var logic
 | Failing test first: default path from an injected home dir, override path, blank-override
   falls back to default, disabled via the second variable's mere presence. Pure logic, no
   filesystem, no JLine.
@@ -135,34 +135,34 @@ sits beside.
 | `attachAndVerify` before the banner; `saveOnExit` after `InteractiveDriver.run()` returns,
   guarded by `attachAndVerify`'s own return value so a session already known unwritable does
   not attempt, and fail to warn about, a second write on the way out. Script mode
-  (`runNonInteractive`/`ScriptDriver`) is untouched — no `LineReader` exists there at all.
+  (`runNonInteractive`/`ScriptDriver`) is untouched - no `LineReader` exists there at all.
 
 | T4
 | Cap end-to-end
 | A test recording more than `MAX_ENTRIES` through a real `InteractiveDriver` session (small
   cap injected, not the production `1000`, to keep the test fast) confirms in-memory size is
-  capped exactly and the oldest entries are the ones gone — the in-memory half of the
+  capped exactly and the oldest entries are the ones gone - the in-memory half of the
   measurement above, now exercised through the driver rather than raw `DefaultHistory` calls.
 
 | T5
 | Docs
 | `docs/user-stories.adoc`: the `HistoryStore`/`SessionHistory` scope-boundary `NOTE`.
   `docs/solution-design.adoc`: revision-history entry, `HistoryPersistence` added to the
-  component table (`HistoryStore` row already anticipated it — "Persistent history file,
-  bounded, overridable, degrading to memory-only on an unwritable path" — this is that row,
+  component table (`HistoryStore` row already anticipated it - "Persistent history file,
+  bounded, overridable, degrading to memory-only on an unwritable path" - this is that row,
   built). `CLAUDE.md`: the "`US-34` is done" paragraph.
 |===
 
 == Why no Cucumber feature file
 
-Every scenario in this story is about behaviour above `Shell.execute` — `SessionHistory`,
-`LineReader`, a real file — the same boundary `D-7` draws to keep `Shell` free of any terminal
+Every scenario in this story is about behaviour above `Shell.execute` - `SessionHistory`,
+`LineReader`, a real file - the same boundary `D-7` draws to keep `Shell` free of any terminal
 dependency. `ShellFixture`, the only thing this project's `.feature` suite drives, cannot reach
 any of it, unlike `US-31`'s own two hard-to-test scenarios, which at least shared their
 *data* with a `Shell`-level command (`/history`) even though the keypresses themselves were out
 of reach. There is no equivalent proxy here: nothing about a persisted file surfaces through
-`Shell.execute` at all. `InteractiveDriverTest` — already the designated home for what neither
-`ShellFixture` nor the always-piped `ShadedJarIT` subprocesses can exercise — carries this
+`Shell.execute` at all. `InteractiveDriverTest` - already the designated home for what neither
+`ShellFixture` nor the always-piped `ShadedJarIT` subprocesses can exercise - carries this
 story's acceptance proof instead, built the same way its existing US-31 test is: a real
 `InteractiveDriver` over a real, dumb-but-genuine `Terminal`/`LineReader`. Named here rather than
 left silent, the same disposition `browse-command-history.feature`'s own header comment already

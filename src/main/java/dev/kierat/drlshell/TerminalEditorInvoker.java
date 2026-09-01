@@ -10,16 +10,14 @@ import java.util.function.UnaryOperator;
 import org.jline.terminal.Terminal;
 
 /**
- * The real {@link EditorInvoker} (US-13): {@code $EDITOR}, falling back to a sensible
- * default, run against a temporary file, with the terminal paused for the subprocess's own
- * raw-mode use and resumed afterwards — the exact sequence {@code Terminal}'s own javadoc
- * documents (jline-terminal 3.30.16, {@code Terminal.pause()}): {@code terminal.pause()},
- * {@code new ProcessBuilder(editor).inheritIO().start()}, {@code process.waitFor()},
- * {@code terminal.resume()}. Confirmed directly against a real {@code Terminal} rather than
- * assumed from the javadoc alone (P-3): {@code pause()}/{@code resume()} are documented
- * no-ops on a terminal that does not support them ({@code AbstractTerminal}, jline-terminal
- * sources), so calling them unconditionally is always safe, including under the dumb,
- * streams-backed {@code Terminal} this project's own tests build.
+ * The real {@link EditorInvoker}: {@code $EDITOR}, falling back to a sensible default, run
+ * against a temporary file, with the terminal paused for the subprocess's own raw-mode use and
+ * resumed afterwards - the exact sequence {@code Terminal}'s own javadoc documents
+ * ({@code Terminal.pause()}): {@code terminal.pause()}, {@code new
+ * ProcessBuilder(editor).inheritIO().start()}, {@code process.waitFor()},
+ * {@code terminal.resume()}. {@code pause()}/{@code resume()} are documented no-ops on a
+ * terminal that does not support them ({@code AbstractTerminal}), so calling them
+ * unconditionally is always safe, including under a dumb, streams-backed {@code Terminal}.
  *
  * <p>{@code env} and {@code fallback} are constructor seams purely for testability, the same
  * discipline {@code HistoryPersistence.resolve} already established for its own env-var
@@ -69,7 +67,7 @@ final class TerminalEditorInvoker implements EditorInvoker {
                 }
             }
             return new EditResult.Unavailable(
-                    "no editor could be launched — set the $EDITOR environment variable to a working command");
+                    "no editor could be launched - set the $EDITOR environment variable to a working command");
         } finally {
             try {
                 Files.deleteIfExists(tempFile);
@@ -109,9 +107,9 @@ final class TerminalEditorInvoker implements EditorInvoker {
     }
 
     /**
-     * Every editor worth using ends a saved file with a trailing newline; this project's own
-     * snippet text never carries one. Comparing raw strings would report "changed" for a save
-     * that altered nothing a person typed — the newline the editor itself always adds.
+     * Every editor worth using ends a saved file with a trailing newline; a snippet's own text
+     * never carries one. Comparing raw strings would report "changed" for a save that altered
+     * nothing a person typed - the newline the editor itself always adds.
      */
     private static String stripTrailingNewline(String text) {
         return text.endsWith("\n") ? text.substring(0, text.length() - 1) : text;

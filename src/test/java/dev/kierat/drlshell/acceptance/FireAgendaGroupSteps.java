@@ -11,7 +11,7 @@ import dev.kierat.drlshell.Outcome;
  *
  * <p>Reuses {@code DeclareFactTypesSteps}' {@code "a type {string} has already been declared:"}
  * step, {@code DefineRulesSteps}' {@code "a rule {string} already exists:"} step, and {@code
- * InsertFactsSteps}' {@code "I type {string}"} step — none of those are this story's own
+ * InsertFactsSteps}' {@code "I type {string}"} step - none of those are this story's own
  * concern to re-implement.
  */
 public class FireAgendaGroupSteps {
@@ -63,7 +63,7 @@ public class FireAgendaGroupSteps {
     @Then("nothing fires")
     public void nothingFires() {
         // The refusal above never touched focus or fired anything (fixture.lastOutcome() is
-        // the NoOp itself, not a RulesFired) — confirmed here by proving the default group's
+        // the NoOp itself, not a RulesFired) - confirmed here by proving the default group's
         // own eligible activation is still there, untouched, for a follow-up /fire to consume.
         fixture.submit("/fire");
         assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.RulesFired.class,

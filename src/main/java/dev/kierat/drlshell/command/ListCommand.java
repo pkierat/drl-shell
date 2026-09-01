@@ -1,10 +1,12 @@
-package dev.kierat.drlshell;
+package dev.kierat.drlshell.command;
 
 import java.util.List;
 import java.util.Optional;
 
 import org.jspecify.annotations.Nullable;
 
+import dev.kierat.drlshell.Outcome;
+import dev.kierat.drlshell.Shell;
 import dev.kierat.drlshell.definitions.Snippet;
 import dev.kierat.drlshell.definitions.SnippetId;
 import dev.kierat.drlshell.definitions.SnippetKind;
@@ -12,21 +14,20 @@ import dev.kierat.drlshell.definitions.SnippetStatus;
 import dev.kierat.drlshell.definitions.SnippetStore;
 
 /**
- * {@code /list [--all | <kind> | <id>]} (US-26): the registry's eighth entry, and the first
- * production caller of {@code SnippetStore}'s own enumeration.
+ * {@code /list [--all | <kind> | <id>]}: the first production caller of {@code SnippetStore}'s
+ * own enumeration.
  *
- * <p>One argument only, matching the story's own four scenarios exactly — no combination of
- * {@code --all} with a kind filter, which no scenario exercises (US-26 task T5's own scope
- * cut, mirroring how earlier commands report an unsupported shape as a {@code NoOp} naming
- * it rather than guessing what was meant). Never touches {@code FactCodec}: a snippet's
- * headline is its own first line of text, no reflection involved (P-14 untouched).
+ * <p>One argument only - no combination of {@code --all} with a kind filter, mirroring how
+ * earlier commands report an unsupported shape as a {@code NoOp} naming it rather than
+ * guessing what was meant. Never touches {@code FactCodec}: a snippet's headline is its own
+ * first line of text, no reflection involved.
  */
 final class ListCommand implements ShellCommand {
 
     private final SnippetStore snippetStore;
 
-    ListCommand(SnippetStore snippetStore) {
-        this.snippetStore = snippetStore;
+    ListCommand(Shell shell) {
+        this.snippetStore = shell.snippetStore();
     }
 
     @Override
@@ -71,7 +72,7 @@ final class ListCommand implements ShellCommand {
         if (id.isPresent()) {
             return showOne(id.get());
         }
-        return new Outcome.NoOp("'" + trimmed + "' is not a recognized /list argument — "
+        return new Outcome.NoOp("'" + trimmed + "' is not a recognized /list argument - "
                 + "expected --all, a kind (types, rules, ...), or a snippet id");
     }
 

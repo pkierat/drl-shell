@@ -10,7 +10,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 /**
  * Pins the resource-path convention solution-design.adoc D-1 depends on: the path must
  * mirror the DRL package, or {@code KieBuilder} warns on every single build (established
- * while landing the engine contract tests — see {@code SessionFixture.pathOf} in the
+ * while landing the engine contract tests - see {@code SessionFixture.pathOf} in the
  * {@code engine} test package, which follows the same convention this class now owns).
  */
 class ResourceNamerTest {
@@ -52,7 +52,7 @@ class ResourceNamerTest {
     }
 
     @Test
-    @DisplayName("also resolves the short form Message.getPath() actually reports — "
+    @DisplayName("also resolves the short form Message.getPath() actually reports - "
             + "shell/snippet-<id>.drl, without the src/main/resources prefix")
     void resolvesTheShortFormTheEngineReports() {
         assertThat(ResourceNamer.idFor("shell/snippet-7.drl")).contains(new SnippetId(7));

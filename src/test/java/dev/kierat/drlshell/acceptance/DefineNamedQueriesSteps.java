@@ -12,10 +12,10 @@ import dev.kierat.drlshell.definitions.SnippetKind;
  * Steps for {@code features/define-named-queries.feature} (US-10, task T6).
  *
  * <p>Reuses {@code DeclareFactTypesSteps}' {@code "a type {string} has already been
- * declared:"} and {@code "I enter a complete {string} block:"} steps — cucumber's glue is one
+ * declared:"} and {@code "I enter a complete {string} block:"} steps - cucumber's glue is one
  * flat namespace, so a second definition of the same text does not shadow, it breaks the
  * whole suite's glue loading ({@code ExtendClasspathSteps}' own standing warning). Written
- * and watched failing — undefined, for every step this class defines — before {@code
+ * and watched failing - undefined, for every step this class defines - before {@code
  * Shell.submitQuery} existed (P-2).
  */
 public class DefineNamedQueriesSteps {

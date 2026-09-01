@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
 /**
  * {@code ScriptRunner} is the replay primitive US-30 builds ahead of US-35 reusing it
  * (`docs/tasks/M6/us-30.adoc` task T4). Driven against a real {@link Shell}, the same
- * discipline {@code ShellTest} already follows for {@code Shell.execute} itself — assertions
+ * discipline {@code ShellTest} already follows for {@code Shell.execute} itself - assertions
  * are on {@link ScriptRunner.Result} and on {@code Shell.factType}, never on internals
  * neither class exposes.
  */
@@ -107,7 +107,7 @@ class ScriptRunnerTest {
     }
 
     @Nested
-    @DisplayName("replay (US-35, task T3) — additive to run(), never changes it")
+    @DisplayName("replay (US-35, task T3) - additive to run(), never changes it")
     class Replay {
 
         @Test
@@ -179,7 +179,7 @@ class ScriptRunnerTest {
         }
 
         @Test
-        @DisplayName("run() itself is unchanged by this task — US-30's own suite still passes")
+        @DisplayName("run() itself is unchanged by this task - US-30's own suite still passes")
         void runItselfStillWorksUnchanged() {
             ScriptRunner.Result result = ScriptRunner.run(
                     List.of("declare Person", "    age : int", "end"), shell::execute, shell::isPending);

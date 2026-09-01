@@ -1,4 +1,4 @@
-package dev.kierat.drlshell;
+package dev.kierat.drlshell.command;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -8,29 +8,25 @@ import java.util.Optional;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 
+import dev.kierat.drlshell.Outcome;
+import dev.kierat.drlshell.ScriptRunner;
+import dev.kierat.drlshell.Shell;
+
 /**
- * {@code /open <path>} (US-30): reads a file, replays every line through {@link
- * ScriptRunner} exactly as if it had been typed, and reports a summary.
+ * {@code /open <path>}: reads a file, replays every line through {@link ScriptRunner} exactly
+ * as if it had been typed, and reports a summary.
  *
- * <p>Deliberately takes {@code Shell::execute}/{@code Shell::isPending} as function
- * references, not a {@link Shell} — the same narrow-interface discipline every other
- * command in this project already follows (D-8) — bound to {@code this} in {@code Shell}'s
- * own constructor, the same pattern {@code this::activeImportedTypeNames}/
- * {@code this::resetSession} already use for the same reason: neither is invoked before
- * construction completes.
- *
- * <p>Never touches {@link ScriptRunner} for a missing or unreadable file — the check runs
- * first, so a bad path never replays anything and the session is left exactly as it was
- * (P-6).
+ * <p>Never touches {@link ScriptRunner} for a missing or unreadable file - the check runs
+ * first, so a bad path never replays anything and the session is left exactly as it was.
  */
 final class OpenCommand implements ShellCommand {
 
     private final Function<String, Optional<Outcome>> executor;
     private final BooleanSupplier isPending;
 
-    OpenCommand(Function<String, Optional<Outcome>> executor, BooleanSupplier isPending) {
-        this.executor = executor;
-        this.isPending = isPending;
+    OpenCommand(Shell shell) {
+        this.executor = shell::execute;
+        this.isPending = shell::isPending;
     }
 
     @Override

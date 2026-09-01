@@ -14,37 +14,32 @@ import dev.kierat.drlshell.definitions.SnippetKind;
 
 /**
  * Turns an {@link Outcome} into the text a terminal shows, and nothing else: no stream is
- * written here (solution-design.adoc D-7 — {@code Shell.execute} returns data, never text).
- * Matched by an exhaustive {@code switch} over the sealed {@link Outcome} hierarchy (P-12),
- * so a later outcome case cannot be added without this renderer being revisited.
+ * written here - {@code Shell.execute} returns data, never text. Matched by an exhaustive
+ * {@code switch} over the sealed {@link Outcome} hierarchy, so a later outcome case cannot be
+ * added without this renderer being revisited.
  *
  * <p>{@link Options#colorEnabled} and {@link Options#quiet} are passed in rather than read
- * from the environment — deciding whether a stream is a terminal, or whether {@code NO_COLOR}
- * is set, is the {@code io} layer's job (US-36), not this pure layer's.
+ * from the environment - deciding whether a stream is a terminal, or whether {@code NO_COLOR}
+ * is set, is the {@code io} layer's job, not this pure layer's.
  *
- * <p>Returns {@link Optional#empty()} for a confirmation suppressed by {@code --quiet}
- * (P-7). A {@code Rejected} outcome is never suppressed — P-7 requires {@code --quiet} to
- * leave errors alone.
+ * <p>Returns {@link Optional#empty()} for a confirmation suppressed by {@code --quiet}. A
+ * {@code Rejected} outcome is never suppressed - {@code --quiet} must leave errors alone.
  */
 public final class TextRenderer {
 
     /**
-     * The gap, in spaces, between two adjacent {@code /facts} table columns (US-20 task T6):
-     * each column is padded to the widest value it holds (header included) plus this many
-     * spaces. Chosen to match the {@code id}→{@code type} gap in the story's own example
-     * table; that example's {@code type}→{@code fact} gap turns out one space wider and is
-     * not reproducible from any single uniform-gap rule (the two gaps imply different
-     * constants), so this renders one space narrower there than the story's own hand-typed
-     * illustration — a deliberate, minor deviation from that specific transcript in favour of
-     * one consistent, general rule, not a second special case per column.
+     * The gap, in spaces, between two adjacent {@code /facts} table columns: each column is
+     * padded to the widest value it holds (header included) plus this many spaces. Different
+     * column pairs may call for slightly different gaps to look perfectly even; this uses one
+     * constant for all of them rather than a special case per column, even where that renders
+     * a gap one space narrower than an ideal, uneven spacing would.
      */
     private static final int COLUMN_GAP = 3;
 
     /**
-     * Fallback table width (US-25 task T1) when the real terminal reports none — a dumb
-     * terminal, or output piped to a file. {@code DrlShell} reads {@code
-     * Terminal.getWidth()} and falls back to this constant rather than this pure renderer
-     * ever touching a {@code Terminal} itself (D-7).
+     * Fallback table width when the real terminal reports none - a dumb terminal, or output
+     * piped to a file. {@code DrlShell} reads {@code Terminal.getWidth()} and falls back to
+     * this constant rather than this pure renderer ever touching a {@code Terminal} itself.
      */
     public static final int DEFAULT_TABLE_WIDTH = 80;
 
@@ -62,12 +57,13 @@ public final class TextRenderer {
         return switch (outcome) {
             case Outcome.Defined defined -> confirmation(options, defined(defined));
             case Outcome.Replaced replaced -> confirmation(options, replaced(replaced));
-            // US-22: the inner Defined/Replaced renders exactly as it would on its own, plus
-            // one line stating what C-19 makes unavoidable — never hidden behind --quiet,
-            // since a re-fired consequence is a real behavioural surprise, not a confirmation.
+            // The inner Defined/Replaced renders exactly as it would on its own, plus one line
+            // stating the re-fire cost a new agenda group makes unavoidable - never hidden
+            // behind --quiet, since a re-fired consequence is a real behavioural surprise, not
+            // a confirmation.
             case Outcome.SessionRefreshed(var inner, var refiredEligibleCount) -> {
                 Optional<String> innerText = render(inner, options);
-                String note = "Session refreshed for the new agenda group — "
+                String note = "Session refreshed for the new agenda group - "
                         + refiredEligibleCount + " live fact(s) carried over and eligible to "
                         + "match and fire again.";
                 yield Optional.of(innerText.map(text -> text + "\n" + note).orElse(note));
@@ -75,8 +71,8 @@ public final class TextRenderer {
             case Outcome.Rejected rejected -> Optional.of(rejected(rejected, options));
             case Outcome.NoOp(var explanation) -> confirmation(options, asWarning(explanation, options));
             case Outcome.TypeRedefined redefined -> confirmation(options, typeRedefined(redefined));
-            // The declared P-6 deviation (US-14, D-5): an error, never suppressed by
-            // --quiet — the same discipline every other Rejected-shaped outcome follows.
+            // An error, never suppressed by --quiet - the same discipline every other
+            // Rejected-shaped outcome follows.
             case Outcome.TypeRedefinitionFailed failed -> Optional.of(typeRedefinitionFailed(failed, options));
             case Outcome.Inserted inserted -> confirmation(options, inserted(inserted));
             case Outcome.InsertedMany(var inserted) -> confirmation(options, inserted.stream()
@@ -91,67 +87,65 @@ public final class TextRenderer {
                     .map(TextRenderer::retracted)
                     .collect(Collectors.joining("\n")));
             case Outcome.AllRetracted(var count) -> confirmation(options, "Retracted " + count + " fact(s).");
-            // Neither is a confirmation of a mutation — each is the command's entire answer,
-            // so neither goes through confirmation()/--quiet (US-20 task T6): there is
-            // nothing here for --quiet to suppress that isn't the very thing /facts was
-            // asked for.
+            // Neither is a confirmation of a mutation - each is the command's entire answer,
+            // so neither goes through confirmation()/--quiet: there is nothing here for
+            // --quiet to suppress that isn't the very thing /facts was asked for.
             case Outcome.FactsListed listed -> Optional.of(factsListed(listed));
             case Outcome.FactInspected inspected -> Optional.of(factInspected(inspected));
-            // Neither is a confirmation of a mutation already visible some other way — each
+            // Neither is a confirmation of a mutation already visible some other way - each
             // is /fire's entire answer, the same reasoning as FactsListed/FactInspected above
-            // (US-21 task T6) — not suppressed by --quiet.
+            // - not suppressed by --quiet.
             case Outcome.RulesFired fired -> Optional.of(rulesFired(fired, options));
             case Outcome.FireFailed failed -> Optional.of(fireFailed(failed, options));
             case Outcome.AgendaGroupFired fired -> Optional.of(agendaGroupFired(fired, options));
             case Outcome.AgendaGroupFireFailed failed -> Optional.of(agendaGroupFireFailed(failed, options));
             case Outcome.FireInterrupted(var inner) -> Optional.of(fireInterrupted(inner, options));
             case Outcome.AgendaListed listed -> Optional.of(agendaListed(listed));
-            // /query's entire answer (US-24 task T6) — same reasoning, not suppressed by --quiet.
+            // /query's entire answer - same reasoning, not suppressed by --quiet.
             case Outcome.QueryResult result -> Optional.of(queryResult(result, options));
-            // /help's entire answer (US-05 task T4) — same reasoning as FactsListed above,
-            // not suppressed by --quiet.
+            // /help's entire answer - same reasoning as FactsListed above, not suppressed by
+            // --quiet.
             case Outcome.CommandsListed listed -> Optional.of(commandsListed(listed));
             case Outcome.CommandDetailed detailed -> Optional.of(commandDetailed(detailed));
-            // An error (US-05, P-7's "--quiet ... MUST NOT suppress errors"), never suppressed —
-            // the same treatment Rejected/TypeRedefinitionFailed/FireFailed already get.
+            // An error, never suppressed by --quiet - the same treatment
+            // Rejected/TypeRedefinitionFailed/FireFailed already get.
             case Outcome.UnknownCommand unknown -> Optional.of(asError(unknownCommand(unknown), options));
-            // /list's entire answer (US-26 task T4) — same reasoning as FactsListed/CommandsListed,
-            // not suppressed by --quiet.
+            // /list's entire answer - same reasoning as FactsListed/CommandsListed, not
+            // suppressed by --quiet.
             case Outcome.SnippetsListed listed -> Optional.of(snippetsListed(listed));
             case Outcome.SnippetShown shown -> Optional.of(snippetShown(shown));
-            // /rules and /types' entire answer (US-28 task T5) — same reasoning, not
-            // suppressed by --quiet.
+            // /rules and /types' entire answer - same reasoning, not suppressed by --quiet.
             case Outcome.RulesOverview overview -> Optional.of(rulesOverview(overview));
             case Outcome.RuleDetailShown detail -> Optional.of(ruleDetailShown(detail));
             case Outcome.TypesListed listed -> Optional.of(typesListed(listed));
-            // A question, not a confirmation of a mutation that already happened (US-27,
-            // D-21) — must be seen to be answered, so never suppressed by --quiet.
+            // A question, not a confirmation of a mutation that already happened - must be
+            // seen to be answered, so never suppressed by --quiet.
             case Outcome.ConfirmationRequired confirmation -> Optional.of(confirmationRequired(confirmation));
             case Outcome.Dropped dropped -> confirmation(options, dropped(dropped));
-            // An error (US-27, P-7's "--quiet ... MUST NOT suppress errors"), never
-            // suppressed — the same treatment DropRefused's siblings already get.
+            // An error, never suppressed by --quiet - the same treatment DropRefused's
+            // siblings already get.
             case Outcome.DropRefused refused -> Optional.of(asError(dropRefused(refused), options));
             case Outcome.Saved saved -> confirmation(options, saved(saved));
-            // An error (US-29), never suppressed — DropRefused's own treatment.
+            // An error, never suppressed by --quiet - DropRefused's own treatment.
             case Outcome.SaveFailed failed -> Optional.of(asError(saveFailed(failed), options));
-            // A question, not a confirmation of a mutation that already happened (US-29,
-            // D-21) — ConfirmationRequired's own treatment.
+            // A question, not a confirmation of a mutation that already happened -
+            // ConfirmationRequired's own treatment.
             case Outcome.OverwriteConfirmationRequired overwrite ->
                     Optional.of(overwriteConfirmationRequired(overwrite));
-            // An error (US-35, P-7), never suppressed — DropRefused's own treatment: the
-            // action genuinely did not happen, and --quiet must not hide that.
+            // An error, never suppressed - DropRefused's own treatment: the action genuinely
+            // did not happen, and --quiet must not hide that.
             case Outcome.NonInteractiveConfirmationRefused refused ->
                     Optional.of(asError(nonInteractiveConfirmationRefused(refused), options));
-            // /open's own summary (US-30): suppressible by --quiet only when nothing failed —
-            // a mixed outcome carries at least one error, and P-7's "--quiet MUST NOT
-            // suppress errors" applies to it exactly as it does to a pure Rejected.
+            // /open's own summary: suppressible by --quiet only when nothing failed - a mixed
+            // outcome carries at least one error, and --quiet must not suppress errors,
+            // exactly as with a pure Rejected.
             case Outcome.FileLoaded loaded -> loaded.failed() == 0
                     ? confirmation(options, fileLoaded(loaded, options))
                     : Optional.of(fileLoaded(loaded, options));
-            // An error (US-30, P-7), never suppressed — SaveFailed's own treatment.
+            // An error, never suppressed - SaveFailed's own treatment.
             case Outcome.FileLoadRefused refused -> Optional.of(asError(fileLoadRefused(refused), options));
-            // US-13: each inner Outcome renders exactly as it would on its own — including its
-            // own --quiet suppression — joined by a blank line; nothing here re-derives
+            // Each inner Outcome renders exactly as it would on its own - including its own
+            // --quiet suppression - joined by a blank line; nothing here re-derives
             // confirmation/error/warning for the wrapper itself; there is no text that belongs
             // to EditSubmitted and not to one of the units it carries.
             case Outcome.EditSubmitted(var results) -> {
@@ -161,89 +155,85 @@ public final class TextRenderer {
                         .toList();
                 yield rendered.isEmpty() ? Optional.empty() : Optional.of(String.join("\n\n", rendered));
             }
-            // An error (US-13, P-7), never suppressed: a pending or recorded snippet's text is
-            // preserved, but the author still needs to know why nothing happened.
+            // An error, never suppressed: a pending or recorded snippet's text is preserved,
+            // but the author still needs to know why nothing happened.
             case Outcome.EditorUnavailable unavailable ->
                     Optional.of(asError("could not edit: " + unavailable.reason(), options));
             case Outcome.Imported imported -> confirmation(options, imported(imported));
             case Outcome.Reimported reimported -> confirmation(options, reimported(reimported));
-            // An error (US-14 as amended, C-20), never suppressed by --quiet.
+            // An error, never suppressed by --quiet.
             case Outcome.ImportRebindingRefused refused ->
                     Optional.of(asError(importRebindingRefused(refused), options));
             case Outcome.ClasspathExtended extended -> confirmation(options, classpathExtended(extended));
             // The command's entire answer, not a confirmation of a mutation visible some
-            // other way (US-04) — FactsListed's and SnippetsListed's own treatment.
+            // other way - FactsListed's and SnippetsListed's own treatment.
             case Outcome.ClasspathListed listed -> Optional.of(classpathListed(listed));
-            // An error (US-04, P-7), never suppressed: C-18 makes an append irreversible, so a
+            // An error, never suppressed: an append to the classpath is irreversible, so a
             // refusal the author does not see is a refusal they will act on blind.
             case Outcome.ClasspathRejected rejected -> Optional.of(asError(classpathRejected(rejected), options));
-            // A confirmation of a mutation (US-03), suppressible by --quiet like Dropped/Saved.
+            // A confirmation of a mutation, suppressible by --quiet like Dropped/Saved.
             case Outcome.SessionReset ignored -> confirmation(options, "Session reset.");
-            // /eval's entire answer (US-09) — same reasoning as QueryResult, not suppressed
-            // by --quiet.
+            // /eval's entire answer - same reasoning as QueryResult, not suppressed by
+            // --quiet.
             case Outcome.Evaluated evaluated -> Optional.of(evaluated.rendered());
-            // An error (US-09, P-7), never suppressed — a thrown evaluation is exactly as
-            // much an error as a thrown consequence (FireFailed's own treatment).
+            // An error, never suppressed - a thrown evaluation is exactly as much an error as
+            // a thrown consequence (FireFailed's own treatment).
             case Outcome.EvalFailed failed -> Optional.of(evalFailed(failed, options));
-            // An error (US-09, P-7), never suppressed — UnknownCommand's own treatment for
-            // the DRL-input equivalent of an unrecognized /command.
+            // An error, never suppressed - UnknownCommand's own treatment for the DRL-input
+            // equivalent of an unrecognized /command.
             case Outcome.NotADefinition notADefinition ->
                     Optional.of(asError(notADefinition(notADefinition), options));
             case Outcome.GlobalDeclared declared -> confirmation(options, globalDeclared(declared));
             case Outcome.GlobalRedeclared redeclared -> confirmation(options, globalRedeclared(redeclared));
             case Outcome.GlobalAssigned assigned -> confirmation(options, globalAssigned(assigned));
-            // /globals' entire answer (US-11) — FactsListed's/ClasspathListed's own treatment,
-            // not suppressed by --quiet.
+            // /globals' entire answer - FactsListed's/ClasspathListed's own treatment, not
+            // suppressed by --quiet.
             case Outcome.GlobalsListed listed -> Optional.of(globalsListed(listed));
-            // /set's entire answer with no argument (US-11a) — GlobalsListed's own treatment,
-            // not suppressed by --quiet.
+            // /set's entire answer with no argument - GlobalsListed's own treatment, not
+            // suppressed by --quiet.
             case Outcome.SettingsListed listed -> Optional.of(settingsListed(listed));
             case Outcome.SettingChanged changed -> confirmation(options, settingChanged(changed));
-            // An error (US-11a, P-7's "--quiet ... MUST NOT suppress errors") — UnknownCommand's
-            // own treatment for the /set-argument equivalent of an unrecognized /command.
+            // An error, never suppressed - UnknownCommand's own treatment for the
+            // /set-argument equivalent of an unrecognized /command.
             case Outcome.UnknownSetting unknown -> Optional.of(asError(unknownSetting(unknown), options));
-            // /history's entire answer (US-31) — ClasspathListed's own treatment, not
-            // suppressed by --quiet.
+            // /history's entire answer - ClasspathListed's own treatment, not suppressed by
+            // --quiet.
             case Outcome.HistoryListed listed -> Optional.of(historyListed(listed));
         };
     }
 
     /**
-     * {@code $1  Person(name="Ann", age=30)} (US-16 task T7/T8) — the transcript's own
-     * spacing exactly: two spaces after the handle id, no space around each field's {@code =}.
-     * Field values come from {@code FactCodec.fieldsOf} (via {@code Outcome.Inserted}), never
-     * a second reflective read here (P-14).
+     * {@code $1  Person(name="Ann", age=30)} - two spaces after the handle id, no space around
+     * each field's {@code =}. Field values come from {@code FactCodec.fieldsOf} (via
+     * {@code Outcome.Inserted}), never a second reflective read here.
      */
     private static String inserted(Outcome.Inserted inserted) {
         return "$" + inserted.handleId() + "  " + factLiteral(inserted.typeName(), inserted.fields());
     }
 
     /**
-     * {@code $1  Person(name="Ann", age=31)} (US-17 task T4) — identical shape to {@link
-     * #inserted}, no verb prefix: the story's own transcript echoes an update exactly as
-     * {@code /insert} echoes a new fact. Fields come from {@code FactCodec.fieldsOf}, read by
-     * {@code UpdateCommand} from the new value (P-14).
+     * {@code $1  Person(name="Ann", age=31)} - identical shape to {@link #inserted}, no verb
+     * prefix: an update echoes exactly as {@code /insert} echoes a new fact. Fields come from
+     * {@code FactCodec.fieldsOf}, read by {@code UpdateCommand} from the new value.
      */
     private static String factReplaced(Outcome.FactReplaced replaced) {
         return "$" + replaced.handleId() + "  " + factLiteral(replaced.typeName(), replaced.fields());
     }
 
     /**
-     * {@code Retracted $2  Person(name="Bob", age=12)} (US-18 task T4) — the same {@code
-     * "$N  "} + {@link #factLiteral} shape {@link #inserted} already uses, prefixed with the
-     * verb so a retraction is not misread as an insert. Fields come from {@code
-     * FactCodec.fieldsOf}, read by {@code DeleteCommand} before the handle was retracted
-     * (P-14).
+     * {@code Retracted $2  Person(name="Bob", age=12)} - the same {@code "$N  "} +
+     * {@link #factLiteral} shape {@link #inserted} already uses, prefixed with the verb so a
+     * retraction is not misread as an insert. Fields come from {@code FactCodec.fieldsOf},
+     * read by {@code DeleteCommand} before the handle was retracted.
      */
     private static String retracted(Outcome.Retracted retracted) {
         return "Retracted $" + retracted.handleId() + "  " + factLiteral(retracted.typeName(), retracted.fields());
     }
 
     /**
-     * D-16's one output notation, built once and shared: {@code Type(field=value, ...)}.
-     * {@link #inserted} was its first caller (US-16); {@link #factsListed} and
-     * {@link #factInspected} are its second and third (US-20 task T6) — the literal always
-     * reads the same way regardless of which command produced the fields.
+     * The one output notation for a fact, built once and shared: {@code Type(field=value,
+     * ...)}. {@link #inserted}, {@link #factsListed} and {@link #factInspected} all call it -
+     * the literal always reads the same way regardless of which command produced the fields.
      */
     private static String factLiteral(String typeName, List<Outcome.FieldValue> fields) {
         return typeName + fieldValueList(fields);
@@ -256,12 +246,12 @@ public final class TextRenderer {
     }
 
     /**
-     * {@code /facts}, with no argument or filtered to a type (US-20): an aligned table —
-     * {@code id}/{@code type}/{@code fact} columns, each padded to the widest value it holds
-     * (header included) plus a fixed gap, left-aligned — followed by {@code "N fact(s)"}. An
-     * empty listing renders the literal text {@code "no facts"} (the story's own wording),
-     * not an empty table. {@code P-8}: the count printed is always the real row count, and
-     * nothing here bounds the listing, so there is nothing to disclose as truncated.
+     * {@code /facts}, with no argument or filtered to a type: an aligned table - {@code id}/
+     * {@code type}/{@code fact} columns, each padded to the widest value it holds (header
+     * included) plus a fixed gap, left-aligned - followed by {@code "N fact(s)"}. An empty
+     * listing renders the literal text {@code "no facts"}, not an empty table. The count
+     * printed is always the real row count, and nothing here bounds the listing, so there is
+     * nothing to disclose as truncated.
      */
     private static String factsListed(Outcome.FactsListed listed) {
         if (listed.rows().isEmpty()) {
@@ -300,11 +290,10 @@ public final class TextRenderer {
     }
 
     /**
-     * {@code /facts $N} (US-20): every field in full, one per line with its declared type,
-     * followed by the same assignment-notation literal every other rendering uses — the
-     * story's own "fed straight back in" scenario, true by construction because it is
-     * literally the same {@link #factLiteral} call {@link #inserted} and {@link
-     * #factsListed} make.
+     * {@code /facts $N}: every field in full, one per line with its declared type, followed by
+     * the same assignment-notation literal every other rendering uses, so the output can be
+     * fed straight back into another command - true by construction because it is literally
+     * the same {@link #factLiteral} call {@link #inserted} and {@link #factsListed} make.
      */
     private static String factInspected(Outcome.FactInspected inspected) {
         StringBuilder text = new StringBuilder("$").append(inspected.handleId()).append("  ")
@@ -322,13 +311,13 @@ public final class TextRenderer {
     }
 
     /**
-     * {@code /help} (US-05): every command grouped under its own {@code topic}, one section
-     * per topic, each topic's own commands aligned as a two-column table (syntax, help) via
-     * the same {@code widest}/{@code padRight} pair {@link #factsListed} already uses. Topics
-     * appear in the order their first command was encountered — {@code CommandRegistry}'s own
-     * registration order (its class Javadoc), not a second, separately-maintained ordering
-     * table — so grouping here must accumulate into a {@link LinkedHashMap}, never {@code
-     * Collectors.groupingBy}, whose own map has no ordering guarantee.
+     * {@code /help}: every command grouped under its own {@code topic}, one section per topic,
+     * each topic's own commands aligned as a two-column table (syntax, help) via the same
+     * {@code widest}/{@code padRight} pair {@link #factsListed} already uses. Topics appear in
+     * the order their first command was encountered - {@code CommandRegistry}'s own
+     * registration order, not a second, separately-maintained ordering table - so grouping
+     * here must accumulate into a {@link LinkedHashMap}, never {@code Collectors.groupingBy},
+     * whose own map has no ordering guarantee.
      */
     private static String commandsListed(Outcome.CommandsListed listed) {
         Map<String, List<Outcome.CommandSummary>> byTopic = new LinkedHashMap<>();
@@ -355,8 +344,8 @@ public final class TextRenderer {
     }
 
     /**
-     * {@code /help <command>} (US-05): the story's own "the full syntax ... is shown with at
-     * least one example" wording, one item per line.
+     * {@code /help <command>}: the full syntax, the help text, and at least one example, one
+     * item per line.
      */
     private static String commandDetailed(Outcome.CommandDetailed detailed) {
         return detailed.syntax() + '\n'
@@ -365,10 +354,9 @@ public final class TextRenderer {
     }
 
     /**
-     * Any {@code /word} with no {@code CommandRegistry} entry (US-05) — replaces the earlier
-     * "is not implemented in this version" fallback outright. Suggestions, when any exist,
+     * Any {@code /word} with no {@code CommandRegistry} entry. Suggestions, when any exist,
      * are re-prefixed {@code /} here rather than by {@code CommandRegistry.suggest}, which
-     * knows only bare names (D-8's own key space).
+     * knows only bare names.
      */
     private static String unknownCommand(Outcome.UnknownCommand unknown) {
         String message = "'/" + unknown.attempted() + "' is not a recognized command.";
@@ -382,11 +370,11 @@ public final class TextRenderer {
     }
 
     /**
-     * {@code /eval} (US-09): a runtime failure, named by the expression and the message the
-     * failure actually carried — the same visual register as a {@code Rejected} diagnostic
-     * (colourised the same way under {@code colorize}), but not {@link #rejected} itself: this
-     * is not a compile diagnostic, and reusing that wording would claim a location this
-     * failure does not have.
+     * {@code /eval}: a runtime failure, named by the expression and the message the failure
+     * actually carried - the same visual register as a {@code Rejected} diagnostic (colourised
+     * the same way under {@code colorize}), but not {@link #rejected} itself: this is not a
+     * compile diagnostic, and reusing that wording would claim a location this failure does
+     * not have.
      */
     private static String evalFailed(Outcome.EvalFailed failed, Options options) {
         String header = "Error evaluating '" + failed.expression() + "': " + failed.message();
@@ -394,9 +382,8 @@ public final class TextRenderer {
     }
 
     /**
-     * Bare input that is neither a {@code /command} nor a recognized DRL construct (US-09) —
-     * names {@code /eval} as the escape hatch, honest only because that command now exists
-     * (P-11).
+     * Bare input that is neither a {@code /command} nor a recognized DRL construct - names
+     * {@code /eval} as the escape hatch.
      */
     private static String notADefinition(Outcome.NotADefinition notADefinition) {
         String input = notADefinition.input();
@@ -404,15 +391,14 @@ public final class TextRenderer {
     }
 
     /**
-     * {@code /list}/{@code /list --all}/{@code /list <kind>} (US-26): an aligned table —
-     * {@code id}/{@code kind}/{@code status}/{@code headline} columns, each padded to the
-     * widest value it holds (header included) plus {@link #COLUMN_GAP}, reusing {@code
-     * widest}/{@code padRight} exactly as {@link #factsListed} already does. An empty
-     * listing renders the literal text {@code "nothing is defined"} (the story's own
-     * wording), not an empty table — the same treatment {@link #factsListed} gives an empty
-     * {@code FactsListed}. {@code status} is shown even when every row is {@code ACTIVE}
-     * (plain {@code /list}), so this is the one render path for both that case and {@code
-     * --all}.
+     * {@code /list}/{@code /list --all}/{@code /list <kind>}: an aligned table - {@code id}/
+     * {@code kind}/{@code status}/{@code headline} columns, each padded to the widest value it
+     * holds (header included) plus {@link #COLUMN_GAP}, reusing {@code widest}/{@code
+     * padRight} exactly as {@link #factsListed} already does. An empty listing renders the
+     * literal text {@code "nothing is defined"}, not an empty table - the same treatment
+     * {@link #factsListed} gives an empty {@code FactsListed}. {@code status} is shown even
+     * when every row is {@code ACTIVE} (plain {@code /list}), so this is the one render path
+     * for both that case and {@code --all}.
      */
     private static String snippetsListed(Outcome.SnippetsListed listed) {
         if (listed.snippets().isEmpty()) {
@@ -447,9 +433,9 @@ public final class TextRenderer {
     }
 
     /**
-     * {@code /list <id>} (US-26): a one-line header naming the id, kind and status, then the
-     * complete {@code source} untouched — no re-indentation, no re-wrapping, nothing between
-     * the reader and a block they can select and paste (the story's own "ready to copy").
+     * {@code /list <id>}: a one-line header naming the id, kind and status, then the complete
+     * {@code source} untouched - no re-indentation, no re-wrapping, nothing between the reader
+     * and a block they can select and paste.
      */
     private static String snippetShown(Outcome.SnippetShown shown) {
         return "[" + shown.id() + "] " + shown.kind().label() + ", " + shown.status().name().toLowerCase()
@@ -457,14 +443,13 @@ public final class TextRenderer {
     }
 
     /**
-     * {@code /rules} (US-28): an aligned {@code id}/{@code name}/{@code salience}/{@code
-     * agenda-group} table — blank agenda-group cell for {@link Optional#empty()}, never the
-     * engine's own default literal (C-15) — or the literal text {@code "no rules"} if empty,
-     * the same treatment {@link #factsListed}/{@link #snippetsListed} give an empty listing.
-     * Followed by a properly-pluralised summary line: the one place this story writes real
-     * English plurals rather than reusing the {@code "(s)"} suffix convention {@link
-     * #factsListed}/{@link #snippetsListed} use, because {@code query}/{@code queries} cannot
-     * be made to fit that convention honestly.
+     * {@code /rules}: an aligned {@code id}/{@code name}/{@code salience}/{@code agenda-group}
+     * table - blank agenda-group cell for {@link Optional#empty()}, never the engine's own
+     * default literal - or the literal text {@code "no rules"} if empty, the same treatment
+     * {@link #factsListed}/{@link #snippetsListed} give an empty listing. Followed by a
+     * properly-pluralised summary line, real English plurals rather than the {@code "(s)"}
+     * suffix convention {@link #factsListed}/{@link #snippetsListed} use, because {@code
+     * query}/{@code queries} cannot be made to fit that convention honestly.
      */
     private static String rulesOverview(Outcome.RulesOverview overview) {
         StringBuilder text = new StringBuilder();
@@ -506,9 +491,8 @@ public final class TextRenderer {
     }
 
     /**
-     * {@code /rules <name>} (US-28): one attribute per line, then the verbatim source
-     * untouched — the same "header then unaltered block" shape {@link #snippetShown} (US-26)
-     * already established.
+     * {@code /rules <name>}: one attribute per line, then the verbatim source untouched - the
+     * same "header then unaltered block" shape {@link #snippetShown} already established.
      */
     private static String ruleDetailShown(Outcome.RuleDetailShown detail) {
         StringBuilder text = new StringBuilder();
@@ -528,9 +512,9 @@ public final class TextRenderer {
     }
 
     /**
-     * {@code /types} (US-28): one stanza per declared type — name and origin, then each field
-     * on its own line, mirroring {@link #factInspected}'s own per-field-per-line shape — or
-     * the literal text {@code "no types"} if empty.
+     * {@code /types}: one stanza per declared type - name and origin, then each field on its
+     * own line, mirroring {@link #factInspected}'s own per-field-per-line shape - or the
+     * literal text {@code "no types"} if empty.
      */
     private static String typesListed(Outcome.TypesListed listed) {
         if (listed.types().isEmpty()) {
@@ -547,10 +531,9 @@ public final class TextRenderer {
     }
 
     /**
-     * {@code /drop} (US-27, D-21): the action being confirmed, then each fact that will be
-     * retracted in the same notation {@link #factLiteral} always uses, then a fixed trailer.
-     * Never suppressed by {@code --quiet}: a question, not a confirmation of a mutation that
-     * already happened.
+     * {@code /drop}: the action being confirmed, then each fact that will be retracted in the
+     * same notation {@link #factLiteral} always uses, then a fixed trailer. Never suppressed
+     * by {@code --quiet}: a question, not a confirmation of a mutation that already happened.
      */
     private static String confirmationRequired(Outcome.ConfirmationRequired confirmation) {
         StringBuilder text = new StringBuilder(confirmation.action()).append('\n');
@@ -563,10 +546,9 @@ public final class TextRenderer {
     }
 
     /**
-     * {@code /drop} (US-27): one line for a rule, query, or a type with no live facts,
-     * matching the story's own "Drop by snippet id" transcript; a type with retracted facts
-     * adds each one, in the same notation {@link #confirmationRequired} already used to warn
-     * about them.
+     * {@code /drop}: one line for a rule, query, or a type with no live facts; a type with
+     * retracted facts adds each one, in the same notation {@link #confirmationRequired}
+     * already used to warn about them.
      */
     private static String dropped(Outcome.Dropped dropped) {
         StringBuilder text = new StringBuilder("Dropped ").append(dropped.kind().label())
@@ -581,33 +563,32 @@ public final class TextRenderer {
         return text.toString();
     }
 
-    /** {@code /drop} (US-27): an error (P-7), never suppressed by {@code --quiet}. */
+    /** {@code /drop}: an error, never suppressed by {@code --quiet}. */
     private static String dropRefused(Outcome.DropRefused refused) {
         return "Cannot drop " + refused.target() + ": " + refused.reason();
     }
 
     /**
-     * {@code /save} (US-29): states plainly that only definitions were saved (the story's own
-     * "Working memory is not persisted" scenario), never left to be inferred from what this
-     * outcome does not carry.
+     * {@code /save}: states plainly that only definitions were saved - working memory is not
+     * persisted - never left to be inferred from what this outcome does not carry.
      */
     private static String saved(Outcome.Saved saved) {
         return "Saved " + saved.count() + " definition(s) to " + saved.path()
                 + " (working memory not included).";
     }
 
-    /** {@code /save} (US-29): an error (P-7), never suppressed by {@code --quiet}. */
+    /** {@code /save}: an error, never suppressed by {@code --quiet}. */
     private static String saveFailed(Outcome.SaveFailed failed) {
         return "Could not save to " + failed.path() + ": " + failed.reason();
     }
 
     /**
-     * {@code Loaded N definition(s) from <path>.} when nothing failed — {@link #saved}'s own
+     * {@code Loaded N definition(s) from <path>.} when nothing failed - {@link #saved}'s own
      * style; with a per-failure {@link #diagnosticBlock}, each prefixed by the file line it
-     * began on, when {@code failed > 0} (US-30). The file line and the diagnostic's own
-     * located line are two different coordinate systems and are printed separately, never
-     * merged into one invented number (P-10) — the same discipline {@code DiagnosticMapper}
-     * already follows for the preamble offset (C-4).
+     * began on, when {@code failed > 0}. The file line and the diagnostic's own located line
+     * are two different coordinate systems and are printed separately, never merged into one
+     * invented number - the same discipline {@code DiagnosticMapper} already follows for the
+     * preamble offset.
      */
     private static String fileLoaded(Outcome.FileLoaded loaded, Options options) {
         String summary = "Loaded " + loaded.succeeded() + " definition(s) from " + loaded.path()
@@ -633,16 +614,16 @@ public final class TextRenderer {
         return refused.question() + " needs confirmation, but no interactive session is available. Not run.";
     }
 
-    /** {@code import ...} (US-06): US-04's own transcript — {@code Imported com.acme.pricing.Order}. */
+    /** {@code import ...}: {@code Imported com.acme.pricing.Order}. */
     private static String imported(Outcome.Imported imported) {
         return "Imported " + (imported.staticImport() ? "static " : "") + imported.fullyQualifiedName()
                 + "  [snippet " + imported.snippetId() + "]";
     }
 
     /**
-     * The same type imported again (US-14, as amended). Says plainly that nothing moved: the
-     * snippet is superseded, the meaning is not, and an author who typed it twice deserves to
-     * be told that rather than left to infer it from a "replaced" they cannot explain.
+     * The same type imported again. Says plainly that nothing moved: the snippet is
+     * superseded, the meaning is not, and an author who typed it twice deserves to be told
+     * that rather than left to infer it from a "replaced" they cannot explain.
      */
     private static String reimported(Outcome.Reimported reimported) {
         return "Imported " + reimported.fullyQualifiedName() + "  [snippet " + reimported.snippetId()
@@ -651,14 +632,13 @@ public final class TextRenderer {
     }
 
     /**
-     * {@code C-20}'s refusal (US-14, as amended): an error (P-7), never suppressed.
+     * The refusal for a name already bound by an import: an error, never suppressed.
      *
      * <p>Names both types, because the author's question is "what is it bound to, and why not
      * mine", and names the snippet holding the binding so {@code /list} can show it. Closes
-     * with the escape hatch, worded as {@code /classpath add}'s own refusal is (US-03): a fresh
-     * rule base plus a cleared {@code SnippetStore} both forget the binding, measured in
-     * `us-03.adoc`'s own task plan. Before US-03 shipped this named "restart the shell" instead
-     * — P-11 forbids naming a command that does not exist, and {@code /reset} did not yet.
+     * with the escape hatch, worded as {@code /classpath add}'s own refusal is: a fresh rule
+     * base plus a cleared {@code SnippetStore} both forget the binding, so {@code /reset} is
+     * the way out.
      */
     private static String importRebindingRefused(Outcome.ImportRebindingRefused refused) {
         return "Cannot import " + refused.attemptedFullyQualifiedName() + ": "
@@ -669,10 +649,10 @@ public final class TextRenderer {
     }
 
     /**
-     * {@code global <type> <name>} declared for the first time (US-11) — {@code "Declared
-     * global java.util.List auditLog  [snippet 5]"}, plus a trailing line naming the
-     * invalidation cost when this declaration rewrote any active rule or query (the milestone
-     * plan's own {@code <<refire>>}: "the cost must be reported, not merely incurred").
+     * {@code global <type> <name>} declared for the first time - {@code "Declared global
+     * java.util.List auditLog  [snippet 5]"}, plus a trailing line naming the invalidation
+     * cost when this declaration rewrote any active rule or query: the cost must be reported,
+     * not merely incurred.
      */
     private static String globalDeclared(Outcome.GlobalDeclared declared) {
         String header = "Declared global " + declared.declaredType() + " " + declared.name()
@@ -681,9 +661,9 @@ public final class TextRenderer {
     }
 
     /**
-     * A {@code global} redefined under a name already active (US-11) — {@code Replaced}'s own
-     * {@code "[snippet N, was snippet M]"} wording, plus the same invalidation suffix {@link
-     * #globalDeclared} uses.
+     * A {@code global} redefined under a name already active - {@code Replaced}'s own
+     * {@code "[snippet N, was snippet M]"} wording, plus the same invalidation suffix
+     * {@link #globalDeclared} uses.
      */
     private static String globalRedeclared(Outcome.GlobalRedeclared redeclared) {
         String header = "Redeclared global " + redeclared.declaredType() + " " + redeclared.name()
@@ -701,15 +681,15 @@ public final class TextRenderer {
                 + " will re-match on the next /fire.";
     }
 
-    /** {@code /global <name> = <expr>} (US-11): {@code "auditLog = []"}, D-16's own value notation. */
+    /** {@code /global <name> = <expr>}: {@code "auditLog = []"}, the shared value notation. */
     private static String globalAssigned(Outcome.GlobalAssigned assigned) {
         return assigned.name() + " = " + assigned.renderedValue();
     }
 
     /**
-     * {@code /globals}' whole answer (US-11) — {@code FactsListed}'s own aligned-column
-     * convention, one row per declared global, unassigned ones showing {@code "null"} (D-16's
-     * own rule for an unset value, not a special marker).
+     * {@code /globals}' whole answer - {@code FactsListed}'s own aligned-column convention,
+     * one row per declared global, unassigned ones showing {@code "null"}, the shared rule for
+     * an unset value rather than a special marker.
      */
     private static String globalsListed(Outcome.GlobalsListed listed) {
         if (listed.rows().isEmpty()) {
@@ -740,11 +720,11 @@ public final class TextRenderer {
     }
 
     /**
-     * {@code /set}'s whole answer with no argument (US-11a) — {@link #globalsListed}'s own
+     * {@code /set}'s whole answer with no argument - {@link #globalsListed}'s own
      * aligned-column convention, three columns instead of two: {@code name}, {@code value},
      * {@code default}. Unreachable empty case kept for the same defensive reason {@link
-     * #globalsListed} keeps one: {@code Settings} is never emptied by anything this shell
-     * does today, but a renderer that could not cope with it anyway would be a landmine.
+     * #globalsListed} keeps one: {@code Settings} is never emptied by anything this shell does
+     * today, but a renderer that could not cope with it anyway would be a landmine.
      */
     private static String settingsListed(Outcome.SettingsListed listed) {
         if (listed.rows().isEmpty()) {
@@ -773,15 +753,15 @@ public final class TextRenderer {
         return text.substring(0, text.length() - 1);
     }
 
-    /** {@code /set <name> <value>} (US-11a): {@code "table.max-width = 120"}, GlobalAssigned's own notation. */
+    /** {@code /set <name> <value>}: {@code "table.max-width = 120"}, GlobalAssigned's own notation. */
     private static String settingChanged(Outcome.SettingChanged changed) {
         return changed.name() + " = " + changed.value();
     }
 
     /**
-     * {@code /set <unknown> <value>} (US-11a) — {@link #unknownCommand}'s own wording, "setting"
-     * for "command", listing every known name rather than a Levenshtein-suggested subset: the
-     * story's own "lists the settings that do [exist]" is exhaustive, not a guess.
+     * {@code /set <unknown> <value>} - {@link #unknownCommand}'s own wording, "setting" for
+     * "command", listing every known name rather than a Levenshtein-suggested subset:
+     * exhaustive, not a guess.
      */
     private static String unknownSetting(Outcome.UnknownSetting unknown) {
         String message = "'" + unknown.attempted() + "' is not a recognized setting.";
@@ -792,9 +772,8 @@ public final class TextRenderer {
     }
 
     /**
-     * {@code /classpath add} (US-04): the story's own transcript — the resolved absolute path,
-     * then what the rebuild that proved the entry harmless found, including the facts it did
-     * not disturb.
+     * {@code /classpath add}: the resolved absolute path, then what the rebuild that proved
+     * the entry harmless found, including the facts it did not disturb.
      */
     private static String classpathExtended(Outcome.ClasspathExtended extended) {
         return "Added: " + extended.resolvedPath() + "\n"
@@ -804,8 +783,8 @@ public final class TextRenderer {
     }
 
     /**
-     * {@code /classpath} (US-04): one entry per line, in resolution order. An empty classpath
-     * is stated, not rendered as a blank listing — the same "say so rather than show nothing"
+     * {@code /classpath}: one entry per line, in resolution order. An empty classpath is
+     * stated, not rendered as a blank listing - the same "say so rather than show nothing"
      * rule {@code /facts} and {@code /list} already follow.
      */
     private static String classpathListed(Outcome.ClasspathListed listed) {
@@ -816,7 +795,7 @@ public final class TextRenderer {
     }
 
     /**
-     * {@code /history} (US-31): each entry's own sequence number and headline, one per line —
+     * {@code /history}: each entry's own sequence number and headline, one per line -
      * {@code ClasspathListed}'s own "plain statement when empty" treatment, since a numbered
      * table with zero rows reads as broken, not empty.
      */
@@ -830,25 +809,21 @@ public final class TextRenderer {
     }
 
     /**
-     * {@code /classpath add} (US-04): an error (P-7), never suppressed by {@code --quiet}.
+     * {@code /classpath add}: an error, never suppressed by {@code --quiet}.
      *
-     * <p>Closes with the escape hatch when — and only when — existing snippets are what
-     * refused the entry. That sentence is what makes this story's design honest: an entry that
-     * would break the session is never appended, so the author who wants it anyway has to be
-     * told the one way to get it (D-11, C-18). A path that simply does not exist needs no such
-     * advice, and offering it there would be noise.
+     * <p>Closes with the escape hatch when - and only when - existing snippets are what
+     * refused the entry: an entry that would break the session is never appended, so the
+     * author who wants it anyway has to be told the one way to get it. A path that simply does
+     * not exist needs no such advice, and offering it there would be noise.
      *
-     * <p><b>It names {@code /reset}, not "restart the shell" (US-03).</b> The poisoning is
-     * carried by the definitions that collide with the new entry, not by the entry itself
-     * (US-03's own task plan measured this): {@code /reset} discards every snippet, so a
-     * `/classpath add` retried afterward has nothing left to collide with. Before US-03 shipped
-     * this pointed at "restart the shell" instead — P-11 forbids naming a command that does not
-     * exist, and `/reset` did not yet.
+     * <p><b>It names {@code /reset}.</b> The poisoning is carried by the definitions that
+     * collide with the new entry, not by the entry itself: {@code /reset} discards every
+     * snippet, so a {@code /classpath add} retried afterward has nothing left to collide with.
      *
      * <p>An engine message can span several lines (the field diff a redeclaration clash
      * prints, for instance). Every line of it is indented to the same depth, so a multi-line
-     * reason still reads as belonging to its snippet — the text itself is reproduced exactly
-     * as the engine wrote it (P-10), only its left margin is this renderer's business.
+     * reason still reads as belonging to its snippet - the text itself is reproduced exactly
+     * as the engine wrote it, only its left margin is this renderer's business.
      */
     private static String classpathRejected(Outcome.ClasspathRejected rejected) {
         StringBuilder text = new StringBuilder();
@@ -874,30 +849,30 @@ public final class TextRenderer {
         return "snippet " + broken.snippetId() + " (" + broken.name() + ")";
     }
 
-    /** {@code /save} (US-29, D-21): a question, never suppressed by {@code --quiet}. */
+    /** {@code /save}: a question, never suppressed by {@code --quiet}. */
     private static String overwriteConfirmationRequired(Outcome.OverwriteConfirmationRequired overwrite) {
         return overwrite.path() + " already exists. Type 'yes' to overwrite it, 'no' or /cancel to abandon it.";
     }
 
     /**
-     * Follows each story's own transcript literally, brackets and all, rather than forcing
-     * the two kinds to agree (US-08's task plan, "A Problem With the Story As Written"):
-     * US-07's {@code Defined} carries no snippet id, US-08's does. An anonymous rule's name
-     * (task T3) renders exactly like any other rule's — the point of giving it a real name is
-     * that nothing downstream, including this method, needs to know it was generated.
+     * Follows each construct's own wording literally, brackets and all, rather than forcing
+     * every kind to agree: a declared type's {@code Defined} carries no snippet id, a rule's
+     * does. An anonymous rule's name renders exactly like any other rule's - the point of
+     * giving it a real name is that nothing downstream, including this method, needs to know
+     * it was generated.
      */
     private static String defined(Outcome.Defined defined) {
         return switch (defined.kind()) {
             case DECLARE -> "Declared type " + defined.name() + fieldList(defined.fields());
             case RULE -> "Defined rule \"" + defined.name() + "\"  [snippet " + defined.snippetId() + "]";
-            // US-09: the same fieldList helper DECLARE already uses — a parameter list is
+            // The same fieldList helper DECLARE already uses - a parameter list is
             // structurally the same shape as a declared type's field list, so it reads
             // naturally as a signature: "Defined function twice(n: int)  [snippet 6]".
             case FUNCTION -> "Defined function " + defined.name() + fieldList(defined.fields())
                     + "  [snippet " + defined.snippetId() + "]";
-            // US-10: the story's own transcript — quoted name, raw "type name" parameter
-            // order, no colons. Not fieldList's "name: type" shape (FUNCTION's own
-            // convention) — the same FieldSpec data, a different rendering per kind.
+            // Quoted name, raw "type name" parameter order, no colons - not fieldList's
+            // "name: type" shape (FUNCTION's own convention): the same FieldSpec data, a
+            // different rendering per kind.
             case QUERY -> "Defined query \"" + defined.name() + "\"" + queryParameterList(defined.fields())
                     + "  [snippet " + defined.snippetId() + "]";
             default -> throw new IllegalArgumentException("no confirmation wording for " + defined.kind() + " yet");
@@ -905,31 +880,30 @@ public final class TextRenderer {
     }
 
     /**
-     * The existing {@code [snippet N, was snippet M]} wording (US-07). {@code DECLARE} was
-     * removed from this switch by US-14: a declared type's redefinition now always reports
-     * {@link Outcome.TypeRedefined} instead, so {@code Outcome.Replaced} is never again
-     * constructed with {@code SnippetKind.DECLARE} — only {@code RULE} reaches here.
+     * The {@code [snippet N, was snippet M]} wording. {@code DECLARE} never reaches this
+     * switch: a declared type's redefinition always reports {@link Outcome.TypeRedefined}
+     * instead, so {@code Outcome.Replaced} is never constructed with {@code
+     * SnippetKind.DECLARE} - only {@code RULE} reaches here.
      */
     private static String replaced(Outcome.Replaced replaced) {
         String suffix = "  [snippet " + replaced.snippetId() + ", was snippet "
                 + replaced.previousSnippetId() + "]";
         return switch (replaced.kind()) {
             case RULE -> "Replaced rule \"" + replaced.name() + "\"" + suffix;
-            // US-09: a function's name is bare in DRL (`function int twice(...)`, not a
-            // quoted string the way a rule's is), so this case does not copy RULE's wording.
+            // A function's name is bare in DRL (`function int twice(...)`, not a quoted
+            // string the way a rule's is), so this case does not copy RULE's wording.
             case FUNCTION -> "Replaced function " + replaced.name() + suffix;
-            // US-10: a query's name is quoted in DRL, like a rule's — RULE's own wording,
-            // not FUNCTION's bare one.
+            // A query's name is quoted in DRL, like a rule's - RULE's own wording, not
+            // FUNCTION's bare one.
             case QUERY -> "Replaced query \"" + replaced.name() + "\"" + suffix;
             default -> throw new IllegalArgumentException("no confirmation wording for " + replaced.kind() + " yet");
         };
     }
 
     /**
-     * {@code Replaced type Person  [snippet 7, was snippet 2]} (US-14 task T4) — the exact
-     * first line {@link #replaced}'s own {@code DECLARE} wording used to produce, before this
-     * story moved that case here. When facts of the type existed, {@link #retractedFactsBlock}
-     * follows on its own line; when none did, this is the whole rendering.
+     * {@code Replaced type Person  [snippet 7, was snippet 2]}. When facts of the type
+     * existed, {@link #retractedFactsBlock} follows on its own line; when none did, this is
+     * the whole rendering.
      */
     private static String typeRedefined(Outcome.TypeRedefined redefined) {
         String first = "Replaced type " + redefined.name() + "  [snippet " + redefined.snippetId()
@@ -941,14 +915,13 @@ public final class TextRenderer {
 
     /**
      * {@code Retracted N fact(s) - a type change invalidates them:} followed by one
-     * {@link #factLiteral} line per fact and a closing instruction to paste them back —
-     * `D-5`'s own re-insertable listing, the US-14 transcript's own wording (corrected for
-     * spacing, per that story's own `T1` amendment). No type name in the header: `C-14`
-     * (`solution-design.adoc`) means {@code retracted} can hold facts of more than one
-     * declared type — a genuine redefinition of one costs every declared type's facts, not
-     * only the one named — so the header cannot honestly claim one type either. Shared by
-     * {@link #typeRedefined} (the success path) and {@link #typeRedefinitionFailed} (the
-     * declared P-6 deviation) rather than duplicated: both list exactly the same thing for
+     * {@link #factLiteral} line per fact and a closing instruction to paste them back - a
+     * re-insertable listing. No type name in the header: {@code retracted} can hold facts of
+     * more than one declared type, since a genuine redefinition of one costs every declared
+     * type's facts, not only the one named - so the header cannot honestly claim one type
+     * either. Shared by {@link #typeRedefined} (the success path) and
+     * {@link #typeRedefinitionFailed} (the accepted deviation from leaving the session
+     * untouched on failure) rather than duplicated: both list exactly the same thing for
      * exactly the same reason.
      */
     private static String retractedFactsBlock(List<Outcome.FactRow> retracted) {
@@ -963,13 +936,12 @@ public final class TextRenderer {
     }
 
     /**
-     * The declared P-6 deviation (US-14, `solution-design.adoc` D-5's amendments): a type
-     * redefinition that failed to compile, but whose facts — of every declared type, per
-     * `C-14` — were already retracted before the failure could be known (`C-13`). Deliberately
-     * does not reuse {@link #rejected}'s own closing line — "Rule base and working memory
-     * unchanged" would be false here — stating instead that the previous definition remains in
-     * force (true; `RuleBase.replace`'s own compensation restores it) and listing what could
-     * not be restored, via the same {@link #retractedFactsBlock} the success path uses.
+     * A type redefinition that failed to compile, but whose facts - of every declared type -
+     * were already retracted before the failure could be known. Deliberately does not reuse
+     * {@link #rejected}'s own closing line - "Rule base and working memory unchanged" would be
+     * false here - stating instead that the previous definition remains in force (true;
+     * {@code RuleBase.replace}'s own compensation restores it) and listing what could not be
+     * restored, via the same {@link #retractedFactsBlock} the success path uses.
      */
     private static String typeRedefinitionFailed(Outcome.TypeRedefinitionFailed failed, Options options) {
         StringBuilder text = new StringBuilder();
@@ -979,30 +951,23 @@ public final class TextRenderer {
         text.append("Snippet rejected. The previous definition of ").append(failed.name())
                 .append(" remains in force.\n");
         text.append(retractedFactsBlock(failed.retracted())).append('\n');
-        text.append("These facts could not be restored — a type change invalidates them "
+        text.append("These facts could not be restored - a type change invalidates them "
                 + "regardless of whether the redefinition itself succeeds.");
         return text.toString();
     }
 
     /**
-     * {@code /fire} (US-21 task T6): the story's own transcript block — {@code "N rule(s)
-     * fired:"} followed by one {@code  "name"  count} line per rule, in firing order (never
-     * re-sorted, per D-2). Any console output a consequence itself produced (the transcript's
-     * own {@code "Anna is an adult"} line) reaches the real terminal directly — {@code
-     * RuleBase}'s console capture (C-5) is scoped to <em>build</em> calls only, confirmed never
-     * to wrap {@code fireAllRules()}, so it is not this renderer's concern and not reproduced
-     * here. {@code total == 0} renders the story's own literal wording, {@code "0 rule(s)
-     * fired"}, word for word — not the general "no facts"-style fallback US-20 used, since the
-     * story specifies this exact text.
+     * {@code /fire}: {@code "N rule(s) fired:"} followed by one {@code  "name"  count} line
+     * per rule, in firing order (never re-sorted). Any console output a consequence itself
+     * produced reaches the real terminal directly, captured separately from the rule-firing
+     * text - it is not this renderer's concern and not reproduced here. {@code total == 0}
+     * renders the literal wording {@code "0 rule(s) fired"}, word for word.
      *
      * <p>{@code limitReached}'s own line reads {@code "The limit was reached."} alone, not
-     * "... and activations remain" — {@code AgendaInspector} cannot tell "the bound stopped
-     * this call" apart from "the bound happened to equal exactly how many activations were
-     * eligible, so none remain" without a second, speculative fire (the same reasoning US-21's
-     * own NOTE already gives for why {@code limitReached} is a boolean, not a count); wording a
-     * remainder as fact would assert something unverified for that second case (found running
-     * the shell: {@code /fire 2} against exactly two eligible activations, then a following
-     * {@code /fire} firing zero).
+     * "... and activations remain" - there is no way to tell "the bound stopped this call"
+     * apart from "the bound happened to equal exactly how many activations were eligible, so
+     * none remain" without a second, speculative fire; wording a remainder as fact would
+     * assert something unverified for that second case.
      */
     private static String rulesFired(Outcome.RulesFired fired, Options options) {
         String frame = consequenceOutputFrame(fired.consequenceOutput(), options);
@@ -1020,11 +985,11 @@ public final class TextRenderer {
     }
 
     /**
-     * US-36's consequence-output channel: each captured line marked {@code > }, cyan under
-     * {@code colorEnabled}, shown before the fired-count summary — matching US-21's own worked
-     * transcript order (the consequence's own output line, then "N rule(s) fired"). Blank
-     * {@code consequenceOutput} (nothing was written) produces no frame at all, not an empty
-     * one (P-8) — the empty string, not even a trailing newline.
+     * The consequence-output channel: each captured line marked {@code > }, cyan under
+     * {@code colorEnabled}, shown before the fired-count summary (the consequence's own output
+     * line, then "N rule(s) fired"). Blank {@code consequenceOutput} (nothing was written)
+     * produces no frame at all, not an empty one - the empty string, not even a trailing
+     * newline.
      */
     private static String consequenceOutputFrame(String consequenceOutput, Options options) {
         if (consequenceOutput.isBlank()) {
@@ -1039,11 +1004,11 @@ public final class TextRenderer {
 
     /**
      * The rule-name column's own alignment: each quoted rule name padded to the widest one
-     * (plus a fixed gap), the same "widest value plus a fixed gap" rule US-20 task T6
-     * established for {@code /facts}, applied here to this column instead of inventing a
-     * second alignment convention. The gap that reproduces the story's own transcript exactly
-     * is narrower than {@link #COLUMN_GAP} ({@code /facts}'s own gap) — the two tables are not
-     * required to share one constant, only the same rule for computing a gap.
+     * (plus a fixed gap) - the same "widest value plus a fixed gap" rule established for
+     * {@code /facts}, applied here to this column instead of inventing a second alignment
+     * convention. The gap here is narrower than {@link #COLUMN_GAP} ({@code /facts}'s own
+     * gap) - the two tables are not required to share one constant, only the same rule for
+     * computing a gap.
      */
     private static final int RULE_NAME_GAP = 2;
 
@@ -1060,19 +1025,16 @@ public final class TextRenderer {
     }
 
     /**
-     * {@code /fire} (US-21 task T6): a thrown consequence, named by rule and message — the
-     * same visual register as a {@code Rejected} diagnostic (colourised the same way under
-     * {@code colorize}) but not {@link #rejected} itself: a thrown consequence is not a
-     * rejected snippet, and reusing that wording would claim the session was left untouched
-     * (P-6's own promise for {@code Rejected}) when here it was not.
-     */
-    /**
-     * The trailing line is unconditional, not gated on any particular cause (US-11): measured
-     * general to <em>any</em> thrown consequence — the activation for the fact that threw is
-     * discarded whether or not a null global was the culprit — so it is stated plainly rather
-     * than inferred from the exception's own text. Without it, an author who fixes the exact
-     * thing this error told them to fix and fires again sees a bare, unexplained {@code 0}
-     * (the milestone plan's own {@code <<unassigned>>} finding).
+     * A thrown consequence, named by rule and message - the same visual register as a
+     * {@code Rejected} diagnostic (colourised the same way under {@code colorize}) but not
+     * {@link #rejected} itself: a thrown consequence is not a rejected snippet, and reusing
+     * that wording would claim the session was left untouched when here it was not.
+     *
+     * <p>The trailing line is unconditional, not gated on any particular cause: general to
+     * <em>any</em> thrown consequence - the activation for the fact that threw is discarded
+     * whether or not a null global was the culprit - so it is stated plainly rather than
+     * inferred from the exception's own text. Without it, an author who fixes the exact thing
+     * this error told them to fix and fires again sees a bare, unexplained {@code 0}.
      */
     private static String fireFailed(Outcome.FireFailed failed, Options options) {
         StringBuilder text = new StringBuilder(consequenceOutputFrame(failed.consequenceOutput(), options));
@@ -1082,17 +1044,16 @@ public final class TextRenderer {
         }
         String header = "Error: rule \"" + failed.ruleName() + "\" threw: " + failed.message();
         text.append(colorize(header, options));
-        text.append("\nThe activation for this fact is now lost — re-insert or /update it to re-match.");
+        text.append("\nThe activation for this fact is now lost - re-insert or /update it to re-match.");
         text.append(stackTraceSuffix(failed.cause(), options));
         return text.toString();
     }
 
     /**
-     * US-21: "with a stack trace on request" — {@code /set fire.stack-trace true} is that
-     * request. Empty (no suffix at all, not an empty line — P-8) unless both the setting is on
-     * <em>and</em> a cause actually exists: a constraint's own {@code
-     * ConstraintEvaluationException} (M5's own Hazard 3) carries no cause chain worth printing
-     * beyond the message already shown.
+     * A stack trace on request - {@code /set fire.stack-trace true} is that request. Empty (no
+     * suffix at all, not an empty line) unless both the setting is on <em>and</em> a cause
+     * actually exists: a constraint's own {@code ConstraintEvaluationException} carries no
+     * cause chain worth printing beyond the message already shown.
      */
     private static String stackTraceSuffix(@Nullable Throwable cause, Options options) {
         if (!options.stackTraceOnRequest() || cause == null) {
@@ -1104,9 +1065,8 @@ public final class TextRenderer {
     }
 
     /**
-     * {@code /fire --agenda-group <g>} (US-22): {@link #rulesFired}'s own shape, with the
-     * focused group named up front — "the shell reports which group was focused and what
-     * fired" (the story's own wording, quoted).
+     * {@code /fire --agenda-group <g>}: {@link #rulesFired}'s own shape, with the focused
+     * group named up front.
      */
     private static String agendaGroupFired(Outcome.AgendaGroupFired fired, Options options) {
         String frame = consequenceOutputFrame(fired.consequenceOutput(), options);
@@ -1125,7 +1085,7 @@ public final class TextRenderer {
         return text.toString();
     }
 
-    /** {@code /fire --agenda-group <g>} (US-22): {@link #fireFailed}'s own shape, with the focused group named. */
+    /** {@code /fire --agenda-group <g>}: {@link #fireFailed}'s own shape, with the focused group named. */
     private static String agendaGroupFireFailed(Outcome.AgendaGroupFireFailed failed, Options options) {
         StringBuilder text = new StringBuilder(consequenceOutputFrame(failed.consequenceOutput(), options));
         if (failed.firedBeforeFailure() > 0) {
@@ -1135,30 +1095,29 @@ public final class TextRenderer {
         }
         String header = "Error: rule \"" + failed.ruleName() + "\" threw: " + failed.message();
         text.append(colorize(header, options));
-        text.append("\nThe activation for this fact is now lost — re-insert or /update it to re-match.");
+        text.append("\nThe activation for this fact is now lost - re-insert or /update it to re-match.");
         text.append(stackTraceSuffix(failed.cause(), options));
         return text.toString();
     }
 
     /**
-     * {@code /fire}/{@code /fire --agenda-group <g>} interrupted (US-21): a warning, not an
-     * error — the author asked for this — stated first, then {@code inner}'s own rendering in
-     * full (the story's own "reports the interruption and how many activations had fired", in
-     * that order), never gated on {@code --quiet}: {@link Outcome.RulesFired}/{@link
-     * Outcome.AgendaGroupFired} are never suppressed by it either (US-36's own "consequence
-     * output... printed" survives quiet mode, and the fired count travels with it).
+     * {@code /fire}/{@code /fire --agenda-group <g>} interrupted: a warning, not an error -
+     * the author asked for this - stated first, then {@code inner}'s own rendering in full,
+     * reporting the interruption and how many activations had fired, in that order, never
+     * gated on {@code --quiet}: {@link Outcome.RulesFired}/{@link Outcome.AgendaGroupFired}
+     * are never suppressed by it either.
      */
     private static String fireInterrupted(Outcome inner, Options options) {
-        String header = asWarning("Interrupted — the engine was halted.", options);
+        String header = asWarning("Interrupted - the engine was halted.", options);
         String innerText = render(inner, options).orElse("");
         return innerText.isBlank() ? header : header + "\n" + innerText;
     }
 
     /**
-     * {@code /agenda} (US-22): every group's own block, headed by its name, one line per
-     * pending activation — the rule name, then each matched fact rendered the same way
-     * {@code /facts}/{@code /query} already render one. An empty agenda is stated, not left as
-     * a bare blank line (P-8).
+     * {@code /agenda}: every group's own block, headed by its name, one line per pending
+     * activation - the rule name, then each matched fact rendered the same way {@code
+     * /facts}/{@code /query} already render one. An empty agenda is stated, not left as a bare
+     * blank line.
      */
     private static String agendaListed(Outcome.AgendaListed listed) {
         if (listed.groups().isEmpty()) {
@@ -1177,12 +1136,11 @@ public final class TextRenderer {
     }
 
     /**
-     * {@code /query <patterns>} (US-24 task T6, hardened by US-25 task T6): dispatches on
-     * {@link Outcome.QueryResult#layout()} — {@code TABLE} is the story's own transcript,
-     * {@code $n}/{@code $a}/{@code $t} headers, one row per match, then {@code "N row(s)"},
-     * the same "widest value plus a fixed gap" rule (and the same {@link #COLUMN_GAP})
-     * {@link #factsListed} already established; {@code WRAP} is the identical table with
-     * truncation skipped; {@code VERTICAL} is {@link #queryResultVertical}.
+     * {@code /query <patterns>}: dispatches on {@link Outcome.QueryResult#layout()} - {@code
+     * TABLE} is {@code $n}/{@code $a}/{@code $t} headers, one row per match, then {@code "N
+     * row(s)"}, the same "widest value plus a fixed gap" rule (and the same
+     * {@link #COLUMN_GAP}) {@link #factsListed} already established; {@code WRAP} is the
+     * identical table with truncation skipped; {@code VERTICAL} is {@link #queryResultVertical}.
      */
     private static String queryResult(Outcome.QueryResult result, Options options) {
         if (result.layout() == Outcome.Layout.VERTICAL) {
@@ -1225,9 +1183,9 @@ public final class TextRenderer {
 
     /**
      * A single value cell wider than {@code tableWidth} is shortened to {@code tableWidth - 3}
-     * characters plus {@link #ELLIPSIS} (US-25 task T1) — never a header cell, and column
-     * widths are never redistributed to squeeze a table narrower than its columns' combined
-     * width; only an individual overlong value is shortened.
+     * characters plus {@link #ELLIPSIS} - never a header cell, and column widths are never
+     * redistributed to squeeze a table narrower than its columns' combined width; only an
+     * individual overlong value is shortened.
      */
     private static String truncate(String value, int tableWidth) {
         int budget = tableWidth - ELLIPSIS.length();
@@ -1238,11 +1196,11 @@ public final class TextRenderer {
     }
 
     /**
-     * {@code --vertical} (US-25 task T6): one {@code "column: value"} line per cell, in column
-     * order, values never truncated, a blank line between rows and none after the last, then
-     * the story's own count footer. An empty result renders {@code "0 row(s)"} alone — this
-     * layout has no header row of its own, since each row already carries its own column names
-     * beside its values, so there is nothing to print when there are no rows.
+     * {@code --vertical}: one {@code "column: value"} line per cell, in column order, values
+     * never truncated, a blank line between rows and none after the last, then the count
+     * footer. An empty result renders {@code "0 row(s)"} alone - this layout has no header row
+     * of its own, since each row already carries its own column names beside its values, so
+     * there is nothing to print when there are no rows.
      */
     private static String queryResultVertical(Outcome.QueryResult result) {
         StringBuilder text = new StringBuilder();
@@ -1269,11 +1227,11 @@ public final class TextRenderer {
     }
 
     /**
-     * US-10: a query's own parameter list, reversed from {@link #fieldList}'s "name: type"
-     * convention to the raw DRL "type name" order the story's own transcript uses, no colons
-     * — {@code (int minAge)}, not {@code (minAge: int)}. Same {@code FieldSpec} data as
-     * {@link #fieldList}, a different pairing and separator, kept as its own method rather
-     * than a flag on that one (two call shapes, not one shape with a branch).
+     * A query's own parameter list, reversed from {@link #fieldList}'s "name: type" convention
+     * to the raw DRL "type name" order, no colons - {@code (int minAge)}, not {@code (minAge:
+     * int)}. Same {@code FieldSpec} data as {@link #fieldList}, a different pairing and
+     * separator, kept as its own method rather than a flag on that one (two call shapes, not
+     * one shape with a branch).
      */
     private static String queryParameterList(List<Outcome.FieldSpec> fields) {
         return fields.stream()
@@ -1295,10 +1253,10 @@ public final class TextRenderer {
         StringBuilder block = new StringBuilder(colorize(header, options));
 
         // A missing sourceLine is DiagnosticMapper's own signal that the mapped line could
-        // not be located in the snippet's own text — printing "at line N" here would be
-        // exactly the invented position P-10 rules out, so the message stands alone. A
-        // genuinely blank offending line (the rare case both are simultaneously true) shares
-        // this fallback; accepted as a minor, documented simplification.
+        // not be located in the snippet's own text - printing "at line N" here would claim an
+        // invented position, so the message stands alone. A genuinely blank offending line
+        // (the rare case both are simultaneously true) shares this fallback; accepted as a
+        // minor, documented simplification.
         if (!diagnostic.sourceLine().isEmpty()) {
             block.append('\n').append("  at line ").append(diagnostic.line());
             block.append('\n').append("      ").append(diagnostic.sourceLine());
@@ -1315,44 +1273,44 @@ public final class TextRenderer {
     }
 
     /**
-     * US-36: the shared wrapper every channel marker uses — a colour when {@code
-     * colorEnabled}, the bare text otherwise, so the marker itself (never the colour alone) is
-     * what survives a dumb terminal, a piped run, or {@code NO_COLOR}.
+     * The shared wrapper every channel marker uses - a colour when {@code colorEnabled}, the
+     * bare text otherwise, so the marker itself (never the colour alone) is what survives a
+     * dumb terminal, a piped run, or {@code NO_COLOR}.
      */
     private static String colorize(String color, String text, Options options) {
         return options.colorEnabled() ? color + text + RESET : text;
     }
 
     /**
-     * US-36's error channel: every {@code isFailure()}-true outcome renders through this,
-     * unifying nine outcomes that used to carry no marker at all with the five that already
-     * coloured themselves individually (`Rejected`/`TypeRedefinitionFailed`/`FireFailed`
-     * through {@link #diagnosticBlock}, `EvalFailed` through its own call to {@link
-     * #colorize(String, Options)} directly — left as is, already visually distinct).
+     * The error channel: every {@code isFailure()}-true outcome renders through this,
+     * unifying the outcomes that carry no marker of their own with the ones that already
+     * colour themselves individually ({@code Rejected}/{@code TypeRedefinitionFailed}/{@code
+     * FireFailed} through {@link #diagnosticBlock}, {@code EvalFailed} through its own call to
+     * {@link #colorize(String, Options)} directly - left as is, already visually distinct).
      */
     private static String asError(String text, Options options) {
         return colorize(RED, "Error: " + text, options);
     }
 
     /**
-     * US-36's warning channel: every {@code Outcome.NoOp}, generalising US-19's own "a pattern
-     * matching nothing is a warning, not an error" to the whole shape. Still suppressed by
-     * {@code --quiet} through {@link #confirmation} — a warning is not an error, and this
-     * story's own "Quiet mode" scenario does not name warnings among what survives it.
+     * The warning channel: every {@code Outcome.NoOp} - a pattern matching nothing, for
+     * instance, is a warning, not an error. Still suppressed by {@code --quiet} through
+     * {@link #confirmation}: a warning is not an error, and does not need to survive quiet
+     * mode.
      */
     private static String asWarning(String text, Options options) {
         return colorize(YELLOW, "Warning: " + text, options);
     }
 
     /**
-     * @param tableWidth the real terminal's width (US-25 task T1/T5), never read by this class
-     *         from a {@code Terminal} itself — {@code DrlShell} resolves it once, the same
-     *         boundary already kept for {@code colorEnabled} (US-36)
-     * @param stackTraceOnRequest US-21: whether {@link #fireFailed}/{@link
-     *         #agendaGroupFireFailed} append the thrown exception's own stack trace.
+     * @param tableWidth the real terminal's width, never read by this class from a
+     *         {@code Terminal} itself - {@code DrlShell} resolves it once, the same
+     *         boundary already kept for {@code colorEnabled}
+     * @param stackTraceOnRequest whether {@link #fireFailed}/{@link #agendaGroupFireFailed}
+     *         append the thrown exception's own stack trace.
      */
     public record Options(boolean colorEnabled, boolean quiet, int tableWidth, boolean stackTraceOnRequest) {
-        /** US-21: every pre-existing call site keeps meaning exactly what it always meant (P-11) — stackTraceOnRequest defaults false. */
+        /** Every pre-existing call site keeps meaning exactly what it always meant - stackTraceOnRequest defaults false. */
         public Options(boolean colorEnabled, boolean quiet, int tableWidth) {
             this(colorEnabled, quiet, tableWidth, false);
         }

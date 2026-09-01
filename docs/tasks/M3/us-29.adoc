@@ -23,40 +23,40 @@ once the story is delivered.
 == Why This Story Last
 
 `docs/tasks/M3/milestone-knowing-the-session.adoc` places `US-29` last because it is the
-milestone's payoff — "work that started as an experiment can go straight into my project" —
+milestone's payoff - "work that started as an experiment can go straight into my project" -
 and because it is the second and last consumer of two things this milestone already built
 rather than a third round of new architecture: `SnippetStore.all()` (`US-26`), read here
 ordered by kind instead of by id, and `D-21`'s pending-confirmation mechanism (`US-27`),
 reused for "do not clobber silently" rather than reinvented.
 
 Unlike `US-27`/`US-28`, nothing in `US-29`'s own Gherkin describes an outcome the platform
-cannot produce — the acceptance criteria survive unamended. What they leave open is *how*,
+cannot produce - the acceptance criteria survive unamended. What they leave open is *how*,
 in three places with no worked transcript to fix the shape: the documented default package
-name, what "the imports and types they need" means precisely, and — because `/set` (`US-11a`)
-does not exist — that every scenario below reaches that default regardless. `NOTE`s on
-`US-29` record all three. That amendment is done — see <<t1>>.
+name, what "the imports and types they need" means precisely, and - because `/set` (`US-11a`)
+does not exist - that every scenario below reaches that default regardless. `NOTE`s on
+`US-29` record all three. That amendment is done - see <<t1>>.
 
 === Scope
 
 .In scope
-* `/save <path>` — every active snippet, ordered package, imports, globals, declares,
+* `/save <path>` - every active snippet, ordered package, imports, globals, declares,
   functions, queries, rules (only declares and rules can exist today; the rest are empty
   sections until `US-06`/`US-09`/`US-10`/`US-11` ship, the same "zero until it ships"
   discipline this milestone has applied throughout).
-* `/save <path> <id> <id> ...` — only those snippets, plus every other active snippet a
+* `/save <path> <id> <id> ...` - only those snippets, plus every other active snippet a
   direct word-boundary text scan finds mentioned inside them (<<t1>>'s own resolution of
   "the imports and types they need").
-* `/save <path> [...] --force` — skips the confirmation an existing target file would
+* `/save <path> [...] --force` - skips the confirmation an existing target file would
   otherwise ask for.
-* A package line from the documented default (`"rules"`) — `/set package` does not exist yet.
-* Working memory is never read by this command — no fact, no global's value, no handle id
+* A package line from the documented default (`"rules"`) - `/set package` does not exist yet.
+* Working memory is never read by this command - no fact, no global's value, no handle id
   reaches the written file, by construction (`DrlWriter` never receives anything but
   `Snippet`s).
 * An existing target file asks for confirmation before being overwritten, reusing `D-21`'s
   mechanism (`US-27`) rather than a second one.
 * An unwritable target is reported with the path and the reason, and never leaves a partial
-  file at that path — a temp-file-then-atomic-move write, not a direct one.
-* `DrlWriter` (new, `definitions` package) — `PreambleBuilder`'s inverse (`D-3`'s own
+  file at that path - a temp-file-then-atomic-move write, not a direct one.
+* `DrlWriter` (new, `definitions` package) - `PreambleBuilder`'s inverse (`D-3`'s own
   amendment): one package line, imports and globals exactly once, then each selected
   snippet's own verbatim body, in the story's own kind order.
 
@@ -66,17 +66,17 @@ does not exist — that every scenario below reaches that default regardless. `N
 | Excluded | Belongs to
 
 | `/set package`
-| `US-11a` — named by the story itself as the primary source, with the documented default as
+| `US-11a` - named by the story itself as the primary source, with the documented default as
   the fallback this milestone actually builds. Nothing here is blocked by its absence; every
   scenario simply reaches the fallback.
 
 | A transitive dependency graph (a pulled-in type's own referenced supertype, say)
 | Not asked for, and the milestone's own established preference for a cheap text scan over a
   real dependency graph (`US-27`'s `D-20`, this story's own <<t1>> amendment) applies here
-  too — one level of word-boundary mention, never followed further.
+  too - one level of word-boundary mention, never followed further.
 
 | `/open`, loading a saved file back in
-| `US-30` — `/save`'s own natural pairing, deliberately not taken with it: `docs/tasks/M3/
+| `US-30` - `/save`'s own natural pairing, deliberately not taken with it: `docs/tasks/M3/
   milestone-knowing-the-session.adoc`'s own deferred-stories table already named `/open`,
   `--drl` and `-f` as one primitive wearing three surfaces, to be built together, not as a
   rider on this story.
@@ -97,7 +97,7 @@ T1  amend US-29 (done, see user-stories.adoc)
 ----
 
 `T2`–`T4` proceed in parallel; `T5` needs all three, and is also where the file write itself
-(temp file, atomic move) and the reuse of `D-21`'s confirmation mechanism live — neither of
+(temp file, atomic move) and the reuse of `D-21`'s confirmation mechanism live - neither of
 those is `DrlWriter`'s own concern, which stays a pure function of snippets to text.
 
 '''
@@ -110,12 +110,12 @@ those is `DrlWriter`'s own concern, which stays a pure function of snippets to t
 *Status: done.* `user-stories.adoc`'s `US-29` section now carries a `NOTE` recording three
 things its own Gherkin left open, none of which contradicts the story:
 
-* The documented default package is `"rules"` — distinct from `"shell"`, this project's own
+* The documented default package is `"rules"` - distinct from `"shell"`, this project's own
   internal `KieFileSystem` package name (`ResourceNamer.PACKAGE`), so an export never leaks
   an implementation detail into the user's own project.
-* "The imports and types they need" is a direct, one-level word-boundary text scan — the same
+* "The imports and types they need" is a direct, one-level word-boundary text scan - the same
   technique `Shell`'s own `mentionsTypeName` already uses for a structurally identical
-  question (does this snippet's text reference that type) — never a transitive dependency
+  question (does this snippet's text reference that type) - never a transitive dependency
   graph.
 * Every scenario reaches the documented default, since `/set package` (`US-11a`) does not
   exist yet.
@@ -124,34 +124,34 @@ things its own Gherkin left open, none of which contradicts the story:
 == T2 `DrlWriter`
 
 *Goal.* `PreambleBuilder`'s inverse (`D-3`'s own amendment, done alongside this task): one
-package line, then each `SnippetKind` category's snippets — in the story's own file order,
+package line, then each `SnippetKind` category's snippets - in the story's own file order,
 not `SnippetKind`'s declaration order, which has `FUNCTION` after `QUERY` where the file
-needs it before — each snippet's own verbatim body, once, never `PreambleBuilder`'s
+needs it before - each snippet's own verbatim body, once, never `PreambleBuilder`'s
 per-resource repetition.
 
 *Do.*
 
-* `public static String write(String packageName, List<Snippet> snippets)` — pure function,
+* `public static String write(String packageName, List<Snippet> snippets)` - pure function,
   `definitions` package, stateless like `PreambleBuilder`. A private `EXPORT_ORDER` constant
-  (`IMPORT, GLOBAL, DECLARE, FUNCTION, QUERY, RULE`) — the story's own listed order, not
+  (`IMPORT, GLOBAL, DECLARE, FUNCTION, QUERY, RULE`) - the story's own listed order, not
   `SnippetKind.values()`'s.
-* A kind with nothing in `snippets` contributes nothing — no empty section header, the same
+* A kind with nothing in `snippets` contributes nothing - no empty section header, the same
   "report what exists" discipline `/list`/`/rules` already established for a kind with no
   installable `Snippet` yet.
-* Each snippet's `verbatimSource()` is written unchanged — it already excludes any preamble
+* Each snippet's `verbatimSource()` is written unchanged - it already excludes any preamble
   (confirmed: `Shell.submitDeclaration`/`submitRule` store the raw text before ever
   prepending one), so no stripping is needed here.
 
 *First failing test.* `DrlWriter.write("rules", List.of(oneDeclareSnippet, oneRuleSnippet))`
 produces text whose declare block appears before its rule block regardless of the order the
-two snippets were passed in — pinning `EXPORT_ORDER`, not incidental list order.
+two snippets were passed in - pinning `EXPORT_ORDER`, not incidental list order.
 
 *Done when.*
 
 * An empty snippet list produces just the package line.
-* The output, fed to a fresh `KieFileSystem`/`KieBuilder` (not this project's own `RuleBase` —
+* The output, fed to a fresh `KieFileSystem`/`KieBuilder` (not this project's own `RuleBase` -
   a plain standalone resource, the same rig `DroolsEngineSmokeTest` already uses), compiles
-  with zero `Message`s — `P-3`'s own "test what ships, against the engine," not an inspection
+  with zero `Message`s - `P-3`'s own "test what ships, against the engine," not an inspection
   of the text.
 
 *References.* `D-3`, `D-4`, `D-16`. `P-3`, `P-4`. `US-29`.
@@ -159,22 +159,22 @@ two snippets were passed in — pinning `EXPORT_ORDER`, not incidental list orde
 [#t3]
 == T3 `Outcome`: `Saved`, `SaveFailed`, `OverwriteConfirmationRequired`
 
-*Goal.* A dedicated confirmation shape, not a reuse of `US-27`'s own `ConfirmationRequired` —
+*Goal.* A dedicated confirmation shape, not a reuse of `US-27`'s own `ConfirmationRequired` -
 that record's `factsToRetract` is never empty by its own documented contract, and a file
 overwrite has no facts to list at all; retrofitting it would either violate that contract or
 render nonsensically. `D-21`'s own note anticipated this: "`US-29` is free to reuse it
-unchanged, or decide it needs something different" — this is that decision, made once the
+unchanged, or decide it needs something different" - this is that decision, made once the
 shape was actually needed.
 
 *Do.*
 
-* `record Saved(String path, int count) implements Outcome {}` — a confirmation of a
+* `record Saved(String path, int count) implements Outcome {}` - a confirmation of a
   mutation, suppressible by `--quiet` like `Inserted`/`Dropped`. Rendered text states plainly
   that only definitions were saved (the story's own "Working memory is not persisted"
   scenario), not merely implied by what the outcome does not carry.
-* `record SaveFailed(String path, String reason) implements Outcome {}` — an error (the
+* `record SaveFailed(String path, String reason) implements Outcome {}` - an error (the
   story's own "the failure is reported"), never suppressed by `--quiet` (`P-7`).
-* `record OverwriteConfirmationRequired(String path) implements Outcome {}` — asks whether to
+* `record OverwriteConfirmationRequired(String path) implements Outcome {}` - asks whether to
   overwrite an existing file; never suppressed, the same treatment `US-27`'s
   `ConfirmationRequired` already gets and for the same reason (a question, not a confirmation
   of something that already happened).
@@ -189,12 +189,12 @@ to compile until `<<t4>>` adds their cases.
 
 *Do.*
 
-* `Saved` → `"Saved N definition(s) to <path> (working memory not included)."` — the
+* `Saved` → `"Saved N definition(s) to <path> (working memory not included)."` - the
   parenthetical is this task's own answer to the story's "the shell states that only
   definitions were saved," not left to be inferred.
-* `SaveFailed` → `"Could not save to <path>: <reason>"` — never suppressed.
+* `SaveFailed` → `"Could not save to <path>: <reason>"` - never suppressed.
 * `OverwriteConfirmationRequired` → `"<path> already exists. Type 'yes' to overwrite it, 'no'
-  or /cancel to abandon it."` — never suppressed.
+  or /cancel to abandon it."` - never suppressed.
 
 *First failing test.* `TextRenderer.render(new Outcome.SaveFailed("/no/such/dir/x.drl",
 "No such file or directory"), quiet)` is still present.
@@ -206,14 +206,14 @@ to compile until `<<t4>>` adds their cases.
 [#t5]
 == T5 `SaveCommand`
 
-*Goal.* The command itself — `CommandRegistry`'s twelfth and final milestone entry. Resolves
+*Goal.* The command itself - `CommandRegistry`'s twelfth and final milestone entry. Resolves
 which snippets to write, reuses `D-21`'s confirmation mechanism for an existing target, and
 writes the file without ever leaving a partial one behind.
 
 *Do.*
 
 * Argument parsing: strip a trailing `" --force"` token (`DropCommand`'s own technique,
-  `US-27`); the first remaining token is the path (a single, unquoted token — no spaces
+  `US-27`); the first remaining token is the path (a single, unquoted token - no spaces
   support, this story's own scope cut, the same "no argument-parsing framework" precedent
   every earlier command in this milestone has already accepted); any further tokens are
   snippet ids, each parsed as a positive integer or the whole command is refused naming the
@@ -223,7 +223,7 @@ writes the file without ever leaving a partial one behind.
   (`SnippetStore.all()` filtered to `ACTIVE`); ids given → those (any unresolved id refuses
   the whole command, nothing written) plus, for each, every other active snippet whose
   defined name is mentioned as a whole word inside that snippet's own `verbatimSource`
-  (<<t1>>'s own resolution) — deduplicated, order decided by `DrlWriter.write` itself, not by
+  (<<t1>>'s own resolution) - deduplicated, order decided by `DrlWriter.write` itself, not by
   selection order.
 * Confirmation: `Files.exists(path)` and not `--force` → compute the content and the count
   first (pure, no side effect), register `() -> writeAndReport(path, content, count)` as the
@@ -232,11 +232,11 @@ writes the file without ever leaving a partial one behind.
   immediately.
 * `writeAndReport`: write to a temp file in the target's own parent directory, then
   `Files.move` it onto the target (`REPLACE_EXISTING`, `ATOMIC_MOVE` where the filesystem
-  supports it) — the story's own "no partial file is left" made true by construction, not by
-  hoping a single write call happens to be fast enough. Any `IOException` — target directory
-  missing, no write permission, anything else the filesystem reports — becomes
+  supports it) - the story's own "no partial file is left" made true by construction, not by
+  hoping a single write call happens to be fast enough. Any `IOException` - target directory
+  missing, no write permission, anything else the filesystem reports - becomes
   `Outcome.SaveFailed(path, reason)`, with the temp file cleaned up rather than orphaned.
-* `topic()` → `"Introspection and Persistence"` — the topic `/list`/`/rules`/`/types`/`/drop`
+* `topic()` → `"Introspection and Persistence"` - the topic `/list`/`/rules`/`/types`/`/drop`
   already opened; no new `/help` section, this milestone's very last command.
 
 *First failing test.* `Shell.execute("/save out.drl")` after one `declare` and one `rule`
@@ -254,14 +254,14 @@ errors, and reports `Outcome.Saved("out.drl", 2)`.
   as they were.
 * `--force` on an existing target skips the confirmation and overwrites immediately.
 * Saving to a path whose parent directory does not exist returns `Outcome.SaveFailed` naming
-  the path and the reason, and leaves no file at that path at all — proven by checking the
+  the path and the reason, and leaves no file at that path at all - proven by checking the
   filesystem after the call, not only the returned `Outcome`.
-* No fact, global value, or fact handle id ever reaches the written file — proven by a test
+* No fact, global value, or fact handle id ever reaches the written file - proven by a test
   that inserts a fact, then saves, then re-reads the file's raw text and asserts it contains
   no trace of the inserted value.
 * Registered in `Shell`'s constructor as the twelfth `CommandRegistry` entry;
   `CommandRegistryTest.theRealShellRegistryHasAllMilestoneCommandsWithNonBlankMetadata`
-  extended to assert `"save"` is present — this milestone's last addition to that test.
+  extended to assert `"save"` is present - this milestone's last addition to that test.
 
 *References.* `D-3`, `D-7`, `D-8`, `D-16`, `D-21`. `P-3`, `P-4`, `P-6`, `P-7`, `P-10`,
 `P-12`. `US-29`.
@@ -279,7 +279,7 @@ source tree, so a failing assertion cannot leave a stray file behind in the repo
   `src/test/resources/features/export-as-drl.feature`, verbatim (`P-17`).
 * Step definitions in a new `ExportAsDrlSteps` class, reusing the shared `"I type {string}"`
   step and `DeclareFactTypesSteps`'/`DefineRulesSteps`' declaration steps, plus `US-27`'s own
-  `"I answer {string}"` step (`DropSnippetSteps`) for the overwrite-confirmation scenario —
+  `"I answer {string}"` step (`DropSnippetSteps`) for the overwrite-confirmation scenario -
   not redefined a second time.
 
 *Done when.*
@@ -296,7 +296,7 @@ source tree, so a failing assertion cannot leave a stray file behind in the repo
 = Definition of Done for the Story
 
 Beyond each task's own criteria, `US-29` is done only when Part II of the constitution is
-satisfied — and, being this milestone's last story, only once this checklist closes does
+satisfied - and, being this milestone's last story, only once this checklist closes does
 `docs/tasks/M3/milestone-knowing-the-session.adoc` itself:
 
 [cols="1,6",options="header"]
@@ -305,22 +305,22 @@ satisfied — and, being this milestone's last story, only once this checklist c
 
 | ☑ | Every `US-29` scenario in scope runs and passes, and each was seen failing first
       (`P-1`, `P-2`); `export-as-drl.feature` run against the real implementation
-| ☑ | `mvn clean verify` was actually run under both engine profiles, and both were green —
+| ☑ | `mvn clean verify` was actually run under both engine profiles, and both were green -
       489 surefire tests, 99 failsafe tests (91 acceptance scenarios plus `ShadedJarIT`'s 8)
 | ☑ | The written file actually compiles as a standalone DRL resource, proven by feeding it
-      to a fresh `KieBuilder` in the test — never by inspecting its text (`P-3`)
-| ☑ | Working memory — facts, globals' values, fact handle ids — never reaches the written
+      to a fresh `KieBuilder` in the test - never by inspecting its text (`P-3`)
+| ☑ | Working memory - facts, globals' values, fact handle ids - never reaches the written
       file, proven by a test, not merely by `DrlWriter`'s own signature never accepting them
 | ☑ | An existing target file is never overwritten without confirmation or `--force`, and its
       original bytes are provably untouched by a cancelled attempt (`P-6`)
 | ☑ | An unwritable target leaves no partial file at that path, proven by checking the
       filesystem, not only the returned `Outcome`
 | ☑ | `/save` is a `CommandRegistry` entry with non-blank name, syntax, help, topic and
-      example, asserted against the real `new Shell()` registry — extending
+      example, asserted against the real `new Shell()` registry - extending
       `CommandRegistryTest.theRealShellRegistryHasAllMilestoneCommandsWithNonBlankMetadata`
 | ☑ | `solution-design.adoc`'s `D-3` amendment and the Component-to-Story Map's `DrlWriter`
       row are recorded
-| ☑ | Any deviation from a principle is stated in the change description — none is expected
+| ☑ | Any deviation from a principle is stated in the change description - none is expected
       for this story, but the check is run regardless
 | ☑ | `docs/tasks/M3/milestone-knowing-the-session.adoc`'s own Definition of Done is
       re-checked now that all five stories have shipped, and `CLAUDE.md`'s "Current work"

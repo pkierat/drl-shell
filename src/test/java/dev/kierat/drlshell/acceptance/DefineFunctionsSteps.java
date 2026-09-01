@@ -14,8 +14,8 @@ import dev.kierat.drlshell.render.TextRenderer;
  * Steps for {@code features/define-functions.feature} (US-09, task T9).
  *
  * <p>Reuses {@code InsertFactsSteps}' {@code "I type {string}"} step and {@code
- * AddImportsSteps}' {@code rendered()}-shaped assertions. Written and watched failing —
- * undefined, for every step this class defines — before {@code EvalCommand} or {@code
+ * AddImportsSteps}' {@code rendered()}-shaped assertions. Written and watched failing -
+ * undefined, for every step this class defines - before {@code EvalCommand} or {@code
  * Shell.submitFunction} existed (P-2).
  */
 public class DefineFunctionsSteps {
@@ -116,7 +116,7 @@ public class DefineFunctionsSteps {
                 .as("callable from a rule's consequence")
                 .isInstanceOf(Outcome.Defined.class);
 
-        // US-10's named "query ... end" definition does not exist yet — the ad-hoc /query
+        // US-10's named "query ... end" definition does not exist yet - the ad-hoc /query
         // command (US-24) is a genuine Drools query under the hood (D-10), and proves the
         // same claim honestly: a function is callable from a query's constraint.
         fixture.submit("/query $n : Num(twice(v) > 8)");

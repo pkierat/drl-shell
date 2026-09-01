@@ -2,12 +2,12 @@
 # docs/tasks/M4/us-04.adoc). Two deliberate paraphrases, both for isolation:
 #
 #   * "the compiled classes directory" / "the JAR" resolve to a scenario-scoped temporary
-#     directory into which ExtendClasspathSteps compiles a real class at test time — never
+#     directory into which ExtendClasspathSteps compiles a real class at test time - never
 #     ./target/classes, which is already on the test JVM's own classpath and would make every
 #     assertion here vacuous (C-17's fix is invisible for a type the parent classloader can
 #     already see). The command actually submitted is still exactly "/classpath add <path>".
 #   * "types on that path become importable" is proved by naming the type by its
-#     fully-qualified name, because `import` itself is US-06 — see US-04's own NOTE.
+#     fully-qualified name, because `import` itself is US-06 - see US-04's own NOTE.
 Feature: Extend the session classpath
   As a rule author I want to add my project's classes and JARs to the session, so that I can
   write rules against my real domain model instead of retyping it as declare blocks.

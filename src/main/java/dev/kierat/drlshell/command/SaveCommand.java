@@ -1,4 +1,4 @@
-package dev.kierat.drlshell;
+package dev.kierat.drlshell.command;
 
 import java.io.IOException;
 import java.nio.file.AtomicMoveNotSupportedException;
@@ -14,6 +14,8 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
+import dev.kierat.drlshell.Outcome;
+import dev.kierat.drlshell.Shell;
 import dev.kierat.drlshell.definitions.DrlWriter;
 import dev.kierat.drlshell.definitions.Snippet;
 import dev.kierat.drlshell.definitions.SnippetId;
@@ -21,31 +23,28 @@ import dev.kierat.drlshell.definitions.SnippetStatus;
 import dev.kierat.drlshell.definitions.SnippetStore;
 
 /**
- * {@code /save <path> [<id> ...] [--force]} (US-29): the registry's twelfth and last
- * milestone entry. Writes every active definition — or a named subset, plus whatever else a
- * direct word-boundary scan finds mentioned inside it (`user-stories.adoc`'s own `US-29`
- * amendment) — as one standalone DRL file via {@link DrlWriter}.
+ * {@code /save <path> [<id> ...] [--force]}: writes every active definition - or a named
+ * subset, plus whatever else a direct word-boundary scan finds mentioned inside it - as one
+ * standalone DRL file via {@link DrlWriter}.
  *
  * <p>Never reads working memory: nothing here touches a fact, a global's value or a handle
- * id, by construction — this class only ever hands {@link DrlWriter} {@link Snippet}s. An
- * existing target reuses {@code D-21}'s pending-confirmation mechanism (US-27's own
- * {@code DropCommand}, unchanged), and a write is always temp-file-then-atomic-move, never
- * direct, so an unwritable target never leaves a partial file behind.
+ * id, by construction - this class only ever hands {@link DrlWriter} {@link Snippet}s. An
+ * existing target reuses the pending-confirmation mechanism {@code DropCommand} already uses,
+ * unchanged, and a write is always temp-file-then-atomic-move, never direct, so an unwritable
+ * target never leaves a partial file behind.
  */
 final class SaveCommand implements ShellCommand {
 
     private final SnippetStore snippetStore;
     private final Consumer<Supplier<Outcome>> requestConfirmation;
-    // D-22-style: a Supplier, not a captured value — Settings.packageName() reads through to
-    // whatever /set package last put there, so a change typed mid-session reaches the very
-    // next /save (US-29).
+    // A Supplier, not a captured value - Settings.packageName() reads through to whatever
+    // /set package last put there, so a change typed mid-session reaches the very next /save.
     private final Supplier<String> packageName;
 
-    SaveCommand(SnippetStore snippetStore, Consumer<Supplier<Outcome>> requestConfirmation,
-            Supplier<String> packageName) {
-        this.snippetStore = snippetStore;
-        this.requestConfirmation = requestConfirmation;
-        this.packageName = packageName;
+    SaveCommand(Shell shell) {
+        this.snippetStore = shell.snippetStore();
+        this.requestConfirmation = shell::requestConfirmation;
+        this.packageName = shell::packageName;
     }
 
     @Override
@@ -121,10 +120,9 @@ final class SaveCommand implements ShellCommand {
 
     /**
      * {@code named}, plus every other active snippet whose defined name is mentioned as a
-     * whole word inside one of {@code named}'s own {@code verbatimSource} — one level only,
-     * never followed transitively (`user-stories.adoc`'s own `US-29` amendment: the same
-     * word-boundary technique {@code Shell.mentionsTypeName} already uses, not a DRL-AST
-     * dependency graph).
+     * whole word inside one of {@code named}'s own {@code verbatimSource} - one level only,
+     * never followed transitively. The same word-boundary technique {@code
+     * Shell.mentionsTypeName} already uses, not a DRL-AST dependency graph.
      */
     private List<Snippet> withMentionedSnippets(List<Snippet> named) {
         Set<SnippetId> ids = new LinkedHashSet<>();
@@ -149,9 +147,9 @@ final class SaveCommand implements ShellCommand {
     private static Outcome writeAndReport(Path path, String content, int count) {
         Path parent = path.toAbsolutePath().getParent();
         if (!Files.isDirectory(parent)) {
-            // Checked before ever touching the filesystem for real (P-10): otherwise the
-            // reason reported would be Files.createTempFile's own failed attempt, naming a
-            // temp file the user never asked about instead of the actual problem.
+            // Checked before ever touching the filesystem for real: otherwise the reason
+            // reported would be Files.createTempFile's own failed attempt, naming a temp file
+            // the user never asked about instead of the actual problem.
             return new Outcome.SaveFailed(path.toString(), "no such directory: " + parent);
         }
 
@@ -174,7 +172,7 @@ final class SaveCommand implements ShellCommand {
                     Files.deleteIfExists(tempFile);
                 } catch (IOException ignored) {
                     // Best effort only: the temp file was never the target path, so leaving
-                    // it behind never breaks this story's own "no partial file" guarantee.
+                    // it behind never breaks the "no partial file" guarantee.
                 }
             }
         }

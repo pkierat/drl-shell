@@ -10,24 +10,24 @@ import org.jline.reader.LineReaderBuilder;
 import org.jspecify.annotations.Nullable;
 
 /**
- * {@code US-34}: whether and where JLine's own bound {@link SessionHistory} persists across
- * sessions, resolved once at startup from two environment variables — {@link #ENV_FILE}
- * (location) and {@link #ENV_DISABLE} (presence, any value, disables persistence outright), the
- * same "one variable, one job" shape this project already uses for {@code NO_COLOR}
+ * Decides whether and where JLine's own bound {@link SessionHistory} persists across sessions,
+ * resolved once at startup from two environment variables - {@link #ENV_FILE} (location) and
+ * {@link #ENV_DISABLE} (presence, any value, disables persistence outright), the same "one
+ * variable, one job" shape this project already uses for {@code NO_COLOR}
  * ({@code DrlShell.runInteractive}) rather than overloading a single variable's value to also
  * mean "off".
  *
- * <p>Deliberately does not read {@code System.getenv()}/{@code System.getProperty()} itself —
+ * <p>Deliberately does not read {@code System.getenv()}/{@code System.getProperty()} itself -
  * {@link #resolve(UnaryOperator, Path)} takes both as parameters, the one seam this class exists
  * for: unlike the single-line {@code NO_COLOR} check, this class's branching (default / override
  * / blank-override / disabled) is real logic worth a direct unit test.
  *
  * <p>Everything this class does beyond resolving the location is a thin wrapper around
- * {@link org.jline.reader.impl.history.DefaultHistory}'s own load/save — {@code
- * docs/tasks/M7/us-34.adoc}'s own measurement found {@code HISTORY_FILE}/{@code HISTORY_SIZE}/
- * {@code HISTORY_FILE_SIZE} already implement bounded, oldest-dropped-first, relocatable
- * persistence; this class only decides *whether* to set them and reports a write failure once,
- * at startup, since {@link SessionHistory#attach} itself swallows one silently.
+ * {@link org.jline.reader.impl.history.DefaultHistory}'s own load/save - {@code HISTORY_FILE}/
+ * {@code HISTORY_SIZE}/{@code HISTORY_FILE_SIZE} already implement bounded,
+ * oldest-dropped-first, relocatable persistence; this class only decides *whether* to set them
+ * and reports a write failure once, at startup, since {@link SessionHistory#attach} itself
+ * swallows one silently.
  */
 final class HistoryPersistence {
 
@@ -36,8 +36,8 @@ final class HistoryPersistence {
 
     /**
      * Applies to both {@code LineReader.HISTORY_SIZE} (in-memory, exact) and {@code
-     * .HISTORY_FILE_SIZE} (on disk, batched — see the measurement note in {@code us-34.adoc})
-     * so the story's own "a documented number of entries" names one number, not two.
+     * .HISTORY_FILE_SIZE} (on disk, batched) so "a documented number of entries" names one
+     * number, not two.
      */
     static final int MAX_ENTRIES = 1000;
 
@@ -52,7 +52,7 @@ final class HistoryPersistence {
     }
 
     /**
-     * @param env  an environment-variable lookup, {@code null} when unset — {@code System
+     * @param env  an environment-variable lookup, {@code null} when unset - {@code System
      *             ::getenv} in production
      * @param home the user's home directory, under which the default file lives
      */
@@ -84,7 +84,7 @@ final class HistoryPersistence {
         return file;
     }
 
-    /** No-ops when disabled — the builder is left exactly as {@code SessionHistory} found it. */
+    /** No-ops when disabled - the builder is left exactly as {@code SessionHistory} found it. */
     void configure(LineReaderBuilder builder) {
         if (file != null) {
             builder.variable(LineReader.HISTORY_FILE, file)
@@ -95,19 +95,19 @@ final class HistoryPersistence {
 
     /**
      * Loads existing entries (a read failure degrades silently, by {@code DefaultHistory
-     * .attach}'s own design — not this scenario's concern) then proves the location is
-     * genuinely writable by performing one real save with nothing new to write: {@code
-     * DefaultHistory#save} still creates the parent directory and opens the file for append,
-     * the exact operation a later failure would come from, so a permission problem surfaces
-     * here, once, before the prompt ever appears, rather than silently at exit.
+     * .attach}'s own design) then proves the location is genuinely writable by performing one
+     * real save with nothing new to write: {@code DefaultHistory#save} still creates the parent
+     * directory and opens the file for append, the exact operation a later failure would come
+     * from, so a permission problem surfaces here, once, before the prompt ever appears, rather
+     * than silently at exit.
      *
      * <p>{@code HISTORY_INCREMENTAL} (a {@code LineReader.Option} on by default) makes every
-     * later {@code record()} attempt its own save internally, not only this one — measured
-     * (`docs/tasks/M7/us-34.adoc`): left alone, a failed location would log JLine's own "Failed
-     * to save history" warning to the console on *every* subsequent command, not once. Clearing
-     * the {@code HISTORY_FILE} variable on a failed probe makes {@code getPath()} return
-     * {@code null} for the rest of the session, so every later internal save attempt is a
-     * silent no-op — this class's own one warning is genuinely the only one.
+     * later {@code record()} attempt its own save internally, not only this one: left alone, a
+     * failed location would log JLine's own "Failed to save history" warning to the console on
+     * *every* subsequent command, not once. Clearing the {@code HISTORY_FILE} variable on a
+     * failed probe makes {@code getPath()} return {@code null} for the rest of the session, so
+     * every later internal save attempt is a silent no-op - this class's own one warning is
+     * genuinely the only one.
      *
      * @return {@code true} if persistence is viable this session; {@code false} if disabled,
      *         or if the write probe failed (one warning is printed to {@code out} in that case)

@@ -13,12 +13,12 @@
 --
 The work needed to close the last story of the `milestone-correcting-a-scenario` plan's
 "in scope" list. `US-14`'s rule half already shipped with `US-08`; this plan is the *type*
-half alone — the retraction `docs/tasks/M2/milestone-correcting-a-scenario.adoc` names as the
+half alone - the retraction `docs/tasks/M2/milestone-correcting-a-scenario.adoc` names as the
 one live defect this milestone must close, and the one genuinely open design question
 (`<<p6-tension>>` in that document) it flags for a human decision before building.
 
 That decision is made. Asked directly, the answer chosen is: **report precisely, and accept
-the loss** — a declared, narrow `P-6` deviation, recorded in `solution-design.adoc` `D-5`'s
+the loss** - a declared, narrow `P-6` deviation, recorded in `solution-design.adoc` `D-5`'s
 own amendment and in `user-stories.adoc`'s `US-14` NOTEs, in preference to a compensating
 rollback (more machinery, still can't preserve the original ids without weakening
 `FactHandleRegistry`'s tested monotonic guarantee) or refusing the redefinition outright while
@@ -34,7 +34,7 @@ the story is delivered.
 == Why This Story Now
 
 The milestone plan's own `<<the-defect>>` reproduces this live, reachable defect: redeclaring
-a type with facts in working memory silently destroys them — `/facts` reports "no facts" while
+a type with facts in working memory silently destroys them - `/facts` reports "no facts" while
 `getFactCount()` disagrees, rules stop matching, and the shell reports success. `US-18`'s
 retraction path (`FactHandleRegistry.release`) is what this story needed before it could be
 built at all, which is why the milestone plan sequenced it third. `US-17` shipped in between
@@ -44,31 +44,31 @@ and is unrelated to this story's own work.
 
 .In scope
 * Collecting, rendering and retracting every live fact of a type *before* attempting its
-  redefinition — the ordering `C-13` forces, corrected in `solution-design.adoc`'s own flow
+  redefinition - the ordering `C-13` forces, corrected in `solution-design.adoc`'s own flow
   diagram.
 +
 [NOTE]
 ====
 *Scope expansion found mid-implementation, not anticipated by this plan as originally
-written:* `C-14` (`solution-design.adoc`), found while implementing `<<t4>>` — a genuine
+written:* `C-14` (`solution-design.adoc`), found while implementing `<<t4>>` - a genuine
 `declare` change regenerates *every* currently declared type's class, not only the one named,
 because `RuleBase.replace` rebuilds the whole rule base from scratch on every submission
 (`C-8`'s own fix, not reversible without reopening the bug it fixed). "Collecting... every
 live fact of a type" above therefore means every *declared* type, not only the type in the
-resubmitted snippet — confirmed with the user before implementing, since it widens this
+resubmitted snippet - confirmed with the user before implementing, since it widens this
 story's own blast radius past what its Gherkin originally promised ("facts of other types are
 untouched," now retired). See `solution-design.adoc` `D-5`'s second amendment and
 `user-stories.adoc`'s own new scenario for the full record.
 ====
-* `Outcome.TypeRedefined` — the success path: the type replaced, and the retracted values
+* `Outcome.TypeRedefined` - the success path: the type replaced, and the retracted values
   listed for re-insertion, exactly as `D-5` already specified for the case nothing has yet
   built.
-* `Outcome.TypeRedefinitionFailed` — the new failure path `C-13` makes unavoidable: the
+* `Outcome.TypeRedefinitionFailed` - the new failure path `C-13` makes unavoidable: the
   redefinition rejected, the *previous* type still in force (`RuleBase.replace`'s own existing
   compensation), but the facts already retracted and not restorable. Reachable only when facts
   of that type existed at the moment of the attempt; an ordinary failed `declare` with none is
   still plain `Outcome.Rejected`, `P-6` fully intact.
-* `C-13` itself, pinned by a new characterization test — `StaleFactHandleContractTest` — the
+* `C-13` itself, pinned by a new characterization test - `StaleFactHandleContractTest` - the
   same standing as `C-1`–`C-12`.
 
 .Out of scope, and why
@@ -76,16 +76,16 @@ untouched," now retired). See `solution-design.adoc` `D-5`'s second amendment an
 |===
 | Excluded | Belongs to
 
-| "Redefine a rule" — facts remaining in working memory
+| "Redefine a rule" - facts remaining in working memory
 | Already shipped, `US-08` task T8 (`ShellTest.RuleRedefinitionRegression`,
-  `define-rules.feature`) — true by construction, since a rule redefinition never touches
+  `define-rules.feature`) - true by construction, since a rule redefinition never touches
   working memory. Nothing for this story to build.
 
 | "Redefine an import"
-| `US-06` — imports do not exist yet.
+| `US-06` - imports do not exist yet.
 
 | "History is retained"
-| Already shipped, `SnippetStore`'s existing overwritten-status bookkeeping — unrelated to
+| Already shipped, `SnippetStore`'s existing overwritten-status bookkeeping - unrelated to
   working memory, untouched by this story.
 
 | Compensating rollback (reconstruct and re-insert on failure)
@@ -124,7 +124,7 @@ T1  amend US-14, solution-design.adoc (done)
   a `[CAUTION]` naming the earlier order wrong; `D-5` amended with the decision among the three
   candidates and why, including what was rejected and why.
 * `user-stories.adoc`: `US-14` gains a new scenario ("a broken redefinition still costs the
-  facts of that type") and three NOTEs — the rule-half cross-reference to `US-08`, the declared
+  facts of that type") and three NOTEs - the rule-half cross-reference to `US-08`, the declared
   `P-6` deviation and its scope, and the transcript's own stale spacing/punctuation/aspirational
   "fact(s) preserved" line, corrected the same way `US-17`'s own `T1` corrected its transcript.
   `US-15` gains one NOTE narrowing its blanket promise to name this one carve-out explicitly,
@@ -133,7 +133,7 @@ T1  amend US-14, solution-design.adoc (done)
 [#t2]
 == T2 `IncrementalRuleBaseTest.DeclaredTypeRegeneration`: pinning `C-13`
 
-*Goal.* A raw characterization test, the same standing as every other `C-1`–`C-12` test —
+*Goal.* A raw characterization test, the same standing as every other `C-1`–`C-12` test -
 asserts how *Drools* behaves, not this project's own code, so it is the regression suite for
 the next Drools upgrade, not a test of anything this story builds. Extends the existing
 `DeclaredTypeRegeneration` nested class rather than a new file: `C-3` and `C-6` already build
@@ -146,17 +146,17 @@ maintained copy.
 * A new `@Test` sharing `populated()`, after the type is regenerated exactly as
   `changingADeclarationSilentlyOrphansFacts` regenerates it: call
   `session.delete(state.annHandle())`. Assert the call returns normally (no exception) and
-  `getFactCount()` is unchanged — the silent no-op `<<c13>>`, `solution-design.adoc`,
+  `getFactCount()` is unchanged - the silent no-op `<<c13>>`, `solution-design.adoc`,
   describes.
 * A second case, also from `populated()`: retract `state.annHandle()` *before* the
   redeclaration, then redeclare. Assert `getFactCount()` drops by exactly the retracted fact
-  and the redeclaration itself proceeds cleanly (`getAddedMessages()` empty) — the ordering
+  and the redeclaration itself proceeds cleanly (`getAddedMessages()` empty) - the ordering
   that works. A hand-rolled declare-only `SessionFixture` (no rule alongside the declare) was
   tried first and found, running the suite, to trip an unrelated, order-dependent Drools
   artifact from an earlier test's own fixture; not chased further (the constitution's own
   "verify what, not why"), since reusing `populated()`'s already-proven shape sidesteps it.
 
-*First failing test.* Nothing to fail against yet — this is a spike pinning existing Drools
+*First failing test.* Nothing to fail against yet - this is a spike pinning existing Drools
 behavior, not code this story writes. It exists so the constraint is enforced going forward,
 the same reason `C-1`–`C-12` are pinned rather than merely documented.
 
@@ -168,20 +168,20 @@ the same reason `C-1`–`C-12` are pinned rather than merely documented.
 == T3 `Outcome.TypeRedefined` and `Outcome.TypeRedefinitionFailed`
 
 *Goal.* Two new sealed cases. `TypeRedefined` mirrors `Replaced`'s existing shape plus the
-retracted rows `D-5` already specifies; `TypeRedefinitionFailed` is genuinely new — nothing
+retracted rows `D-5` already specifies; `TypeRedefinitionFailed` is genuinely new - nothing
 in `Outcome` today reports "this failed, and something else changed anyway."
 
 *Do.*
 
 * `record TypeRedefined(int snippetId, int previousSnippetId, String name,
-  List<FieldSpec> fields, List<FactRow> retracted) implements Outcome {}` — `retracted` reuses
+  List<FieldSpec> fields, List<FactRow> retracted) implements Outcome {}` - `retracted` reuses
   the existing `FactRow` shape `FactsListed` already carries, empty when no facts existed to
   retract. Only ever constructed for a `DECLARE` redefinition; `Outcome.Replaced` keeps its
-  `kind` field but is, after this story, only ever constructed for `RULE` — `submitDeclaration`
+  `kind` field but is, after this story, only ever constructed for `RULE` - `submitDeclaration`
   stops calling the shared `toOutcome` for its own redefinition path.
 * `record TypeRedefinitionFailed(List<Diagnostic> diagnostics, String name,
-  List<FactRow> retracted) implements Outcome {}` — the declared `P-6` deviation's own outcome.
-  `retracted` is never empty when this case is constructed — an ordinary failed `declare` with
+  List<FactRow> retracted) implements Outcome {}` - the declared `P-6` deviation's own outcome.
+  `retracted` is never empty when this case is constructed - an ordinary failed `declare` with
   no facts present stays `Outcome.Rejected`, unchanged.
 
 *Done when.* Both compile as sealed-interface members; `TextRenderer`'s exhaustive `switch`
@@ -197,36 +197,36 @@ in `Outcome` today reports "this failed, and something else changed anyway."
 *Do.*
 
 * `Shell`: a new private `retractFactsOfType(String typeName)`, called from
-  `submitDeclaration` immediately before `build(...)`, whenever `previousActive` is present —
+  `submitDeclaration` immediately before `build(...)`, whenever `previousActive` is present -
   the same signal `submitDeclaration` already uses to decide `Defined` vs. a redefinition, now
   reused rather than a second, independently-derived check. It reconciles
   `FactHandleRegistry` against the live session first (the same discipline `FactsCommand`
   already applies before reading, so a rule-consequence-inserted fact of the type is not
   missed and left as an unretractable zombie once the type regenerates), then, for every entry
   whose live object's simple class name equals `typeName`: reads its fields via
-  `FactCodec.fieldsOf` (before anything is retracted — the same read-before-mutate ordering
+  `FactCodec.fieldsOf` (before anything is retracted - the same read-before-mutate ordering
   `DeleteCommand` already established), then `session.delete` and `FactHandleRegistry.release`
   it. Returns the rendered rows, `List.of()` when nothing matched.
 * `submitDeclaration`'s success branch: a new `declareOutcome` helper (parallel to the
   existing `toOutcome`, which now serves `submitRule` alone and is renamed `ruleOutcome` for
   honesty) builds `Outcome.TypeRedefined` when `previousActive` is present, `Outcome.Defined`
-  otherwise — unchanged for the first-declare case.
+  otherwise - unchanged for the first-declare case.
 * `submitDeclaration`'s failure branch: the existing `rejected(...)` helper's diagnostics are
   reused; if `retractFactsOfType` returned anything, wrap them in
-  `Outcome.TypeRedefinitionFailed` instead of returning the plain `Outcome.Rejected` — the one
+  `Outcome.TypeRedefinitionFailed` instead of returning the plain `Outcome.Rejected` - the one
   branch point where the declared deviation actually applies.
 * `TextRenderer`: `typeRedefined()` reuses `replaced()`'s existing `"Replaced type … [snippet
   …, was snippet …]"` first line (the DECLARE case moves out of `replaced()`'s own `switch`,
-  which becomes RULE-only — `Outcome.Replaced` is never again constructed for `DECLARE`), then
+  which becomes RULE-only - `Outcome.Replaced` is never again constructed for `DECLARE`), then
   appends the retracted-facts block, shared with `typeRedefinitionFailed()` via one private
   `retractedFactsBlock(typeName, rows)` helper rather than two copies of the same wording.
   `typeRedefinitionFailed()` states the redefinition was rejected, that the previous
-  definition remains in force, then the same block — worded so a reader cannot mistake it for
+  definition remains in force, then the same block - worded so a reader cannot mistake it for
   the ordinary "Rule base and working memory unchanged" a plain `Rejected` promises, since here
   that promise did not hold.
 * `TextRendererTest`'s existing `namesBothSnippets` case (constructing an
-  `Outcome.Replaced(..., SnippetKind.DECLARE, ...)` directly) is removed — that combination is
-  no longer constructed anywhere in the real system — and replaced with cases for
+  `Outcome.Replaced(..., SnippetKind.DECLARE, ...)` directly) is removed - that combination is
+  no longer constructed anywhere in the real system - and replaced with cases for
   `TypeRedefined`/`TypeRedefinitionFailed`, with and without retracted rows.
 
 *First failing test.* `Shell.execute` a `declare Person` with two fields, `/insert` two facts,
@@ -238,16 +238,16 @@ zombie rows `<<the-defect>>` (milestone plan) reproduced before this story exist
 *Done when.*
 
 * The exact reproduction in `<<the-defect>>` no longer reproduces: `/facts` and
-  `getFactCount()` agree, `/fire` matches nothing stale, `/query` finds nothing stale — proven
+  `getFactCount()` agree, `/fire` matches nothing stale, `/query` finds nothing stale - proven
   by a regression test driving only `Shell.execute`.
 * A redeclaration with *no* facts of that type present is still `Outcome.Defined`/plain
-  `Outcome.TypeRedefined` with an empty `retracted` list — unaffected by this story's own new
+  `Outcome.TypeRedefined` with an empty `retracted` list - unaffected by this story's own new
   machinery, proven by a test.
 * A *broken* redeclaration with facts present returns `Outcome.TypeRedefinitionFailed`, names
   every diagnostic, lists every retracted value, and the *previous* type remains genuinely in
-  force afterward — proven by re-inserting a value of the old shape and confirming it still
+  force afterward - proven by re-inserting a value of the old shape and confirming it still
   matches an existing rule, not merely that `factType(name)` reports the old field list.
-* A *broken* redeclaration with *no* facts present is still plain `Outcome.Rejected` —
+* A *broken* redeclaration with *no* facts present is still plain `Outcome.Rejected` -
   `P-6` fully intact for that case, proven by a test asserting the outcome type, not merely its
   content.
 * Facts of an unrelated type are never touched by a `Person` redefinition, proven by a test.
@@ -263,12 +263,12 @@ zombie rows `<<the-defect>>` (milestone plan) reproduced before this story exist
 
 *Do.*
 
-* Transcribe the amended `US-14` scenarios that are this story's own scope — "Redefine a fact
+* Transcribe the amended `US-14` scenarios that are this story's own scope - "Redefine a fact
   type", "A genuine redefinition costs every declared type's facts, not only the one named"
   (the `C-14` scope expansion), "The shell never invents a fact value", and "a broken
-  redefinition still costs the facts of that type" — into
+  redefinition still costs the facts of that type" - into
   `src/test/resources/features/redefine-fact-type.feature`. "Redefine a rule", "Redefine an
-  import" and "History is retained" are not transcribed here, per `<<t1>>`'s own scope cut —
+  import" and "History is retained" are not transcribed here, per `<<t1>>`'s own scope cut -
   the first two are already covered elsewhere or out of scope, the third is unrelated to
   working memory.
 * Step definitions in a new `RedefineFactTypeSteps` class, reusing `InsertFactsSteps`' `"I
@@ -297,30 +297,30 @@ constitution is satisfied:
 | ✓ | Check
 
 | ☑ | Every in-scope `US-14` scenario runs and passes, and each was seen failing first
-      (`P-1`, `P-2`) — `IncrementalRuleBaseTest`/`TextRendererTest` watched failing before
+      (`P-1`, `P-2`) - `IncrementalRuleBaseTest`/`TextRendererTest` watched failing before
       `<<t2>>`–`<<t4>>` existed; `ShellTest.RedefineFactType` watched failing against the real
       `Shell.submitDeclaration` before the fix landed; `redefine-fact-type.feature` run against
       the real implementation after (named deviation, same as every prior story this
       milestone)
-| ☑ | `mvn clean verify` was actually run; the result is reported as it was (`P-3`) — 332
+| ☑ | `mvn clean verify` was actually run; the result is reported as it was (`P-3`) - 332
       surefire tests, 69 failsafe tests, green under both the default and
       `-Pexecutable-model` profiles (up from 320/65 after `US-17`)
 | ☑ | `<<the-defect>>` (milestone plan) no longer reproduces, proven by the exact regression
-      it names — `ShellTest.redeclaringWithFactsPresentRetractsThemInsteadOfOrphaningThem`
+      it names - `ShellTest.redeclaringWithFactsPresentRetractsThemInsteadOfOrphaningThem`
 | ☑ | The declared `P-6` deviation is scoped exactly as `solution-design.adoc` `D-5`'s
-      amendments state — reachable only when a redefinition fails *and* facts of some
-      declared type existed — and every other command's `P-6` guarantee is unaffected, each
+      amendments state - reachable only when a redefinition fails *and* facts of some
+      declared type existed - and every other command's `P-6` guarantee is unaffected, each
       proven by a test (`ShellTest.RedefineFactType.brokenRedefinitionWithNoFactsPresentIsAnOrdinaryRejected`
       pins the boundary directly)
 | ☑ | `FactCodec` remains the only class touching `FactType.get`/`set` or a POJO
-      getter/setter for these purposes (`P-14`) — confirmed by grep across `src/main/java`
+      getter/setter for these purposes (`P-14`) - confirmed by grep across `src/main/java`
 | ☑ | `C-13` *and* `C-14` are each pinned by a characterization test with the same standing
-      as `C-1`–`C-12` — `C-14` found mid-implementation (not anticipated by this plan's own
+      as `C-1`–`C-12` - `C-14` found mid-implementation (not anticipated by this plan's own
       `T1`): a genuine `declare` change regenerates every declared type's class, not only the
       one named, forcing this story's own scope to expand from "retract the redefined type"
-      to "retract every declared type" — see `solution-design.adoc` `D-5`'s second amendment
+      to "retract every declared type" - see `solution-design.adoc` `D-5`'s second amendment
       and `user-stories.adoc`'s own new scenario
-| ☑ | Any deviation from a principle is stated in the change description — this story's own
+| ☑ | Any deviation from a principle is stated in the change description - this story's own
       `P-6` deviation, named in `solution-design.adoc`, `user-stories.adoc`, and here; its
       `C-14` scope expansion likewise named in both documents rather than silently absorbed
 |===

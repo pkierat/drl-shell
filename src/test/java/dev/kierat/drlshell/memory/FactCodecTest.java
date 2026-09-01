@@ -15,9 +15,9 @@ import org.kie.api.definition.type.FactType;
 import dev.kierat.drlshell.Shell;
 
 /**
- * T4/T5 (US-16): {@link FactCodec#constructFromAssignments} — {@code Person(name = "Ann", age =
- * 30)} realized against a declared type, per D-9 — and {@link FactCodec#constructFromExpression}
- * / {@link FactCodec#construct} — {@code new Person("Ann", 30)}, and the shape dispatch between
+ * T4/T5 (US-16): {@link FactCodec#constructFromAssignments} - {@code Person(name = "Ann", age =
+ * 30)} realized against a declared type, per D-9 - and {@link FactCodec#constructFromExpression}
+ * / {@link FactCodec#construct} - {@code new Person("Ann", 30)}, and the shape dispatch between
  * the two notations (D-16). Every target here is a {@code declare}d type; a POJO built through
  * a no-arg constructor and setters is US-06's own scenario (docs/user-stories.adoc US-16 T1),
  * out of scope until an import can resolve one.
@@ -256,7 +256,7 @@ class FactCodecTest {
 
         @Test
         @DisplayName("a genuine missing-'new' typo with no relational operator keeps today's "
-                + "message unchanged — the branch this task adds must not swallow it")
+                + "message unchanged - the branch this task adds must not swallow it")
         void bareConstructorShapeStillSuggestsNewUnaffected() {
             declarePerson();
 
@@ -324,7 +324,7 @@ class FactCodecTest {
 
         @Test
         @DisplayName("a fact with no matching declared type reports no fields, rather than "
-                + "throwing — /insert accepts any Java expression's result (task T5), declared "
+                + "throwing - /insert accepts any Java expression's result (task T5), declared "
                 + "type or not, and Shell.execute must never throw for it")
         void aFactWithNoMatchingDeclaredTypeReportsNoFieldsRatherThanThrowing() {
             Object notADeclaredType = java.util.List.of("A1", "A2");
@@ -497,7 +497,7 @@ class FactCodecTest {
         }
 
         @Test
-        @DisplayName("two records with different values compare unequal — the regression "
+        @DisplayName("two records with different values compare unequal - the regression "
                 + "that would otherwise defeat US-17's own \"update an immutable fact\" "
                 + "scenario by making fieldsOf's empty list compare every record equal")
         void twoRecordsWithDifferentValuesCompareUnequal() {
@@ -572,7 +572,7 @@ class FactCodecTest {
     }
 
     @Nested
-    @DisplayName("US-11b T3: firstAssignmentSegment — the constraint-slot primitive")
+    @DisplayName("US-11b T3: firstAssignmentSegment - the constraint-slot primitive")
     class FirstAssignmentSegment {
 
         @Test

@@ -1,4 +1,4 @@
-package dev.kierat.drlshell;
+package dev.kierat.drlshell.command;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -8,6 +8,8 @@ import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import dev.kierat.drlshell.Outcome;
+import dev.kierat.drlshell.Shell;
 import dev.kierat.drlshell.definitions.DiagnosticMapper;
 import dev.kierat.drlshell.definitions.PreambleBuilder;
 import dev.kierat.drlshell.definitions.Snippet;
@@ -19,44 +21,42 @@ import dev.kierat.drlshell.memory.QueryRunner.NamedQueryOutcome;
 import dev.kierat.drlshell.memory.QueryRunner.QueryOutcome;
 
 /**
- * {@code /query <patterns>} (US-24) and {@code /query <name>(<args>)} (US-23): two paths behind
- * one command, split by whether the argument names an active {@link Snippet.Query}. A named
- * invocation runs directly through {@link QueryRunner#runNamed} — no resource added or
- * removed; everything else compiles into a transient, unnamed query (solution-design.adoc D-10,
- * via {@link QueryRunner#run}) and is discarded after running once.
+ * {@code /query <patterns>} and {@code /query <name>(<args>)}: two paths behind one command,
+ * split by whether the argument names an active {@link Snippet.Query}. A named invocation
+ * runs directly through {@link QueryRunner#runNamed} - no resource added or removed;
+ * everything else compiles into a transient, unnamed query (via {@link QueryRunner#run}) and
+ * is discarded after running once.
  *
- * <p>Never touches {@code FactHandleRegistry}, or calls {@code session.insert} — the same "no
+ * <p>Never touches {@code FactHandleRegistry}, or calls {@code session.insert} - the same "no
  * side effect to guard against" reasoning {@link FireCommand}'s own Javadoc states for firing,
  * applied here to a command that reads working memory (and, for the named path, {@code
  * SnippetStore}) and nothing else.
  */
 final class QueryCommand implements ShellCommand {
 
-    // A bare name, "name()", or "name(args)" — the shape a named-query invocation takes
-    // (US-23). Deliberately permissive enough to also match a single-pattern ad-hoc query's own
-    // shape (e.g. "Person(name == \"Ann\")"): the *name lookup* below is what actually
-    // distinguishes the two forms, not the shape alone, so a false-positive shape match on an
-    // ad-hoc pattern is harmless — that name is never an active Snippet.Query.
+    // A bare name, "name()", or "name(args)" - the shape a named-query invocation takes.
+    // Deliberately permissive enough to also match a single-pattern ad-hoc query's own shape
+    // (e.g. "Person(name == \"Ann\")"): the *name lookup* below is what actually distinguishes
+    // the two forms, not the shape alone, so a false-positive shape match on an ad-hoc pattern
+    // is harmless - that name is never an active Snippet.Query.
     private static final Pattern NAMED_QUERY_CALL =
             Pattern.compile("^([A-Za-z_]\\w*)\\s*(?:\\(([\\s\\S]*)\\))?$");
 
-    // D-22: a Supplier, never the RuleBase itself — a rule base captured at construction is the
-    // one /reset would have thrown away.
+    // A Supplier, never the RuleBase itself - a rule base captured at construction is the one
+    // /reset would have thrown away.
     private final Supplier<RuleBase> ruleBaseSupplier;
     private final Runnable primeIfSafe;
     private final Supplier<PreambleBuilder.Preamble> preambleSupplier;
     private final FactCodec factCodec;
-    // Never a Supplier, unlike RuleBase — D-22's own distinction: SnippetStore is never
-    // replaced, only RuleBase is.
+    // Never a Supplier, unlike RuleBase: SnippetStore is never replaced, only RuleBase is.
     private final SnippetStore snippetStore;
 
-    QueryCommand(Supplier<RuleBase> ruleBase, Runnable primeIfSafe,
-            Supplier<PreambleBuilder.Preamble> preambleSupplier, FactCodec factCodec, SnippetStore snippetStore) {
-        this.ruleBaseSupplier = ruleBase;
-        this.primeIfSafe = primeIfSafe;
-        this.preambleSupplier = preambleSupplier;
-        this.factCodec = factCodec;
-        this.snippetStore = snippetStore;
+    QueryCommand(Shell shell) {
+        this.ruleBaseSupplier = shell::ruleBase;
+        this.primeIfSafe = shell::primeAgendaIfSafe;
+        this.preambleSupplier = shell::rulePreamble;
+        this.factCodec = shell.factCodec();
+        this.snippetStore = shell.snippetStore();
     }
 
     @Override
@@ -89,11 +89,11 @@ final class QueryCommand implements ShellCommand {
         String remainder = arguments.strip();
         boolean wrap = false;
         boolean vertical = false;
-        // Flags are /query's argument's own leading tokens (US-25 task T1) — not trailing
-        // ones, since patterns are free-form DRL that may legitimately contain anything after
-        // the first token, which would make a trailing flag ambiguous with pattern text. Both
-        // may appear, in either order, so each leading token is stripped in a loop rather than
-        // checked once at a fixed position.
+        // Flags are /query's argument's own leading tokens - not trailing ones, since patterns
+        // are free-form DRL that may legitimately contain anything after the first token,
+        // which would make a trailing flag ambiguous with pattern text. Both may appear, in
+        // either order, so each leading token is stripped in a loop rather than checked once
+        // at a fixed position.
         while (true) {
             if (hasLeadingFlag(remainder, "--wrap")) {
                 wrap = true;
@@ -106,8 +106,8 @@ final class QueryCommand implements ShellCommand {
             }
         }
         if (wrap && vertical) {
-            // A located NoOp naming the conflict (P-10) — never "last one wins", which would
-            // silently discard half of what the user typed (US-25 task T1).
+            // A located NoOp naming the conflict - never "last one wins", which would silently
+            // discard half of what the user typed.
             return new Outcome.NoOp("--wrap and --vertical cannot both be given");
         }
         Outcome.Layout layout = vertical ? Outcome.Layout.VERTICAL
@@ -115,8 +115,8 @@ final class QueryCommand implements ShellCommand {
         String patterns = remainder.strip();
 
         if (patterns.isEmpty()) {
-            // A located NoOp naming the problem (P-10), the same shape FireCommand already
-            // established for a malformed argument — never a silent "nothing to query".
+            // A located NoOp naming the problem, the same shape FireCommand already established
+            // for a malformed argument - never a silent "nothing to query".
             return new Outcome.NoOp("/query requires at least one pattern");
         }
 
@@ -137,11 +137,10 @@ final class QueryCommand implements ShellCommand {
     }
 
     /**
-     * The named-query path (US-23): {@code querySnippet} is already installed — nothing here
-     * touches {@code RuleBase}, {@code SnippetStore} or {@code FactHandleRegistry} — so unlike
-     * the ad-hoc path above, no priming is needed (running a query never mutates or fires,
-     * measured, `docs/tasks/M5/milestone-a-complete-rule-language.adoc`'s own
-     * {@code <<query-columns>>}) and there is no build to reject.
+     * The named-query path: {@code querySnippet} is already installed - nothing here touches
+     * {@code RuleBase}, {@code SnippetStore} or {@code FactHandleRegistry} - so unlike the
+     * ad-hoc path above, no priming is needed (running a query never mutates or fires) and
+     * there is no build to reject.
      */
     private Outcome runNamedQuery(Snippet.Query querySnippet, String rawArguments, Outcome.Layout layout) {
         NamedQueryOutcome result = QueryRunner.runNamed(ruleBase(), querySnippet, factCodec, rawArguments);
@@ -154,9 +153,9 @@ final class QueryCommand implements ShellCommand {
     /**
      * Mirrors {@code InsertCommand.rejectedOutcome}'s own precedent: a shell-level rejection
      * (wrong arity, an unevaluable or wrong-typed argument) that never reached the compiler is
-     * still an {@code Outcome.Rejected}, not an {@code Outcome.NoOp} — the latter is
-     * suppressible by {@code --quiet} (P-7), and a query that did not run because of a bad
-     * argument is exactly as much an error as a rejected snippet.
+     * still an {@code Outcome.Rejected}, not an {@code Outcome.NoOp} - the latter is
+     * suppressible by {@code --quiet}, and a query that did not run because of a bad argument
+     * is exactly as much an error as a rejected snippet.
      */
     private static Outcome rejectedNamedQuery(String message, Snippet.Query querySnippet, String rawArguments) {
         String sourceLine = querySnippet.definedName() + "(" + (rawArguments == null ? "" : rawArguments) + ")";
@@ -188,7 +187,7 @@ final class QueryCommand implements ShellCommand {
      * binding, e.g. {@code $p : Person(...)}) renders as the full assignment-notation literal;
      * anything else (a scalar, a {@code String}, a collection) renders through {@code
      * FactCodec}'s own quoting/{@code null} rule. {@code FactCodec.renderAny} centralises this
-     * (US-09, its second real caller — {@code /eval}'s own result needs the identical rule).
+     * - {@code /eval}'s own result needs the identical rule.
      */
     private String renderCell(Object value) {
         return factCodec.renderAny(value);
@@ -201,7 +200,7 @@ final class QueryCommand implements ShellCommand {
         return new Outcome.Rejected(diagnostics);
     }
 
-    /** The live rule base, resolved afresh at every use — D-22. */
+    /** The live rule base, resolved afresh at every use. */
     private RuleBase ruleBase() {
         return ruleBaseSupplier.get();
     }

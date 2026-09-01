@@ -17,15 +17,15 @@ typing at a prompt. Nothing that happens in a session can be written down, commi
 again.
 
 Three stories, one primitive. `US-30` `/open`, `US-35` `-f script.dsh` and a piped stdin, and
-`US-32`'s startup options `--drl` and `--classpath`. All three are the same primitive —
-*execute a sequence of lines that nobody is typing* — wearing three surfaces: a command, a
+`US-32`'s startup options `--drl` and `--classpath`. All three are the same primitive -
+*execute a sequence of lines that nobody is typing* - wearing three surfaces: a command, a
 process mode, and a launch flag. M3 deferred them as exactly that and M4 and M5 deferred them
 again, each time for a stated reason that has now expired: `US-35`'s own worked example in
 `docs/user-stories.adoc` ends with a `/query`, and a real project's `.drl` file opens with
 globals, functions and queries in it. All of those shipped in M5. The reason to wait is gone.
 
-The reason to *stop* waiting is stronger than the reason to start. `P-9` — non-interactive use
-is a first-class path, the shell *MUST NOT* block waiting on a terminal that is not there — is
+The reason to *stop* waiting is stronger than the reason to start. `P-9` - non-interactive use
+is a first-class path, the shell *MUST NOT* block waiting on a terminal that is not there - is
 the only Development-Discipline or Product-Invariant principle in `docs/constitution.adoc` that
 this project currently violates outright, and it violates it in the loudest possible way:
 `drlshell -f scenario.dsh` **hangs forever**, after throwing a `NullPointerException` out of
@@ -45,7 +45,7 @@ M5's own deferral table names this milestone and, unusually, names a defect insi
 
 [quote]
 ____
-`US-30` `/open`, `US-35` `-f script.dsh`, `US-32`'s startup options — deferred a third time,
+`US-30` `/open`, `US-35` `-f script.dsh`, `US-32`'s startup options - deferred a third time,
 and for the third time it gets better by waiting. *But one part of it is now a live defect
 rather than an absence:* `drlshell -f scenario.dsh` **hangs forever**. ... If the hang is
 judged intolerable before then, the honest one-line fix is to add `-f` to the unimplemented
@@ -55,8 +55,8 @@ ____
 That one-line fix was not taken, and this milestone is the reason it should not be: `-f` is not
 an option to disable, it is `P-9`'s own headline requirement. What M5 could not know is that the
 hang is only the most visible of six measured defects on this path (<<the-defect>>), and that two
-of them — a DRL comment silently deleted from a snippet, and a confirmation prompt eating a
-script's next three lines — are *already reachable today*, interactively, by a user who has never
+of them - a DRL comment silently deleted from a snippet, and a confirmation prompt eating a
+script's next three lines - are *already reachable today*, interactively, by a user who has never
 typed `-f` at all.
 
 The competing candidate was the `US-36`/`US-11b` feedback milestone, which M5 also named. It
@@ -64,7 +64,7 @@ waits one more time, and for the first time it gets *materially* better by waiti
 merely staying possible: `US-36`'s "distinguish channels" scenario asks that shell messages,
 consequence output, warnings and errors be visually distinct, and today the shell has exactly one
 output stream to distinguish them on. `US-35` is the story that makes stdout-versus-stderr a real
-distinction with a testable consequence — an exit status. Building `US-36` first would mean
+distinction with a testable consequence - an exit status. Building `US-36` first would mean
 deciding the channel split against a process that has no channels, then revisiting it.
 
 [#the-defect]
@@ -106,11 +106,11 @@ $ echo $?
     same way.
 <3> An engine warning on Drools' own logger reaches the user's terminal on *every* start,
     ahead of the banner. `RuleBase` captures the engine's stdout and stderr around every
-    *build* (`C-5`), and this is not a build — it is the container's own construction. Harmless
+    *build* (`C-5`), and this is not a build - it is the container's own construction. Harmless
     interactively, fatal to `US-35`'s "normal output goes to standard output" and to any
     downstream tool.
-<4> *Exit `0` regardless.* A piped session runs — JLine falls back gracefully where `-f` does
-    not — but it prints the banner and a `drl>` prompt before every line, which `US-35`
+<4> *Exit `0` regardless.* A piped session runs - JLine falls back gracefully where `-f` does
+    not - but it prints the banner and a `drl>` prompt before every line, which `US-35`
     forbids, and it exits `0` whether every line succeeded or every line failed. There is no
     failure signal at all.
 
@@ -146,7 +146,7 @@ System.out.println("hi");
 end
 ----
 <5> The first line of every real `.drl` file. Also the first line of *this shell's own `/save`
-    output* — `/save` writes `package rules;` (`US-29`), so the round trip `/save` → `/open`
+    output* - `/save` writes `package rules;` (`US-29`), so the round trip `/save` → `/open`
     is broken at line 1 before this milestone starts.
 <6> `InputClassifier`'s "anything starting with `/` is a command" rule (`US-16`'s own note
     relies on it) collides head-on with `US-35`'s "lines starting with `//` or `#` ... are
@@ -156,7 +156,7 @@ end
     multi-line snippet hits `Shell.continueBuffering`'s `stripped.startsWith("/")` guard, is
     refused with a message about a pending snippet that has nothing to do with what the author
     typed (`P-10`: the diagnostic points away from the mistake), and is **never appended to the
-    buffer**. The rule then compiles — successfully — *without the line the author typed*.
+    buffer**. The rule then compiles - successfully - *without the line the author typed*.
     Under `--quiet` the refusal is a `NoOp` and is suppressed entirely, so the line vanishes
     with no message at all.
 <8> The stored source is not what was typed, twice over: the comment is gone, and every line's
@@ -175,27 +175,27 @@ Three amendments, and one clarification that is not an amendment.
 | Story | Why it must be amended first
 
 | `US-35`
-| *"Machine-readable output — when `--format json` is passed, query results and command
+| *"Machine-readable output - when `--format json` is passed, query results and command
   outcomes are emitted as JSON."* `Outcome` is a sealed interface with 58 record variants
   (counted, not estimated), every one of which would need a stable serialized shape, and `P-11`
   requires machine-readable output to be *versioned or additive only* from the moment it ships.
-  That is a story, not a scenario. It must be split out of `US-35` into one of its own — call it
-  `US-35a` — before `US-35` can be reported done, or the milestone will either ship a promise it
+  That is a story, not a scenario. It must be split out of `US-35` into one of its own - call it
+  `US-35a` - before `US-35` can be reported done, or the milestone will either ship a promise it
   did not keep or smuggle in a versioned public format under a Gherkin line. `P-1` and the
   Definition of Done's own line-by-line check both forbid the first; `P-4` forbids the second.
 
 | `US-30`
-| *"Load a DRL file — each definition becomes a snippet, as if I had typed it."* Silent on the
+| *"Load a DRL file - each definition becomes a snippet, as if I had typed it."* Silent on the
   one line every real `.drl` file starts with, and on the comments in between. Measured
   (<<the-defect>>, callouts 5–7), neither is a definition and neither can be replayed "as if I
-  had typed it" today. The story needs to say what `/open` does with a `package` declaration —
+  had typed it" today. The story needs to say what `/open` does with a `package` declaration -
   the honest answer is that it is *read and reported, not installed*, since `D-1` gives every
   resource this shell builds the fixed package `shell` and `ResourceNamer.PACKAGE` is not a
-  user-facing setting — and that comments and blank lines are skipped. Without that, `P-2`'s
+  user-facing setting - and that comments and blank lines are skipped. Without that, `P-2`'s
   failing test has nothing unambiguous to fail against.
 
 | `US-30`
-| *"A definition in the file fails — the failure is reported with the file name and line
+| *"A definition in the file fails - the failure is reported with the file name and line
   number."* This is the only place in the whole document where a diagnostic's line number is
   measured against a *file* rather than against what the user typed, and `C-4` already makes
   line mapping the subtlest thing `DiagnosticMapper` does. The story must say whether the
@@ -205,9 +205,9 @@ Three amendments, and one clarification that is not an amendment.
 
 One thing that looks like an amendment and is not:
 
-* *`US-35`'s "Interactive-only commands degrade cleanly — when a script uses `/edit` or
+* *`US-35`'s "Interactive-only commands degrade cleanly - when a script uses `/edit` or
   `/history`, the command is skipped with a warning rather than hanging on input."* The scenario
-  is right, and its list is illustrative rather than exhaustive — which matters, because neither
+  is right, and its list is illustrative rather than exhaustive - which matters, because neither
   `/edit` nor `/history` exists yet and the command that *actually* hangs a script today is
   `/save` (<<confirmation>>). No story change; an implementation obligation, and a Definition of
   Done line.
@@ -223,20 +223,20 @@ One thing that looks like an amendment and is not:
 | `US-30` Load definitions from a file
 | `/open rules.drl` and `/open setup.dsh`. *First, because it builds the primitive the other two
   wear as surfaces:* replay a sequence of lines through `Shell.execute`, report per-line failures
-  against the file and line they came from, summarise. Entirely inside the `shell` layer — no
+  against the file and line they came from, summarise. Entirely inside the `shell` layer - no
   terminal, no process, no `Terminal`, so it is testable exactly the way every story since M1
   has been. Closes callouts 5–8 of <<the-defect>>, because a file it cannot read its own `/save`
   output back out of is not a feature.
 
 | `US-35` Run a script non-interactively
 | `-f scenario.dsh`, a piped stdin, `--keep-going`, exit statuses, stderr, and no banner or
-  prompt. *Second, because it is `US-30`'s primitive promoted to the process boundary* — a
+  prompt. *Second, because it is `US-30`'s primitive promoted to the process boundary* - a
   `ScriptDriver` beside `InteractiveDriver`, sharing the render step and nothing else. Closes
   `P-9`'s standing violation and callouts 1, 3 and 4.
 
 | `US-32` Launch the shell with one command
 | `--drl <file>` and `--classpath <path>`, the two startup options currently refused. *Last,
-  because both are one-liners once the first two exist* — `--drl` is `/open` restricted to DRL,
+  because both are one-liners once the first two exist* - `--drl` is `/open` restricted to DRL,
   run before the prompt appears; `--classpath` is `/classpath add` (M4) run before that. This is
   the milestone's own claim, "one primitive wearing three surfaces", made concrete rather than
   asserted. Also closes callout 2.
@@ -254,15 +254,15 @@ One thing that looks like an amendment and is not:
   oversight. Named here so that `US-35` is not reported done with a live Gherkin line unbuilt.
 
 | `US-36` Concise feedback, `US-11b` `=` versus `==`
-| The next milestone, and it gets sharper by waiting exactly once more — see
+| The next milestone, and it gets sharper by waiting exactly once more - see
   <<why-this-milestone>>. `US-11b`'s two defects are measured and recorded in
   <<measurements-11b>> so that story inherits the evidence; this milestone must not widen them,
   which is a Definition of Done line rather than a scope item.
 
 | `US-31`/`US-33`/`US-34` history, completion, persistence
 | JLine ergonomics, unchanged since M5's own assessment. `US-31` gets marginally cheaper after
-  this milestone — `/history --rerun 12` is one more caller of the same replay primitive `US-30`
-  builds — and `US-33` gets cheaper again, since `/open`, `/save` and `--drl` all want path
+  this milestone - `/history --rerun 12` is one more caller of the same replay primitive `US-30`
+  builds - and `US-33` gets cheaper again, since `/open`, `/save` and `--drl` all want path
   completion and this milestone adds the second and third of those.
 
 | `US-13` `/edit`
@@ -277,7 +277,7 @@ One thing that looks like an amendment and is not:
 
 | The `/facts <pattern>` handoff (`US-20` → `US-24`)
 | Measured unbuilt (<<measurements-11b>>) and *not* this milestone's to fix, but recorded
-  because it is the same shape of defect as `US-35a` above — a story that shipped while a
+  because it is the same shape of defect as `US-35a` above - a story that shipped while a
   handoff its own `NOTE` scheduled was never picked up. It belongs with `US-36`/`US-11b`, since
   all three are about a command argument meaning what the author thought it meant.
 |===
@@ -300,7 +300,7 @@ One thing that looks like an amendment and is not:
 | `Outcome.FileLoaded` / `Outcome.FileLoadFailed` (names provisional)
 | `/open`'s own confirmation and its per-failure report. `US-30` asks for both a summary
   ("how many succeeded and how many failed") and located per-definition failures, which is two
-  shapes, not one — the same "two confirmations show genuinely different things" judgement
+  shapes, not one - the same "two confirmations show genuinely different things" judgement
   `D-21` already made for `/drop` versus `/save`.
 | `US-30`
 
@@ -321,7 +321,7 @@ One thing that looks like an amendment and is not:
 
 | Startup composition in `DrlShell.call`
 | `--classpath` entries applied through `Shell`'s existing `/classpath add` path, then `--drl`
-  through `ScriptRunner`, then either driver. The ordering is not arbitrary — a `--drl` file
+  through `ScriptRunner`, then either driver. The ordering is not arbitrary - a `--drl` file
   naming a type from a `--classpath` entry compiles only in that order, and the reverse order
   fails with `C-17`'s own misleading diagnostic.
 | `US-32`
@@ -338,7 +338,7 @@ One thing that looks like an amendment and is not:
 == What was measured before this plan was written
 
 Run 2026-08-31 against the shipped `target/drlshell.jar` at commit `6b81a99` (`0.5.0`) on
-Drools 10.2.0 / Java 21 — deliberately the *packaged artifact driven as a process*, not
+Drools 10.2.0 / Java 21 - deliberately the *packaged artifact driven as a process*, not
 `RuleBase` in a test harness the way M4's and M5's own planning spikes were run, because every
 claim in this milestone is about what happens at the process boundary and a claim measured
 anywhere else would not be about the same thing (`P-3`). Recorded so the stories inherit the
@@ -358,10 +358,10 @@ evidence rather than re-deriving it.
 
 | `java -jar drlshell.jar < scenario.dsh` (a pipe, no `-f`).
 | *Works.* JLine's own fallback handles a piped stdin where the explicit non-system terminal
-  does not, and the five-line scenario ran correctly end to end — `declare`, `rule`, `/insert`,
+  does not, and the five-line scenario ran correctly end to end - `declare`, `rule`, `/insert`,
   `/fire` (the consequence printed `Ann`), `/query` (one row). *But:* the banner prints, a
   `drl> ` prompt prints before every line's output, and there is no trailing newline
-  discipline — `drl> exit=0` on one line. `US-35` forbids all three.
+  discipline - `drl> exit=0` on one line. `US-35` forbids all three.
 
 | The exit status of a piped session in which commands failed.
 | *`0`.* Measured with a script containing two rejected snippets and three unknown commands.
@@ -369,7 +369,7 @@ evidence rather than re-deriving it.
   unconditionally.
 
 | `--classpath /tmp` and `--drl f.drl`.
-| *Refused, exit `2`* — `--classpath: not implemented in this version`. Correct behaviour for
+| *Refused, exit `2`* - `--classpath: not implemented in this version`. Correct behaviour for
   an unimplemented option (`P-7`, `P-11`, and `DrlShell`'s own comment says so), and exactly
   what `US-32` says must not still be true.
 
@@ -384,11 +384,11 @@ evidence rather than re-deriving it.
 | Time to a usable prompt (`/exit` piped in), three runs.
 | *0.54 s, 0.55 s, 0.59 s.* `US-32`'s "the prompt appears in about a second on a warm machine"
   already holds, with margin. *This story's remaining scope is the two refused options, not
-  performance* — worth knowing before anyone plans an optimisation pass into it.
+  performance* - worth knowing before anyone plans an optimisation pass into it.
 
 | Does a rig for testing any of this already exist?
 | *Yes, and it is the milestone's cheapest good news.* `ShadedJarIT` already launches the jar
-  as a subprocess, writes to its stdin, captures stdout and asserts on the exit code — the
+  as a subprocess, writes to its stdin, captures stdout and asserts on the exit code - the
   exact shape `US-35` and `US-32` need, built for `US-32`'s own artifact guard in M1. No new
   test infrastructure is required at the process level; `ShadedJarIT` gains cases, and must
   not be weakened (`P-3`).
@@ -406,8 +406,8 @@ evidence rather than re-deriving it.
 
 | `/save`'s own output, read back.
 | *Blocked at line 1.* `/save` writes `package rules;` as its first line (`US-29`'s documented
-  default), which is precisely the line above. The `/save` → `/open` round trip — the most
-  obvious end-to-end property this milestone has — fails before it reaches a definition.
+  default), which is precisely the line above. The `/save` → `/open` round trip - the most
+  obvious end-to-end property this milestone has - fails before it reaches a definition.
 
 | A `// comment` line at the top level.
 | *Read as a command:* `'//' is not a recognized command. Did you mean: /set?` `US-35` requires
@@ -426,8 +426,8 @@ evidence rather than re-deriving it.
   file involved.*
 
 | Is `/list <id>`'s "verbatim" source verbatim?
-| *No.* Leading indentation is stripped from every buffered line — `InteractiveDriver` calls
-  `line.strip()` before `Shell.execute` sees it — so a rule typed with indented `when`/`then`
+| *No.* Leading indentation is stripped from every buffered line - `InteractiveDriver` calls
+  `line.strip()` before `Shell.execute` sees it - so a rule typed with indented `when`/`then`
   clauses is stored, listed and `/save`d flush against the left margin. Cosmetic next to the
   deleted comment, and the same root cause: the buffer is fed a line the driver has already
   altered.
@@ -459,8 +459,8 @@ evidence rather than re-deriving it.
 | Question | Measured answer
 
 | `US-11b`: `/insert Person(name == "Ann")`.
-| `Error: 'Person(name == "Ann")' is not a valid expression — did you mean 'new Person(name ==
-  "Ann")'?` *The suggestion is not valid either* — `P-10`'s "SHOULD say what to do about it",
+| `Error: 'Person(name == "Ann")' is not a valid expression - did you mean 'new Person(name ==
+  "Ann")'?` *The suggestion is not valid either* - `P-10`'s "SHOULD say what to do about it",
   answered with something that does not work.
 
 | `US-11b`: `/delete Person(name = "Ann")`.
@@ -469,9 +469,9 @@ evidence rather than re-deriving it.
   `query`, none of which correspond to anything typed. Unchanged since M5 recorded it.
 
 | `/facts Person(name = "Ann")`.
-| `filtering /facts by a pattern is not supported yet — use /facts <TypeName> instead`.
-  `US-20`'s own `NOTE` scheduled this handoff — *"`/facts` becomes a second caller of that
-  machinery once `US-24` exists"* — and `US-24` shipped in M1. Appendix A still advertises
+| `filtering /facts by a pattern is not supported yet - use /facts <TypeName> instead`.
+  `US-20`'s own `NOTE` scheduled this handoff - *"`/facts` becomes a second caller of that
+  machinery once `US-24` exists"* - and `US-24` shipped in M1. Appendix A still advertises
   `/facts [id\|type\|pattern]`. Not this milestone's, but it is the third instance of the same
   failure mode this plan has had to record, and the next review should look for a fourth.
 |===
@@ -490,14 +490,14 @@ obvious from either rule:
 * Inside a *pending multi-line snippet*, it is the opposite of safe. A DRL comment is part of
   the snippet's own text; the author typed it, `US-26` promises `/list <id>` will show it back
   verbatim, and `US-29` writes it to a file this milestone must be able to read back. Stripping
-  it there loses it — which is *exactly the defect that already exists* (<<the-defect>> callout
+  it there loses it - which is *exactly the defect that already exists* (<<the-defect>> callout
   7), arrived at from the other direction. A fix that strips comments uniformly would make the
   current bug permanent and call it a feature.
 
 So the rule is positional, and must be stated once, in one place: **a comment is skipped only
 where a fresh line is being classified, never where a line is being appended to a pending
 buffer.** `Shell.continueBuffering`'s `startsWith("/")` guard is the code that gets this wrong
-today, and it gets it wrong for a reason worth preserving — `US-12`'s "commands are refused
+today, and it gets it wrong for a reason worth preserving - `US-12`'s "commands are refused
 mid-snippet" is a real requirement with its own scenario. The guard needs to exclude `//`, not
 disappear.
 
@@ -518,7 +518,7 @@ Three designs, and the reason this plan does not simply pick one:
 
 . *Refuse the confirmation.* A command that would ask a question fails outright in
   non-interactive mode, naming the flag that would avoid it (`/save --force`). Simple, honest,
-  and `P-9`-clean — but it makes `/save f.drl` a line whose success depends on whether the file
+  and `P-9`-clean - but it makes `/save f.drl` a line whose success depends on whether the file
   already existed, which is a script-hostile property in its own right.
 . *Answer "no" automatically and report it.* The command is abandoned, the script continues, the
   failure is counted. Never destroys anything, but "the script ran and quietly did nothing" is a
@@ -527,13 +527,13 @@ Three designs, and the reason this plan does not simply pick one:
   nobody was there to object is precisely the behaviour `US-29`'s "do not clobber silently"
   scenario exists to prevent.
 
-Design 1 is the recommendation, on `P-11`'s reading — a command's meaning must not change
+Design 1 is the recommendation, on `P-11`'s reading - a command's meaning must not change
 silently between modes, and *refusing* is the only one of the three that cannot be mistaken for
 the command having worked. `US-35`'s task plan should settle it with the story's own
 "interactive-only commands degrade cleanly ... with a warning" line in front of it, which reads
 as a vote for design 1 and against design 2. Whichever is chosen, the *mechanism* is the same
 and is `US-35`'s to build: `Shell` must be able to be told that no human will answer, so that
-`/drop` and `/save` — the two commands with confirmations today — and every later one behave
+`/drop` and `/save` - the two commands with confirmations today - and every later one behave
 consistently without each knowing which mode it is in.
 
 == Order and Dependencies
@@ -561,14 +561,14 @@ extracting it afterwards, which is `D-22`'s own lesson from M4 paid for a second
 
 `US-32` may not move earlier than `US-35`, for `P-11`'s reason and `P-9`'s together: `--drl` at
 startup is only meaningful if a failure in the loaded file can be *reported* and *signalled*, and
-until `US-35` exists there is no exit status for it to be signalled with — a `--drl` that loads a
+until `US-35` exists there is no exit status for it to be signalled with - a `--drl` that loads a
 broken file and starts a prompt anyway, exit `0`, is the same false statement about the command
 surface that `US-04`-before-`US-06` was arranged to avoid in M4.
 
 The `//`-inside-a-snippet defect (<<the-defect>> callout 7) is `US-30`'s, not a separate hygiene
 item, and it must be fixed *before* `/open` reads its first file rather than after: `/open`ing a
 commented `.drl` file with that guard still in place would delete the author's comments from
-every multi-line definition in it and report success, which is `P-6`-adjacent — not corruption of
+every multi-line definition in it and report success, which is `P-6`-adjacent - not corruption of
 session state, but corruption of the thing the session was asked to load.
 
 == Documents this milestone must amend
@@ -581,7 +581,7 @@ session state, but corruption of the thing the session was asked to load.
 | *Before any code (`P-1`):* `US-35`'s `--format json` scenario split out into its own story
   (<<p1-note>>); `US-30` gains scenarios or `NOTE`s for the `package` line, for comments and
   blank lines, and for which line number a per-definition failure reports. Appendix A's command
-  table gains `/open <file>` — already listed against `US-30`, so nothing to add there, which is
+  table gains `/open <file>` - already listed against `US-30`, so nothing to add there, which is
   again a good sign the surface was designed once and is merely late. `US-32`'s "startup
   options" scenario is already correct and needs nothing. `US-26`'s "verbatim" promise should
   gain a `NOTE` recording the indentation loss (<<m-content>>) once `US-30` decides whether to
@@ -598,11 +598,11 @@ session state, but corruption of the thing the session was asked to load.
   (<<m-confirmation>>). `C-4`'s line-mapping section gains the file-line question. Open question
   8 is untouched. The Component to Story Map gains `ScriptRunner` and `ScriptDriver`; the
   Revision History gains a row *per shipped story*, which M5's own review (`f6`) found was
-  skipped three times running — this milestone's stories should each check that row off in their
+  skipped three times running - this milestone's stories should each check that row off in their
   own commit rather than leaving it to a review.
 
 | `CLAUDE.md`
-| An M6 paragraph, and — since this milestone's defects are not in the rule-base layer — a new
+| An M6 paragraph, and - since this milestone's defects are not in the rule-base layer - a new
   short section on the *input* layer: the positional comment rule (<<comments>>), the
   `continueBuffering` guard, and the rule that a line reaching `Shell.execute` must be the line
   the author wrote. The existing "Before touching the rule-base layer" section needs nothing
@@ -621,50 +621,50 @@ session state, but corruption of the thing the session was asked to load.
 | ✓ | Check
 
 | ☐ | `US-30`, `US-35` and `US-32` are implemented, each with its own acceptance feature file,
-      and every Gherkin `Then`/`And` line of each appears as an assertion — checked line by
+      and every Gherkin `Then`/`And` line of each appears as an assertion - checked line by
       line, the check M2's review added and M3's, M4's and M5's re-ran
 | ☐ | `US-35`'s `--format json` scenario is *split into its own story before implementation
       begins* (`P-1`), not left unbuilt inside a story reported done
-| ☐ | `drlshell -f scenario.dsh` runs the script and exits — proven by a `ShadedJarIT` case
+| ☐ | `drlshell -f scenario.dsh` runs the script and exits - proven by a `ShadedJarIT` case
       with a real timeout, since the current defect is a hang and a test that hangs with it
       proves nothing (`P-9`)
 | ☐ | A failing line makes the process exit non-zero, and its message goes to *standard error*
-      while normal output goes to standard output — asserted on the two streams separately, not
+      while normal output goes to standard output - asserted on the two streams separately, not
       on their combination
 | ☐ | `--keep-going` continues past a failure and the summary states how many succeeded and how
       many failed; without it, execution stops at the first
 | ☐ | A piped stdin prints no banner and no prompt, and is proven to take the same path as `-f`
       rather than a third one (`P-9`: script mode is not a degraded interactive mode)
-| ☐ | Nothing is printed before the first line of the shell's own output — the engine's
+| ☐ | Nothing is printed before the first line of the shell's own output - the engine's
       `WARN KieProject` line is gone from every start, proven by asserting on the *whole*
       captured stream, not by searching it for an expected string
 | ☐ | A DRL comment inside a multi-line snippet survives into the stored snippet, and `/list
-      <id>` prints it back — the defect of <<the-defect>> callout 7, fixed with a test that was
+      <id>` prints it back - the defect of <<the-defect>> callout 7, fixed with a test that was
       *seen to fail* against `0.5.0`'s behaviour first (`P-2`)
-| ☐ | A top-level `//` or `#` line is skipped, and a `//` line inside a pending buffer is not —
+| ☐ | A top-level `//` or `#` line is skipped, and a `//` line inside a pending buffer is not -
       both asserted, since the whole difficulty is that they are the same characters
       (<<comments>>)
 | ☐ | `US-12`'s "commands are refused mid-snippet" still holds for a real command; the comment
       fix narrows that guard rather than removing it, and a test proves the guard still fires
-| ☐ | `/save` followed by `/open` of the same file reproduces the session's definitions — the
+| ☐ | `/save` followed by `/open` of the same file reproduces the session's definitions - the
       round trip, end to end through the real shell, including a file whose first line is
       `package rules;`
 | ☐ | A command that would ask for confirmation never consumes a script's next line: the
       resolution chosen in <<confirmation>> is implemented once, at the `Shell` level, and
       proven for both `/drop` and `/save`
 | ☐ | `--drl` and `--classpath` are accepted, and a `--drl` file that names a type from a
-      `--classpath` entry compiles — proving the two compose in the required order rather than
+      `--classpath` entry compiles - proving the two compose in the required order rather than
       each working alone
 | ☐ | A `--drl` file containing a broken definition reports it and the process's exit status
       says so; the shell does not silently start a prompt over a half-loaded session
 | ☐ | Every new command carries `name()`, `syntax()`, `help()` and `example()`, so `/help` lists
       it (`P-11`, and M3's `F7`)
 | ☐ | No new leak of an internal resource name, line number or generated identifier into a
-      user-facing message — checked specifically against the `/open` failure path, which is the
+      user-facing message - checked specifically against the `/open` failure path, which is the
       first diagnostic in this project to carry *two* coordinate systems (the file's and the
       snippet's) and is therefore where `C-4`'s own class of error would recur (`P-10`)
 | ☐ | `docs/solution-design.adoc`'s Revision History has a row for each shipped story, added in
-      that story's own commit — M5's review finding `f6`, which was a repeat of M4's `f2`,
+      that story's own commit - M5's review finding `f6`, which was a repeat of M4's `f2`,
       turned into a check rather than left to a third review to find
 | ☐ | `mvn clean verify` is green under both engine profiles; `ShadedJarIT` is not weakened
 | ☐ | No unstated deviation: any principle bent this milestone is named in the change

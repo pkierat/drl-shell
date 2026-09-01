@@ -22,7 +22,7 @@ still be killed by the attribute it exists to support.
 This is working material, not authority. `docs/constitution.adoc` governs *how*,
 `docs/user-stories.adoc` governs *what*, and `docs/solution-design.adoc` governs *how it is
 built*; where this plan disagrees with any of them, this plan is wrong. It may be deleted once
-the fix is delivered — which it now is; kept for the same reference-value every other closed
+the fix is delivered - which it now is; kept for the same reference-value every other closed
 task plan in `docs/tasks/` is kept for.
 --
 
@@ -41,19 +41,19 @@ regardless of whether `US-22` ultimately ships.
 === Scope
 
 .In scope
-* `RuleBase.checkAgendaGroupAttribute`: the milestone plan's own Design 1 — refuse a rule
+* `RuleBase.checkAgendaGroupAttribute`: the milestone plan's own Design 1 - refuse a rule
   carrying `agenda-group` or `ruleflow-group` at submission, before the engine ever sees it,
   with a located diagnostic naming the attribute. The same narrow, regex-based pre-check
   discipline `C-7`'s `checkExtendsClause` already established (`D-6`'s second deliberate
   departure, after `Shell.submitImport`'s `C-20` pre-check).
-* `C-11` corrected in place in `solution-design.adoc` — not extended, per the milestone plan's
-  own explicit instruction — and `CLAUDE.md`'s own `C-11` bullet replaced, not appended to.
+* `C-11` corrected in place in `solution-design.adoc` - not extended, per the milestone plan's
+  own explicit instruction - and `CLAUDE.md`'s own `C-11` bullet replaced, not appended to.
 * `US-08`'s own `agenda-group` `NOTE` amended to state the corrected diagnosis and the refusal
   that replaces "no workaround was found."
 * Every existing test that built an `agenda-group`/`ruleflow-group` rule *through* `RuleBase`
   or `Shell` to characterize something other than the crash itself (`RuleBaseInspector`'s own
   reading of the attribute, `RuleImpl`'s own introspection, `RuleAttributeContractTest`'s own
-  pin of the raw crash) — each now unreachable through the guarded layer, rewritten to drive
+  pin of the raw crash) - each now unreachable through the guarded layer, rewritten to drive
   `SessionFixture` directly instead, one layer below the new guard.
 
 .Out of scope, and why
@@ -62,7 +62,7 @@ regardless of whether `US-22` ultimately ships.
 | Excluded | Belongs to
 
 | Making `agenda-group`/`ruleflow-group` actually *work*
-| `US-22` — needs the session-replacement primitive `<<m-agenda-group>>`'s own measurement
+| `US-22` - needs the session-replacement primitive `<<m-agenda-group>>`'s own measurement
   names (dispose every live session, `updateToVersion`, take a new one from the same
   container), which this commit does not build. This commit closes the crash; it does not
   open the feature.
@@ -70,42 +70,42 @@ regardless of whether `US-22` ultimately ships.
 | `/agenda`, `/fire --agenda-group <g>`
 | `US-22`, gated on whether that story's own `P-1` amendment can state what happens to an
   already-fired fact when a grouped rule is later installed (`C-19`'s own re-armed-agenda
-  hazard) — this commit's refusal makes the question moot for now, not answered.
+  hazard) - this commit's refusal makes the question moot for now, not answered.
 |===
 
 == What Was Built
 
 * `RuleBase.java`: two new pattern constants (`RULE_HEADER_END`, `AGENDA_OR_RULEFLOW_GROUP`)
   and `checkAgendaGroupAttribute(String path, String content)`, scanning only the text before a
-  rule's own first `when` — a query has none at all, so this can never reach query text, and
+  rule's own first `when` - a query has none at all, so this can never reach query text, and
   neither hyphenated word is a legal DRL/Java identifier, so it cannot appear unquoted anywhere
   a `declare`/`global`/`import`/`function` resource's own content would put it. Wired into
   `install()` alongside `checkExtendsClause`, the single choke point both `add()` and
-  `replace()` already share — so a redefinition that *adds* the attribute to an already-live,
+  `replace()` already share - so a redefinition that *adds* the attribute to an already-live,
   ungrouped rule is refused exactly like a fresh submission, leaving the original rule in force.
 * `RuleBaseTest.AgendaGroupAttribute` (new, seven cases): the pre-check itself, both attributes,
   a plain rule unaffected, redefinition, recovery after refusal (the same compensating-build
   discipline every other rejection path in this class already proves), and the full D1/D2
-  scenario end to end — a matching fact already live when the grouped rule is submitted still
+  scenario end to end - a matching fact already live when the grouped rule is submitted still
   refuses cleanly, and `/fire` (raw `fireAllRules()`) remains callable afterward without
   throwing, because nothing was ever installed for it to crash on.
 * `ShellTest.Rules` (two new cases): the same D1/D2 proof through the real `Shell`, confirming
-  `Outcome.Rejected` reaches the caller intact and the session — including a fact inserted
-  *before* the rejected rule — survives.
+  `Outcome.Rejected` reaches the caller intact and the session - including a fact inserted
+  *before* the rejected rule - survives.
 * Three existing tests, rewritten to drive `SessionFixture` (raw `KieServices`, no `RuleBase`
-  involved) rather than `RuleBase`/`Shell`, because the new guard makes their own premise —
+  involved) rather than `RuleBase`/`Shell`, because the new guard makes their own premise -
   "an agenda-group rule is live; is some *other* property of it now readable/observable
-  correctly?" — unreachable through the guarded layer:
-** `RuleAttributeContractTest.AgendaGroup` — the raw engine's own crash, still pinned,
+  correctly?" - unreachable through the guarded layer:
+** `RuleAttributeContractTest.AgendaGroup` - the raw engine's own crash, still pinned,
    independent of anything this project's code now decides to do about it.
-** `RuleBaseInspectorTest.agendaGroupIsEmptyForTheDefaultAndPresentForAnExplicitOne` —
+** `RuleBaseInspectorTest.agendaGroupIsEmptyForTheDefaultAndPresentForAnExplicitOne` -
    `RuleBaseInspector`'s own reading of a compiled `KiePackage`, independent of whether
    `RuleBase` would accept the rule that produced it.
-** `RuleIntrospectionContractTest.anExplicitAgendaGroupIsReadableWithoutFiring` — `RuleImpl`'s
+** `RuleIntrospectionContractTest.anExplicitAgendaGroupIsReadableWithoutFiring` - `RuleImpl`'s
    own reflected field, the same independence.
 * `ShellTest.InspectRuleBase.rulesDetailShowsAgendaGroupCorrectly`, replaced (not merely
   patched): "an explicit agenda group shows correctly in `/rules <name>`" is now permanently
-  unreachable through `Shell` — there is no rule for it to show one for — so the test is
+  unreachable through `Shell` - there is no rule for it to show one for - so the test is
   narrowed to what remains true and testable, an ordinary rule's agenda group reporting empty,
   never the engine's own default literal.
 
@@ -116,15 +116,15 @@ regardless of whether `US-22` ultimately ships.
 | ✓ | Check
 
 | ☑ | A rule carrying `agenda-group` or `ruleflow-group` never ends the process, on either
-      path measured in the milestone plan's own `<<m-agenda-group>>` — installed with a
-      matching fact live, and installed before the fact — proven with tests seen failing
+      path measured in the milestone plan's own `<<m-agenda-group>>` - installed with a
+      matching fact live, and installed before the fact - proven with tests seen failing
       against the unfixed code first (`P-2`)
-| ☑ | The refusal is located and actionable, naming the attribute — proven end to end against
+| ☑ | The refusal is located and actionable, naming the attribute - proven end to end against
       the shaded jar, not only at the unit level
 | ☑ | `C-11` is corrected in place, with the measurement that corrected it; `CLAUDE.md`'s own
       `C-11` bullet is replaced rather than appended to; `US-08`'s `agenda-group` `NOTE` is
       amended to match
-| ☑ | No existing test regressed silently — every test that stopped passing was traced to its
+| ☑ | No existing test regressed silently - every test that stopped passing was traced to its
       own now-unreachable premise and rewritten to test what remains true, not weakened or
       deleted to make the suite green
 | ☑ | `mvn clean verify` is green under both engine profiles

@@ -17,8 +17,8 @@ you what it holds, cannot remove a definition, cannot describe its own command s
 cannot hand the result back to you as a file. Everything the user has typed goes in and
 nothing comes back out.
 
-Five stories. Two shared primitives — *reading `SnippetStore`*, which has existed since
-`US-07` with no reader, and *asking the user to confirm*, which has never existed at all —
+Five stories. Two shared primitives - *reading `SnippetStore`*, which has existed since
+`US-07` with no reader, and *asking the user to confirm*, which has never existed at all -
 wearing five command surfaces.
 
 This is working material, not authority. `docs/constitution.adoc` governs *how*,
@@ -38,7 +38,7 @@ and tested for callers this milestone finally supplies:
   and redefinition." Only redefinition calls it. `SnippetStore.drop` is written, tested, and
   has no production caller at all.
 * `RuleBase.remove` is written and covered by `RuleBaseTest`. Its only production caller is
-  `QueryRunner`, tearing down its own transient synthetic query (`D-10`) — never a
+  `QueryRunner`, tearing down its own transient synthetic query (`D-10`) - never a
   user-visible removal.
 * `CommandRegistry` has carried `syntax()` and `help()` on every command since `US-16`.
   Nothing renders either. `docs/tasks/M1/milestone-review.adoc` raised this as `F7`;
@@ -91,11 +91,11 @@ drl> /lst
 <2> And says so in the shell's own voice, one line later.
 <3> `/lst` is not a command of this shell and never will be, yet the shell asserts that it
     *is* one, merely unimplemented. `Shell.handleCommand`'s fallback
-    (`Shell.java:176`) makes the same claim for every unrecognized token — a `P-7`
+    (`Shell.java:176`) makes the same claim for every unrecognized token - a `P-7`
     violation ("every command reports honestly what it did") and a `P-11` one (the command
     surface is a contract, and this describes a surface that does not exist). `US-05`
     requires "an error states that the command is unknown" and "up to three similarly-spelled
-    commands are suggested" — here, `/list`.
+    commands are suggested" - here, `/list`.
 
 Nothing above is a compile failure or an engine problem. Every one of these is a command
 whose supporting machinery already ships and whose surface was never built.
@@ -114,7 +114,7 @@ depends on a story deferred out of this milestone. Each is detailed below and li
 
 | `US-28`
 | "rules are listed with their name, agenda group, salience and snippet id." `kie-api`'s
-  `Rule` interface exposes *none* of salience, agenda group or snippet id — see
+  `Rule` interface exposes *none* of salience, agenda group or snippet id - see
   <<c15>>. The story must either narrow its columns or name where the missing three come
   from; it cannot be implemented as written against the public API.
 
@@ -122,7 +122,7 @@ depends on a story deferred out of this milestone. Each is detailed below and li
 | "Drop a type still in use / Given ... a rule references it / Then the shell warns which
   snippets will break ... and requires confirmation, or `--force`, before proceeding."
   Measured: the engine *rejects* the removal outright and `RuleBase` rolls it back, so there
-  is no "proceed" for `--force` to authorise — see <<cascade>>. The story describes an
+  is no "proceed" for `--force` to authorise - see <<cascade>>. The story describes an
   outcome the engine will not produce.
 
 | `US-29`
@@ -149,13 +149,13 @@ depends on a story deferred out of this milestone. Each is detailed below and li
 
 | `US-26` List the session's snippets
 | `/list`, `/list --all`, `/list rules`, `/list types`, `/list 4`. The first reader of
-  `SnippetStore` — see <<store-enumeration>>. Read-only, touches neither the engine nor
+  `SnippetStore` - see <<store-enumeration>>. Read-only, touches neither the engine nor
   working memory, and is the story that makes `US-27` and `US-29` *addressable*: you cannot
   drop or save snippet 4 if nothing ever told you snippet 4 exists.
 
 | `US-28` Inspect the compiled rule base
 | `/rules`, `/rules <name>`, `/types`. The engine-side view, where `US-26` is the
-  snippet-side one, and independent of it — may be built in parallel. Carries <<c15>>, this
+  snippet-side one, and independent of it - may be built in parallel. Carries <<c15>>, this
   milestone's platform constraint, and the join question it forces: which of `US-28`'s
   columns come from the `KieBase` and which from `SnippetStore`.
 
@@ -180,9 +180,9 @@ depends on a story deferred out of this milestone. Each is detailed below and li
 | `US-30` Load definitions from a file
 | The obvious pairing with `US-29`, and deliberately not taken. `/open rules.drl`,
   `--drl rules.drl` (`US-01`'s second scenario, today refused outright by
-  `DrlShell.call`) and `-f script.dsh` (`US-35`) are *one* primitive — read a file, replay
+  `DrlShell.call`) and `-f script.dsh` (`US-35`) are *one* primitive - read a file, replay
   its lines through `Shell.execute`, report per-line failures with the file's own line numbers
-  — wearing three surfaces, exactly the shape M2 found in retraction. Building one third of it
+  - wearing three surfaces, exactly the shape M2 found in retraction. Building one third of it
   here would mean building the other two thirds twice. `US-29` genuinely stands alone: its
   own "so that" is that the file goes into the user's *project*, not back into the shell.
 
@@ -192,11 +192,11 @@ depends on a story deferred out of this milestone. Each is detailed below and li
   `ruleBase.session()` once as a plain final reference. `solution-design.adoc`'s
   Open Question 12 is blocked on the same thing. This milestone
   adds `/drop` and `/save`, neither of which captures a session in a way that makes that
-  refactor harder — `/drop` reads the live session through the same accessor the others do.
+  refactor harder - `/drop` reads the live session through the same accessor the others do.
 
 | `US-09` functions, `US-10`/`US-23` named queries, `US-11` globals
 | Epic B's remaining constructs. `/list` and `/rules` are *kind-agnostic* by construction and
-  will show these the day they exist, with no change to either command — see
+  will show these the day they exist, with no change to either command - see
   <<partial-kinds>>. Deferring them costs this milestone nothing and keeps `C-1`'s
   global-visibility trap out of a milestone that has its own.
 
@@ -208,7 +208,7 @@ depends on a story deferred out of this milestone. Each is detailed below and li
 
 | `US-22` Fire a single agenda group
 | Blocked outright by `C-11`, unchanged since M1. Note that `US-28` *reads* a rule's agenda
-  group, which is safe — `C-11` is about `fireAllRules()`, not about introspection — so this
+  group, which is safe - `C-11` is about `fireAllRules()`, not about introspection - so this
   milestone touches the agenda only in the one way that does not crash.
 
 | `US-31`/`US-33`/`US-34` history, completion, persistence
@@ -236,13 +236,13 @@ six `Outcome` variants the shell has are about *mutation*.
 
 | Command-name suggestion
 | `US-05`'s "up to three similarly-spelled commands are suggested". A bounded edit-distance
-  over `CommandRegistry`'s own key set — no dependency (`P-5`), and the *only* new algorithm
+  over `CommandRegistry`'s own key set - no dependency (`P-5`), and the *only* new algorithm
   in the story. Must also replace `Shell.handleCommand`'s "is not implemented in this version"
   fallback, which is <<the-defect>>'s callout 3.
 | `US-05`
 
 | [[store-enumeration]] `SnippetStore` enumeration
-| Today the store answers three questions — `activeByName`, `byId`, `activeByKind` — and none
+| Today the store answers three questions - `activeByName`, `byId`, `activeByKind` - and none
   of them is "what is in here?". `/list` needs the whole set in id order, `/list --all` needs
   it *including* `OVERWRITTEN` and `DROPPED`, `/list rules` needs a kind filter that is not
   restricted to active, and `/save` needs the active set ordered by kind rather than by id.
@@ -253,7 +253,7 @@ six `Outcome` variants the shell has are about *mutation*.
 
 | `RuleBaseInspector` (engine layer)
 | The read-only counterpart to `RuleBase`'s writes: rules, queries, declared types, functions,
-  globals, from the live `KiePackage`. Kept as its own class for the reason `FactCodec` is —
+  globals, from the live `KiePackage`. Kept as its own class for the reason `FactCodec` is -
   it is where the engine's introspection types (`KiePackage`, `Rule`, `Query`, `FactType`)
   stop, and per <<c15>> it may also be where a non-`kie-api` type is touched. If any class in
   this milestone reaches into `org.drools.base`, it must be this one and only this one.
@@ -262,7 +262,7 @@ six `Outcome` variants the shell has are about *mutation*.
 | [[confirmation]] A pending-confirmation state on `Shell`
 | Genuinely new, and this milestone's second cross-cutting primitive. `US-27` ("requires
   confirmation, or `--force`") and `US-29` ("asks for confirmation before overwriting") both
-  need the shell to ask a question and read an answer — which `Shell.execute(String) ->
+  need the shell to ask a question and read an answer - which `Shell.execute(String) ->
   Optional<Outcome>` has no shape for, and which `P-9` forbids solving with a blocking read.
   See <<confirmation-design>>.
 | `US-27`
@@ -272,7 +272,7 @@ six `Outcome` variants the shell has are about *mutation*.
   `package` line and the imports and globals in force on *every* resource (`D-3`, forced by
   `C-1`), the writer emits them *once* at the head of a single standalone file, then the
   bodies in `US-29`'s stated order. Pure: it takes snippets and returns a string, and does not
-  touch the filesystem — the write, the `--force` check and the "no partial file is left"
+  touch the filesystem - the write, the `--force` check and the "no partial file is left"
   guarantee are the command's, not the writer's.
 | `US-29`
 
@@ -281,8 +281,8 @@ six `Outcome` variants the shell has are about *mutation*.
   `ConfirmationRequired`
 | Names provisional. The point of the list is its size: this milestone roughly doubles the
   `Outcome` hierarchy, and `TextRenderer` switches over it exhaustively (`D-7`). Worth asking
-  during `US-26` whether the four list-shaped outcomes want a shared table representation —
-  `US-25`'s table renderer already exists and `/list`, `/rules` and `/types` are all tables —
+  during `US-26` whether the four list-shaped outcomes want a shared table representation -
+  `US-25`'s table renderer already exists and `/list`, `/rules` and `/types` are all tables -
   rather than four bespoke renderings.
 | all five
 |===
@@ -307,7 +307,7 @@ have assumed.
 
 | Does `RuleBase.remove` of a *`declare`* resource orphan its facts the way `C-3`/`C-14`'s
   redefinition does?
-| *No — and this is the surprise.* `remove` is not `replace`. After removing `Order`'s
+| *No - and this is the surprise.* `remove` is not `replace`. After removing `Order`'s
   declare with an `Order` fact live: `hasDeclaredType("Order")` is false, but
   `getFactCount()` is still `1`, `getObject(handle)` still returns `Order( ref=A-1 )`,
   `getObjects()` still contains it, the *old* `FactType` handle still reads its fields, and
@@ -316,15 +316,15 @@ have assumed.
   either. See <<orphans>> for what does go wrong.
 
 | Can a `declare` be removed while a rule still references the type?
-| *No.* `RuleBase.remove` returns `Rejected` with two failures — `Unable to resolve
-  ObjectType 'Order'` and `Rule Compilation error $o cannot be resolved to a variable` — and
+| *No.* `RuleBase.remove` returns `Rejected` with two failures - `Unable to resolve
+  ObjectType 'Order'` and `Rule Compilation error $o cannot be resolved to a variable` - and
   its own compensating rollback restores everything: `hasDeclaredType` true, `hasRule` true,
   the fact intact and still matchable. `P-6` holds for free. This is <<cascade>>.
 
 | Does `kie-api` expose a rule's salience and agenda group?
 | *No.* `org.kie.api.definition.rule.Rule` declares exactly `getName`, `getPackageName`,
   `getMetaData`, `getLoadOrder`, `getId`, `getNamespace`, `getKnowledgeType`. Both values
-  exist on the *implementation* — `org.drools.base.definitions.rule.impl.RuleImpl` — and read
+  exist on the *implementation* - `org.drools.base.definitions.rule.impl.RuleImpl` - and read
   correctly (`getSalience() = 10`, `getAgendaGroup() = "MAIN"` for a rule that declares
   neither an agenda group nor, in the second case, any salience: `0`). This is <<c15>>.
 
@@ -352,11 +352,11 @@ snippet id*. Of those, `kie-api` supplies exactly one.
 | name | `Rule.getName()`. Public API, no problem.
 | snippet id | *The engine has no concept of it.* It exists only in `SnippetStore`, keyed by
   the definition's name. `/rules` is therefore unavoidably a join of the engine's view and the
-  store's — not a pure `KieBase` read.
+  store's - not a pure `KieBase` read.
 | salience | `RuleImpl.getSalience()`, in `org.drools.base`, which is *not* `kie-api` and
   arrives transitively.
 | agenda group | `RuleImpl.getAgendaGroup()`, same package, and it returns the literal
-  `"MAIN"` for a rule that declares no group — so reporting it verbatim would show every rule
+  `"MAIN"` for a rule that declares no group - so reporting it verbatim would show every rule
   as belonging to a group its author never wrote.
 |===
 
@@ -365,13 +365,13 @@ The three candidate resolutions, none of them yet chosen:
 . *Read the implementation class.* Cast in `RuleBaseInspector` and nowhere else. Costs a
   declared dependency on `drools-base` (`P-5`: "declared explicitly, not left to arrive
   transitively", which `pom.xml` already applies to another artifact for exactly this reason)
-  and an unverified assumption: whether the `-Pexecutable-model` profile — which the
-  Definition of Done requires green — produces the same `Rule` implementation class. **That is
+  and an unverified assumption: whether the `-Pexecutable-model` profile - which the
+  Definition of Done requires green - produces the same `Rule` implementation class. **That is
   `US-28`'s first task: measure it under both profiles.** A cast that holds under one engine
   and throws under the other is the worst of the three outcomes.
 . *Parse them from the snippet source.* `SnippetStore` holds every snippet's verbatim source,
   and `/rules` is already reading the store for the snippet id. Profile-independent, no new
-  dependency, no internal class — but it reports what the user *wrote* rather than what the
+  dependency, no internal class - but it reports what the user *wrote* rather than what the
   engine *compiled*, which is a different claim, and `P-7` cares about the difference.
 . *Narrow `US-28`.* Drop the two columns, report name and snippet id, and add the rest when
   `US-22` unblocks the agenda anyway. Cheapest, honest, and loses real information: salience
@@ -384,7 +384,7 @@ and the choice is a `user-stories.adoc` amendment (<<p1-note>>) before it is a d
 == The second thing `/drop` must not do silently
 
 <<measurements>> establishes that removing a `declare` leaves its facts alive, readable and
-retractable — no zombies, unlike `C-3`. But `RuleBase.factType("Order")` now returns
+retractable - no zombies, unlike `C-3`. But `RuleBase.factType("Order")` now returns
 `Optional.empty()`, and `FactCodec.matchingFactType` resolves a fact's fields *by simple name
 through that lookup* (`FactCodec:206`). Its documented fallback is "no matching declared type
 reports no fields."
@@ -397,12 +397,12 @@ would render:
 $1  Order()
 ----
 
-— a fact that plainly has a `ref` field, shown as having none, with nothing said. Not a
+- a fact that plainly has a `ref` field, shown as having none, with nothing said. Not a
 zombie; a *silent field-stripping*, and a `P-7`/`P-8` violation ("nothing is truncated or
 capped silently") reached by a route no test covers today.
 
-`US-27` already requires the right behaviour — "the shell warns which facts will be
-retracted" — and `US-14` already built the machinery: collect the facts, render them in
+`US-27` already requires the right behaviour - "the shell warns which facts will be
+retracted" - and `US-14` already built the machinery: collect the facts, render them in
 re-insertable notation, retract them, *then* change the rule base. The ordering constraint is
 weaker here than `US-14`'s (measurement says the facts survive the removal and stay
 retractable afterwards, so retracting second would also work), but the *rendering* must still
@@ -424,20 +424,20 @@ left to render through. `US-27` should reuse `US-14`'s path rather than invent a
 
 Measured, the second half of that `Given` cannot happen. When a rule references the type, the
 engine *rejects the removal* and `RuleBase` rolls it back cleanly. There is no state in which
-the type is gone and a snippet is "broken" — so there is nothing for `--force` to authorise
+the type is gone and a snippet is "broken" - so there is nothing for `--force` to authorise
 and no partially-applied outcome to warn about. The story specifies an outcome the platform
 does not produce.
 
 Three candidate resolutions:
 
 . *Cascade.* `--force` drops the dependent rules too, in dependency order, and reports every
-  definition it removed. Matches the story's intent — the user asked for the type to go and
-  meant it — and is the only option under which "which snippets will break" is a warning
+  definition it removed. Matches the story's intent - the user asked for the type to go and
+  meant it - and is the only option under which "which snippets will break" is a warning
   rather than a refusal. Costs a dependency graph the shell does not have: today nothing knows
   that snippet 2 mentions `Person`, and deriving it from the snippet source is a parse, while
   deriving it from the engine's rejection message is string-matching a diagnostic.
 . *Refuse, and name the dependents.* Attempt the removal, and when `RuleBase` rejects it,
-  translate the rejection into "cannot drop `Person`: rule \"adult\" (snippet 2) uses it —
+  translate the rejection into "cannot drop `Person`: rule \"adult\" (snippet 2) uses it -
   drop it first." No graph needed: the engine already computed the answer and the diagnostic
   already names the resource path, which `SnippetStore` maps back to a snippet id. `P-6` is
   satisfied by the engine's own rollback, `P-10` is satisfied by naming what to do next, and
@@ -447,7 +447,7 @@ Three candidate resolutions:
   dependency graph, but one attempt rather than N.
 
 Option 2 is the cheapest thing that is honest, and option 3 is a small increment on it. Option
-1 is the only one that matches `US-27`'s current wording — which is precisely why <<p1-note>>
+1 is the only one that matches `US-27`'s current wording - which is precisely why <<p1-note>>
 lists `US-27` as needing amendment: *the choice here rewrites the story's own Gherkin.* It is
 this milestone's counterpart to M2's own `P-6` tension, and like M2's it is flagged in the plan
 rather than left for the story to discover, because the story that trips over it is not the
@@ -458,13 +458,13 @@ story that makes it reachable.
 
 `US-27` and `US-29` both need the shell to ask and wait. `Shell.execute(String) ->
 Optional<Outcome>` cannot: it is a one-shot pure function over one line of input, which is
-exactly what makes it `D-7`'s test seam. And `P-9` forbids the obvious fix outright — "the
+exactly what makes it `D-7`'s test seam. And `P-9` forbids the obvious fix outright - "the
 shell *MUST NOT* block waiting on a terminal that is not there", "interactive-only commands
 degrade with a warning; they *MUST NOT* hang", "tests *MUST NOT* depend on a real TTY."
 
 The shell already solves a structurally identical problem, once: `SnippetBuffer` holds a
 *pending* multi-line snippet, `Shell.isPending()` exposes it so `InteractiveDriver` can switch
-its prompt, and the next line completes or `/cancel`s it — all without any command ever
+its prompt, and the next line completes or `/cancel`s it - all without any command ever
 reading from a terminal. A pending *confirmation* is the same shape: `/drop 1` returns
 `ConfirmationRequired`, the shell is pending, the next line answers it, `/cancel` abandons it,
 and `Shell.execute` stays a pure function of the line it is given. Script mode supplies the
@@ -473,7 +473,7 @@ nothing hangs, nothing needs a TTY, and the acceptance suite drives it through t
 as everything else.
 
 That is the recommended design and `US-27`'s to confirm. Two things it must settle: whether a
-pending confirmation and a pending snippet can coexist (they should not — `Shell` should
+pending confirmation and a pending snippet can coexist (they should not - `Shell` should
 refuse a `/drop` while a snippet is buffering, as `continueBuffering` already refuses every
 other `/command`), and what a *non-interactive* run does when a confirmation is required and
 the script's next line is not an answer (`P-9`: refuse with a non-zero exit and a message
@@ -488,8 +488,8 @@ non-empty filters, and `/rules`'s "queries, functions, globals and imports are s
 count" will report zeros.
 
 That is correct and must not be disguised. `/list` lists what the session has; a session with
-no queries has no queries. Both commands must be written kind-agnostically — driven by
-`SnippetKind`'s values and `KiePackage`'s own accessors, never by a hardcoded pair — so that
+no queries has no queries. Both commands must be written kind-agnostically - driven by
+`SnippetKind`'s values and `KiePackage`'s own accessors, never by a hardcoded pair - so that
 `US-09`/`US-10`/`US-11` light them up with no change to either command. A test that asserts
 "zero queries" today should assert it through the same code path that will report two
 tomorrow.
@@ -513,7 +513,7 @@ US-28 /rules, /types ─┘
 `US-05` first: it is the smallest, it closes <<the-defect>>'s most embarrassing callout, and
 every later command in this milestone writes its `/help` entry as part of its own definition
 of done rather than as a retrofit. `US-26` and `US-28` are independent of each other and may
-proceed in parallel — one reads `SnippetStore`, the other reads the `KieBase`, and they meet
+proceed in parallel - one reads `SnippetStore`, the other reads the `KieBase`, and they meet
 only in `US-28`'s snippet-id column (<<c15>>), which is a one-line lookup. `US-27` needs
 `US-26` to have something to name. `US-29` needs `US-26`'s enumeration and `US-27`'s
 confirmation.
@@ -527,7 +527,7 @@ would be the worst time to find out.
 [#amendments]
 == Documents this milestone must amend
 
-Unlike M2, `P-1` is *not* satisfied without touching `user-stories.adoc` — see <<p1-note>>.
+Unlike M2, `P-1` is *not* satisfied without touching `user-stories.adoc` - see <<p1-note>>.
 
 [cols="2,3",options="header"]
 |===
@@ -571,8 +571,8 @@ Unlike M2, `P-1` is *not* satisfied without touching `user-stories.adoc` — see
 | <<cascade>>'s chosen resolution, with the measurement behind it. `US-27`.
 
 | `solution-design.adoc`, `D-3`
-| Note that `US-29`'s `DrlWriter` is the preamble's inverse — the imports and globals `C-1`
-  forces onto *every* resource are emitted exactly once in an exported file — so that a future
+| Note that `US-29`'s `DrlWriter` is the preamble's inverse - the imports and globals `C-1`
+  forces onto *every* resource are emitted exactly once in an exported file - so that a future
   reader does not mistake one for a bug in the other. `US-29`.
 
 | `solution-design.adoc`, Component to Story Map
@@ -592,46 +592,46 @@ Beyond each story's own task plan and its own Definition of Done:
 | ☑ | <<the-defect>>'s exact reproduction, run against the shipped jar, answers all six
       commands for real: `/help` lists the command set, `/list` shows both snippets, `/rules`
       shows the rule, `/drop 2` removes it, `/save scenario.drl` writes a file, and `/lst`
-      says it is not a command *and suggests `/list`* — with a regression test driving only
+      says it is not a command *and suggests `/list`* - with a regression test driving only
       `Shell.execute` and `TextRenderer.render`
 
 | ☑ | The banner's promise is kept: a test asserts that every command named in
-      `DrlShell.banner()` is resolvable in the real `new Shell()` registry — the check that
+      `DrlShell.banner()` is resolvable in the real `new Shell()` registry - the check that
       would have caught <<the-defect>> at `0.1.0`
 
 | ☑ | `/help` is generated from `CommandRegistry`, never from a hand-maintained list, and a
-      test asserts that *every* registered command appears in `/help`'s output — so a command
+      test asserts that *every* registered command appears in `/help`'s output - so a command
       added by a later milestone cannot ship undocumented (`P-11`)
 
 | ☑ | The file `/save` writes **compiles as a standalone DRL resource**, proven by feeding it
-      to a fresh `KieBuilder` in the test — not by inspecting its text (`P-3`: test what
+      to a fresh `KieBuilder` in the test - not by inspecting its text (`P-3`: test what
       ships, against the engine). Round-tripping it through `/open` is `US-30`'s check, not
       this milestone's
 
 | ☑ | `C-15` is pinned by a characterization test in
-      `src/test/java/.../engine/`, asserting *Drools'* behaviour — that `Rule` exposes no
-      salience, and that `getRules()` includes queries — with the same standing as `C-1`–`C-14`
+      `src/test/java/.../engine/`, asserting *Drools'* behaviour - that `Rule` exposes no
+      salience, and that `getRules()` includes queries - with the same standing as `C-1`–`C-14`
       and the same rule when it fails: the engine changed, do not adjust the assertion. If
       <<c15>> resolves to option 1, the test also pins the implementation class **under both
       engine profiles**
 
 | ☑ | `C-16` is pinned the same way: after removing a `declare`, its facts are still counted,
-      still readable through their handles, and still retractable — the measurement in
+      still readable through their handles, and still retractable - the measurement in
       <<measurements>> that contradicts what `C-13`'s neighbourhood would suggest
 
 | ☑ | Every command this milestone adds (`/help`, `/list`, `/rules`, `/types`, `/drop`,
       `/save`) is a `CommandRegistry` entry with name, syntax, help text *and topic*, asserted
-      against the real `new Shell()` registry — extending
+      against the real `new Shell()` registry - extending
       `CommandRegistryTest.theRealShellRegistryHasAllMilestoneCommandsWithNonBlankMetadata`
       rather than adding a parallel check
 
 | ☑ | No command in this milestone ever reports a fact with fewer fields than it has
       (<<orphans>>): dropping a declared type with live facts retracts them, renders them in
-      re-insertable notation *before* the removal, and says why — reusing `US-14`'s path, not
+      re-insertable notation *before* the removal, and says why - reusing `US-14`'s path, not
       a second one. Proven by a test that runs `/drop` then `/facts`
 
 | ☑ | Every command that can fail leaves the session exactly as it was, proven by a test
-      (`P-6`) — an unknown snippet id, a dropped type a rule still uses, an unwritable save
+      (`P-6`) - an unknown snippet id, a dropped type a rule still uses, an unwritable save
       target, an unknown `/help` topic. `US-29`'s "no partial file is left" is asserted on the
       *filesystem*, not on the outcome
 
@@ -639,7 +639,7 @@ Beyond each story's own task plan and its own Definition of Done:
       both `/drop`'s and `/save`'s confirmation through `Shell.execute` alone, never a real
       terminal. *Declared deviation:* this line originally also asked that "a non-interactive
       run with a required confirmation and no `--force` exits non-zero with a message naming
-      `--force`." No script runner exists to make that decision — `US-27`'s own task plan
+      `--force`." No script runner exists to make that decision - `US-27`'s own task plan
       found this reaching for `US-35`, not yet built, and named why: `Shell.execute` never
       blocks regardless of who calls it next, so `P-9`'s actual concern is satisfied by
       construction; the non-zero-exit behaviour is a property of whichever future caller reads
@@ -647,14 +647,14 @@ Beyond each story's own task plan and its own Definition of Done:
 
 | ☑ | The engine's introspection types stay at the boundary (`P-14`'s spirit): no class outside
       `RuleBaseInspector` touches `KiePackage`, `org.kie.api.definition.rule.Rule` or
-      `org.drools.base.*` — confirmed by grep across `src/main/java` after every story, the
+      `org.drools.base.*` - confirmed by grep across `src/main/java` after every story, the
       same check M2 ran for `FactType`
 
 | ☑ | `/list` and `/rules` are kind-agnostic (<<partial-kinds>>): a test asserts they report
       zero queries *through the same code path* that will report queries once `US-10` ships,
       never through a hardcoded `DECLARE`/`RULE` pair
 
-| ☑ | `solution-design.adoc`'s amendments in <<amendments>> are made, and — unlike M2 —
+| ☑ | `solution-design.adoc`'s amendments in <<amendments>> are made, and - unlike M2 -
       `user-stories.adoc`'s three amendments in <<p1-note>> are made **before** the
       implementation they govern, not alongside it (`P-1`)
 

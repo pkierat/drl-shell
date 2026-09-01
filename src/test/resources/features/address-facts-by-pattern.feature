@@ -1,11 +1,11 @@
 # Acceptance criteria transcribed from docs/user-stories.adoc, US-19.
 #
 # The story's own "Ambiguous pattern is refused" scenario covers both /delete and /update
-# under one "When I use that pattern in /delete or /update" — split into two concrete
+# under one "When I use that pattern in /delete or /update" - split into two concrete
 # scenarios here, the same reason insert-facts.feature's own header already gives for a
 # comparable case: one Gherkin scenario cannot hold two distinct commands.
 #
-# "Pattern matches nothing" is elliptical in the story's own text (no explicit Given/When) —
+# "Pattern matches nothing" is elliptical in the story's own text (no explicit Given/When) -
 # transcribed here against /delete, the simpler of the two commands the story names.
 Feature: Address facts by pattern instead of by id
   As a rule author I want to name a fact by what it looks like, so that I do not have to look

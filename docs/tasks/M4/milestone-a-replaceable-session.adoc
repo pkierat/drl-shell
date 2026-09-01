@@ -14,8 +14,8 @@
 Milestone 1 made a session *buildable*, Milestone 2 made it *correctable*, Milestone 3 made
 it *legible*. All three made it a closed world: everything the shell can reason about, the
 author had to type into it as a `declare` block. The one thing `US-04`'s own "so that" asks
-for — *"so that I can write rules against my real domain model instead of retyping it as
-`declare` blocks"* — has never been possible, and the session has never been throwable-away
+for - *"so that I can write rules against my real domain model instead of retyping it as
+`declare` blocks"* - has never been possible, and the session has never been throwable-away
 either: there is no `/reset`, so a mistake costs the process.
 
 Three stories and one debt. `US-04` `/classpath`, `US-06` `import`, `US-03` `/reset`, and
@@ -41,20 +41,20 @@ thirds wrong*:
 
 * `US-04` does not need a new session to *succeed*. Appending a URL to the live classloader
   after the `KieContainer` already exists is picked up by the very next build, and every
-  type declared before the append survives it — measured.
+  type declared before the append survives it - measured.
 * `US-06` does not need one either, and needs far less than that: it needs no preamble
-  machinery at all, because `C-1` — the constraint the whole preamble exists for — turns out
+  machinery at all, because `C-1` - the constraint the whole preamble exists for - turns out
   not to apply to imports. See <<c1-correction>>.
 * `US-03` genuinely does need one, and so does Open Question 12. That part of the deferral
   was right.
 
 What the measurements found instead is a hazard nobody wrote down: `US-04`'s *rejection*
-path, not its success path, is what forces the indirection — an appended classpath entry can
+path, not its success path, is what forces the indirection - an appended classpath entry can
 invalidate resources that had already built, and, the classloader being append-only by
 design (`D-11`), *the append cannot be taken back*. See <<poison>>. The milestone that adds
 `/classpath` is therefore the milestone that must be able to throw a session away, which is
 the same capability `/reset` is, which is the same capability Open Question 12 has been
-waiting for. Four things, one primitive — the shape M2 found in retraction and M3 found in
+waiting for. Four things, one primitive - the shape M2 found in retraction and M3 found in
 `SnippetStore` enumeration.
 
 [#the-defect]
@@ -76,27 +76,27 @@ drl> /classpath add ./target/classes
 drl> /reset
 '/reset' is not a recognized command. Did you mean: /delete, /insert, /list?
 ----
-<1> Transcribed from real runs, not composed — two of them, because after this line the
+<1> Transcribed from real runs, not composed - two of them, because after this line the
     session is stuck buffering and every later line is refused; the transcript shows each
     command against a clean prompt instead. `US-06`'s own Gherkin writes an import exactly
     this way, and the shell *swallows it into the multi-line buffer* and waits: `InputClassifier`
-    completes an `IMPORT` on a top-level `;`, and DRL does not require one — measured, an
+    completes an `IMPORT` on a top-level `;`, and DRL does not require one - measured, an
     unterminated `import` compiles and its type resolves. The next command typed is then refused
     with "Cannot process ... while a snippet is pending."
 <2> With the semicolon, it is classified, recognized, and dropped on the floor. The wording is
     the `SnippetKind` enum constant in capitals, which `P-15` would not have allowed if anyone
     had expected a user to read it; `US-06` deletes this branch rather than fixing it.
 <3> `--classpath` on the command line is refused outright by `DrlShell.call` as "not
-    implemented in this version" — honest (`P-7`), and three milestones old.
+    implemented in this version" - honest (`P-7`), and three milestones old.
 
 The `/reset` suggestion list is the shell offering `/delete` to an author who asked to start
-over. The only way to actually start over is to kill the process — which `US-03`'s own "so
+over. The only way to actually start over is to kill the process - which `US-03`'s own "so
 that" names as the thing to avoid: *"without restarting the process and losing my command
 history."*
 
 Nothing above is an engine problem. `/classpath` is a one-argument change to how
 `RuleBase` builds (<<c17>>), `import` is a fourth `Snippet` subtype, and `/reset` is a
-`new RuleBase()` — 4 ms, measured. What has been missing is the wiring that lets the shell
+`new RuleBase()` - 4 ms, measured. What has been missing is the wiring that lets the shell
 hold a *different* rule base than the one it was constructed with.
 
 [#p1-note]
@@ -110,31 +110,31 @@ still required before code, and one is the milestone's whole point.
 | Story | Why it must be amended first
 
 | `US-14`
-| *The load-bearing one.* Its last scenario — "A broken redefinition still costs the facts of
+| *The load-bearing one.* Its last scenario - "A broken redefinition still costs the facts of
   that type ... And the shell states plainly that this command could not fully honor its
-  usual guarantee" — is the `P-6` deviation, written into the story on purpose when `D-5` was
+  usual guarantee" - is the `P-6` deviation, written into the story on purpose when `D-5` was
   forced by `C-13`. Retiring the deviation makes that scenario false. It must be *replaced*
   (a broken redefinition now costs nothing and the session is untouched), not deleted:
   `P-2` needs a scenario to fail against. See <<shadow>>.
 
 | `US-06`
 | Its third scenario suggests `/classpath add <path>` on an unresolvable import. That is
-  honest only once `US-04` ships — which is why the two are in the same milestone, in that
+  honest only once `US-04` ships - which is why the two are in the same milestone, in that
   order. No amendment if the order holds; a `NOTE` if it does not.
 |===
 
 Three things that look like amendments and are not:
 
-* *`US-04`'s second scenario* — "the `KieBase` is rebuilt from the existing snippets against
+* *`US-04`'s second scenario* - "the `KieBase` is rebuilt from the existing snippets against
   the new classpath ... any snippet that no longer compiles is reported and marked in
-  `/list`" — reads like defensive over-specification. It is not. <<poison>> is exactly that
+  `/list`" - reads like defensive over-specification. It is not. <<poison>> is exactly that
   scenario, measured, and the story is *right*. It is the hardest clause in the milestone.
 * *`US-06`'s unterminated `import`* is a defect in `InputClassifier`, not a story problem. The
   story is written the way DRL actually behaves; the shell is the one that is wrong, and
   `US-06` fixes it by completing an `IMPORT`/`GLOBAL` at end of line. `US-11` inherits the
   fix for globals, which is an argument for making it in the classifier rather than in the
   import path.
-* *`US-03`'s "the command history ... preserved"* — `US-31`/`US-34` are deferred, so there is
+* *`US-03`'s "the command history ... preserved"* - `US-31`/`US-34` are deferred, so there is
   no history store to preserve yet. The scenario stays true vacuously; the story needs no
   `NOTE` because JLine's in-memory history already outlives a `/reset` that does not touch it.
 
@@ -154,7 +154,7 @@ Three things that look like amendments and are not:
 | `US-06` Add imports
 | `import com.acme.Order`, `import static java.lang.Math.max`. The fourth `Snippet` subtype
   and the payoff: `US-04` without `US-06` is a classpath you cannot name anything on.
-  Radically cheaper than this plan first assumed — see <<c1-correction>> — and it inherits
+  Radically cheaper than this plan first assumed - see <<c1-correction>> - and it inherits
   `/list imports`, `/drop`, `/save` and `/rules` for free, all four already kind-agnostic.
 
 | The session-supplier indirection
@@ -168,7 +168,7 @@ Three things that look like amendments and are not:
   cheap one: a fresh `RuleBase` costs 4 ms. Also the escape hatch `D-11` documents for a
   classpath entry that cannot be removed, so it closes `US-04`'s worst case.
 
-| Open Question 12 — retire `US-14`'s `P-6` deviation
+| Open Question 12 - retire `US-14`'s `P-6` deviation
 | Last, because it consumes everything above. A candidate rule base built off to the side
   proves a redeclaration compiles *before* the live session retracts anything, so a broken
   redeclaration stops costing the author their facts. Bounded deliberately: see <<shadow>>
@@ -188,7 +188,7 @@ Three things that look like amendments and are not:
 
 | `US-30` `/open`, `US-35` `-f script.dsh`, `US-01`'s `--drl`
 | Unchanged from M3's deferral: one primitive wearing three surfaces. It gets *better* by
-  waiting — a real project's `.drl` file opens with imports, which after this milestone the
+  waiting - a real project's `.drl` file opens with imports, which after this milestone the
   shell can finally store.
 
 | `US-11a` `/set`
@@ -216,7 +216,7 @@ Less new code than M3, and one refactor that touches nearly every command.
 | `SessionClassLoader`
 | `D-11`'s append-only `URLClassLoader`, finally built: `addURL` is `protected`, so the
   subclass exists to expose one `append(Path)` and to resolve, validate and report absolute
-  paths. Handed to `newKieBuilder` *and* `newKieContainer` — <<c17>> says both, and today's
+  paths. Handed to `newKieBuilder` *and* `newKieContainer` - <<c17>> says both, and today's
   `RuleBase` does only the second.
 | `US-04`
 
@@ -228,7 +228,7 @@ Less new code than M3, and one refactor that touches nearly every command.
 
 | `RuleBaseSupplier` / `SessionSupplier` indirection in `Shell`
 | One replaceable holder, so a command built once talks to whichever rule base is live now.
-  `Shell` already does this for three collaborators — `this::commandRegistry`,
+  `Shell` already does this for three collaborators - `this::commandRegistry`,
   `this::primeAgendaIfSafe`, `this::rulePreamble` are all suppliers precisely because they
   could not be values; this generalises the pattern it already uses rather than inventing one.
 | the indirection
@@ -242,7 +242,7 @@ Less new code than M3, and one refactor that touches nearly every command.
 | A candidate-rule-base builder
 | Rebuilds the current snippet set into a second `RuleBase` and reports whether it compiles,
   without touching the live one. Used by `US-04`'s rejection path (<<poison>>) and by the
-  deviation retirement (<<shadow>>) — one mechanism, two callers, which is why they belong in
+  deviation retirement (<<shadow>>) - one mechanism, two callers, which is why they belong in
   one milestone.
 | `US-04`
 |===
@@ -254,7 +254,7 @@ Run against `target/classes` at commit `6e66a52` on Drools 10.2.0 / Java 21, dri
 `RuleBase` directly, and raw `KieServices` where `RuleBase`'s API cannot express the question
 (`P-3`). Recorded here so the stories inherit the evidence rather than re-deriving it. *Three
 of these contradict what this plan would otherwise have assumed*, and every claim about
-imports below was run with a control — the same DRL with the import removed — because a
+imports below was run with a control - the same DRL with the import removed - because a
 construct that compiles for an unrelated reason proves nothing.
 
 .Imports: does a sibling resource's import reach a rule?
@@ -263,9 +263,9 @@ construct that compiles for an unrelated reason proves nothing.
 | Question | Measured answer
 
 | A consequence using `ArrayList`, with `import java.util.ArrayList;` alone in a *sibling*
-  resource — `C-1`'s exact failure shape, for an import.
+  resource - `C-1`'s exact failure shape, for an import.
 | *Compiles, installs and fires.* `fireAllRules()` returns `1` and the consequence's own
-  `println` runs. Control: the identical rule with no import anywhere is *rejected* —
+  `println` runs. Control: the identical rule with no import anywhere is *rejected* -
   `Rule Compilation error ArrayList cannot be resolved to a type`. The sibling import did the
   work.
 
@@ -279,20 +279,20 @@ construct that compiles for an unrelated reason proves nothing.
   prints `10`.
 
 | A `declare` whose field is typed by a simple name imported from a sibling resource
-  (`declare Booking when : Date end`) — the case `D-13` legislates for.
+  (`declare Booking when : Date end`) - the case `D-13` legislates for.
 | *Resolves,* and `FactType.getField("when").getType()` is `class java.util.Date`. Control
   without the import: rejected, `Cannot resolve type 'Date for field when in declared type
   Booking`.
 
 | An import of a type that is not on the classpath.
-| An *ordinary, attributable rejection* — `Error importing : 'com.acme.nope.Missing'` at
-  line 1 — not `C-7`'s uncaught `NullPointerException`. `RuleBase`'s compensation restores
+| An *ordinary, attributable rejection* - `Error importing : 'com.acme.nope.Missing'` at
+  line 1 - not `C-7`'s uncaught `NullPointerException`. `RuleBase`'s compensation restores
   the session; a subsequent unrelated `declare` builds clean.
 
 | Does DRL require the terminating `;` the shell's classifier requires?
 | *No.* `import java.util.Date` with no semicolon compiles, and a rule matching `Date()`
   afterwards fires. `global java.util.List log` likewise. The requirement is the shell's own,
-  and it is what makes `US-06`'s own Gherkin line hang in the buffer — see <<the-defect>>.
+  and it is what makes `US-06`'s own Gherkin line hang in the buffer - see <<the-defect>>.
 
 | Removing an import resource a rule depends on (`US-27` meets `US-06`).
 | *Rejected and rolled back,* the same shape `C-16` found for a depended-on `declare`:
@@ -305,7 +305,7 @@ construct that compiles for an unrelated reason proves nothing.
 |===
 | Question | Measured answer
 
-| A rule whose *consequence* uses a global declared in a sibling resource — `C-1` re-run
+| A rule whose *consequence* uses a global declared in a sibling resource - `C-1` re-run
   under `C-8`'s full-rebuild strategy, which did not exist when `C-1` was found.
 | *Still fails.* `Rule Compilation error auditLog cannot be resolved`. `C-1` stands.
 
@@ -320,7 +320,7 @@ construct that compiles for an unrelated reason proves nothing.
 |===
 | Question | Measured answer
 
-| Rewriting *every* rule resource under a new preamble, with a fact live in working memory —
+| Rewriting *every* rule resource under a new preamble, with a fact live in working memory -
   what preamble invalidation would cost.
 | *Non-destructive:* fact count unchanged, the handle still resolves, object identity
   preserved (`==`), the declared type's `Class` identity preserved, fields still readable
@@ -330,17 +330,17 @@ construct that compiles for an unrelated reason proves nothing.
 
 | Can two `RuleBase` instances be alive at once, each with its own `Person`?
 | *Yes.* Different generated `Class` per instance, neither disturbs the other's facts,
-  and closing the first leaves the second fully usable — its declared type, its fact count
+  and closing the first leaves the second fully usable - its declared type, its fact count
   and its field reads all survive.
 
 | What does building a candidate rule base actually cost?
 | At 1 `declare` + 21 rules: *481 ms* to rebuild from scratch, plus *3 ms* to reconstruct
   200 facts into it. For comparison, one ordinary incremental submission at that size costs
-  *47 ms*, and an empty `RuleBase` — `/reset`'s whole cost — is *4 ms*.
+  *47 ms*, and an empty `RuleBase` - `/reset`'s whole cost - is *4 ms*.
 
 | Does a session reconstructed from another's facts arrive settled?
 | *No.* The live session fires once and settles (a second `fireAllRules()` returns `0`); the
-  reconstructed session, holding the same one fact, fires `1` — a consequence that had
+  reconstructed session, holding the same one fact, fires `1` - a consequence that had
   already run. Handles differ across the two sessions. A POJO fact, by contrast, is the same
   instance in both. See <<c19>>.
 |===
@@ -351,9 +351,9 @@ construct that compiles for an unrelated reason proves nothing.
 | Question | Measured answer
 
 | A rule naming a POJO reachable only through the `URLClassLoader` the `KieContainer` was
-  built with — *today's* `RuleBase` shape, `newKieBuilder(fileSystem)`.
+  built with - *today's* `RuleBase` shape, `newKieBuilder(fileSystem)`.
 | *Fails.* `Error importing : 'com.acme.Order'`, `Unable to resolve ObjectType 'Order'`, and
-  — the tell — `Only a type can be imported. com.acme.Order resolves to a package`. Phase two
+  - the tell - `Only a type can be imported. com.acme.Order resolves to a package`. Phase two
   reports nothing. See <<c17>>.
 
 | The same rule with `newKieBuilder(fileSystem, classLoader)`.
@@ -366,11 +366,11 @@ construct that compiles for an unrelated reason proves nothing.
 
 | Can an appended entry *break* what already built? (A rival `shell.Person` class on the
   appended path, against a declared `Person`.)
-| *Yes — this is the milestone's hazard.* Phase one returns three errors, blaming two
+| *Yes - this is the milestone's hazard.* Phase one returns three errors, blaming two
   resources the author never touched: `New declaration of shell.Person can't declare a
   different set of fields`, plus the rule's `age >= 18` and `getName()` failing against the
   rival class. Phase two returns *nothing*, and the live session keeps its old `KieBase`
-  intact — same `Class` identity, fact still readable. Every *subsequent* build is poisoned.
+  intact - same `Class` identity, fact still readable. Every *subsequent* build is poisoned.
   See <<poison>>.
 |===
 
@@ -386,8 +386,8 @@ reasoning rather than on a distinction the engine does not document.
 ____
 
 That was a defensible call from an unmeasured position. It is now measured, with controls, in
-all four positions an import can occupy — pattern type, Java-dialect consequence, MVEL
-constraint via a static import, and a `declare` field's type — and *an import declared in any
+all four positions an import can occupy - pattern type, Java-dialect consequence, MVEL
+constraint via a static import, and a `declare` field's type - and *an import declared in any
 resource is visible to every resource*. The same run confirms a sibling *global* still fails,
 in both the consequence and the constraint. The distinction the engine does not document is
 real, and it runs between imports and globals.
@@ -400,14 +400,14 @@ looks like: one more single-line snippet in its own resource, installed by the p
 
 *What this changes for `US-11`:* nothing yet, but it moves the whole bill to that story.
 Globals are the *only* reason the preamble exists, and `US-11` is where invalidation gets
-built and where <<refire>> gets paid. Open Question 10 — whether a rule using a global should
-have to declare it in its own source — is that story's to answer, and now with the useful
+built and where <<refire>> gets paid. Open Question 10 - whether a rule using a global should
+have to declare it in its own source - is that story's to answer, and now with the useful
 knowledge that it is not also an import question.
 
 *What this changes in the documents:* `C-1`'s scope, `D-3`'s "every resource carries a
 generated preamble", and `D-13`'s import-snapshot rule for `declare` resources all narrow to
-globals. `PreambleBuilder`'s signature need not change — `Shell` simply keeps passing an
-empty import list — and the honest thing is to *say so in its Javadoc* rather than delete a
+globals. `PreambleBuilder`'s signature need not change - `Shell` simply keeps passing an
+empty import list - and the honest thing is to *say so in its Javadoc* rather than delete a
 parameter that `US-11` will want back. `RuleBase.checkExtendsClause`'s own note ("once
 imports are real (`US-06`) this check needs the active import list too") is a real task,
 unaffected by this correction: `declare X extends Y` for an imported `Y` still has to
@@ -419,10 +419,10 @@ resolve `Y` before the regex can judge it.
 Candidate `C-17`, to be written into `solution-design.adoc` when `US-04` lands.
 
 `RuleBase` creates its `URLClassLoader` and passes it to `newKieContainer(releaseId,
-classLoader)` — and nowhere else. Phase one builds with `kieServices.newKieBuilder(fileSystem)`,
+classLoader)` - and nowhere else. Phase one builds with `kieServices.newKieBuilder(fileSystem)`,
 the overload that takes no classloader. Measured, that split means *a type on the session
 classpath cannot be named in DRL at all*: the container could load it at runtime, but the
-compiler that has to resolve `Order` never sees it, and the diagnostic actively misleads —
+compiler that has to resolve `Order` never sees it, and the diagnostic actively misleads -
 `Only a type can be imported. com.acme.Order resolves to a package` says the package exists
 and the class does not, which is exactly backwards.
 
@@ -448,13 +448,13 @@ The measurement adds a third cost that no document anticipated: **an appended en
 invalidate resources that had already built.**
 
 A rival `shell.Person` on the appended path makes the author's own `declare Person` resource
-stop compiling — `New declaration of shell.Person can't declare a different set of fields` —
+stop compiling - `New declaration of shell.Person can't declare a different set of fields` -
 and takes the rule that matches it down too. The live session is *not* corrupted at the moment
 of the append: phase one fails, so nothing is promoted, and the running `KieBase`, the
 declared type's `Class` identity and every fact stay exactly as they were. `P-6` holds for
 that instant. What breaks is the *next* submission, and every one after it: `RuleBase`'s
 phase one builds the whole `KieFileSystem`, so it will keep failing, blaming resources the
-author did not touch, until the entry goes away — and the entry cannot go away.
+author did not touch, until the entry goes away - and the entry cannot go away.
 
 This is why `US-04`'s second scenario is not over-specification, and it is the milestone's
 hardest clause:
@@ -480,12 +480,12 @@ Three candidate designs, to be settled by `US-04`'s own task plan, not here:
   new entry, off to the side. If it compiles, append for real; if it does not, report which
   snippets broke and leave the classloader untouched. The story's "rebuilt ... reported"
   becomes a dry run.
-| One extra full build per `/classpath add` — 481 ms at 21 rules, measured. Never partially
+| One extra full build per `/classpath add` - 481 ms at 21 rules, measured. Never partially
   applies. Rejects an entry the author may have wanted anyway.
 
 | B
 | *Append, then quarantine.* Append, rebuild, and move every snippet that no longer compiles
-  to a new `SnippetStatus` — `BROKEN` beside `ACTIVE`/`OVERWRITTEN`/`DROPPED` — removing it
+  to a new `SnippetStatus` - `BROKEN` beside `ACTIVE`/`OVERWRITTEN`/`DROPPED` - removing it
   from the `KieFileSystem` so subsequent builds are clean. Reads most literally as the
   story's "marked in `/list`".
 | A quarantined `declare` takes `C-16`'s consequences with it: its facts survive and stay
@@ -496,7 +496,7 @@ Three candidate designs, to be settled by `US-04`'s own task plan, not here:
 | *Swap the whole session.* Build a replacement `RuleBase` on a new classloader carrying the
   new entry, reconstruct working memory into it, and swap. The most complete answer, and the
   only one that could also let an entry be *removed*.
-| Inherits <<c19>> in full — re-activation, renumbered handles — for an operation the author
+| Inherits <<c19>> in full - re-activation, renumbered handles - for an operation the author
   thinks of as additive. Almost certainly too much for `US-04`.
 |===
 
@@ -508,8 +508,8 @@ the candidate-builder that <<shadow>> needs anyway.
 [#refire]
 == The second finding: a rebuilt resource re-fires
 
-Rewriting rule resources is *safe* — fact identity, handle identity and declared-type `Class`
-identity all survive, measured — but it is not *quiet*. Both rebuilt rules re-matched the
+Rewriting rule resources is *safe* - fact identity, handle identity and declared-type `Class`
+identity all survive, measured - but it is not *quiet*. Both rebuilt rules re-matched the
 fact that was already in working memory, and the next `fireAllRules()` returned `2`,
 running two consequences that had already run.
 
@@ -528,17 +528,17 @@ Open Question 12 proposes building "a whole new `KieSession` off to the side", r
 every fact into it, and swapping it in. Measured, the swapped-in session is *not* equivalent
 to the one it replaces, in two ways:
 
-* *Its agenda is fully loaded.* The live session had fired and settled — a second
+* *Its agenda is fully loaded.* The live session had fired and settled - a second
   `fireAllRules()` returned `0`. The reconstructed session, holding the same single fact,
   returned `1`: every rule matches every reconstructed fact, because from that session's point
   of view the facts have just arrived. There is no way to hand it a settled agenda without
   running the consequences: firing the shadow before the swap settles it, at the cost of
-  running those consequences a second time — measured, `SHADOW2-FIRED` printed exactly as the
+  running those consequences a second time - measured, `SHADOW2-FIRED` printed exactly as the
   live session's own fire had already printed. Whichever is chosen, side effects happen twice
   or activations arrive from nowhere.
 * *Its handles are different objects.* `FactHandleRegistry`'s `$1`…`$n` are the author's
   vocabulary for `/update`, `/delete` and `/facts`; a swap must re-key them or `$1` silently
-  means a different fact. (A *POJO* fact, by contrast, is the same instance in both sessions —
+  means a different fact. (A *POJO* fact, by contrast, is the same instance in both sessions -
   only declared types regenerate, exactly as `C-14` and `D-11` describe.)
 
 [#shadow]
@@ -547,7 +547,7 @@ to the one it replaces, in two ways:
 `D-5`'s `P-6` deviation exists because `C-13` forces retraction *before* a `declare`
 redefinition is attempted, and a failed attempt cannot undo it: a redeclaration that does not
 compile costs the author their facts anyway. `US-14`'s last scenario says so out loud, and
-the constitution's own rule — an unstated deviation is a defect; a stated one is not — is the
+the constitution's own rule - an unstated deviation is a defect; a stated one is not - is the
 only reason it shipped.
 
 The candidate rule base closes it, and this milestone deliberately takes the *bounded* half:
@@ -558,7 +558,7 @@ The candidate rule base closes it, and this milestone deliberately takes the *bo
 
 | In scope
 | *Prove, then commit.* Build the redeclaration into a candidate `RuleBase` off to the side.
-  If it fails to compile, report the diagnostics and stop — the live session never retracted
+  If it fails to compile, report the diagnostics and stop - the live session never retracted
   anything, and `P-6` holds unconditionally. If it compiles, discard the candidate and run
   today's `D-5` path against the live session, whose success is now known in advance. Cost:
   one extra full build per redeclaration, 481 ms at 21 rules.
@@ -568,13 +568,13 @@ The candidate rule base closes it, and this milestone deliberately takes the *bo
   across a successful redefinition, removing the paste-back step. That is a *product* change,
   not a debt retirement: it contradicts four of `US-14`'s scenarios and re-opens
   `user-stories.adoc` Appendix C item 4, which rejected field-by-field migration precisely so
-  the shell would never invent a value the author did not write — and a reconstructed fact of
+  the shell would never invent a value the author did not write - and a reconstructed fact of
   a type that gained a field has exactly one invented value in it. It also inherits <<c19>>
   whole. It deserves its own story, and this plan does not smuggle it in as a refactor.
 |===
 
 The one honesty requirement: the retirement rests on the candidate build and the live build
-*agreeing*. A test must prove they do — same content, same result — and the deviation notice
+*agreeing*. A test must prove they do - same content, same result - and the deviation notice
 must survive, narrowed, for the case where they do not, rather than being deleted on the
 strength of an assumption. `US-14`'s amended scenario should say what happens if the live
 build fails after the candidate succeeded, because that is now the only path on which facts
@@ -596,7 +596,7 @@ US-04 /classpath ──▶ US-06 import ──▶ (indirection) ──▶ US-03 
 ----
 
 `US-04` and `US-06` may not be swapped: `US-06`'s unresolvable-import scenario names
-`/classpath add`, and `P-11` makes the command surface a contract — a suggestion pointing at a
+`/classpath add`, and `P-11` makes the command surface a contract - a suggestion pointing at a
 command that does not exist is a false statement about it.
 
 The indirection may land *before* `US-04` instead, as pure refactoring, and there is an
@@ -610,15 +610,15 @@ refactor is safest while the command set is small. Left to `US-04`'s task plan.
 | Document | Amendment
 
 | `docs/user-stories.adoc`
-| `US-14`'s last scenario, replaced (<<p1-note>>) — before any code, per `P-1`. `US-06` gets a
+| `US-14`'s last scenario, replaced (<<p1-note>>) - before any code, per `P-1`. `US-06` gets a
   `NOTE` only if the `US-04`-first order is abandoned. `US-04`'s and `US-03`'s own text needs
   no change; Appendix C item 4 stays as it is, because <<shadow>> deliberately does not
   reopen it.
 
 | `docs/solution-design.adoc`
 | `C-1` narrowed to globals, with the controls recorded, and its "included on the same
-  reasoning" sentence marked as a correction in place — the document's own house style for
-  this. `D-3` and `D-13` narrowed to match. New `C-17` (<<c17>>) and `C-18` (<<poison>> — an
+  reasoning" sentence marked as a correction in place - the document's own house style for
+  this. `D-3` and `D-13` narrowed to match. New `C-17` (<<c17>>) and `C-18` (<<poison>> - an
   appended entry can invalidate what already built, and cannot be withdrawn); `C-19`
   (<<c19>>) only if the swap variant is ever built. `D-11` gains the third cost it did not
   know it had. Open Question 8 (does `/classpath` need a reload variant?) becomes answerable;
@@ -627,7 +627,7 @@ refactor is safest while the command set is small. Left to `US-04`'s task plan.
   `SessionClassLoader`'s real entry.
 
 | `CLAUDE.md`
-| The M4 paragraph, and — in "Before touching the rule-base layer" — the corrected `C-1`, plus
+| The M4 paragraph, and - in "Before touching the rule-base layer" - the corrected `C-1`, plus
   `C-17`/`C-18`. The current bullet tells a reader that a consequence cannot see a sibling
   global *or* import; half of that is now measured false, and this file is what a new author
   reads first.
@@ -644,31 +644,31 @@ refactor is safest while the command set is small. Left to `US-04`'s task plan.
 | ✓ | Check
 
 | ☑ | `US-04`, `US-06` and `US-03` are implemented, each with its own acceptance feature file,
-      and every Gherkin `Then`/`And` line of each appears as an assertion — checked line by
+      and every Gherkin `Then`/`And` line of each appears as an assertion - checked line by
       line, the check M2's review added and M3's review re-ran
 | ☑ | `US-14`'s amended scenario was written *first*, seen to fail, and passes only after the
-      candidate build lands (`P-1`, `P-2`) — `docs/tasks/M4/open-question-12.adoc`
+      candidate build lands (`P-1`, `P-2`) - `docs/tasks/M4/open-question-12.adoc`
 | ☑ | A test proves the candidate build and the live build agree, and the narrowed deviation
-      notice names the case where they might not (<<shadow>>) — `RuleBaseTest.RedefinitionProbe`
+      notice names the case where they might not (<<shadow>>) - `RuleBaseTest.RedefinitionProbe`
 | ☑ | `C-17`'s classloader split and `C-18`'s poisoning append are each pinned by a
       characterization test in `engine/`, asserting *Drools'* behaviour, and both pass under
       the default and `-Pexecutable-model` profiles (`P-3`, and the `C-15` precedent)
 | ☑ | `C-1`'s narrowing is pinned by a test that runs the sibling *import* case green and the
-      sibling *global* case red — the correction is worthless if only prose records it
+      sibling *global* case red - the correction is worthless if only prose records it
 | ☑ | `import com.acme.Order` with no trailing `;` is accepted at end of line, and a test
       covers the `global` form too, so `US-11` inherits the fix rather than rediscovering it
 | ☑ | `/classpath add` of an entry that breaks existing snippets leaves the session usable and
       says so; a test proves the *next* submission still builds (`P-6`, <<poison>>)
 | ☑ | `/reset` discards definitions and facts, restarts handle ids at `$1`, and preserves the
-      classpath and history; `/reset --facts` keeps every definition — both proven, not
-      assumed (`D-18`'s split becomes testable here) — `docs/tasks/M4/us-03.adoc`
-| ☑ | Every command still holds a live rule base after a `/reset` — no command keeps a
+      classpath and history; `/reset --facts` keeps every definition - both proven, not
+      assumed (`D-18`'s split becomes testable here) - `docs/tasks/M4/us-03.adoc`
+| ☑ | Every command still holds a live rule base after a `/reset` - no command keeps a
       reference to the discarded one, proven by exercising each command after a reset, not by
       reading the constructor (`ShellTest.SessionSupplierIndirection`, `ShellTest.Reset`)
 | ☑ | Every new command carries `name()`, `syntax()`, `help()` and `example()`, so `/help`
       lists it (`P-11`, and M3's `F7`)
 | ☑ | `mvn clean verify` is green under both engine profiles; `ShadedJarIT` is not weakened
 | ☑ | No unstated deviation: any principle bent this milestone is named in the change
-      description, with what would have to be true to comply — none was; see each story's own
+      description, with what would have to be true to comply - none was; see each story's own
       task plan
 |===

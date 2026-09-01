@@ -13,10 +13,10 @@ import org.kie.api.runtime.rule.Variable;
 /**
  * Pins the platform fact `US-10` rests on: `C-10` reaches a *named* query's own installation,
  * not only the ad-hoc synthetic query `QueryRunner` already primes for. A fact inserted but
- * never fired over, then a named query installed with no priming in between, double-counts —
+ * never fired over, then a named query installed with no priming in between, double-counts -
  * in the query's own results, and in a rule added after it that matches the same fact.
  *
- * <p>Asserts Drools' behaviour, not this project's — the regression suite for the next engine
+ * <p>Asserts Drools' behaviour, not this project's - the regression suite for the next engine
  * upgrade. When one of these fails, the engine has changed and `Shell.submitQuery` needs
  * revisiting; do not adjust the assertion to make it pass.
  */
@@ -49,7 +49,7 @@ class NamedQueryContractTest {
 
         @Test
         @DisplayName("without priming, a RULE added afterward matching the same fact also "
-                + "double-fires — the corruption outlives the query's own installation")
+                + "double-fires - the corruption outlives the query's own installation")
         void withoutPrimingALaterRuleAlsoDoubleFires() {
             try (RuleBase ruleBase = new RuleBase()) {
                 ruleBase.add(path(1), DECLARE_NUM);
@@ -65,7 +65,7 @@ class NamedQueryContractTest {
 
         @Test
         @DisplayName("WITH priming (one fireAllRules() between the insert and the query's own "
-                + "add()) — the fix Shell.submitQuery must apply — both report correctly")
+                + "add()) - the fix Shell.submitQuery must apply - both report correctly")
         void withPrimingBothReportCorrectly() {
             try (RuleBase ruleBase = new RuleBase()) {
                 ruleBase.add(path(1), DECLARE_NUM);
@@ -88,7 +88,7 @@ class NamedQueryContractTest {
     class Redefinition {
 
         @Test
-        @DisplayName("a live fact survives redefinition — count unchanged, same instance")
+        @DisplayName("a live fact survives redefinition - count unchanged, same instance")
         void aLiveFactSurvivesRedefinition() {
             try (RuleBase ruleBase = new RuleBase()) {
                 ruleBase.add(path(1), DECLARE_NUM);
@@ -167,7 +167,7 @@ class NamedQueryContractTest {
         }
 
         @Test
-        @DisplayName("a bound (non-hole) parameter is still readable — noise, not absent")
+        @DisplayName("a bound (non-hole) parameter is still readable - noise, not absent")
         void aBoundParameterIsStillReadable() {
             try (RuleBase ruleBase = new RuleBase()) {
                 ruleBase.add(path(1), DECLARE_PERSON);
@@ -200,7 +200,7 @@ class NamedQueryContractTest {
 
         @Test
         @DisplayName("a wrong-typed argument, with a fact live so the constraint is actually "
-                + "evaluated, throws ConstraintEvaluationException — not caught as an arity error")
+                + "evaluated, throws ConstraintEvaluationException - not caught as an arity error")
         void aWrongTypedArgumentThrowsOnlyWhenAFactIsLiveToEvaluateAgainst() {
             try (RuleBase ruleBase = new RuleBase()) {
                 ruleBase.add(path(1), DECLARE_PERSON);
@@ -215,7 +215,7 @@ class NamedQueryContractTest {
         }
 
         @Test
-        @DisplayName("the same wrong-typed argument throws nothing at all with no fact live — "
+        @DisplayName("the same wrong-typed argument throws nothing at all with no fact live - "
                 + "the constraint is never evaluated, so this must not be mistaken for a fix")
         void aWrongTypedArgumentIsSilentWithNoFactLiveToEvaluateAgainst() {
             try (RuleBase ruleBase = new RuleBase()) {

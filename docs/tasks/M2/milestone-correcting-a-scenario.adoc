@@ -13,12 +13,12 @@
 --
 Milestone 1 made the shell usable in one direction only: every command it added *puts
 something in*. Nothing takes anything back out, corrects it, or cleans up after a definition
-changes underneath it. This milestone makes a session correctable — `/update`, `/delete`,
+changes underneath it. This milestone makes a session correctable - `/update`, `/delete`,
 addressing a fact by what it looks like, and the retraction a declared type's redefinition
 has silently owed since `US-07` shipped.
 
-Four stories. All four are one primitive — *retracting a fact through
-`FactHandleRegistry`* — wearing four different command surfaces.
+Four stories. All four are one primitive - *retracting a fact through
+`FactHandleRegistry`* - wearing four different command surfaces.
 
 This is working material, not authority. `docs/constitution.adoc` governs *how*,
 `docs/user-stories.adoc` governs *what*, and `docs/solution-design.adoc` governs *how it is
@@ -33,8 +33,8 @@ them.
 `US-16`, `US-20`, `US-21`, `US-24` and `US-25` shipped a shell that can build a scenario.
 It cannot revise one. A fact inserted with a typo is in working memory for the rest of the
 session; there is no `/update`, no `/delete`, and no way to name a fact except by the id
-`/insert` happened to print. For a tool whose whole premise is *iterating* on a rule — try
-it, watch it fire, change one value, try again — that is the missing half.
+`/insert` happened to print. For a tool whose whole premise is *iterating* on a rule - try
+it, watch it fire, change one value, try again - that is the missing half.
 
 Worse, one revision a user can already perform is actively destructive.
 
@@ -75,12 +75,12 @@ drl> /query Person($n : name)
     invalidates facts of that type, and to list the two retracted values in the notation
     `/insert` accepts.
 <2> `session.getFactCount()` is `2` at this point, and `getObjects()` returns both objects.
-    `/facts` omits the rows because `KieSession.getObject(handle)` returns `null` for each —
+    `/facts` omits the rows because `KieSession.getObject(handle)` returns `null` for each -
     the omission `FactsCommand.toRow` documents at `FactsCommand:95`, which names `US-14` as
     the owner of the fix.
-<3> Both facts satisfy the rule. Neither matches, and nothing says so — `C-3` exactly.
+<3> Both facts satisfy the rule. Neither matches, and nothing says so - `C-3` exactly.
 
-Two facts became invisible, unmatchable, unreadable and — see <<c13>> — unretractable, and
+Two facts became invisible, unmatchable, unreadable and - see <<c13>> - unretractable, and
 the user was told the operation succeeded. `US-14`'s "Redefine a fact type" scenario
 specifies the correct behaviour in full and is simply not implemented; `D-5` decided the
 policy (retract and list, never migrate) and `D-13` decided how to detect it (snippet
@@ -100,26 +100,26 @@ owe are to `solution-design.adoc`, and are listed in <<amendments>>.
 | `US-18` Delete a fact
 | The foundation, for the same reason `US-16` was M1's: it builds the primitive the other
   three spend. `/delete $2`, `/delete $1 $3`, `/delete --all`. Introduces retraction through
-  `FactHandleRegistry` and, with it, the registry's first *removal* path — see
+  `FactHandleRegistry` and, with it, the registry's first *removal* path - see
   <<registry-removal>>.
 
 | `US-17` Update a fact
 | `/update <id> <value>`. Independent of `US-18` and may be built in parallel: it needs no
   retraction at all, because `KieSession.update` replaces the object behind the handle
-  (`D-14`, re-measured — see <<measurements>>). Its own new work is the two mandatory guards,
+  (`D-14`, re-measured - see <<measurements>>). Its own new work is the two mandatory guards,
   the type check and the field-by-field no-op comparison.
 
 | `US-14` Redefine a fact type
 | The retraction half of a story whose rule half already shipped. Closes <<the-defect>>.
   Depends on `US-18`'s retraction path and on `US-20`'s re-insertable rendering, which
-  already ships. Carries this milestone's hard problem — see <<p6-tension>>.
+  already ships. Carries this milestone's hard problem - see <<p6-tension>>.
 
 | `US-19` Address facts by pattern instead of by id
 | `/delete Person(name == "Ann")`, `/update Person(...) <value>`. Strictly an addressing
   layer over the two commands above (`D-10`): a pattern reduces to one or more ids, and
   every mutation is then the same code path `US-17` and `US-18` already built. Last because
   it is the only one of the four that needs something from `QueryRunner` that `QueryRunner`
-  does not do yet — see <<whole-fact-binding>>.
+  does not do yet - see <<whole-fact-binding>>.
 |===
 
 .Explicitly deferred, and why
@@ -128,12 +128,12 @@ owe are to `solution-design.adoc`, and are listed in <<amendments>>.
 | Story | Why it waits
 
 | `US-03` Reset the session, `US-04` Extend the session classpath
-| Both replace the live `KieSession` — `/reset` rebuilds the rule base empty, `/classpath
+| Both replace the live `KieSession` - `/reset` rebuilds the rule base empty, `/classpath
   add` rebuilds it from the existing snippets. Neither is possible today: `RuleBase.session`
   is `final`, and `InsertCommand`, `FactsCommand` and `FireCommand` each capture the
   `KieSession` *instance* at construction (`Shell:69-72`). A session-supplier indirection has
   to be built first, and that refactor is the natural first task of whichever milestone takes
-  these two — not a rider on this one. Recorded here because `D-11` already names `/reset` as
+  these two - not a rider on this one. Recorded here because `D-11` already names `/reset` as
   the classpath's escape hatch, so the two are a pair.
 
 | `US-06` Add imports
@@ -141,7 +141,7 @@ owe are to `solution-design.adoc`, and are listed in <<amendments>>.
   a `declare`d type, which needs no import. Still paired with `US-04`.
 
 | `US-10` Define named queries, `US-23` Run a named query
-| `US-19` does not need them — pattern addressing synthesises a transient query, exactly as
+| `US-19` does not need them - pattern addressing synthesises a transient query, exactly as
   `US-24` does (`D-10`). `InputClassifier` already classifies a `query` snippet and
   `Shell.submit` returns a `NoOp` for it; making that real is a milestone about *naming and
   re-running* interrogations, not about correcting facts.
@@ -151,7 +151,7 @@ owe are to `solution-design.adoc`, and are listed in <<amendments>>.
   `fireAllRules()`, with no workaround found. Nothing in this milestone touches the agenda.
 
 | `US-05` Discover the available commands
-| `/help`. Tempting — `CommandRegistry` has carried `syntax()` and `help()` since `US-16`,
+| `/help`. Tempting - `CommandRegistry` has carried `syntax()` and `help()` since `US-16`,
   and nothing renders either (milestone review `F7`). It is cheap and it is a `Must`, but it
   is a different milestone's theme, and the two commands this one adds will need their
   entries written whether `/help` exists yet or not.
@@ -171,12 +171,12 @@ the deferral was deliberate (`P-4`) and is recorded in the code.
 
 | `FactHandleRegistry` reverse lookup (handle → id)
 | Explicitly deferred in the class's own Javadoc: "the reverse (handle-to-id) lookup is built
-  when `/update`/`/delete` need it — not before (P-4)". Corrected here: neither actually needs
-  it — both `/update <id> <value>` and `/delete <id...>` take the shell id directly from the
+  when `/update`/`/delete` need it - not before (P-4)". Corrected here: neither actually needs
+  it - both `/update <id> <value>` and `/delete <id...>` take the shell id directly from the
   user, resolved forward through `resolve`, exactly as it exists today. The reverse direction
-  is <<whole-fact-binding>>'s own consumer — a *pattern* match hands back an object, which
+  is <<whole-fact-binding>>'s own consumer - a *pattern* match hands back an object, which
   `session.getFactHandle(object)` turns into a `FactHandle` (confirmed identical, `equals` and
-  `hashCode`, to the one the registry already holds — see <<measurements>>), and only then
+  `hashCode`, to the one the registry already holds - see <<measurements>>), and only then
   does resolving *that* to a shell id need a reverse map.
 | `US-19`
 
@@ -184,7 +184,7 @@ the deferral was deliberate (`P-4`) and is recorded in the code.
 | Genuinely new, and not anticipated. `reconcile` today only *adds* ids for handles the engine
   created behind the shell's back; it never drops one whose handle is gone. After `/delete`
   the entry must go, or the id stays allocated against a dead handle forever and every
-  `/facts` silently skips it — the same invisible-row failure <<the-defect>> exhibits, just
+  `/facts` silently skips it - the same invisible-row failure <<the-defect>> exhibits, just
   reached by a different route. Worth asking during `US-18` whether `reconcile` should become
   genuinely bidirectional rather than gaining a second, separate method.
 | `US-18`
@@ -193,14 +193,14 @@ the deferral was deliberate (`P-4`) and is recorded in the code.
 | `D-14`'s no-op comparison, and it *must* be field-by-field, not `equals`: a record compares
   by value but a POJO without `equals` compares by identity, so every update would otherwise
   look like a change. `fieldsOf(Object)` already exists and returns rendered
-  `FieldValue`s — whether comparing those rendered strings is the honest implementation, or
+  `FieldValue`s - whether comparing those rendered strings is the honest implementation, or
   whether it needs raw values, is `US-17`'s first design question.
 | `US-17`
 
 | [[whole-fact-binding]] `QueryRunner` whole-fact binding for pattern addressing
 | `QueryRunner.rewrite` injects a synthetic *whole-fact* binding (`$row$1 : Person(...)`) only
-  into a pattern that has no binding at all; a pattern that already binds a field —
-  `Person($n : name)` — is left alone and yields the field value, never the fact. That is
+  into a pattern that has no binding at all; a pattern that already binds a field -
+  `Person($n : name)` - is left alone and yields the field value, never the fact. That is
   correct for `/query`, whose job is to show columns. It is not enough for `/delete`, whose
   job is to get the *object* back so it can be resolved to an id. `US-19` needs a rewrite rule
   that guarantees a whole-fact binding on every base pattern, which is a different rule from
@@ -210,7 +210,7 @@ the deferral was deliberate (`P-4`) and is recorded in the code.
 
 | `Outcome` records: `FactReplaced`, `FactsRetracted`, `TypeRedefined`
 | Names taken from `solution-design.adoc`'s own flows. `TypeRedefined` carries the retracted
-  values, so `TextRenderer` can list them in re-insertable notation without a second lookup —
+  values, so `TextRenderer` can list them in re-insertable notation without a second lookup -
   which, per <<c13>>, is the only moment at which they can still be read.
 | `US-17`, `US-18`, `US-14`
 |===
@@ -233,7 +233,7 @@ re-deriving it.
 
 | Can a pattern-matched object be resolved back to the shell's id?
 | Yes. `session.getFactHandle(object)` returns the *same `FactHandle` instance* the registry
-  holds — identity, `equals` and `hashCode` all agree — so a reverse map keyed on `FactHandle`
+  holds - identity, `equals` and `hashCode` all agree - so a reverse map keyed on `FactHandle`
   is sound. `QueryOutcome.Matched` already carries the raw objects, subject to
   <<whole-fact-binding>>.
 
@@ -249,7 +249,7 @@ Proposed as `C-13` in `solution-design.adoc` once a story confirms it under test
 After a `declare` is replaced, `KieSession.delete(handle)` against a fact of that type
 *returns normally and does nothing*. No exception, no diagnostic: `getFactCount()` and
 `getObjects().size()` both stay at `2` across two `delete` calls that appear to succeed. The
-zombies of <<the-defect>> are not merely invisible — they are permanent for the life of the
+zombies of <<the-defect>> are not merely invisible - they are permanent for the life of the
 session, and `/reset` (`US-03`, deferred above) is not yet available as an escape hatch.
 
 Retracting *before* the replace works cleanly, measured in the same run: `getObject(handle)`
@@ -271,7 +271,7 @@ installs against an empty working memory, and the next `/insert` of the new shap
 
 Implemented literally, the last step is the silent no-op measured above, and the result is
 precisely the state <<the-defect>> reproduces. The correct order is *read, render, retract,
-then replace* — and the rendering has to precede the replace regardless, because
+then replace* - and the rendering has to precede the replace regardless, because
 `getObject` returns `null` afterwards and there is nothing left to render. `US-14` must
 amend this flow, not follow it.
 ====
@@ -285,8 +285,8 @@ that fails to compile therefore lands between the two: the facts are already gon
 definition that was supposed to justify their removal never took effect.
 
 It cannot be dodged by compiling first. `D-2` records that the second error channel is
-`updateToVersion`'s returned `Results`, read *after* promotion — so a build failure is
-detected once the type has already been regenerated — and `C-6` records that a `declare`
+`updateToVersion`'s returned `Results`, read *after* promotion - so a build failure is
+detected once the type has already been regenerated - and `C-6` records that a `declare`
 resource cannot be trial-built at all without destroying the type it defines. There is no
 "validate, then retract" ordering available.
 
@@ -296,11 +296,11 @@ The candidate resolutions, none of them yet chosen:
   fails. Two problems to settle first: re-insertion assigns *new* ids, so `$1` would come back
   as `$3` unless `FactHandleRegistry` gains the ability to restore a specific id (which its
   monotonic, never-reused discipline currently forbids by design); and the rollback restores
-  the old `declare` resource, which by `C-6` is itself another regeneration — so whether the
+  the old `declare` resource, which by `C-6` is itself another regeneration - so whether the
   old instances are still valid to re-insert afterwards is an open question that has to be
   measured, not reasoned about.
 . *Report precisely, and accept the loss.* Retract, attempt the replace, and on failure state
-  exactly what happened and list the values so they can be pasted back — `P-7`'s "a partially
+  exactly what happened and list the values so they can be pasted back - `P-7`'s "a partially
   applied mutation MUST be reported precisely, never left undescribed". This is a *declared
   deviation from `P-6`*, which the constitution permits and which `US-14` would have to name,
   with its reason and what would have to be true to comply.
@@ -311,7 +311,7 @@ The candidate resolutions, none of them yet chosen:
 
 *Therefore:* `US-14`'s first task is a spike that measures option 1's two unknowns, and its
 second is the decision between the three, recorded in `solution-design.adoc` as an amendment
-to `D-5`. Not a task-plan detail — this is the milestone's one genuinely open design
+to `D-5`. Not a task-plan detail - this is the milestone's one genuinely open design
 question, and it is flagged here for the same reason M1 flagged `C-10`: the story that trips
 over it is not the story that makes it reachable.
 
@@ -327,13 +327,13 @@ US-17 /update ──────────────────────
  (type guard, fieldsEqual)      ‹independent of US-18; may run in parallel›
 ----
 
-`US-17` and `US-18` may proceed in parallel from day one — they share `FactCodec` and the
+`US-17` and `US-18` may proceed in parallel from day one - they share `FactCodec` and the
 `$N` resolution that already exists, and neither needs anything the other builds. `US-14`
 needs `US-18`. `US-19` needs both, because it is an addressing layer over both and its own
 acceptance criteria name `/delete` and `/update` by name.
 
 Recommended sequence if built serially: `US-18`, `US-17`, `US-14`, `US-19`. `US-14` is placed
-third rather than last deliberately — it is the milestone's only real risk, and finishing
+third rather than last deliberately - it is the milestone's only real risk, and finishing
 `US-19` first would mean discovering <<p6-tension>>'s answer with the milestone otherwise
 done.
 
@@ -348,7 +348,7 @@ design document stops recording a flow that was measured to be wrong.
 | Document | Amendment
 
 | `solution-design.adoc`, "Redefining a declared type"
-| Reorder to read, render, retract, replace. Mandatory — see <<c13>>. `US-14`.
+| Reorder to read, render, retract, replace. Mandatory - see <<c13>>. `US-14`.
 
 | `solution-design.adoc`, new `C-13`
 | A stale fact handle cannot be retracted; `delete` no-ops silently. With the reproduction and
@@ -376,41 +376,41 @@ Beyond each story's own task plan and its own Definition of Done:
 
 | ☑ | <<the-defect>>'s exact reproduction, run against the shipped jar, retracts both facts,
       lists both values in re-insertable notation, and says that a type change invalidated
-      them — with a regression test driving only `Shell.execute` and `TextRenderer.render` —
+      them - with a regression test driving only `Shell.execute` and `TextRenderer.render` -
       `ShellTest.RedefineFactType.redeclaringWithFactsPresentRetractsThemInsteadOfOrphaningThem`
       (`US-14`)
 | ☑ | A rule author can, in one session: insert a fact, fire, correct it with `/update`,
       fire again and see the rules react to the new value; then delete it by pattern and see
-      the rules stop matching — end to end, no test-only seam —
+      the rules stop matching - end to end, no test-only seam -
       `ShellTest.correctingAScenarioEndToEndThroughThePublicCommandSurface` (`US-19`)
 | ☑ | `C-13` is pinned by a characterization test in
-      `src/test/java/.../engine/`, asserting *Drools'* behaviour, not this project's — the
+      `src/test/java/.../engine/`, asserting *Drools'* behaviour, not this project's - the
       same standing as `C-1`–`C-12`, and the same rule when it fails: the engine changed, do
-      not adjust the assertion — `IncrementalRuleBaseTest.DeclaredTypeRegeneration`, alongside
+      not adjust the assertion - `IncrementalRuleBaseTest.DeclaredTypeRegeneration`, alongside
       `C-14`, found in the same investigation and pinned the same way (`US-14`)
 | ☑ | Every command this milestone adds (`/update`, `/delete`) is a `CommandRegistry` entry
-      with name, syntax and help text, asserted against the real `new Shell()` registry — not
-      against stubs (milestone review `F7`) —
+      with name, syntax and help text, asserted against the real `new Shell()` registry - not
+      against stubs (milestone review `F7`) -
       `CommandRegistryTest.theRealShellRegistryHasAllMilestoneCommandsWithNonBlankMetadata`
 | ☑ | No id is ever reused, including after `/delete`, `/delete --all` and a redeclaration
-      retraction, and a test proves it — `FactHandleRegistryTest`'s own monotonic-sequence
+      retraction, and a test proves it - `FactHandleRegistryTest`'s own monotonic-sequence
       tests, extended for `idOf` (`US-19`) without weakening the guarantee
 | ☑ | Every command that can fail leaves the session exactly as it was, proven by a test
-      (`P-6`) — an unknown handle, a type-changing update, an ambiguous pattern, a pattern
+      (`P-6`) - an unknown handle, a type-changing update, an ambiguous pattern, a pattern
       matching nothing. Where `US-14` cannot comply, the deviation is *declared* in the
-      change description with its reason, per the constitution's own procedure — never left
-      silent — recorded in `solution-design.adoc` `D-5`'s two amendments and
+      change description with its reason, per the constitution's own procedure - never left
+      silent - recorded in `solution-design.adoc` `D-5`'s two amendments and
       `user-stories.adoc`'s own `US-14`/`US-15` NOTEs
 | ☑ | `FactCodec` still holds the whole reflection boundary (`P-14`): no class added by this
-      milestone calls `FactType.set`, `FactType.get` or a generated type's accessors —
+      milestone calls `FactType.set`, `FactType.get` or a generated type's accessors -
       confirmed by grep across `src/main/java` after every story
 | ☑ | `solution-design.adoc`'s amendments in <<amendments>> are made, including the
-      correction to the redefinition flow — plus two amendments this table did not anticipate:
+      correction to the redefinition flow - plus two amendments this table did not anticipate:
       `C-14` (a genuine `declare` change regenerates every declared type's class, not only the
       one named) and `<<open-12-shadow-session>>` (a forward-pointing note on retiring `US-14`'s
       `P-6` deviation once `US-03`/`US-04`'s session-supplier indirection exists)
 | ☑ | `mvn clean verify` is green, including the acceptance suite, under both the default and
-      `-Pexecutable-model` engine profiles — 364 surefire tests, 75 failsafe tests, both
+      `-Pexecutable-model` engine profiles - 364 surefire tests, 75 failsafe tests, both
       profiles, 0 failures
 |===
 

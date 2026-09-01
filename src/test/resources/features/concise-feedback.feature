@@ -1,8 +1,8 @@
 # Acceptance criteria transcribed from docs/user-stories.adoc, US-36 (as amended by
-# docs/tasks/M7/us-36.adoc — the "Distinguish channels" NOTE defining what a channel is).
+# docs/tasks/M7/us-36.adoc - the "Distinguish channels" NOTE defining what a channel is).
 #
 # Four of these five scenarios already passed by accretion across six milestones, proven by
-# other stories' own suites rather than this story's own — this feature is what makes each pass
+# other stories' own suites rather than this story's own - this feature is what makes each pass
 # *because US-36 says so*, not by inference. "Distinguish channels" is the one this task's own
 # implementation makes newly true.
 Feature: Get concise feedback for every command

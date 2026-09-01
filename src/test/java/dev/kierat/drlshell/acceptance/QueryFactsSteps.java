@@ -10,14 +10,14 @@ import dev.kierat.drlshell.Outcome;
  * Steps for {@code features/query-facts.feature} (US-24, task T7).
  *
  * <p>Reuses {@code InsertFactsSteps}' {@code "I type {string}"} step and
- * {@code DeclareFactTypesSteps}' {@code "a type {string} has already been declared:"} step —
+ * {@code DeclareFactTypesSteps}' {@code "a type {string} has already been declared:"} step -
  * neither is this story's own concern to re-implement.
  *
  * <p>Written after {@code Shell} already dispatches {@code /query} for real (US-24 tasks
  * T2–T6): the same deviation from P-2's own "written first" discipline that {@code
  * InsertFactsSteps}, {@code FactsSteps} and {@code FireRulesSteps} already name, and for the
- * same reason. What still holds is that every scenario here was watched failing — undefined,
- * for every step this class defines — before this class existed, and run and seen to pass
+ * same reason. What still holds is that every scenario here was watched failing - undefined,
+ * for every step this class defines - before this class existed, and run and seen to pass
  * against the real implementation afterwards, not merely written and assumed correct.
  */
 public class QueryFactsSteps {
@@ -41,7 +41,7 @@ public class QueryFactsSteps {
     @Then("the temporary query is discarded, leaving no snippet behind")
     public void theTemporaryQueryIsDiscardedLeavingNoSnippetBehind() {
         assertThat(fixture.shell().session().getKieBase().getKiePackage("shell").getRules())
-                .as("this scenario never defines a rule or a named query — the only way this "
+                .as("this scenario never defines a rule or a named query - the only way this "
                         + "can be non-empty is a synthetic $adhoc$n query left behind (D-10)")
                 .isEmpty();
     }

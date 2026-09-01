@@ -20,13 +20,13 @@ milestone: *what does an acceptance criterion promise that no test actually asse
 Two findings, both narrow, both in what was *proven* rather than what was *built*:
 
 . Every `Then`/`And` line from every amended story's own Gherkin was transcribed into a
-  feature file — none dropped, unlike each of `M1`'s and `M2`'s own reviews. But `US-27`'s
+  feature file - none dropped, unlike each of `M1`'s and `M2`'s own reviews. But `US-27`'s
   "Drop by snippet id" scenario's own "working memory is preserved" line was checked against
   a session that had never held a fact in the first place, so the assertion was vacuously
   true regardless of whether `/drop` actually preserved anything.
 . `milestone-knowing-the-session.adoc`'s own Definition of Done named a specific regression
-  test — the milestone's own reproduced defect, all six commands, driven only through
-  `Shell.execute`/`TextRenderer.render` — that did not exist as one test. Every command in
+  test - the milestone's own reproduced defect, all six commands, driven only through
+  `Shell.execute`/`TextRenderer.render` - that did not exist as one test. Every command in
   the sequence was separately, individually covered elsewhere; nothing had ever run the
   *whole* reproduction in one place the way the milestone plan's own check asked for.
 
@@ -41,7 +41,7 @@ was missing (a live fact, so its own "working memory is preserved" line has some
 prove) and one weak assertion was strengthened; one new consolidated regression test was
 added, reproducing the milestone plan's own defect exactly, all six commands, in
 `ShellTest.MilestoneDefectRegression`. `mvn clean verify` is green under both engine
-profiles after both fixes — 495 unit tests (up one) and 99 failsafe tests, 91 acceptance
+profiles after both fixes - 495 unit tests (up one) and 99 failsafe tests, 91 acceptance
 scenarios (unchanged in count; one scenario's own precondition changed, none added or
 removed).
 ====
@@ -52,7 +52,7 @@ Stated first, for the same reason `M2`'s own review stated it first: the two fin
 are narrow and would otherwise read as a verdict on the milestone as a whole. They are not.
 
 * `mvn clean verify` was green under both engine profiles at every commit in this milestone,
-  not only at its end — each story's own task plan required it before being marked done.
+  not only at its end - each story's own task plan required it before being marked done.
 * Both of this milestone's hard design questions were resolved by explicit measurement, not
   assumption: `US-28`'s two-profile spike (`C-15`) was run *before* `RuleBaseInspector` was
   written, confirming the `RuleImpl` cast was safe under both profiles before the risk it was
@@ -60,7 +60,7 @@ are narrow and would otherwise read as a verdict on the milestone as a whole. Th
   resolved by reading what `RuleBase.remove` actually does when a rule depends on a type,
   not by reasoning about what it probably does.
 * `C-16`, a constraint the milestone plan itself had only proposed from a spike, was
-  confirmed and formally pinned in `RuleBaseTest` (`RemovalWithLiveFacts`) — not left as a
+  confirmed and formally pinned in `RuleBaseTest` (`RemovalWithLiveFacts`) - not left as a
   narrative claim in `CLAUDE.md` with no characterization test behind it, the same standing
   `C-1`–`C-15` already have.
 * `P-1` held in the stricter direction this milestone's own plan named as new: `US-27` and
@@ -68,10 +68,10 @@ are narrow and would otherwise read as a verdict on the milestone as a whole. Th
   the behaviour they governed, not alongside it as `M2`'s own stories permitted.
 * `--force` was proven to only ever skip a confirmation, never override the engine's own
   dependency refusal, by a test constructing exactly that combination (a type with both live
-  facts and a dependent rule) — the one case `D-20`'s own text flagged as needing a test
+  facts and a dependent rule) - the one case `D-20`'s own text flagged as needing a test
   covering the two decisions in the same command execution, not just each in isolation.
 * No command added by this milestone reaches into `FactType.get`/`set` outside `FactCodec`,
-  or casts to `RuleImpl` outside `RuleBaseInspector` — confirmed by grep after every story,
+  or casts to `RuleImpl` outside `RuleBaseInspector` - confirmed by grep after every story,
   not assumed once at the milestone's start.
 
 == Findings
@@ -81,10 +81,10 @@ are narrow and would otherwise read as a verdict on the milestone as a whole. Th
 | # | Finding | Severity
 
 | <<f1>> | `US-27`'s "Drop by snippet id" scenario's own "working memory is preserved" line
-  was checked against a session with no fact in it at all — true regardless of what `/drop`
+  was checked against a session with no fact in it at all - true regardless of what `/drop`
   does | Low
 | <<f2>> | The milestone plan's own Definition of Done named a specific consolidated
-  regression test that did not exist — every command it names was covered individually, but
+  regression test that did not exist - every command it names was covered individually, but
   never as the one sequence the milestone's own reproduced defect actually is | Low
 |===
 
@@ -92,14 +92,14 @@ are narrow and would otherwise read as a verdict on the milestone as a whole. Th
 === "Working memory is preserved" was proven against an empty working memory
 
 *Severity: low.* `/drop 2` drops a *rule*, which never touches a fact regardless of
-correctness — so a scenario that inserts nothing and then asserts the fact count is
+correctness - so a scenario that inserts nothing and then asserts the fact count is
 unchanged proves nothing about preservation at all; it would pass identically if `/drop`
 deleted every fact in the session, because there were none to delete.
 
 *Reproduction.* Reverting `DropSnippetSteps.workingMemoryIsPreserved` to its original
 `assertThat(fixture.factCount()).isZero()` and *also* deleting every fact this command ever
 sees (a hypothetical, deliberately broken `DropCommand`) would leave
-`drop-a-snippet.feature`'s "Drop by snippet id" scenario green — the assertion cannot
+`drop-a-snippet.feature`'s "Drop by snippet id" scenario green - the assertion cannot
 distinguish "preserved" from "irrelevant."
 
 *Fixed by:* the scenario's own `Given` now inserts `Person(age = 30)` before dropping the
@@ -112,19 +112,19 @@ ever touched working memory it has no business touching.
 *Severity: low.* `milestone-knowing-the-session.adoc`'s own Definition of Done reads:
 "`<<the-defect>>`'s exact reproduction, run against the shipped jar, answers all six commands
 for real ... with a regression test driving only `Shell.execute` and `TextRenderer.render`."
-Every one of the six commands — `/help`, `/list`, `/rules`, `/drop`, `/save`, an unrecognized
-`/lst` — was separately, thoroughly tested in its own story's own suite. Nothing had ever run
+Every one of the six commands - `/help`, `/list`, `/rules`, `/drop`, `/save`, an unrecognized
+`/lst` - was separately, thoroughly tested in its own story's own suite. Nothing had ever run
 the *sequence* the milestone plan itself reproduced against the `0.2.0` jar to demonstrate
 the defect, in one place, the way the checklist item names.
 
 *Reproduction.* The check was verified manually against the packaged jar (`P-3`) before this
-review, and passed — the underlying behaviour was never in question. What was missing was
+review, and passed - the underlying behaviour was never in question. What was missing was
 the automated regression the Definition of Done specifically asked for, so that a future
 change reintroducing any one piece of the original defect would be caught by `mvn test`,
 not only by a manual session.
 
 *Fixed by:* `ShellTest.MilestoneDefectRegression.
-everyCommandInTheMilestonesOwnReproductionAnswersForReal` — declares a type and a rule,
+everyCommandInTheMilestonesOwnReproductionAnswersForReal` - declares a type and a rule,
 inserts a fact, and drives `/help`, `/list`, `/rules`, `/drop 2`, `/save <tempdir>/
 scenario.drl` and `/lst` in the exact sequence the milestone plan's own reproduction used,
 asserting each returns its real `Outcome`, never `UnknownCommand`/`NoOp` for a command that
@@ -134,8 +134,8 @@ exists.
 
 `M1`'s own review found three genuine defects; `M2`'s found dropped Gherkin lines and a
 substring assertion mistaken for a wording one. This review found neither kind. Every
-amended scenario in this milestone kept every one of its own `Then`/`And` lines — checked
-directly, line by line, against every feature file this milestone added — and every
+amended scenario in this milestone kept every one of its own `Then`/`And` lines - checked
+directly, line by line, against every feature file this milestone added - and every
 wording-sensitive promise ("states that," "confirms," "warns") already had a same-milestone
 `TextRendererTest` case pinning the exact text, the two-level split (`Outcome` structure at
 the acceptance layer, exact rendered wording at the unit layer) `M2`'s own review recommended
@@ -155,13 +155,13 @@ spirit, piece by piece, while never actually writing the one test that names.
 |===
 | ✓ | Check
 
-| ☑ | Every finding above names its own reproduction (`P-3`) — a change that, if made, would
+| ☑ | Every finding above names its own reproduction (`P-3`) - a change that, if made, would
       have left the test suite green with the promise broken
 | ☑ | Every feature file in this milestone was checked line by line against its own story's
       amended Gherkin; none is missing a `Then`/`And` line
 | ☑ | `mvn clean verify` is green under both the default and `-Pexecutable-model` profiles
-      after both fixes — 495 unit tests, 99 failsafe tests (91 acceptance scenarios)
-| ☑ | No finding required a story amendment — both gaps were between the story's own
+      after both fixes - 495 unit tests, 99 failsafe tests (91 acceptance scenarios)
+| ☑ | No finding required a story amendment - both gaps were between the story's own
       already-correct text (or the milestone plan's own checklist) and the test suite, never
       between the story and what the shell does
 |===

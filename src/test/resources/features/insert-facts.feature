@@ -3,8 +3,8 @@
 # "Insert an imported POJO" is not transcribed here: T1 split it off to US-06/US-04, neither of
 # which exists yet. Every scenario below concerns a `declare`d type, which needs no import.
 #
-# The story's own "Reject an unknown type or field" scenario names three triggers — an unknown
-# type, an unknown field, or a value of the wrong type — under one "When". Split into three
+# The story's own "Reject an unknown type or field" scenario names three triggers - an unknown
+# type, an unknown field, or a value of the wrong type - under one "When". Split into three
 # scenarios here, exactly as declare-fact-types.feature's own header explains for a comparable
 # case: one Gherkin scenario cannot hold three distinct "When" cases. Each keeps the story's own
 # "Then" wording for the case it covers, except the third: "an error names the type or field"
@@ -19,7 +19,7 @@
 # requires), keep every parenthesis verbatim.
 #
 # "Invoice.builder()....build()" and "Coord.of(7, 8)", the story's own builder/factory
-# examples, need an import to resolve a simple name — US-06, which does not exist yet. A
+# examples, need an import to resolve a simple name - US-06, which does not exist yet. A
 # fully-qualified JDK factory call proves the same claim ("any expression yielding an object")
 # without waiting on that story.
 Feature: Insert a fact

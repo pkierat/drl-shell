@@ -24,7 +24,7 @@ import org.kie.internal.builder.InternalKieBuilder;
  *
  * <p>Deliberately primitive. It exposes the two build phases separately rather than
  * implementing the two-phase commit, because the commit protocol is what
- * {@link BuildErrorPhaseTest} is testing — a harness that performed it would leave the
+ * {@link BuildErrorPhaseTest} is testing - a harness that performed it would leave the
  * tests asserting against themselves.
  *
  * <p>Each instance takes a distinct {@code ReleaseId}: {@code KieServices} holds a
@@ -132,7 +132,7 @@ final class SessionFixture implements AutoCloseable {
     }
 
     /**
-     * {@link #capturingConsole}'s variant for an action that produces a value — the engine
+     * {@link #capturingConsole}'s variant for an action that produces a value - the engine
      * prints on its own initiative during a build (C-5), so a test that wants the build's
      * {@code Message}s still has to keep that print off the surefire log.
      */

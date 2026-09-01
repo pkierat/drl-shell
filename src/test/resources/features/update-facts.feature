@@ -5,17 +5,17 @@
 # assertion below is against the real rendering, not the transcript's own spacing.
 #
 # "Update an immutable fact" uses a fully-qualified record fixture, the same workaround
-# insert-facts.feature already uses for a non-declared type — no import support exists yet
+# insert-facts.feature already uses for a non-declared type - no import support exists yet
 # (US-06).
 #
 # "Reject a handle whose fact a rule's consequence retracted" is the second half of the story's
-# own "Reject an unknown handle" scenario — the "or has been retracted" half, which had never
+# own "Reject an unknown handle" scenario - the "or has been retracted" half, which had never
 # been exercised. Only the first half ($99, never assigned) was, and the retracted half threw a
 # raw NullPointerException that killed the shell outright. Found driving the shaded jar while
 # building D-22; fixed as its own change.
 Feature: Update a fact
   As a rule author I want to replace a fact already in working memory, so that I can watch
-  how the rules react to the change — including when the fact's type is immutable.
+  how the rules react to the change - including when the fact's type is immutable.
 
   Scenario: Update by fact handle id
     Given a type "Person" has already been declared:

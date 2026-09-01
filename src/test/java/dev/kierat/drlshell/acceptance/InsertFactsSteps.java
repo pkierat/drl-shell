@@ -12,12 +12,12 @@ import dev.kierat.drlshell.render.TextRenderer;
  * Steps for {@code features/insert-facts.feature} (US-16, task T9).
  *
  * <p>Reuses {@link DeclareFactTypesSteps}' {@code "a type {string} has already been
- * declared:"} step (US-07, task T10) — declaring a type is not this story's own concern to
+ * declared:"} step (US-07, task T10) - declaring a type is not this story's own concern to
  * re-implement.
  *
  * <p>Written after {@code Shell} already dispatches {@code /insert} for real (US-16 tasks
  * T2–T8): P-2 asks for this feature to have been written first and watched fail before any of
- * those tasks existed, which did not happen here — a deviation from this project's own
+ * those tasks existed, which did not happen here - a deviation from this project's own
  * practice, named rather than left silent. What still holds is that every scenario below was
  * run and seen to pass against the real implementation, not merely written and assumed
  * correct.
@@ -52,7 +52,7 @@ public class InsertFactsSteps {
     @Then("no rules fire yet")
     public void noRulesFireYet() {
         assertThat(fixture.factCount())
-                .as("the fact is in working memory, untouched by any consequence — /insert "
+                .as("the fact is in working memory, untouched by any consequence - /insert "
                         + "never calls fireAllRules (US-21's job)")
                 .isEqualTo(1);
     }
@@ -67,7 +67,7 @@ public class InsertFactsSteps {
             + "factory-built values work without special support")
     public void theSameHoldsForAnyExpressionYieldingAnObject() {
         assertThat(fixture.lastOutcome())
-                .as("java.util.List.of(...) is not a declared type at all — proving the claim "
+                .as("java.util.List.of(...) is not a declared type at all - proving the claim "
                         + "is not narrower in practice than the story states")
                 .isInstanceOf(Outcome.Inserted.class);
     }

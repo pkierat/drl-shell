@@ -18,7 +18,7 @@ import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
 
 /**
- * Compiles a Java source into a directory — or a jar — that the test JVM's own classpath does
+ * Compiles a Java source into a directory - or a jar - that the test JVM's own classpath does
  * not contain.
  *
  * <p>This exists because every US-04 assertion is otherwise vacuous. The story is that a type
@@ -38,8 +38,8 @@ public final class CompiledClasses {
     }
 
     /**
-     * Compiles {@code source} — one top-level class, whose package and name are taken from the
-     * source itself — into a fresh {@code classes} directory under {@code workingDirectory},
+     * Compiles {@code source} - one top-level class, whose package and name are taken from the
+     * source itself - into a fresh {@code classes} directory under {@code workingDirectory},
      * and returns that directory.
      */
     public static Path intoDirectory(Path workingDirectory, String binaryName, String source) {

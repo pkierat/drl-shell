@@ -23,17 +23,17 @@ import dev.kierat.drlshell.Outcome;
  * Steps for {@code features/export-as-drl.feature} (US-29, task T6).
  *
  * <p>Reuses {@code InsertFactsSteps}' {@code "I type {string}"} step and {@code
- * DeclareFactTypesSteps}'/{@code DefineRulesSteps}' declaration steps — none of those are
+ * DeclareFactTypesSteps}'/{@code DefineRulesSteps}' declaration steps - none of those are
  * this story's own concern to re-implement. {@code "I save {string}"} is this class' own
  * step, deliberately not a reuse of {@code "I type {string}"}: it resolves its filename
  * against a scenario-scoped temporary directory before submitting {@code /save <path>}, so
- * this suite never writes into the project's own source tree — the one isolation concern no
+ * this suite never writes into the project's own source tree - the one isolation concern no
  * shared step already handles.
  *
  * <p>Written after {@code Shell} already dispatches {@code /save} for real (US-29 tasks
- * T2–T5) — the same deviation from P-2's "written first" discipline every prior acceptance
- * suite already names. What still holds: every scenario below was watched failing —
- * undefined, for every step this class defines — before this class existed, and run and seen
+ * T2–T5) - the same deviation from P-2's "written first" discipline every prior acceptance
+ * suite already names. What still holds: every scenario below was watched failing -
+ * undefined, for every step this class defines - before this class existed, and run and seen
  * to pass against the real implementation afterwards, under both engine profiles.
  */
 public class ExportAsDrlSteps {
@@ -54,7 +54,7 @@ public class ExportAsDrlSteps {
                 try {
                     Files.deleteIfExists(path);
                 } catch (IOException ignored) {
-                    // best effort only — a leftover temp file is a nuisance, not a test failure
+                    // best effort only - a leftover temp file is a nuisance, not a test failure
                 }
             });
         }

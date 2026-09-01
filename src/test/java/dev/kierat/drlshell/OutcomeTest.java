@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 import dev.kierat.drlshell.definitions.SnippetKind;
 
 /**
- * {@code Outcome.isFailure()} (US-35, `docs/tasks/M6/us-35.adoc` task T2) — the general
+ * {@code Outcome.isFailure()} (US-35, `docs/tasks/M6/us-35.adoc` task T2) - the general
  * signal `ScriptDriver` needs to decide the process exit status and whether to stop a
  * script, deliberately not built until this story had a caller for it (`US-30`'s own task
  * plan named and deferred it, `P-4`).

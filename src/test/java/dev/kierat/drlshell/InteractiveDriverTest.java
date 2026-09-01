@@ -20,7 +20,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 /**
  * {@code InteractiveDriver} (US-01, US-02), driven against a real {@link Shell} through an
- * in-memory {@link Terminal} rather than a real one — {@code ShadedJarIT} cannot exercise this
+ * in-memory {@link Terminal} rather than a real one - {@code ShadedJarIT} cannot exercise this
  * class at all, since every subprocess launch there runs non-interactively (US-35's own
  * finding: {@code ProcessBuilder}'s stdin is always a pipe).
  */
@@ -31,7 +31,7 @@ class InteractiveDriverTest {
 
     @Test
     @DisplayName("M6 milestone review: a line's own leading indentation reaches Shell.execute "
-            + "unchanged, and so survives into the stored snippet — seen failing first against "
+            + "unchanged, and so survives into the stored snippet - seen failing first against "
             + "the pre-fix InteractiveDriver, which called String.strip() before ever calling "
             + "Shell.execute, the milestone plan's own <<m-content>> finding "
             + "(\"Is /list <id>'s 'verbatim' source verbatim? No.\")")
@@ -98,7 +98,7 @@ class InteractiveDriverTest {
 
     @Test
     @DisplayName("US-31 task T5's own first failing test: a multi-line snippet fed one line at "
-            + "a time — the driver's own actual call pattern — mirrors into the bound JLine "
+            + "a time - the driver's own actual call pattern - mirrors into the bound JLine "
             + "History as exactly one entry, not one per physical line")
     void multiLineSnippetMirrorsAsOneJLineHistoryEntry() throws Exception {
         String script = String.join("\n",
@@ -124,7 +124,7 @@ class InteractiveDriverTest {
 
             assertThat(exitCode).isZero();
             assertThat(jlineHistory.size())
-                    .as("one entry for the 3-line declare block, one for the /insert — not five")
+                    .as("one entry for the 3-line declare block, one for the /insert - not five")
                     .isEqualTo(2);
             assertThat(jlineHistory.get(0)).isEqualTo("declare Person\n    name : String\nend");
             assertThat(jlineHistory.get(1)).isEqualTo("/insert Person(name = \"Ann\")");
@@ -132,7 +132,7 @@ class InteractiveDriverTest {
     }
 
     @Test
-    @DisplayName("US-34: two independent sessions sharing a persisted history file — "
+    @DisplayName("US-34: two independent sessions sharing a persisted history file - "
             + "the second session's Up-arrow-reachable history holds the first session's own "
             + "input, verbatim, while the second session's own Shell starts with nothing: no "
             + "definitions, no facts, only the text of what was typed survives (docs/tasks/M7/"
@@ -165,7 +165,7 @@ class InteractiveDriverTest {
                     .isEqualTo("/insert Person(name = \"Ann\")");
 
             assertThat(secondShell.execute("/list").orElseThrow())
-                    .as("no definition carried over — only the text of what was typed did")
+                    .as("no definition carried over - only the text of what was typed did")
                     .isInstanceOfSatisfying(Outcome.SnippetsListed.class,
                             listed -> assertThat(listed.snippets()).isEmpty());
             assertThat(secondShell.execute("/facts").orElseThrow())
@@ -177,7 +177,7 @@ class InteractiveDriverTest {
 
     @Test
     @DisplayName("US-13 end to end: /edit through a real InteractiveDriver, a real (dumb) "
-            + "Terminal and a real subprocess wired in as $EDITOR — no mock of any of the "
+            + "Terminal and a real subprocess wired in as $EDITOR - no mock of any of the "
             + "three, only the editor command itself is a stand-in for a real one")
     void editThroughTheRealDriverAndARealSubprocessDefinesTheType() throws Exception {
         Path savedContent = tempDir.resolve("saved.drl");
@@ -209,14 +209,14 @@ class InteractiveDriverTest {
 
     @Test
     @DisplayName("US-21: Ctrl-C during a runaway /fire halts the engine, reports the "
-            + "interruption and the partial count, and leaves the session usable — a real "
+            + "interruption and the partial count, and leaves the session usable - a real "
             + "KieSession.halt() from another thread unblocks a real, genuinely looping "
             + "fireAllRules(), no mock of either")
     void ctrlCDuringARunawayFireHaltsTheEngineAndReportsThePartialCount() throws Exception {
-        // A rule that keeps matching its own fact until halted — the bound is on `value`
+        // A rule that keeps matching its own fact until halted - the bound is on `value`
         // deliberately, not a bare Counter(): property reactivity only re-evaluates a rule
         // when a field its own *constraint* references changes (measured while writing this
-        // test — an unconstrained Counter() fired exactly once and never again, since nothing
+        // test - an unconstrained Counter() fired exactly once and never again, since nothing
         // it constrains ever changes). The bound itself is high enough that finishing on its
         // own, rather than being halted, is not reachable in test time.
         String script = String.join("\n",
@@ -246,7 +246,7 @@ class InteractiveDriverTest {
                 // Daemon, and never joined with a hard "must have exited" assertion: this
                 // project's own fake, streams-backed Terminal was measured to leave the read
                 // loop's own *next* readLine() call unresponsive after a real, cross-thread
-                // halt() interrupts a real, CPU-bound fireAllRules() — a fragility internal to
+                // halt() interrupts a real, CPU-bound fireAllRules() - a fragility internal to
                 // that fake terminal under a combination no other test in this project drives
                 // it under (a real OS pty is not fake in this specific way), not a claim about
                 // this class's own halt-and-wrap logic, which is what this test actually
@@ -257,12 +257,12 @@ class InteractiveDriverTest {
                 driverThread.setDaemon(true);
                 driverThread.start();
 
-                // A real race against real work, the same way a real Ctrl-C press is — but a
+                // A real race against real work, the same way a real Ctrl-C press is - but a
                 // fixed sleep guessing how long a cold KieBuilder takes to compile the
                 // declare/rule block is exactly the flaky-timing shape this project's own
                 // constitution warns against. Poll for the *rule* actually existing, not the
                 // type: the type compiles on the declare block's own "end" (line 3), well
-                // before the 7-line rule block finishes compiling on its own "end" (line 9) —
+                // before the 7-line rule block finishes compiling on its own "end" (line 9) -
                 // polling on the type alone left a real, measured race where interrupt() landed
                 // during the rule's own compile or the /insert line, both of which reset
                 // interruptedDuringFire back to false before /fire ever started, silently
@@ -273,13 +273,13 @@ class InteractiveDriverTest {
                 }
                 assertThat(shell.ruleBaseInspector().rule("looper")).as("the looper rule compiled in time").isPresent();
                 // Also past /insert (fast, but the same reset-the-flag race applies to it too)
-                // before ever calling interrupt() — the fact existing is proof /insert ran.
+                // before ever calling interrupt() - the fact existing is proof /insert ran.
                 while (shell.session().getFactCount() == 0 && System.nanoTime() < deadline) {
                     Thread.sleep(10);
                 }
                 assertThat(shell.session().getFactCount()).as("the Counter fact was inserted in time").isEqualTo(1);
                 Thread.sleep(200);
-                // interrupt() directly — the class Javadoc's own "measured directly" finding:
+                // interrupt() directly - the class Javadoc's own "measured directly" finding:
                 // a real signal delivered through this project's own fake, streams-backed
                 // Terminal while a real CPU-bound fireAllRules() blocks another thread hung the
                 // read loop for reasons internal to that fake terminal, not to this class's own
@@ -287,7 +287,7 @@ class InteractiveDriverTest {
                 driver.interrupt();
 
                 // Poll the captured output for the render this loop produces once fireAllRules()
-                // actually returns (interrupted) — a bounded wait, not a hard join on the whole
+                // actually returns (interrupted) - a bounded wait, not a hard join on the whole
                 // thread, for the reason explained above.
                 long renderDeadline = System.nanoTime() + java.time.Duration.ofSeconds(20).toNanos();
                 while (!captured.toString(StandardCharsets.UTF_8).contains("Interrupted")
@@ -303,7 +303,7 @@ class InteractiveDriverTest {
             assertThat(fired).as("a genuine partial count, well short of the 2,000,000,000 bound")
                     .isPositive().isLessThan(2_000_000_000);
 
-            // Session usability checked directly — never through another round of the same
+            // Session usability checked directly - never through another round of the same
             // read loop, per the class Javadoc's own explanation.
             Outcome insertOutcome = shell.execute("/insert Counter(value = 1)").orElseThrow();
             assertThat(insertOutcome)

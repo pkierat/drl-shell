@@ -13,14 +13,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * Tests {@link SessionClassLoader} (US-04, D-11) — the bookkeeping around
+ * Tests {@link SessionClassLoader} (US-04, D-11) - the bookkeeping around
  * {@code URLClassLoader}, not classloading itself, which {@code RuleBaseTest} and
  * {@code SessionClasspathContractTest} exercise for real.
  */
 class SessionClassLoaderTest {
 
     @Test
-    @DisplayName("a directory entry's URL ends in '/' — without it URLClassLoader treats it "
+    @DisplayName("a directory entry's URL ends in '/' - without it URLClassLoader treats it "
             + "as a jar and silently resolves nothing")
     void aDirectoryEntrysUrlEndsInASlash(@TempDir Path temp) throws Exception {
         Path directory = Files.createDirectory(temp.resolve("classes"));
@@ -64,7 +64,7 @@ class SessionClassLoaderTest {
     }
 
     @Test
-    @DisplayName("an entry that does not exist is refused outright — an append cannot be "
+    @DisplayName("an entry that does not exist is refused outright - an append cannot be "
             + "taken back, so it must not happen by accident (C-18)")
     void aMissingEntryIsRefused(@TempDir Path temp) throws Exception {
         try (SessionClassLoader loader = new SessionClassLoader(getClass().getClassLoader())) {

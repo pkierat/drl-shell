@@ -12,7 +12,7 @@
 
 [abstract]
 --
-The work needed to deliver `US-22 Fire a single agenda group` — third of Wave 3 in
+The work needed to deliver `US-22 Fire a single agenda group` - third of Wave 3 in
 `docs/tasks/M7/milestone-a-shell-you-can-live-in.adoc`, and the item that plan's own
 `<<c11-decision>>` named as "the only remaining item that can still be found to cost more than
 it looks."
@@ -37,25 +37,25 @@ milestone plan's own `<<m-agenda-group>>` measurement used the former.
   rule, or *removing* one, on a session that already survived the swap once, does not
   reproduce the crash.** The trigger is specific to the `KieBase`'s own transition from zero
   agenda groups to one, not an ongoing property of "a `KieBase` containing a grouped rule."
-  This was not assumed — measured directly, and it is what shows the crash is not "every install
+  This was not assumed - measured directly, and it is what shows the crash is not "every install
   while a grouped rule exists," which would have made this feature far more expensive to
   support.
 * **Two `FactHandle` instances from two different `KieSession`s can be `equals()` to each
-  other** — the first fact ever inserted into each session prints and compares identically
+  other** - the first fact ever inserted into each session prints and compares identically
   (`fact 0:1:...`), `==` false, `.equals()` true. This is why `RuleBase.installCarryingAgendaGroup`
   pairs old and new handles by list position, never by a map keyed on the old handle, and why
   `FactHandleRegistry.remapAfterSessionReplacement` uses an `IdentityHashMap`, not a plain one.
 * **A `FactHandle` from a disposed session, handed to a different, live session, answers `null`
   from `getObject` and does not throw from `delete` either.** This is the *existing* "not live"
-  signal every command already treats safely (C-21) — an id whose fact was already retracted
+  signal every command already treats safely (C-21) - an id whose fact was already retracted
   before the swap and is therefore never remapped needs no new handling; the existing discipline
   already covers it.
-* **`kie-api`'s own `Agenda`/`AgendaGroup` expose neither a listing nor a count** — read
+* **`kie-api`'s own `Agenda`/`AgendaGroup` expose neither a listing nor a count** - read
   directly from the jar's own class files before assuming otherwise (`getAgendaGroup(name)`,
   `clear()`, `setFocus()` are the whole of `AgendaGroup`). `/agenda` needed a different
   mechanism entirely; see below.
 * **A persistent `AgendaEventListener`, attached from session creation onward, non-destructively
-  enumerates pending matches — entirely through public `kie-api` events**
+  enumerates pending matches - entirely through public `kie-api` events**
   (`matchCreated`/`matchCancelled`/`afterMatchFired`), confirmed against a real `KieSession`
   before trusting it. An `AgendaFilter` that rejects every match was considered and rejected:
   `IncrementalRuleBaseTest`'s own already-pinned finding ("an `AgendaFilter` that rejects every
@@ -63,39 +63,39 @@ milestone plan's own `<<m-agenda-group>>` measurement used the former.
   approach would have destroyed the very activations `/agenda` is only supposed to inspect.
 * **Phreak's own propagation is lazy relative to fact insertion, not only relative to a rule's
   own installation (C-10).** A fact inserted against an *already-existing* rule does not create
-  a `Match` — and so never reaches the persistent listener above — until something forces
+  a `Match` - and so never reaches the persistent listener above - until something forces
   network evaluation. `/agenda` therefore calls `session.fireAllRules(0)` (the same genuine
   no-op bound `AgendaInspector.Bound.of(0)`/`Shell.primeAgendaIfSafe` already rely on elsewhere)
-  before reading its own pending list — found by a failing `ShellTest` case, not predicted in
+  before reading its own pending list - found by a failing `ShellTest` case, not predicted in
   advance.
 
 == The two designs this story turns on
 
-**Design 1: `RuleBase.installCarryingAgendaGroup` — probe, then swap.** `RuleBase
+**Design 1: `RuleBase.installCarryingAgendaGroup` - probe, then swap.** `RuleBase
 .checkAgendaGroupAttribute`'s outright refusal (the crash-fix commit's own Design 1) is
 replaced by routing any resource whose own content carries `agenda-group`/`ruleflow-group` to a
-new path: the candidate is proven clean in a throwaway build first — `probeContent`, the same
+new path: the candidate is proven clean in a throwaway build first - `probeContent`, the same
 primitive `probeWith`/`probeReplacement`/`probeMultiReplacement` already share, a fourth
 instance of this project's "probe before mutating" discipline (C-18, Open Question 12, US-11's
 globals). Only once proven does anything live change: every fact currently in the session is
-read (object, not just handle — a disposed session throws on `getObject`), the session is
+read (object, not just handle - a disposed session throws on `getObject`), the session is
 disposed, the real build is promoted (guaranteed clean by the probe, C-8's own reasoning), a
 fresh session is taken from the same container, and every captured object is re-inserted by the
 same reference, paired with its new `FactHandle` by list position.
 
 This eliminates the failure-recovery problem an alternative design (try the live path, catch the
-crash, recover) would have had: since the crash can also be *dormant* — deferred to some later,
-unrelated `/fire` call, when no fact was live at install time — a design that only reacted to an
+crash, recover) would have had: since the crash can also be *dormant* - deferred to some later,
+unrelated `/fire` call, when no fact was live at install time - a design that only reacted to an
 observed exception could not detect the dormant case at all. Probing first means the dance is
 never even attempted unless the candidate is already known to compile.
 
 **Deliberately not clever about "is this really the first one".** The measurement above found
-a *second* agenda-group install, or a removal, safe on a live session — a narrower design could
+a *second* agenda-group install, or a removal, safe on a live session - a narrower design could
 have detected "does the `KieBase` already contain a group" and skipped the dance for anything
 but the very first. This was rejected: it would depend on a distinction measured only once, in
 one shape, and a wrong guess costs a crashed process, the worst failure mode this project has.
 `installCarryingAgendaGroup` always probes-and-swaps whenever the *new* content carries the
-attribute, unconditionally — the redundant swap on a rare later case is cheap; a wrong "this one
+attribute, unconditionally - the redundant swap on a rare later case is cheap; a wrong "this one
 doesn't need it" guess is not recoverable.
 
 **Design 2: `/agenda` reads a listener-maintained list, not `kie-internal`.** `RuleBase
@@ -104,7 +104,7 @@ doesn't need it" guess is not recoverable.
 `installCarryingAgendaGroup`). `kie-internal`'s `InternalAgenda`/`ActivationsManager` were read
 (`peekNextRule()`, `getAgendaGroupsManager()`) and were not used: this project already declined
 that exact trade once, for a narrower question (`ShellCompleter`'s "pending work is visible",
-`US-33`) — re-deciding it differently here, for a *fuller* introspection need, would need a
+`US-33`) - re-deciding it differently here, for a *fuller* introspection need, would need a
 stronger reason than "it would also work," and the listener answers the story's own four
 scenarios without it.
 
@@ -113,9 +113,9 @@ scenarios without it.
 `Outcome.Defined`/`Outcome.Replaced` have roughly fifty call sites across the codebase (every
 other construct this shell defines). Adding a field to either for one construct's own rare side
 effect would touch every one of them for no reason connected to what they represent.
-`SessionRefreshed(Outcome inner, int refiredEligibleCount)` wraps instead — the identical shape
+`SessionRefreshed(Outcome inner, int refiredEligibleCount)` wraps instead - the identical shape
 `Outcome.EditSubmitted` (US-13) already established for "an existing outcome, plus one more
-fact the caller needs to know" — and is only ever constructed when `remapped` is non-empty
+fact the caller needs to know" - and is only ever constructed when `remapped` is non-empty
 (some fact was actually carried over); a grouped rule defined before any fact exists renders as
 a plain `Defined`, no wrapper, no noise (P-8 protects information that exists, not the absence
 of any).
@@ -131,7 +131,7 @@ of any).
 | `hasAgendaGroupAttribute` replaces `checkAgendaGroupAttribute`'s refusal with a boolean
   routing decision. `BuildResult.Success` gains a `List<HandleRemap>` field (three existing
   call sites updated to `Success(List.of())`; ~50 `case ... Success ignored ->` pattern
-  matches elsewhere are unaffected — a type pattern does not care about a record's component
+  matches elsewhere are unaffected - a type pattern does not care about a record's component
   count). Failing test first: `RuleBaseTest.AgendaGroupAttribute`, entirely rewritten from
   "refused" to "installs" assertions.
 
@@ -143,7 +143,7 @@ of any).
 
 | T3
 | `FactHandleRegistry.remapAfterSessionReplacement`
-| `IdentityHashMap`-keyed, never `equals()`-keyed — the measured hazard above. An unmapped id
+| `IdentityHashMap`-keyed, never `equals()`-keyed - the measured hazard above. An unmapped id
   (a ghost entry, its fact already retracted before the swap) is left untouched deliberately,
   relying on the existing "null/foreign handle is not live" discipline, not a new one.
 
@@ -154,7 +154,7 @@ of any).
 | T5
 | `/fire --agenda-group <g>`, `Outcome.AgendaGroupFired`/`AgendaGroupFireFailed`
 | `RuleBaseInspector.rules()` (already built for `/rules`) answers "does any rule declare this
-  group" before focus is ever touched — an unknown group is a `NoOp`, never reaching
+  group" before focus is ever touched - an unknown group is a `NoOp`, never reaching
   `setFocus`.
 
 | T6
@@ -166,7 +166,7 @@ of any).
 | T7
 | `ShellCompleter`'s "fire" seam
 | `docs/tasks/M7/us-33.adoc`'s own task T1/T5 left this arm named and empty for exactly this
-  moment — every distinct agenda group some active rule declares, filtered by what was typed
+  moment - every distinct agenda group some active rule declares, filtered by what was typed
   after `--agenda-group `.
 
 | T8
@@ -179,7 +179,7 @@ of any).
 
 == Why a Cucumber feature file, unlike US-13
 
-Every one of this story's four scenarios is ordinary behaviour above `Shell.execute` — no
+Every one of this story's four scenarios is ordinary behaviour above `Shell.execute` - no
 terminal, no subprocess, nothing `ShellFixture` cannot drive directly. Unlike `US-13`/`US-31`/
 `US-33`'s own driver-layer scenarios, `features/fire-a-single-agenda-group.feature` is a normal
 feature file, reusing `DeclareFactTypesSteps`/`DefineRulesSteps`/`InsertFactsSteps`'s existing

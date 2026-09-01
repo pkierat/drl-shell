@@ -1,17 +1,20 @@
-package dev.kierat.drlshell;
+package dev.kierat.drlshell.command;
 
 import java.util.List;
 import java.util.function.Supplier;
 
+import dev.kierat.drlshell.Outcome;
+import dev.kierat.drlshell.Shell;
+
 /**
- * {@code /help [<command>]} (US-05): the registry's seventh entry, and the one command that
- * has to read the registry it is itself a member of.
+ * {@code /help [<command>]}: the one command that has to read the registry it is itself a
+ * member of.
  *
  * <p>Takes a {@link Supplier} rather than a {@link CommandRegistry} directly: {@code Shell}'s
  * constructor builds this command as one element of the very list it passes to {@code
  * CommandRegistry}'s own constructor, so the registry does not exist yet at the point this
  * command is constructed. Resolved the same way {@code QueryCommand}/{@code DeleteCommand}/
- * {@code UpdateCommand} already receive {@code this::primeAgendaIfSafe} — a reference to
+ * {@code UpdateCommand} already receive {@code this::primeAgendaIfSafe} - a reference to
  * {@code Shell} bound now, read later, well after construction completes. {@link
  * Supplier#get()} is only ever called from {@link #execute}, always after {@code Shell}'s
  * constructor has returned.
@@ -20,8 +23,8 @@ final class HelpCommand implements ShellCommand {
 
     private final Supplier<CommandRegistry> registry;
 
-    HelpCommand(Supplier<CommandRegistry> registry) {
-        this.registry = registry;
+    HelpCommand(Shell shell) {
+        this.registry = shell::commandRegistry;
     }
 
     @Override
@@ -56,8 +59,8 @@ final class HelpCommand implements ShellCommand {
             return listAll();
         }
 
-        // US-05's own scope: the first whitespace-delimited token only — "/help insert extra"
-        // has no shape this story defines.
+        // The first whitespace-delimited token only - "/help insert extra" has no defined
+        // shape beyond that.
         int spaceIndex = trimmed.indexOf(' ');
         String name = spaceIndex == -1 ? trimmed : trimmed.substring(0, spaceIndex);
         return registry.get().find(name)

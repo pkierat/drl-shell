@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * {@link RuleBaseInspector} (US-28 task T4): the engine-layer reader `/rules`/`/types` are
- * built on. Knows nothing of {@code SnippetStore} (D-19) — every assertion here is about what
+ * built on. Knows nothing of {@code SnippetStore} (D-19) - every assertion here is about what
  * the compiled {@code KieBase} itself reports, joined with nothing.
  */
 class RuleBaseInspectorTest {
@@ -45,7 +45,7 @@ class RuleBaseInspectorTest {
     }
 
     /**
-     * Drives {@link SessionFixture} directly rather than {@link #freshRuleBase()} — {@code
+     * Drives {@link SessionFixture} directly rather than {@link #freshRuleBase()} - {@code
      * RuleBase.checkAgendaGroupAttribute} (M7, C-11) now refuses a rule carrying {@code
      * agenda-group} at submission, so this is the one case in this class that must reach the
      * engine a layer below that guard: what {@link RuleBaseInspector} reports is a property of
@@ -108,7 +108,7 @@ class RuleBaseInspectorTest {
     }
 
     @Test
-    @DisplayName("types() is sorted by name — KiePackage.getFactTypes() itself does not "
+    @DisplayName("types() is sorted by name - KiePackage.getFactTypes() itself does not "
             + "preserve declaration order, measured directly by this test having failed "
             + "without the sort")
     void typesIsSortedByName() {

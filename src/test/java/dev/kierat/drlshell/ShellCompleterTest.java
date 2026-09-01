@@ -20,7 +20,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * Unit-level completion tests (US-33, docs/tasks/M7/us-33.adoc task T2) — the edge cases the
+ * Unit-level completion tests (US-33, docs/tasks/M7/us-33.adoc task T2) - the edge cases the
  * acceptance feature's own happy-path scenarios do not cover: an empty registry, zero declared
  * types, and the cross-command negatives that keep the type/field arm from silently starting to
  * answer for {@code /rules}/{@code /drop} or vice versa.
@@ -137,7 +137,7 @@ class ShellCompleterTest {
     }
 
     @Test
-    @DisplayName("/fire with no --agenda-group flag offers nothing — a bare numeric bound has no completion source")
+    @DisplayName("/fire with no --agenda-group flag offers nothing - a bare numeric bound has no completion source")
     void firePlainOffersNothing() {
         assertThat(complete("/fire ")).isEmpty();
     }

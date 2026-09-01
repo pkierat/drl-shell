@@ -19,7 +19,7 @@ import org.kie.api.runtime.KieSession;
 /**
  * Pins C-1's import/global split and C-20, the two platform facts US-06 rests on.
  *
- * <p>Asserts Drools' behaviour, not this project's — the regression suite for the next engine
+ * <p>Asserts Drools' behaviour, not this project's - the regression suite for the next engine
  * upgrade. When one of these fails, the engine has changed and D-3/D-13 need revisiting; do
  * not adjust the assertion to make it pass.
  *
@@ -27,7 +27,7 @@ import org.kie.api.runtime.KieSession;
  *
  * C-1's global half is <em>invisible to a cold build</em>. One {@code KieFileSystem} holding
  * the global resource, the declare and the rule, built once with {@code buildAll()}, compiles
- * and fires — see {@link ColdBuildControl}, which asserts exactly that. C-1 says so itself:
+ * and fires - see {@link ColdBuildControl}, which asserts exactly that. C-1 says so itself:
  * the initial {@code buildAll()} resolves sibling globals perfectly well. The constraint
  * belongs to <em>adding a rule to a container that already exists</em>, which is what
  * {@link RuleBase} does on every submission and what a REPL does by definition.
@@ -49,7 +49,7 @@ class ImportContractTest {
             "package shell;\nrule \"i\" when Ping() then new ArrayList<>().size(); end\n";
 
     @Nested
-    @DisplayName("C-1, through a live container — the instrument that can see it")
+    @DisplayName("C-1, through a live container - the instrument that can see it")
     class ThroughALiveContainer {
 
         @Test
@@ -78,7 +78,7 @@ class ImportContractTest {
 
         @Test
         @DisplayName("the same rule using an import declared in a sibling resource SUCCEEDS "
-                + "and fires — the whole of C-1's correction")
+                + "and fires - the whole of C-1's correction")
         void aSiblingImportSucceedsAndFires() throws Exception {
             try (RuleBase ruleBase = new RuleBase()) {
                 assertThat(ruleBase.add(path(1), IMPORT_ONLY)).isInstanceOf(RuleBase.BuildResult.Success.class);
@@ -94,7 +94,7 @@ class ImportContractTest {
         }
 
         @Test
-        @DisplayName("an import resource on its own builds, with or without the trailing ';' — "
+        @DisplayName("an import resource on its own builds, with or without the trailing ';' - "
                 + "US-06's NOTE, at the engine level")
         void anImportOnlyResourceBuildsEitherWay() {
             try (RuleBase terminated = new RuleBase()) {
@@ -108,7 +108,7 @@ class ImportContractTest {
         }
 
         @Test
-        @DisplayName("an unresolvable import is reported by the engine itself — so the shell "
+        @DisplayName("an unresolvable import is reported by the engine itself - so the shell "
                 + "needs no pre-check, only better wording")
         void anUnresolvableImportIsReported() {
             try (RuleBase ruleBase = new RuleBase()) {
@@ -124,7 +124,7 @@ class ImportContractTest {
         }
 
         @Test
-        @DisplayName("an unresolvable STATIC import reports line -1 — not a position in "
+        @DisplayName("an unresolvable STATIC import reports line -1 - not a position in "
                 + "anyone's text, and never to be rendered as one")
         void anUnresolvableStaticImportReportsNoUsablePosition() {
             try (RuleBase ruleBase = new RuleBase()) {
@@ -148,7 +148,7 @@ class ImportContractTest {
                 "package shell;\nrule \"r\" when $l : List() then end\n";
 
         @Test
-        @DisplayName("adding a second import of the same simple name installs silently — and "
+        @DisplayName("adding a second import of the same simple name installs silently - and "
                 + "the RULE that uses the name is what gets rejected, later")
         void theSecondImportInstallsAndALaterRuleIsBlamed() {
             try (RuleBase ruleBase = new RuleBase()) {
@@ -197,7 +197,7 @@ class ImportContractTest {
         }
 
         @Test
-        @DisplayName("nor does carrying the rival import in the rule's own resource — it is not "
+        @DisplayName("nor does carrying the rival import in the rule's own resource - it is not "
                 + "a resource-scoped binding")
         void carryingTheImportInTheRulesOwnResourceDoesNotRebind() {
             try (RuleBase ruleBase = new RuleBase()) {
@@ -245,7 +245,7 @@ class ImportContractTest {
         }
 
         @Test
-        @DisplayName("two static imports of the same member name do NOT collide — the "
+        @DisplayName("two static imports of the same member name do NOT collide - the "
                 + "constraint is about type bindings")
         void twoStaticImportsOfTheSameMemberNameDoNotCollide() {
             try (RuleBase ruleBase = new RuleBase()) {
@@ -262,7 +262,7 @@ class ImportContractTest {
     class ColdBuildControl {
 
         @Test
-        @DisplayName("built cold and all at once, the sibling global compiles AND fires — which "
+        @DisplayName("built cold and all at once, the sibling global compiles AND fires - which "
                 + "is why C-1 must never be tested this way")
         void aColdBuildResolvesTheSiblingGlobal() throws Exception {
             KieServices kieServices = KieServices.get();
@@ -278,7 +278,7 @@ class ImportContractTest {
                     () -> kieServices.newKieBuilder(fileSystem).buildAll()
                             .getResults().getMessages(Message.Level.ERROR));
             assertThat(errors)
-                    .as("a cold build resolves the sibling global — C-1 says so itself")
+                    .as("a cold build resolves the sibling global - C-1 says so itself")
                     .isEmpty();
 
             KieSession session = kieServices.newKieContainer(releaseId).newKieSession();

@@ -16,7 +16,7 @@ import dev.kierat.drlshell.engine.RuleBase;
 import dev.kierat.drlshell.memory.FactHandleRegistry;
 
 /**
- * T4 (US-19): {@link PatternAddress} in isolation — a real {@link RuleBase}, no {@code Shell},
+ * T4 (US-19): {@link PatternAddress} in isolation - a real {@link RuleBase}, no {@code Shell},
  * the same seam {@code QueryRunnerTest} already established for a component one layer below
  * the command surface.
  */
@@ -116,7 +116,7 @@ class PatternAddressTest {
             + "still addressable by pattern")
     void aConsequenceInsertedFactIsAddressable() throws Exception {
         // Simulates a rule's own consequence: the engine hands back a real, live handle
-        // that never passes through FactHandleRegistry.assign — reconcile is what US-16/20
+        // that never passes through FactHandleRegistry.assign - reconcile is what US-16/20
         // already use to close this gap for /facts; PatternAddress must do the same.
         ruleBase.session().insert(person("Ann", 30));
         ruleBase.session().fireAllRules();

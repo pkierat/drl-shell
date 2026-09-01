@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * {@code ScriptDriver} (US-35, `docs/tasks/M6/us-35.adoc` task T5) — driven against a real
+ * {@code ScriptDriver} (US-35, `docs/tasks/M6/us-35.adoc` task T5) - driven against a real
  * {@link Shell}, streams captured through in-memory {@link StringWriter}s rather than the
  * real process streams `ShadedJarIT`'s own subprocess-level tests exercise; this class
  * proves the driver's own logic (stop/continue, stream routing, confirmation refusal),
@@ -89,7 +89,7 @@ class ScriptDriverTest {
 
         int exitCode = driver.run();
 
-        assertThat(exitCode).as("skipped, not failed — the script ran to completion").isZero();
+        assertThat(exitCode).as("skipped, not failed - the script ran to completion").isZero();
         assertThat(errBuffer.toString()).as("a warning, never an error").isEmpty();
         assertThat(outBuffer.toString()).contains("interactive");
         assertThat(shell.factType("Person")).as("the rest of the script still ran").isNotNull();

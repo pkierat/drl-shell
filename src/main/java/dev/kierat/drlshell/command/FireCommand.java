@@ -1,4 +1,4 @@
-package dev.kierat.drlshell;
+package dev.kierat.drlshell.command;
 
 import java.util.List;
 import java.util.Optional;
@@ -6,41 +6,43 @@ import java.util.function.Supplier;
 
 import org.kie.api.runtime.KieSession;
 
+import dev.kierat.drlshell.Outcome;
+import dev.kierat.drlshell.Shell;
 import dev.kierat.drlshell.engine.RuleBaseInspector;
 import dev.kierat.drlshell.memory.AgendaInspector;
 import dev.kierat.drlshell.memory.AgendaInspector.FireResult;
 import dev.kierat.drlshell.memory.AgendaInspector.RuleFiring;
 
 /**
- * {@code /fire [n] [--agenda-group <g>]} (US-21, US-22): runs the agenda through {@link
- * AgendaInspector}, mapped to {@link Outcome.RulesFired}/{@link Outcome.FireFailed} for the
- * plain form, {@link Outcome.AgendaGroupFired}/{@link Outcome.AgendaGroupFireFailed} for the
- * grouped one. By the time this command can be reached, every rule installation has already
- * been made safe by {@code Shell.primeAgendaIfSafe} (US-21 task T2) — this command is never the
- * place C-10's workaround is reasoned about.
+ * {@code /fire [n] [--agenda-group <g>]}: runs the agenda through {@link AgendaInspector},
+ * mapped to {@link Outcome.RulesFired}/{@link Outcome.FireFailed} for the plain form, {@link
+ * Outcome.AgendaGroupFired}/{@link Outcome.AgendaGroupFireFailed} for the grouped one. By the
+ * time this command can be reached, every rule installation has already been made safe by
+ * {@code Shell.primeAgendaIfSafe} - this command never has to reason about priming the agenda
+ * itself.
  *
- * <p>Never touches {@code FactHandleRegistry} or calls {@code session.insert} itself — any
+ * <p>Never touches {@code FactHandleRegistry} or calls {@code session.insert} itself - any
  * mutation this command causes is only whatever the fired consequences themselves do, which is
  * the entire point of the command, not a side effect to guard against.
  *
  * <p>{@code --agenda-group <g>} sets focus only after confirming some rule actually declares
- * {@code g} ({@code RuleBaseInspector}, already built for {@code /rules}) — an unknown group
- * fires nothing and never touches focus at all (the story's own "a warning states that the
- * group has no rules; nothing fires").
+ * {@code g} ({@code RuleBaseInspector}, already built for {@code /rules}) - an unknown group
+ * fires nothing and never touches focus at all: a warning states that the group has no rules,
+ * and nothing fires.
  */
 final class FireCommand implements ShellCommand {
 
     private static final String AGENDA_GROUP_FLAG = "--agenda-group";
 
-    // D-22: a Supplier, never the KieSession itself. A session captured at construction goes on
-    // being addressed after the live one is replaced — silently, because a discarded session
-    // that has not been disposed still accepts every call (C-21).
+    // A Supplier, never the KieSession itself. A session captured at construction goes on being
+    // addressed after the live one is replaced - silently, because a discarded session that
+    // has not been disposed still accepts every call.
     private final Supplier<KieSession> sessionSupplier;
     private final RuleBaseInspector ruleBaseInspector;
 
-    FireCommand(Supplier<KieSession> session, RuleBaseInspector ruleBaseInspector) {
-        this.sessionSupplier = session;
-        this.ruleBaseInspector = ruleBaseInspector;
+    FireCommand(Shell shell) {
+        this.sessionSupplier = shell::session;
+        this.ruleBaseInspector = shell.ruleBaseInspector();
     }
 
     @Override
@@ -79,8 +81,8 @@ final class FireCommand implements ShellCommand {
         if (!trimmed.isEmpty()) {
             Optional<Integer> parsed = parseBound(trimmed);
             if (parsed.isEmpty()) {
-                // A located NoOp naming the problem (P-10), not a silent fallback to unbounded.
-                return new Outcome.NoOp("'" + trimmed + "' is not a valid activation bound — expected a non-negative integer");
+                // A located NoOp naming the problem, not a silent fallback to unbounded.
+                return new Outcome.NoOp("'" + trimmed + "' is not a valid activation bound - expected a non-negative integer");
             }
             bound = AgendaInspector.Bound.of(parsed.get());
         }
@@ -103,7 +105,7 @@ final class FireCommand implements ShellCommand {
         boolean groupDeclared = ruleBaseInspector.rules().stream()
                 .anyMatch(rule -> group.equals(rule.agendaGroup()));
         if (!groupDeclared) {
-            return new Outcome.NoOp("no rule declares agenda group \"" + group + "\" — nothing fires");
+            return new Outcome.NoOp("no rule declares agenda group \"" + group + "\" - nothing fires");
         }
 
         session().getAgenda().getAgendaGroup(group).setFocus();
@@ -137,7 +139,7 @@ final class FireCommand implements ShellCommand {
         return firings.stream().map(f -> new Outcome.RuleFiring(f.ruleName(), f.count())).toList();
     }
 
-    /** The live session, resolved afresh at every use — D-22. */
+    /** The live session, resolved afresh at every use. */
     private KieSession session() {
         return sessionSupplier.get();
     }

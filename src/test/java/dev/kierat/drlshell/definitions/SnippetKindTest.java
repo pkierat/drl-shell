@@ -18,7 +18,7 @@ class SnippetKindTest {
 
     @Test
     @DisplayName("T2's own first failing test: DECLARE's filter keyword is 'types', not "
-            + "'declares' — the one mapping that breaks the otherwise-regular 'add an s' pattern")
+            + "'declares' - the one mapping that breaks the otherwise-regular 'add an s' pattern")
     void declareFiltersOnTypesNotDeclares() {
         assertThat(SnippetKind.DECLARE.filterKeyword()).isEqualTo("types");
         assertThat(SnippetKind.DECLARE.label()).isEqualTo("type");

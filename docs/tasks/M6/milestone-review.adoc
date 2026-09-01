@@ -20,27 +20,27 @@ criterion promise that no test actually asserts?*
 This milestone is the first since M1 whose hard parts are not `C-1`–`C-21`: none of `US-30`,
 `US-35` or `US-32` touch the rule-base layer at all, and the milestone plan said so in advance
 (`<<new-architecture>>`'s own framing). What it touches instead is this project's own
-line-classification code — `Shell.classifyFresh`, `Shell.continueBuffering`,
-`InputClassifier`, and the two drivers that feed lines into them — and that is exactly where
+line-classification code - `Shell.classifyFresh`, `Shell.continueBuffering`,
+`InputClassifier`, and the two drivers that feed lines into them - and that is exactly where
 this review's one real finding was.
 
 Two findings. The first is a genuine, shipped code defect, reproduced against the real
 `InteractiveDriver` and seen failing before it was fixed: interactively-typed lines lost their
 leading indentation before `Shell.execute` ever saw them, silently breaking `/list <id>`'s own
 "verbatim, ready to copy" promise (`US-26`) and `/save`'s fidelity for any indented `rule` or
-`declare` block typed at the prompt. This was not a surprise the milestone plan missed — it
+`declare` block typed at the prompt. This was not a surprise the milestone plan missed - it
 measured the identical symptom directly against the shipped `0.5.0` jar
 (`<<m-content>>`, "Is `/list <id>`'s 'verbatim' source verbatim? No.") and explicitly left it
 for `US-30` to "fix or state" (`<<p1-note>>`). Neither `US-30` nor `US-35` did either, and it
 went unnoticed because no story's own acceptance criteria exercise an *interactively typed*,
-indented multi-line definition — every acceptance suite for this milestone drives `Shell`
+indented multi-line definition - every acceptance suite for this milestone drives `Shell`
 directly with already-dedented strings, or reads a file, and only `/open`'s and
 `ScriptDriver`'s own paths (which never had this defect) are file-backed.
 
 The second finding is `CLAUDE.md` itself, the same class of gap `docs/tasks/M4/
 milestone-review.adoc` and `docs/tasks/M5/milestone-review.adoc` each found in
 `docs/solution-design.adoc`: the milestone plan's own "Documents this milestone must amend"
-table named a specific, concrete addition — "a new short section on the *input* layer" — and
+table named a specific, concrete addition - "a new short section on the *input* layer" - and
 neither `US-30`'s nor `US-35`'s own commit added it, even though both stories' own load-bearing
 lessons (the positional comment rule, the narrowed `continueBuffering` guard) were exactly what
 that section was supposed to hold.
@@ -53,7 +53,7 @@ running the code (`P-3`), and each finding names the reproduction that produced 
 ====
 *Disposition (2026-08-31): both findings addressed.* `InteractiveDriver.run()` now hands
 `Shell.execute` the raw line JLine returned, stripping only a local copy for its own `/exit`
-and blank-line checks — every classification `Shell`/`InputClassifier` already perform strips
+and blank-line checks - every classification `Shell`/`InputClassifier` already perform strips
 their own local copy before matching, so this changes no classification, only what survives
 into the stored snippet. `InteractiveDriverTest` (new) pins it, built against a real `Shell`
 through an in-memory JLine `Terminal`, and was watched failing against the pre-fix code first
@@ -65,7 +65,7 @@ positional comment rule, the narrowed `continueBuffering` guard, the "a line rea
 `Shell.execute` must be the line the author wrote" invariant this finding is itself an instance
 of, and `ScriptRunner`'s own structural command-versus-definition judgement.
 `docs/solution-design.adoc`'s Revision History gained the `US-32` row its own commit was
-supposed to add — present, so this milestone did not repeat `docs/tasks/M4/
+supposed to add - present, so this milestone did not repeat `docs/tasks/M4/
 milestone-review.adoc`'s `f2` / `docs/tasks/M5/milestone-review.adoc`'s `f6` a third time.
 ====
 
@@ -74,18 +74,18 @@ milestone-review.adoc`'s `f2` / `docs/tasks/M5/milestone-review.adoc`'s `f6` a t
 Every `Then`/`And` line in `US-30`'s, `US-35`'s and `US-32`'s own scenarios (as amended per the
 milestone plan's own `<<p1-note>>`), checked against an actual assertion:
 
-* `US-30`: `src/test/resources/features/load-definitions-from-a-file.feature` — all seven
+* `US-30`: `src/test/resources/features/load-definitions-from-a-file.feature` - all seven
   scenarios, including the `/save` → `/open` round trip ("A file this shell itself wrote can be
   read back") and the located-failure scenario, both traced to `LoadDefinitionsSteps` and
   `OpenCommandTest`-adjacent unit coverage. No gap found.
-* `US-35`: no `.feature` file — correctly so, and stated as such in `ShadedJarIT`'s own
+* `US-35`: no `.feature` file - correctly so, and stated as such in `ShadedJarIT`'s own
   Javadoc, since every scenario needs a real process boundary (exit status, stream separation)
   no `Shell`-level Cucumber step can observe. `ShadedJarIT` and `ScriptDriverTest` between them
   cover every scenario in scope: `-f` runs and exits without hanging (a real timeout, `P-9`),
   the stdout/stderr split, `--keep-going`, no banner or prompt on a pipe, comments/blank lines
   ignored, a missing `-f` file failing before any `Shell` is built, and the confirmation
   hazard refused for both `/drop` and `/save`. No gap found.
-* `US-32`: the same reasoning as `US-35` — "Startup options" and "Start with a DRL file
+* `US-32`: the same reasoning as `US-35` - "Startup options" and "Start with a DRL file
   preloaded" (`US-01`) both need a real process (picocli's own option parsing, an absent
   terminal). `ShadedJarIT` gained eight cases this story
   (`docs/tasks/M6/us-32.adoc`'s own `<<measurements>>` table lists all eight), covering a
@@ -95,11 +95,11 @@ milestone plan's own `<<p1-note>>`), checked against an actual assertion:
   JBang" remain untestable at this level for the same reason `US-35`'s own review of `US-01`'s
   "Cold start" scenario already accepted: a genuine interactive terminal is not observable from
   a subprocess whose stdin is always a pipe (`P-9`'s own tests-must-not-depend-on-a-real-TTY
-  reading). No new gap found — this is the pre-existing, already-documented limit, not one this
+  reading). No new gap found - this is the pre-existing, already-documented limit, not one this
   story introduced.
 
 `mvn clean verify` is green under both engine profiles; `ShadedJarIT` gained nine cases this
-milestone (eight `US-32`'s own, one — `nothingPrecedesTheShellsOwnOutput` — closing a
+milestone (eight `US-32`'s own, one - `nothingPrecedesTheShellsOwnOutput` - closing a
 coverage gap left by `US-35`, described below) and lost exactly one, the test that pinned
 `--drl`/`--classpath`'s now-obsolete "not implemented" refusal.
 
@@ -109,20 +109,20 @@ interactive definition
 *Severity:* real, user-visible, silent. *Where:* `InteractiveDriver.run()`,
 present since `US-01`, unrelated to any of this milestone's own three stories' direct scope.
 
-*Reproduction.* Typed interactively — `declare Person` / four-space-indented `name : String` /
-`end` — then `/list 1`. Expected (and what `US-26`'s own Gherkin promises): the stored source
+*Reproduction.* Typed interactively - `declare Person` / four-space-indented `name : String` /
+`end` - then `/list 1`. Expected (and what `US-26`'s own Gherkin promises): the stored source
 "verbatim, ready to copy", indentation included. Actual, before this fix: the field line came
-back `name : String`, flush against the left margin — the same defect the milestone plan's own
+back `name : String`, flush against the left margin - the same defect the milestone plan's own
 `<<m-content>>` table measured directly against the shipped `0.5.0` jar, phrased as a question
 ("Is `/list <id>`'s 'verbatim' source verbatim? No.") and left open for `US-30` to resolve one
 way or the other.
 
 *Root cause.* `InteractiveDriver.run()` computed `String input = line.strip();` immediately
-after `reader.readLine(...)` returned, then called `shell.execute(input)` — the stripped copy,
+after `reader.readLine(...)` returned, then called `shell.execute(input)` - the stripped copy,
 never the original. Every classification point inside `Shell`/`InputClassifier`
 (`isIgnorable`, `continueBuffering`, `handleCommand`, `InputClassifier.classify`) already
 strips its *own* local copy before matching, and `SnippetBuffer.append`/`buffer.start` store
-whatever raw string they were handed — so `Shell` was always ready to receive an unstripped
+whatever raw string they were handed - so `Shell` was always ready to receive an unstripped
 line correctly; `InteractiveDriver` simply never gave it one. `/open` (`US-30`) and
 `ScriptDriver` (`US-35`) never had this defect, because `Files.readAllLines` and a piped
 `BufferedReader.lines()` never call `String.strip()` on what they hand to `Shell.execute`.
@@ -132,13 +132,13 @@ project submits already-dedented multi-line strings directly via `fixture.submit
 `shell.execute(...)`, never through a simulated keystroke-by-keystroke `LineReader`. `US-30`'s
 own feature file reads a file (never affected); `US-35`'s own suite drives `ScriptDriver`
 directly (never affected). `InteractiveDriver` itself had no dedicated test at all before this
-review — every prior story that touched it (`US-01`, `US-02`, `US-11a`) tested its own
+review - every prior story that touched it (`US-01`, `US-02`, `US-11a`) tested its own
 narrower concern (the banner, `/exit`, live `table.max-width`) without a multi-line, indented
 definition in the script.
 
 *Fix.* `InteractiveDriver.run()` now strips only a local copy, for the `/exit` and blank-line
 checks this class alone needs, and hands `Shell.execute` the line JLine actually returned.
-`InteractiveDriverTest.indentationSurvivesIntoTheStoredSnippet` — new — drives a real `Shell`
+`InteractiveDriverTest.indentationSurvivesIntoTheStoredSnippet` - new - drives a real `Shell`
 through an in-memory JLine `Terminal` built over fixed input bytes, and was watched failing
 against the pre-fix code (`P-2`): the assertion on `/list 1`'s own `SnippetShown.source()`
 failed to find the indented field line. Confirmed passing after the fix, and the full suite
@@ -147,7 +147,7 @@ profiles, so the fix changes no other classification.
 
 *Why this belongs to the milestone review rather than to `US-32`.* The defect predates every
 story in this milestone and is not in scope for any of `US-30`'s, `US-35`'s or `US-32`'s own
-acceptance criteria — none of the three promise anything about interactive indentation. It
+acceptance criteria - none of the three promise anything about interactive indentation. It
 surfaces here only because the milestone plan's own measurement pass happened to notice the
 symptom while investigating a different, in-scope defect (the mid-snippet comment deletion),
 and explicitly deferred a decision on it that neither subsequent story commit revisited.
@@ -161,7 +161,7 @@ comment rule, the `continueBuffering` guard, and the rule that a line reaching `
 must be the line the author wrote."*
 
 *What was actually there before this review.* A prose paragraph under "M6 is under way" naming
-`US-30`'s own comment-guard fix, embedded in that story's own bullet list — accurate as far as
+`US-30`'s own comment-guard fix, embedded in that story's own bullet list - accurate as far as
 it went, but not the dedicated section the milestone plan asked for, and not placed where a
 future author touching `Shell.classifyFresh`/`continueBuffering`/`InputClassifier` would look
 for it (the existing "Before touching the rule-base layer" section is exactly that shape, for
@@ -173,18 +173,18 @@ silently dropped between the plan and the shipped commit.
 *Fix.* `CLAUDE.md` gained "Before touching the input layer", placed immediately before
 "Before touching the rule-base layer" (mirroring that section's own role, one layer up),
 covering the positional comment rule, the narrowed `continueBuffering` guard, the
-"a line reaching `Shell.execute` must be the line the author wrote" invariant — Finding 1 above
-is the concrete instance this line now names — and `ScriptRunner`'s own structural
+"a line reaching `Shell.execute` must be the line the author wrote" invariant - Finding 1 above
+is the concrete instance this line now names - and `ScriptRunner`'s own structural
 command-versus-definition judgement.
 
 == A gap this review closed without a defect behind it
 
-Not a finding — nothing was broken — but worth recording so the next reviewer does not
+Not a finding - nothing was broken - but worth recording so the next reviewer does not
 rediscover it as one. `US-35`'s own Definition of Done required "nothing is printed before the
 first line of the shell's own output... proven by asserting on the *whole* captured stream, not
 by searching it for an expected string." The fix (`simplelogger.properties`, raising
 `org.drools.compiler.kie.builder.impl.KieProject`'s own logger threshold) shipped correctly
-with `US-35`, confirmed by hand at the time — but no `ShadedJarIT` case ever asserted it at the
+with `US-35`, confirmed by hand at the time - but no `ShadedJarIT` case ever asserted it at the
 process boundary the Definition of Done specifically named. `ShadedJarIT
 .nothingPrecedesTheShellsOwnOutput` (new, added alongside `US-32`'s own cases since this
 story's own work already required rebuilding and re-running the whole suite) closes it:
@@ -194,7 +194,7 @@ than searched.
 == Definition of Done, Rechecked
 
 Every checklist line in `milestone-a-reproducible-session.adoc`'s own Definition of Done now
-holds, with the two findings above folded in. Not reproduced item-by-item here — `us-30.adoc`,
+holds, with the two findings above folded in. Not reproduced item-by-item here - `us-30.adoc`,
 `us-35.adoc` and `us-32.adoc` each already carry their own story-level Definition of Done,
 checked at the time; this review adds nothing to any of them beyond the two findings, since no
 new scenario was found unbuilt.

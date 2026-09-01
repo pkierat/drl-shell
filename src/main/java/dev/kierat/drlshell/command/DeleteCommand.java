@@ -1,4 +1,4 @@
-package dev.kierat.drlshell;
+package dev.kierat.drlshell.command;
 
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -9,59 +9,57 @@ import java.util.function.Supplier;
 import org.kie.api.runtime.KieSession;
 import org.kie.api.runtime.rule.FactHandle;
 
+import dev.kierat.drlshell.Outcome;
+import dev.kierat.drlshell.PatternAddress;
+import dev.kierat.drlshell.Shell;
 import dev.kierat.drlshell.definitions.PreambleBuilder;
 import dev.kierat.drlshell.engine.RuleBase;
 import dev.kierat.drlshell.memory.FactCodec;
 import dev.kierat.drlshell.memory.FactHandleRegistry;
 
 /**
- * {@code /delete $N [$M ...] | <pattern> | --all [<pattern>]} (US-18, US-19): the first
- * command to remove an entry from {@link FactHandleRegistry} rather than only ever add one.
+ * {@code /delete $N [$M ...] | <pattern> | --all [<pattern>]}: the first command to remove an
+ * entry from {@link FactHandleRegistry} rather than only ever add one.
  *
  * <p>A multi-id delete resolves every token first ({@link FactHandleRegistry#resolve}, purely
- * read-only) and retracts nothing until every one resolves — the same all-or-nothing
- * discipline {@code InsertCommand} already applies to a multi-value {@code /insert} (P-6): one
+ * read-only) and retracts nothing until every one resolves - the same all-or-nothing
+ * discipline {@code InsertCommand} already applies to a multi-value {@code /insert}: one
  * unknown handle among several rejects the whole command, retracting none of the others. A
- * repeated id is deduplicated in first-occurrence order rather than double-processed
- * (docs/user-stories.adoc US-18 amendment, task T1).
+ * repeated id is deduplicated in first-occurrence order rather than double-processed.
  *
- * <p>A pattern (US-19) reduces to one or more {@link FactHandleRegistry.Entry} through {@link
- * PatternAddress} first — this class never resolves a pattern itself — and the resulting
+ * <p>A pattern reduces to one or more {@link FactHandleRegistry.Entry} through {@link
+ * PatternAddress} first - this class never resolves a pattern itself - and the resulting
  * entries run through the identical retraction path {@code $N} already uses. Zero matches is a
- * warning-shaped {@code NoOp}, per the story's own wording; more than one match without
- * {@code --all} refuses the whole command and lists the matching ids, the same all-or-nothing
- * discipline the {@code $N} path already follows.
+ * warning-shaped {@code NoOp}; more than one match without {@code --all} refuses the whole
+ * command and lists the matching ids, the same all-or-nothing discipline the {@code $N} path
+ * already follows.
  *
  * <p>Each fact's fields are read through {@link FactCodec#fieldsOf} <em>before</em> the
- * session-level delete: a handle's object cannot be read back once retracted, the same
- * ordering lesson C-13 (solution-design.adoc) forces on US-14's later redeclare-retraction.
- * {@code /delete --all}, alone or scoped to a pattern, never reports individual values, only
- * the count, per the story's own wording — and never touches a definition, only
- * {@code KieSession.delete}.
+ * session-level delete: a handle's object cannot be read back once retracted. {@code /delete
+ * --all}, alone or scoped to a pattern, never reports individual values, only the count - and
+ * never touches a definition, only {@code KieSession.delete}.
  */
 final class DeleteCommand implements ShellCommand {
 
     private final FactHandleRegistry factHandleRegistry;
     private final FactCodec factCodec;
-    // D-22: a Supplier, never the KieSession itself. A session captured at construction goes on
-    // being addressed after the live one is replaced — silently, because a discarded session
-    // that has not been disposed still accepts every call (C-21).
+    // A Supplier, never the KieSession itself. A session captured at construction goes on being
+    // addressed after the live one is replaced - silently, because a discarded session that
+    // has not been disposed still accepts every call.
     private final Supplier<KieSession> sessionSupplier;
-    // D-22: a Supplier, never the RuleBase itself — a rule base captured at construction is the
-    // one /reset would have thrown away.
+    // A Supplier, never the RuleBase itself - a rule base captured at construction is the one
+    // /reset would have thrown away.
     private final Supplier<RuleBase> ruleBaseSupplier;
     private final Runnable primeIfSafe;
     private final Supplier<PreambleBuilder.Preamble> preambleSupplier;
 
-    DeleteCommand(FactHandleRegistry factHandleRegistry, FactCodec factCodec,
-            Supplier<KieSession> session, Supplier<RuleBase> ruleBase, Runnable primeIfSafe,
-            Supplier<PreambleBuilder.Preamble> preambleSupplier) {
-        this.factHandleRegistry = factHandleRegistry;
-        this.factCodec = factCodec;
-        this.sessionSupplier = session;
-        this.ruleBaseSupplier = ruleBase;
-        this.primeIfSafe = primeIfSafe;
-        this.preambleSupplier = preambleSupplier;
+    DeleteCommand(Shell shell) {
+        this.factHandleRegistry = shell.factHandleRegistry();
+        this.factCodec = shell.factCodec();
+        this.sessionSupplier = shell::session;
+        this.ruleBaseSupplier = shell::ruleBase;
+        this.primeIfSafe = shell::primeAgendaIfSafe;
+        this.preambleSupplier = shell::rulePreamble;
     }
 
     @Override
@@ -115,8 +113,8 @@ final class DeleteCommand implements ShellCommand {
             }
         }
         if (!unresolved.isEmpty()) {
-            // Nothing below this point has run yet — no handle has been deleted, no id
-            // released — so returning here leaves the session exactly as it was (P-6).
+            // Nothing below this point has run yet - no handle has been deleted, no id
+            // released - so returning here leaves the session exactly as it was.
             return rejected("these handles are unknown or have been retracted: "
                     + String.join(", ", unresolved), trimmed);
         }
@@ -134,7 +132,7 @@ final class DeleteCommand implements ShellCommand {
                     new Outcome.NoOp("'" + pattern + "' matches 0 facts");
             case PatternAddress.Resolution.Ambiguous(var matchingIds) -> rejected(
                     "'" + pattern + "' matches " + matchingIds.size() + " facts ("
-                            + PatternAddress.idsText(matchingIds) + ") — use --all to act on all of them",
+                            + PatternAddress.idsText(matchingIds) + ") - use --all to act on all of them",
                     pattern);
             case PatternAddress.Resolution.Invalid(var message) -> rejected(message, pattern);
             case PatternAddress.Resolution.Resolved(var entries) ->
@@ -162,14 +160,13 @@ final class DeleteCommand implements ShellCommand {
     }
 
     /**
-     * US-18's "working memory is emptied and the number of retracted facts is reported" — where
+     * "Working memory is emptied and the number of retracted facts is reported" - where
      * <em>the session</em>, not this registry, is the authority on what working memory holds.
-     * Trusting the registry alone got both halves of that sentence wrong, in opposite
-     * directions:
+     * Trusting the registry alone gets both halves of that wrong, in opposite directions:
      *
      * <ul>
      *   <li>A fact a rule's own consequence <em>inserted</em> never passes through {@link
-     *       FactHandleRegistry#assign}, so it was neither deleted nor counted — working memory
+     *       FactHandleRegistry#assign}, so it was neither deleted nor counted - working memory
      *       was not emptied, and said it was. Reconciling first closes that, the same discipline
      *       {@code FactsCommand} already applies before reading.
      *   <li>A fact a consequence <em>retracted</em> leaves its id mapped to a handle that names
@@ -201,27 +198,25 @@ final class DeleteCommand implements ShellCommand {
     /**
      * Whether {@code handle} still names a live fact. A registry entry can outlive the fact it
      * points at: a rule's own consequence can call {@code delete($p)}, retracting the fact
-     * without ever passing through this shell, and {@link FactHandleRegistry} — deliberately
-     * session-unaware, and whose {@code reconcile} only ever <em>adds</em> — goes on mapping
+     * without ever passing through this shell, and {@link FactHandleRegistry} - deliberately
+     * session-unaware, and whose {@code reconcile} only ever <em>adds</em> - goes on mapping
      * {@code $n} to a handle {@code KieSession.getObject} now answers {@code null} for.
      *
-     * <p>Both US-17's and US-18's own "reject an unknown handle" scenarios already cover this:
-     * "unknown <em>or has been retracted</em>", "an id that is not live". Only the never-assigned
-     * half was ever exercised. The retracted half reached {@code FactCodec} with a {@code null}
-     * fact and threw a raw {@code NullPointerException} that propagated out of
-     * {@code Shell.execute} and terminated the shell, taking the whole session with it — the
-     * worst possible reading of P-6. Found driving the shaded jar while building D-22.
+     * <p>Left unchecked, the retracted case reaches {@code FactCodec} with a {@code null} fact
+     * and throws a raw {@code NullPointerException} that propagates out of
+     * {@code Shell.execute} and terminates the shell, taking the whole session with it - this
+     * check is what turns that into an ordinary "unknown or has been retracted" rejection.
      */
     private boolean isLive(FactHandle handle) {
         return session().getObject(handle) != null;
     }
 
-    /** The live session, resolved afresh at every use — D-22. */
+    /** The live session, resolved afresh at every use. */
     private KieSession session() {
         return sessionSupplier.get();
     }
 
-    /** The live rule base, resolved afresh at every use — D-22. */
+    /** The live rule base, resolved afresh at every use. */
     private RuleBase ruleBase() {
         return ruleBaseSupplier.get();
     }

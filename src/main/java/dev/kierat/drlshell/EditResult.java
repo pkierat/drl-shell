@@ -1,12 +1,12 @@
 package dev.kierat.drlshell;
 
 /**
- * What happened when an {@link EditorInvoker} tried to hand text to an external editor
- * (US-13). Three shapes, not a boolean plus a string, because {@code EditCommand} treats
- * each one differently: {@link Edited} triggers a resubmission, {@link Unchanged} triggers
- * nothing, and {@link Unavailable} preserves whatever was pending exactly as it was.
+ * What happened when an {@link EditorInvoker} tried to hand text to an external editor.
+ * Three shapes, not a boolean plus a string, because {@code EditCommand} treats each one
+ * differently: {@link Edited} triggers a resubmission, {@link Unchanged} triggers nothing,
+ * and {@link Unavailable} preserves whatever was pending exactly as it was.
  */
-sealed interface EditResult {
+public sealed interface EditResult {
 
     /** The editor exited and the file's content differs from what it was given. */
     record Edited(String content) implements EditResult {}

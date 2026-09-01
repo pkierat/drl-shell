@@ -11,12 +11,12 @@ import dev.kierat.drlshell.Outcome;
  *
  * <p>Reuses {@code DeclareFactTypesSteps}' {@code "a type {string} has already been declared:"}
  * and {@code "I enter a complete {string} block:"} steps, and {@code InsertFactsSteps}'
- * {@code "I type {string}"} step — none is this story's own concern to redefine.
+ * {@code "I type {string}"} step - none is this story's own concern to redefine.
  *
  * <p>Written after {@code QueryCommand} already dispatches a named invocation for real: the
  * same deviation from {@code P-2}'s own "written first" discipline {@code QueryFactsSteps} and
  * {@code DefineNamedQueriesSteps} already name, and for the same reason. What still holds is
- * that every scenario here was watched failing — undefined, for every step this class defines —
+ * that every scenario here was watched failing - undefined, for every step this class defines -
  * before this class existed (confirmed directly: 8 scenarios, all failing with
  * {@code UndefinedStepException}, every other feature in the suite unaffected), and run and
  * seen to pass against the real implementation afterwards, not merely written and assumed
@@ -39,7 +39,7 @@ public class RunNamedQueriesSteps {
     public void resultsAreShownAsATableWithOneColumnPerBoundDeclaration() {
         assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.QueryResult.class, result -> {
             assertThat(result.columns())
-                    .as("minAge was bound to a real value, not a hole — noise, not a column")
+                    .as("minAge was bound to a real value, not a hole - noise, not a column")
                     .containsExactly("$p");
             assertThat(result.rows()).hasSize(1);
             assertThat(result.rows().get(0).cells())
@@ -81,7 +81,7 @@ public class RunNamedQueriesSteps {
     @Then("no query is run")
     public void noQueryIsRun() {
         // P-6: nothing here could touch working memory regardless (the "Queries never mutate"
-        // scenario already proves that for a query that *does* run) — this step's own job is
+        // scenario already proves that for a query that *does* run) - this step's own job is
         // only the shape of the rejection.
         assertThat(fixture.lastOutcome()).isInstanceOf(Outcome.Rejected.class);
     }
@@ -91,7 +91,7 @@ public class RunNamedQueriesSteps {
         long before = fixture.shell().session().getFactCount();
         assertThat(before).isEqualTo(1);
         assertThat(fixture.shell().session().fireAllRules())
-                .as("a named query never inserts, deletes or updates — nothing for /fire to do")
+                .as("a named query never inserts, deletes or updates - nothing for /fire to do")
                 .isZero();
         assertThat(fixture.shell().session().getFactCount()).isEqualTo(before);
     }

@@ -7,7 +7,7 @@
 # than re-derived, since this story's own scenario names it as its own regression proof: neither
 # slot's guard may fire on the other's correctly-used operator.
 #
-# "The shell never guesses" is a whole-document invariant, not a single input — proven here as
+# "The shell never guesses" is a whole-document invariant, not a single input - proven here as
 # one closing scenario across /insert, /delete and /update rather than as three near-duplicate
 # ones, since duplicating it three times would prove the same thing three times over.
 Feature: Distinguish assignment from comparison

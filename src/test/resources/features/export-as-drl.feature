@@ -1,7 +1,7 @@
 # Acceptance criteria transcribed from docs/user-stories.adoc, US-29 (as amended by task T1,
 # docs/tasks/M3/us-29.adoc). "I save {string}" resolves its filename against a scenario-scoped
 # temporary directory (ExportAsDrlSteps' own concern), never this project's own source tree,
-# so a failing assertion cannot leave a stray file behind in the repository — the one place
+# so a failing assertion cannot leave a stray file behind in the repository - the one place
 # this suite paraphrases "/save rules.drl" rather than reusing the shared "I type" step, for
 # that isolation alone; the command actually submitted is still exactly "/save <path>".
 Feature: Export the definitions as DRL

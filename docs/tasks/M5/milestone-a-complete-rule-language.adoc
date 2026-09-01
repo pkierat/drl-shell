@@ -38,7 +38,7 @@ M4's own deferral table names this milestone and assigns it a bill:
 
 [quote]
 ____
-`US-11` globals, `US-09` functions, `US-10`/`US-23` named queries — Epic B's other three
+`US-11` globals, `US-09` functions, `US-10`/`US-23` named queries - Epic B's other three
 constructs, and the reason to hold them is now *measured* rather than thematic: `C-1` is a
 globals constraint, so `US-11` is the story that must build preamble invalidation and pay for
 `<<refire>>`'s re-activation.
@@ -47,14 +47,14 @@ ____
 That is still the right reading, and <<measurements>> confirms the central claim: functions
 behave like imports and cost nothing, globals behave like globals and cost the most. But the
 measurements also move three things M4 could only guess at, and one of them makes `US-11`
-*cheaper* than the design currently assumes — see <<d3-correction>>.
+*cheaper* than the design currently assumes - see <<d3-correction>>.
 
 The competing candidate was the `US-30`/`US-35`/`US-32` script-and-file milestone, deferred
 since M3 as "one primitive wearing three surfaces". It waits again, and for M4's own stated
 reason, now with more force: *a real project's `.drl` file opens with globals, functions and
 queries in it.* `/open` shipped before this milestone could load a fraction of a real file and
 would have to be revisited the moment this one landed. It also gets a second thing by waiting
-— `US-35`'s own worked example in `docs/user-stories.adoc` ends with a `/query`, which the
+- `US-35`'s own worked example in `docs/user-stories.adoc` ends with a `/query`, which the
 shell cannot run today.
 
 [#the-defect]
@@ -90,17 +90,17 @@ drl> /eval 2 + 2
 drl> 2 + 2
 not a command or a recognized definition: 2 + 2                 <4>
 ----
-<1> The `SnippetKind` enum constant in capitals — the exact `P-15` defect M4's own plan
+<1> The `SnippetKind` enum constant in capitals - the exact `P-15` defect M4's own plan
     called out as callout 2 of *its* reproduced transcript (`IMPORT is not supported yet`).
     `US-06` deleted that branch for imports only; three kinds still reach it. This is not a
     wording fix: the branch must go, because after this milestone there is no kind left for it
     to catch, and `P-12`'s exhaustive `switch` should be what proves that at compile time.
 <2> The classifier is not the problem, and this is the milestone's cheapest good news.
     `InputClassifier` buffers the query across three lines, completes it on the top-level
-    `end`, and classifies it correctly — then `Shell.submit` drops it. `FUNCTION` completion
+    `end`, and classifies it correctly - then `Shell.submit` drops it. `FUNCTION` completion
     is already distinct too (`braceBodyClosed`, not `topLevelEnd`, so a function is not
     reported complete at its signature). No classifier work is in this milestone.
-<3> *The worst line in the transcript.* `/query adults(18)` is not refused — it is silently
+<3> *The worst line in the transcript.* `/query adults(18)` is not refused - it is silently
     read as an *ad-hoc pattern* (`US-24`) and the author is told their query name is an
     unresolvable fact type. There is no named-query path at all, and the ad-hoc path is happy
     to swallow a call that was never a pattern. `P-10`: the diagnostic points away from the
@@ -122,14 +122,14 @@ Two amendments, both forced by measurement rather than by taste, and one deletio
 | *"Redefine a function ... rules that call it use the new behaviour on the next `/fire`"* is
   half false, measured (<<fn-redefinition>>). A rule that has already fired over a fact does
   *not* re-activate when a function it calls is redefined: the next `fireAllRules()` returns
-  `0`. A *new* match does use the new behaviour — verified, `twice(7)` returned `700` after
+  `0`. A *new* match does use the new behaviour - verified, `twice(7)` returned `700` after
   the redefinition. The scenario must say which of the two it means before a test is written
   against it, or `P-2`'s failing test will be written against a promise the engine does not
   keep.
 
 | `US-09`
-| *"Call a function directly — `/eval discount(100, 0.2)`"* is buildable, but not the way
-  "MVEL for `/eval`" assumes — `user-stories.adoc` Appendix C item 6 and
+| *"Call a function directly - `/eval discount(100, 0.2)`"* is buildable, but not the way
+  "MVEL for `/eval`" assumes - `user-stories.adoc` Appendix C item 6 and
   `solution-design.adoc`'s Open Questions item 6, which both record it as *resolved*. A DRL
   function is not reachable from MVEL at all, and there is no class to reach it through. The
   story text survives; the design decision behind it does not. See <<eval>>.
@@ -137,15 +137,15 @@ Two amendments, both forced by measurement rather than by taste, and one deletio
 
 Three things that look like amendments and are not:
 
-* *`US-11`'s "Unassigned global at fire time"* — "the failure is reported as a rule-execution
-  error naming the global; the session remains usable" — is exactly right, and measured
+* *`US-11`'s "Unassigned global at fire time"* - "the failure is reported as a rule-execution
+  error naming the global; the session remains usable" - is exactly right, and measured
   (<<unassigned>>). What the story does not say, and what the *implementation* must, is that
   the failed activation is *consumed*: assigning the global afterwards and firing again does
   nothing. That is a `P-10` reporting duty, not a story change.
 * *`US-23`'s "one column per bound declaration"* looks under-specified next to
   `getIdentifiers()` returning the query's own *parameters* as columns too (<<query-columns>>).
   It is not: "bound declaration" excludes a parameter the author supplied a value for, and
-  includes one they left as a hole — which is precisely what the story's own "Output holes"
+  includes one they left as a hole - which is precisely what the story's own "Output holes"
   scenario asks for. The story is right; the naive implementation is what would be wrong.
 * *`US-11a`'s "Settings survive a reset, globals do not"* needed `/reset` to exist and now it
   does. No amendment; M4 already made this scenario testable and deliberately left it unbuilt.
@@ -161,12 +161,12 @@ Three things that look like amendments and are not:
 | `function ... { }`, `/eval <expr>`, and the bare-expression suggestion. *First, because it
   is the cheapest and it de-risks the rest:* a function needs no preamble and no invalidation
   (<<fn-crossing>>), so it is `US-06`'s import path with a different keyword. It also builds
-  `/eval`, which <<eval>> shows is a *transient query*, not an MVEL call — and that machinery
+  `/eval`, which <<eval>> shows is a *transient query*, not an MVEL call - and that machinery
   (`QueryRunner`, `D-10`) is what `US-23` then reuses.
 
 | `US-10` Define named queries
 | `query "name"(args) ... end`. The fifth `Snippet` subtype. Inherits `/list queries`,
-  `/drop`, `/save` and `/rules`' own query count for free — all four already kind-agnostic,
+  `/drop`, `/save` and `/rules`' own query count for free - all four already kind-agnostic,
   exactly as `US-06` found for imports.
 
 | `US-23` Run a named query
@@ -195,7 +195,7 @@ Three things that look like amendments and are not:
 | Story | Why it waits
 
 | `US-30` `/open`, `US-35` `-f script.dsh`, `US-32`'s startup options
-| Deferred a third time, and for the third time it gets better by waiting — see
+| Deferred a third time, and for the third time it gets better by waiting - see
   <<why-this-milestone>>. *But one part of it is now a live defect rather than an absence:*
   `drlshell -f scenario.dsh` **hangs forever**. `-f` is the one option
   `DrlShell.call` does not list as unimplemented, so it builds a non-system terminal and
@@ -205,16 +205,16 @@ Three things that look like amendments and are not:
   then, the honest one-line fix is to add `-f` to the unimplemented list it was omitted from.
 
 | `US-11b` Distinguish assignment from comparison
-| Epic B, "Must", and *unbuilt* — verified, not assumed: `/insert Person(name == "Ann")`
+| Epic B, "Must", and *unbuilt* - verified, not assumed: `/insert Person(name == "Ann")`
   answers `did you mean 'new Person(name == "Ann")'?`, which is not valid either, and
-  `/delete Person(name = "Ann")` leaks `D-10`'s synthetic query at the user —
+  `/delete Person(name = "Ann")` leaks `D-10`'s synthetic query at the user -
   `[ERR 102] Line 3:12 mismatched input '=' in query`, naming a resource the author never
   wrote and a line number from it. Held out of this milestone because it is a *command
   argument* concern, not a rule-language one, and it belongs with `US-36`'s feedback pass.
   Recorded because this milestone adds query surface and would otherwise widen the leak.
 
 | `US-13` `/edit`
-| Needs `$EDITOR` process control and a terminal suspend/resume — genuinely new architecture,
+| Needs `$EDITOR` process control and a terminal suspend/resume - genuinely new architecture,
   unrelated to anything here.
 
 | `US-22` Fire a single agenda group
@@ -224,7 +224,7 @@ Three things that look like amendments and are not:
   question that can at least be asked. It is not asked here.
 
 | `US-31`/`US-33`/`US-34` history, completion, persistence
-| JLine ergonomics. `US-33` gets cheaper again this milestone — after it there are query
+| JLine ergonomics. `US-33` gets cheaper again this milestone - after it there are query
   names and global names to complete against, which its own scenarios name explicitly.
 |===
 
@@ -244,14 +244,14 @@ Three things that look like amendments and are not:
 
 | `ExpressionEvaluator` (name provisional)
 | `/eval`'s transient query: build `query "$eval$<n>"() $result : Object() from
-  java.util.Collections.singletonList((Object) (<expr>)) end`, run it, remove it — always,
+  java.util.Collections.singletonList((Object) (<expr>)) end`, run it, remove it - always,
   success or failure. Sibling of `QueryRunner`, and a candidate to live inside it: the
   add/run/remove-with-`finally` protocol, the `C-10` priming and the "never a `Snippet`"
   discipline are identical, and duplicating them would give `D-10` two implementations.
 | `US-09`
 
 | A named-query invocation path in `QueryRunner`
-| `session.getQueryResults(name, args...)` — no transient resource, nothing added to the
+| `session.getQueryResults(name, args...)` - no transient resource, nothing added to the
   `KieFileSystem`. Needs argument parsing, hole recognition (`?out`, `_` → `Variable.v`),
   arity checking against `QueryImpl.getParameters()`, and column selection
   (<<query-columns>>).
@@ -259,7 +259,7 @@ Three things that look like amendments and are not:
 
 | Preamble invalidation in `Shell`
 | The mechanism `D-3` has described since M1 and no story has built. On a `global` arriving or
-  changing: rewrite every *rule and query* resource under the new preamble — and *not* declare
+  changing: rewrite every *rule and query* resource under the new preamble - and *not* declare
   resources (`D-13`) and *not* function resources (<<d3-correction>>, new).
 | `US-11`
 
@@ -271,7 +271,7 @@ Three things that look like amendments and are not:
 
 | `Outcome` variants and their `TextRenderer` cases
 | `Defined` already carries `SnippetKind` and a name, so a function and a query may need no
-  new variant at all — a point for each story to settle rather than assume. Genuinely new:
+  new variant at all - a point for each story to settle rather than assume. Genuinely new:
   `Outcome.Evaluated`, `Outcome.GlobalAssigned`, `Outcome.GlobalsListed`,
   `Outcome.SettingsListed`, `Outcome.SettingChanged`, and a rejection variant for a global
   type conflict.
@@ -282,7 +282,7 @@ Three things that look like amendments and are not:
 == What was measured before this plan was written
 
 Run 2026-08-30 against `target/classes` at commit `8d8a30d` (`0.4.0`) on Drools 10.2.0 /
-Java 21, driving `RuleBase` directly — the same rig M4's plan used, so a claim here is
+Java 21, driving `RuleBase` directly - the same rig M4's plan used, so a claim here is
 comparable with a claim there. Recorded so the stories inherit the evidence rather than
 re-deriving it. Every cross-resource claim was run *with a control*: the same DRL with the
 construct removed, because something that compiles for an unrelated reason proves nothing.
@@ -305,10 +305,10 @@ mode; nothing else validates a path.
 |===
 | Question | Measured answer
 
-| A rule's *consequence* calling a function alone in a sibling resource — `C-1`'s exact
+| A rule's *consequence* calling a function alone in a sibling resource - `C-1`'s exact
   failure shape, for a function.
 | *Compiles, installs and fires.* Control, the identical rule with no function defined
-  anywhere: *rejected* — `Rule Compilation error The method twice(int) is undefined for the
+  anywhere: *rejected* - `Rule Compilation error The method twice(int) is undefined for the
   type Rule_r1263293358`. The sibling function did the work.
 
 | The same function used in a rule's *constraint*: `Num(twice(v) > 8)`.
@@ -320,18 +320,18 @@ mode; nothing else validates a path.
 | A function used inside a sibling *query*.
 | *Works.* One row returned.
 
-| A function body referencing a *global* — with the global in the function's own preamble,
+| A function body referencing a *global* - with the global in the function's own preamble,
   and without it as a control.
 | *Rejected both ways,* identically: `Error importing : 'shell.Count.count'`. A DRL function
   cannot see a global at all. See <<d3-correction>>.
 
 | Removing a function a rule depends on.
-| *Rejected and rolled back* — `The method twice(int) is undefined` — the rule survives, the
+| *Rejected and rolled back* - `The method twice(int) is undefined` - the rule survives, the
   fact count is unchanged. The same shape `C-16` found for a depended-on `declare`. Removing
   a function nothing uses succeeds, facts intact.
 
 | Two functions of the same name in two live resources.
-| *Rejected* — so, unlike `C-20`'s silent import rebinding, the compiler does catch this. But
+| *Rejected* - so, unlike `C-20`'s silent import rebinding, the compiler does catch this. But
   see <<fn-diagnostic>>: it catches it with a diagnostic this shell cannot render.
 |===
 
@@ -346,7 +346,7 @@ mode; nothing else validates a path.
   `Class` identity is preserved. Cheap and quiet.
 
 | Does the rule that calls it re-fire with the new behaviour?
-| *No — and this is `US-09`'s amendment.* The next `fireAllRules()` returns `0`. The already
+| *No - and this is `US-09`'s amendment.* The next `fireAllRules()` returns `0`. The already
   matched fact does not re-activate. A *newly inserted* fact does use the new behaviour:
   after redefining `twice` from `n * 2` to `n * 100`, a new fact printed `twice=700`.
 
@@ -380,27 +380,27 @@ mode; nothing else validates a path.
 | *Runs.* One matching row of two facts. `hasQuery("adults")` is true.
 
 | What does `getIdentifiers()` return?
-| `[minAge, $p]` — *the query's own parameter is a column*, and the binding keeps its `$`.
+| `[minAge, $p]` - *the query's own parameter is a column*, and the binding keeps its `$`.
   `row.get("p")` throws `IllegalArgumentException`; it must be `row.get("$p")`. For
   `query "between"(int lo, String label)` it is `[lo, label, $p]`, with `lo = 18` and
-  `label = x` repeated identically on every row. Order is not declaration order — the same
+  `label = x` repeated identically on every row. Order is not declaration order - the same
   finding `QueryRunner`'s own Javadoc already records for ad-hoc queries.
 
 | Output holes: `getQueryResults("byAge", Variable.v, 31)`.
 | *Works.* Two rows, and the hole's parameter carries a real per-row value (`n = Bob`,
   `n = Ann`). So a *hole* parameter is a genuine result column and a *bound* parameter is
-  noise — which is exactly `US-23`'s "one column per bound declaration" plus its "output
+  noise - which is exactly `US-23`'s "one column per bound declaration" plus its "output
   holes ... appear as a result column", read together.
 
 | Wrong arity.
 | `RuntimeException: Query 'adults' has been invoked with a wrong number of arguments.
-  Expected 1, actual 0` — attributable, and enough to satisfy "an error states the expected
+  Expected 1, actual 0` - attributable, and enough to satisfy "an error states the expected
   signature".
 
 | Wrong argument *type*.
 | *Not caught as an arity error.* `getQueryResults("adults", "eighteen")` reaches evaluation
   and throws `org.drools.mvel.ConstraintEvaluationException: Error evaluating constraint 'age
-  >= minAge' in [Rule "adults" in shell/q.drl]` — note it calls the query a *Rule* and names
+  >= minAge' in [Rule "adults" in shell/q.drl]` - note it calls the query a *Rule* and names
   an internal resource path. `US-23` must check types up front or map this.
 
 | Unknown query name.
@@ -408,19 +408,19 @@ mode; nothing else validates a path.
 
 | Can the declared parameter *types* be read back for a signature display?
 | *No.* `QueryImpl.getParameters()` gives `[(ValueType = 'Object') lo, (ValueType = 'Object')
-  label]` — names yes, declared types no; both `int` and `String` report `Object`. `/rules`
+  label]` - names yes, declared types no; both `int` and `String` report `Object`. `/rules`
   must render a query's signature from the *snippet source*, not from the `KieBase`.
 
 | Does running a named query mutate or fire?
 | *No.* Fact count unchanged, `fireAllRules()` afterwards returns `0`.
 
 | Two queries of the same name; redefining a query; a query with no parens.
-| Duplicate is *rejected* — `Duplicate rule name: adults` (queries are rules internally,
+| Duplicate is *rejected* - `Duplicate rule name: adults` (queries are rules internally,
   `C-15`). Redefinition *works*, facts preserved. `query "everyone" $p : Person() end` with no
   parameter list *compiles* and is invocable.
 
 | Does a query need the active globals in its own preamble?
-| *Yes.* With the preamble copy it compiles; the control without it is rejected — `Unable to
+| *Yes.* With the preamble copy it compiles; the control without it is rejected - `Unable to
   Analyse Expression v > auditLog.size(): unable to resolve method using strict-mode:
   shell.Num.auditLog()`. `C-1` reaches queries. Query resources stay in the invalidation set.
 |===
@@ -439,8 +439,8 @@ mode; nothing else validates a path.
 | *Accepted silently. The last one wins.* After `global java.util.List auditLog` and then
   `global java.lang.String auditLog`, `getGlobalVariables()` reports *only*
   `GlobalImpl{name='auditLog', type='java.lang.String'}`. A rule already compiled against the
-  `List` declaration *still compiles*. `setGlobal` with a `List` is then refused — `Illegal
-  class for global. Expected [java.lang.String], found [java.util.ArrayList]` — and firing
+  `List` declaration *still compiles*. `setGlobal` with a `List` is then refused - `Illegal
+  class for global. Expected [java.lang.String], found [java.util.ArrayList]` - and firing
   that rule throws `ConsequenceException ... because "auditLog" is null`. This is `C-20`'s
   shape for globals, and it argues for the same treatment: refuse the conflicting declaration
   up front rather than let the engine blame a rule written earlier.
@@ -451,13 +451,13 @@ mode; nothing else validates a path.
   can genuinely be redefined; an import cannot. Do not reason about the two as one thing.
 
 | Removing a `global` resource that a rule depends on.
-| *Succeeds, and the rule stays alive* — because the rule carries its own preamble copy. The
+| *Succeeds, and the rule stays alive* - because the rule carries its own preamble copy. The
   opposite of the function and `declare` cases above. The preamble is what makes this safe.
 
 | **Hazard 2.** An unassigned global dereferenced in a *consequence* at fire time.
 | `ConsequenceException: Exception executing consequence for rule "r" in shell:
   java.lang.NullPointerException: Cannot invoke "java.util.List.add(Object)" because
-  "auditLog" is null` — cause is a plain `NullPointerException`. The session stays usable and
+  "auditLog" is null` - cause is a plain `NullPointerException`. The session stays usable and
   the fact count is unchanged, exactly as `US-11` promises. *But the activation is consumed:*
   assigning the global afterwards and firing again returns `0`. The rule never runs for that
   fact. See <<unassigned>>.
@@ -474,7 +474,7 @@ mode; nothing else validates a path.
 
 | How does `/globals` enumerate them?
 | *Two sources, joined.* `KiePackage.getGlobalVariables()` gives every *declared* global with
-  its type; `session.getGlobals().getGlobalKeys()` gives only the *assigned* ones — it is
+  its type; `session.getGlobals().getGlobalKeys()` gives only the *assigned* ones - it is
   empty until the first `setGlobal`. Declared-but-unassigned exists only in the first, which
   is precisely what "its value is null until assigned" needs.
 
@@ -498,7 +498,7 @@ mode; nothing else validates a path.
 | *The rewrite.* Replacing a *function* resource, which triggers the same full rebuild,
   re-fires nothing. Byte-identical rule content re-fires too, as does a rewrite under an
   unchanged body with only the preamble differing. Adding the `global` resource *alone*
-  re-fires nothing — the cost arrives with the rule rewrites, not with the global.
+  re-fires nothing - the cost arrives with the rule rewrites, not with the global.
 
 | What does it cost in time?
 | Adding one global resource: *28 ms*. Rewriting 20 rule resources one at a time: *355–605 ms*
@@ -512,13 +512,13 @@ mode; nothing else validates a path.
 |===
 | Question | Measured answer
 
-| Calling a DRL function from MVEL, configured with the declared-type classloader (`D-15`) —
+| Calling a DRL function from MVEL, configured with the declared-type classloader (`D-15`) -
   what Appendix C item 6 and `solution-design.adoc`'s Open Questions item 6 assume.
 | *Fails.* `org.mvel2.PropertyAccessException: [Error: null pointer or function not found:
   twice]`. Nor is there a class to reach: `shell.twice`, `shell.Functions`,
   `shell.DroolsFunctions`, `shell.Twice` and `shell.Rule_twice` all raise
   `ClassNotFoundException`, while `KiePackage.getFunctionNames()` cheerfully reports
-  `[twice]`. MVEL *does* handle everything else — `2 + 2` → `4`, `new Person("Ann", 31)` →
+  `[twice]`. MVEL *does* handle everything else - `2 + 2` → `4`, `new Person("Ann", 31)` →
   a `shell.Person`, and a global passed in as a variable.
 
 | A transient query instead: `query "__eval1"() $result : Object() from (twice(21)) end`.
@@ -527,7 +527,7 @@ mode; nothing else validates a path.
   the package empty. `D-10`'s existing machinery, one more caller.
 
 | What does bare `from` get wrong?
-| *Three things.* A collection is **flattened** — `Arrays.asList(1, 2, 3)` yields three rows,
+| *Three things.* A collection is **flattened** - `Arrays.asList(1, 2, 3)` yields three rows,
   *in reverse*. A `null` result yields **zero rows**, indistinguishable from no result. A
   `void` function is **rejected at build**: `Class not convertible from primitive: void`.
 
@@ -536,14 +536,14 @@ mode; nothing else validates a path.
 | *Two of the three, cleanly.* The collection becomes one row holding the list itself, in
   order; an empty collection becomes one row holding `[]` instead of zero rows; and a `void`
   call now *compiles*, runs its side effect (`SHOUT x` printed) and returns zero rows.
-  `null` still yields zero rows — `from` drops it inside the wrapper too. So the residual
+  `null` still yields zero rows - `from` drops it inside the wrapper too. So the residual
   limit is exact and statable: *the shell can say "no value" but cannot distinguish a `null`
   result from a `void` one.* `US-09` should state that rather than hide it.
 
 | Cost, and error shapes.
 | *32 ms* per round trip. A syntax error or an unknown name is an ordinary build rejection
   (`[ERR 101] ... no viable alternative at input ')'`; `unable to resolve method using
-  strict-mode`), so `DiagnosticMapper` already applies — but a *runtime* failure leaks the
+  strict-mode`), so `DiagnosticMapper` already applies - but a *runtime* failure leaks the
   synthetic name at the user: `[Error: boom(): boom] ... In Rule "__eval6"`.
 |===
 
@@ -560,7 +560,7 @@ and rebuilds them.
 ____
 
 Measured, a function resource must be *excluded*. A DRL function body cannot reference a
-global under any arrangement — with the global in its own preamble and without it, the build
+global under any arrangement - with the global in its own preamble and without it, the build
 fails identically (`Error importing : 'shell.Count.count'`). A function is compiled to a
 static method with no session context to resolve a global against, so there is nothing for a
 preamble to enable and nothing for invalidation to fix.
@@ -569,8 +569,8 @@ This is the same *kind* of narrowing `C-1` received in M4, arrived at the same w
 runs in the cheap direction again:
 
 * *For `US-11`,* the invalidation set is rules and queries, not rules, queries and functions.
-  Every function in a session is one fewer resource rewritten per `global`, and — since
-  <<refire>> shows the re-fire cost is carried by the *rewrite* — one fewer chance to disturb
+  Every function in a session is one fewer resource rewritten per `global`, and - since
+  <<refire>> shows the re-fire cost is carried by the *rewrite* - one fewer chance to disturb
   the agenda. `D-13`'s existing carve-out for declare resources gains a second member with a
   different reason: a declare is excluded because rewriting it is *destructive*; a function is
   excluded because rewriting it is *pointless*.
@@ -581,8 +581,8 @@ runs in the cheap direction again:
   a later measurement might want back; this correction adds no parameter and removes none.
   `Shell`'s call sites are the policy, exactly as that class's Javadoc insists.
 
-The honest caveat: the diagnostic that establishes this — `Error importing :
-'shell.Count.count'` — says nothing about globals, and a reader could reasonably suspect the
+The honest caveat: the diagnostic that establishes this - `Error importing :
+'shell.Count.count'` - says nothing about globals, and a reader could reasonably suspect the
 function failed for an unrelated reason. That is why it was run *with a control*: removing the
 preamble copy changes nothing, and the identical function with `auditLog` replaced by a
 literal compiles. A characterization test must pin both halves, or this correction is worth no
@@ -591,7 +591,7 @@ more than the prose it is written in.
 [#unassigned]
 == The hazard `US-11` must report and cannot fix: a failed activation is spent
 
-The story's own scenario is satisfied by the engine as it stands — the failure names the
+The story's own scenario is satisfied by the engine as it stands - the failure names the
 global, and the session remains usable. What the engine does *not* do is give the author
 their activation back:
 
@@ -609,7 +609,7 @@ rule "audit" ... then auditLog.add($p); end
 <3> Returns *0*. The rule does not run for that fact, and nothing says so.
 
 An author who fixes the exact thing the error told them to fix sees the shell report success
-and no rules fired — which reads as a second, unrelated bug in their rule. `US-21` already
+and no rules fired - which reads as a second, unrelated bug in their rule. `US-21` already
 owns the vocabulary for this ("activations are pending"), and `/fire`'s existing outcome
 already reports a per-rule breakdown; the cheapest honest answer is for the *failure* report to
 say the activation was lost and the fact needs re-inserting or updating to re-match. Whatever
@@ -639,8 +639,8 @@ US-09 function ──▶ US-10 query ──▶ US-23 /query name ──▶ US-11
 invalidation can find one; and the function exclusion (<<d3-correction>>) is only meaningful
 once function resources exist to exclude.
 
-`US-23` may in principle land before `US-10` — `getQueryResults` does not care where the query
-came from — but must not, for `P-11`'s reason: `/query adults(18)` that resolves a name no
+`US-23` may in principle land before `US-10` - `getQueryResults` does not care where the query
+came from - but must not, for `P-11`'s reason: `/query adults(18)` that resolves a name no
 command can create is a false statement about the command surface, the same argument that
 fixed `US-04` ahead of `US-06` in M4.
 
@@ -655,10 +655,10 @@ the smallest, and because its own third scenario wants a global to exist to dest
 
 | `docs/user-stories.adoc`
 | `US-09`'s redefinition scenario, corrected to say what re-fires and what does not
-  (<<p1-note>>) — before any code, per `P-1`. `US-09`'s `/eval` scenarios gain the
+  (<<p1-note>>) - before any code, per `P-1`. `US-09`'s `/eval` scenarios gain the
   `null`-versus-`void` limit as a `NOTE`. `US-11` gains a `NOTE` on the consumed activation
   (<<unassigned>>) and on the conflicting-declaration hazard. Appendix A's command table gains
-  nothing — `/eval`, `/global`, `/globals` and `/set` are all already listed against these
+  nothing - `/eval`, `/global`, `/globals` and `/set` are all already listed against these
   exact stories, which is a good sign the surface was designed once and is merely late.
 
 | `docs/solution-design.adoc`
@@ -670,14 +670,14 @@ the smallest, and because its own third scenario wants a global to exist to dest
   binding, stated against `C-20`'s import contrast (<<globals-hazards>>); the consumed
   activation (<<unassigned>>); `getIdentifiers()` including parameters, and declared parameter
   types being unrecoverable from `QueryImpl` (<<query-columns>>); `from`'s flatten/null/void
-  behaviour and what the `singletonList` wrapper fixes (<<eval>>). Open question 6 — MVEL for
-  `/eval` — moves from *resolved* to *superseded*: MVEL is measured unable to reach a DRL
+  behaviour and what the `singletonList` wrapper fixes (<<eval>>). Open question 6 - MVEL for
+  `/eval` - moves from *resolved* to *superseded*: MVEL is measured unable to reach a DRL
   function, and `D-10`'s transient query replaces it. `<<refire>>`'s re-measurement should be
   noted against the existing Risks entry, which predicted this cost correctly. The
   Component-to-Story map gains `Settings` and the query/eval paths.
 
 | `CLAUDE.md`
-| The M5 paragraph, and — in "Before touching the rule-base layer" — the new constraints, with
+| The M5 paragraph, and - in "Before touching the rule-base layer" - the new constraints, with
   the `import`/`function`/`global` three-way distinction stated *once and plainly*. The
   current bullet already warns that an earlier version of that file conflated imports with
   globals; adding a third construct that behaves like imports is exactly when that warning
@@ -696,19 +696,19 @@ the smallest, and because its own third scenario wants a global to exist to dest
 
 | ☐ | `US-09`, `US-10`, `US-23`, `US-11` and `US-11a` are implemented, each with its own
       acceptance feature file, and every Gherkin `Then`/`And` line of each appears as an
-      assertion — checked line by line, the check M2's review added and M3's and M4's re-ran
+      assertion - checked line by line, the check M2's review added and M3's and M4's re-ran
 | ☐ | `US-09`'s amended redefinition scenario was written *first*, seen to fail, and passes
       only after the story lands (`P-1`, `P-2`)
 | ☐ | `Shell.submit`'s `default -> "... is not supported yet"` branch is **deleted**, not
       narrowed, and the `switch` is exhaustive over `SnippetKind` so a seventh kind cannot
       compile without a case (`P-12`)
 | ☐ | A characterization test in `engine/` pins that a sibling *function* reaches a rule and a
-      sibling *global* does not, each with its control — the same shape `US-06` was required
+      sibling *global* does not, each with its control - the same shape `US-06` was required
       to produce for imports, and worth no more than prose without it
 | ☐ | A characterization test pins that a function body cannot reference a global *with or
       without* a preamble copy, since that control is what `D-3`'s narrowing rests on
 | ☐ | Preamble invalidation rewrites rule and query resources and provably leaves `declare`
-      and `function` resources alone — asserted by resource, not inferred from a passing build
+      and `function` resources alone - asserted by resource, not inferred from a passing build
 | ☐ | The re-fire cost is *reported*, not merely incurred: adding a global that invalidates
       rules tells the author their rules will re-match (<<refire>>), and a test proves the
       message appears
@@ -723,13 +723,13 @@ the smallest, and because its own third scenario wants a global to exist to dest
       (<<the-defect>>, callout 3)
 | ☐ | A bound query parameter is not a result column and a hole parameter is; proven for a
       query with one of each, not for one with neither
-| ☐ | `/eval` leaves nothing behind — no snippet, no resource, no fired rule, no mutated fact —
+| ☐ | `/eval` leaves nothing behind - no snippet, no resource, no fired rule, no mutated fact -
       on success *and* on every failure shape measured in <<eval>>, including the throwing one
       (`P-6`)
 | ☐ | `/eval`'s inability to distinguish `null` from `void` is stated in `US-09` and in the
       command's own `/help` text, not left for the author to discover
 | ☐ | `/set table.max-width` takes effect immediately, survives `/reset`, and a global does not
-      — `D-18`'s split, testable at last, proven in one scenario
+      - `D-18`'s split, testable at last, proven in one scenario
 | ☐ | Every new command carries `name()`, `syntax()`, `help()` and `example()`, so `/help`
       lists it (`P-11`, and M3's `F7`)
 | ☐ | `mvn clean verify` is green under both engine profiles; `ShadedJarIT` is not weakened

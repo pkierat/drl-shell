@@ -13,17 +13,17 @@ import dev.kierat.drlshell.memory.AgendaInspector.FireResult;
 import dev.kierat.drlshell.memory.AgendaInspector.RuleFiring;
 
 /**
- * US-21 task T3. Pins the two {@code kie-api} behaviours {@link AgendaInspector} is built on —
+ * US-21 task T3. Pins the two {@code kie-api} behaviours {@link AgendaInspector} is built on -
  * {@code fireAllRules(int)}'s returned count, and the {@link
  * org.kie.api.runtime.rule.ConsequenceException} a thrown consequence surfaces as (see {@link
- * AgendaInspector}'s own class Javadoc for the spike that found both) — through the component
+ * AgendaInspector}'s own class Javadoc for the spike that found both) - through the component
  * itself, rather than as a second, separate characterization.
  *
  * <p>Drives {@link RuleBase} directly rather than the {@code engine} package's own
- * package-private {@code SessionFixture} rig — {@code AgendaInspector} lives in {@code memory}
+ * package-private {@code SessionFixture} rig - {@code AgendaInspector} lives in {@code memory}
  * (solution-design.adoc's own architecture diagram), so its test cannot reach into a
  * package-private test double of a sibling package. {@link RuleBase} is {@code public} exactly
- * so a caller in a different package can drive a real, incrementally-built rule base — the
+ * so a caller in a different package can drive a real, incrementally-built rule base - the
  * same seam {@code Shell} itself uses.
  */
 class AgendaInspectorTest {
@@ -96,7 +96,7 @@ class AgendaInspectorTest {
     class NothingToFire {
 
         @Test
-        @DisplayName("Completed(0, [], false) — distinct from a bounded fire that reaches zero after exhaustion")
+        @DisplayName("Completed(0, [], false) - distinct from a bounded fire that reaches zero after exhaustion")
         void noEligibleActivations() {
             try (RuleBase ruleBase = new RuleBase()) {
                 addClean(ruleBase, "src/main/resources/shell/declare-person.drl", DECLARE_PERSON);
@@ -154,7 +154,7 @@ class AgendaInspectorTest {
 
         @Test
         @DisplayName("a bound exactly equal to the number of eligible activations still reports "
-                + "limitReached — the boolean cannot distinguish this from a genuine remainder "
+                + "limitReached - the boolean cannot distinguish this from a genuine remainder "
                 + "without a second, speculative fire (milestone review F4); TextRenderer's own "
                 + "wording, not this boolean, is what must not overclaim")
         void boundExactlyMatchingEligibleActivationsStillReportsLimitReached() throws Exception {

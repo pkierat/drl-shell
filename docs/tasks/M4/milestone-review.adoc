@@ -20,8 +20,8 @@ milestone-review.adoc` each asked of their own milestone: *what does an acceptan
 promise that no test actually asserts?*
 
 This milestone is different in kind from the three before it: it is the first whose own plan
-was written as a measurement document first, spiking every hard question — `C-17` through
-`C-21` — *before* any story's code existed, and recording the answer in `solution-design.adoc`
+was written as a measurement document first, spiking every hard question - `C-17` through
+`C-21` - *before* any story's code existed, and recording the answer in `solution-design.adoc`
 as the work landed rather than after. Checked line by line, every `Then`/`And` in every
 amended scenario in `US-03`, `US-04`, `US-06` and `US-14` is present as an assertion, in a
 feature file or, for the two lines a live container alone can prove (`ImportContractTest`'s
@@ -29,17 +29,17 @@ sibling-global-vs-sibling-import pair and `RedefinitionProbe`'s candidate-vs-liv
 in a unit test with the same authority `M1`'s and `M3`'s reviews already accepted for that
 shape of claim. No behavioural gap was found.
 
-Two findings, both in `solution-design.adoc` itself rather than in the shipped code — the
+Two findings, both in `solution-design.adoc` itself rather than in the shipped code - the
 document that is supposed to be authoritative about what the milestone measured had not been
 updated to say what the milestone actually built:
 
 . `C-18`'s own section still asserted that `/classpath add`'s rejection message named "restart
-  the shell", the wording that was true only *before* `US-03` shipped `/reset` — the same
+  the shell", the wording that was true only *before* `US-03` shipped `/reset` - the same
   correction was already recorded, correctly, in `TextRenderer`'s own Javadoc, but never
   propagated to the design document that is supposed to be the authority on it.
 . The revision-history entry for the M4 planning spike, and the document's own `revnumber`/
   `revdate` header, were never updated once the milestone's code landed. The entry still read
-  "C-17, C-18 and C-1's import half are not yet covered by tests, and say so" — directly
+  "C-17, C-18 and C-1's import half are not yet covered by tests, and say so" - directly
   contradicted by the same document's own `C-17`/`C-18` sections, each marked "Built", and by
   its own "Where these constraints are enforced" table, which names the tests.
 
@@ -51,12 +51,12 @@ by running the code (`P-3`), and each finding names the reproduction that produc
 ====
 *Disposition (2026-08-30): both findings addressed.* `solution-design.adoc`'s `C-18` section
 now says the refusal names `/reset`, with the "restart the shell" wording correctly scoped to
-before `US-03` shipped — the same framing `TextRenderer`'s own Javadoc already used. The
+before `US-03` shipped - the same framing `TextRenderer`'s own Javadoc already used. The
 revision-history entry for the M4 spike is rewritten to describe what the milestone actually
 shipped, naming every constraint it added (`C-17`–`C-21`) and stating plainly which are
 pinned by a characterization test and which remain measured-but-unbuilt-on by design (`C-19`);
 the document's `revnumber`/`revdate` header is bumped to match its own top row. `mvn clean
-verify` is green under both engine profiles after both fixes — 577 unit tests, 118 failsafe
+verify` is green under both engine profiles after both fixes - 577 unit tests, 118 failsafe
 tests (110 acceptance scenarios, 864 steps), unchanged by this review since neither finding
 was a code defect.
 ====
@@ -68,25 +68,25 @@ findings below are about a document lagging the code, not about the code. They w
 read as a verdict on the milestone as a whole, and are not.
 
 * `mvn clean verify` was green under both engine profiles at every commit in this milestone,
-  not the standing exception `M1`'s or `M3`'s reviews had to correct — checked by running it
+  not the standing exception `M1`'s or `M3`'s reviews had to correct - checked by running it
   fresh, not by trusting the commit history.
 * Every `Then`/`And` line in `US-03`'s, `US-04`'s and `US-06`'s own amended Gherkin appears as
   an assertion in `session-lifecycle.feature`, `extend-classpath.feature` and
-  `add-imports.feature` respectively — checked line by line, the same check `M2`'s review
+  `add-imports.feature` respectively - checked line by line, the same check `M2`'s review
   added and `M3`'s re-ran. Every deliberate paraphrase (a scenario-scoped temporary directory
   standing in for "the compiled classes directory", so `C-17`'s fix stays observable instead
   of being masked by the test JVM's own classpath) is documented in the feature file's own
   header comment, not silently substituted.
 * `US-14`'s replaced "A broken redefinition still costs the facts of that type" scenario is
-  gone from `redefine-fact-type.feature`, replaced by "A broken redefinition costs nothing" —
+  gone from `redefine-fact-type.feature`, replaced by "A broken redefinition costs nothing" -
   present, and asserting exactly what the amended story promises. The retained "The two builds
   disagree" scenario is deliberately *not* transcribed into the feature file, and the file's
   own header comment states why (no disagreement was reproduced for a plain `declare`) and
   names the test that carries the story's own stated honesty requirement instead
-  (`RuleBaseTest.RedefinitionProbe`) — read directly, and it does what the comment says: every
+  (`RuleBaseTest.RedefinitionProbe`) - read directly, and it does what the comment says: every
   case calls `probeReplacement` and `replace` with identical content and asserts the same
   verdict from both, never testing either method alone.
-* `C-1`'s correction — an import crosses resources, a global does not — is pinned by
+* `C-1`'s correction - an import crosses resources, a global does not - is pinned by
   `ImportContractTest` with a control for every one of the four positions the milestone plan's
   own measurement table names (pattern type, Java-dialect consequence, MVEL constraint via a
   static import, and a `declare` field's type), plus the cold-`buildAll()` control that the
@@ -94,16 +94,16 @@ read as a verdict on the milestone as a whole, and are not.
 * `C-20`'s four routes to rebinding a simple name (a second import, replacing the first
   import's resource, removing then re-adding, removing then importing from a rule's own
   resource) are each measured to fail, against a removal-then-plain-reference control that
-  succeeds — read directly in `ImportContractTest`, not merely asserted by this document.
+  succeeds - read directly in `ImportContractTest`, not merely asserted by this document.
 * `US-04`'s "Add a JAR after definitions already exist" scenario genuinely exercises a JAR, not
-  a directory silently standing in for one — `ExtendClasspathSteps` calls
+  a directory silently standing in for one - `ExtendClasspathSteps` calls
   `CompiledClasses.intoJar`, a different fixture method than the directory scenarios use.
 * Both new commands, `/classpath` and `/reset`, carry `name()`, `syntax()`, `help()` and
-  `example()`, so `/help` lists them — read directly in `ClasspathCommand` and `ResetCommand`,
+  `example()`, so `/help` lists them - read directly in `ClasspathCommand` and `ResetCommand`,
   not inferred from `discover-commands.feature` alone.
 * `ShellTest.SessionSupplierIndirection` and `ShellTest.Reset` both exercise every affected
   command *after* a swap or a reset, proving the indirection by behaviour rather than by
-  reading which constructor arguments changed type — the same standard `D-22`'s own note in
+  reading which constructor arguments changed type - the same standard `D-22`'s own note in
   `CLAUDE.md` sets.
 
 == Findings
@@ -113,10 +113,10 @@ read as a verdict on the milestone as a whole, and are not.
 | # | Finding | Severity
 
 | <<f1>> | `solution-design.adoc`'s `C-18` section still said `/classpath add`'s refusal names
-  "restart the shell" — true only before `US-03` shipped, and already corrected everywhere
+  "restart the shell" - true only before `US-03` shipped, and already corrected everywhere
   else this project records it | Low
 | <<f2>> | The M4 spike's revision-history entry, and the document's own `revnumber`/`revdate`,
-  were never updated once the milestone landed — the entry still claimed three constraints
+  were never updated once the milestone landed - the entry still claimed three constraints
   were untested, contradicted by the same document's own sections for them | Low
 |===
 
@@ -124,22 +124,22 @@ read as a verdict on the milestone as a whole, and are not.
 === `C-18`'s own section still pointed at the wording `US-03` retired
 
 *Severity: low.* `docs/solution-design.adoc` is the document `CLAUDE.md` names as authoritative
-for *how* the shell is built, and its own `C-18` section — the constraint `/classpath add`'s
-trial-first design exists to satisfy — closed with: *"Until `US-03` ships, that refusal says
+for *how* the shell is built, and its own `C-18` section - the constraint `/classpath add`'s
+trial-first design exists to satisfy - closed with: *"Until `US-03` ships, that refusal says
 'restart the shell', not '`/reset`' (`P-11`)."* `US-03` shipped in this same milestone. Read on
 its own, without cross-referencing `TextRenderer.java`'s Javadoc or `CLAUDE.md`'s own M4
-paragraph, that sentence tells a reader the refusal *still* says "restart the shell" — the
+paragraph, that sentence tells a reader the refusal *still* says "restart the shell" - the
 opposite of what the shipped jar does.
 
 *Reproduction.* `grep -n "restart the shell" src/main/java` finds it nowhere in
 `ClasspathCommand`'s actual refusal path; `TextRenderer.classpathRejected`'s rendered text
 reads "The session classpath is unchanged. /reset, then add this entry again, to take it
-anyway." — confirmed by running `/classpath add` against a breaking entry in `ShellTest`.
+anyway." - confirmed by running `/classpath add` against a breaking entry in `ShellTest`.
 Nothing in the code disagreed with the milestone; only this one sentence, describing an
 already-superseded interim state as if it were still current, did.
 
-*Fixed by:* the sentence now reads "the refusal says so — naming `/reset`, now that `US-03`
-has shipped it; before then, the same refusal named 'restart the shell' instead" — the same
+*Fixed by:* the sentence now reads "the refusal says so - naming `/reset`, now that `US-03`
+has shipped it; before then, the same refusal named 'restart the shell' instead" - the same
 before/after framing `TextRenderer`'s own Javadoc already used correctly, applied to the one
 place it was missing.
 
@@ -155,22 +155,22 @@ engine profiles, and the document's own `C-17` and `C-18` sections each carried 
 `US-04`" paragraph naming the pinning test directly beneath the sentence that called them
 untested. The document contradicted itself within a few hundred lines, and the header
 metadata (`revnumber: 1.10`, `revdate: 2026-08-28`) did not even match the `1.11 | 2026-08-30`
-row already sitting at the top of its own table — the bump was made to the table once, at
+row already sitting at the top of its own table - the bump was made to the table once, at
 planning time, and never made to the header at all.
 
-*Reproduction.* Reading `solution-design.adoc` top to bottom, in document order — the way a
-new author is told to read it — arrives at the false claim before it arrives at the true one.
+*Reproduction.* Reading `solution-design.adoc` top to bottom, in document order - the way a
+new author is told to read it - arrives at the false claim before it arrives at the true one.
 A reader stopping at the revision history, which is exactly what a changelog is for, would
 come away believing three constraints this milestone was built to establish were still
 unverified.
 
-*Fixed by:* the entry is rewritten to describe what shipped — naming all five constraints
+*Fixed by:* the entry is rewritten to describe what shipped - naming all five constraints
 added (`C-17`–`C-21`, not only the three the stale sentence mentioned), which are pinned by a
 characterization test (`C-17`, `C-18`, `C-20`, `C-1`'s import half, via
 `SessionClasspathContractTest` and `ImportContractTest`) and which remain measured but
 deliberately unbuilt-on (`C-19`, whose swap was never built; `C-21`, closed by `US-03` and
 proven by `ShellTest.Reset` rather than an `engine/`-package test, since it governs this
-project's own swap rather than Drools itself) — and the header `revnumber`/`revdate` now match
+project's own swap rather than Drools itself) - and the header `revnumber`/`revdate` now match
 the table's own top row.
 
 == Why this shape of finding, and not M1's, M2's or M3's
@@ -188,7 +188,7 @@ to contradict it.
 What slipped through instead was narrower still, and specific to this milestone's own shape:
 `milestone-a-replaceable-session.adoc` was written as a *living measurement document*, updated
 commit by commit as spikes answered its own open questions, and `solution-design.adoc` inherited
-that same habit — `C-17` through `C-21` were each written "found in the spike, not yet built" and
+that same habit - `C-17` through `C-21` were each written "found in the spike, not yet built" and
 then edited in place to add a "Built, `US-story`" paragraph once the code landed, which is
 exactly the discipline that caught most of what could have gone stale. It missed the two places
 that discipline does not naturally reach: a sentence *inside* a constraint's own section that
@@ -196,7 +196,7 @@ made a claim about a different story's timeline (`C-18` describing `US-03`'s wor
 own), and the revision-history table, which by its own nature records a moment in time and is
 never revisited once the next row is added on top of it. Worth naming for the next milestone's
 own review: a document that updates itself story by story, in place, is the right habit and
-this milestone's own text is proof it mostly works — but a changelog entry and a cross-story
+this milestone's own text is proof it mostly works - but a changelog entry and a cross-story
 reference are exactly the two places "update this section when the story ships" does not by
 itself catch, because neither reads as "this section" to the story that just shipped.
 
@@ -209,7 +209,7 @@ itself catch, because neither reads as "this section" to the story that just shi
 |===
 | ✓ | Check
 
-| ☑ | Every finding above names its own reproduction (`P-3`) — a change that, if made, would
+| ☑ | Every finding above names its own reproduction (`P-3`) - a change that, if made, would
       have left the test suite green with the promise broken
 | ☑ | Every feature file in this milestone (`session-lifecycle.feature`,
       `extend-classpath.feature`, `add-imports.feature`, `redefine-fact-type.feature`) was
@@ -217,9 +217,9 @@ itself catch, because neither reads as "this section" to the story that just shi
       present, and every deliberate paraphrase is documented in the feature file's own header
       comment
 | ☑ | `mvn clean verify` is green under both the default and `-Pexecutable-model` profiles
-      after both fixes — 577 unit tests, 118 failsafe tests (110 acceptance scenarios, 864
+      after both fixes - 577 unit tests, 118 failsafe tests (110 acceptance scenarios, 864
       steps)
-| ☑ | Neither finding required a story or behaviour amendment — both were between
+| ☑ | Neither finding required a story or behaviour amendment - both were between
       `solution-design.adoc`'s own prose and the code it already correctly describes elsewhere,
       never between a story and what the shell does
 | ☑ | Every constraint this milestone claims to have measured (`C-17`–`C-21`) was checked

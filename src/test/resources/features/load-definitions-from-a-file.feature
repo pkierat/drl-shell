@@ -2,7 +2,7 @@
 # docs/tasks/M6/us-30.adoc).
 #
 # Every file this suite writes lives in a scenario-scoped temporary directory
-# (LoadDefinitionsSteps' own concern), never this project's own source tree — the same
+# (LoadDefinitionsSteps' own concern), never this project's own source tree - the same
 # isolation ExportAsDrlSteps already established for /save, reused here for /open's own
 # reads.
 Feature: Load definitions from a file

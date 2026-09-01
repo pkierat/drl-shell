@@ -15,10 +15,10 @@ import dev.kierat.drlshell.render.TextRenderer;
  * <p>Reuses {@code InsertFactsSteps}' {@code "I type {string}"}, {@code ExtendClasspathSteps}'
  * {@code "the session has definitions and facts"}, its classpath-entry {@code Given}s, and
  * {@code DropSnippetSteps}'/{@code UpdateFactsSteps}' own step vocabulary where a scenario needs
- * exactly what they already assert — none of that is this story's own concern to reimplement.
+ * exactly what they already assert - none of that is this story's own concern to reimplement.
  *
- * <p>Written and watched failing — {@code Outcome.UnknownCommand}, no {@code /reset} registered
- * yet — before {@code ResetCommand} existed (P-2).
+ * <p>Written and watched failing - {@code Outcome.UnknownCommand}, no {@code /reset} registered
+ * yet - before {@code ResetCommand} existed (P-2).
  */
 public class ResetSessionSteps {
 
@@ -40,7 +40,7 @@ public class ResetSessionSteps {
 
     @Then("the KieBase is rebuilt empty")
     public void theKieBaseIsRebuiltEmpty() {
-        // Not merely that SnippetStore forgot Person (the previous step already proved that) —
+        // Not merely that SnippetStore forgot Person (the previous step already proved that) -
         // that the *engine* did too: redeclaring it must be an ordinary Defined, never a
         // TypeRedefined against a snippet the fresh RuleBase has never heard of.
         fixture.submit("""
@@ -58,7 +58,7 @@ public class ResetSessionSteps {
 
     @Then("the command history and the session classpath are preserved")
     public void theCommandHistoryAndTheSessionClasspathArePreserved() {
-        // History: US-31/US-34 are deferred, so there is no store to preserve yet — vacuously
+        // History: US-31/US-34 are deferred, so there is no store to preserve yet - vacuously
         // true, per milestone-a-replaceable-session.adoc's own note. What is real is the
         // classpath: the entry added by this scenario's own Given must still be listed.
         fixture.submit("/classpath");

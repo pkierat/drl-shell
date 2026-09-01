@@ -14,15 +14,15 @@ import dev.kierat.drlshell.render.TextRenderer;
  * <p>Reuses {@code InsertFactsSteps}' {@code "I type {string}"} step, {@code
  * DeclareFactTypesSteps}' {@code "a type {string} has already been declared:"} and
  * {@code "I declare {string} again:"} steps, and {@code DefineRulesSteps}' {@code "a rule
- * {string} already exists:"} step — none of those are this story's own concern to re-implement,
+ * {string} already exists:"} step - none of those are this story's own concern to re-implement,
  * the same reuse discipline every prior story in this milestone's steps already documents.
  *
  * <p>The "broken redefinition" scenario's own steps were watched failing against the
- * pre-retirement production code for the intended reason — a new assertion on the unchanged
- * fact count failed, since that code retracted unconditionally — before {@code
+ * pre-retirement production code for the intended reason - a new assertion on the unchanged
+ * fact count failed, since that code retracted unconditionally - before {@code
  * RuleBase.probeReplacement} existed to make the new scenario true (P-2, `open-question-12.adoc`
- * task T3). Every other scenario here predates that change and was watched failing —
- * undefined — before this class existed, per that story's own original T5.
+ * task T3). Every other scenario here predates that change and was watched failing -
+ * undefined - before this class existed, per that story's own original T5.
  */
 public class RedefineFactTypeSteps {
 
@@ -86,7 +86,7 @@ public class RedefineFactTypeSteps {
     @Then("every fact of every declared type is still in working memory")
     public void everyFactOfEveryDeclaredTypeIsStillInWorkingMemory() {
         assertThat(fixture.factCount())
-                .as("Person's and Order's facts both survive — nothing was retracted")
+                .as("Person's and Order's facts both survive - nothing was retracted")
                 .isEqualTo(2);
     }
 

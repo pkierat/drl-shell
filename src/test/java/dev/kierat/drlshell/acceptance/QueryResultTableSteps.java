@@ -12,11 +12,11 @@ import dev.kierat.drlshell.render.TextRenderer;
  * Steps for {@code features/query-result-tables.feature} (US-25, task T7).
  *
  * <p>Reuses {@code InsertFactsSteps}' {@code "I type {string}"} step and {@code
- * DeclareFactTypesSteps}' {@code "a type {string} has already been declared:"} step — neither
+ * DeclareFactTypesSteps}' {@code "a type {string} has already been declared:"} step - neither
  * is this story's own concern to re-implement.
  *
  * <p>Exact rendered text is checked here only where the scenario itself is about rendered
- * text (empty-result wording, the ellipsis, the vertical block) — the same boundary {@code
+ * text (empty-result wording, the ellipsis, the vertical block) - the same boundary {@code
  * InsertFactsSteps#theShellPrints} already established. Everything else asserts on {@code
  * Outcome.QueryResult}'s structured fields, the same split {@code QueryFactsSteps} (US-24)
  * already used.
@@ -24,8 +24,8 @@ import dev.kierat.drlshell.render.TextRenderer;
  * <p>Written after {@code Shell} already dispatches {@code /query}'s {@code --wrap}/{@code
  * --vertical} flags for real (US-25 tasks T3-T6): the same deviation from P-2's own "written
  * first" discipline that every prior acceptance-suite class in this milestone already names,
- * and for the same reason. What still holds is that every scenario here was watched failing —
- * undefined, for every step this class defines — before this class existed, and run and seen
+ * and for the same reason. What still holds is that every scenario here was watched failing -
+ * undefined, for every step this class defines - before this class existed, and run and seen
  * to pass against the real implementation afterwards, not merely written and assumed correct.
  */
 public class QueryResultTableSteps {
@@ -65,7 +65,7 @@ public class QueryResultTableSteps {
 
         String rendered = TextRenderer.render(fixture.lastOutcome(), PLAIN).orElseThrow();
         assertThat(rendered.lines().toList())
-                .as("exactly one header line, then the footer — no data row in between")
+                .as("exactly one header line, then the footer - no data row in between")
                 .hasSize(2);
         assertThat(rendered).endsWith(footer);
     }

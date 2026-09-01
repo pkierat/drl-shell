@@ -7,23 +7,22 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * {@code D-18}'s shell-side state (US-11a): a name→value map with a fixed default per name,
- * owned by {@link Shell} and deliberately outside everything {@code replaceRuleBase()}/
- * {@code resetSession()} touch — that placement, not a guard inside either method, is the
- * whole of "a setting survives {@code /reset}, a global does not".
+ * Shell-side state: a name→value map with a fixed default per name, owned by {@link Shell}
+ * and deliberately outside everything {@code replaceRuleBase()}/{@code resetSession()}
+ * touch - that placement, not a guard inside either method, is the whole of "a setting
+ * survives {@code /reset}, a global does not".
  *
  * <p><b>A typed value per name, not one parser for all of them.</b> Built with only
  * {@code table.max-width} (an integer), {@code set} originally parsed every value as an
- * {@code int} — correct for one setting, wrong the moment a second of a different shape
- * arrived. {@code package} (US-29, a string — any value is valid, there is nothing to
- * validate) and {@code fire.stack-trace} (US-21, a boolean) are that second and third
- * setting; {@link ValueType} is the smallest thing that lets three settings share one
- * {@link #set} method without three copies of its surrounding plumbing (name lookup,
- * default-vs-current bookkeeping).
+ * {@code int} - correct for one setting, wrong the moment a second of a different shape
+ * arrived. {@code package} (a string - any value is valid, there is nothing to validate) and
+ * {@code fire.stack-trace} (a boolean) are that second and third setting; {@link ValueType}
+ * is the smallest thing that lets three settings share one {@link #set} method without three
+ * copies of its surrounding plumbing (name lookup, default-vs-current bookkeeping).
  *
  * <p>Carries its own default literal for {@code table.max-width} rather than reading {@code
- * TextRenderer.DEFAULT_TABLE_WIDTH}, even though the two name the same number today: {@code
- * D-7} keeps this core layer from depending on anything under {@code
+ * TextRenderer.DEFAULT_TABLE_WIDTH}, even though the two name the same number today: this
+ * core layer deliberately does not depend on anything under {@code
  * dev.kierat.drlshell.render}.
  */
 final class Settings {
@@ -33,7 +32,7 @@ final class Settings {
     static final String STACK_TRACE = "fire.stack-trace";
 
     private static final String DEFAULT_TABLE_MAX_WIDTH = "80";
-    /** The documented default (US-29's own amendment) — distinct from {@code "shell"}, this project's internal package name. */
+    /** The documented default - distinct from {@code "shell"}, this project's internal package name. */
     private static final String DEFAULT_PACKAGE = "rules";
     private static final String DEFAULT_STACK_TRACE = "false";
 
@@ -75,19 +74,19 @@ final class Settings {
         return Integer.parseInt(values.get(TABLE_MAX_WIDTH));
     }
 
-    /** US-29: the package `/save` writes, taken from this setting when changed, the documented default otherwise. */
+    /** The package `/save` writes, taken from this setting when changed, the documented default otherwise. */
     String packageName() {
         return values.get(PACKAGE);
     }
 
-    /** US-21: whether `/fire`'s own failure report includes the thrown exception's stack trace. */
+    /** Whether `/fire`'s own failure report includes the thrown exception's stack trace. */
     boolean stackTraceOnRequest() {
         return Boolean.parseBoolean(values.get(STACK_TRACE));
     }
 
     /**
      * The startup seam {@code DrlShell.call()} uses once, after {@code resolveTableWidth}
-     * reads the real terminal — bypasses validation, since the caller is trusted and nothing
+     * reads the real terminal - bypasses validation, since the caller is trusted and nothing
      * was typed for {@code /set}'s own {@code Outcome} plumbing to report.
      */
     void primeTableMaxWidth(int width) {
@@ -96,7 +95,7 @@ final class Settings {
 
     /**
      * Validates and applies, per {@code name}'s own {@link ValueType}. Returns empty on
-     * success, or an error message when {@code rawValue} does not parse as that type — the
+     * success, or an error message when {@code rawValue} does not parse as that type - the
      * caller is responsible for checking {@link #has} first; {@code name} is assumed known
      * here. {@code STRING} never fails: any value, including one that merely looks like a
      * number, is a legitimate package name.

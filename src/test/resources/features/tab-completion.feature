@@ -1,12 +1,12 @@
 # Acceptance criteria transcribed from docs/user-stories.adoc, US-33.
 #
 # Every "When I press Tab..." step below calls ShellCompleter.complete(...) directly rather than
-# simulating a keypress — the same substitution US-31's own browse-command-history.feature
+# simulating a keypress - the same substitution US-31's own browse-command-history.feature
 # already made for its two JLine-terminal-only scenarios, and for the identical reason: a dumb,
 # streams-backed Terminal reads an escape sequence as literal characters, not a key event
 # (docs/tasks/M7/us-31.adoc's own <<m-ergonomics>>).
 #
-# "Pending work is visible" (the story's sixth scenario) has no scenario here at all — it is
+# "Pending work is visible" (the story's sixth scenario) has no scenario here at all - it is
 # InteractiveDriver's own prompt string, which Shell.execute never returns and this suite's own
 # ShellFixture (Shell.execute only, D-7) therefore cannot observe. InteractiveDriverTest is this
 # scenario's acceptance proof instead, the same substitution US-34's own persistence scenarios

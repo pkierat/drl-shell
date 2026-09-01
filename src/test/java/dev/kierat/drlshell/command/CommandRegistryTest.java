@@ -1,4 +1,4 @@
-package dev.kierat.drlshell;
+package dev.kierat.drlshell.command;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -8,8 +8,11 @@ import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import dev.kierat.drlshell.Outcome;
+import dev.kierat.drlshell.Shell;
+
 /**
- * T2 (US-16): {@link CommandRegistry} in isolation, with a stub {@link ShellCommand} — the
+ * T2 (US-16): {@link CommandRegistry} in isolation, with a stub {@link ShellCommand} - the
  * real one, {@code InsertCommand}, is task T7's job and does not exist yet. This is exactly
  * the shape {@code InputClassifierTest} and {@code SnippetStoreTest} already use: test the
  * component directly, not through {@link Shell}.
@@ -50,7 +53,7 @@ class CommandRegistryTest {
     }
 
     @Test
-    @DisplayName("the real Shell() registry — not a stub — carries all twelve milestone "
+    @DisplayName("the real Shell() registry - not a stub - carries all twelve milestone "
             + "commands, each with non-blank metadata (milestone review F7: the test above "
             + "only ever proved this of RecordingCommand stubs)")
     void theRealShellRegistryHasAllMilestoneCommandsWithNonBlankMetadata() {

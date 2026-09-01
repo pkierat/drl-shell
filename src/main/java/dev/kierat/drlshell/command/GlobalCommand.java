@@ -1,4 +1,4 @@
-package dev.kierat.drlshell;
+package dev.kierat.drlshell.command;
 
 import java.util.List;
 import java.util.function.Supplier;
@@ -7,33 +7,32 @@ import java.util.regex.Pattern;
 
 import org.kie.api.runtime.KieSession;
 
+import dev.kierat.drlshell.Outcome;
+import dev.kierat.drlshell.Shell;
 import dev.kierat.drlshell.memory.FactCodec;
 
 /**
- * {@code /global <name> = <expr>} (US-11): evaluates {@code expr} once through {@link
- * FactCodec#evaluateExpression} — the same mechanism `US-23`'s named-query invocation already
- * uses for a query argument, its second real caller — and sets it via {@link
- * KieSession#setGlobal}.
+ * {@code /global <name> = <expr>}: evaluates {@code expr} once through {@link
+ * FactCodec#evaluateExpression} - the same mechanism a named query's own argument evaluation
+ * uses - and sets it via {@link KieSession#setGlobal}.
  *
  * <p>Neither the global's own existence nor the expression's own type is pre-validated: {@code
  * setGlobal} already throws two attributable {@code RuntimeException}s for exactly those
- * mistakes (an undeclared name, a wrong-typed value), measured
- * (`docs/tasks/M5/milestone-a-complete-rule-language.adoc`'s own {@code <<globals-hazards>>}) —
- * mapping the engine's own judgement rather than duplicating it, `US-23`'s own choice for a
- * query argument's type.
+ * mistakes (an undeclared name, a wrong-typed value) - mapping the engine's own judgement
+ * rather than duplicating it, the same choice made for a named query argument's type.
  */
 final class GlobalCommand implements ShellCommand {
 
     private static final Pattern ASSIGNMENT = Pattern.compile("^\\s*([A-Za-z_]\\w*)\\s*=\\s*(.*)$", Pattern.DOTALL);
 
-    // D-22: a Supplier, never the KieSession itself — a session captured at construction is the
-    // one /reset would have thrown away.
+    // A Supplier, never the KieSession itself - a session captured at construction is the one
+    // /reset would have thrown away.
     private final Supplier<KieSession> sessionSupplier;
     private final FactCodec factCodec;
 
-    GlobalCommand(Supplier<KieSession> sessionSupplier, FactCodec factCodec) {
-        this.sessionSupplier = sessionSupplier;
-        this.factCodec = factCodec;
+    GlobalCommand(Shell shell) {
+        this.sessionSupplier = shell::session;
+        this.factCodec = shell.factCodec();
     }
 
     @Override
@@ -91,7 +90,7 @@ final class GlobalCommand implements ShellCommand {
                 null, message, 1, null, name + " = " + expression)));
     }
 
-    /** The live session, resolved afresh at every use — D-22. */
+    /** The live session, resolved afresh at every use. */
     private KieSession session() {
         return sessionSupplier.get();
     }

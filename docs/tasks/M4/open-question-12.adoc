@@ -11,8 +11,8 @@
 
 [abstract]
 --
-The work needed to deliver the bounded half of `solution-design.adoc`'s Open Question 12 —
-retiring `US-14`'s standing `D-5` deviation from `P-6` — the last item of the
+The work needed to deliver the bounded half of `solution-design.adoc`'s Open Question 12 -
+retiring `US-14`'s standing `D-5` deviation from `P-6` - the last item of the
 `milestone-a-replaceable-session` plan, broken into five commit-sized tasks.
 
 This is working material, not authority. `docs/constitution.adoc` governs *how*,
@@ -24,14 +24,14 @@ the story is delivered.
 == Why This Now
 
 `US-04`, `US-06`, the session-supplier indirection and `US-03` have all shipped. This is the
-milestone's last item, "consuming everything above" — the candidate-build mechanism `US-04`
+milestone's last item, "consuming everything above" - the candidate-build mechanism `US-04`
 built for `/classpath add` (`RuleBase.probeWith`, `C-18`) is exactly the primitive `D-5`'s own
 amendment note says was missing when `US-14` shipped: *"validate, then retract"* was not
 available in `0.2.0` because there was no way to compile a redeclaration without either
 regenerating the *live* type (`C-6`) or committing to the retraction first (`C-13`).
 
 **Unusually for this milestone, `P-1` needs nothing here.** `docs/user-stories.adoc`'s `US-14`
-was already amended — the "Amendment (`US-14`)" `NOTE` block and the replaced "A broken
+was already amended - the "Amendment (`US-14`)" `NOTE` block and the replaced "A broken
 redefinition costs nothing" / "The two builds disagree" scenario pair are already in place, dated
 against this exact milestone. What remains is code and tests: `redefine-fact-type.feature` still
 transcribes the *old* scenario ("A broken redefinition still costs the facts of that type"),
@@ -39,11 +39,11 @@ which is `P-2`'s own fail-first target once this plan replaces it.
 
 === What the story already settled, and what is left to decide here
 
-Read in full before touching `Shell.submitDeclaration` — the story's own `NOTE` blocks (`US-14`,
+Read in full before touching `Shell.submitDeclaration` - the story's own `NOTE` blocks (`US-14`,
 "Amendment" and the two that follow it) already answer the *product* questions:
 
 * A broken redefinition costs nothing (retraction happens only once success is already known).
-* The residual deviation — facts lost when the two builds disagree — is *kept*, narrowed, not
+* The residual deviation - facts lost when the two builds disagree - is *kept*, narrowed, not
   deleted, because deleting it would rest `P-6` on an assumption rather than a test.
 * Preserving facts across a *successful* redefinition (the swap-in variant) is explicitly out of
   scope, would contradict "The shell never invents a fact value" and re-open Appendix C item 4,
@@ -67,7 +67,7 @@ Run against Drools 10.2.0 / Java 21, through both `RuleBase` and raw `KieService
 | Does `RuleBase.probeWith`'s existing mechanism (a bare, fresh `KieBuilder.buildAll()`, no
   `checkExtendsClause` pre-check) survive `declare Person extends NoSuchSupertype` the way
   `C-7` says the *live* path needs guarding against?
-| **No — it throws.** A raw `NullPointerException` out of
+| **No - it throws.** A raw `NullPointerException` out of
   `ClassHierarchyManager.mergeFields`/`TypeDeclarationBuilder.createBean`, exactly `C-7`'s own
   shape (`RuleBase`'s class Javadoc: "does not return a `Message` from either phase"). A content
   probe for a redefinition *must* run `checkExtendsClause` first, the same pre-check `install()`
@@ -79,43 +79,43 @@ Run against Drools 10.2.0 / Java 21, through both `RuleBase` and raw `KieService
 | **Not reproduced.** An ordinary successful redefinition agrees (`SUCCESS`/`SUCCESS`); a broken
   `extends` clause agrees once `checkExtendsClause` guards both paths (both refuse, for the same
   reason, before either ever reaches a `KieBuilder`). The one *confirmed* phase-1-vs-phase-2 gap
-  is `C-5`'s own already-pinned case (`BuildErrorPhaseTest`) — a global visible to the whole
-  package but not to its own resource — and it requires two resources added to a live container
+  is `C-5`'s own already-pinned case (`BuildErrorPhaseTest`) - a global visible to the whole
+  package but not to its own resource - and it requires two resources added to a live container
   *at different times*, in a specific order. A `declare` redefinition's own candidate build
   overlays exactly one change onto `currentContent` and compares it against the live path
   applying that *same* one change; there are never two separately-timed additions for the gap to
-  exploit. `C-8`'s own reasoning in `probeWith`'s Javadoc — "every live build is already a fresh
+  exploit. `C-8`'s own reasoning in `probeWith`'s Javadoc - "every live build is already a fresh
   `KieBuilder` over the whole file system, so there is no accumulated state for the candidate to
-  be missing" — holds for this caller too, measured rather than assumed.
+  be missing" - holds for this caller too, measured rather than assumed.
 |===
 
-*What this means for the plan.* The "two builds disagree" scenario stays coded — the story
+*What this means for the plan.* The "two builds disagree" scenario stays coded - the story
 still specifies it, and the mechanism (a rejected live build after an accepted probe) is cheap,
 correct, and structurally reachable in principle (a future construct, or `US-11`'s globals,
 could yet trigger `C-5`'s own gap through this path). It is *not* independently exercised by an
 acceptance scenario, because no trigger was found for a plain `declare` with today's construct
-set — `<<t5>>` records this rather than inventing a test seam to force it, and the honesty
-requirement the story itself states — *"a test must prove the two builds agree"* — is met by
+set - `<<t5>>` records this rather than inventing a test seam to force it, and the honesty
+requirement the story itself states - *"a test must prove the two builds agree"* - is met by
 `<<t4>>` instead, which is what was actually asked for.
 
 == Scope
 
 .In scope
 * `RuleBase.probeReplacement(List<String> pathsToRemove, String newPath, String newContent)`:
-  the content-overlay candidate build `<<c18>>`'s `probeWith` was built to make cheap to add —
+  the content-overlay candidate build `<<c18>>`'s `probeWith` was built to make cheap to add -
   same live classloader (this is a content question, not a classpath one), `checkExtendsClause`
-  run first, nothing promoted, nothing compensated (there is nothing to compensate — the live
+  run first, nothing promoted, nothing compensated (there is nothing to compensate - the live
   `KieFileSystem` is never touched).
 * `Shell.submitDeclaration`: gate `C-13`'s forced-early retraction behind a successful probe,
   only when `previousActive` is present (a brand-new `declare` never retracts anything regardless
-  — `C-14`'s own "an add never regenerates an existing type" — so it needs no probe).
+  - `C-14`'s own "an add never regenerates an existing type" - so it needs no probe).
 * `redefine-fact-type.feature` + `RedefineFactTypeSteps`: replace the old scenario, add the new
   one, watched failing first.
-* A unit-level test proving `probeReplacement` and the live build agree — the story's own stated
-  honesty requirement — covering the cases `<<measurements>>` already ran by hand.
+* A unit-level test proving `probeReplacement` and the live build agree - the story's own stated
+  honesty requirement - covering the cases `<<measurements>>` already ran by hand.
 * `solution-design.adoc`: `D-5`'s "there is no way to validate the new declaration first" is now
-  false in the narrow sense the correction found — a *disposable* candidate sidesteps `C-6`
-  because it never touches the live type — corrected in place, house style. Open Question 12's
+  false in the narrow sense the correction found - a *disposable* candidate sidesteps `C-6`
+  because it never touches the live type - corrected in place, house style. Open Question 12's
   first half closes.
 
 .Out of scope, and why
@@ -124,7 +124,7 @@ requirement the story itself states — *"a test must prove the two builds agree
 | Excluded | Why
 
 | Swapping the candidate in; preserving facts across a *successful* redefinition
-| `US-14`'s own "What this story deliberately did not change" `NOTE` already rules this out —
+| `US-14`'s own "What this story deliberately did not change" `NOTE` already rules this out -
   contradicts two existing scenarios, re-opens Appendix C item 4, inherits `C-19` whole. Open
   Question 12's *second* half, its own story if it ever gets built.
 
@@ -134,7 +134,7 @@ requirement the story itself states — *"a test must prove the two builds agree
   wording asks for proof of *agreement*, not a forced counter-example.
 
 | Rule and query redefinition
-| `D-5`/`C-13` are declared-type-specific — a rule's redefinition never retracts a fact in the
+| `D-5`/`C-13` are declared-type-specific - a rule's redefinition never retracts a fact in the
   first place (`US-08`, already shipped, untouched by this plan).
 
 | A new `C`-numbered constraint
@@ -155,7 +155,7 @@ T1 RuleBase.probeReplacement ──▶ T2 Shell.submitDeclaration ──▶ T4 t
                                                           T5 docs, then T6 verify
 ----
 
-`T3`'s scenario is written before `T1`/`T2` land and watched failing — not as `UnknownCommand`
+`T3`'s scenario is written before `T1`/`T2` land and watched failing - not as `UnknownCommand`
 (there is no new command here) but as the *old* assertion (`TypeRedefinitionFailed` with a
 non-empty `retracted`) failing against content that should now cost nothing, which is a stronger
 `P-2` signal than an undefined step: it proves the test would have caught the very regression
@@ -176,13 +176,13 @@ property and `install()`'s `checkExtendsClause` guard.
 * Extract `probeWith`'s low-level "build a candidate `KieFileSystem` from a content map against
   a classloader, capture failures" into a private helper, parameterised on the internal-error
   fallback message (`<<measurements>>`'s C-7 finding means the fallback text must stay accurate
-  for *this* caller too — "this content", not "this classpath entry").
+  for *this* caller too - "this content", not "this classpath entry").
 * `probeWith(ClassLoader)` becomes a one-line caller of that helper with `currentContent`
-  unchanged — no behaviour change, `SessionClasspathContractTest` and `ExtendClasspathSteps`
+  unchanged - no behaviour change, `SessionClasspathContractTest` and `ExtendClasspathSteps`
   stay green with no edits.
 * `probeReplacement(List<String> pathsToRemove, String newPath, String newContent)`: runs
-  `checkExtendsClause(newPath, newContent)` first — `<<measurements>>`'s own reason, a raw
-  `NullPointerException` otherwise — then calls the shared helper against `currentContent` with
+  `checkExtendsClause(newPath, newContent)` first - `<<measurements>>`'s own reason, a raw
+  `NullPointerException` otherwise - then calls the shared helper against `currentContent` with
   `pathsToRemove` removed and `newPath → newContent` added, over `this.classLoader` (the *live*
   one: a content probe, not a classpath one, `D-11`/`D-15` unaffected).
 
@@ -204,18 +204,18 @@ redefinition only.
 * Between resolving `previousActive`/`path`/`content` and the existing retraction line, insert:
   when `previousActive` is present, call `ruleBase.probeReplacement(List.of(previousActive.get()
   .resourcePath()), path, content)`; a `Rejected` result returns the ordinary `rejected(...)`
-  outcome immediately — the existing helper, unchanged — and nothing below this line runs.
+  outcome immediately - the existing helper, unchanged - and nothing below this line runs.
 * The existing retraction call, the existing `build(...)` call and the existing success/failure
   `switch` are otherwise untouched: the `Rejected` branch of that final `switch` is now reached
   *only* on the disagreement path, so `retracted.isEmpty() ? rejectedOutcome :
-  TypeRedefinitionFailed` — unchanged code — now means exactly what its comment already claims.
+  TypeRedefinitionFailed` - unchanged code - now means exactly what its comment already claims.
 * A brand-new `declare` (`previousActive` empty) skips the probe entirely and behaves exactly as
-  before — no behaviour change for that path, `C-14`'s own "an add never regenerates" reasoning
+  before - no behaviour change for that path, `C-14`'s own "an add never regenerates" reasoning
   already covers why it needs none.
 
 *Done when.* `ShellTest` covers: a broken redefinition of a type with live facts returns a plain
 `Outcome.Rejected`, the previous `FactType` is unchanged (`shell.factType(name)` identity), and
-every fact of every declared type is still present and still readable — `factsOfType`, not
+every fact of every declared type is still present and still readable - `factsOfType`, not
 merely a count, so a fact silently corrupted mid-flight would be caught too.
 
 *References.* `P-6`. `C-13`, `C-14`, `D-5`. `US-14`.
@@ -232,27 +232,27 @@ independently transcribed (`<<measurements>>`), the same "note rather than inven
 *Do.*
 
 * Replace the scenario and its steps in `RedefineFactTypeSteps`: the new `Then`s are "the
-  redefinition is rejected and the previous Person definition remains in force" (kept, reused —
+  redefinition is rejected and the previous Person definition remains in force" (kept, reused -
   its own assertion already checks `factType` identity), "every fact of every declared type is
-  still in working memory" (new — a *count*, proving nothing was retracted, not merely that
+  still in working memory" (new - a *count*, proving nothing was retracted, not merely that
   *some* facts remain), "each is still readable through its handle and still matched by the
-  rules" (new — insert a fact of a second declared type too, fire a rule that matches the
+  rules" (new - insert a fact of a second declared type too, fire a rule that matches the
   *first* type's fact, prove it still fires, closing exactly the gap a silent corruption would
   open), "the error is the ordinary compilation diagnostic, with nothing said about lost facts"
-  (new — asserts the rendered text does *not* contain "could not be restored"/"retracted", the
+  (new - asserts the rendered text does *not* contain "could not be restored"/"retracted", the
   same negative-assertion discipline `RedefineFactTypeSteps`' own existing "must not claim the
   ordinary P-6 promise" step already uses in reverse).
 * Watched failing first against the *old* production code: the old
   `theRedefinitionIsRejectedAndThePreviousPersonDefinitionRemainsInForce` step already exists and
   passes either way (a weak assertion), but a new step asserting `fixture.factCount()` unchanged
-  fails against `0.3.0`'s code, which retracts unconditionally — the regression this plan exists
+  fails against `0.3.0`'s code, which retracts unconditionally - the regression this plan exists
   to fix, caught by name rather than inferred.
 
 *Done when.* Watched failing for the intended reason, then green; every Gherkin `Then`/`And`
 line of both surviving scenarios appears as an assertion, checked line by line (the check every
 M2+ milestone review has re-run).
 
-*References.* `P-1` (nothing to amend — recorded as a finding, not a step, per `us-04.adoc`'s
+*References.* `P-1` (nothing to amend - recorded as a finding, not a step, per `us-04.adoc`'s
 own precedent for a story that needs none), `P-2`, `P-17`. `US-14`, `US-15`.
 
 [#t4]
@@ -262,9 +262,9 @@ own precedent for a story that needs none), `P-2`, `P-17`. `US-14`, `US-15`.
 
 *Do.*
 
-* `RuleBaseTest`, beside `probeWith`'s own existing coverage: for each of — an ordinary
+* `RuleBaseTest`, beside `probeWith`'s own existing coverage: for each of - an ordinary
   successful redefinition, a broken `extends` clause, an ordinary compile error (a field typed
-  to an unresolvable class) — call `probeReplacement` and then `replace` with the *identical*
+  to an unresolvable class) - call `probeReplacement` and then `replace` with the *identical*
   `pathsToRemove`/`newPath`/`newContent`, and assert both return the same `BuildResult` shape
   (`Success`/`Success` or `Rejected`/`Rejected`, diagnostics compared by message where both
   reject).
@@ -284,7 +284,7 @@ half.
 
 * `solution-design.adoc` `D-5`'s amendment (`<<d5-p6-deviation>>`): the sentence "There is no way
   to validate the new declaration first and retract only once it is known to succeed" is marked
-  a correction in place, not deleted — the document's own house style — with the actual finding:
+  a correction in place, not deleted - the document's own house style - with the actual finding:
   a *disposable* candidate build sidesteps `C-6` because it never touches the live type's own
   generated class, only a throwaway one nothing ever reads.
 * Open Question 12: the first half moves from "partially resolved" to "resolved"; the second half
@@ -309,10 +309,10 @@ half.
 `-Pexecutable-model`, with surefire/failsafe counts recorded in this plan's own Definition of
 Done below.
 
-*Result.* 577 surefire, 118 failsafe — 110 acceptance scenarios and `ShadedJarIT`'s 8 — green
+*Result.* 577 surefire, 118 failsafe - 110 acceptance scenarios and `ShadedJarIT`'s 8 - green
 under both engine profiles. Hand-driven against the real shaded jar: `declare Person`, a rule
 matching it, `/insert Person(name = "Ann", age = 30)`, then `declare Person extends
-NoSuchSupertype` — the shell answers *"Error: cannot resolve supertype ... Snippet rejected.
+NoSuchSupertype` - the shell answers *"Error: cannot resolve supertype ... Snippet rejected.
 Rule base and working memory unchanged."*, `/facts` still lists Ann at `$1`, and `/fire` still
 fires "adult" against her. Matches the automated coverage exactly.
 
@@ -328,25 +328,25 @@ fires "adult" against her. Matches the automated coverage exactly.
 | ✓ | Check
 
 | ☑ | The replaced `redefine-fact-type.feature` scenario runs and passes, watched failing first
-      against the *old* production code for the intended reason (`P-1` needs no step here — the
+      against the *old* production code for the intended reason (`P-1` needs no step here - the
       story was already amended; `P-2` is satisfied in full)
 | ☑ | A broken redefinition retracts nothing: proved by fact count, by fact readability through
-      a rule match, and by `factType` identity — not merely by the outcome's own shape
+      a rule match, and by `factType` identity - not merely by the outcome's own shape
 | ☑ | `probeReplacement` and the live build agree for a clean redefinition, a broken `extends`
-      clause, and an ordinary compile error — `US-14`'s own stated honesty requirement, met by a
+      clause, and an ordinary compile error - `US-14`'s own stated honesty requirement, met by a
       test rather than an assumption
 | ☑ | `checkExtendsClause` runs inside `probeReplacement`, proved by a test that a raw
       `NullPointerException` does not otherwise escape (`<<measurements>>`)
 | ☑ | The residual `TypeRedefinitionFailed` path is unchanged code, reached only when the two
       builds disagree, and its own existing rendering/tests are untouched
 | ☑ | `solution-design.adoc`'s `D-5` correction is marked in place, not silently rewritten
-| ☑ | `mvn clean verify` is green under both engine profiles — 577 surefire, 118 failsafe
+| ☑ | `mvn clean verify` is green under both engine profiles - 577 surefire, 118 failsafe
 | ☑ | No unstated deviation: none was forced (see below)
 |===
 
 == Deviations, stated
 
 None expected. `D-6` is untouched (this plan pre-empts nothing the compiler would otherwise
-decide — `checkExtendsClause` is `C-7`'s own existing, already-justified pre-check, not a new
+decide - `checkExtendsClause` is `C-7`'s own existing, already-justified pre-check, not a new
 one). No new mutable field, no new command, no new `Outcome` shape. If implementation forces a
 deviation, it is recorded here before the story is called done, not after.

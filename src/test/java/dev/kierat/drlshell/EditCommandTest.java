@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 /**
  * US-13's four scenarios, driven directly against {@link Shell#execute} with a stand-in
  * {@link EditorInvoker} substituted for a real {@code Terminal}/subprocess (US-13's own
- * "why no Cucumber feature" — this class is the acceptance proof instead, {@code
+ * "why no Cucumber feature" - this class is the acceptance proof instead, {@code
  * InteractiveDriverTest}'s the other half, exercising the real {@code TerminalEditorInvoker}).
  * Substituting the gateway rather than mocking a process lets every scenario assert on the
  * real {@link Outcome} {@code Shell.execute} returns, exactly as {@code ShellTest}'s own class
@@ -78,7 +78,7 @@ class EditCommandTest {
 
         Outcome outcome = shell.execute("/edit " + id).orElseThrow();
 
-        // A declared type's own redefinition outcome (US-14), not Replaced — Replaced is a
+        // A declared type's own redefinition outcome (US-14), not Replaced - Replaced is a
         // rule/function/query's own shape; this test's redefinition is a declare, so this is
         // the correct variant, not a substitute for it.
         assertThat(outcome).isInstanceOfSatisfying(Outcome.TypeRedefined.class,
@@ -120,7 +120,7 @@ class EditCommandTest {
         shell.execute("    age : int");
 
         shell.enableInteractiveEditing(
-                initialText -> new EditResult.Unavailable("no editor could be launched — set $EDITOR"));
+                initialText -> new EditResult.Unavailable("no editor could be launched - set $EDITOR"));
 
         Outcome outcome = shell.execute("/edit").orElseThrow();
 

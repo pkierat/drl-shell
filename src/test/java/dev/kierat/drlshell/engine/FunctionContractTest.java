@@ -9,12 +9,12 @@ import org.kie.api.definition.type.FactType;
 
 /**
  * Pins the two platform facts `US-09` (and the M5 milestone plan) rest on: a DRL function
- * crosses resources exactly like an import — `C-1` does not reach it — and, unlike an import,
+ * crosses resources exactly like an import - `C-1` does not reach it - and, unlike an import,
  * it cannot see a global under any arrangement, which is why `D-3`'s preamble narrows to
  * exclude function resources entirely (`docs/tasks/M5/milestone-a-complete-rule-language.adoc`
  * `<<d3-correction>>`).
  *
- * <p>Asserts Drools' behaviour, not this project's — the regression suite for the next engine
+ * <p>Asserts Drools' behaviour, not this project's - the regression suite for the next engine
  * upgrade. When one of these fails, the engine has changed and `D-3`/`US-09`'s own task plan
  * need revisiting; do not adjust the assertion to make it pass.
  */
@@ -25,7 +25,7 @@ class FunctionContractTest {
             "package shell;\nfunction int twice(int n) { return n * 2; }\n";
 
     @Nested
-    @DisplayName("a function crosses resources like an import — C-1 does not reach it")
+    @DisplayName("a function crosses resources like an import - C-1 does not reach it")
     class CrossesResources {
 
         @Test
@@ -132,7 +132,7 @@ class FunctionContractTest {
         }
 
         @Test
-        @DisplayName("the control: rejected identically WITHOUT a preamble copy — proves the "
+        @DisplayName("the control: rejected identically WITHOUT a preamble copy - proves the "
                 + "preamble was never what would have helped")
         void rejectedWithoutPreambleCopyToo() {
             try (RuleBase ruleBase = new RuleBase()) {
@@ -203,7 +203,7 @@ class FunctionContractTest {
     }
 
     @Nested
-    @DisplayName("the diagnostic a bare add()/add() duplicate produces — measured, and "
+    @DisplayName("the diagnostic a bare add()/add() duplicate produces - measured, and "
             + "unreachable through Shell.submitFunction's own redefinition bookkeeping")
     class DuplicateNameDiagnostic {
 

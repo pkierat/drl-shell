@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * US-31 task T2. Pure bookkeeping: {@link HistoryStore} never decides what is worth recording
- * (that is {@code Shell.execute}'s own job, task T3) — every test here just proves the ordering
+ * (that is {@code Shell.execute}'s own job, task T3) - every test here just proves the ordering
  * and lookup contract a caller that has already decided can rely on.
  */
 class HistoryStoreTest {
