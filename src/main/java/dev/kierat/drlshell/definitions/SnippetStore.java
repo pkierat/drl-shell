@@ -118,6 +118,25 @@ public final class SnippetStore {
     }
 
     /**
+     * Reinstalls an existing snippet under a new resource path - same kind, same name, same
+     * verbatim text, fresh id, and the snippet it supersedes (itself, in practice) marked
+     * {@code OVERWRITTEN}, exactly as a retyped definition would be.
+     *
+     * <p>What {@code Shell}'s preamble-invalidation batches do to every active rule and query
+     * when the declared globals change ({@code D-3}): the resource has to move, because a
+     * rewritten preamble is new content at a new path, but nothing the <em>author</em> wrote
+     * changed. Written as {@code installRule}/{@code installQuery} calls chosen by hand before
+     * this existed, which meant every caller re-derived a kind it was already holding.
+     *
+     * <p>Only ever called for a {@code RULE} or a {@code QUERY} - the two kinds whose resources
+     * carry a preamble copy. {@link #install}'s own {@code IMPORT}/{@code GLOBAL} guard is what
+     * enforces that, rather than a second check here.
+     */
+    public InstallResult reinstall(Snippet snippet, String resourcePath) {
+        return install(snippet.kind(), snippet.definedName(), snippet.verbatimSource(), resourcePath);
+    }
+
+    /**
      * The redefinition bookkeeping shared by every installable kind: mark whatever was
      * previously {@code ACTIVE} under this name {@code OVERWRITTEN}, assign a fresh id, never
      * reuse one. Only the {@link Snippet} subtype constructed varies by {@code kind}; {@code

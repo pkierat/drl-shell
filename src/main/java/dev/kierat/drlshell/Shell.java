@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -1222,6 +1223,153 @@ public final class Shell implements AutoCloseable {
         };
     }
 
+    // ------------------------------------------------------------- preamble invalidation (D-3)
+
+    /**
+     * One active rule or query resource, paired with the candidate path its rewritten copy will
+     * take. The snippet keeps the author's own text unchanged - only the preamble prepended to
+     * it, and therefore the resource path, differ.
+     */
+    private record Rewrite(Snippet snippet, String candidatePath) {}
+
+    /** What {@link #commitRewrites} did: the whole batch, or nothing and the reason why. */
+    private sealed interface RewriteCommit {
+
+        /**
+         * Every rewrite is live. {@code refiredEligibleCount} is non-zero only where a rewritten
+         * rule still carried {@code agenda-group}/{@code ruleflow-group} and {@code RuleBase}
+         * replaced the live session for it ({@code US-22}, {@code C-11}) - {@code C-19}'s
+         * re-armed agenda, which the caller reports through {@code Outcome.SessionRefreshed}.
+         */
+        record Committed(int refiredEligibleCount) implements RewriteCommit {}
+
+        /** A rewrite was rejected; {@code outcome} is what the caller's own reporter made of it. */
+        record Refused(Outcome outcome) implements RewriteCommit {}
+    }
+
+    /**
+     * A probe-before-mutating candidate overlay under construction: what to remove, what to put
+     * in its place, and which existing snippet each candidate path stands in for.
+     *
+     * <p>That last map is why this is a type rather than three loose locals. A rejected batch's
+     * failures name candidate paths that will never be installed, so mapping one back to
+     * something the author can look up means mapping it back to <em>this</em>, not to
+     * {@code SnippetStore}, which has never heard of the path ({@code DiagnosticMapper
+     * .mapAgainstSnippet}'s own reasoning).
+     */
+    private static final class CandidateBatch {
+
+        private final List<String> pathsToRemove = new ArrayList<>();
+        private final Map<String, String> newContentByPath = new LinkedHashMap<>();
+        private final Map<SnippetId, Snippet> rewriteTargetsByNewId = new LinkedHashMap<>();
+
+        void remove(String path) {
+            pathsToRemove.add(path);
+        }
+
+        void put(String candidatePath, String content) {
+            newContentByPath.put(candidatePath, content);
+        }
+
+        /** Every rewrite in {@code rewrites}, staged under {@code preamble}, in the given order. */
+        void addRewrites(List<Rewrite> rewrites, PreambleBuilder.Preamble preamble) {
+            for (Rewrite rewrite : rewrites) {
+                remove(rewrite.snippet().resourcePath());
+                put(rewrite.candidatePath(), preamble.text() + rewrite.snippet().verbatimSource());
+                rewriteTargetsByNewId.put(
+                        ResourceNamer.idFor(rewrite.candidatePath()).orElseThrow(), rewrite.snippet());
+            }
+        }
+    }
+
+    /**
+     * Every active rule and query, paired with the candidate path its rewritten copy will take -
+     * rules first, then queries, ids allocated in the exact order {@link #commitRewrites}
+     * installs them.
+     *
+     * <p>{@code previewNextId()} only peeks, it does not reserve, so the sequence {@code nextId},
+     * {@code nextId + 1}, ... is predicted here and then reproduced exactly - safe only because
+     * the shell is single-threaded (see {@code SnippetStore}'s own class Javadoc) and nothing
+     * else can call an {@code install*} method in between.
+     *
+     * @param idsReservedFirst how many ids the caller takes for its own resource ahead of the
+     *         rewrites - 1 for a {@code global} declaration, which installs a resource of its
+     *         own, 0 for a {@code /drop global}, which only removes one
+     */
+    private List<Rewrite> stageRewrites(int idsReservedFirst) {
+        List<Snippet> targets = new ArrayList<>(snippetStore.activeByKind(SnippetKind.RULE));
+        targets.addAll(snippetStore.activeByKind(SnippetKind.QUERY));
+        int nextValue = snippetStore.previewNextId().value() + idsReservedFirst;
+        List<Rewrite> rewrites = new ArrayList<>(targets.size());
+        for (Snippet target : targets) {
+            rewrites.add(new Rewrite(target, ResourceNamer.path(new SnippetId(nextValue++))));
+        }
+        return rewrites;
+    }
+
+    /** How many of {@code rewrites} are of {@code kind} - what a caller reports as invalidated. */
+    private static int countOf(List<Rewrite> rewrites, SnippetKind kind) {
+        return (int) rewrites.stream().filter(rewrite -> rewrite.snippet().kind() == kind).count();
+    }
+
+    /**
+     * Commits an already-probed batch of rewrites, one resource at a time, stopping at the first
+     * rejection - the second half of the "probe before mutating" discipline every caller here
+     * follows ({@code C-18}, Open Question 12, {@code US-11}).
+     *
+     * <p><b>This loop is the whole reason there is one of it.</b> {@code submitGlobal} and
+     * {@code dropGlobal} each carried their own copy, and the copies drifted three times: the
+     * remap after a session replacement was added to one and not the other (post-M8 review
+     * {@code S1} - every handle the shell held went stale silently while the fact stayed live
+     * under a new handle nothing re-addressed it to), the re-fire accounting was added to one
+     * and not the other a milestone later ({@code T11} - {@code C-19}'s cost incurred and never
+     * disclosed), and the rejection-path recovery had to be applied to both ({@code T12}). Every
+     * one of those is the shape four of this project's own review rounds have named: a guard
+     * written for one path, and a second path that reaches the same place.
+     *
+     * <p>The remap is applied <em>inside</em> the loop, not after it, so a second grouped
+     * rewrite in the same batch composes correctly on top of the first ({@code RuleBase
+     * .HandleRemap} pairs are by list position within one swap).
+     *
+     * <p>{@code lastRejectionRecoveryRemap} is read on every rejection, including a query's,
+     * where the previous two copies read it only for a rule. A query never carries
+     * {@code agenda-group}/{@code ruleflow-group} - {@code RuleBase.hasAgendaGroupAttribute} is
+     * scoped to the text before a rule's own {@code when}, which a query has none of - so it is
+     * always empty there and remapping it is a no-op ({@code RuleBase} clears it at the top of
+     * every {@code install}). Read unconditionally anyway, the same "state what's needed rather
+     * than assume it" trade both copies already made for {@code Success.remapped}.
+     *
+     * @param onRejection the caller's own failure reporter - {@code Shell} has two, and which
+     *         one applies is exactly what differs between a global being declared and one being
+     *         dropped
+     */
+    private RewriteCommit commitRewrites(List<Rewrite> rewrites, PreambleBuilder.Preamble preamble,
+            Function<List<RuleBase.BuildFailure>, Outcome> onRejection) {
+        int refiredEligibleCount = 0;
+        for (Rewrite rewrite : rewrites) {
+            Snippet target = rewrite.snippet();
+            RuleBase.BuildResult built = ruleBase.replace(target.resourcePath(),
+                    rewrite.candidatePath(), preamble.text() + target.verbatimSource());
+            if (built instanceof RuleBase.BuildResult.Rejected(var failures)) {
+                factHandleRegistry.remapAfterSessionReplacement(ruleBase.lastRejectionRecoveryRemap());
+                return new RewriteCommit.Refused(onRejection.apply(failures));
+            }
+            List<RuleBase.HandleRemap> remapped = switch (built) {
+                case RuleBase.BuildResult.Success(var pairs) -> pairs;
+                // Unreachable: the Rejected case already returned above. List.of() rather than a
+                // throw - a graceful fallback for a branch that cannot run, not an assertion
+                // this method needs to make.
+                case RuleBase.BuildResult.Rejected ignored -> List.of();
+            };
+            if (!remapped.isEmpty()) {
+                factHandleRegistry.remapAfterSessionReplacement(remapped);
+                refiredEligibleCount += remapped.size();
+            }
+            snippetStore.reinstall(target, rewrite.candidatePath());
+        }
+        return new RewriteCommit.Committed(refiredEligibleCount);
+    }
+
     /**
      * A global's own resource is cheap in isolation ({@code declarePreamble()}'s own shape -
      * a {@code global} line never needs to see another global), but every active rule and
@@ -1269,56 +1417,24 @@ public final class Shell implements AutoCloseable {
         PreambleBuilder.Preamble newRulePreamble =
                 PreambleBuilder.build(List.of(), globalDeclarationsWith(definedName, normalizedLine));
 
-        List<Snippet> rulesToRewrite = snippetStore.activeByKind(SnippetKind.RULE);
-        List<Snippet> queriesToRewrite = snippetStore.activeByKind(SnippetKind.QUERY);
-
-        // Every candidate path is allocated up front, in the exact order the commit phase below
-        // installs them - previewNextId() only peeks, it does not reserve, so the sequence
-        // nextId, nextId + 1, ... is predicted here and then reproduced exactly, safe only
-        // because the shell is single-threaded (see SnippetStore's own class Javadoc) and
-        // nothing else can call an install* method in between.
-        int nextValue = snippetStore.previewNextId().value();
-        SnippetId globalId = new SnippetId(nextValue++);
+        SnippetId globalId = snippetStore.previewNextId();
         String globalPath = ResourceNamer.path(globalId);
-        List<String> rulePaths = new ArrayList<>();
-        for (int i = 0; i < rulesToRewrite.size(); i++) {
-            rulePaths.add(ResourceNamer.path(new SnippetId(nextValue++)));
-        }
-        List<String> queryPaths = new ArrayList<>();
-        for (int i = 0; i < queriesToRewrite.size(); i++) {
-            queryPaths.add(ResourceNamer.path(new SnippetId(nextValue++)));
-        }
-
-        List<String> pathsToRemove = new ArrayList<>();
-        Map<String, String> newContentByPath = new LinkedHashMap<>();
-        // Every candidate path's own currently-active snippet, if it stands in for a rewrite
-        // rather than the global's own new content - a rejected probe's failures name a
-        // candidate path that will never be installed, so mapping a failure back to something
-        // the author can actually look up means mapping it back to *this*, not to SnippetStore
-        // (DiagnosticMapper.mapAgainstSnippet's own reasoning).
-        Map<SnippetId, Snippet> rewriteTargetsByNewId = new LinkedHashMap<>();
         String globalContent = declarePreamble().text() + normalizedLine + "\n";
-        previousActive.ifPresent(prev -> pathsToRemove.add(prev.resourcePath()));
-        newContentByPath.put(globalPath, globalContent);
-        for (int i = 0; i < rulesToRewrite.size(); i++) {
-            Snippet rule = rulesToRewrite.get(i);
-            pathsToRemove.add(rule.resourcePath());
-            newContentByPath.put(rulePaths.get(i), newRulePreamble.text() + rule.verbatimSource());
-            rewriteTargetsByNewId.put(
-                    ResourceNamer.idFor(rulePaths.get(i)).orElseThrow(), rule);
-        }
-        for (int i = 0; i < queriesToRewrite.size(); i++) {
-            Snippet query = queriesToRewrite.get(i);
-            pathsToRemove.add(query.resourcePath());
-            newContentByPath.put(queryPaths.get(i), newRulePreamble.text() + query.verbatimSource());
-            rewriteTargetsByNewId.put(
-                    ResourceNamer.idFor(queryPaths.get(i)).orElseThrow(), query);
-        }
+        // The global takes the first id; every rewrite's own candidate path follows it, in the
+        // exact order commitRewrites installs them.
+        List<Rewrite> rewrites = stageRewrites(1);
 
-        RuleBase.BuildResult probe = ruleBase.probeMultiReplacement(pathsToRemove, newContentByPath);
-        if (probe instanceof RuleBase.BuildResult.Rejected(var failures)) {
-            return rejectedGlobalBatch(failures, globalId, rewriteTargetsByNewId,
-                    declarePreamble().lineCount(), verbatimSource);
+        CandidateBatch batch = new CandidateBatch();
+        previousActive.ifPresent(prev -> batch.remove(prev.resourcePath()));
+        batch.put(globalPath, globalContent);
+        batch.addRewrites(rewrites, newRulePreamble);
+
+        Function<List<RuleBase.BuildFailure>, Outcome> onRejection = failures -> rejectedGlobalBatch(
+                failures, globalId, batch.rewriteTargetsByNewId, declarePreamble().lineCount(), verbatimSource);
+
+        if (ruleBase.probeMultiReplacement(batch.pathsToRemove, batch.newContentByPath)
+                instanceof RuleBase.BuildResult.Rejected(var failures)) {
+            return onRejection.apply(failures);
         }
 
         // The probe above already proved the whole batch compiles together - committed
@@ -1334,86 +1450,31 @@ public final class Shell implements AutoCloseable {
         // silently reporting success over it.
         RuleBase.BuildResult globalBuild = build(globalPath, globalContent, previousActive.orElse(null));
         if (globalBuild instanceof RuleBase.BuildResult.Rejected(var failures)) {
-            return rejectedGlobalBatch(failures, globalId, rewriteTargetsByNewId,
-                    declarePreamble().lineCount(), verbatimSource);
+            return onRejection.apply(failures);
         }
         SnippetStore.InstallResult globalInstall =
                 snippetStore.installGlobal(definedName, declaredType, verbatimSource, globalPath);
 
-        // post-M8 review S1: a rewritten rule that still carries agenda-group/ruleflow-group
-        // routes through RuleBase.installCarryingAgendaGroup exactly as a fresh submission does
-        // (US-22, C-11) - the live session is disposed and replaced, and every live FactHandle
-        // is reissued. submitRule already reads BuildResult.Success's own remapped and calls
-        // FactHandleRegistry.remapAfterSessionReplacement; this loop reaches the identical
-        // RuleBase.replace path and, until now, never read remapped at all - every handle the
-        // shell held went stale silently (C-21: null to every later read) while the fact
-        // itself stayed live under a new handle nothing here re-addressed it to. Remapped
-        // immediately, inside the loop, so a second grouped rewrite in the same batch composes
-        // correctly on top of the first (RuleBase.HandleRemap pairs are by list position within
-        // one swap, matched here by the IdentityHashMap S11 fixed reconcile to use too).
-        int refiredEligibleCount = 0;
-        for (int i = 0; i < rulesToRewrite.size(); i++) {
-            Snippet rule = rulesToRewrite.get(i);
-            RuleBase.BuildResult ruleBuild = ruleBase.replace(rule.resourcePath(), rulePaths.get(i),
-                    newRulePreamble.text() + rule.verbatimSource());
-            if (ruleBuild instanceof RuleBase.BuildResult.Rejected(var failures)) {
-                // post-M9 review T12: this rewrite could have carried agenda-group/
-                // ruleflow-group and reached installCarryingAgendaGroup's own failure-path
-                // recovery - repaired silently, a no-op unless that exact path just ran.
-                factHandleRegistry.remapAfterSessionReplacement(ruleBase.lastRejectionRecoveryRemap());
-                return rejectedGlobalBatch(failures, globalId, rewriteTargetsByNewId,
-                        declarePreamble().lineCount(), verbatimSource);
+        int rulesInvalidated = countOf(rewrites, SnippetKind.RULE);
+        int queriesInvalidated = countOf(rewrites, SnippetKind.QUERY);
+        return switch (commitRewrites(rewrites, newRulePreamble, onRejection)) {
+            case RewriteCommit.Refused(var refusal) -> refusal;
+            case RewriteCommit.Committed(int refiredEligibleCount) -> {
+                Outcome outcome = previousActive
+                        .map(prev -> (Outcome) new Outcome.GlobalRedeclared(globalInstall.installed().id().value(),
+                                prev.id().value(), definedName, declaredType, rulesInvalidated, queriesInvalidated))
+                        .orElseGet(() -> new Outcome.GlobalDeclared(globalInstall.installed().id().value(),
+                                definedName, declaredType, rulesInvalidated, queriesInvalidated));
+                // Non-empty only when this batch rewrote a rule that carries agenda-group/
+                // ruleflow-group and RuleBase replaced the live session for it -
+                // Outcome.SessionRefreshed is submitRule's own wrapper (US-22), reused rather than
+                // a second, near-identical shape: the cost this reports (C-19's re-armed agenda)
+                // is identical regardless of which submission triggered the swap.
+                yield refiredEligibleCount == 0
+                        ? outcome
+                        : new Outcome.SessionRefreshed(outcome, refiredEligibleCount);
             }
-            List<RuleBase.HandleRemap> remapped = switch (ruleBuild) {
-                case RuleBase.BuildResult.Success(var r) -> r;
-                // Unreachable: the Rejected case already returned above. List.of() rather than
-                // a throw - this is a graceful fallback for a branch that cannot run, not an
-                // assertion this method needs to make.
-                case RuleBase.BuildResult.Rejected ignored -> List.of();
-            };
-            if (!remapped.isEmpty()) {
-                factHandleRegistry.remapAfterSessionReplacement(remapped);
-                refiredEligibleCount += remapped.size();
-            }
-            snippetStore.installRule(rule.definedName(), rule.verbatimSource(), rulePaths.get(i));
-        }
-        for (int i = 0; i < queriesToRewrite.size(); i++) {
-            Snippet query = queriesToRewrite.get(i);
-            RuleBase.BuildResult queryBuild = ruleBase.replace(query.resourcePath(), queryPaths.get(i),
-                    newRulePreamble.text() + query.verbatimSource());
-            if (queryBuild instanceof RuleBase.BuildResult.Rejected(var failures)) {
-                return rejectedGlobalBatch(failures, globalId, rewriteTargetsByNewId,
-                        declarePreamble().lineCount(), verbatimSource);
-            }
-            // A query never carries agenda-group/ruleflow-group - RuleBase.hasAgendaGroupAttribute
-            // is scoped to the text before a rule's own "when", which a query has none of - so
-            // remapped is always empty here. Read anyway, symmetrically with the rule loop
-            // above, rather than assumed: the same "state what's needed, never assumed" trade
-            // this project already makes elsewhere.
-            List<RuleBase.HandleRemap> remapped = switch (queryBuild) {
-                case RuleBase.BuildResult.Success(var r) -> r;
-                case RuleBase.BuildResult.Rejected ignored -> List.of();
-            };
-            if (!remapped.isEmpty()) {
-                factHandleRegistry.remapAfterSessionReplacement(remapped);
-                refiredEligibleCount += remapped.size();
-            }
-            snippetStore.installQuery(query.definedName(), query.verbatimSource(), queryPaths.get(i));
-        }
-
-        int rulesInvalidated = rulesToRewrite.size();
-        int queriesInvalidated = queriesToRewrite.size();
-        Outcome outcome = previousActive
-                .map(prev -> (Outcome) new Outcome.GlobalRedeclared(globalInstall.installed().id().value(),
-                        prev.id().value(), definedName, declaredType, rulesInvalidated, queriesInvalidated))
-                .orElseGet(() -> new Outcome.GlobalDeclared(globalInstall.installed().id().value(),
-                        definedName, declaredType, rulesInvalidated, queriesInvalidated));
-        // Non-empty only when this batch rewrote a rule that carries agenda-group/
-        // ruleflow-group and RuleBase replaced the live session for it - Outcome.SessionRefreshed
-        // is submitRule's own wrapper (US-22), reused rather than a second, near-identical shape:
-        // the cost this reports (C-19's re-armed agenda) is identical regardless of which
-        // submission triggered the swap.
-        return refiredEligibleCount == 0 ? outcome : new Outcome.SessionRefreshed(outcome, refiredEligibleCount);
+        };
     }
 
     /**
@@ -1467,101 +1528,40 @@ public final class Shell implements AutoCloseable {
         PreambleBuilder.Preamble strippedPreamble =
                 PreambleBuilder.build(List.of(), globalDeclarationsWithout(definedName));
 
-        List<Snippet> rulesToRewrite = snippetStore.activeByKind(SnippetKind.RULE);
-        List<Snippet> queriesToRewrite = snippetStore.activeByKind(SnippetKind.QUERY);
+        // A drop installs no resource of its own, so every id goes to a rewrite.
+        List<Rewrite> rewrites = stageRewrites(0);
 
-        int nextValue = snippetStore.previewNextId().value();
-        List<String> rulePaths = new ArrayList<>();
-        for (int i = 0; i < rulesToRewrite.size(); i++) {
-            rulePaths.add(ResourceNamer.path(new SnippetId(nextValue++)));
-        }
-        List<String> queryPaths = new ArrayList<>();
-        for (int i = 0; i < queriesToRewrite.size(); i++) {
-            queryPaths.add(ResourceNamer.path(new SnippetId(nextValue++)));
-        }
+        CandidateBatch batch = new CandidateBatch();
+        batch.remove(globalSnippet.resourcePath());
+        batch.addRewrites(rewrites, strippedPreamble);
 
-        List<String> pathsToRemove = new ArrayList<>();
-        pathsToRemove.add(globalSnippet.resourcePath());
-        Map<String, String> newContentByPath = new LinkedHashMap<>();
-        Map<SnippetId, Snippet> rewriteTargetsByNewId = new LinkedHashMap<>();
-        for (int i = 0; i < rulesToRewrite.size(); i++) {
-            Snippet rule = rulesToRewrite.get(i);
-            pathsToRemove.add(rule.resourcePath());
-            newContentByPath.put(rulePaths.get(i), strippedPreamble.text() + rule.verbatimSource());
-            rewriteTargetsByNewId.put(ResourceNamer.idFor(rulePaths.get(i)).orElseThrow(), rule);
-        }
-        for (int i = 0; i < queriesToRewrite.size(); i++) {
-            Snippet query = queriesToRewrite.get(i);
-            pathsToRemove.add(query.resourcePath());
-            newContentByPath.put(queryPaths.get(i), strippedPreamble.text() + query.verbatimSource());
-            rewriteTargetsByNewId.put(ResourceNamer.idFor(queryPaths.get(i)).orElseThrow(), query);
-        }
+        Function<List<RuleBase.BuildFailure>, Outcome> onRejection = failures ->
+                dropGlobalRefused(globalSnippet, failures, batch.rewriteTargetsByNewId);
 
-        RuleBase.BuildResult probe = ruleBase.probeMultiReplacement(pathsToRemove, newContentByPath);
-        if (probe instanceof RuleBase.BuildResult.Rejected(var failures)) {
-            return dropGlobalRefused(globalSnippet, failures, rewriteTargetsByNewId);
+        if (ruleBase.probeMultiReplacement(batch.pathsToRemove, batch.newContentByPath)
+                instanceof RuleBase.BuildResult.Rejected(var failures)) {
+            return onRejection.apply(failures);
         }
 
         RuleBase.BuildResult removeResult = ruleBase.remove(globalSnippet.resourcePath());
         if (removeResult instanceof RuleBase.BuildResult.Rejected(var failures)) {
-            return dropGlobalRefused(globalSnippet, failures, rewriteTargetsByNewId);
+            return onRejection.apply(failures);
         }
         snippetStore.drop(globalSnippet.id());
 
-        // post-M9 review T11: mirrors submitGlobal's own commit loop (S1) - a rewritten rule
-        // can still carry agenda-group/ruleflow-group, routing through
-        // installCarryingAgendaGroup exactly as a fresh submission does (US-22, C-11), and
-        // until now this loop remapped FactHandleRegistry (closing S1's own silent-ghost
-        // hazard) but never accumulated or reported the cost: C-19's re-armed agenda was
-        // incurred and never disclosed. Read the identical way submitGlobal's own two loops
-        // already do, "symmetrically... rather than assumed".
-        int refiredEligibleCount = 0;
-        for (int i = 0; i < rulesToRewrite.size(); i++) {
-            Snippet rule = rulesToRewrite.get(i);
-            RuleBase.BuildResult ruleBuild = ruleBase.replace(rule.resourcePath(), rulePaths.get(i),
-                    strippedPreamble.text() + rule.verbatimSource());
-            if (ruleBuild instanceof RuleBase.BuildResult.Rejected(var failures)) {
-                // post-M9 review T12: see submitGlobal's own identical note above.
-                factHandleRegistry.remapAfterSessionReplacement(ruleBase.lastRejectionRecoveryRemap());
-                return dropGlobalRefused(globalSnippet, failures, rewriteTargetsByNewId);
+        return switch (commitRewrites(rewrites, strippedPreamble, onRejection)) {
+            case RewriteCommit.Refused(var refusal) -> refusal;
+            case RewriteCommit.Committed(int refiredEligibleCount) -> {
+                Outcome outcome = new Outcome.Dropped(
+                        globalSnippet.id().value(), SnippetKind.GLOBAL, definedName, List.of());
+                // Outcome.SessionRefreshed is submitGlobal's own wrapper (US-22) - reused rather
+                // than a second, near-identical shape: the cost this reports (C-19's re-armed
+                // agenda) is identical regardless of which submission triggered the swap.
+                yield refiredEligibleCount == 0
+                        ? outcome
+                        : new Outcome.SessionRefreshed(outcome, refiredEligibleCount);
             }
-            List<RuleBase.HandleRemap> remapped = switch (ruleBuild) {
-                case RuleBase.BuildResult.Success(var r) -> r;
-                case RuleBase.BuildResult.Rejected ignored -> List.of();
-            };
-            if (!remapped.isEmpty()) {
-                factHandleRegistry.remapAfterSessionReplacement(remapped);
-                refiredEligibleCount += remapped.size();
-            }
-            snippetStore.installRule(rule.definedName(), rule.verbatimSource(), rulePaths.get(i));
-        }
-        for (int i = 0; i < queriesToRewrite.size(); i++) {
-            Snippet query = queriesToRewrite.get(i);
-            RuleBase.BuildResult queryBuild = ruleBase.replace(query.resourcePath(), queryPaths.get(i),
-                    strippedPreamble.text() + query.verbatimSource());
-            if (queryBuild instanceof RuleBase.BuildResult.Rejected(var failures)) {
-                return dropGlobalRefused(globalSnippet, failures, rewriteTargetsByNewId);
-            }
-            // A query never carries agenda-group/ruleflow-group (RuleBase.hasAgendaGroupAttribute
-            // is scoped to a rule's own header, which a query has none of), so remapped is
-            // always empty here - read anyway, symmetrically with the rule loop above and with
-            // submitGlobal's own query loop, rather than assumed.
-            List<RuleBase.HandleRemap> remapped = switch (queryBuild) {
-                case RuleBase.BuildResult.Success(var r) -> r;
-                case RuleBase.BuildResult.Rejected ignored -> List.of();
-            };
-            if (!remapped.isEmpty()) {
-                factHandleRegistry.remapAfterSessionReplacement(remapped);
-                refiredEligibleCount += remapped.size();
-            }
-            snippetStore.installQuery(query.definedName(), query.verbatimSource(), queryPaths.get(i));
-        }
-
-        Outcome outcome = new Outcome.Dropped(globalSnippet.id().value(), SnippetKind.GLOBAL, definedName, List.of());
-        // Outcome.SessionRefreshed is submitGlobal's own wrapper (US-22) - reused rather than a
-        // second, near-identical shape: the cost this reports (C-19's re-armed agenda) is
-        // identical regardless of which submission triggered the swap.
-        return refiredEligibleCount == 0 ? outcome : new Outcome.SessionRefreshed(outcome, refiredEligibleCount);
+        };
     }
 
     /** {@link #globalDeclarationsWith}, without a replacement line - {@link #dropGlobal}'s own shape. */
