@@ -106,6 +106,28 @@ class ScriptRunnerTest {
         assertThat(shell.execute("end").orElseThrow()).isInstanceOf(Outcome.Defined.class);
     }
 
+    @Test
+    @DisplayName("post-M8 review S4: a line that is neither a command nor a recognized DRL "
+            + "construct is tallied a failure, not a success - run()'s own two-case check "
+            + "(Rejected/TypeRedefinitionFailed) predates Outcome.isFailure() (M6) and never "
+            + "took it on, so every other isFailure()-true outcome, including NotADefinition, "
+            + "fell through to succeeded++")
+    void aLineThatIsNeitherACommandNorADefinitionIsTalliedAsFailed() {
+        ScriptRunner.Result result = ScriptRunner.run(List.of(
+                "declare Person",
+                "    age : int",
+                "end",
+                "this is not drl at all"), shell::execute, shell::isPending);
+
+        assertThat(result.succeeded()).isEqualTo(1);
+        assertThat(result.failed()).isEqualTo(1);
+        assertThat(result.failures()).singleElement().satisfies(failure -> {
+            assertThat(failure.fileLine()).isEqualTo(4);
+            assertThat(failure.diagnostics()).singleElement().satisfies(
+                    d -> assertThat(d.message()).contains("this is not drl at all"));
+        });
+    }
+
     @Nested
     @DisplayName("replay (US-35, task T3) - additive to run(), never changes it")
     class Replay {

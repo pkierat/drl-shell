@@ -36,6 +36,19 @@ public class FireAgendaGroupSteps {
                 fired -> assertThat(fired.total()).isEqualTo(1));
     }
 
+    @Then("the ungrouped rule {string} is left unfired")
+    public void theUngroupedRuleIsLeftUnfired(String ruleName) {
+        // post-M8 review S2: proven the same way "nothing fires" proves a refusal touched
+        // nothing - a follow-up, unbounded /fire still finds the ungrouped rule's own
+        // activation genuinely pending, never silently fired alongside the focused group and
+        // never silently destroyed by whatever mechanism kept it from firing above.
+        fixture.submit("/fire");
+        assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.RulesFired.class, fired -> {
+            assertThat(fired.total()).isEqualTo(1);
+            assertThat(fired.byRule()).extracting(Outcome.RuleFiring::ruleName).containsExactly(ruleName);
+        });
+    }
+
     @Then("pending activations are listed, grouped by agenda group, in firing order")
     public void pendingActivationsAreListedGroupedByAgendaGroupInFiringOrder() {
         assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.AgendaListed.class, listed -> {

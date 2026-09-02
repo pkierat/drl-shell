@@ -170,6 +170,19 @@ class PatternAddressTest {
     }
 
     @Test
+    @DisplayName("post-M8 review S7: a from-sourced pattern is Invalid, not an internal error - "
+            + "addressRewrite accepts it as one base pattern, but its match is never a fact in "
+            + "working memory, so session.getFactHandle(fact) answers null and there is no "
+            + "FactHandleRegistry id to resolve it to")
+    void fromSourcedPatternIsInvalidNotAnInternalError() {
+        PatternAddress.Resolution resolution = resolve(
+                "Integer() from java.util.Collections.singletonList(1)", false);
+
+        assertThat(resolution).isInstanceOfSatisfying(PatternAddress.Resolution.Invalid.class,
+                invalid -> assertThat(invalid.message()).isNotBlank());
+    }
+
+    @Test
     @DisplayName("a genuine comparison in the constraint slot is unaffected by the new guard")
     void genuineComparisonInConstraintSlotIsUnaffected() throws Exception {
         FactHandle handle = ruleBase.session().insert(person("Ann", 30));

@@ -43,6 +43,10 @@ final class DropCommand implements ShellCommand {
     private final Function<String, List<Outcome.FactRow>> factsOfType;
     private final Consumer<List<Integer>> retractByIds;
     private final Consumer<Supplier<Outcome>> requestConfirmation;
+    // post-M8 review S5: a global's own dependency check cannot be RuleBase.remove's ordinary
+    // rejection (a rule depends on the global's embedded preamble copy, D-3, never its own
+    // resource) - Shell.dropGlobal is the dedicated batch this kind needs instead.
+    private final Function<Snippet, Outcome> dropGlobal;
 
     DropCommand(Shell shell) {
         this.snippetStore = shell.snippetStore();
@@ -50,6 +54,7 @@ final class DropCommand implements ShellCommand {
         this.factsOfType = shell::factsOfType;
         this.retractByIds = shell::retractByIds;
         this.requestConfirmation = shell::requestConfirmation;
+        this.dropGlobal = shell::dropGlobal;
     }
 
     @Override
@@ -99,6 +104,9 @@ final class DropCommand implements ShellCommand {
         }
 
         Snippet snippet = target.get();
+        if (snippet.kind() == SnippetKind.GLOBAL) {
+            return dropGlobal.apply(snippet);
+        }
         if (snippet.kind() != SnippetKind.DECLARE) {
             return finishDrop(snippet, List.of());
         }

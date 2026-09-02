@@ -101,10 +101,24 @@ final class FactsCommand implements ShellCommand {
         if (trimmed.contains("(")) {
             return listByPattern(trimmed);
         }
-        if (typeResolver.apply(trimmed).isEmpty()) {
+        // post-M8 review S9: a declared type is not the only kind of fact working memory can
+        // hold - /insert <java expression> (US-16) constructs anything, and this command's own
+        // listAll already filters by a fact's runtime simple name (row.typeName()), not by
+        // whether a FactType resolves it. Refusing here on typeResolver alone said a type was
+        // "unknown" while the very listing above it had just printed a fact of exactly that
+        // name - checked against the live session, the same value listAll's own filter compares
+        // against, before refusing.
+        if (typeResolver.apply(trimmed).isEmpty() && !anyLiveFactOfType(trimmed)) {
             return new Outcome.NoOp("unknown type '" + trimmed + "'");
         }
         return listAll(trimmed);
+    }
+
+    private boolean anyLiveFactOfType(String typeName) {
+        return factHandleRegistry.entries().stream()
+                .map(entry -> session().getObject(entry.handle()))
+                .filter(java.util.Objects::nonNull)
+                .anyMatch(fact -> fact.getClass().getSimpleName().equals(typeName));
     }
 
     /**

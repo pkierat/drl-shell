@@ -100,6 +100,22 @@ class ShellCompleterTest {
     }
 
     @Test
+    @DisplayName("post-M8 review S8: /drop offers 'type <Name>' for a declared type, the "
+            + "spelling /drop's own SnippetKind.fromLabel actually parses - not 'declare "
+            + "<Name>', DECLARE's own enum constant name lowercased, which /drop refuses")
+    void dropOffersTheSpellingDropActuallyAccepts() {
+        Outcome.Defined declared = (Outcome.Defined) shell.execute(
+                "declare Person\n    name : String\nend").orElseThrow();
+
+        List<String> candidates = complete("/drop ").stream().map(Candidate::value).toList();
+
+        assertThat(candidates).contains("type Person").doesNotContain("declare Person");
+        assertThat(shell.execute("/drop type Person").orElseThrow())
+                .isInstanceOfSatisfying(Outcome.Dropped.class,
+                        dropped -> assertThat(dropped.snippetId()).isEqualTo(declared.snippetId()));
+    }
+
+    @Test
     @DisplayName("completion never calls Shell.execute or mutates the session")
     void completionNeverMutatesTheSession() {
         shell.execute("declare Person\n    name : String\n    age : int\nend");

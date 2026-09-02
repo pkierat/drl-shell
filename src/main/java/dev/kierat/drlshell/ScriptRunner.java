@@ -78,12 +78,9 @@ public final class ScriptRunner {
             }
 
             Outcome outcome = result.get();
-            if (outcome instanceof Outcome.Rejected rejected) {
+            if (outcome.isFailure()) {
                 failed++;
-                failures.add(new Failure(currentStartLine, rejected.diagnostics()));
-            } else if (outcome instanceof Outcome.TypeRedefinitionFailed typeFailed) {
-                failed++;
-                failures.add(new Failure(currentStartLine, typeFailed.diagnostics()));
+                failures.add(new Failure(currentStartLine, diagnosticsOf(outcome)));
             } else {
                 succeeded++;
             }
@@ -104,6 +101,36 @@ public final class ScriptRunner {
         }
 
         return new Result(succeeded, failed, failures);
+    }
+
+    /**
+     * The diagnostics a failed unit's own {@link Outcome} carries - {@link Outcome.Rejected}
+     * and {@link Outcome.TypeRedefinitionFailed} already carry a real, located list; every
+     * other {@code isFailure()}-true outcome a non-command line can produce (post-M8 review
+     * S4: {@code run}'s own two-case check predates {@link Outcome#isFailure()}, M6, and never
+     * took it on - a line the classifier reports {@link Outcome.NotADefinition} for, or one
+     * that reaches {@link Outcome.InternalError}'s backstop, both used to fall through to
+     * {@code succeeded++} with no diagnostic at all) is translated into one synthetic,
+     * unlocated {@link Outcome.Diagnostic} carrying that outcome's own message, rather than
+     * silently dropped. A branch this project has not yet named explicitly still gets a real,
+     * if generic, message - never nothing.
+     */
+    private static List<Outcome.Diagnostic> diagnosticsOf(Outcome outcome) {
+        return switch (outcome) {
+            case Outcome.Rejected rejected -> rejected.diagnostics();
+            case Outcome.TypeRedefinitionFailed typeFailed -> typeFailed.diagnostics();
+            case Outcome.NotADefinition(var input) -> List.of(new Outcome.Diagnostic(
+                    null, "'" + input + "' is not a DRL definition.", 0, null, ""));
+            case Outcome.InternalError(var input, var cause) -> List.of(new Outcome.Diagnostic(
+                    null, "an internal error occurred processing: " + input + " ("
+                            + cause.getClass().getSimpleName() + ": " + cause.getMessage() + ")",
+                    0, null, ""));
+            case Outcome.ImportRebindingRefused refused -> List.of(new Outcome.Diagnostic(
+                    null, refused.name() + " is already bound to " + refused.boundFullyQualifiedName()
+                            + "  [snippet " + refused.boundSnippetId() + "]", 0, null, ""));
+            default -> List.of(new Outcome.Diagnostic(
+                    null, outcome.getClass().getSimpleName() + ": " + outcome, 0, null, ""));
+        };
     }
 
     /**

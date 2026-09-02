@@ -1,6 +1,6 @@
 package dev.kierat.drlshell.memory;
 
-import java.util.HashSet;
+import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -86,9 +86,18 @@ public final class FactHandleRegistry {
      * duplicated. Order among newly discovered handles follows {@code liveHandles}' own
      * iteration order, which is all a single reconciling caller needs: nothing here promises
      * an order stable across two different {@code KieSession} states.
+     *
+     * <p><b>Identity, not equality (post-M8 review S11).</b> Two {@code FactHandle}s from two
+     * different {@code KieSession}s can be {@code equals()} to each other - the same "first
+     * fact inserted" shape in both sessions, measured for {@code US-22} - which a plain
+     * {@code HashSet} would treat as "already known" and silently swallow a genuinely new
+     * handle from a replaced session, leaving a stale entry unnoticed. Matches
+     * {@link #remapAfterSessionReplacement}'s own {@link IdentityHashMap} choice, for the
+     * identical reason.
      */
     public void reconcile(Iterable<FactHandle> liveHandles) {
-        Set<FactHandle> known = new HashSet<>(byId.values());
+        Set<FactHandle> known = Collections.newSetFromMap(new IdentityHashMap<>());
+        known.addAll(byId.values());
         for (FactHandle handle : liveHandles) {
             if (known.add(handle)) {
                 assign(handle);

@@ -147,6 +147,53 @@ class ShellTest {
                             + "same-shaped rebuild of it")
                     .isSameAs(before);
         }
+
+        @Test
+        @DisplayName("post-M8 review S6: a declare redefinition that breaks a different, "
+                + "already-active rule's own compile is located in the RULE's own text and "
+                + "line numbers, not quoted against the declare block the author just typed - "
+                + "RuleBase's own full buildAll() (class Javadoc) can report a failure against "
+                + "any active resource, not only the one just submitted")
+        void aDeclareRedefinitionBreakingAnotherRuleIsLocatedInThatRulesOwnText() {
+            shell.execute("""
+                    declare Person
+                        name : String
+                        age  : int
+                    end
+                    """);
+            Outcome.Defined rule = (Outcome.Defined) shell.execute("""
+                    rule "adult"
+                    when
+                        $p : Person(age >= 18)
+                    then
+                    end
+                    """).orElseThrow();
+
+            // Person no longer has an "age" field at all - the declare block just submitted
+            // compiles cleanly on its own; only the RULE's own constraint ("age >= 18"),
+            // unrelated text the author did not just type, breaks.
+            Optional<Outcome> result = shell.execute("""
+                    declare Person
+                        name : String
+                    end
+                    """);
+
+            assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.Rejected.class,
+                    rejected -> assertThat(rejected.diagnostics()).singleElement().satisfies(d -> {
+                        assertThat(d.snippetId().value())
+                                .as("the failure belongs to the rule's own snippet, not the "
+                                        + "declare block just submitted")
+                                .isEqualTo(rule.snippetId());
+                        assertThat(d.sourceLine())
+                                .as("quoted from the rule's own text - the declare block has "
+                                        + "no \"age >= 18\" constraint anywhere in it to quote "
+                                        + "instead")
+                                .contains("age >= 18");
+                        assertThat(d.message())
+                                .as("names which definition actually has the problem")
+                                .contains("adult");
+                    }));
+        }
     }
 
     @Nested
@@ -1367,6 +1414,62 @@ class ShellTest {
         }
 
         @Test
+        @DisplayName("post-M8 review S5: dropping a global no active rule or query "
+                + "references is genuinely removed - not merely marked dropped while every "
+                + "dependent's own embedded copy (D-3) keeps it working")
+        void dropOfAnUnreferencedGlobalRemovesItGenuinely() {
+            shell.execute("global java.util.List auditLog");
+
+            Optional<Outcome> result = shell.execute("/drop global auditLog");
+
+            assertThat(result.orElseThrow()).isInstanceOf(Outcome.Dropped.class);
+            assertThat(shell.execute("/globals").orElseThrow())
+                    .isEqualTo(new Outcome.GlobalsListed(List.of()));
+            // A rule referencing the name afterward is rejected exactly as an undeclared
+            // global always is - proof the declaration is genuinely gone, not merely hidden.
+            Optional<Outcome> rule = shell.execute("""
+                    rule "audit"
+                    when
+                    then
+                        auditLog.add("x");
+                    end
+                    """);
+            assertThat(rule.orElseThrow()).isInstanceOf(Outcome.Rejected.class);
+        }
+
+        @Test
+        @DisplayName("post-M8 review S5: dropping a global a rule still references is "
+                + "refused, naming the rule and its snippet id, and nothing changes")
+        void dropOfAGlobalARuleStillReferencesIsRefused() {
+            shell.execute("declare Person\n    name : String\nend");
+            shell.execute("global java.util.List auditLog");
+            Outcome.Defined rule = (Outcome.Defined) shell.execute("""
+                    rule "audit"
+                    when
+                        $p : Person()
+                    then
+                        auditLog.add($p);
+                    end
+                    """).orElseThrow();
+
+            Optional<Outcome> result = shell.execute("/drop global auditLog");
+
+            assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.DropRefused.class, refused -> {
+                assertThat(refused.target()).isEqualTo("auditLog");
+                assertThat(refused.reason()).contains("audit").contains("snippet " + rule.snippetId());
+            });
+            // Nothing changed: the global is still declared, the rule still installed, and
+            // the dependency still genuinely works.
+            assertThat(shell.execute("/globals").orElseThrow()).isInstanceOfSatisfying(
+                    Outcome.GlobalsListed.class, listed -> assertThat(listed.rows()).hasSize(1));
+            shell.session().setGlobal("auditLog", new java.util.ArrayList<>());
+            shell.execute("/insert Person(name = \"Ann\")");
+            Outcome fired = shell.execute("/fire").orElseThrow();
+            assertThat(fired).isInstanceOfSatisfying(Outcome.RulesFired.class,
+                    f -> assertThat(f.total()).isEqualTo(1));
+        }
+
+        @Test
         @DisplayName("a pending confirmation refuses another /drop, and any other command, "
                 + "with the same message shape a pending snippet already gives")
         void pendingConfirmationRefusesOtherCommands() {
@@ -2009,6 +2112,32 @@ class ShellTest {
                             .satisfies(d -> assertThat(d.message()).contains("Person").contains("Order")));
         }
 
+        @Test
+        @DisplayName("post-M8 review S3: a type-changing bulk update is Rejected even when only "
+                + "a LATER match, not the first, is the one whose type would actually change - "
+                + "the type guard's own class Javadoc calls this check mandatory, and the "
+                + "single-fact ($N) path already refuses it; only --all's own guard, checked "
+                + "once against entries.get(0), missed a pattern (Object()) that matches facts "
+                + "of more than one runtime type")
+        void updateAllRefusesATypeChangeEvenWhenOnlyALaterMatchWouldChangeType() {
+            declarePerson();
+            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+            shell.execute("/insert new java.util.ArrayList()");
+
+            Outcome outcome = shell.execute("/update --all Object() Person(name = \"Zed\")").orElseThrow();
+
+            assertThat(outcome).isInstanceOfSatisfying(Outcome.Rejected.class,
+                    rejected -> assertThat(rejected.diagnostics()).singleElement()
+                            .satisfies(d -> assertThat(d.message())
+                                    .contains("ArrayList").contains("Person")));
+            // Nothing changed - not even the entry whose type genuinely matched (P-6's
+            // all-or-nothing discipline, the same this command already applies to a single
+            // rejected value in a multi-fact /insert).
+            assertThat(shell.execute("/facts $1").orElseThrow()).isInstanceOfSatisfying(
+                    Outcome.FactInspected.class, inspected -> assertThat(inspected.fields())
+                            .contains(new Outcome.FactField("name", "String", "\"Ann\"")));
+        }
+
         private void declarePerson() {
             shell.execute("""
                     declare Person
@@ -2286,6 +2415,22 @@ class ShellTest {
             assertThat(result).isInstanceOfSatisfying(Outcome.FactsListed.class,
                     listed -> assertThat(listed.rows()).extracting(Outcome.FactRow::typeName)
                             .containsExactly("Person"));
+        }
+
+        @Test
+        @DisplayName("post-M8 review S9: filtering by a non-declared runtime type (a plain "
+                + "Java expression's own value, not a declared type FactType could ever "
+                + "resolve) lists it - the same type name /facts's own listing just printed")
+        void filterByANonDeclaredRuntimeTypeListsIt() {
+            declarePerson();
+            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+            shell.execute("/insert new java.util.ArrayList()");
+
+            Outcome result = shell.execute("/facts ArrayList").orElseThrow();
+
+            assertThat(result).isInstanceOfSatisfying(Outcome.FactsListed.class,
+                    listed -> assertThat(listed.rows()).extracting(Outcome.FactRow::typeName)
+                            .containsExactly("ArrayList"));
         }
 
         @Test
@@ -4192,6 +4337,64 @@ class ShellTest {
             assertThat(result).isEqualTo(new Outcome.GlobalsListed(
                     List.of(new Outcome.GlobalRow("auditLog", "java.util.List", "[]"))));
         }
+
+        @Test
+        @DisplayName("post-M8 review S1: declaring a global rewrites an active agenda-group "
+                + "rule's own resource, which routes through RuleBase.installCarryingAgendaGroup "
+                + "and replaces the live session (C-11) exactly as US-22's own submitRule path "
+                + "does - submitGlobal must remap FactHandleRegistry the same way, or every live "
+                + "handle goes stale silently (C-21: null to every read, and /delete --all's own "
+                + "session-truth reconcile reports zero retracted) while the fact itself is still "
+                + "live under a new handle and fires normally")
+        void declaringAGlobalBesideAnAgendaGroupRuleRemapsLiveHandles() {
+            shell.execute("""
+                    declare Person
+                        name : String
+                    end
+                    """);
+            shell.execute("""
+                    rule "grouped"
+                        agenda-group "phase1"
+                    when
+                        $p : Person()
+                    then
+                    end
+                    """);
+            Outcome.Inserted inserted =
+                    (Outcome.Inserted) shell.execute("/insert Person(name = \"Ann\")").orElseThrow();
+            int handleId = inserted.handleId();
+
+            Outcome declared = shell.execute("global java.util.List auditLog").orElseThrow();
+            // The rewrite carries the identical cost US-22's own rule-submission path reports -
+            // a session replacement re-arms the agenda (C-19) - so it must be visible here too,
+            // wrapped in the same Outcome.SessionRefreshed submitRule already uses, not silently
+            // absorbed into a plain GlobalDeclared.
+            assertThat(declared).isInstanceOfSatisfying(Outcome.SessionRefreshed.class, refreshed -> {
+                assertThat(refreshed.refiredEligibleCount()).isEqualTo(1);
+                assertThat(refreshed.inner()).isInstanceOfSatisfying(Outcome.GlobalDeclared.class,
+                        g -> assertThat(g.rulesInvalidated()).isEqualTo(1));
+            });
+
+            // The fact is still live - findable by the very id /insert handed out, not a ghost
+            // /delete can "retract" without touching anything real.
+            Outcome facts = shell.execute("/facts").orElseThrow();
+            assertThat(facts).isInstanceOfSatisfying(Outcome.FactsListed.class,
+                    listed -> assertThat(listed.rows()).extracting(Outcome.FactRow::handleId)
+                            .containsExactly(handleId));
+
+            Outcome deleted = shell.execute("/delete $" + handleId).orElseThrow();
+            assertThat(deleted).isInstanceOf(Outcome.Retracted.class);
+
+            Outcome afterDelete = shell.execute("/facts").orElseThrow();
+            assertThat(afterDelete).isInstanceOfSatisfying(Outcome.FactsListed.class,
+                    listed -> assertThat(listed.rows()).isEmpty());
+
+            // The engine's own session-truth agrees with the shell now - no ghost left for
+            // /fire to match against.
+            Outcome fired = shell.execute("/fire --agenda-group phase1").orElseThrow();
+            assertThat(fired).isInstanceOfSatisfying(Outcome.AgendaGroupFired.class,
+                    f -> assertThat(f.total()).isZero());
+        }
     }
 
     @Nested
@@ -4258,6 +4461,23 @@ class ShellTest {
             Outcome result = shell.execute("/set table.max-width notanumber").orElseThrow();
 
             assertThat(result).isInstanceOf(Outcome.NoOp.class);
+            assertThat(shell.execute("/set").orElseThrow()).isEqualTo(new Outcome.SettingsListed(List.of(
+                    new Outcome.SettingRow("table.max-width", "80", "80"),
+                    new Outcome.SettingRow("package", "rules", "rules"),
+                    new Outcome.SettingRow("fire.stack-trace", "false", "false"))));
+        }
+
+        @Test
+        @DisplayName("post-M8 review S12: table.max-width below a usable minimum is refused, "
+                + "the same NoOp shape a non-numeric value already gets - zero and negative "
+                + "values used to be accepted and silently disabled truncation entirely")
+        void tooSmallTableMaxWidthIsRefusedAndNothingChanges() {
+            Outcome zero = shell.execute("/set table.max-width 0").orElseThrow();
+            assertThat(zero).isInstanceOf(Outcome.NoOp.class);
+
+            Outcome negative = shell.execute("/set table.max-width -20").orElseThrow();
+            assertThat(negative).isInstanceOf(Outcome.NoOp.class);
+
             assertThat(shell.execute("/set").orElseThrow()).isEqualTo(new Outcome.SettingsListed(List.of(
                     new Outcome.SettingRow("table.max-width", "80", "80"),
                     new Outcome.SettingRow("package", "rules", "rules"),
@@ -4590,6 +4810,34 @@ class ShellTest {
 
             shell.execute("/reset --facts");
             assertThat(shell.hasPendingWork()).isFalse();
+        }
+
+        @Test
+        @DisplayName("post-M8 review S10: a session replacement that re-arms the agenda "
+                + "(Outcome.SessionRefreshed, US-22/C-19) makes the flag true again, even "
+                + "though the fact that triggered it was fully fired over before the swap")
+        void sessionRefreshedMakesTheFlagTrueAgain() {
+            shell.execute("declare Person\n    age : int\nend");
+            shell.execute("/insert Person(age = 30)");
+            shell.execute("/fire");
+            assertThat(shell.hasPendingWork()).as("fully fired, nothing pending").isFalse();
+
+            // A brand-new agenda-group rule, installed with the fact already live, swaps the
+            // session (C-11/US-22) and carries the fact over, eligible to match and fire again
+            // (C-19) - Outcome.SessionRefreshed wraps the ordinary Defined this reports.
+            Optional<Outcome> result = shell.execute("""
+                    rule "grouped"
+                        agenda-group "phase1"
+                    when
+                        $p : Person(age >= 18)
+                    then
+                    end
+                    """);
+            assertThat(result.orElseThrow()).isInstanceOf(Outcome.SessionRefreshed.class);
+
+            assertThat(shell.hasPendingWork())
+                    .as("the carried-over fact is eligible to fire again - real work is pending")
+                    .isTrue();
         }
 
         @Test

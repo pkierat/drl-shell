@@ -3,10 +3,12 @@ package dev.kierat.drlshell;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -271,6 +273,19 @@ public final class Shell implements AutoCloseable {
      * pre-existing fact" would fire on every rule definition regardless of whether any live
      * fact could ever match it, worse noise than the gap it would close, the same trade-off
      * {@link #primeAgendaIfSafe()}'s own residual gap already accepts.
+     *
+     * <p><b>{@code Outcome.SessionRefreshed} is a dedicated case, not the {@code default}
+     * arm (post-M8 review S10).</b> It wraps whatever construct triggered a session
+     * replacement ({@code Defined}/{@code Replaced} from {@code submitRule}, {@code
+     * GlobalDeclared}/{@code GlobalRedeclared} from {@code submitGlobal}), none of which the
+     * switch below otherwise treats as pending-setting - so falling through to {@code default}
+     * left the flag exactly as a fully-consumed {@code /fire} had just left it, even though
+     * {@code C-19}'s own re-armed agenda means every carried-over fact is freshly eligible to
+     * fire again. {@code Outcome.EditSubmitted}/{@code Outcome.FireInterrupted}, the switch's
+     * other two wrappers, need no case: each already-replayed unit inside an {@code
+     * EditSubmitted} passed through this exact method on its own when it was originally
+     * executed, and {@code FireInterrupted} is built by {@code InteractiveDriver} only after
+     * {@code execute} has already returned, so this method never sees one.
      */
     private void updatePendingFlag(Outcome outcome) {
         switch (outcome) {
@@ -285,6 +300,13 @@ public final class Shell implements AutoCloseable {
             case Outcome.RulesFired(var ignored1, var ignored2, boolean limitReached, var ignored3) ->
                     factsChangedSincePriorFire = limitReached;
             case Outcome.FireFailed ignored -> factsChangedSincePriorFire = true;
+            case Outcome.SessionRefreshed(var inner, int refiredEligibleCount) -> {
+                if (refiredEligibleCount > 0) {
+                    factsChangedSincePriorFire = true;
+                } else {
+                    updatePendingFlag(inner);
+                }
+            }
             default -> { /* every other Outcome leaves the flag unchanged, see method Javadoc */ }
         }
     }
@@ -788,7 +810,7 @@ public final class Shell implements AutoCloseable {
                                 simpleName, fullyQualifiedName, staticImport));
             }
             case RuleBase.BuildResult.Rejected(var failures) ->
-                    rejected(failures, preamble.lineCount(), verbatimSource);
+                    rejected(failures, path, preamble.lineCount(), verbatimSource);
         };
     }
 
@@ -870,7 +892,7 @@ public final class Shell implements AutoCloseable {
             RuleBase.BuildResult probe = ruleBase.probeReplacement(
                     List.of(previousActive.get().resourcePath()), path, content);
             if (probe instanceof RuleBase.BuildResult.Rejected(var failures)) {
-                return rejected(failures, preamble.lineCount(), verbatimSource);
+                return rejected(failures, path, preamble.lineCount(), verbatimSource);
             }
         }
 
@@ -898,7 +920,7 @@ public final class Shell implements AutoCloseable {
                 yield declareOutcome(install, definedName.get(), fieldsOf(definedName.get()), previousActive.orElse(null), retracted);
             }
             case RuleBase.BuildResult.Rejected(var failures) -> {
-                Outcome.Rejected rejectedOutcome = rejected(failures, preamble.lineCount(), verbatimSource);
+                Outcome.Rejected rejectedOutcome = rejected(failures, path, preamble.lineCount(), verbatimSource);
                 yield retracted.isEmpty()
                         ? rejectedOutcome
                         : new Outcome.TypeRedefinitionFailed(
@@ -1037,7 +1059,7 @@ public final class Shell implements AutoCloseable {
                 yield outcome;
             }
             case RuleBase.BuildResult.Rejected(var failures) ->
-                    rejected(failures, preamble.lineCount(), verbatimSource);
+                    rejected(failures, path, preamble.lineCount(), verbatimSource);
         };
     }
 
@@ -1090,7 +1112,7 @@ public final class Shell implements AutoCloseable {
                         SnippetKind.FUNCTION, install, definedName, parameters, previousActive.orElse(null));
             }
             case RuleBase.BuildResult.Rejected(var failures) ->
-                    rejected(failures, preamble.lineCount(), verbatimSource);
+                    rejected(failures, path, preamble.lineCount(), verbatimSource);
         };
     }
 
@@ -1138,7 +1160,7 @@ public final class Shell implements AutoCloseable {
                         SnippetKind.QUERY, install, definedName, parameters, previousActive.orElse(null));
             }
             case RuleBase.BuildResult.Rejected(var failures) ->
-                    rejected(failures, preamble.lineCount(), verbatimSource);
+                    rejected(failures, path, preamble.lineCount(), verbatimSource);
         };
     }
 
@@ -1252,6 +1274,18 @@ public final class Shell implements AutoCloseable {
         SnippetStore.InstallResult globalInstall =
                 snippetStore.installGlobal(definedName, declaredType, verbatimSource, globalPath);
 
+        // post-M8 review S1: a rewritten rule that still carries agenda-group/ruleflow-group
+        // routes through RuleBase.installCarryingAgendaGroup exactly as a fresh submission does
+        // (US-22, C-11) - the live session is disposed and replaced, and every live FactHandle
+        // is reissued. submitRule already reads BuildResult.Success's own remapped and calls
+        // FactHandleRegistry.remapAfterSessionReplacement; this loop reaches the identical
+        // RuleBase.replace path and, until now, never read remapped at all - every handle the
+        // shell held went stale silently (C-21: null to every later read) while the fact
+        // itself stayed live under a new handle nothing here re-addressed it to. Remapped
+        // immediately, inside the loop, so a second grouped rewrite in the same batch composes
+        // correctly on top of the first (RuleBase.HandleRemap pairs are by list position within
+        // one swap, matched here by the IdentityHashMap S11 fixed reconcile to use too).
+        int refiredEligibleCount = 0;
         for (int i = 0; i < rulesToRewrite.size(); i++) {
             Snippet rule = rulesToRewrite.get(i);
             RuleBase.BuildResult ruleBuild = ruleBase.replace(rule.resourcePath(), rulePaths.get(i),
@@ -1259,6 +1293,17 @@ public final class Shell implements AutoCloseable {
             if (ruleBuild instanceof RuleBase.BuildResult.Rejected(var failures)) {
                 return rejectedGlobalBatch(failures, globalId, rewriteTargetsByNewId,
                         declarePreamble().lineCount(), newRulePreamble.lineCount(), verbatimSource);
+            }
+            List<RuleBase.HandleRemap> remapped = switch (ruleBuild) {
+                case RuleBase.BuildResult.Success(var r) -> r;
+                // Unreachable: the Rejected case already returned above. List.of() rather than
+                // a throw - this is a graceful fallback for a branch that cannot run, not an
+                // assertion this method needs to make.
+                case RuleBase.BuildResult.Rejected ignored -> List.of();
+            };
+            if (!remapped.isEmpty()) {
+                factHandleRegistry.remapAfterSessionReplacement(remapped);
+                refiredEligibleCount += remapped.size();
             }
             snippetStore.installRule(rule.definedName(), rule.verbatimSource(), rulePaths.get(i));
         }
@@ -1270,16 +1315,35 @@ public final class Shell implements AutoCloseable {
                 return rejectedGlobalBatch(failures, globalId, rewriteTargetsByNewId,
                         declarePreamble().lineCount(), newRulePreamble.lineCount(), verbatimSource);
             }
+            // A query never carries agenda-group/ruleflow-group - RuleBase.hasAgendaGroupAttribute
+            // is scoped to the text before a rule's own "when", which a query has none of - so
+            // remapped is always empty here. Read anyway, symmetrically with the rule loop
+            // above, rather than assumed: the same "state what's needed, never assumed" trade
+            // this project already makes elsewhere.
+            List<RuleBase.HandleRemap> remapped = switch (queryBuild) {
+                case RuleBase.BuildResult.Success(var r) -> r;
+                case RuleBase.BuildResult.Rejected ignored -> List.of();
+            };
+            if (!remapped.isEmpty()) {
+                factHandleRegistry.remapAfterSessionReplacement(remapped);
+                refiredEligibleCount += remapped.size();
+            }
             snippetStore.installQuery(query.definedName(), query.verbatimSource(), queryPaths.get(i));
         }
 
         int rulesInvalidated = rulesToRewrite.size();
         int queriesInvalidated = queriesToRewrite.size();
-        return previousActive
+        Outcome outcome = previousActive
                 .map(prev -> (Outcome) new Outcome.GlobalRedeclared(globalInstall.installed().id().value(),
                         prev.id().value(), definedName, declaredType, rulesInvalidated, queriesInvalidated))
                 .orElseGet(() -> new Outcome.GlobalDeclared(globalInstall.installed().id().value(),
                         definedName, declaredType, rulesInvalidated, queriesInvalidated));
+        // Non-empty only when this batch rewrote a rule that carries agenda-group/
+        // ruleflow-group and RuleBase replaced the live session for it - Outcome.SessionRefreshed
+        // is submitRule's own wrapper (US-22), reused rather than a second, near-identical shape:
+        // the cost this reports (C-19's re-armed agenda) is identical regardless of which
+        // submission triggered the swap.
+        return refiredEligibleCount == 0 ? outcome : new Outcome.SessionRefreshed(outcome, refiredEligibleCount);
     }
 
     /**
@@ -1305,6 +1369,144 @@ public final class Shell implements AutoCloseable {
     private static String normalizedGlobalLine(String verbatimSource) {
         String stripped = verbatimSource.strip();
         return stripped.endsWith(";") ? stripped : stripped + ";";
+    }
+
+    /**
+     * {@code /drop global <name>}: the mirror image of {@link #submitGlobal}'s own
+     * invalidation batch (post-M8 review S5, {@code US-27}'s own amendment). The general
+     * {@code /drop} mechanism relies on {@code RuleBase.remove}'s own rejection as its
+     * dependency check, which is structurally blind for a global - a rule does not depend on
+     * the global's own resource, it carries its own embedded copy of the declaration in its
+     * preamble ({@code D-3}, since {@code C-1} means a rule cannot see a global declared in a
+     * sibling resource at all) - so removing only the standalone global snippet left every
+     * dependent still compiling and still working against its own unchanged copy, silently.
+     *
+     * <p>This rewrites every active rule's and query's own preamble to exclude the global,
+     * proven as one batch before anything live changes - the same probe-before-mutating
+     * discipline {@code C-18}/Open Question 12/{@code US-11} already established - so a
+     * dependent whose own body still names the global fails that probe, and the compiler's
+     * own refusal is what {@link #dropGlobalRefused} reports back, by snippet: never a second,
+     * independently-maintained dependency graph.
+     *
+     * <p>Committed sequentially once the probe is clean, the same trust {@code submitGlobal}'s
+     * own commit loop already places in an identical guarantee - unreproduced, and, per that
+     * method's own R9 note, not restored if it ever disagreed anyway.
+     */
+    public Outcome dropGlobal(Snippet globalSnippet) {
+        String definedName = globalSnippet.definedName();
+        PreambleBuilder.Preamble strippedPreamble =
+                PreambleBuilder.build(List.of(), globalDeclarationsWithout(definedName));
+
+        List<Snippet> rulesToRewrite = snippetStore.activeByKind(SnippetKind.RULE);
+        List<Snippet> queriesToRewrite = snippetStore.activeByKind(SnippetKind.QUERY);
+
+        int nextValue = snippetStore.previewNextId().value();
+        List<String> rulePaths = new ArrayList<>();
+        for (int i = 0; i < rulesToRewrite.size(); i++) {
+            rulePaths.add(ResourceNamer.path(new SnippetId(nextValue++)));
+        }
+        List<String> queryPaths = new ArrayList<>();
+        for (int i = 0; i < queriesToRewrite.size(); i++) {
+            queryPaths.add(ResourceNamer.path(new SnippetId(nextValue++)));
+        }
+
+        List<String> pathsToRemove = new ArrayList<>();
+        pathsToRemove.add(globalSnippet.resourcePath());
+        Map<String, String> newContentByPath = new LinkedHashMap<>();
+        Map<SnippetId, Snippet> rewriteTargetsByNewId = new LinkedHashMap<>();
+        for (int i = 0; i < rulesToRewrite.size(); i++) {
+            Snippet rule = rulesToRewrite.get(i);
+            pathsToRemove.add(rule.resourcePath());
+            newContentByPath.put(rulePaths.get(i), strippedPreamble.text() + rule.verbatimSource());
+            rewriteTargetsByNewId.put(ResourceNamer.idFor(rulePaths.get(i)).orElseThrow(), rule);
+        }
+        for (int i = 0; i < queriesToRewrite.size(); i++) {
+            Snippet query = queriesToRewrite.get(i);
+            pathsToRemove.add(query.resourcePath());
+            newContentByPath.put(queryPaths.get(i), strippedPreamble.text() + query.verbatimSource());
+            rewriteTargetsByNewId.put(ResourceNamer.idFor(queryPaths.get(i)).orElseThrow(), query);
+        }
+
+        RuleBase.BuildResult probe = ruleBase.probeMultiReplacement(pathsToRemove, newContentByPath);
+        if (probe instanceof RuleBase.BuildResult.Rejected(var failures)) {
+            return dropGlobalRefused(globalSnippet, failures, rewriteTargetsByNewId);
+        }
+
+        RuleBase.BuildResult removeResult = ruleBase.remove(globalSnippet.resourcePath());
+        if (removeResult instanceof RuleBase.BuildResult.Rejected(var failures)) {
+            return dropGlobalRefused(globalSnippet, failures, rewriteTargetsByNewId);
+        }
+        snippetStore.drop(globalSnippet.id());
+
+        for (int i = 0; i < rulesToRewrite.size(); i++) {
+            Snippet rule = rulesToRewrite.get(i);
+            RuleBase.BuildResult ruleBuild = ruleBase.replace(rule.resourcePath(), rulePaths.get(i),
+                    strippedPreamble.text() + rule.verbatimSource());
+            if (ruleBuild instanceof RuleBase.BuildResult.Rejected(var failures)) {
+                return dropGlobalRefused(globalSnippet, failures, rewriteTargetsByNewId);
+            }
+            // A rewritten rule can still carry agenda-group/ruleflow-group, routing through
+            // installCarryingAgendaGroup exactly as submitGlobal's own rewrite loop already
+            // must handle (post-M8 review S1) - remapped here for the identical reason.
+            List<RuleBase.HandleRemap> remapped = switch (ruleBuild) {
+                case RuleBase.BuildResult.Success(var r) -> r;
+                case RuleBase.BuildResult.Rejected ignored -> List.of();
+            };
+            if (!remapped.isEmpty()) {
+                factHandleRegistry.remapAfterSessionReplacement(remapped);
+            }
+            snippetStore.installRule(rule.definedName(), rule.verbatimSource(), rulePaths.get(i));
+        }
+        for (int i = 0; i < queriesToRewrite.size(); i++) {
+            Snippet query = queriesToRewrite.get(i);
+            RuleBase.BuildResult queryBuild = ruleBase.replace(query.resourcePath(), queryPaths.get(i),
+                    strippedPreamble.text() + query.verbatimSource());
+            if (queryBuild instanceof RuleBase.BuildResult.Rejected(var failures)) {
+                return dropGlobalRefused(globalSnippet, failures, rewriteTargetsByNewId);
+            }
+            snippetStore.installQuery(query.definedName(), query.verbatimSource(), queryPaths.get(i));
+        }
+
+        return new Outcome.Dropped(globalSnippet.id().value(), SnippetKind.GLOBAL, definedName, List.of());
+    }
+
+    /** {@link #globalDeclarationsWith}, without a replacement line - {@link #dropGlobal}'s own shape. */
+    private List<String> globalDeclarationsWithout(String definedName) {
+        List<String> lines = new ArrayList<>();
+        for (Snippet global : snippetStore.activeByKind(SnippetKind.GLOBAL)) {
+            if (!global.definedName().equals(definedName)) {
+                lines.add(normalizedGlobalLine(global.verbatimSource()));
+            }
+        }
+        return lines;
+    }
+
+    /**
+     * {@code DropCommand.describeDependency}'s own wording, reused rather than re-derived,
+     * except a failure's path may name a rewrite candidate not yet in {@code snippetStore} at
+     * all - {@code rewriteTargetsByNewId} is checked first, falling back to {@code
+     * snippetStore} for any unaffected, pre-existing resource the batch's own full rebuild
+     * happened to also report against.
+     */
+    private Outcome.DropRefused dropGlobalRefused(Snippet globalSnippet, List<RuleBase.BuildFailure> failures,
+            Map<SnippetId, Snippet> rewriteTargetsByNewId) {
+        Set<String> dependents = new LinkedHashSet<>();
+        for (RuleBase.BuildFailure failure : failures) {
+            ResourceNamer.idFor(failure.path())
+                    .flatMap(id -> Optional.ofNullable(rewriteTargetsByNewId.get(id)).or(() -> snippetStore.byId(id)))
+                    .ifPresent(dependent -> dependents.add(dependent.kind().label() + " \""
+                            + dependent.definedName() + "\" (snippet " + dependent.id().value() + ")"));
+        }
+        String reason;
+        if (dependents.isEmpty()) {
+            reason = "still referenced elsewhere - drop the dependent first";
+        } else {
+            List<String> ordered = new ArrayList<>(dependents);
+            String joined = String.join(", ", ordered);
+            reason = joined + (ordered.size() == 1 ? " uses it" : " use it") + " - drop "
+                    + (ordered.size() == 1 ? "it" : "them") + " first";
+        }
+        return new Outcome.DropRefused(globalSnippet.definedName(), reason);
     }
 
     /**
@@ -1453,12 +1655,55 @@ public final class Shell implements AutoCloseable {
                         install.installed().id().value(), SnippetKind.RULE, definedName, List.of()));
     }
 
-    private Outcome.Rejected rejected(List<RuleBase.BuildFailure> failures, int preambleLineCount,
-            String verbatimSource) {
+    /**
+     * @param candidatePath the resource path this submission's own content was built under -
+     *         what tells {@link #mapFailure} a given failure belongs to the text just typed,
+     *         versus some other, already-active resource
+     */
+    private Outcome.Rejected rejected(List<RuleBase.BuildFailure> failures, String candidatePath,
+            int preambleLineCount, String verbatimSource) {
         List<Outcome.Diagnostic> diagnostics = failures.stream()
-                .map(failure -> DiagnosticMapper.map(failure, preambleLineCount, verbatimSource))
+                .map(failure -> mapFailure(failure, candidatePath, preambleLineCount, verbatimSource))
                 .toList();
         return new Outcome.Rejected(diagnostics);
+    }
+
+    /**
+     * Post-M8 review S6: every build behind {@link #rejected} is a full, whole-project
+     * {@code buildAll()} ({@code RuleBase}'s own class Javadoc) - a redefinition need not touch
+     * a sibling resource's own content for a rebuild to report a failure against it (a
+     * {@code declare} redefinition that drops a field a rule's own consequence still calls a
+     * getter for, say). {@link DiagnosticMapper#map} always assumed a failure belonged to the
+     * caller's own {@code candidatePath}/{@code preambleLineCount}/{@code verbatimSource}; when
+     * {@code failure.path()} names a different, already-active snippet instead, this maps
+     * through {@link DiagnosticMapper#mapAgainstSnippet} against <em>that</em> snippet's own
+     * text and preamble policy instead - the same primitive {@code submitGlobal}'s own
+     * invalidation batch already uses for the identical reason - so the located line and quoted
+     * text belong to whichever definition actually has the problem, and the message says which
+     * one that is.
+     */
+    private Outcome.Diagnostic mapFailure(RuleBase.BuildFailure failure, String candidatePath,
+            int preambleLineCount, String verbatimSource) {
+        if (!failure.path().equals(candidatePath)) {
+            Optional<Snippet> owner = ResourceNamer.idFor(failure.path()).flatMap(snippetStore::byId);
+            if (owner.isPresent()) {
+                Outcome.Diagnostic located = DiagnosticMapper.mapAgainstSnippet(
+                        failure, preambleLineCountFor(owner.get().kind()), owner.get());
+                String prefixed = "in " + owner.get().kind().label() + " \"" + owner.get().definedName()
+                        + "\" (snippet " + owner.get().id().value() + "): " + located.message();
+                return new Outcome.Diagnostic(located.snippetId(), prefixed, located.line(),
+                        located.column(), located.sourceLine());
+            }
+        }
+        return DiagnosticMapper.map(failure, preambleLineCount, verbatimSource);
+    }
+
+    /** The preamble policy {@link #declarePreamble}/{@link #rulePreamble} already apply, by kind. */
+    private int preambleLineCountFor(SnippetKind kind) {
+        return switch (kind) {
+            case DECLARE, FUNCTION, IMPORT, GLOBAL -> declarePreamble().lineCount();
+            case RULE, QUERY -> rulePreamble().lineCount();
+        };
     }
 
     private List<Outcome.FieldSpec> fieldsOf(String definedName) {

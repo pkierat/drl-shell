@@ -1039,6 +1039,81 @@ before either is decided in code.
   method's job — `SnippetStore.install`, not on the render path, keeps the throw, now
   unreachable by construction rather than by argument.
 
+**M9 (`docs/tasks/M9/`) is complete.** `docs/tasks/M9/post-M8-code-review.adoc` is a second
+whole-tree scan, asking M8's own review's question again against the tree its fifteen fixes
+produced: *what is wrong with the code that no story ever thought to promise?* M8's own scan
+found the last of "a raw throwable escapes `Shell.execute`" — this one found a different and, in
+places, worse shape: *the shell reporting something that did not happen.* Twelve findings,
+`S1`–`S12`, all fixed.
+
+* **A session replacement has two callers now, and the second one forgot everything the first
+  one learned (`S1`, the sharpest finding).** `US-22`'s own `RuleBase.installCarryingAgendaGroup`
+  disposes the live session and mints new `FactHandle`s whenever an installed resource carries
+  `agenda-group`/`ruleflow-group` — `Shell.submitRule` already reads `BuildResult.Success
+  .remapped` and calls `FactHandleRegistry.remapAfterSessionReplacement` for it. `Shell
+  .submitGlobal`'s own rule/query rewrite loop reaches the *identical* `RuleBase.replace` path
+  (declaring a global rewrites every active rule's preamble, and a rewritten rule can still carry
+  the attribute) and, until this milestone, never read `remapped` at all. Silent, not thrown:
+  `FactHandleRegistry.reconcile`'s own "already known" check used `equals()`, and two
+  `FactHandle`s from two different sessions can be `equals()` to each other (`US-22`'s own
+  measurement) — so the new session's real handle was judged already known and never assigned,
+  and the stale entry was never replaced. Fixed both ways: `submitGlobal`'s loop now remaps
+  exactly as `submitRule`'s does, wrapping the result in the identical `Outcome.SessionRefreshed`
+  when a swap happened; `reconcile` now de-duplicates by identity. **Any future caller of
+  `RuleBase.install`/`replace` that can reach `installCarryingAgendaGroup` must read `remapped`
+  itself — a session-replacement path having exactly one caller today is not a property a second
+  caller can be trusted to preserve by copying the surrounding pattern.**
+* **`C-22`: a `global` registration is sticky in `KiePackage.getGlobalVariables()`, the same
+  shape `C-20` already found for an import's simple-name binding — found finishing `US-27`'s own
+  amendment (`S5`, dropping a global).** Measured directly against a bare `RuleBase`: removing
+  the one resource that ever declared a global leaves `getGlobalVariables()` still reporting it,
+  even after a fresh whole-project `buildAll()`. Unlike `C-20` this has **no functional effect** —
+  a rule submitted afterward naming the global is still genuinely rejected, since `C-1` means it
+  can only see its own resource's preamble, which no longer declares it — so the fix is narrow:
+  `GlobalsCommand`, the one production caller reading `KiePackage.getGlobalVariables()` as
+  "currently declared," now cross-checks `SnippetStore.activeByKind(GLOBAL)` first. **Any future
+  caller reading global names directly from `KiePackage` must apply the identical filter or
+  reproduce this exact defect** — the engine's own listing is not the source of truth for what is
+  currently active, the same lesson `US-26`'s `/list` already carries for `SnippetStatus`, now
+  true for a second, unrelated reason.
+* **`/drop global <name>` needed the mirror image of `submitGlobal`'s own invalidation batch,
+  not `RuleBase.remove`'s ordinary rejection.** The general `/drop` mechanism relies on
+  `RuleBase.remove`'s rejection as its whole dependency check, which is structurally blind for a
+  global: a rule does not depend on the global's own *resource*, it carries its own embedded copy
+  of the declaration in its preamble (`D-3`, `C-1`) — so removing only the standalone snippet
+  changed nothing a dependent could see, and a `/save` afterward wrote a file that no longer
+  compiled. `Shell.dropGlobal` rewrites every active rule's and query's own preamble to exclude
+  the global, proven as one `probeMultiReplacement` batch before anything live changes (`C-18`/
+  Open Question 12/`US-11`'s own discipline, a fourth instance) — a dependent whose own body
+  still names the global fails that probe, and the compiler's own refusal is the dependency
+  check, never a second, hand-built graph.
+* **`/fire --agenda-group <g>` needed to stop calling an unbounded `fireAllRules()` after
+  `setFocus()` — it drains the focused group, then falls straight through to whatever the focus
+  stack holds underneath, `MAIN` included, because `kie-api`'s `AgendaGroup` exposes no way to
+  ask "is this group still active."** `FireCommand.fireGroupOnly` fires one activation at a time,
+  gated each iteration on whether `RuleBase.pendingActivations()` (`/agenda`'s own primitive)
+  still holds a match for the group, merging per-rule counts and consequence output across
+  iterations. An `AgendaFilter` rejecting non-group matches was considered and rejected for the
+  reason `/agenda` itself already declined one: `IncrementalRuleBaseTest`'s own pinned
+  `RejectingAgendaFilterIsDestructive` finding — a filtered-out match is discarded outright, not
+  deferred for the later, unfiltered fire this command's own loop still needs to reach it.
+  `fire-a-single-agenda-group.feature`'s own "Focus one group" scenario had never caught this:
+  its fixture gave *every* rule an agenda group, leaving `MAIN` empty and nothing to leak into —
+  the scenario's own text (`Then only rules in that group fire`) was always correct, only the
+  fixture never reached it. **A scenario that states a criterion correctly is not proof the
+  criterion is tested — check what the fixture actually contains, not only what the steps
+  assert.**
+* **Two recurring shapes explained seven of the twelve findings, and this is the fourth round
+  a review has found the second one.** *A guard written for one path, and a second path that
+  reaches the same place* — `S1` (remap), `S3` (`/update --all`'s type guard checked only the
+  first match, letting a heterogeneous pattern like `Object()` silently coerce a later match's
+  type), `S5` (`/drop`'s dependency check). *An enumeration that stopped tracking the type it
+  enumerates* — `S4` (`ScriptRunner.run` named two hardcoded failure-shaped outcomes where
+  `Outcome.isFailure()`, M6, already existed — its own sibling method `replay` already used it),
+  `S8` (`ShellCompleter` spelled a `SnippetKind` with `name()` where `/drop` parses `label()`),
+  `S10` (`Shell.updatePendingFlag` predated three wrapper outcomes M7 added). M5's and M8's own
+  reviews each found the second shape twice already.
+
 Two things from M3 worth knowing before touching the introspection or
 confirmation layers again:
 
@@ -1218,6 +1293,15 @@ it bites:
   through its handle and retractable afterward. What breaks instead: the fact's *fields*
   become unreadable once the type is gone, so they must be read before the removal is
   attempted, never after.
+- **A `global` registration is sticky, like `C-20`'s import binding, but with no functional
+  effect** (`C-22`, M9). Removing the one resource that ever declared a global leaves
+  `KiePackage.getGlobalVariables()` still reporting it, even after a fresh whole-project
+  `buildAll()` — measured directly against a bare `RuleBase`. Unlike `C-20`, nothing can
+  actually reach the name through this: a rule submitted afterward still fails to resolve it,
+  since `C-1` means it only ever sees what its own resource's preamble declares. The
+  stickiness is confined to `KiePackage`'s own listing — any caller reading global names
+  from it as "currently declared" must cross-check `SnippetStore` first, or reproduce
+  `GlobalsCommand`'s own pre-M9 defect.
 
 Several claims in earlier versions of that document were wrong and are marked as corrections
 in place. Prefer the document's measurements to its prose where the two disagree, and prefer

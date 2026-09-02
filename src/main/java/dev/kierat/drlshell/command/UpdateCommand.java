@@ -171,12 +171,15 @@ final class UpdateCommand implements ShellCommand {
 
     /**
      * {@code --all <pattern> <value>}: every matched fact is updated unconditionally - no
-     * per-fact no-op skip. The type guard runs once, against the first entry's current class -
-     * every match came from one pattern naming one declared type, so every one already shares
-     * that class. A fresh instance is constructed per entry
-     * rather than one shared across every {@code session.update} call: {@code KieSession}
-     * ties exactly one live object to one handle, so reusing an instance across handles would
-     * let two handles reference the same object.
+     * per-fact no-op skip. The type guard runs against <em>every</em> entry's current class,
+     * before any mutation (post-M8 review S3) - the pattern is not guaranteed to name one
+     * declared type ({@code Object()} matches every type, and a pattern with no {@code ==} on
+     * a discriminating field can match a mix), so the first match's class is not necessarily
+     * every match's class; checking only {@code entries.get(0)} let a heterogeneous {@code
+     * --all} silently coerce a later match into the new value's type. A fresh instance is
+     * constructed per entry rather than one shared across every {@code session.update} call:
+     * {@code KieSession} ties exactly one live object to one handle, so reusing an instance
+     * across handles would let two handles reference the same object.
      */
     private Outcome updateAllOf(List<FactHandleRegistry.Entry> entries, String valueText) {
         FactConstructionResult probe = factCodec.construct(valueText);
@@ -185,11 +188,13 @@ final class UpdateCommand implements ShellCommand {
         }
         Object probeValue = ((FactConstructionResult.Constructed) probe).fact();
 
-        Object firstCurrent = session().getObject(entries.get(0).handle());
-        if (!firstCurrent.getClass().equals(probeValue.getClass())) {
-            return rejected("an update may not change a fact's type (found "
-                    + firstCurrent.getClass().getSimpleName() + ", got " + probeValue.getClass().getSimpleName()
-                    + ") - use /delete then /insert instead", valueText);
+        for (FactHandleRegistry.Entry entry : entries) {
+            Object current = session().getObject(entry.handle());
+            if (!current.getClass().equals(probeValue.getClass())) {
+                return rejected("an update may not change a fact's type (found "
+                        + current.getClass().getSimpleName() + ", got " + probeValue.getClass().getSimpleName()
+                        + ") - use /delete then /insert instead", valueText);
+            }
         }
 
         List<Outcome.FactReplaced> results = new ArrayList<>();

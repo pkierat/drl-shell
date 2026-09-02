@@ -34,10 +34,19 @@ Feature: Fire a single agenda group
       then
       end
       """
+    And a rule "audit" already exists:
+      """
+      rule "audit"
+      when
+          $p : Person(age >= 18)
+      then
+      end
+      """
     And I type "/insert Person(name = \"Ann\", age = 30)"
     When I type "/fire --agenda-group validate"
     Then only rules in agenda group "validate" fire
     And the shell reports which group was focused and what fired
+    And the ungrouped rule "audit" is left unfired
 
   Scenario: Inspect the agenda
     Given a rule "adult" already exists:

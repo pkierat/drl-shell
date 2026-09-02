@@ -259,7 +259,11 @@ public final class ShellCompleter implements Completer {
             }
         }
         for (Snippet snippet : active) {
-            String kindNamePair = snippet.kind().name().toLowerCase(java.util.Locale.ROOT) + " " + snippet.definedName();
+            // post-M8 review S8: label(), not name().toLowerCase() - DropCommand parses
+            // "<kind> <name>" through SnippetKind.fromLabel, whose DECLARE label is "type", not
+            // "declare" (SnippetKind.label()'s own Javadoc: "a declare block defines a type,
+            // not a 'declare'"). The other five kinds coincide either way.
+            String kindNamePair = snippet.kind().label() + " " + snippet.definedName();
             if (kindNamePair.startsWith(typedSoFar)) {
                 candidates.add(new Candidate(kindNamePair));
             }

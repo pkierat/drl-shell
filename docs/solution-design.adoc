@@ -28,6 +28,49 @@ running it - see <<constraints>>. Nothing in that section is inference.
 |===
 | Version | Date | Change
 
+| 1.33 | 2026-09-02
+| **`docs/tasks/M9/post-M8-code-review.adoc`'s own second whole-tree scan closes all twelve of
+  its findings.** Where M8's own scan found the last of the raw-throwable-escapes-`Shell.execute`
+  class of defect, this one found a different and sharper shape: the shell *reporting something
+  that did not happen*. `S1` was the worst - declaring a global while a rule carrying
+  `agenda-group` is active silently stales every `FactHandleRegistry` handle (`Shell.submitGlobal`
+  reaches `RuleBase.installCarryingAgendaGroup`'s own session-replacement path exactly as
+  `submitRule` already does, but never read `BuildResult.Success.remapped`), so `/delete`/
+  `/facts`/`/delete --all` all agreed a fact was gone while it was still live and still fired -
+  fixed by giving `submitGlobal`'s commit loop the identical remap-and-wrap-in-
+  `Outcome.SessionRefreshed` treatment `submitRule` already has; `FactHandleRegistry.reconcile`
+  fixed alongside (`S11`) to de-duplicate by identity, not `equals()`, the second half of why `S1`
+  was silent. `S3`: `/update --all`'s type guard checked only the first match, letting a
+  heterogeneous pattern (`Object()`) silently coerce a later match into the new value's type - now
+  checked for every match before any mutation. `S4`: `ScriptRunner.run` tallied only two
+  hardcoded failure-shaped outcomes, predating `Outcome.isFailure()` (M6) - now uses it, closing
+  the exact gap that let `/open` report a `NotADefinition` line as a loaded success. `S6`: a
+  redefinition that broke a *different*, already-active resource was quoted against the text just
+  typed at the wrong line offset - `Shell.rejected` now checks which resource a failure's own path
+  actually names and maps through `DiagnosticMapper.mapAgainstSnippet` when it is not the
+  candidate just submitted. `S7`: a `from`-sourced pattern threw `IllegalStateException`
+  ("this is a bug, please report it") instead of an ordinary `PatternAddress.Resolution.Invalid`.
+  `S8`: Tab completion offered `/drop`'s declared-type candidates spelled `declare <Name>`, which
+  `SnippetKind.fromLabel` actually parses as `type <Name>`. `S9`: `/facts <TypeName>` refused a
+  non-declared runtime type (anything `/insert <java expression>` constructs) that its own
+  unfiltered listing had just printed. `S10`: the pending-work marker's `switch` fell through
+  `Outcome.SessionRefreshed` to its `default` arm, leaving the prompt's own `*` marker off after a
+  session replacement re-armed the agenda (`C-19`). `S12`: `/set table.max-width` accepted `0` and
+  negative values, silently disabling truncation. Two findings needed a `docs/user-stories.adoc`
+  amendment first (`P-1`): `S5` - dropping a global was never specified, and the general `/drop`
+  mechanism cannot reach it (a rule depends on a global's own *embedded preamble copy*, `D-3`, not
+  its resource) - `Shell.dropGlobal` now mirrors `submitGlobal`'s own invalidation batch in
+  reverse, and a second, genuinely new engine constraint surfaced finishing it (`C-22`: a `global`
+  registration is sticky in `KiePackage.getGlobalVariables()` even once nothing declares it,
+  functionally inert but requiring `GlobalsCommand` to cross-check `SnippetStore` rather than
+  trust the engine's own listing); `S2` - `/fire --agenda-group` fired `MAIN` too, once the
+  focused group emptied, because an unbounded `fireAllRules()` falls through the focus stack -
+  `FireCommand` now fires one activation at a time, gated on `RuleBase.pendingActivations()`
+  belonging to the group, an `AgendaFilter` deliberately avoided per `IncrementalRuleBaseTest`'s
+  own pinned finding that a filtered-out match is discarded, not deferred. `mvn clean verify`
+  green under both engine profiles throughout, against the jar. `CLAUDE.md` and
+  `docs/tasks/M9/post-M8-code-review.adoc` (findings marked closed in place) both updated.
+
 | 1.32 | 2026-09-02
 | **`docs/tasks/M8/post-M7-code-review.adoc`'s milestone (`docs/tasks/M8/
   milestone-post-m7-hardening.adoc`) closes fifteen of its seventeen findings** - the polish
@@ -1474,6 +1517,30 @@ only the one that made the swap necessary. `Shell.submitRule` reports the count 
 `Outcome.SessionRefreshed`, and `US-22`'s own `P-1` amendment states the consequence plainly
 rather than leaving it to be discovered.
 
+*`installCarryingAgendaGroup` has a second caller, and it forgot everything the first one
+learned - post-M8 review S1, fixed.* `US-22` built `Shell.submitRule`'s own remap
+(`FactHandleRegistry.remapAfterSessionReplacement`, read from `BuildResult.Success.remapped`)
+for a *fresh* rule submission. `Shell.submitGlobal` reaches the identical `RuleBase.replace`
+path for every active rule its own invalidation batch rewrites - a rewritten rule that still
+carries `agenda-group`/`ruleflow-group` swaps the session exactly as a fresh one does - but its
+commit loop tested only `BuildResult.Rejected` and silently discarded a `Success`'s own
+`remapped`. Reproduced: declare a global while an `agenda-group` rule with a live fact is
+active, and every `$N` the shell holds goes stale - `getObject` on the new session answers
+`null` (`C-21`), so `/delete`/`/facts`/`/delete --all` all agree the fact is gone, while the
+fact itself is still live, under a fresh handle, and `/fire --agenda-group` fires it. Silent
+rather than thrown, for a second reason found alongside it: `FactHandleRegistry.reconcile`'s own
+"already known" check used `equals()`, and two `FactHandle`s from two different sessions can be
+`equals()` to each other (this section's own measurement, above) - so the new session's real
+handle was judged already known and never assigned, leaving the stale entry unreplaced.
+`reconcile` now matches `remapAfterSessionReplacement`'s own identity-keyed check. Fixed by
+giving `submitGlobal`'s commit loop the identical remap-and-wrap-in-`SessionRefreshed` treatment
+`submitRule` already has, called immediately inside the loop so a second grouped rewrite in the
+same batch composes on top of the first. **The general lesson:** a session-replacement path
+having exactly one caller today is not a property a second caller can be trusted to preserve by
+copying the surrounding pattern; every future caller of `RuleBase.install`/`replace` that can
+reach `installCarryingAgendaGroup` must read `remapped` itself, not assume the collaborator that
+happens to run first already handled it.
+
 Where enforced: `RuleAttributeContractTest` pins the raw engine's own crash, unchanged - it is a
 characterization test of Drools, not of this project's code, and the crash it pins is still
 exactly what the bare engine does. `RuleBaseTest`'s own `AgendaGroupAttribute` nested class pins
@@ -1953,6 +2020,34 @@ swap, so a pre-reset `$1` simply does not resolve any more - `/delete $1` after 
 reports the ordinary "unknown or has been retracted" `US-17`/`US-18` already specify, never the
 raw `NullPointerException` measured above. `ShellTest`'s `Reset` nested class proves it directly
 rather than by inference from the swap alone.
+
+[#c22]
+=== C-22 A `global` registration is sticky at the engine level, like `C-20`'s import binding
+
+Found building `US-27`'s amended "drop a global" (post-M8 review S5). Measured directly against
+`RuleBase`, isolated from `Shell`: `add()` one resource declaring `global java.util.List
+auditLog;`, confirm `KiePackage.getGlobalVariables()` reports it, `remove()` that exact
+resource - the *only* one that ever declared it - and `getGlobalVariables()` still reports it,
+unchanged, after a fresh whole-project `buildAll()` that no longer contains any resource
+declaring the name at all.
+
+*Unlike `C-20`, this has no functional effect - measured, not assumed.* A rule submitted
+*after* the removal, referencing the name, is rejected with the engine's own `"auditLog cannot
+be resolved"` - a genuine, working refusal, because `C-1` already means a rule can see a global
+only through its *own* resource's preamble copy, and the new rule's own preamble (built from
+`SnippetStore`'s now-`DROPPED` bookkeeping) no longer includes it. The stickiness is confined
+to `KiePackage.getGlobalVariables()` itself: a stale reporting artifact, not a live binding
+anything can actually reach through.
+
+*Therefore:* any caller that reads `KiePackage.getGlobalVariables()` as "what is currently
+declared" is wrong the moment a global has ever been dropped in the session's lifetime -
+`GlobalsCommand` was the one production caller, and `/globals` used to go on listing a global
+`/drop global` had already, correctly, made unreachable. Fixed by filtering against
+`SnippetStore.activeByKind(GLOBAL)` before rendering a row, the same "the engine's own listing
+is not the source of truth for what is currently active" discipline `US-26`'s own `/list`
+already established for a *different* reason (`SnippetStatus`, not engine stickiness). A future
+caller reading global names directly from `KiePackage` must apply the identical filter or
+reproduce this exact defect.
 
 === What the spike confirmed
 

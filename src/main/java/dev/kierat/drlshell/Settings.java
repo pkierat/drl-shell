@@ -32,6 +32,14 @@ final class Settings {
     static final String STACK_TRACE = "fire.stack-trace";
 
     private static final String DEFAULT_TABLE_MAX_WIDTH = "80";
+    /**
+     * Post-M8 review S12: {@code 0} and every negative value used to be accepted - {@code
+     * TextRenderer.truncate}'s own budget check ({@code tableWidth - ELLIPSIS.length()}) just
+     * happened not to crash on either, so a typo silently disabled truncation entirely rather
+     * than being refused. Ten leaves room for the three-character ellipsis plus a handful of
+     * real characters - a floor, not a claim about what looks good.
+     */
+    private static final int MIN_TABLE_MAX_WIDTH = 10;
     /** The documented default - distinct from {@code "shell"}, this project's internal package name. */
     private static final String DEFAULT_PACKAGE = "rules";
     private static final String DEFAULT_STACK_TRACE = "false";
@@ -105,7 +113,11 @@ final class Settings {
         return switch (types.get(name)) {
             case INT -> {
                 try {
-                    values.put(name, Integer.toString(Integer.parseInt(stripped)));
+                    int parsed = Integer.parseInt(stripped);
+                    if (name.equals(TABLE_MAX_WIDTH) && parsed < MIN_TABLE_MAX_WIDTH) {
+                        yield Optional.of("'" + rawValue + "' must be at least " + MIN_TABLE_MAX_WIDTH);
+                    }
+                    values.put(name, Integer.toString(parsed));
                     yield Optional.empty();
                 } catch (NumberFormatException e) {
                     yield Optional.of("'" + rawValue + "' is not a whole number");

@@ -167,6 +167,48 @@ class GlobalContractTest {
         }
     }
 
+    @Nested
+    @DisplayName("C-22 (post-M8 review S5): a global registration is sticky, like C-20's import binding")
+    class StickyRegistration {
+
+        @Test
+        @DisplayName("removing the one resource that declared a global does not remove it "
+                + "from KiePackage.getGlobalVariables(), even after a fresh whole-project build")
+        void removingTheDeclaringResourceLeavesTheRegistrationSticky() {
+            try (RuleBase ruleBase = new RuleBase()) {
+                assertThat(ruleBase.add(path(1), GLOBAL_LIST)).isInstanceOf(RuleBase.BuildResult.Success.class);
+                assertThat(ruleBase.kiePackage().orElseThrow().getGlobalVariables())
+                        .extracting(Global::getName).containsExactly("auditLog");
+
+                assertThat(ruleBase.remove(path(1))).isInstanceOf(RuleBase.BuildResult.Success.class);
+
+                assertThat(ruleBase.kiePackage().orElseThrow().getGlobalVariables())
+                        .as("sticky: still reported, though nothing declares it any more")
+                        .extracting(Global::getName).containsExactly("auditLog");
+            }
+        }
+
+        @Test
+        @DisplayName("unlike C-20, the stickiness has no functional effect - a rule submitted "
+                + "afterward, naming the global, is genuinely rejected, because it sees only "
+                + "its own resource's preamble (C-1), which no longer declares it")
+        void theStickinessDoesNotMakeTheNameResolvableAgain() {
+            try (RuleBase ruleBase = new RuleBase()) {
+                ruleBase.add(path(1), DECLARE_PING);
+                ruleBase.add(path(2), GLOBAL_LIST);
+                ruleBase.remove(path(2));
+
+                // A fresh resource with no preamble copy of the declaration - the shape
+                // Shell.submitRule generates once the global's own snippet is DROPPED.
+                String ruleWithNoGlobalPreamble =
+                        "package shell;\nrule \"g\" when Ping() then auditLog.add(\"fired\"); end\n";
+                RuleBase.BuildResult result = ruleBase.add(path(3), ruleWithNoGlobalPreamble);
+
+                assertThat(result).isInstanceOf(RuleBase.BuildResult.Rejected.class);
+            }
+        }
+    }
+
     private static String path(int id) {
         return "src/main/resources/shell/snippet-" + id + ".drl";
     }

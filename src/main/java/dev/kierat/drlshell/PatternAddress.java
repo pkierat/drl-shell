@@ -1,5 +1,6 @@
 package dev.kierat.drlshell;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -68,36 +69,47 @@ public final class PatternAddress {
                             + "exactly one pattern, with no and/or/not/exists");
             case QueryRunner.MatchOutcome.Rejected(var failures, var preambleLineCount) ->
                     new Resolution.Invalid(firstFailureMessage(failures, preambleLineCount, pattern));
-            case QueryRunner.MatchOutcome.Matched(var facts) -> resolved(facts, session, registry, all);
+            case QueryRunner.MatchOutcome.Matched(var facts) -> resolved(pattern, facts, session, registry, all);
         };
     }
 
-    private static Resolution resolved(List<Object> facts, KieSession session,
+    /**
+     * @param pattern the user's own pattern text, quoted back only in the {@code from}-sourced
+     *         refusal below - every other branch already has its own wording
+     */
+    private static Resolution resolved(String pattern, List<Object> facts, KieSession session,
             FactHandleRegistry registry, boolean all) {
         if (facts.isEmpty()) {
             return new Resolution.NoMatches();
         }
-        List<FactHandleRegistry.Entry> entries = facts.stream()
-                .map(fact -> entryOf(fact, session, registry))
-                .toList();
+        List<FactHandleRegistry.Entry> entries = new ArrayList<>(facts.size());
+        for (Object fact : facts) {
+            Optional<FactHandleRegistry.Entry> entry = entryOf(fact, session, registry);
+            if (entry.isEmpty()) {
+                // post-M8 review S7: a base pattern sourced via `from` (or `accumulate`) is
+                // exactly one pattern - addressRewrite accepts it - but what it matches is
+                // never a genuine working-memory fact, so session.getFactHandle(fact) answers
+                // null and there is no FactHandleRegistry id to resolve it to. Not a bug in
+                // this class - an earlier version threw IllegalStateException here, arguing
+                // the case unreachable for a match that came from working memory, which this
+                // one deliberately does not.
+                return new Resolution.Invalid("'" + pattern + "' does not address a fact in "
+                        + "working memory - a pattern sourced via 'from' has no working-memory "
+                        + "handle for this command to act on");
+            }
+            entries.add(entry.get());
+        }
         if (entries.size() > 1 && !all) {
             return new Resolution.Ambiguous(entries.stream().map(FactHandleRegistry.Entry::id).toList());
         }
         return new Resolution.Resolved(entries);
     }
 
-    private static FactHandleRegistry.Entry entryOf(Object fact, KieSession session, FactHandleRegistry registry) {
+    /** {@link Optional#empty()} when {@code fact} is not a genuine working-memory fact - see {@link #resolved}. */
+    private static Optional<FactHandleRegistry.Entry> entryOf(Object fact, KieSession session, FactHandleRegistry registry) {
         FactHandle handle = session.getFactHandle(fact);
-        OptionalInt id = registry.idOf(handle);
-        if (id.isEmpty()) {
-            // Reconcile already ran, against the exact session the query just matched
-            // against - a matched fact with no id afterward is a bug in this class, not user
-            // input, the same discipline FactCodec.newInstance already applies to its own
-            // "should never happen" case.
-            throw new IllegalStateException(
-                    "a pattern-matched fact has no FactHandleRegistry id after reconcile: " + fact);
-        }
-        return new FactHandleRegistry.Entry(id.getAsInt(), handle);
+        OptionalInt id = handle == null ? OptionalInt.empty() : registry.idOf(handle);
+        return id.isEmpty() ? Optional.empty() : Optional.of(new FactHandleRegistry.Entry(id.getAsInt(), handle));
     }
 
     /** {@code "$1, $2, $3"} - shared by {@code DeleteCommand} and {@code UpdateCommand}'s own ambiguous wording. */

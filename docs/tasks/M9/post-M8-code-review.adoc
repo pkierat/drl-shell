@@ -1,0 +1,735 @@
+= Post-M8 Code Review: A Second Whole-Tree Scan
+:doctype: book
+:toc: left
+:toclevels: 2
+:sectnums:
+:sectnumlevels: 2
+:icons: font
+:source-highlighter: rouge
+:revnumber: 1.0
+:revdate: 2026-09-02
+
+[abstract]
+--
+A second scan of every file under `src/main/java`, asking `docs/tasks/M8/post-M7-code-review
+.adoc`'s own question again - *what is wrong with the code that no story ever thought to
+promise?* - against the tree that review's own fifteen fixes produced.
+
+The first scan found seventeen findings, three of them raw throwables escaping `Shell.execute`.
+That class of defect is closed: `Outcome.InternalError` catches them now, and this scan produced
+one (`<<s7>>`) without losing a session. What it produced instead is a different and, in one
+case, worse shape: *the shell reporting something that did not happen.* `<<s1>>` is the sharpest
+- declare a global while a rule carrying `agenda-group` is active, and every fact in the session
+becomes a ghost: `/delete` reports a retraction, `/facts` reports the fact gone, `/delete --all`
+reports zero live facts, and `/fire` then fires the rule *for that fact*. Nothing throws,
+nothing is logged, and no test fails.
+
+Twelve findings. Four make the shell state something untrue about the session (`<<s1>>`,
+`<<s2>>`, `<<s3>>`, `<<s4>>`); three of the four contradict an acceptance criterion that is
+already accepted, shipped, and covered by a scenario that passes - each scenario's own fixture
+happens to avoid the case that breaks. Five are broken promises or misleading diagnostics
+(`<<s5>>`–`<<s9>>`). Three are smaller (`<<s10>>`–`<<s12>>`). Every one of the first nine was
+reproduced against the shipped jar; the last three are marked *Read* and say so.
+
+Two recurring shapes are worth naming before the findings, because between them they explain
+seven of the twelve. **A guard written for one path, and a second path that reaches the same
+place** - `Shell.submitRule` remaps fact handles after a session replacement and `Shell
+.submitGlobal` does not (`<<s1>>`); `/update $N` refuses a type change and `/update --all` does
+not (`<<s3>>`); `/drop` removes a rule's own resource and cannot remove a global's, because
+every rule carries its own copy (`<<s5>>`). **And an enumeration that stopped tracking the type
+it enumerates** - `ScriptRunner.run` names two failure-shaped outcomes where `Outcome
+.isFailure()` has existed since M6 (`<<s4>>`); `ShellCompleter` spells a `SnippetKind` with
+`name()` where `/drop` parses `label()` (`<<s8>>`); `Shell.updatePendingFlag` was written before
+the three wrapper outcomes M7 added (`<<s10>>`). M5's and M8's own reviews each found that
+second shape twice; it is now four rounds running.
+--
+
+[NOTE]
+====
+*Authority.* This document is working material, not authority - `docs/constitution.adoc`,
+`docs/user-stories.adoc` and `docs/solution-design.adoc` govern, in that order. It is a findings
+register, in the shape `docs/tasks/M8/post-M7-code-review.adoc` established.
+
+*Status: all twelve findings closed, 2026-09-02.* `S1`-`S12` are fixed; each is marked closed in
+place below, nothing deleted, the same "state the correction, do not silently rewrite history"
+discipline `docs/tasks/M8/post-M7-code-review.adoc` already established. `S5` and `S2` each
+needed a `docs/user-stories.adoc` amendment first (`P-1`) - both landed before their own code.
+`mvn clean verify` is green under both engine profiles against the fixed tree; `RunCucumberIT`
+(168 scenarios) and the unit suite (872 tests) both stayed green through every intermediate
+commit, not only the final one. See <<order>> for the order the fixes were taken on.
+====
+
+[#method]
+== What this scan was, and what it was not
+
+*Subject.* Commit `f8f46b1` ("Clean up round 2" - the M8 hardening), working tree clean before
+and after, `target/drlshell.jar` as built at that commit (13,599,460 bytes). All 67 files
+under `src/main/java` were read. The test tree was read only where a finding turns on which
+scenario exists and what its fixture happens to contain (`<<s2>>`, `<<s3>>`, `<<s8>>`).
+
+*Reproductions.* Two kinds, both run from a scratch directory outside the repository:
+
+* the shaded jar driven non-interactively (`java -jar target/drlshell.jar -f script.dsh
+  --keep-going`), which is what every transcript below is copied from;
+* one throwaway `main` compiled against the shaded jar, calling `Shell.execute` and
+  `ShellCompleter.complete` directly - needed only for `<<s8>>`, where the defect is a Tab
+  keypress a script cannot express.
+
+*What this scan did not check.* Engine behaviour: nothing here revisits `C-1`–`C-21`, and no
+characterization test was run or questioned - though `<<s1>>` is the first thing this project
+has found that `C-19`'s own re-armed-agenda note predicted and no code reports. Acceptance
+coverage per story - the milestone reviews do that. Performance. The test tree's own quality.
+Documentation accuracy.
+
+*Numbering.* `S1`–`S12`, `S` for this second scan - deliberately not a continuation of `R1`–
+`R17`, which is a closed sequence in `docs/tasks/M8/post-M7-code-review.adoc`. A reader meeting
+"S3" in a commit message should not have to work out which document it belongs to.
+
+[#untrue]
+== Group A: the shell states something untrue about the session
+
+[#s1]
+=== S1 - a global declared beside an `agenda-group` rule turns every fact into a ghost
+
+*Closed 2026-09-02.* `Shell.submitGlobal`'s rule/query rewrite loop now reads
+`BuildResult.Success.remapped` exactly as `submitRule` already does, calling
+`FactHandleRegistry.remapAfterSessionReplacement` immediately (so a second grouped rewrite in
+the same batch composes on top of the first) and wrapping the returned outcome in
+`Outcome.SessionRefreshed` when any remap happened - the identical shape `submitRule` already
+reports for the identical cost. `FactHandleRegistry.reconcile` (`<<s11>>`, closed with this)
+now de-duplicates by identity (`IdentityHashMap`-backed `Set`), matching
+`remapAfterSessionReplacement`'s own reasoning, rather than by `equals()` - the second half of
+why the defect was silent. `ShellTest.Globals` gained
+`declaringAGlobalBesideAnAgendaGroupRuleRemapsLiveHandles`, watched failing (`/fire` after a
+reported retraction fired 1 rule instead of 0) before the fix.
+
+*Reproduced.* `Shell.java:1255-1264` (`submitGlobal`'s commit loop), against
+`RuleBase.java:521-576` (`installCarryingAgendaGroup`).
+
+[source,text]
+----
+$ cat r.dsh
+declare Person
+    name : String
+end
+rule "grouped"
+    agenda-group "phase1"
+when
+    $p : Person()
+then
+    System.out.println("fired for " + $p.getName());
+end
+/insert Person(name = "Ann")
+global java.util.List auditLog
+/facts
+/delete $1
+/facts
+/delete --all
+/fire --agenda-group phase1
+
+$ java -jar target/drlshell.jar -f r.dsh --keep-going
+Declared type Person(name: String)
+Defined rule "grouped"  [snippet 2]
+$1  Person(name="Ann")
+Declared global java.util.List auditLog  [snippet 3]
+1 rule and 0 queries will re-match on the next /fire.
+ id   type     fact
+ $1   Person   Person(name="Ann")
+1 fact(s)
+Retracted $1  Person(name="Ann")      <1>
+no facts                              <2>
+Retracted 0 fact(s).                  <3>
+> fired for Ann                       <4>
+Focused agenda group "phase1": 1 rule(s) fired:
+  "grouped"  1
+----
+<1> `/delete` reports a retraction.
+<2> `/facts` agrees the fact is gone.
+<3> `/delete --all` - which reconciles against the *session*, not the registry, precisely so it
+    cannot be fooled by the registry (`DeleteCommand.deleteAll`'s own Javadoc) - reports zero.
+<4> The rule fires for the fact all three just said was gone. It was never retracted.
+
+*The mechanism.* `US-22` established that installing a resource carrying `agenda-group` disposes
+the live session and takes a fresh one, re-inserting every fact and returning old→new
+`FactHandle` pairs as `BuildResult.Success.remapped`; `Shell.submitRule` reads that list and
+calls `FactHandleRegistry.remapAfterSessionReplacement`, so `$N` keeps meaning what it meant.
+`Shell.submitGlobal` reaches the identical `RuleBase.install` path - declaring a global rewrites
+every active rule resource under the new preamble, and a rewritten rule that carries
+`agenda-group` still carries it - but its commit loop tests only
+`ruleBuild instanceof BuildResult.Rejected` and discards a `Success`'s payload:
+
+[source,java]
+----
+RuleBase.BuildResult ruleBuild = ruleBase.replace(rule.resourcePath(), rulePaths.get(i),
+        newRulePreamble.text() + rule.verbatimSource());
+if (ruleBuild instanceof RuleBase.BuildResult.Rejected(var failures)) {   // <1>
+    return rejectedGlobalBatch(...);
+}
+snippetStore.installRule(rule.definedName(), rule.verbatimSource(), rulePaths.get(i));
+----
+<1> The only thing read. `remapped` is never looked at, so the registry keeps pointing at
+handles of the session that was just disposed.
+
+*Why it is silent rather than loud.* Two things conspire, and both were already measured by this
+project for other reasons. A stale handle answers `null` to `getObject` on the new session
+instead of throwing (`C-21`), so every read command treats the fact as retracted, and
+`session.delete(staleHandle)` returns normally having removed nothing. And
+`FactHandleRegistry.reconcile` de-duplicates with a `HashSet<FactHandle>` - equality, not
+identity - while two handles from two different sessions can be `equals()` to each other
+(`US-22`'s own measurement, the reason `remapAfterSessionReplacement` uses an
+`IdentityHashMap`). So the new session's real handle is judged "already known", never assigned
+an id, and the stale entry is never replaced. See `<<s11>>`.
+
+*Also lost on this path:* `Outcome.SessionRefreshed`. `Shell.submitRule` reports "Session
+refreshed ... N live fact(s) carried over and eligible to match and fire again" - `C-19`'s
+re-armed agenda, which `US-22` amended the story to state rather than let a reader discover.
+Through `submitGlobal` the identical replacement happens and reports nothing but the ordinary
+`Declared global ...` line.
+
+*Not the only symptom.* With two facts, one deleted and one updated after the same global
+declaration, `/agenda` lists three pending activations for one rule - the deleted fact, the
+pre-update value, and the post-update value - because the cancellation events never reached the
+listener either.
+
+`P-6` is not violated in its literal wording (nothing here *failed*), but the property it exists
+to protect is: after a successful command the session no longer matches what every command
+reports about it.
+
+[#s2]
+=== S2 - `/fire --agenda-group <g>` also fires ungrouped rules, and reports them under the group
+
+*Closed 2026-09-02, after `docs/user-stories.adoc`'s own `US-22` amendment (`P-1`) - the
+scenario's own text was already correct; only its fixture and the code needed to catch up.*
+`FireCommand.fireAgendaGroup` no longer calls an unbounded `fireAllRules()` after `setFocus()`.
+New `fireGroupOnly` fires one activation at a time
+(`AgendaInspector.fire(session, Bound.of(1))`), gated each iteration on a new
+`anyPendingActivationInGroup` check - `RuleBase.pendingActivations()` (`/agenda`'s own
+primitive) filtered to the group via `RuleBaseInspector.rule(name).agendaGroup()`, the same join
+`AgendaCommand` already performs - and stops the instant no pending match belongs to the group,
+merging per-rule counts and consequence output across iterations the same "keep the first
+firing's position, accumulate the count" rule `AgendaInspector.fire`'s own Javadoc already
+states. An `AgendaFilter` was considered and rejected: `IncrementalRuleBaseTest`'s own pinned
+`RejectingAgendaFilterIsDestructive` finding means a filtered-out match is discarded outright,
+not deferred - using one to skip `MAIN`'s own matches while firing `phase1` would have destroyed
+them rather than merely leaving them pending.
+
+`fire-a-single-agenda-group.feature`'s "Focus one group" scenario gained a third, ungrouped rule
+matching the same fact and a new assertion step (`the ungrouped rule "audit" is left unfired`,
+proven the same way `nothing fires` already proves a refusal touched nothing - a follow-up
+`/fire` still finds it genuinely pending), watched failing against the pre-fix code
+(`["validate", "audit"]` fired, not `["validate"]`) before the fix. Verified end to end against
+the shaded jar beyond the scenario itself: a thrown consequence mid-group-fire still stops the
+whole group fire and reports `AgendaGroupFireFailed` correctly; two rules of different salience
+in the same group still fire in salience order with correctly merged per-rule counts across
+multiple facts. `mvn test` (872 unit tests) and `RunCucumberIT` (168 scenarios) both green
+throughout.
+
+*Reproduced.* `FireCommand.java:111-112`.
+
+`docs/user-stories.adoc`'s `US-22` scenario "Focus one group" says *"only rules in agenda group
+`validate` fire"*. `session.getAgenda().getAgendaGroup(g).setFocus()` pushes `g` onto the focus
+stack; the unbounded `fireAllRules()` that follows drains `g`, pops back to `MAIN`, and drains
+that too.
+
+[source,text]
+----
+(a rule "grouped" with agenda-group "phase1", a rule "ungrouped" with none, one matching Person)
+
+$ /fire --agenda-group phase1
+> grouped fired
+> UNGROUPED fired
+Focused agenda group "phase1": 2 rule(s) fired:
+  "grouped"    1
+  "ungrouped"  1
+----
+
+The report is worse than the behaviour: a rule that declares no agenda group at all is listed
+under the heading `Focused agenda group "phase1"`, which states in the shell's own words the
+thing the story says must not happen.
+
+*Why no test catches it.* `fire-a-single-agenda-group.feature`'s "Focus one group" declares two
+rules, `validate` and `price`, and gives *both* an agenda group. `MAIN` is empty in that
+fixture, so the scenario passes over a session where the defect cannot appear. The fixture
+matches the story's own transcript, so this is not a transcription error - it is a scenario that
+does not reach its own claim.
+
+*What a fix has to decide (`P-1` territory).* "Fire only this group" is an `AgendaFilter` on the
+rule's own group, or a bounded loop that stops when focus leaves `g`; both are behaviour the
+story describes but no scenario pins, and `IncrementalRuleBaseTest`'s own pinned finding - a
+filtered-out match is *discarded*, not deferred - rules out the obvious `AgendaFilter` shape
+that `/agenda` already declined for the same reason. This one needs a decision before code.
+
+[#s3]
+=== S3 - `/update --all` type guard checks only the first match
+
+*Closed 2026-09-02.* `UpdateCommand.updateAllOf` now checks every entry's current class against
+the new value's class, before any mutation, rather than only `entries.get(0)`'s. `ShellTest
+.Update` gained `updateAllRefusesATypeChangeEvenWhenOnlyALaterMatchWouldChangeType`, watched
+failing (a bulk `Object()` update silently converted an `ArrayList` fact into a `Person`)
+before the fix.
+
+*Reproduced.* `UpdateCommand.java:181-201` (`updateAllOf`).
+
+`UpdateCommand`'s own class Javadoc calls the type guard *mandatory* - "a type-changing update is
+refused outright - the engine itself does not refuse one, so this class must" - and `US-17`'s
+"Refuse to change a fact's type" is an accepted scenario. `updateAllOf` runs the guard once,
+against `entries.get(0)`, on the stated reasoning that "every match came from one pattern naming
+one declared type". A pattern need not name a declared type:
+
+[source,text]
+----
+$ /insert Person(name = "Ann")
+$1  Person(name="Ann")
+$ /insert new java.util.ArrayList()
+$2  ArrayList()
+$ /update --all Object() Person(name = "Zed")
+$1  Person(name="Zed")
+$2  Person(name="Zed")            <1>
+$ /facts
+ id   type     fact
+ $1   Person   Person(name="Zed")
+ $2   Person   Person(name="Zed")
+2 fact(s)
+----
+<1> `$2` was an `ArrayList`. The engine was handed a `Person` for a handle it holds as an
+`ArrayList`, which is exactly what the guard exists to prevent.
+
+The `$N` path (the one the scenario exercises) is correct. Only the `--all` path is not.
+
+[#s4]
+=== S4 - `/open` counts a line that is not a definition as a definition loaded, and swallows its error
+
+*Closed 2026-09-02.* `ScriptRunner.run` now tallies via `outcome.isFailure()` instead of the
+stale two-case check, via a new `diagnosticsOf` helper that reuses `Rejected`/
+`TypeRedefinitionFailed`'s own structured diagnostics and synthesizes one unlocated `Diagnostic`
+carrying the outcome's own message for `NotADefinition`, `InternalError` and
+`ImportRebindingRefused` - the three other `isFailure()`-true outcomes a non-command line can
+actually produce - with a generic fallback for any future one, never silently dropped.
+`ScriptRunnerTest` gained `aLineThatIsNeitherACommandNorADefinitionIsTalliedAsFailed`, watched
+failing (succeeded was 2, not 1) before the fix. `mvn -o test -Dtest=RunCucumberIT` (168
+scenarios) stayed green throughout.
+
+*Reproduced.* `ScriptRunner.java:81-89`, reached from `OpenCommand`.
+
+The same four lines, through the two paths that both replay a file:
+
+[source,text]
+----
+$ cat junk.drl
+declare P
+    n : int
+end
+this is not drl at all
+
+$ java -jar target/drlshell.jar -f junk.drl --keep-going
+Declared type P(n: int)
+junk.drl:4: Error: 'this is not drl at all' is not a DRL definition. Did you mean '/eval this is not drl at all'?
+exit=1
+
+$ (in the shell) /open junk.drl
+Loaded 2 definition(s) from junk.drl.        <1>
+$ /list
+ id   kind   status   headline
+ 1    type   active   declare P
+1 snippet(s)                                 <2>
+----
+<1> Two definitions loaded, none failed - and the error message never appears at all.
+<2> One snippet exists.
+
+`ScriptRunner.run` tallies a failure only for `Outcome.Rejected` and
+`Outcome.TypeRedefinitionFailed`; every other outcome increments `succeeded`, including the
+fourteen other `isFailure()`-true variants. `Outcome.isFailure()` was built in M6 for
+`ScriptDriver` - the sibling method `replay`, in the same class, uses it - precisely so a list
+like this would not have to be maintained. `run` predates it and was never revisited.
+
+`US-30`'s own accepted criterion is "a summary states how many succeeded and how many failed".
+It is `/save`'s round trip that makes this reachable in practice: a hand-written or third-party
+`.drl` carrying anything the classifier does not recognize - a UTF-8 BOM is enough, since
+`String.strip()` does not remove `﻿` and the BOM'd `package rules;` line is then classified
+`NotADefinition` - loads "successfully" with the offending line silently dropped.
+
+[#promises]
+== Group B: broken promises and misleading diagnostics
+
+[#s5]
+=== S5 - `/drop` of a global drops the snippet and not the global
+
+*Closed 2026-09-02, after `docs/user-stories.adoc`'s own `US-27` amendment (`P-1`).* New
+`Shell.dropGlobal` mirrors `submitGlobal`'s own invalidation batch in reverse: it rewrites every
+active rule's and query's own preamble to exclude the global, proven as one
+`probeMultiReplacement` batch before anything live changes, then commits sequentially and
+removes the global's own standalone resource. A dependent whose own body still names the global
+fails the probe and the drop is refused (`Outcome.DropRefused`, naming the dependent by snippet -
+`Shell.dropGlobalRefused`, reusing `DropCommand`'s own wording). `DropCommand.execute` routes
+`SnippetKind.GLOBAL` to this new path instead of the generic `finishDrop`.
+
+**A second, genuinely new engine constraint surfaced finishing this: `C-22`, a `global`
+registration is sticky at the `KiePackage` level** (measured directly against a bare `RuleBase`:
+removing the one resource that ever declared a global leaves `KiePackage.getGlobalVariables()`
+still reporting it, even after a fresh whole-project `buildAll()`) - the identical shape `C-20`
+already found for an import's simple-name binding, but with no functional effect this time: a
+rule submitted afterward, naming the global, is still genuinely rejected, since it can only see
+its own resource's preamble (`C-1`), which no longer declares it. `GlobalsCommand` was the one
+production caller reading `KiePackage.getGlobalVariables()` as "currently declared"; it now
+cross-checks `SnippetStore.activeByKind(GLOBAL)` first. `GlobalContractTest` gained a
+`StickyRegistration` nested class pinning both halves of `C-22` directly against `RuleBase`.
+
+`ShellTest.DropSnippet` gained `dropOfAnUnreferencedGlobalRemovesItGenuinely` and
+`dropOfAGlobalARuleStillReferencesIsRefused`, both watched failing before the fix (the first
+against the still-stale `/globals` listing once `Shell.dropGlobal` itself was written but
+`GlobalsCommand` not yet fixed; the second against the pre-fix code entirely, which reported
+`Dropped` with the dependent rule still silently using the removed global). Verified end to end
+against the shaded jar: `/drop global auditLog` on an unreferenced global now round-trips
+through `/save`/`/reset`/`/open` cleanly (no stray `global` line, no unresolvable reference);
+attempted on a referenced one, it is refused and the round-trip that used to produce a
+non-compiling file never runs at all. `mvn test` (872 unit tests) and `RunCucumberIT` (168
+scenarios) both green throughout.
+
+*Reproduced.* `DropCommand.finishDrop`, against `D-3`'s preamble mechanism.
+
+[source,text]
+----
+$ global java.util.List auditLog
+Declared global java.util.List auditLog  [snippet 2]
+$ rule "adult" ... auditLog.add($p.getName()); ... end
+$ /drop global auditLog
+Dropped global "auditLog"  [snippet 2]
+$ /list
+ id   kind   status   headline
+ 1    type   active   declare Person
+ 3    rule   active   rule "adult"
+2 snippet(s)
+$ /globals
+ name       type             value
+ auditLog   java.util.List   null            <1>
+$ /global auditLog = new java.util.ArrayList()
+auditLog = []                                <2>
+----
+<1> Still declared.
+<2> Still assignable, and the rule that uses it still compiles and still fires.
+
+`/drop` relies on `RuleBase.remove`'s own rejection as its dependency check - "asked fresh on
+every attempt, never precomputed into a graph this project does not otherwise need". That check
+is structurally blind for a global: a rule does not depend on the global's *resource*, it
+carries its own copy of the declaration in its preamble (`C-1`, `D-3`). Removing the global's
+own resource therefore always succeeds and changes nothing the engine can see.
+
+*The second symptom is worse than the first,* because it leaves the session and the file
+disagreeing:
+
+[source,text]
+----
+$ /drop global auditLog
+$ /save out.drl --force
+Saved 2 definition(s) to out.drl (working memory not included).
+$ /reset
+$ /open out.drl
+Loaded 1 definition(s) from out.drl, 1 failed:
+  file line 7:
+    Error: Rule Compilation error auditLog cannot be resolved
+----
+
+`DrlWriter` writes each snippet's own verbatim source and no preamble - correct, and the reason
+an exported file normally compiles. With the global's snippet dropped, the export loses the
+declaration the live session is still running on. A working session exports a file that does not
+compile.
+
+[#s6]
+=== S6 - a failure in another snippet is quoted against the snippet just typed
+
+*Closed 2026-09-02.* `Shell.rejected` now takes the submitted candidate's own resource path and,
+for each failure, checks whether `failure.path()` actually names that candidate or some other,
+already-active snippet - the new `mapFailure`/`preambleLineCountFor` helpers. A same-resource
+failure maps exactly as before (`DiagnosticMapper.map`); a cross-resource one maps through
+`DiagnosticMapper.mapAgainstSnippet` against the *owning* snippet's own text and preamble policy
+(the identical primitive `submitGlobal`'s own invalidation batch already used), with the
+diagnostic's own message prefixed `in <kind> "<name>" (snippet <id>): ...` so the reader is told
+which definition actually has the problem rather than left to infer it from a line that does not
+belong to what they just typed. All six `rejected(...)` call sites in `submitImport`/
+`submitDeclaration`/`submitRule`/`submitFunction`/`submitQuery` updated. `ShellTest.Pristine`
+gained `aDeclareRedefinitionBreakingAnotherRuleIsLocatedInThatRulesOwnText`, watched failing (the
+declare block's own text was quoted for an error in the rule) before the fix. `mvn test` (863
+unit tests) and `RunCucumberIT` (168 scenarios) both green throughout.
+
+*Reproduced.* `DiagnosticMapper.java:63-78`, `TextRenderer.diagnosticBlock`.
+
+Submit a `declare` redefinition that breaks an existing rule, and the diagnostics are located in
+the *declare*'s text at the *rule*'s line numbers:
+
+[source,text]
+----
+(after: declare Person(name, age), and rule "adult" using $p.getName() and age >= 18)
+
+$ declare Person
+      fullName : String
+  end
+Error: Unable to Analyse Expression age >= 18: ...
+  at line 3
+      end                        <1>
+Error: Rule Compilation error The method getName() is undefined for the type Person
+  at line 1
+      declare Person             <2>
+Snippet rejected. Rule base and working memory unchanged.
+----
+<1> Line 3 of the *declare* just typed. The error is in the rule.
+<2> Line 1 of the declare, for a `getName()` call that appears only in the rule.
+
+`DiagnosticMapper.map` correctly inverts `failure.path()` to the *rule's* `SnippetId` and puts it
+on the `Diagnostic` - and then quotes `verbatimSource`, which is the caller's own just-submitted
+text, at `failure.line() - preambleLineCount`, where the preamble count is the submitted
+snippet's, not the failing one's (they differ whenever a global is active: a `declare` preamble
+is one line, a rule preamble is one plus one per global). `TextRenderer.diagnosticBlock` never
+renders `diagnostic.snippetId()` at all, so nothing on screen says the error belongs to another
+snippet.
+
+The machinery to do this properly already exists and is used one method away:
+`DiagnosticMapper.mapAgainstSnippet` (built for `US-11`'s global batch) takes the snippet the
+failure actually belongs to. `P-10` - an error says what to do - is what this misses: the author
+is shown a line they did not write an error about.
+
+[#s7]
+=== S7 - a `from`-sourced pattern reports "this is a bug, please report it"
+
+*Closed 2026-09-02.* `PatternAddress.entryOf` now returns `Optional<FactHandleRegistry.Entry>`,
+empty when `fact` is not a genuine working-memory fact, instead of throwing
+`IllegalStateException`. `resolved` (now taking `pattern` too) returns `Resolution.Invalid`
+naming the pattern and stating that a `from`-sourced match has no working-memory handle, the
+same "refused before it reaches the compiler" shape every other `PatternAddress` refusal
+already uses. `PatternAddressTest` gained `fromSourcedPatternIsInvalidNotAnInternalError`,
+watched failing (an `IllegalStateException` escaped `resolve` itself) before the fix. `mvn test`
+(864 unit tests) and `RunCucumberIT` (168 scenarios) both green throughout.
+
+*Reproduced.* `PatternAddress.java:89-101` (`entryOf`).
+
+[source,text]
+----
+$ /insert Person(name = "Ann")
+$1  Person(name="Ann")
+$ /facts Integer() from java.util.Collections.singletonList(1)
+Error: an internal error occurred processing: /facts Integer() from java.util.Collections.singletonList(1)
+  (IllegalStateException: a pattern-matched fact has no FactHandleRegistry id after reconcile: 1)
+  - this is a bug, please report it.
+----
+
+`/delete` and `/update` reach the same throw with the same pattern (all three commands resolve
+through `PatternAddress`). `addressRewrite` accepts the text because it *is* exactly one base
+pattern - `PatternDescr` with a `from` source - and the query matches an object that was never in
+working memory, so `session.getFactHandle(fact)` answers `null` and no id exists. The
+`IllegalStateException`'s own comment argues the case unreachable ("a matched fact with no id
+afterward is a bug in this class, not user input"); the argument holds only for patterns whose
+matches come from working memory, which `from` deliberately breaks.
+
+`R3`'s backstop is doing its job - the session survives, the script reports and continues - but
+the message asks the author to file a bug against valid DRL they typed. The honest answer is
+`Resolution.Invalid` with the existing "pattern addressing supports exactly one pattern" wording
+extended to say a `from`-sourced pattern addresses nothing in working memory.
+
+[#s8]
+=== S8 - Tab completion offers a `/drop` spelling `/drop` refuses
+
+*Closed 2026-09-02.* `ShellCompleter.completeDropTargets` now builds each candidate via
+`snippet.kind().label()` instead of `snippet.kind().name().toLowerCase(...)` - the spelling
+`DropCommand`'s own `SnippetKind.fromLabel` actually parses. `ShellCompleterTest` gained
+`dropOffersTheSpellingDropActuallyAccepts`, watched failing (`"type Person"` was missing,
+`"declare Person"` offered instead) before the fix.
+
+*Reproduced.* `ShellCompleter.java:262`, against `DropCommand.resolve` /
+`SnippetKind.fromLabel`.
+
+[source,text]
+----
+(a declared type Person and a rule "adult")
+
+/drop     -> [declare Person, 1, rule adult, 2]      <1>
+/drop d   -> [declare Person]
+/drop t   -> []                                      <2>
+
+/drop declare Person => DropRefused[target=declare Person, reason=no such snippet]
+/drop type Person    => DropRefused[target=Person, reason=rule "adult" (snippet 2) uses it ...]
+----
+<1> `declare Person` is offered.
+<2> `type Person` - the spelling `/drop` actually parses - is never offered.
+
+`completeDropTargets` builds the pair from `snippet.kind().name().toLowerCase(...)`;
+`DropCommand` parses it through `SnippetKind.fromLabel`, whose `DECLARE` label is `"type"`, not
+`"declare"` - the one kind where the enum constant and the user-facing label deliberately differ
+(`SnippetKind.label()`'s own Javadoc says so: "a `declare` block defines a *type*, not a
+'declare'"). The other five kinds coincide, which is why only this one is wrong.
+
+`US-33`'s tab-completion feature has no `/drop` scenario, and `ShellCompleterTest` calls
+`complete("/drop ")` once - inside the "completion never mutates the session" test, which
+asserts nothing about the candidates.
+
+[#s9]
+=== S9 - `/facts <TypeName>` rejects a type name its own listing prints
+
+*Closed 2026-09-02.* `FactsCommand.execute` now also checks a new `anyLiveFactOfType` helper -
+whether any live fact's own runtime simple class name matches, the same value `listAll`'s
+filter already compares against - before refusing, so a non-declared type constructed via
+`/insert <java expression>` (US-16) is listable and filterable, not just visible in the
+unfiltered listing. `ShellTest.Facts` gained `filterByANonDeclaredRuntimeTypeListsIt`, watched
+failing (`/facts ArrayList` reported `unknown type 'ArrayList'` right after `/facts`'s own
+unfiltered listing had printed one) before the fix.
+
+*Reproduced.* `FactsCommand.java:104-107`.
+
+[source,text]
+----
+$ /insert new java.util.ArrayList()
+$2  ArrayList()
+$ /facts
+ id   type        fact
+ $1   Person      Person(name="Ann")
+ $2   ArrayList   ArrayList()
+2 fact(s)
+$ /facts ArrayList
+Warning: unknown type 'ArrayList'
+----
+
+The `type` column is `fact.getClass().getSimpleName()`; the filter resolves through
+`ruleBase().factType(name)`, which knows declared types only. Every non-declared fact - anything
+`/insert <java expression>` constructs, which `US-16` explicitly supports - is listable and
+un-filterable, and the refusal says the type is unknown when the shell has just printed it.
+`listAll`'s own filter already compares against `row.typeName()`; only the pre-check refuses.
+
+[#smaller]
+== Group C: smaller, and one of them is a landmine
+
+[#s10]
+=== S10 - the pending-work marker does not look through the wrapper outcomes
+
+*Closed 2026-09-02.* `Shell.updatePendingFlag` gained a dedicated `Outcome.SessionRefreshed`
+case: `refiredEligibleCount > 0` sets the flag directly (C-19's own re-armed-agenda signal),
+falling back to recursing into `inner` only if the count is ever zero. `Outcome.EditSubmitted`/
+`Outcome.FireInterrupted` need no case - confirmed harmless, not merely assumed: each unit
+inside an `EditSubmitted` already passed through this method when it was individually executed,
+and `FireInterrupted` is built by `InteractiveDriver` only after `execute` has already returned.
+`ShellTest.PendingWork` gained `sessionRefreshedMakesTheFlagTrueAgain`, watched failing (the
+flag stayed `false` after a session-replacing rule submission carried a fully-fired fact over)
+before the fix.
+
+*Read.* `Shell.java:275-290` (`updatePendingFlag`).
+
+`US-33`'s "pending work is visible" marker is set from an exhaustive-looking `switch` with a
+`default -> {}` arm. Three `Outcome` variants added since wrap another outcome rather than
+extending it - `SessionRefreshed` (`US-22`), `EditSubmitted` (`US-13`), `FireInterrupted`
+(`US-21`) - and all three fall into `default`. Two are harmless: `EditSubmitted`'s inner units
+each pass through `execute` on their own, and `FireInterrupted` is built by `InteractiveDriver`
+after `execute` has already updated the flag. `SessionRefreshed` is not: it is constructed inside
+`submitRule`, it means every carried-over fact is eligible to fire again (`C-19`), and if the
+session had just been fully fired the marker stays off while real work is pending.
+
+The fix is one line (recurse on the wrapped outcome); the reason to record it is that this is the
+same "an enumeration stopped tracking the type it enumerates" shape as `<<s4>>` and `<<s8>>`.
+
+[#s11]
+=== S11 - `FactHandleRegistry.reconcile` de-duplicates by equality across sessions
+
+*Closed 2026-09-02, with `<<s1>>`.* See that finding's own closing note.
+
+*Read*, and half-reproduced as the silent half of `<<s1>>`. `FactHandleRegistry.java:90-97`.
+
+`reconcile` builds `new HashSet<>(byId.values())` and skips any live handle already "known".
+`remapAfterSessionReplacement`, thirty lines below, uses an `IdentityHashMap` and states in its
+own Javadoc why a `HashMap` would be unsound: two `FactHandle`s from two different `KieSession`s
+can be `equals()` to each other. `reconcile` predates that measurement and never took it on.
+
+Fixing `<<s1>>` removes the only path this project has that leaves cross-session handles in the
+registry, so this becomes unreachable rather than wrong - which is the argument for fixing it
+anyway: the class's own contract ("a handle already known is left untouched, never reassigned,
+never duplicated") is stated in terms of identity and implemented in terms of equality.
+
+[#s12]
+=== S12 - `table.max-width` accepts `0` and negative values
+
+*Closed 2026-09-02.* `Settings`'s `INT` arm of `set` now refuses `table.max-width` below a new
+`MIN_TABLE_MAX_WIDTH` (10 - room for the three-character ellipsis plus a handful of real
+characters), with the same `'<value>' must be at least N`-shaped `NoOp` wording every other
+malformed-argument refusal in this project already uses. `ShellTest.Settings` gained
+`tooSmallTableMaxWidthIsRefusedAndNothingChanges`, watched failing (both `0` and `-20` were
+accepted and reported `SettingChanged`) before the fix.
+
+*Reproduced.* `Settings.java:103-115` (`set`'s `INT` arm), `TextRenderer.java:1203`
+(`truncate`).
+
+[source,text]
+----
+$ /set table.max-width 0
+table.max-width = 0
+$ /set table.max-width -20
+table.max-width = -20
+----
+
+Both are accepted, reported as set, and silently disable truncation entirely (`truncate` returns
+early once the ellipsis budget is non-positive, which is the only reason neither crashes).
+`Settings.set`'s `INT` arm validates "is a whole number" and nothing else. `US-11a`'s own
+scenario sets a plausible width; nothing pins a floor. A minimum of roughly the ellipsis width
+- with the existing `'<value>' is not a whole number`-shaped rejection wording - is the whole
+fix.
+
+[#order]
+== Proposed order of work
+
+Not a schedule - a dependency and severity order, for a maintainer deciding what a next
+milestone takes on.
+
+[cols="1,3,1,2", options="header"]
+|===
+| # | Finding | Cost | Note
+
+| 1 | `<<s1>>` ghost facts after a global beside an `agenda-group` rule | ~10 lines + test | Reports a retraction that did not happen; reuses `submitRule`'s existing remap
+| 2 | `<<s11>>` identity-keyed `reconcile` | 2 lines | Do with 1: it is what makes 1 silent
+| 3 | `<<s3>>` `/update --all` type guard | ~5 lines + scenario | Contradicts an accepted, scenario-covered criterion
+| 4 | `<<s4>>` `/open` counts failures with a stale list | 1 line (`Outcome.isFailure()`) + scenario | Contradicts `US-30`; the fix already exists in the sibling method
+| 5 | `<<s5>>` `/drop` of a global | design decision, then code | Refuse it, or rewrite every dependent's preamble - both are behaviour no story states (`P-1`)
+| 6 | `<<s2>>` `/fire --agenda-group` fires `MAIN` too | design decision, then code | `US-22` states the criterion; how to honour it is undecided, and `AgendaFilter` is already ruled out
+| 7 | `<<s6>>` cross-snippet diagnostics | ~15 lines | `mapAgainstSnippet` already exists; also render the snippet id
+| 8 | `<<s7>>` `from`-sourced pattern | ~5 lines | Turn an "internal error, report a bug" into an ordinary refusal
+| 9 | `<<s8>>` `/drop` completion spelling | 1 line + assertion | `label()`, not `name()`
+| 10 | `<<s9>>` `/facts <TypeName>` filter | ~5 lines | Fall back to the runtime simple name the listing already prints
+| 11 | `<<s10>>`, `<<s12>>` | small | Cheap, independent; fold into whatever next touches each
+|===
+
+Items 1–4 are the ones that make the shell state something untrue. Items 5 and 6 need a
+`docs/user-stories.adoc` amendment before code (`P-1`): each changes observable behaviour in a
+way no accepted scenario describes - `<<s5>>` because "drop a global" has never been specified
+beyond `/drop`'s generic wording, `<<s6>>` because `US-22`'s scenario states the criterion but
+its fixture never reaches it, so honouring it is a new, unpinned behaviour.
+
+[#dod]
+== Definition of Done, if these are taken on
+
+For each finding acted on:
+
+* A test watched failing against the pre-fix code, for the intended reason (`P-2`). For
+  `<<s1>>` the failing assertion is the fourth line of its own transcript: `/fire` after a
+  reported retraction must fire nothing.
+* `mvn clean verify` green under both engine profiles (`P-3`), against the jar, not the classes.
+* `docs/user-stories.adoc` amended first for `<<s5>>` and `<<s2>>` (`P-1`); every other finding
+  restores stated behaviour and amends nothing. `<<s2>>`'s own scenario fixture needs an
+  ungrouped rule added, or it goes on passing over the defect.
+* `docs/solution-design.adoc` updated where a finding touches a documented claim - `<<s1>>`
+  belongs beside `C-11`/`C-19`'s own session-replacement account, `<<s5>>` beside `D-3`'s
+  preamble mechanism.
+* A Revision History row per shipped item; this document's own findings marked closed in place,
+  never deleted, exactly as `docs/tasks/M8/post-M7-code-review.adoc` marks its own.
+* `CLAUDE.md` amended only where a finding leaves a lesson a future author needs. `<<s1>>` is the
+  candidate: *a session replacement has two callers now, and the second one forgot everything the
+  first one learned.*
+
+== References
+
+*Principles.* `P-1` (no behaviour without a story - `<<s2>>`, `<<s5>>`), `P-2` (`<<dod>>`),
+`P-3` (`<<method>>`), `P-6` (failure never corrupts session state - `<<s1>>`'s spirit, if not
+its letter), `P-8` (nothing truncated silently - `<<s4>>`), `P-10` (an error says what to do -
+`<<s6>>`, `<<s7>>`, `<<s9>>`), `P-11` (a command surface is a contract - `<<s8>>`).
+
+*Design.* `C-1`/`D-3` (`<<s5>>`), `C-11`/`C-19` (`<<s1>>`, `<<s2>>`), `C-21` (`<<s1>>`'s
+silence), `D-22` (`<<s1>>`).
+
+*Stories.* `US-16` (`<<s9>>`), `US-17` (`<<s3>>`), `US-22` (`<<s1>>`, `<<s2>>`), `US-27`
+(`<<s5>>`), `US-30` (`<<s4>>`), `US-33` (`<<s8>>`, `<<s10>>`), `US-11a` (`<<s12>>`).
+
+*Documents.* `docs/tasks/M8/post-M7-code-review.adoc` (the first scan, and this one's shape),
+`docs/tasks/M8/milestone-post-m7-hardening.adoc` (how that inventory was taken on),
+`docs/tasks/M7/us-22.adoc` (`<<s1>>`'s own remap machinery, and why it exists).
