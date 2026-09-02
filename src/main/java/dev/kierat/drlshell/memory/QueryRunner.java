@@ -24,6 +24,7 @@ import org.kie.api.runtime.rule.Variable;
 
 import dev.kierat.drlshell.definitions.PreambleBuilder;
 import dev.kierat.drlshell.definitions.QuerySignature;
+import dev.kierat.drlshell.definitions.ResourceNamer;
 import dev.kierat.drlshell.definitions.Snippet;
 import dev.kierat.drlshell.engine.RuleBase;
 
@@ -78,7 +79,10 @@ import dev.kierat.drlshell.engine.RuleBase;
 public final class QueryRunner {
 
     private static final AtomicInteger SEQUENCE = new AtomicInteger();
-    private static final String PACKAGE = "shell";
+    // R11 (post-M7 code review): reads ResourceNamer's own copy rather than holding a second
+    // one - the memory/engine layering RuleBase's own class Javadoc protects does not reach
+    // definitions, so this class taking the dependency is not a layering violation.
+    private static final String PACKAGE = ResourceNamer.PACKAGE;
 
     private QueryRunner() {
     }
@@ -95,7 +99,7 @@ public final class QueryRunner {
         Rewrite rewrite = rewrite(patterns);
         int n = SEQUENCE.incrementAndGet();
         String queryName = "$adhoc$" + n;
-        String path = "src/main/resources/%s/adhoc-%d.drl".formatted(PACKAGE, n);
+        String path = ResourceNamer.syntheticPath("adhoc-%d.drl".formatted(n));
         String content = "%squery \"%s\"()%n%s%nend%n".formatted(preamble.text(), queryName, rewrite.lhsText());
 
         primeIfSafe.run();
@@ -308,7 +312,7 @@ public final class QueryRunner {
     public static EvalOutcome evaluate(RuleBase ruleBase, String expression) {
         int n = SEQUENCE.incrementAndGet();
         String queryName = "$eval$" + n;
-        String path = "src/main/resources/" + PACKAGE + "/eval-" + n + ".drl";
+        String path = ResourceNamer.syntheticPath("eval-" + n + ".drl");
         String content = "package %s;%nquery \"%s\"()%n    $result : Object() from java.util.Collections.singletonList((Object) (%s))%nend%n"
                 .formatted(PACKAGE, queryName, expression);
 
@@ -408,7 +412,7 @@ public final class QueryRunner {
 
         int n = SEQUENCE.incrementAndGet();
         String queryName = "$addr$" + n;
-        String path = "src/main/resources/%s/addr-%d.drl".formatted(PACKAGE, n);
+        String path = ResourceNamer.syntheticPath("addr-%d.drl".formatted(n));
         String content = "%squery \"%s\"()%n%s%nend%n".formatted(preamble.text(), queryName, rewrite.lhsText());
 
         primeIfSafe.run();

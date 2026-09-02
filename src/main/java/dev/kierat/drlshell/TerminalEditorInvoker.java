@@ -5,7 +5,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.UnaryOperator;
+import java.util.regex.Pattern;
 
 import org.jline.terminal.Terminal;
 
@@ -61,9 +63,9 @@ final class TerminalEditorInvoker implements EditorInvoker {
 
         try {
             for (List<String> candidate : candidates) {
-                EditResult attempt = tryLaunch(candidate, tempFile, initialText);
-                if (attempt != null) {
-                    return attempt;
+                Optional<EditResult> attempt = tryLaunch(candidate, tempFile, initialText);
+                if (attempt.isPresent()) {
+                    return attempt.get();
                 }
             }
             return new EditResult.Unavailable(
@@ -78,8 +80,18 @@ final class TerminalEditorInvoker implements EditorInvoker {
         }
     }
 
-    /** @return the result if {@code candidate} launched, or {@code null} to try the next one. */
-    private EditResult tryLaunch(List<String> candidate, Path tempFile, String initialText) {
+    // R15 (post-M7 code review): the JDK's own "no such file" wording for a failed exec -
+    // ProcessBuilder.start() reports this shape for a candidate that simply is not installed,
+    // distinct from every other start failure (permission denied, a broken shebang), which
+    // names a real problem with a command the author may have configured correctly. The exact
+    // wording is JVM/OS-internal and not a documented contract, so this is a heuristic, not a
+    // guarantee - but it is the only signal ProcessBuilder.start() actually exposes here, and a
+    // wrong guess only ever costs the milder of the two failure modes this fixes (falling
+    // through when it should have reported, never the reverse).
+    private static final Pattern NOT_INSTALLED = Pattern.compile("error[:=]\\s*2\\b");
+
+    /** @return the result if {@code candidate} launched, or empty to try the next candidate. */
+    private Optional<EditResult> tryLaunch(List<String> candidate, Path tempFile, String initialText) {
         List<String> command = new ArrayList<>(candidate);
         command.add(tempFile.toString());
         terminal.pause();
@@ -87,10 +99,17 @@ final class TerminalEditorInvoker implements EditorInvoker {
             Process process = new ProcessBuilder(command).inheritIO().start();
             process.waitFor();
         } catch (IOException e) {
-            return null;
+            if (e.getMessage() != null && NOT_INSTALLED.matcher(e.getMessage()).find()) {
+                return Optional.empty();
+            }
+            // Exists but could not be launched - reported directly rather than silently
+            // falling through to the next candidate, which would blame nothing when this one
+            // is, say, not executable, and the fallback then fails too.
+            return Optional.of(new EditResult.Unavailable(
+                    "could not launch \"" + String.join(" ", candidate) + "\": " + e.getMessage()));
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return new EditResult.Unavailable("interrupted while waiting for the editor to exit");
+            return Optional.of(new EditResult.Unavailable("interrupted while waiting for the editor to exit"));
         } finally {
             terminal.resume();
         }
@@ -99,11 +118,11 @@ final class TerminalEditorInvoker implements EditorInvoker {
         try {
             edited = Files.readString(tempFile);
         } catch (IOException e) {
-            return new EditResult.Unavailable("could not read back the edited file: " + e.getMessage());
+            return Optional.of(new EditResult.Unavailable("could not read back the edited file: " + e.getMessage()));
         }
-        return stripTrailingNewline(edited).equals(stripTrailingNewline(initialText))
+        return Optional.of(stripTrailingNewline(edited).equals(stripTrailingNewline(initialText))
                 ? new EditResult.Unchanged()
-                : new EditResult.Edited(edited);
+                : new EditResult.Edited(edited));
     }
 
     /**

@@ -78,8 +78,12 @@ final class ScriptDriver {
             (outcome.isFailure() ? err : out).println(json);
             return;
         }
+        // R5 (post-M7 code review): read through, never capture - the same "a /set typed
+        // mid-session reaches the very next rendered line" discipline InteractiveDriver already
+        // applies. Rebuilding Options fresh here, rather than once at construction, is what
+        // makes a script's own "/set table.max-width" line take effect on its own next line.
         TextRenderer.Options options = new TextRenderer.Options(
-                false, quiet, TextRenderer.DEFAULT_TABLE_WIDTH, shell.stackTraceOnRequest());
+                false, quiet, shell.tableMaxWidth(), shell.stackTraceOnRequest());
         TextRenderer.render(outcome, options).ifPresent(text -> {
             if (outcome.isFailure()) {
                 err.println(sourceName + ":" + fileLine + ": " + text);

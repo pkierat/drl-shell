@@ -17,6 +17,8 @@ import org.mvel2.MVEL;
 import org.mvel2.ParserConfiguration;
 import org.mvel2.ParserContext;
 
+import dev.kierat.drlshell.definitions.ResourceNamer;
+
 /**
  * The single reflection boundary: constructs a fact of a declared type from either input
  * notation and reads one back for rendering. Nothing else in the codebase may call
@@ -68,8 +70,9 @@ public final class FactCodec {
     // not resolve a simple name through the classloader alone (it reports "could not resolve
     // class: Person" with the classloader correctly wired but no import); a package import is
     // what actually makes every declared type's simple name resolvable, with no need to
-    // enumerate them one by one.
-    private static final String DECLARED_TYPE_PACKAGE = "shell";
+    // enumerate them one by one. R11 (post-M7 code review): reads ResourceNamer's own copy of
+    // this literal rather than holding a second, independent one.
+    private static final String DECLARED_TYPE_PACKAGE = ResourceNamer.PACKAGE;
 
     private final Function<String, Optional<FactType>> typeResolver;
     private final Supplier<ClassLoader> classLoaderSupplier;
@@ -362,9 +365,40 @@ public final class FactCodec {
             return "null";
         }
         if (value instanceof String s) {
-            return "\"%s\"".formatted(s.replace("\\", "\\\\").replace("\"", "\\\""));
+            return "\"" + escape(s) + "\"";
         }
         return String.valueOf(value);
+    }
+
+    /**
+     * R4 (post-M7 code review): {@code \}/{@code "} alone left every other control character -
+     * a {@code \n}, most visibly - printed literally, which broke both this method's own
+     * pasteable-into-{@code /insert} promise and {@code /facts}' table layout (a row's own
+     * newline breaks out of its columns). Deliberately a second, independent copy of {@code
+     * JsonRenderer.writeString}'s identical escaping rather than a shared helper across the
+     * {@code memory}/{@code render} package boundary - {@code US-36} made the identical call for
+     * the console-capture block, keeping the two components deliberately decoupled (D-6).
+     */
+    private static String escape(String value) {
+        StringBuilder sb = new StringBuilder(value.length());
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            switch (c) {
+                case '"' -> sb.append("\\\"");
+                case '\\' -> sb.append("\\\\");
+                case '\n' -> sb.append("\\n");
+                case '\r' -> sb.append("\\r");
+                case '\t' -> sb.append("\\t");
+                default -> {
+                    if (c < 0x20) {
+                        sb.append(String.format("\\u%04x", (int) c));
+                    } else {
+                        sb.append(c);
+                    }
+                }
+            }
+        }
+        return sb.toString();
     }
 
     /**

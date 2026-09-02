@@ -986,6 +986,59 @@ that an exclusion must be named, not silent. Three things to know:
   not deleted silently; nothing in `DrlShell`'s own startup composition precludes building
   it later if a catalog entry is ever published.
 
+**M8 (`docs/tasks/M8/`) is complete** — the polish release M7 itself said it was holding
+`1.0.0` for. Not a story milestone: `docs/tasks/M8/post-M7-code-review.adoc` is a whole-tree
+scan of the shipped `0.9.0` source asking a question no milestone review before it had asked —
+not "does an accepted acceptance criterion have a test", but "what is wrong with the code that
+no story ever thought to promise." It found seventeen findings; fifteen are fixed
+(`docs/tasks/M8/milestone-post-m7-hardening.adoc`), each marked closed in place in the review
+document itself rather than deleted. Two remain open by design: `R17` (the editor's discarded
+exit code) and `R2`'s own behavioural half (should `/reset` refuse or drop-and-report a
+classpath entry deleted from disk mid-session) both change observable behaviour no accepted
+scenario describes — `P-1`'s exact trigger — and need a `docs/user-stories.adoc` amendment
+before either is decided in code.
+
+* **`Shell.execute` now has a backstop, `Outcome.InternalError` — and it is not a licence to
+  stop arguing reachability for a new `throw` site.** Nine `throw` sites on the execute path
+  each carried their own "unreachable" argument; eight were sound, and the ninth
+  (`SessionClassLoader.append`, reached when a `/reset` tries to replay a classpath entry that
+  vanished from disk since it was appended) was sound right up until it was not. This project
+  has now met four distinct raw throwables escaping `Shell.execute` in a shipped release
+  (`C-21`'s stale-handle `NullPointerException`, M4; the constraint-side
+  `ConstraintEvaluationException`, M5; `C-11`'s agenda-group crash, M7; this one, M8) — four
+  fixes to one recurring structural gap. The backstop closes the *class* of defect, not the
+  instance: every `throw` site still needs its own reachability argument before it is added,
+  the same discipline as before. What changes is the cost of being wrong about one: a
+  failure-shaped `Outcome.InternalError` line, not the whole session.
+* **A "probe already proved it compiles" trust is only as good as capturing what happens when
+  that trust is wrong.** Four places committed a build after a probe without reading the
+  result (`R9`) — three in `Shell.submitGlobal`'s own commit loops, one in
+  `RuleBase.installCarryingAgendaGroup`, whose fix is the harder of the two shapes: the session
+  is already disposed by the point its own `build()` call runs, so there is no live session to
+  restore *into* the way `RuleBase.install`'s own ordinary path can. The fix mirrors
+  `install`'s `restore`/`compensate` primitives to put the `KieFileSystem`/`KieContainer` back
+  to the pre-candidate content regardless, then still takes a fresh session from that restored
+  container — never left holding the stale, disposed reference `C-21` already names as fatal.
+  Neither this nor `Shell.submitGlobal`'s own three sites has ever been reproduced; the fix is
+  justified by what `C-5` already proved *can* happen on a different path, not by a trigger
+  found for this one.
+* **A collection is not immutable because most callers happen to pass an immutable one.**
+  `P-13` MUST, not SHOULD — `Outcome`, the API boundary between `Shell` and both renderers, had
+  roughly two dozen records carrying a `List` with no compact constructor; most construction
+  sites already passed `.toList()`'s own unmodifiable result, and a few passed a live
+  `ArrayList` the caller still held. Fixed mechanically, every record, in one commit — the kind
+  of gap that costs nothing until the day a caller relies on the assumption every neighbour's
+  own `.toList()` call already earned.
+* **An enum switched with a throwing `default` is not the same guarantee as a sealed
+  hierarchy's exhaustive `switch`, and `docs/solution-design.adoc`'s own patterns table
+  conflated the two.** `SnippetKind` is an enum; `TextRenderer` switched it twice with a
+  `default -> throw`, on the render path — *after* `Shell.execute` has already returned, so
+  `R3`'s own backstop cannot catch it. Fixed by enumerating every kind; the two render-path
+  switches degrade to an honest, incomplete string for a kind never actually reaching them
+  (`IMPORT`/`GLOBAL`) rather than throw, because asserting an invariant is not a render
+  method's job — `SnippetStore.install`, not on the render path, keeps the throw, now
+  unreachable by construction rather than by argument.
+
 Two things from M3 worth knowing before touching the introspection or
 confirmation layers again:
 

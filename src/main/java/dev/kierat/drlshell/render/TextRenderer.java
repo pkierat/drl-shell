@@ -69,6 +69,9 @@ public final class TextRenderer {
                 yield Optional.of(innerText.map(text -> text + "\n" + note).orElse(note));
             }
             case Outcome.Rejected rejected -> Optional.of(rejected(rejected, options));
+            // Shell.execute's own backstop (R3) - always rendered, never suppressed, the same
+            // treatment every other failure-shaped outcome gets.
+            case Outcome.InternalError error -> Optional.of(internalError(error, options));
             case Outcome.NoOp(var explanation) -> confirmation(options, asWarning(explanation, options));
             case Outcome.TypeRedefined redefined -> confirmation(options, typeRedefined(redefined));
             // An error, never suppressed by --quiet - the same discipline every other
@@ -875,7 +878,13 @@ public final class TextRenderer {
             // different rendering per kind.
             case QUERY -> "Defined query \"" + defined.name() + "\"" + queryParameterList(defined.fields())
                     + "  [snippet " + defined.snippetId() + "]";
-            default -> throw new IllegalArgumentException("no confirmation wording for " + defined.kind() + " yet");
+            // R8 (post-M7 code review): IMPORT and GLOBAL are genuinely unreachable through
+            // Outcome.Defined today - Shell.submitImport/submitGlobal report their own
+            // dedicated Imported/GlobalDeclared outcomes instead - but a render path is the
+            // wrong place to assert that invariant (P-8: something incomplete beats nothing).
+            // An honest, degraded rendering rather than a throw, so a future caller that does
+            // reach here is told something rather than crashing the renderer outright.
+            case IMPORT, GLOBAL -> "Defined " + defined.kind().label() + " " + defined.name();
         };
     }
 
@@ -896,7 +905,11 @@ public final class TextRenderer {
             // A query's name is quoted in DRL, like a rule's - RULE's own wording, not
             // FUNCTION's bare one.
             case QUERY -> "Replaced query \"" + replaced.name() + "\"" + suffix;
-            default -> throw new IllegalArgumentException("no confirmation wording for " + replaced.kind() + " yet");
+            // R8 (post-M7 code review): DECLARE never reaches this switch (see this method's
+            // own class Javadoc above) and IMPORT/GLOBAL are unreachable through Outcome
+            // .Replaced entirely today - but an honest, degraded rendering is still cheaper and
+            // safer here than a throw a render path has no business making (P-8).
+            case DECLARE, IMPORT, GLOBAL -> "Replaced " + replaced.kind().label() + " " + replaced.name() + suffix;
         };
     }
 
@@ -1246,6 +1259,20 @@ public final class TextRenderer {
         }
         text.append("Snippet rejected. Rule base and working memory unchanged.");
         return text.toString();
+    }
+
+    /**
+     * {@code Shell.execute}'s own backstop (R3, post-M7 code review). Unlike every other
+     * failure this renderer names, the cause here was never anticipated by name - the message
+     * says so, invites a bug report, and (unlike {@link #fireFailed}) never claims anything
+     * about working-memory state, since a {@code RuntimeException} escaping mid-operation can
+     * leave that in whatever state its own throw site left it in.
+     */
+    private static String internalError(Outcome.InternalError error, Options options) {
+        String header = "Error: an internal error occurred processing: " + error.input()
+                + " (" + error.cause().getClass().getSimpleName() + ": " + error.cause().getMessage()
+                + ") - this is a bug, please report it.";
+        return colorize(header, options) + stackTraceSuffix(error.cause(), options);
     }
 
     private static String diagnosticBlock(Outcome.Diagnostic diagnostic, Options options) {

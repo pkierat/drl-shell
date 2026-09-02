@@ -6,8 +6,8 @@
 :sectnumlevels: 3
 :icons: font
 :source-highlighter: rouge
-:revnumber: 1.31
-:revdate: 2026-08-31
+:revnumber: 1.32
+:revdate: 2026-09-02
 
 [abstract]
 --
@@ -27,6 +27,28 @@ running it - see <<constraints>>. Nothing in that section is inference.
 [cols="1,1,4",options="header"]
 |===
 | Version | Date | Change
+
+| 1.32 | 2026-09-02
+| **`docs/tasks/M8/post-M7-code-review.adoc`'s milestone (`docs/tasks/M8/
+  milestone-post-m7-hardening.adoc`) closes fifteen of its seventeen findings** - the polish
+  release `CLAUDE.md` said M7 was holding `1.0.0` for. Three shipped-code crashes closed:
+  `R1`'s `/save`-to-a-filesystem-root `NullPointerException`; `R2`'s `/reset`
+  classpath-entry-deleted-from-disk leak (the crash half is closed only by `R3`, since a full
+  fix for the leak alone still lets the throw reach the caller - see that finding's own note);
+  and `R3` itself, a new `Shell.execute` backstop (`Outcome.InternalError`) catching whatever
+  the next unreproduced raw throwable turns out to be, documented on `Shell`'s own class
+  Javadoc rather than as a numbered decision. Two accepted-criteria regressions fixed: `R4`
+  control-character escaping in fact rendering, `R5` `/set table.max-width` taking effect in
+  script mode. One `P-12` gap closed (`R8`, `SnippetKind`'s two throwing `TextRenderer`
+  switches and `SnippetStore.install`'s made exhaustive). One `P-13` gap closed (`R7`, compact
+  constructors on every `Outcome` record carrying a `List`). One advertised-syntax bug fixed
+  (`R6`, `--force` before the path). Eight robustness/duplication findings addressed
+  (`R9`-`R12`, `R14`-`R16`), and a disposition decision recorded (`R13`, new `D-24`: `@Nullable`
+  is documentation, not an enforced contract). `R17` (the editor's discarded exit code) and
+  `R2`'s own behavioural half (refuse vs. drop-and-report for a vanished classpath entry) are
+  explicitly excluded - both change observable behaviour no accepted scenario describes, `P-1`'s
+  exact trigger, and need a `docs/user-stories.adoc` amendment first. `mvn clean verify` is
+  green under both engine profiles.
 
 | 1.31 | 2026-08-31
 | **M7 (`docs/tasks/M7/milestone-a-shell-you-can-live-in.adoc`) concludes; project version moves
@@ -2916,6 +2938,34 @@ measured check of that mechanism alone (JLine's own documented contract, confirm
 `LineReaderImpl`'s source, not by fighting a fake terminal under a load no other test in this
 project drives it under).
 
+=== D-24 `@Nullable` is documentation, not an enforced contract
+
+*Built resolving R13, `docs/tasks/M8/post-M7-code-review.adoc`.* `org.jspecify:jspecify` has
+been a declared dependency since early in the project and `@Nullable` appears across more than a
+dozen files, but JSpecify's own semantics apply only inside code marked `@NullMarked` - absent
+anywhere in this codebase - and no null-checking processor (Error Prone + NullAway, say) is
+wired into the build. Outside `@NullMarked` scope the annotation carries no meaning any tool
+enforces; it was, in effect, a comment wearing an import.
+
+*The choice, and why the other option was not taken.* Two honest dispositions exist: wire a real
+checker (`@NullMarked` per package, Error Prone + NullAway in the build), or keep the annotation
+as documentation and apply it consistently. This project takes the second. A real checker is a
+substantial, independently-justified investment - every one of R13's own findings was a
+*consistency* gap, not a null actually reaching a place this shell failed to guard, so the
+review that found the inconsistency would not itself have been caught by wiring one on. Adding
+enforcement on the strength of a documentation gap would be solving a problem the evidence does
+not describe.
+
+*What "applied consistently" means in practice.* Every reference or return that can genuinely be
+`null` carries `@Nullable`; every one that cannot carries no annotation at all - never the
+reverse, and never omitted on the theory that "it's obvious from the body." `Shell.factType`
+(returns `ruleBase.factType(name).orElse(null)`) and the `previousActive` parameter shared by
+`Shell.declareOutcome`/`Shell.build` (both null exactly when there is no prior definition to
+redefine) are the concrete gaps R13 found and fixed, one file, two shapes of the same lapse.
+Nothing else in the codebase was swept as part of this decision - a future author adding or
+reviewing a nullable reference applies the rule above at that point, rather than this document
+promising an exhaustive audit it did not perform.
+
 == Design Patterns
 
 Named because they are load-bearing, not for decoration.
@@ -2951,7 +3001,14 @@ Named because they are load-bearing, not for decoration.
 | Sealed hierarchy + exhaustive `switch`
 | `Outcome`, `Snippet`, `Diagnostic`
 | The compiler enforces that a new outcome is handled everywhere it must be - including by
-  both renderers. (P-12)
+  both renderers. (P-12) +
+  Until the post-M7 code review's `R8` (`docs/tasks/M8/post-M7-code-review.adoc`), this was
+  true of `Outcome` itself but not of `SnippetKind` - an enum, not a sealed type, switched with
+  a throwing `default` in two `TextRenderer` cases and once in `SnippetStore.install`. All
+  three are exhaustive now: `TextRenderer`'s two degrade to an honest, incomplete rendering for
+  `IMPORT`/`GLOBAL` rather than throw (a render path is the wrong place to assert an
+  invariant), and `SnippetStore.install` - not on the render path - keeps throwing, now
+  unreachable by construction rather than by argument.
 
 | Builder
 | `PreambleBuilder`

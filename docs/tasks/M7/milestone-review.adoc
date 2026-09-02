@@ -205,3 +205,24 @@ holds, with the three findings above folded in. Not reproduced item-by-item here
 story-level Definition of Done, checked at the time; this review adds nothing to any of them
 beyond the three findings, since no new behavioural scenario was found unbuilt anywhere in the
 milestone's own fixed inventory.
+
+[NOTE]
+====
+*Correction added 2026-09-02, per `docs/tasks/M8/post-M7-code-review.adoc`'s own
+`m7-correction` section - stated here, not by editing the sentences above.* This document's
+abstract says "no behavioural gap was found anywhere in the inventory" and this section's own
+heading calls the Definition of Done "Rechecked." Both are true, and remain true, of this
+review's own scope: the fixed inventory `milestone-a-shell-you-can-live-in.adoc` named, checked
+against `docs/user-stories.adoc`'s acceptance criteria.
+
+They are not true of the shipped tree as a whole. `docs/tasks/M8/post-M7-code-review.adoc` - a
+whole-`src/main/java`-tree scan asking a different question (*what is wrong with the code that
+no story ever thought to promise?*) - found two shipped-code crashes in the same commit this
+review examined: `/save` to a filesystem root, and `/reset` after a classpath entry is deleted
+from disk mid-session (that review's `R1`/`R2`). Neither is reachable from any acceptance
+criterion this or any other milestone review has ever checked, which is exactly why seven
+consecutive milestone reviews - this one included - did not find them. This is a gap in method,
+not a defect in this review's own diligence within the question it asked; see
+`docs/tasks/M8/post-M7-code-review.adoc`'s own `<<m7-correction>>` section for the fuller
+statement, and `docs/tasks/M8/milestone-post-m7-hardening.adoc` for the fix.
+====

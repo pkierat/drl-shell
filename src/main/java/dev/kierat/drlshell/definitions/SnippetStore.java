@@ -139,7 +139,15 @@ public final class SnippetStore {
                     id, definedName, verbatimSource, resourcePath, SnippetStatus.ACTIVE);
             case QUERY -> new Snippet.Query(
                     id, definedName, verbatimSource, resourcePath, SnippetStatus.ACTIVE);
-            default -> throw new IllegalArgumentException("no Snippet subtype installable for " + kind);
+            // R8 (post-M7 code review): named explicitly rather than caught by a default, so
+            // the throw is unreachable by construction (a seventh SnippetKind cannot compile
+            // without a case here, P-12) rather than by an argument this switch makes about
+            // GLOBAL/IMPORT's own dedicated install methods (installImport, and GLOBAL's own
+            // caller in Shell) always being used instead. Unlike TextRenderer's two switches,
+            // this one is not on the render path - Shell never calls this method for either
+            // kind - so it keeps throwing rather than degrading.
+            case IMPORT, GLOBAL -> throw new IllegalArgumentException(
+                    "no Snippet subtype installable for " + kind);
         };
         byId.put(id, installed);
 

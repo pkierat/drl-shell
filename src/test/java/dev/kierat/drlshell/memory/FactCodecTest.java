@@ -366,6 +366,19 @@ class FactCodecTest {
             assertThat(fields).isEmpty();
         }
 
+        @Test
+        @DisplayName("R4: a string field's embedded newline, carriage return and tab are "
+                + "escaped, not printed literally - unescaped, they break both /facts' table "
+                + "layout and the rendering's own pasteable-into-/insert promise")
+        void controlCharactersInAStringFieldAreEscaped() {
+            declarePerson();
+            Object ann = constructedFact("Person", Map.of("name", "\"line1\\nline2\\ttab\\rcr\""));
+
+            List<FieldValue> fields = codec.fieldsOf(ann);
+
+            assertThat(fields.get(0)).isEqualTo(new FieldValue("name", "\"line1\\nline2\\ttab\\rcr\""));
+        }
+
         private Object constructedFact(String typeName, Map<String, String> assignments) {
             FactConstructionResult result = codec.constructFromAssignments(typeName, assignments);
             return ((FactConstructionResult.Constructed) result).fact();

@@ -15,6 +15,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.kie.api.KieServices;
 import org.kie.api.builder.KieFileSystem;
 import org.kie.api.definition.KiePackage;
@@ -120,6 +122,12 @@ import org.kie.api.runtime.rule.Match;
  * through {@code Outcome.SessionRefreshed}.
  */
 public final class RuleBase implements AutoCloseable {
+
+    // R10 (post-M7 code review): defence-in-depth for whatever engine failure pattern the
+    // three catch blocks below do not anticipate - logged at debug so the maintainer has the
+    // actual throwable to look at, since the fixed messages those catches return name nothing
+    // about the underlying cause.
+    private static final Logger LOG = LoggerFactory.getLogger(RuleBase.class);
 
     private static final String PACKAGE = "shell";
     private static final AtomicInteger SEQUENCE = new AtomicInteger();
@@ -391,8 +399,15 @@ public final class RuleBase implements AutoCloseable {
                         .buildAll().getResults().getMessages(Message.Level.ERROR));
             } catch (RuntimeException e) {
                 // For a build nobody asked for by typing a snippet: there is no one resource
-                // to blame, so the whole attempt is reported as the failure.
-                return List.of(new BuildFailure(internalErrorMessage, "", 0, null));
+                // to blame, so the whole attempt is reported as the failure. R10: e was
+                // discarded entirely before this fix - logged here, and appended to the
+                // reported message when it has one, so an unanticipated engine failure is at
+                // least attributable with a debugger rather than unattributable even then.
+                LOG.debug("internal error building a candidate KieFileSystem", e);
+                String message = e.getMessage() == null
+                        ? internalErrorMessage
+                        : internalErrorMessage + ": " + e.getMessage();
+                return List.of(new BuildFailure(message, "", 0, null));
             }
         });
 
@@ -427,7 +442,9 @@ public final class RuleBase implements AutoCloseable {
             classLoader.close();
         } catch (IOException e) {
             // nothing meaningful to recover: the session is already disposed and the process
-            // is done with this class loader either way.
+            // is done with this class loader either way. R10: still logged, not silently
+            // dropped - the only remaining evidence a maintainer would otherwise have.
+            LOG.debug("failed to close the session classloader", e);
         }
     }
 
@@ -485,11 +502,21 @@ public final class RuleBase implements AutoCloseable {
      * FactHandle} with its old one <em>by list position</em>, never by {@code FactHandle}
      * equality, per the class Javadoc.
      *
-     * <p>There is deliberately no restore-and-compensate path here matching {@link #install}'s
-     * own - once {@link #session} is disposed there is no live session left to restore
-     * <em>into</em>, and the probe already removed the reason a failure at this point would
-     * ordinarily occur. Trusting that is the same trust {@link #probeReplacement}'s own Javadoc
-     * already states for a redefinition candidate, applied here to a second kind of candidate.
+     * <p><b>R9 (post-M7 code review):</b> a live disagreement at this point has never been
+     * reproduced - the probe above already proved this exact candidate compiles, and {@code
+     * C-5}'s own confirmed trigger needs two resources added to a live container at different
+     * times, which this method never does. The earlier version of this Javadoc trusted that
+     * completely and discarded {@link #build}'s own result outright; the trust in the probe was
+     * correct, but discarding the result meant a genuine disagreement, however unreproduced,
+     * would report {@code Success} regardless and leave the failed candidate's content live.
+     * {@link #session} being already disposed by the time this runs still means {@link
+     * #install}'s own restore-and-compensate cannot restore <em>into</em> a live session the way
+     * it does - but {@link #restore}/{@link #compensate} can still put {@link #fileSystem}/
+     * {@link #currentContent}/{@link #container} back to the pre-candidate content, exactly as
+     * {@link #install} already does, and a fresh session taken from that restored container is
+     * still a live, working one - never the stale, disposed reference {@link #session} would
+     * otherwise be left holding (the same shape {@code C-21} names for a discarded session
+     * nothing repairs).
      */
     private BuildResult installCarryingAgendaGroup(List<String> pathsToRemove, String newPath, String newContent) {
         Map<String, String> candidateContent = new LinkedHashMap<>(currentContent);
@@ -509,16 +536,33 @@ public final class RuleBase implements AutoCloseable {
         }
         session.dispose();
 
+        Map<String, String> previousContent = new LinkedHashMap<>();
         for (String path : pathsToRemove) {
+            previousContent.put(path, currentContent.get(path));
             fileSystem.delete(path);
             currentContent.remove(path);
         }
+        previousContent.put(newPath, currentContent.get(newPath));
         fileSystem.write(newPath, newContent);
         currentContent.put(newPath, newContent);
 
         List<String> touchedPaths = new ArrayList<>(pathsToRemove);
         touchedPaths.add(newPath);
-        build(touchedPaths);
+        Attempt attempt = build(touchedPaths);
+
+        if (!attempt.failures().isEmpty()) {
+            // See this method's own class Javadoc (R9): restored to the pre-candidate content,
+            // same as install()'s own compensating path, then a fresh session is still taken so
+            // this RuleBase is never left holding the disposed reference above.
+            restore(newPath, previousContent, pathsToRemove);
+            compensate();
+            session = container.newKieSession();
+            attachPendingTracker(session);
+            for (Object object : objects) {
+                session.insert(object);
+            }
+            return new BuildResult.Rejected(attempt.failures());
+        }
 
         session = container.newKieSession();
         attachPendingTracker(session);
@@ -556,10 +600,12 @@ public final class RuleBase implements AutoCloseable {
             } catch (RuntimeException e) {
                 // The message itself names nothing useful - that is exactly why
                 // checkExtendsClause exists. This catch is defence in depth for whatever
-                // pattern it does not anticipate.
-                return new Attempt(List.of(new BuildFailure(
-                        "an internal error occurred compiling this snippet",
-                        paths.getLast(), 0, null)));
+                // pattern it does not anticipate. R10: logged, and appended to the reported
+                // message when it has one - the same treatment probeContent's own catch gets.
+                LOG.debug("internal error compiling {}", paths.getLast(), e);
+                String baseMessage = "an internal error occurred compiling this snippet";
+                String message = e.getMessage() == null ? baseMessage : baseMessage + ": " + e.getMessage();
+                return new Attempt(List.of(new BuildFailure(message, paths.getLast(), 0, null)));
             }
             List<BuildFailure> phase1Failures = toFailures(phase1.getMessages(Message.Level.ERROR));
             if (!phase1Failures.isEmpty()) {

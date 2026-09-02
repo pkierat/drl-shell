@@ -45,6 +45,15 @@ import dev.kierat.drlshell.memory.FactHandleRegistry;
  *
  * <p>Every {@link SnippetKind} reaches {@link RuleBase}, and {@link #submit}'s own
  * {@code switch} is exhaustive over the enum: a new kind cannot compile without a case here.
+ *
+ * <p><b>{@link #execute} carries a backstop, {@link Outcome.InternalError}, added by the
+ * post-M7 code review (R3) after a fourth distinct raw throwable was found escaping this
+ * method in a shipped release.</b> Every {@code throw} site reachable from {@code execute} is
+ * still expected to carry its own argument for why it cannot fire - the backstop is not a
+ * licence to stop making that argument for a new one. It exists because every argument made so
+ * far has been sound right up until the day it was not, and on that day the alternative is not
+ * "a slightly wrong answer", it is the whole session: every definition and every fact, gone
+ * with the process. See {@code docs/tasks/M8/post-M7-code-review.adoc}, R3.
  */
 public final class Shell implements AutoCloseable {
 
@@ -236,9 +245,18 @@ public final class Shell implements AutoCloseable {
     }
 
     public Optional<Outcome> execute(String line) {
-        Optional<Outcome> result = pendingConfirmation != null
-                ? continueConfirmation(line)
-                : (buffer.isPending() ? continueBuffering(line) : classifyFresh(line));
+        Optional<Outcome> result;
+        try {
+            result = pendingConfirmation != null
+                    ? continueConfirmation(line)
+                    : (buffer.isPending() ? continueBuffering(line) : classifyFresh(line));
+        } catch (RuntimeException e) {
+            // The backstop (R3, post-M7 code review) for every throw site on this path argued
+            // unreachable and, at least once, wrong - see the class Javadoc above. Not a
+            // licence to stop making that argument for a new throw site; see it made at each
+            // one still below.
+            result = Optional.of(new Outcome.InternalError(line.strip(), e));
+        }
         result.ifPresent(this::updatePendingFlag);
         return result;
     }
@@ -290,7 +308,11 @@ public final class Shell implements AutoCloseable {
         pendingConfirmation = onConfirmed;
     }
 
-    public FactType factType(String name) {
+    // R13 (post-M7 code review): @Nullable is documentation-only in this codebase (no
+    // @NullMarked package, no checker wired into the build - see solution-design.adoc's own
+    // JSpecify disposition note) but is applied consistently, so a reader can trust an
+    // unannotated reference/return is never null without re-deriving it from the body.
+    public @Nullable FactType factType(String name) {
         return ruleBase.factType(name).orElse(null);
     }
 
@@ -380,8 +402,19 @@ public final class Shell implements AutoCloseable {
     void replaceRuleBase() {
         List<String> classpath = ruleBase.classLoader().entries();
         RuleBase fresh = newRuleBase();
-        for (String entry : classpath) {
-            fresh.classLoader().append(Path.of(entry));
+        try {
+            for (String entry : classpath) {
+                fresh.classLoader().append(Path.of(entry));
+            }
+        } catch (RuntimeException e) {
+            // A classpath entry can vanish from disk between being appended and being
+            // replayed here - SessionClassLoader.append's own backstop throws when that
+            // happens. fresh is a live KieSession and an open URLClassLoader that nothing
+            // else will ever reach once this method returns; leaving it unclosed leaks both.
+            // The live session (this.ruleBase) is untouched above, so it stays the one
+            // still working, exactly as this method's own class Javadoc promises.
+            fresh.close();
+            throw e;
         }
         ruleBase.close();
         ruleBase = fresh;
@@ -954,7 +987,7 @@ public final class Shell implements AutoCloseable {
      * diverged once a type redefinition needed to report more than a rule's ever does.
      */
     private Outcome declareOutcome(SnippetStore.InstallResult install, String definedName,
-            List<Outcome.FieldSpec> fields, Snippet previousActive,
+            List<Outcome.FieldSpec> fields, @Nullable Snippet previousActive,
             List<Outcome.FactRow> retracted) {
         return Optional.ofNullable(previousActive)
                 .map(prev -> (Outcome) new Outcome.TypeRedefined(install.installed().id().value(),
@@ -1201,23 +1234,42 @@ public final class Shell implements AutoCloseable {
         }
 
         // The probe above already proved the whole batch compiles together - committed
-        // sequentially below with no further disagreement check, the same trust
-        // submitDeclaration's own probe already places in a single-resource version of this
-        // exact guarantee.
-        build(globalPath, globalContent, previousActive.orElse(null));
+        // sequentially below, the same trust submitDeclaration's own probe already places in a
+        // single-resource version of this exact guarantee. R9 (post-M7 code review): each
+        // commit's own result is still captured rather than discarded - if C-5's own
+        // never-reproduced phase-1-vs-phase-2 disagreement ever did strike partway through this
+        // sequence, the earlier version of this code would report GlobalDeclared/GlobalRedeclared
+        // regardless, with SnippetStore recording an install RuleBase never actually made. This
+        // does not restore whatever the loop already committed before the disagreement - that
+        // would need the same session-replacement machinery installCarryingAgendaGroup's own R9
+        // fix uses, disproportionate for a trigger no test has ever produced - but it stops
+        // silently reporting success over it.
+        RuleBase.BuildResult globalBuild = build(globalPath, globalContent, previousActive.orElse(null));
+        if (globalBuild instanceof RuleBase.BuildResult.Rejected(var failures)) {
+            return rejectedGlobalBatch(failures, globalId, rewriteTargetsByNewId,
+                    declarePreamble().lineCount(), newRulePreamble.lineCount(), verbatimSource);
+        }
         SnippetStore.InstallResult globalInstall =
                 snippetStore.installGlobal(definedName, declaredType, verbatimSource, globalPath);
 
         for (int i = 0; i < rulesToRewrite.size(); i++) {
             Snippet rule = rulesToRewrite.get(i);
-            ruleBase.replace(rule.resourcePath(), rulePaths.get(i),
+            RuleBase.BuildResult ruleBuild = ruleBase.replace(rule.resourcePath(), rulePaths.get(i),
                     newRulePreamble.text() + rule.verbatimSource());
+            if (ruleBuild instanceof RuleBase.BuildResult.Rejected(var failures)) {
+                return rejectedGlobalBatch(failures, globalId, rewriteTargetsByNewId,
+                        declarePreamble().lineCount(), newRulePreamble.lineCount(), verbatimSource);
+            }
             snippetStore.installRule(rule.definedName(), rule.verbatimSource(), rulePaths.get(i));
         }
         for (int i = 0; i < queriesToRewrite.size(); i++) {
             Snippet query = queriesToRewrite.get(i);
-            ruleBase.replace(query.resourcePath(), queryPaths.get(i),
+            RuleBase.BuildResult queryBuild = ruleBase.replace(query.resourcePath(), queryPaths.get(i),
                     newRulePreamble.text() + query.verbatimSource());
+            if (queryBuild instanceof RuleBase.BuildResult.Rejected(var failures)) {
+                return rejectedGlobalBatch(failures, globalId, rewriteTargetsByNewId,
+                        declarePreamble().lineCount(), newRulePreamble.lineCount(), verbatimSource);
+            }
             snippetStore.installQuery(query.definedName(), query.verbatimSource(), queryPaths.get(i));
         }
 
@@ -1365,8 +1417,12 @@ public final class Shell implements AutoCloseable {
         }
         for (Object fact : ruleBase.session().getObjects()) {
             String simpleName = fact.getClass().getSimpleName();
+            // R12 (post-M7 code review): compiled once per fact - the pattern depends only on
+            // simpleName, not on which rule is being checked - and reused across every active
+            // rule below, rather than recompiling an identical pattern once per fact x rule.
+            Pattern pattern = WordBoundaryMatcher.wholeWordPattern(simpleName);
             for (Snippet rule : activeRules) {
-                if (mentionsTypeName(rule.verbatimSource(), simpleName)) {
+                if (pattern.matcher(rule.verbatimSource()).find()) {
                     return false;
                 }
             }
@@ -1374,12 +1430,8 @@ public final class Shell implements AutoCloseable {
         return true;
     }
 
-    private static boolean mentionsTypeName(String source, String typeName) {
-        return Pattern.compile("\\b" + Pattern.quote(typeName) + "\\b").matcher(source).find();
-    }
-
     /** The two-phase commit itself: identical for every kind, per {@code RuleBase}'s own design. */
-    private RuleBase.BuildResult build(String path, String content, Snippet previousActive) {
+    private RuleBase.BuildResult build(String path, String content, @Nullable Snippet previousActive) {
         return previousActive != null
                 ? ruleBase.replace(previousActive.resourcePath(), path, content)
                 : ruleBase.add(path, content);

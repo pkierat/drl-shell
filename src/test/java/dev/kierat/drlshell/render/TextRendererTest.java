@@ -103,6 +103,19 @@ class TextRendererTest {
             assertThat(TextRenderer.render(defined, PLAIN).orElseThrow())
                     .isEqualTo("Defined query \"everyone\"()  [snippet 5]");
         }
+
+        @Test
+        @DisplayName("R8: IMPORT and GLOBAL are unreachable through Defined today, but the "
+                + "switch is exhaustive and degrades honestly rather than throwing")
+        void importAndGlobalDegradeHonestlyRatherThanThrowing() {
+            Outcome.Defined importDefined = new Outcome.Defined(1, SnippetKind.IMPORT, "com.acme.Order", List.of());
+            Outcome.Defined globalDefined = new Outcome.Defined(2, SnippetKind.GLOBAL, "auditLog", List.of());
+
+            assertThat(TextRenderer.render(importDefined, PLAIN).orElseThrow())
+                    .isEqualTo("Defined import com.acme.Order");
+            assertThat(TextRenderer.render(globalDefined, PLAIN).orElseThrow())
+                    .isEqualTo("Defined global auditLog");
+        }
     }
 
     @Nested
@@ -135,6 +148,23 @@ class TextRendererTest {
 
             assertThat(TextRenderer.render(replaced, PLAIN).orElseThrow())
                     .isEqualTo("Replaced query \"adults\"  [snippet 7, was snippet 5]");
+        }
+
+        @Test
+        @DisplayName("R8: DECLARE, IMPORT and GLOBAL are unreachable through Replaced today, "
+                + "but the switch is exhaustive and degrades honestly rather than throwing")
+        void declareImportAndGlobalDegradeHonestlyRatherThanThrowing() {
+            Outcome.Replaced declareReplaced = new Outcome.Replaced(2, 1, SnippetKind.DECLARE, "Person", List.of());
+            Outcome.Replaced importReplaced =
+                    new Outcome.Replaced(2, 1, SnippetKind.IMPORT, "com.acme.Order", List.of());
+            Outcome.Replaced globalReplaced = new Outcome.Replaced(2, 1, SnippetKind.GLOBAL, "auditLog", List.of());
+
+            assertThat(TextRenderer.render(declareReplaced, PLAIN).orElseThrow())
+                    .isEqualTo("Replaced type Person  [snippet 2, was snippet 1]");
+            assertThat(TextRenderer.render(importReplaced, PLAIN).orElseThrow())
+                    .isEqualTo("Replaced import com.acme.Order  [snippet 2, was snippet 1]");
+            assertThat(TextRenderer.render(globalReplaced, PLAIN).orElseThrow())
+                    .isEqualTo("Replaced global auditLog  [snippet 2, was snippet 1]");
         }
     }
 
@@ -915,6 +945,45 @@ class TextRendererTest {
             String rendered = TextRenderer.render(failed, stackTraceOnRequest).orElseThrow();
 
             assertThat(rendered).doesNotContain("\tat ");
+        }
+    }
+
+    @Nested
+    @DisplayName("R3: Shell.execute's own backstop, Outcome.InternalError")
+    class InternalErrorRendering {
+
+        @Test
+        @DisplayName("is failure-shaped: never suppressed, always an Error:")
+        void isFailureShapedAndNamesTheInput() {
+            Outcome.InternalError error = new Outcome.InternalError("/reset", new IllegalArgumentException("boom"));
+
+            assertThat(error.isFailure()).isTrue();
+            String rendered = TextRenderer.render(error, PLAIN).orElseThrow();
+            assertThat(rendered).contains("Error:").contains("/reset").contains("boom");
+        }
+
+        @Test
+        @DisplayName("with fire.stack-trace off (the default), no stack trace is appended")
+        void stackTraceIsNotAppendedByDefault() {
+            Outcome.InternalError error = new Outcome.InternalError("/reset", new RuntimeException("boom"));
+
+            String rendered = TextRenderer.render(error, PLAIN).orElseThrow();
+
+            assertThat(rendered).doesNotContain("\tat ");
+        }
+
+        @Test
+        @DisplayName("with fire.stack-trace on, the cause's own stack trace is appended - the "
+                + "same opt-in toggle FireFailed already uses")
+        void stackTraceIsAppendedOnRequest() {
+            RuntimeException cause = new RuntimeException("boom");
+            Outcome.InternalError error = new Outcome.InternalError("/reset", cause);
+            TextRenderer.Options stackTraceOnRequest =
+                    new TextRenderer.Options(false, false, TextRenderer.DEFAULT_TABLE_WIDTH, true);
+
+            String rendered = TextRenderer.render(error, stackTraceOnRequest).orElseThrow();
+
+            assertThat(rendered).contains("\tat ").contains(RuntimeException.class.getName());
         }
     }
 

@@ -90,8 +90,10 @@ final class InteractiveDriver {
         // runaway /fire" section for why this and readLine()'s own handler never conflict.
         reader.getTerminal().handle(Terminal.Signal.INT, signal -> interrupt());
 
-        // Whatever History LineReaderBuilder was given - DrlShell binds a DefaultHistory with
-        // its own automatic per-line recording disabled (LineReader.DISABLE_HISTORY), so the
+        // R16 (post-M7 code review): whatever History LineReaderBuilder was given -
+        // DrlShell.runInteractive binds a SessionHistory, which swallows JLine's own
+        // automatic per-readLine recording outright (LineReader.DISABLE_HISTORY was tried
+        // first and found actively harmful - see runInteractive's own comment there), so the
         // only entries it ever holds are the ones mirrored below, one per complete unit, never
         // one per physical line.
         History jlineHistory = reader.getHistory();

@@ -101,6 +101,29 @@ class TerminalEditorInvokerTest {
     }
 
     @Test
+    @DisplayName("R15: $EDITOR names a real, existing file with no execute permission - "
+            + "reported as Unavailable naming the actual launch failure, not the generic "
+            + "'no editor could be launched' message that blames nothing")
+    void editorThatExistsButCannotBeLaunchedIsReportedDirectly() throws Exception {
+        Path notExecutable = tempDir.resolve("not-executable.sh");
+        Files.writeString(notExecutable, "#!/bin/sh\necho hi\n");
+        assertThat(notExecutable.toFile().setExecutable(false)).isTrue();
+
+        try (Terminal terminal = dumbTerminal()) {
+            TerminalEditorInvoker invoker = new TerminalEditorInvoker(terminal,
+                    name -> "EDITOR".equals(name) ? notExecutable.toString() : null,
+                    List.of("no-such-fallback-binary-xyz"));
+
+            EditResult result = invoker.invoke("rule \"draft\" when then end");
+
+            assertThat(result).isInstanceOfSatisfying(EditResult.Unavailable.class,
+                    unavailable -> assertThat(unavailable.reason())
+                            .as("names the configured $EDITOR itself, not a generic fallback message")
+                            .contains(notExecutable.toString()));
+        }
+    }
+
+    @Test
     @DisplayName("$EDITOR is unset (blank): the built-in fallback is used instead")
     void blankEditorFallsBackToTheDefault() throws Exception {
         Path savedContent = tempDir.resolve("via-fallback.drl");

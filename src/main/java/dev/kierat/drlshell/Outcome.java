@@ -20,6 +20,15 @@ import dev.kierat.drlshell.definitions.SnippetStatus;
  * confirmation for whichever construct was installed without a second pair of outcome cases per
  * kind. {@code fields} stays on both: it is a declaration's field list, {@code List.of()} for a
  * rule, and - for {@code Replaced} - the fields of the definition that now replaces the old one.
+ *
+ * <p><b>Every {@code List} component crossing this interface is defensively copied in a compact
+ * constructor</b> (R7, post-M7 code review, closing a {@code P-13} gap: most construction sites
+ * already passed an unmodifiable {@code .toList()} result, but a few passed a live,
+ * caller-held {@code ArrayList} - harmless only because nothing mutates an {@code Outcome} after
+ * construction today). A new record added here with a {@code List} component needs the same
+ * {@code someField = List.copyOf(someField);} line, unless a {@code null} element is genuinely
+ * legitimate for it, in which case {@code Collections.unmodifiableList(new ArrayList<>(...))}
+ * is the right substitute - checked per record, never assumed.
  */
 public sealed interface Outcome {
 
@@ -36,7 +45,11 @@ public sealed interface Outcome {
     }
 
     /** A new snippet was compiled and installed. */
-    record Defined(int snippetId, SnippetKind kind, String name, List<FieldSpec> fields) implements Outcome {}
+    record Defined(int snippetId, SnippetKind kind, String name, List<FieldSpec> fields) implements Outcome {
+        public Defined {
+            fields = List.copyOf(fields);
+        }
+    }
 
     /**
      * A snippet replaced an earlier one of the same name; {@code previousSnippetId} names it.
@@ -45,7 +58,11 @@ public sealed interface Outcome {
      * instead, which also carries the facts the redefinition requires it retract.
      */
     record Replaced(int snippetId, int previousSnippetId, SnippetKind kind, String name,
-            List<FieldSpec> fields) implements Outcome {}
+            List<FieldSpec> fields) implements Outcome {
+        public Replaced {
+            fields = List.copyOf(fields);
+        }
+    }
 
     /**
      * {@code inner} is the rule's own ordinary {@link Defined}/{@link Replaced} - submitting it
@@ -72,7 +89,12 @@ public sealed interface Outcome {
      * existed to retract - the common case.
      */
     record TypeRedefined(int snippetId, int previousSnippetId, String name,
-            List<FieldSpec> fields, List<FactRow> retracted) implements Outcome {}
+            List<FieldSpec> fields, List<FactRow> retracted) implements Outcome {
+        public TypeRedefined {
+            fields = List.copyOf(fields);
+            retracted = List.copyOf(retracted);
+        }
+    }
 
     /**
      * A declared type's redefinition failed to compile, but facts of that type had already
@@ -86,6 +108,10 @@ public sealed interface Outcome {
      */
     record TypeRedefinitionFailed(List<Diagnostic> diagnostics, String name,
             List<FactRow> retracted) implements Outcome {
+        public TypeRedefinitionFailed {
+            diagnostics = List.copyOf(diagnostics);
+            retracted = List.copyOf(retracted);
+        }
         @Override public boolean isFailure() {
             return true;
         }
@@ -93,6 +119,26 @@ public sealed interface Outcome {
 
     /** The submission was rejected; the rule base and working memory are unchanged. */
     record Rejected(List<Diagnostic> diagnostics) implements Outcome {
+        public Rejected {
+            diagnostics = List.copyOf(diagnostics);
+        }
+        @Override public boolean isFailure() {
+            return true;
+        }
+    }
+
+    /**
+     * {@code Shell.execute}'s own backstop (R3, post-M7 code review): a {@code RuntimeException}
+     * escaped every reachability argument made for the {@code throw} site that produced it.
+     * {@code input} is the line that was being processed, verbatim; {@code cause} is the raw
+     * throwable, rendered as a stack trace only when {@code /set fire.stack-trace} is on - the
+     * same opt-in {@code TextRenderer.stackTraceSuffix} already gives {@code FireFailed}.
+     *
+     * <p>This is not a substitute for arguing a new {@code throw} site is unreachable before
+     * adding it - see {@code Shell}'s own class Javadoc. It exists so that the argument being
+     * wrong, someday, costs a failure-shaped line instead of the whole session.
+     */
+    record InternalError(String input, Throwable cause) implements Outcome {
         @Override public boolean isFailure() {
             return true;
         }
@@ -107,13 +153,21 @@ public sealed interface Outcome {
      * than a second, ad-hoc reflective read. No rule fires as a result - {@code /insert} never
      * calls {@code fireAllRules()}; that is {@code /fire}'s job.
      */
-    record Inserted(int handleId, String typeName, List<FieldValue> fields) implements Outcome {}
+    record Inserted(int handleId, String typeName, List<FieldValue> fields) implements Outcome {
+        public Inserted {
+            fields = List.copyOf(fields);
+        }
+    }
 
     /**
      * Several facts inserted from one {@code /insert a; b} command; each element is exactly
      * what a single-value insert of that fact alone would have reported.
      */
-    record InsertedMany(List<Inserted> inserted) implements Outcome {}
+    record InsertedMany(List<Inserted> inserted) implements Outcome {
+        public InsertedMany {
+            inserted = List.copyOf(inserted);
+        }
+    }
 
     /**
      * A fact named by {@code $N} was replaced in place: the object behind the handle changed,
@@ -121,7 +175,11 @@ public sealed interface Outcome {
      * {@code fields} are the fact's complete new value, rendered exactly as {@link Inserted}
      * renders one, so a field dropped by mistake is visible on the next line.
      */
-    record FactReplaced(int handleId, String typeName, List<FieldValue> fields) implements Outcome {}
+    record FactReplaced(int handleId, String typeName, List<FieldValue> fields) implements Outcome {
+        public FactReplaced {
+            fields = List.copyOf(fields);
+        }
+    }
 
     /**
      * Several facts replaced by one {@code /update --all <pattern> <value>} command; each
@@ -131,7 +189,11 @@ public sealed interface Outcome {
      * explicit instruction to act on every match, not a single deliberate edit the ordinary
      * no-op guard exists to protect.
      */
-    record FactReplacedMany(List<FactReplaced> replaced) implements Outcome {}
+    record FactReplacedMany(List<FactReplaced> replaced) implements Outcome {
+        public FactReplacedMany {
+            replaced = List.copyOf(replaced);
+        }
+    }
 
     /**
      * A fact named by {@code $N} was retracted from working memory; {@code fields} are its
@@ -139,13 +201,21 @@ public sealed interface Outcome {
      * the session-level delete - a handle's object cannot be read back once retracted.
      * Definitions are never touched by a {@code /delete}.
      */
-    record Retracted(int handleId, String typeName, List<FieldValue> fields) implements Outcome {}
+    record Retracted(int handleId, String typeName, List<FieldValue> fields) implements Outcome {
+        public Retracted {
+            fields = List.copyOf(fields);
+        }
+    }
 
     /**
      * Several facts retracted from one {@code /delete $1 $3} command; each element is exactly
      * what deleting that one fact alone would have reported, mirroring {@link InsertedMany}.
      */
-    record RetractedMany(List<Retracted> retracted) implements Outcome {}
+    record RetractedMany(List<Retracted> retracted) implements Outcome {
+        public RetractedMany {
+            retracted = List.copyOf(retracted);
+        }
+    }
 
     /**
      * {@code /delete --all}: every live fact retracted, count only - no per-fact listing,
@@ -160,7 +230,11 @@ public sealed interface Outcome {
      * rows} is what "no facts" renders from - the emptiness is carried here as data, not as a
      * separate outcome case.
      */
-    record FactsListed(List<FactRow> rows) implements Outcome {}
+    record FactsListed(List<FactRow> rows) implements Outcome {
+        public FactsListed {
+            rows = List.copyOf(rows);
+        }
+    }
 
     /**
      * One row of a {@link FactsListed} table: a fact's handle id, type and its fields - the
@@ -170,13 +244,21 @@ public sealed interface Outcome {
      * {@code fields} with the same helper {@link Inserted}'s own echo already uses - this
      * record carries the pieces, not the finished text.
      */
-    record FactRow(int handleId, String typeName, List<FieldValue> fields) {}
+    record FactRow(int handleId, String typeName, List<FieldValue> fields) {
+        public FactRow {
+            fields = List.copyOf(fields);
+        }
+    }
 
     /**
      * {@code /facts $N}: one fact's fields in full, each paired with its declared type - the
      * richer read {@code FactCodec.fieldDetailsOf} produces, carried through unchanged.
      */
-    record FactInspected(int handleId, String typeName, List<FactField> fields) implements Outcome {}
+    record FactInspected(int handleId, String typeName, List<FactField> fields) implements Outcome {
+        public FactInspected {
+            fields = List.copyOf(fields);
+        }
+    }
 
     /**
      * One field of a {@link FactInspected} fact: name, declared type and rendered value -
@@ -200,7 +282,11 @@ public sealed interface Outcome {
      * merely blank, when nothing was written.
      */
     record RulesFired(int total, List<RuleFiring> byRule, boolean limitReached, String consequenceOutput)
-            implements Outcome {}
+            implements Outcome {
+        public RulesFired {
+            byRule = List.copyOf(byRule);
+        }
+    }
 
     /** One rule's contribution to a {@link RulesFired} or {@link FireFailed} breakdown. */
     record RuleFiring(String ruleName, int count) {}
@@ -215,6 +301,9 @@ public sealed interface Outcome {
      */
     record FireFailed(int firedBeforeFailure, List<RuleFiring> byRule, String ruleName, String message,
             @Nullable Throwable cause, String consequenceOutput) implements Outcome {
+        public FireFailed {
+            byRule = List.copyOf(byRule);
+        }
         @Override public boolean isFailure() {
             return true;
         }
@@ -227,11 +316,18 @@ public sealed interface Outcome {
      * null} group name it has no use for.
      */
     record AgendaGroupFired(String group, int total, List<RuleFiring> byRule, boolean limitReached,
-            String consequenceOutput) implements Outcome {}
+            String consequenceOutput) implements Outcome {
+        public AgendaGroupFired {
+            byRule = List.copyOf(byRule);
+        }
+    }
 
     /** {@code /fire --agenda-group <g>}: a consequence threw - {@link FireFailed}'s own shape, with the group named. */
     record AgendaGroupFireFailed(String group, int firedBeforeFailure, List<RuleFiring> byRule, String ruleName,
             String message, @Nullable Throwable cause, String consequenceOutput) implements Outcome {
+        public AgendaGroupFireFailed {
+            byRule = List.copyOf(byRule);
+        }
         @Override public boolean isFailure() {
             return true;
         }
@@ -264,13 +360,25 @@ public sealed interface Outcome {
      * class does not attempt to reflect focus-stack order, which {@code kie-api} does not
      * expose.
      */
-    record AgendaListed(List<PendingActivationGroup> groups) implements Outcome {}
+    record AgendaListed(List<PendingActivationGroup> groups) implements Outcome {
+        public AgendaListed {
+            groups = List.copyOf(groups);
+        }
+    }
 
     /** One agenda group's own pending activations, in firing order, for {@link AgendaListed}. */
-    record PendingActivationGroup(String group, List<PendingActivation> activations) {}
+    record PendingActivationGroup(String group, List<PendingActivation> activations) {
+        public PendingActivationGroup {
+            activations = List.copyOf(activations);
+        }
+    }
 
     /** One pending activation: the rule it would fire, and the facts it matched, rendered. */
-    record PendingActivation(String ruleName, List<String> matchedFacts) {}
+    record PendingActivation(String ruleName, List<String> matchedFacts) {
+        public PendingActivation {
+            matchedFacts = List.copyOf(matchedFacts);
+        }
+    }
 
     /**
      * {@code /query <patterns>}: an ad-hoc query's matches. {@code columns} is {@code
@@ -279,7 +387,12 @@ public sealed interface Outcome {
      * their position in the text. {@code layout} selects which of {@code TextRenderer}'s three
      * renderings to use.
      */
-    record QueryResult(List<String> columns, List<QueryRow> rows, Layout layout) implements Outcome {}
+    record QueryResult(List<String> columns, List<QueryRow> rows, Layout layout) implements Outcome {
+        public QueryResult {
+            columns = List.copyOf(columns);
+            rows = List.copyOf(rows);
+        }
+    }
 
     /**
      * {@code TextRenderer}'s own three renderings of a {@link QueryResult}: {@code TABLE} is
@@ -293,7 +406,11 @@ public sealed interface Outcome {
     enum Layout { TABLE, WRAP, VERTICAL }
 
     /** One row of a {@link QueryResult}: one cell per {@link QueryResult#columns} entry, in that order. */
-    record QueryRow(List<FieldValue> cells) {}
+    record QueryRow(List<FieldValue> cells) {
+        public QueryRow {
+            cells = List.copyOf(cells);
+        }
+    }
 
     /**
      * {@code /help} with no argument: every registered command, one {@link CommandSummary}
@@ -301,7 +418,11 @@ public sealed interface Outcome {
      * CommandSummary#topic()} while preserving that order is {@code TextRenderer}'s job, not
      * this record's.
      */
-    record CommandsListed(List<CommandSummary> commands) implements Outcome {}
+    record CommandsListed(List<CommandSummary> commands) implements Outcome {
+        public CommandsListed {
+            commands = List.copyOf(commands);
+        }
+    }
 
     /** One row of a {@link CommandsListed} listing - a command's name, topic, syntax and one-line help. */
     record CommandSummary(String topic, String name, String syntax, String help) {}
@@ -321,6 +442,9 @@ public sealed interface Outcome {
      * Rejected} already gets.
      */
     record UnknownCommand(String attempted, List<String> suggestions) implements Outcome {
+        public UnknownCommand {
+            suggestions = List.copyOf(suggestions);
+        }
         @Override public boolean isFailure() {
             return true;
         }
@@ -332,7 +456,11 @@ public sealed interface Outcome {
      * An empty {@code snippets} is what "nothing is defined" renders from - the emptiness is
      * carried here as data, the same discipline {@link FactsListed#rows} already follows.
      */
-    record SnippetsListed(List<SnippetSummary> snippets) implements Outcome {}
+    record SnippetsListed(List<SnippetSummary> snippets) implements Outcome {
+        public SnippetsListed {
+            snippets = List.copyOf(snippets);
+        }
+    }
 
     /**
      * One row of a {@link SnippetsListed} listing: a snippet's id, kind, current status and
@@ -360,7 +488,11 @@ public sealed interface Outcome {
      * KiePackage} has no concept of an import at all.
      */
     record RulesOverview(List<RuleSummary> rules, int typeCount, int queryCount,
-            int functionCount, int globalCount, int importCount) implements Outcome {}
+            int functionCount, int globalCount, int importCount) implements Outcome {
+        public RulesOverview {
+            rules = List.copyOf(rules);
+        }
+    }
 
     /**
      * One row of a {@link RulesOverview} listing: a rule's snippet id (the join can in
@@ -386,7 +518,11 @@ public sealed interface Outcome {
      * is what "no types" renders from - the emptiness carried as data, the same discipline
      * {@link FactsListed#rows}/{@link SnippetsListed#snippets} already follow.
      */
-    record TypesListed(List<TypeSummary> types) implements Outcome {}
+    record TypesListed(List<TypeSummary> types) implements Outcome {
+        public TypesListed {
+            types = List.copyOf(types);
+        }
+    }
 
     /**
      * One row of a {@link TypesListed} listing: a declared type's simple name, its fields
@@ -394,7 +530,11 @@ public sealed interface Outcome {
      * name paired with declared type, not a fourth near-identical pair record) and its
      * origin.
      */
-    record TypeSummary(String name, List<FieldSpec> fields, TypeOrigin origin) {}
+    record TypeSummary(String name, List<FieldSpec> fields, TypeOrigin origin) {
+        public TypeSummary {
+            fields = List.copyOf(fields);
+        }
+    }
 
     /** Where a type came from. */
     enum TypeOrigin { DECLARED, IMPORTED }
@@ -407,7 +547,11 @@ public sealed interface Outcome {
      * field, resolved by the next call to {@code Shell.execute}, never part of this record, so
      * this stays ordinary, comparable data.
      */
-    record ConfirmationRequired(String action, List<FactRow> factsToRetract) implements Outcome {}
+    record ConfirmationRequired(String action, List<FactRow> factsToRetract) implements Outcome {
+        public ConfirmationRequired {
+            factsToRetract = List.copyOf(factsToRetract);
+        }
+    }
 
     /**
      * {@code /drop}: a rule, query, or declared type was removed from the rule base - one
@@ -416,7 +560,11 @@ public sealed interface Outcome {
      * first - the same "empty list, not a second outcome case" discipline {@link
      * TypeRedefined#retracted} already established.
      */
-    record Dropped(int snippetId, SnippetKind kind, String name, List<FactRow> retracted) implements Outcome {}
+    record Dropped(int snippetId, SnippetKind kind, String name, List<FactRow> retracted) implements Outcome {
+        public Dropped {
+            retracted = List.copyOf(retracted);
+        }
+    }
 
     /**
      * {@code /drop} could not proceed: an unknown snippet ({@code reason = "no such snippet"}),
@@ -490,6 +638,9 @@ public sealed interface Outcome {
      */
     record FileLoaded(String path, int succeeded, int failed, List<FileLoadFailure> failures)
             implements Outcome {
+        public FileLoaded {
+            failures = List.copyOf(failures);
+        }
         @Override public boolean isFailure() {
             return failed() > 0;
         }
@@ -504,7 +655,11 @@ public sealed interface Outcome {
      * still incomplete when the file ended - a synthetic diagnostic with no source line, since
      * nothing was ever submitted to the engine to diagnose.
      */
-    record FileLoadFailure(int fileLine, List<Diagnostic> diagnostics) {}
+    record FileLoadFailure(int fileLine, List<Diagnostic> diagnostics) {
+        public FileLoadFailure {
+            diagnostics = List.copyOf(diagnostics);
+        }
+    }
 
     /** {@code /open <path>}: {@code path} does not exist or could not be read. An error, never suppressed, and nothing was replayed - the session is unchanged. */
     record FileLoadRefused(String path, String reason) implements Outcome {
@@ -523,6 +678,9 @@ public sealed interface Outcome {
      * typed it at the prompt.
      */
     record EditSubmitted(List<Outcome> results) implements Outcome {
+        public EditSubmitted {
+            results = List.copyOf(results);
+        }
         @Override public boolean isFailure() {
             return results.stream().anyMatch(Outcome::isFailure);
         }
@@ -663,7 +821,11 @@ public sealed interface Outcome {
      * renders its value as the same literal {@code "null"} an ordinary unset field already
      * does, not a blank or a special marker.
      */
-    record GlobalsListed(List<GlobalRow> rows) implements Outcome {}
+    record GlobalsListed(List<GlobalRow> rows) implements Outcome {
+        public GlobalsListed {
+            rows = List.copyOf(rows);
+        }
+    }
 
     /** One row of {@link GlobalsListed}: a declared global's name, type, and current rendered value. */
     record GlobalRow(String name, String declaredType, String renderedValue) {}
@@ -679,7 +841,11 @@ public sealed interface Outcome {
      * GlobalsListed}'s own shape, not a confirmation of a mutation, so never suppressed by
      * {@code --quiet}.
      */
-    record SettingsListed(List<SettingRow> rows) implements Outcome {}
+    record SettingsListed(List<SettingRow> rows) implements Outcome {
+        public SettingsListed {
+            rows = List.copyOf(rows);
+        }
+    }
 
     /**
      * {@code /set <name> <value>}: a setting changed, effective on the very next line read -
@@ -698,6 +864,9 @@ public sealed interface Outcome {
      * suppressed by {@code --quiet}.
      */
     record UnknownSetting(String attempted, List<String> knownNames) implements Outcome {
+        public UnknownSetting {
+            knownNames = List.copyOf(knownNames);
+        }
         @Override public boolean isFailure() {
             return true;
         }
@@ -710,7 +879,11 @@ public sealed interface Outcome {
      * absolute paths, in resolution order. Empty for a session nobody has extended - rendered
      * as a plain statement to that effect, never as an empty listing.
      */
-    record ClasspathListed(List<String> entries) implements Outcome {}
+    record ClasspathListed(List<String> entries) implements Outcome {
+        public ClasspathListed {
+            entries = List.copyOf(entries);
+        }
+    }
 
     /**
      * A classpath entry accepted. Carries the pieces of the confirmation message - the
@@ -737,6 +910,9 @@ public sealed interface Outcome {
      */
     record ClasspathRejected(String path, String reason, List<BrokenSnippet> broken)
             implements Outcome {
+        public ClasspathRejected {
+            broken = List.copyOf(broken);
+        }
         @Override public boolean isFailure() {
             return true;
         }
@@ -769,7 +945,11 @@ public sealed interface Outcome {
      * snippets typed long ago, whose preamble line counts this command does not hold - a line
      * number here would be a guess.
      */
-    record BrokenSnippet(@Nullable Integer snippetId, String name, List<String> reasons) {}
+    record BrokenSnippet(@Nullable Integer snippetId, String name, List<String> reasons) {
+        public BrokenSnippet {
+            reasons = List.copyOf(reasons);
+        }
+    }
 
     record FieldSpec(String name, String type) {}
 
@@ -783,7 +963,11 @@ public sealed interface Outcome {
      * that effect, the same register {@code ClasspathListed}'s own empty case already uses,
      * never an empty table.
      */
-    record HistoryListed(List<HistoryRow> entries) implements Outcome {}
+    record HistoryListed(List<HistoryRow> entries) implements Outcome {
+        public HistoryListed {
+            entries = List.copyOf(entries);
+        }
+    }
 
     /** One recorded entry: its 1-based sequence number and its own first line. */
     record HistoryRow(int sequenceNumber, String headline) {}

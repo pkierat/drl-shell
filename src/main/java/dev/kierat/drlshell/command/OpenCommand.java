@@ -2,6 +2,7 @@ package dev.kierat.drlshell.command;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
@@ -61,7 +62,16 @@ final class OpenCommand implements ShellCommand {
             return new Outcome.NoOp("/open requires a file path");
         }
 
-        Path path = Path.of(trimmed);
+        Path path;
+        try {
+            path = Path.of(trimmed);
+        } catch (InvalidPathException e) {
+            // R14 (post-M7 code review): the same guard ClasspathCommand.add already has -
+            // Path.of throws for a path no filesystem could ever hold (an embedded NUL byte,
+            // say), and Outcome.FileLoadRefused already says something more useful than
+            // Shell.execute's own generic backstop would.
+            return new Outcome.FileLoadRefused(trimmed, "not a usable path");
+        }
         List<String> lines;
         try {
             lines = Files.readAllLines(path);

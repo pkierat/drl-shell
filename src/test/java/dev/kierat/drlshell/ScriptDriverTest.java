@@ -112,6 +112,31 @@ class ScriptDriverTest {
         assertThat(outBuffer.toString()).contains("Declared type Person").contains("$1");
     }
 
+    @Test
+    @DisplayName("R5: /set table.max-width takes effect immediately in script mode, not only "
+            + "interactively - the very next rendered line honours it")
+    void setTableMaxWidthTakesEffectImmediatelyInScriptMode() {
+        String wideValue = "A".repeat(120);
+        ScriptDriver driver = new ScriptDriver(shell, "scenario.dsh", List.of(
+                "declare Wide",
+                "    a : String",
+                "end",
+                "/insert Wide(a = \"" + wideValue + "\")",
+                "/query Wide()",
+                "/set table.max-width 200",
+                "/query Wide()"), false, out, err, false);
+
+        int exitCode = driver.run();
+
+        assertThat(exitCode).isZero();
+        String[] outputLines = outBuffer.toString().split("\n");
+        assertThat(outputLines).as("the first /query, at the default width of 80, truncates the wide value")
+                .anySatisfy(line -> assertThat(line).contains("..."));
+        assertThat(outBuffer.toString().substring(outBuffer.toString().indexOf("table.max-width = 200")))
+                .as("the second /query, after /set table.max-width 200, does not truncate it")
+                .doesNotContain("...");
+    }
+
     @Nested
     @DisplayName("disableConfirmations() is actually called")
     class Confirmations {

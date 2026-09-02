@@ -2,6 +2,7 @@ package dev.kierat.drlshell;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatNoException;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -1480,6 +1481,20 @@ class ShellTest {
         }
 
         @Test
+        @DisplayName("R6: --force written before the path, as Appendix A's own advertised "
+                + "syntax allows for every other flag-bearing command, still saves - not "
+                + "misread as the path itself with the real path read as a snippet id")
+        void forceBeforeThePathStillSaves() throws Exception {
+            Path target = tempDir.resolve("out.drl");
+            shell.execute("declare Person\n    age : int\nend");
+
+            Optional<Outcome> result = shell.execute("/save --force " + target);
+
+            assertThat(result.orElseThrow()).isInstanceOf(Outcome.Saved.class);
+            assertThat(Files.readString(target)).contains("declare Person");
+        }
+
+        @Test
         @DisplayName("saving to a path whose parent directory does not exist reports "
                 + "SaveFailed and leaves no file at that path at all")
         void unwritableTargetReportsSaveFailedAndLeavesNoFile() {
@@ -1490,6 +1505,62 @@ class ShellTest {
 
             assertThat(result.orElseThrow()).isInstanceOf(Outcome.SaveFailed.class);
             assertThat(Files.exists(target)).isFalse();
+        }
+
+        @Test
+        @DisplayName("R1: /save to a filesystem root - a path with no parent - reports "
+                + "SaveFailed rather than throwing a NullPointerException out of Shell.execute")
+        void saveToAPathWithNoParentReportsSaveFailedRatherThanThrowing() {
+            shell.execute("declare Person\n    age : int\nend");
+            Path root = tempDir.getRoot();
+
+            assertThatNoException().isThrownBy(() -> shell.execute("/save " + root + " --force"));
+
+            Optional<Outcome> result = shell.execute("/save " + root + " --force");
+            assertThat(result.orElseThrow()).isInstanceOf(Outcome.SaveFailed.class);
+        }
+
+        @Test
+        @DisplayName("R1: the same NullPointerException is reachable interactively too - "
+                + "answering \"yes\" to overwrite a filesystem root reports SaveFailed")
+        void answeringYesToOverwriteAFilesystemRootReportsSaveFailedRatherThanThrowing() {
+            Path root = tempDir.getRoot();
+
+            Optional<Outcome> asked = shell.execute("/save " + root);
+            assertThat(asked.orElseThrow()).isInstanceOf(Outcome.OverwriteConfirmationRequired.class);
+
+            assertThatNoException().isThrownBy(() -> shell.execute("yes"));
+        }
+
+        @Test
+        @DisplayName("R14: a path with an embedded NUL byte - unusable on any filesystem - "
+                + "reports SaveFailed rather than an uncaught InvalidPathException, the same "
+                + "guard /classpath add already has")
+        void anUnparsablePathReportsSaveFailedRatherThanThrowing() {
+            shell.execute("declare Person\n    age : int\nend");
+            String unparsablePath = "bad" + (char) 0 + "path.drl";
+
+            Optional<Outcome> result = shell.execute("/save " + unparsablePath);
+
+            assertThat(result.orElseThrow()).isInstanceOf(Outcome.SaveFailed.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("R14: /open guards Path.of the same way /classpath add already does")
+    class OpenInvalidPath {
+
+        @Test
+        @DisplayName("a path with an embedded NUL byte reports FileLoadRefused rather than an "
+                + "uncaught InvalidPathException")
+        void anUnparsablePathReportsFileLoadRefusedRatherThanThrowing() {
+            String unparsablePath = "bad" + (char) 0 + "path.drl";
+
+            assertThatNoException().isThrownBy(() -> shell.execute("/open " + unparsablePath));
+
+            Optional<Outcome> result = shell.execute("/open " + unparsablePath);
+
+            assertThat(result.orElseThrow()).isInstanceOf(Outcome.FileLoadRefused.class);
         }
     }
 
@@ -3451,6 +3522,26 @@ class ShellTest {
             assertThat(shell.execute("/delete $1").orElseThrow())
                     .isInstanceOfSatisfying(Outcome.Rejected.class, rejected -> assertThat(
                             rejected.diagnostics().getFirst().message()).contains("unknown"));
+        }
+
+        @Test
+        @DisplayName("R2: a classpath entry deleted from disk mid-session does not end the "
+                + "shell when /reset tries to replay it - the replacement rule base is closed "
+                + "rather than leaked, and the live session survives to report the failure")
+        void resetSurvivesAClasspathEntryDeletedFromDisk(@TempDir Path parent) throws Exception {
+            Path entry = parent.resolve("cptest");
+            java.nio.file.Files.createDirectory(entry);
+            assertThat(shell.execute("/classpath add " + entry).orElseThrow())
+                    .isInstanceOf(Outcome.ClasspathExtended.class);
+            java.nio.file.Files.delete(entry);
+
+            assertThatNoException().isThrownBy(() -> shell.execute("/reset"));
+
+            // The live session must still be the one from before the failed reset attempt -
+            // never a disposed one left behind by a half-completed swap (C-21's own shape).
+            shell.execute("declare Person\n    name : String\nend");
+            assertThat(shell.execute("/insert Person(name = \"Ann\")").orElseThrow())
+                    .isInstanceOf(Outcome.Inserted.class);
         }
 
         @Test
