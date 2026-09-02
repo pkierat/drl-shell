@@ -513,36 +513,13 @@ public final class FactCodec {
             return List.of();
         }
         List<String> parts = new ArrayList<>();
-        int depth = 0;
-        boolean inString = false;
-        char quote = 0;
         int start = 0;
-        int i = 0;
-        while (i < content.length()) {
-            char c = content.charAt(i);
-            if (inString) {
-                if (c == '\\') {
-                    i += 2;
-                    continue;
-                }
-                if (c == quote) {
-                    inString = false;
-                }
-                i++;
-                continue;
+        LiteralAwareCursor cursor = new LiteralAwareCursor(content);
+        while (cursor.advance()) {
+            if (cursor.current() == separator && cursor.depth() == 0) {
+                parts.add(content.substring(start, cursor.index()));
+                start = cursor.index() + 1;
             }
-            if (c == '"' || c == '\'') {
-                inString = true;
-                quote = c;
-            } else if (c == '(' || c == '[' || c == '{') {
-                depth++;
-            } else if (c == ')' || c == ']' || c == '}') {
-                depth--;
-            } else if (c == separator && depth == 0) {
-                parts.add(content.substring(start, i));
-                start = i + 1;
-            }
-            i++;
         }
         parts.add(content.substring(start));
         return parts;
@@ -556,42 +533,21 @@ public final class FactCodec {
      * 31)}. {@code -1} if {@code text} never returns to paren-depth zero having gone positive
      * - malformed input, reported by the caller rather than indexed into.
      *
-     * <p>The same quote-aware, nesting-aware character scan {@link #splitTopLevel} already
-     * uses, stopping at the <em>first</em> boundary rather than splitting on every occurrence
-     * of a separator - a different question, not a second, independently-maintained scanner.
+     * <p>Driven by the same {@link LiteralAwareCursor} {@link #splitTopLevel} scans with,
+     * stopping at the <em>first</em> boundary rather than splitting on every occurrence of a
+     * separator - a different question asked of one scanner, not a second, independently
+     * maintained one.
      */
     public static int leadingCallShapeEnd(String text) {
-        int depth = 0;
         boolean sawOpenParen = false;
-        boolean inString = false;
-        char quote = 0;
-        int i = 0;
-        while (i < text.length()) {
-            char c = text.charAt(i);
-            if (inString) {
-                if (c == '\\') {
-                    i += 2;
-                    continue;
-                }
-                if (c == quote) {
-                    inString = false;
-                }
-                i++;
-                continue;
-            }
-            if (c == '"' || c == '\'') {
-                inString = true;
-                quote = c;
-            } else if (c == '(') {
-                depth++;
+        LiteralAwareCursor cursor = new LiteralAwareCursor(text);
+        while (cursor.advance()) {
+            char c = cursor.current();
+            if (c == '(') {
                 sawOpenParen = true;
-            } else if (c == ')') {
-                depth--;
-                if (sawOpenParen && depth == 0) {
-                    return i + 1;
-                }
+            } else if (c == ')' && sawOpenParen && cursor.depth() == 0) {
+                return cursor.index() + 1;
             }
-            i++;
         }
         return -1;
     }
@@ -667,26 +623,10 @@ public final class FactCodec {
      * excludes these four; this one finds exactly these four.
      */
     private static int relationalOperatorIndex(String segment) {
-        boolean inString = false;
-        char quote = 0;
-        for (int i = 0; i < segment.length(); i++) {
-            char c = segment.charAt(i);
-            if (inString) {
-                if (c == '\\') {
-                    i++;
-                    continue;
-                }
-                if (c == quote) {
-                    inString = false;
-                }
-                continue;
-            }
-            if (c == '"' || c == '\'') {
-                inString = true;
-                quote = c;
-                continue;
-            }
-            if (c == '=' && i > 0) {
+        LiteralAwareCursor cursor = new LiteralAwareCursor(segment);
+        while (cursor.advance()) {
+            int i = cursor.index();
+            if (cursor.current() == '=' && i > 0) {
                 char prev = segment.charAt(i - 1);
                 if (prev == '=' || prev == '!' || prev == '<' || prev == '>') {
                     return i - 1;
@@ -698,26 +638,10 @@ public final class FactCodec {
 
     /** The index of a bare {@code =} in {@code segment} - never part of {@code ==}/{@code !=}/{@code <=}/{@code >=}. */
     private static int bareEqualsIndex(String segment) {
-        boolean inString = false;
-        char quote = 0;
-        for (int i = 0; i < segment.length(); i++) {
-            char c = segment.charAt(i);
-            if (inString) {
-                if (c == '\\') {
-                    i++;
-                    continue;
-                }
-                if (c == quote) {
-                    inString = false;
-                }
-                continue;
-            }
-            if (c == '"' || c == '\'') {
-                inString = true;
-                quote = c;
-                continue;
-            }
-            if (c == '=') {
+        LiteralAwareCursor cursor = new LiteralAwareCursor(segment);
+        while (cursor.advance()) {
+            int i = cursor.index();
+            if (cursor.current() == '=') {
                 char prev = i > 0 ? segment.charAt(i - 1) : '\0';
                 char next = i + 1 < segment.length() ? segment.charAt(i + 1) : '\0';
                 boolean partOfRelational = next == '=' || prev == '=' || prev == '!' || prev == '<' || prev == '>';
