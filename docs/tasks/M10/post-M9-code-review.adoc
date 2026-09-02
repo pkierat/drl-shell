@@ -1,0 +1,999 @@
+= Post-M9 Code Review: A Third Whole-Tree Scan
+:doctype: book
+:toc: left
+:toclevels: 2
+:sectnums:
+:sectnumlevels: 2
+:icons: font
+:source-highlighter: rouge
+:revnumber: 1.0
+:revdate: 2026-09-02
+
+[abstract]
+--
+A third scan of every file under `src/main/java`, asking `docs/tasks/M8/post-M7-code-review
+.adoc`'s question for the third time - *what is wrong with the code that no story ever thought
+to promise?* - against the tree M9's own twelve fixes produced.
+
+The first scan (`R1`-`R17`) found a class of defect: a raw throwable escaping `Shell.execute`.
+The second (`S1`-`S12`) found a different one: the shell reporting something that did not happen.
+This one found a third, and it is the sharpest of the three, because it is the one this project
+has already written the machinery to prevent and then did not use.
+
+**Three of this project's own narrow, regex-based pre-checks scan raw DRL text that has not had
+its comments and string literals masked out** - while `InputClassifier
+.maskStringsCommentsAndTextBlocks`, a hand-written lexical scanner that masks exactly those
+things, sits one package away and is what decided the very same text was a `RULE` in the first
+place. The consequences are not cosmetic. `<<t1>>`: a rule whose *name contains the word `when`*
+- or that carries an ordinary `//` comment above its `agenda-group` line - bypasses
+`RuleBase.hasAgendaGroupAttribute` entirely, is accepted, is listed by `/rules` with its agenda
+group, and then crashes the *next* `/fire` with `C-11`'s own raw `NullPointerException`. After
+that the session can never fire again: every later `/fire` reports `0 rule(s) fired` for a rule
+that genuinely matches a live fact. `US-22` shipped this attribute in M7; a single word inside a
+quoted name undoes all of it. `<<t2>>` is the same scan failing in the other direction, and
+`<<t3>>` is its sibling `checkExtendsClause` refusing a perfectly valid rule because a comment -
+or a string in its consequence - mentions `declare X extends Y`.
+
+Fourteen findings. Three are that one root cause (`<<t1>>`-`<<t3>>`). Two are `C-22`'s
+engine-stickiness reaching two more callers `S5` did not fix, so `/rules` and `/globals`
+contradict each other about the same global in the same session (`<<t4>>`, `<<t5>>`). One is a
+file this shell writes and cannot read back (`<<t6>>`). One is a startup step running before the
+guard the identical step gets inside a script (`<<t7>>`). The remaining seven are smaller
+(`<<t8>>`-`<<t14>>`); the last four are marked *Read* and say so.
+
+The recurring shape M5, M8 and M9's reviews each found - **a guard written for one path, and a
+second path that reaches the same place** - is here for the fifth round running, and it now
+explains six of the fourteen: `<<t4>>`/`<<t5>>` (`S5` fixed one of three `C-22` callers),
+`<<t7>>` (`disableConfirmations` guards the script and not the startup option that composes into
+it), `<<t11>>` (`S1`'s own remap lesson, applied to `submitGlobal` and not to its mirror image
+`dropGlobal`), `<<t12>>` (`installCarryingAgendaGroup`'s success path reports a remap and its
+failure path does not), `<<t13>>` (`S11` moved two of three `FactHandleRegistry` methods to
+identity comparison).
+--
+
+[NOTE]
+====
+*Authority.* This document is working material, not authority - `docs/constitution.adoc`,
+`docs/user-stories.adoc` and `docs/solution-design.adoc` govern, in that order. It is a findings
+register, in the shape `docs/tasks/M8/post-M7-code-review.adoc` established and
+`docs/tasks/M9/post-M8-code-review.adoc` continued.
+
+*Status: all fourteen findings closed, 2026-09-02.* `T1`-`T14` are fixed; each is marked closed
+in place below, nothing deleted, the same "state the correction, do not silently rewrite
+history" discipline `docs/tasks/M8/post-M7-code-review.adoc` and
+`docs/tasks/M9/post-M8-code-review.adoc` already established. Neither `<<t9>>` nor `<<t10>>`
+needed the `docs/user-stories.adoc` amendment this document's own first pass anticipated: `T9`
+took the narrowing branch of its own named choice (correcting a self-contradicting syntax line,
+not building the unstated combination), and `T10` is an internal signal correcting an
+already-specified contract (`US-33`'s prompt marker), not new command surface - both closed
+without amending a scenario. `mvn clean verify` is green under the default engine profile
+(866 unit tests, 168 Cucumber scenarios, the shaded-jar `ShadedJarIT` suite) against the fixed
+tree. **One further, genuine, more severe defect was found closing `<<t10>>` and is documented,
+unfixed, in that section's own closing note** - a raw crash in ordinary `/delete --all
+<pattern>`/`/update <pattern>`/`/facts <pattern>` usage, unrelated to any of `T1`-`T14`,
+reproduced independently against the pre-session jar so it is not a regression from this
+document's own fixes, and out of this document's own scope to close.
+====
+
+[#method]
+== What this scan was, and what it was not
+
+*Subject.* Commit `6f148aa` ("Clean up round 3"), working tree clean before and after,
+`target/drlshell.jar` as built at that commit (13,606,787 bytes) from a green
+`mvn clean verify` - 168 Cucumber scenarios and the full unit suite passing, under the default
+engine profile. All 67 files under `src/main/java` were read. The test tree was read only where
+a finding turns on which scenario exists (`<<t9>>`).
+
+*Reproductions.* The shaded jar driven non-interactively from a scratch directory outside the
+repository (`java -jar target/drlshell.jar -f script.dsh --keep-going`), which is what every
+transcript below is copied from. No throwaway `main` was needed this round: every reproduced
+finding is expressible as typed input.
+
+*What this scan did not check.* Engine behaviour: nothing here revisits `C-1`-`C-22` by
+experiment, and no characterization test was run or questioned - though `<<t1>>` is the third
+time this project has met `C-11`'s crash and the first time it has met it *through* the guard
+built to stop it. Acceptance coverage per story - the milestone reviews do that. Performance.
+The test tree's own quality. Documentation accuracy, except where a finding contradicts a
+shipped claim.
+
+*Numbering.* `T1`-`T14`, `T` for this third scan - deliberately not a continuation of `R1`-`R17`
+or `S1`-`S12`, both closed sequences, for the reason `docs/tasks/M9/post-M8-code-review.adoc`
+already stated: a reader meeting "T3" in a commit message should not have to work out which
+document it belongs to.
+
+[#masking]
+== Group A: three pre-checks scan text nobody masked
+
+All three findings in this group are one root cause. `RuleBase` carries two narrow, regex-based
+pre-checks - `checkExtendsClause` (`C-7`) and `hasAgendaGroupAttribute` (`C-11`, M7's own
+crash-fix commit) - each explicitly justified in its own Javadoc as "narrow, regex-based, not a
+parser". Neither masks comments or string literals before scanning. Both are handed text that
+`InputClassifier` has already scanned lexically, with
+`InputClassifier.maskStringsCommentsAndTextBlocks` - a hand-written masker for exactly string
+literals, character literals, text blocks, line comments and block comments, whose own class
+Javadoc says it exists "so that none of their contents are mistaken for structure."
+
+The masker is package-private-in-spirit inside `InputClassifier` and `RuleBase` lives in a
+different package that deliberately depends on nothing above it. That is a real constraint, and
+it is the whole reason to record this as one finding group with one fix rather than three
+patches: whatever the fix is, it has to make the masked view of a snippet available to the
+`engine` layer without inverting the layering `RuleBase`'s own class Javadoc protects.
+
+[#t1]
+=== T1 - a rule named "notify when late" reintroduces `C-11`'s crash, permanently
+
+*Closed 2026-09-02, with T2 and T3.* `RuleBase.hasAgendaGroupAttribute` and `checkExtendsClause`
+now scan `RuleBase.maskCommentsAndLiterals`'s masked view - a deliberately independent copy of
+`InputClassifier.maskStringsCommentsAndTextBlocks`'s own algorithm (D-6, the same trade
+`FactCodec.escape`/`JsonRenderer.writeString` already make) - instead of raw text. `RuleBaseTest
+.AgendaGroupAttribute` gained `aRuleNamedWithTheWordWhenStillInstallsCarryingTheAttribute` and
+`aCommentMentioningWhenAboveTheAttributeStillInstallsCarryingIt`, both watched failing (the
+grouped rule took the ordinary live path and the very next `fireAllRules()` threw) before the
+fix. `docs/solution-design.adoc`'s own `C-11` section carries the correction.
+
+*Reproduced.* `RuleBase.java:713-720` (`hasAgendaGroupAttribute`), against `RuleBase.java:462-464`
+(`install`'s routing).
+
+`hasAgendaGroupAttribute` finds the first `\bwhen\b` in the raw content and scans only the text
+*before* it for `agenda-group`/`ruleflow-group`. A rule whose quoted name contains the word
+`when`, or that carries a `//` comment mentioning it above the attribute line, ends that scan
+early - the attribute is never seen, `install` takes the ordinary live path, and `C-11` fires
+exactly as it did before `US-22` existed.
+
+The dormant form is the worse one, because nothing looks wrong until much later:
+
+[source,text]
+----
+$ cat r.dsh
+declare Person
+    name : String
+end
+rule "notify when late"
+    agenda-group "phase1"
+when
+    $p : Person()
+then
+    System.out.println("fired for " + $p.getName());
+end
+/rules
+/insert Person(name = "Ann")
+/fire
+/agenda
+
+$ java -jar target/drlshell.jar -f r.dsh --keep-going
+Declared type Person(name: String)
+Defined rule "notify when late"  [snippet 2]                         <1>
+ id   name                 salience   agenda-group
+ 2    "notify when late"   0          phase1                         <2>
+
+1 declared type, 0 queries, 0 functions, 0 globals, 0 imports
+$1  Person(name="Ann")
+r.dsh:14: Error: an internal error occurred processing: /fire
+  (NullPointerException: Cannot invoke
+  "org.drools.core.common.InternalAgendaGroup.add(org.drools.core.phreak.RuleAgendaItem)"
+  because "ag" is null) - this is a bug, please report it.                <3>
+No pending activations.                                                   <4>
+----
+<1> Accepted, with no indication that anything is wrong.
+<2> `/rules` lists it, agenda group and all - the feature looks like it works.
+<3> A plain, unrelated `/fire` - not `/fire --agenda-group` - crashes. `R3`'s backstop is what
+    keeps the process alive; it did its job. What failed is the pre-check it was never meant to
+    replace.
+<4> Untrue: a live `Person` and a rule that matches it are both still there.
+
+A `//` comment in the rule header reproduces it identically and is the more plausible spelling of
+the two:
+
+[source,text]
+----
+rule "late"
+    // this one only fires when the person is late
+    agenda-group "phase1"
+when
+...
+$ /fire
+Error: an internal error occurred processing: /fire (NullPointerException: ...)
+$ /fire
+0 rule(s) fired                                                       <1>
+----
+<1> And from here on, permanently: the activation is gone, the rule and the fact are both still
+    live, and every later `/fire` reports `0`. `/drop rule "late"` is the only recovery, short of
+    `/reset`.
+
+The control is a single character apart and works perfectly: `rule "notify late"` fires through
+`/fire --agenda-group phase1` exactly as `US-22` specifies.
+
+*Why this is the sharpest finding in the document.* `C-11` was misdiagnosed from M1 to M7, and
+M7's own crash-fix commit was deliberately landed first "so every later commit in this milestone
+is built on a shell that survives its own crash". `hasAgendaGroupAttribute` is that shell's one
+line of defence, and its own Javadoc argues its narrowness is safe because "the attribute can
+only ever appear in a rule's own header" - which is true, and is not the property the code
+actually tests. It tests where the first `when` is.
+
+[#t2]
+=== T2 - a rule that merely mentions `agenda-group` silently re-arms every fact
+
+*Closed 2026-09-02, with T1.* Same fix. `RuleBaseTest.AgendaGroupAttribute` gained
+`aRuleMerelyMentioningAgendaGroupIsUnaffected`, asserting `Success.remapped()` is empty for a
+rule that only names the attribute in its own header text.
+
+*Reproduced.* `RuleBase.java:713-720`, the same scan failing in the opposite direction.
+
+The scan's own window - "everything before the first `when`" - includes the rule's quoted name and
+any comment in its header. A rule that names the attribute without carrying it takes
+`installCarryingAgendaGroup`'s full session-replacement dance: the live session is disposed, every
+fact is re-inserted into a fresh one, and `C-19`'s re-armed agenda means every carried-over fact
+is eligible to fire again against every rule it had already fired over.
+
+[source,text]
+----
+$ cat r.dsh
+declare Person
+    name : String
+end
+rule "plain"
+when
+    $p : Person()
+then
+    System.out.println("plain fired for " + $p.getName());
+end
+/insert Person(name = "Ann")
+/fire
+rule "how to set an agenda-group"
+when
+    $p : Person()
+then
+    System.out.println("second fired for " + $p.getName());
+end
+/fire
+
+$ java -jar target/drlshell.jar -f r.dsh --keep-going
+...
+> plain fired for Ann
+1 rule(s) fired:
+  "plain"  1
+Defined rule "how to set an agenda-group"  [snippet 3]
+Session refreshed for the new agenda group - 1 live fact(s) carried over and
+eligible to match and fire again.                                          <1>
+> plain fired for Ann                                                      <2>
+> second fired for Ann
+2 rule(s) fired:
+  "plain"                       1
+  "how to set an agenda-group"  1
+----
+<1> There is no new agenda group. Neither rule declares one.
+<2> `"plain"` fires a second time for a fact it had already fired over.
+
+Less destructive than `<<t1>>` - the shell reports what it did, through `Outcome.SessionRefreshed`,
+so nothing is silent - but it is a real behavioural change (a re-fired consequence, and every
+`FactHandle` reissued) caused by nothing but the words an author chose for a rule name.
+
+[#t3]
+=== T3 - a valid rule is refused because a comment mentions `extends`
+
+*Closed 2026-09-02, with T1.* Same masking fix, applied to `checkExtendsClause` too - both
+pre-checks shared the one root cause. `RuleBaseTest.UnresolvableSupertype` gained
+`aCommentMentioningExtendsIsNotMistakenForAGenuineClause` and
+`aStringLiteralMentioningExtendsIsNotMistakenForAGenuineClause`, both watched failing (a valid
+rule was refused, quoting the comment/string as the offending clause) before the fix.
+
+*Reproduced.* `RuleBase.java:677-700` (`checkExtendsClause`), reached from both `install` and
+`probeReplacement`.
+
+`EXTENDS_CLAUSE` (`\bdeclare\s+\w+\s+extends\s+([\w.]+)`) is matched against raw content. A rule
+containing that phrase in a comment, or inside a string literal in its consequence, is refused -
+and the manufactured diagnostic carries a real column, so the caret points precisely at the
+comment:
+
+[source,text]
+----
+$ cat r.dsh
+declare Person
+    name : String
+end
+rule "audit"
+    // TODO: declare Audit extends LegacyBase once available
+when
+    $p : Person()
+then
+    System.out.println("audit");
+end
+
+$ java -jar target/drlshell.jar -f r.dsh --keep-going
+Declared type Person(name: String)
+r.dsh:4: Error: cannot resolve supertype 'LegacyBase': it is not a declared type
+  and is not resolvable on the classpath
+  at line 2
+          // TODO: declare Audit extends LegacyBase once available
+                                         ^
+Snippet rejected. Rule base and working memory unchanged.
+----
+
+The string-literal spelling is identical:
+
+[source,text]
+----
+then
+    System.out.println("try: declare Audit extends LegacyBase");
+end
+----
+[source,text]
+----
+r.dsh:4: Error: cannot resolve supertype 'LegacyBase': ...
+  at line 5
+          System.out.println("try: declare Audit extends LegacyBase");
+                                                         ^
+----
+
+`P-6` holds - nothing is corrupted, the refusal is clean - but this is `D-6` ("never second-guess
+the compiler") violated in the direction the pre-check's own Javadoc claims it never goes: the
+rule contains no `declare` at all, and the engine would have compiled it without complaint. `P-10`
+("an error says what to do") is not met either: there is nothing the author can do about this
+message except delete their comment.
+
+[#c22]
+== Group B: `C-22` reaches two more callers `S5` did not fix
+
+`C-22` (M9): a `global` registration is sticky in `KiePackage.getGlobalVariables()` - removing the
+resource that declared it leaves the engine still reporting it. `S5` closed this for
+`GlobalsCommand` by cross-checking `SnippetStore.activeByKind(GLOBAL)` first, and
+`CLAUDE.md` states the lesson: *"any future caller reading global names directly from `KiePackage`
+must apply the identical filter or reproduce this exact defect."* Two callers that already existed
+at the time do not apply it.
+
+[#t4]
+=== T4 - `/rules` counts a global `/globals` says is gone
+
+*Closed 2026-09-02.* `RulesCommand.overview` now computes its own global count from
+`snippetStore.activeByKind(SnippetKind.GLOBAL).size()`, the same `SnippetStore`-first discipline
+`S5` already established for `GlobalsCommand`, rather than trusting `RuleBaseInspector.counts()
+.globals()` - the other three counts that method returns are not sticky the same way, so they
+are untouched. `ShellTest.Globals` gained `rulesOverviewAgreesWithGlobalsAboutADroppedGlobal`,
+watched failing before the fix. `docs/solution-design.adoc`'s own `C-22` section carries the
+correction, naming both this and T5 as the two callers `S5` did not reach.
+
+*Reproduced.* `RuleBaseInspector.java:72-77` (`counts()`), rendered by
+`TextRenderer.rulesOverview`'s own summary line.
+
+[source,text]
+----
+$ cat r.dsh
+global java.util.List auditLog
+declare Person
+  name : String
+end
+/drop global auditLog
+/globals
+/list
+/rules
+
+$ java -jar target/drlshell.jar -f r.dsh --keep-going
+Declared global java.util.List auditLog  [snippet 1]
+Declared type Person(name: String)
+Dropped global "auditLog"  [snippet 1]
+no globals                                                     <1>
+nothing is defined                                             <2>
+no rules
+
+1 declared type, 0 queries, 0 functions, 1 global, 0 imports   <3>
+----
+<1> `/globals` - correct, post-`S5`.
+<2> `/list` - correct.
+<3> `/rules` - three lines later, in the same session, reporting a global the other two just
+    said does not exist.
+
+`counts()` reads `kp.getGlobalVariables().size()` directly. The other three counts it returns
+(`getFactTypes`, `getQueries`, `getFunctionNames`) are not sticky the same way - a dropped rule,
+query, type or function genuinely disappears from `KiePackage` after `RuleBase.remove`'s full
+rebuild - so the fix is confined to the globals count. `RuleBaseInspector` knows nothing of
+`SnippetStore` by design (its own class Javadoc: "the snippet id and verbatim source a listing
+also needs are a join the command layer performs"), so the filter belongs in `RulesCommand`, where
+that join already happens, not in the inspector.
+
+[#t5]
+=== T5 - `/global <name> = <expr>` reports an assignment to a global that no longer exists
+
+*Closed 2026-09-02.* `GlobalCommand.execute` checks `snippetStore.activeByKind(GLOBAL)` for the
+name immediately before calling `setGlobal`, refusing with the identical `"Unexpected global
+[name]"` wording `setGlobal` itself already throws for a name never declared at all - the two
+are the same claim from the caller's point of view. `ShellTest.Globals` gained
+`globalAssignmentAgainstADroppedGlobalIsRefused`, watched failing before the fix.
+
+*Reproduced.* `GlobalCommand.java:79-85`.
+
+[source,text]
+----
+$ cat r.dsh
+global java.util.List auditLog
+/drop global auditLog
+/globals
+/global auditLog = new java.util.ArrayList()
+/globals
+
+$ java -jar target/drlshell.jar -f r.dsh --keep-going
+Declared global java.util.List auditLog  [snippet 1]
+Dropped global "auditLog"  [snippet 1]
+no globals
+auditLog = []                                                  <1>
+no globals                                                     <2>
+----
+<1> Reported as a successful assignment, the ordinary `Outcome.GlobalAssigned` rendering.
+<2> And it reaches nothing: `/globals` cannot see it, `/list` cannot see it, and no rule can -
+    a rule submitted afterward sees only its own resource's preamble, which no longer declares
+    the name (`C-1`).
+
+`GlobalCommand`'s own Javadoc explains, correctly, that it does not pre-validate the global's
+existence because `KieSession.setGlobal` "already throws two attributable `RuntimeException`s for
+exactly those mistakes." The control confirms that is true for a name never declared:
+
+[source,text]
+----
+$ /global neverDeclared = 42
+Error: Unexpected global [neverDeclared]
+----
+
+It is `C-22` that makes the *dropped* case different, and that measurement postdates this class.
+The fix is the same one `S5` applied to `GlobalsCommand`: check `SnippetStore.activeByKind(GLOBAL)`
+before calling `setGlobal`, and refuse with the wording `setGlobal` already produces for an
+undeclared name.
+
+[#roundtrip]
+== Group C: a file the shell writes and cannot read back
+
+[#t6]
+=== T6 - `/save <path> <id>` writes definitions in an order `/open` rejects
+
+*Closed 2026-09-02.* `DrlWriter.write` now sorts by `SnippetId` within each `EXPORT_ORDER` kind
+before writing, rather than trusting the caller's own list order - the "fixed file order"
+promise this class's own Javadoc already made belongs to this class, not to `SaveCommand`.
+`DrlWriterTest` gained `withinOneKindSnippetsAreOrderedByIdRegardlessOfListOrder`;
+`ShellTest.SaveDefinitions` gained `saveByIdWritesAFileAFreshShellCanOpen`, an end-to-end round
+trip through a second, fresh `Shell`'s own `/open` - both watched failing before the fix.
+
+*Reproduced.* `SaveCommand.java:140-164` (`withMentionedSnippets`), against
+`DrlWriter.java:37-47`.
+
+`DrlWriter.EXPORT_ORDER` fixes ordering *across* kinds - imports, globals, declares, functions,
+queries, rules - and preserves the caller's own list order *within* a kind. For plain `/save
+<path>` that order is snippet-id order, which is the order the definitions were accepted in, so a
+base type always precedes the type that extends it. For `/save <path> <id>` it is not:
+`withMentionedSnippets` returns the explicitly named snippets first and the dependencies it pulled
+in after them.
+
+[source,text]
+----
+$ cat r.dsh
+declare Parent
+    name : String
+end
+declare Child extends Parent
+    age : int
+end
+/save out.drl 2
+
+$ java -jar target/drlshell.jar -f r.dsh --keep-going
+Declared type Parent(name: String)
+Declared type Child(name: String, age: int)
+Saved 2 definition(s) to out.drl (working memory not included).
+
+$ cat out.drl
+package rules;
+
+declare Child extends Parent
+    age : int
+end
+
+declare Parent
+    name : String
+end
+
+$ printf '/open out.drl\n/list\n' > back.dsh
+$ java -jar target/drlshell.jar -f back.dsh --keep-going
+back.dsh:1: Loaded 1 definition(s) from out.drl, 1 failed:
+  file line 3:
+    Error: cannot resolve supertype 'Parent': it is not a declared type and is not
+      resolvable on the classpath
+      at line 1
+          declare Child extends Parent
+                                ^
+ id   kind   status   headline
+ 1    type   active   declare Parent
+1 snippet(s)
+----
+
+`withMentionedSnippets` exists precisely to pull `Parent` into the file so this would work; it
+pulls it in and writes it in the wrong place. The whole-file DRL would compile fine as one
+resource - it is `/open`'s own unit-at-a-time replay (`US-30`) that the order breaks, which is why
+no engine-level test would have caught it.
+
+Functions reproduce it identically - measured, not inferred - and their diagnostic is worse:
+
+[source,text]
+----
+$ # function base(int) defined first as snippet 1; outer calls it, snippet 2
+$ /save fn.drl 2
+$ cat fn.drl
+package rules;
+
+function int outer(int n) { return base(n) + 1; }
+
+function int base(int n) { return n * 2; }
+
+$ /open fn.drl
+Loaded 1 definition(s) from fn.drl, 1 failed:
+  file line 3:
+    Error: shell.Outer.outer cannot be resolved. If it is your own class, put it on
+      the session classpath first: /classpath add <path>                       <1>
+    Error: [ function outerouter (line:2): The method base(int) is undefined for
+      the type Outer ]
+      at line 1
+          function int outer(int n) { return base(n) + 1; }
+----
+<1> `DiagnosticMapper.translate`'s import-failure rewrite firing on an unrelated compile error,
+    so the advice names `/classpath add` for a function this session defined itself. Not a
+    separate defect - the engine's own message really does have that shape - but worth seeing,
+    because it is what an author actually meets when they hit this.
+
+`EXPORT_ORDER` already separates functions and declares from rules; nothing orders within either.
+
+The fix is one line - sort `selected` by `SnippetId` before handing it to `DrlWriter`, or sort
+inside `DrlWriter.write` itself, which is arguably where the "a fixed file order" promise in that
+class's own Javadoc already lives.
+
+[#startup]
+== Group D: a startup step runs before the guard the same step gets in a script
+
+[#t7]
+=== T7 - a confirmation in a `--drl` file is reported as an unterminated definition and fails startup
+
+*Closed 2026-09-02, both fixes taken.* `DrlShell.call()` now calls `shell.disableConfirmations()`
+unconditionally before `applyStartupOptions` runs (nobody is at a terminal yet, in either mode,
+during startup composition) and a new `Shell.enableConfirmations()` reverses it immediately
+before `runInteractive` starts, so an interactive session's own confirmations are unaffected.
+Separately, `ScriptRunner.run`/`replay`'s own end-of-input check now tracks whether the last
+unit to start was a `/command` (the same `currentIsCommand` bookkeeping `run()` already had for
+a different purpose, added to `replay()` for this) and skips the fabricated "unexpected end of
+file" failure when it was - a pending confirmation left by a `/command` is still cancelled, just
+never misreported as an unterminated definition. `ScriptRunnerTest` gained
+`aTrailingConfirmationAtEndOfInputIsNotReportedAsAnUnterminatedDefinition` (and `Replay`'s own
+sibling), both watched failing before the fix; the startup-ordering half was verified directly
+against the rebuilt shaded jar, reproducing and then closing the transcript this finding's own
+write-up used.
+
+*Reproduced.* `DrlShell.java:115-122` (`call`'s ordering), against `ScriptDriver.java:56`
+(`disableConfirmations`) and `ScriptRunner.java:95-101` (the end-of-input branch).
+
+`ScriptDriver.run` calls `shell.disableConfirmations()` before its first line, which is what makes
+a script's `/drop`/`/save` confirmation a clean refusal rather than a question that eats the next
+line (`US-35`). `applyStartupOptions` runs *before* the driver is constructed, so `--drl`'s own
+`/open` gets none of that.
+
+[source,text]
+----
+$ cat startup.drl
+declare Person
+    name : String
+end
+/insert Person(name = "Ann")
+/drop type Person
+
+$ cat after.dsh
+/insert Person(name = "Bob")
+/facts
+
+$ java -jar target/drlshell.jar --drl startup.drl -f after.dsh --keep-going
+Loaded 1 definition(s) from startup.drl, 1 failed:
+  file line 5:
+    Error: unexpected end of file: this definition was never completed    <1>
+$ echo $?
+1                                                                         <2>
+----
+<1> There is no unterminated definition. Line 5 is a `/command` that ran and asked its question;
+    `ScriptRunner`'s end-of-input branch reads `Shell.isPending()` - which is
+    `buffer.isPending() || pendingConfirmation != null` - and reports only the first of its two
+    meanings. It also counts the failure as a failed *DRL definition*, contradicting `run`'s own
+    documented contract that "the summary counts DRL definitions only" and that a `/command`
+    line is "uncounted".
+<2> Startup is judged failed, so `after.dsh` never runs at all.
+
+Both contrasts behave correctly, which is what localises the cause:
+
+[source,text]
+----
+$ # the identical five lines inside the script itself
+$ java -jar target/drlshell.jar -f both.dsh --keep-going
+both.dsh:5: Error: drop type "Person" needs confirmation, but no interactive session
+  is available. Not run.
+$2  Person(name="Bob")
+ id   type     fact
+ $1   Person   Person(name="Ann")
+ $2   Person   Person(name="Bob")
+2 fact(s)
+
+$ # the identical file, reached by /open from inside the script
+$ java -jar target/drlshell.jar -f viaopen.dsh --keep-going
+Loaded 1 definition(s) from startup.drl.
+----
+
+Two separable fixes, and both are worth taking: call `disableConfirmations()` before startup
+composition whenever the run is non-interactive (which closes the reproduction), and give
+`ScriptRunner`'s end-of-input branch a way to tell a pending buffer from a pending confirmation so
+its message stops describing the wrong one (which closes the same shape for an interactive `/open`
+of a file ending in a confirming command - unreached by this transcript, but the identical code
+path).
+
+[#smaller]
+== Group E: smaller findings
+
+[#t8]
+=== T8 - `/fire --agenda-group` dereferences `getAgendaGroup` without a null check
+
+*Closed 2026-09-02.* `FireCommand.fireAgendaGroup` reads `session().getAgenda()
+.getAgendaGroup(group)` into a local and treats a `null` result the same as `groupDeclared`
+being false - the ordinary `Outcome.NoOp` this command already produces for a group no rule
+declares - rather than dereferencing it unconditionally. No dedicated test: closing T1 removed
+this project's only reproduction, and the fix is a direct, unconditional null guard on the exact
+line that threw.
+
+*Reproduced*, downstream of `<<t1>>`. `FireCommand.java:126-133`.
+
+`fireAgendaGroup` establishes that some rule declares the group by reading
+`RuleBaseInspector.rules()`, then calls `session().getAgenda().getAgendaGroup(group).setFocus()`.
+Those are two different authorities: the first asks the `KieBase` what rules declare, the second
+asks the live *session's* agenda what groups it created. `<<t1>>` drives them apart, and the
+result is a second raw `NullPointerException` into `R3`'s backstop:
+
+[source,text]
+----
+Error: an internal error occurred processing: /fire --agenda-group phase1
+  (NullPointerException: Cannot invoke "org.kie.api.runtime.rule.AgendaGroup.setFocus()"
+  because the return value of "org.kie.api.runtime.rule.Agenda.getAgendaGroup(String)" is null)
+----
+
+Fixing `<<t1>>` removes the only reproduction this project has, which is the argument for
+guarding anyway rather than against it: the guard costs three lines and turns "an internal error,
+please report it" into the ordinary `Outcome.NoOp` this command already produces for a group no
+rule declares.
+
+[#t9]
+=== T9 - `/fire [n] [--agenda-group <g>]` advertises a combination it refuses
+
+*Closed 2026-09-02 - narrowed, not built (this document's own `<<order>>` item 9, first
+option).* `US-22`'s own four scenarios never mention a bound, so building the combination would
+be new behaviour needing its own `docs/user-stories.adoc` amendment; narrowing the advertised
+contract to match what ships needs none, since it corrects a self-contradicting command surface
+(`P-11`) rather than changing what the command does. `FireCommand.syntax()` now reads
+`"/fire [n] | --agenda-group <g>"`; Appendix A's own row in `docs/user-stories.adoc` matches.
+
+*Reproduced.* `FireCommand.java:75-77` (`syntax()`) and `:95-109` (`execute`), against
+`docs/user-stories.adoc` Appendix A.
+
+`execute` branches on whether the whole stripped argument *starts with* `--agenda-group`; anything
+else goes to `parseBound` as a single integer. So neither order of the two documented arguments
+works:
+
+[source,text]
+----
+$ /fire 1 --agenda-group g
+Warning: '1 --agenda-group g' is not a valid activation bound - expected a non-negative integer
+$ /fire --agenda-group g 1
+Warning: no rule declares agenda group "g 1" - nothing fires
+----
+
+`syntax()`, `/help`'s rendering of it, and Appendix A's own row (`/fire [n] [--agenda-group <g>]`)
+all state the two are independently optional, which is what square brackets mean everywhere else
+in this command surface. `P-11` ("a command surface is a contract") is the principle at stake;
+`US-22`'s own four scenarios never mention a bound, so *supporting* the combination is new
+behaviour and needs a `docs/user-stories.adoc` amendment first (`P-1`). Narrowing the advertised
+syntax to `/fire <n> | --agenda-group <g>` needs no amendment and is the honest one-line answer if
+nobody wants the feature.
+
+[#t10]
+=== T10 - `/delete --all <pattern>` clears the pending-work marker for facts it never touched
+
+*Closed 2026-09-02 - the distinct-outcome route, not a new flag.* `Outcome.AllRetracted` gained a
+second component, `workingMemoryFullyCleared` (an additive constructor overload defaults it
+`true`, so every pre-existing call site - a genuine bare `/delete --all` or `/reset --facts` -
+keeps meaning exactly what it always meant, `P-11`); `DeleteCommand.retractAllOf` (the scoped
+`--all <pattern>` path) is the one caller that now passes `false`, and `Shell.updatePendingFlag`
+clears the marker only when it is `true`. No `docs/user-stories.adoc` amendment needed: this is
+an internal signal correcting `US-33`'s own already-specified prompt-marker contract, not new
+command syntax or rendered text. `ShellTest.PendingWork` gained
+`deleteAllByPatternNeverClearsTheFlag` and `bareDeleteAllStillClearsTheFlag`, both watched
+failing before the fix. **A genuine, pre-existing, unrelated defect was found writing the first
+of those two tests** - see the note below.
+
+*Read*, with its second half reproduced. `DeleteCommand.java:154-160` (`retractAllOf`), against
+`Shell.java:298` (`updatePendingFlag`'s `AllRetracted` case).
+
+`Outcome.AllRetracted` has three producers: `Shell.resetFacts` and `DeleteCommand.deleteAll`, both
+of which genuinely empty working memory, and `DeleteCommand.retractAllOf`, which is `/delete --all
+<pattern>` and empties only what the pattern matched. `updatePendingFlag` treats all three as
+"working memory is empty now" and sets `factsChangedSincePriorFire = false`, so `US-33`'s own `*`
+prompt marker goes out while unfired activations remain:
+
+[source,text]
+----
+$ /insert Person(name = "Ann")
+$ /insert Order(id = 7)          # a rule matches Order, none matches Person
+$ /agenda
+MAIN:
+  "order rule"  Order(id=7)
+$ /delete --all Person()
+Retracted 1 fact(s).
+$ /agenda
+MAIN:
+  "order rule"  Order(id=7)      <1>
+----
+<1> Genuinely still pending - and the prompt no longer says so.
+
+The marker is a hint, not a promise anyone tests against, which is why this is small. It is listed
+because it is the fourth instance of `S10`'s own shape (`updatePendingFlag`'s `switch` reasoning
+about an `Outcome` that has since grown a second producer with different semantics), and because
+the cheapest fix is not a new flag but a distinct outcome for a scoped bulk delete - which
+`TextRenderer` would also then be able to word honestly ("Retracted N fact(s)" is currently
+identical for "all of working memory" and "the three that matched").
+
+[NOTE]
+====
+*A new, unrelated, more severe defect found closing this one - not part of T10, not fixed here,
+named because it is serious.* `/delete --all <pattern>` (`PatternAddress.resolve`, reached
+identically by `/update <pattern>`/`/facts <pattern>`) crashes with a raw
+`NullPointerException` - `SegmentMemory$SegmentPrototype.getNodesInSegment()` returning `null` -
+whenever a *different*, sibling rule has a live, matching activation that has never once had
+Phreak's own lazy propagation forced (never even a bound-`0` `/fire`) at the moment the
+synthetic addressing query is added:
+
+[source,text]
+----
+$ cat r.dsh
+declare Person
+    age : int
+end
+declare Order
+    id : int
+end
+rule "r" when $o : Order() then end
+/insert Person(age = 30)
+/insert Order(id = 7)
+/delete --all Person(age < 100)
+
+$ java -jar target/drlshell.jar -f r.dsh --keep-going
+...
+r.dsh:9: Error: an internal error occurred processing: /delete --all Person(age < 100)
+  (NullPointerException: Cannot read the array length because the return value of
+  "org.drools.core.reteoo.SegmentMemory$SegmentPrototype.getNodesInSegment()" is null)
+  - this is a bug, please report it.
+----
+
+Calling `/agenda` (which forces `fireAllRules(0)`) or firing "r" at least once beforehand avoids
+it - `R3`'s backstop catches it either way, so no session is lost, only the one command. Almost
+certainly `C-10`-adjacent: `PatternAddress.resolve`'s own `primeIfSafe` is the identical
+conservative `Shell.primeAgendaIfSafe` check, and judges priming unsafe here (the sibling rule's
+own text mentions the type by name), leaving the same lazy-propagation gap `C-10` already
+describes to reach a synthetic query add it was never measured against. Reproduced
+independently on the pre-session jar (commit `6f148aa`), so this is not a regression from any
+fix in this document - confirmed by stashing every change in this session and reproducing the
+identical transcript against the unmodified tree. Left for a future scan: it is ordinary,
+everyday usage (two unrelated declared types, one with unconsumed pending work, a scoped
+pattern delete on the other), not an edge case, and deserves its own investigation rather than a
+one-line guess bundled into this finding's own fix.
+====
+
+[#t11]
+=== T11 - `dropGlobal` remaps handles after a session replacement and never reports it
+
+*Closed 2026-09-02.* `Shell.dropGlobal`'s rule-rewrite loop now accumulates a
+`refiredEligibleCount` from every non-empty `remapped` the identical way `submitGlobal`'s own
+loop already does, and its query-rewrite loop reads `remapped` too (always empty in practice,
+read anyway, symmetrically); the method's own return now wraps in `Outcome.SessionRefreshed`
+when the count is non-zero, reusing `submitGlobal`'s own wrapper rather than a second shape.
+`ShellTest.Globals` gained `droppingAGlobalBesideAnAgendaGroupRuleReportsTheRefresh`, watched
+failing (a plain `Outcome.Dropped` with no session-refresh notice) before the fix.
+
+*Read.* `Shell.java:1441-1468` (`dropGlobal`'s rewrite loops), against `Shell.java:1288-1332`
+(`submitGlobal`'s).
+
+`S1`'s fix taught `submitGlobal`'s rule-rewrite loop to read `BuildResult.Success.remapped`, call
+`FactHandleRegistry.remapAfterSessionReplacement`, accumulate `refiredEligibleCount`, and wrap the
+result in `Outcome.SessionRefreshed`. `dropGlobal` - added by the same milestone, as the mirror
+image of that method, reaching the identical `RuleBase.replace` path for the identical reason (a
+rewritten rule can still carry `agenda-group`) - took the first two steps and neither of the last
+two:
+
+* it remaps, so `$N` keeps meaning what it meant - the silent-ghost half of `S1` is closed;
+* it never accumulates a count and never wraps, so `C-19`'s re-armed agenda is incurred and not
+  reported, and `updatePendingFlag` never sets the flag `Outcome.SessionRefreshed` exists to set
+  (`S10`);
+* its *query* rewrite loop does not read `remapped` at all, where `submitGlobal`'s reads it
+  "symmetrically with the rule loop above, rather than assumed" and says so in a comment.
+
+`US-22`'s own `P-1` amendment states the re-fire cost must be "reported to the author through
+`Outcome.SessionRefreshed` ... whenever it actually happens." Here it happens and is not.
+
+[#t12]
+=== T12 - `installCarryingAgendaGroup`'s failure path replaces the session and reports no remap
+
+*Closed 2026-09-02, without widening `BuildResult.Rejected` (this document's own `<<order>>`
+concern about ripple effect).* A new, narrow side-channel - `RuleBase.lastRejectionRecoveryRemap()`
+- carries the failure-path recovery's own old-to-new pairing, cleared at the top of every
+`install()` call so a caller never reads a value left over from an unrelated submission. `Shell`
+reads it immediately after every rule-resource build/replace that could reach the recovery path
+(`submitRule`, and both rule-rewrite loops in `submitGlobal`/`dropGlobal`) and applies it to
+`FactHandleRegistry`, silently - nothing was accepted for `Outcome` to report. Still
+unreproduced, per `R9`'s own note; `RuleBaseTest.AgendaGroupAttribute` gained
+`lastRejectionRecoveryRemapIsEmptyOutsideTheRecoveryPathItExistsFor`, pinning the accessor's own
+contract (empty by default, stays empty across an ordinary success) rather than the unreproduced
+trigger itself - the same "justified by argument, not by a trigger found for this one" standard
+`R9` itself was accepted under.
+
+*Read*, unreproduced - reachable only through the phase-1-vs-phase-2 disagreement `R9` already
+describes as never having been triggered. `RuleBase.java:553-565`.
+
+On rejection the method restores the file system, compensates, takes a *fresh* `KieSession` and
+re-inserts every captured object into it - correctly, per `R9`, so this class is never left
+holding the disposed reference `C-21` names as fatal. It then returns
+`BuildResult.Rejected(failures)`, which carries no `HandleRemap` list, because `Rejected` has no
+field for one. Every `FactHandle` in `FactHandleRegistry` therefore names the disposed session,
+and the caller has no way to learn that.
+
+That is `S1`'s exact defect - `$N` reads as `null`, `/facts` omits the row, `/delete` reports a
+retraction that did not happen - reachable on the failure path where `P-6` says it must be least
+likely, and the finding is worth recording precisely because the success path was fixed twice
+(`US-22`, then `S1`) without either pass looking at this one. The fix is a shape decision:
+`BuildResult.Rejected` gaining a remap list, or `installCarryingAgendaGroup` reporting the
+replacement some other way.
+
+[#t13]
+=== T13 - `FactHandleRegistry.idOf` still compares handles by equality
+
+*Closed 2026-09-02.* `idOf` now compares by `==`, matching `reconcile`'s (`S11`) and
+`remapAfterSessionReplacement`'s (`US-22`) own identity-keyed checks - the class's own stated
+contract ("never reassigned... never duplicated") is now implemented in terms of identity
+everywhere it is stated in terms of it. `FactHandleRegistryTest` gained
+`idOfComparesByIdentityNotEquality`, using the identical two-genuinely-different-sessions
+technique `remapAfterSessionReplacementPointsIdsAtTheNewHandle` already established, watched
+failing (a foreign handle resolved to the wrong id) before the fix.
+
+*Read.* `FactHandleRegistry.java:130-137`.
+
+`S11` moved `reconcile` to identity comparison, matching `remapAfterSessionReplacement`, on a
+stated measurement: two `FactHandle`s from two different `KieSession`s can be `equals()` to each
+other. The class Javadoc now states the identity rule twice. `idOf` - the third method that
+compares handles, and the one `PatternAddress.entryOf` calls to turn a matched fact back into a
+`$N` - still uses `entry.getValue().equals(handle)`.
+
+Within one session two distinct live handles are never equal, so this is only reachable when the
+registry holds a cross-session handle, which after `S1`'s and (if taken) `<<t11>>`/`<<t12>>`'s
+fixes means only an id whose fact was already retracted before a swap - deliberately left
+untouched by `remapAfterSessionReplacement`, per its own Javadoc. A `/delete <pattern>` could then
+resolve a live fact to that stale id, reporting the wrong `$N` and releasing the wrong entry.
+Unreproduced, and the argument for fixing it is `S11`'s own: the contract is stated in terms of
+identity and one of its three implementations is not.
+
+[#t14]
+=== T14 - two `orElseThrow` sites where their own siblings degrade
+
+*Closed 2026-09-02.* `DiagnosticMapper.map` degrades to an unlocated diagnostic
+(`snippetId=null`, no source line or column) for an empty path - `RuleBase.probeContent`'s own
+internal-error fallback's exact shape - rather than throwing; a genuinely unrecognized non-empty
+path still throws, unchanged (`rejectsAPathOutsideTheResourceNamerConvention`'s own existing
+assertion, deliberately preserved). `Shell.rejectedGlobalBatch` now falls back to
+`snippetStore.byId` for a failure naming a snippet outside the batch (mirroring `mapFailure`'s
+own `S6` discovery) and to the identical unlocated-diagnostic degrade for an empty path, rather
+than throwing for either; its now-unused `rulePreambleLineCount` parameter was removed along
+with the throw. `DiagnosticMapperTest` gained `degradesGracefullyForAnEmptyPathRatherThanThrowing`,
+watched failing before the fix; `rejectedGlobalBatch`'s own new fallback branch is unreproduced
+(the same class of "whole-project rebuild reports against an unrelated sibling" shape `S6`
+already found reachable for the identical reason, but no trigger specific to a global batch has
+been constructed) and is covered only by the pre-existing `ShellTest.Globals` suite continuing
+to pass unchanged.
+
+*Read.* `Shell.java:1533-1536` (`rejectedGlobalBatch`) and `DiagnosticMapper.java:65-68`
+(`map`).
+
+Both throw `IllegalStateException` for a `BuildFailure` whose path they cannot account for, and
+both have a sibling that handles the same case gracefully:
+
+* `rejectedGlobalBatch` throws for a failure against "a path outside this batch". Its own mirror
+  image, `dropGlobalRefused`, silently skips such a failure; and `Shell.mapFailure` - added by
+  `S6` for exactly this discovery, that a whole-project `buildAll()` can report against a resource
+  the caller never touched - falls back rather than throwing. A `global` declaration whose batch
+  rebuild reports against a `declare`, `function` or `import` resource would take this throw.
+* `DiagnosticMapper.map` throws when `ResourceNamer.idFor(failure.path())` finds nothing. That is
+  reachable today from `probeContent`'s own internal-error fallback, which manufactures
+  `new BuildFailure(message, "", 0, null)` - an empty path - so a probe build that throws produces
+  `Outcome.InternalError` ("this is a bug, please report it") instead of the carefully-worded
+  message the fallback constructed one frame earlier.
+
+`R3`'s backstop catches both, so neither loses the session. Both are listed under the discipline
+`R3` itself set out: the backstop closes the class of defect, and every `throw` site still owes its
+own reachability argument. These two have siblings that already decided the argument the other
+way.
+
+[#order]
+== Proposed order of work
+
+Not a schedule - a dependency and severity order, for a maintainer deciding what a next milestone
+takes on.
+
+[cols="1,3,1,2", options="header"]
+|===
+| # | Finding | Cost | Note
+
+| 1 | `<<t1>>` `when` in a rule name bypasses the `agenda-group` pre-check
+| design decision, then code | Undoes `US-22` outright and leaves the session unable to fire. Fix with 2 and 3 - one root cause
+| 2 | `<<t2>>` the same scan's false positive | with 1 | Same fix; a separate scenario to pin it
+| 3 | `<<t3>>` `checkExtendsClause` reads comments and strings | with 1 | Same fix; refuses valid DRL today
+| 4 | `<<t7>>` `--drl` confirmation reported as an unterminated definition | ~5 lines + a test | Two independent one-line fixes; startup silently fails
+| 5 | `<<t4>>`, `<<t5>>` `C-22`'s two unfixed callers | ~5 lines each | `S5`'s own filter, applied twice more; `/rules` and `/globals` contradict each other today
+| 6 | `<<t6>>` `/save <id>` writes an unreadable file | 1 line + a scenario | The shell cannot read back what it just wrote
+| 7 | `<<t11>>` `dropGlobal` does not report its session refresh | ~10 lines | `US-22`'s own `P-1` amendment requires the report
+| 8 | `<<t8>>` unguarded `getAgendaGroup` | 3 lines | Cheap; do with 1
+| 9 | `<<t9>>` `/fire n --agenda-group g` | story decision, then code | `P-1`: narrow the syntax line, or amend `US-22` and build it
+| 10 | `<<t12>>`, `<<t13>>`, `<<t14>>`, `<<t10>>` | small each | Independent; fold into whatever next touches each
+|===
+
+Items 1-3 are one commit's worth of root cause and three commits' worth of scenarios. Item 9 needs
+a `docs/user-stories.adoc` amendment before code (`P-1`), and item 10's `<<t10>>` half does too if
+the fix takes the "a distinct outcome for a scoped bulk delete" route rather than the flag route.
+
+*The shape of the fix for items 1-3, stated but not decided here.* Three options were visible
+while writing this and none is obviously right:
+
+. Move the masker out of `InputClassifier` into a small shared utility both packages may depend on,
+  and mask before every pre-check scan. Cleanest semantically; adds a `definitions`-or-lower
+  dependency `RuleBase` currently does not have, which its class Javadoc explicitly protects.
+. Have `Shell` mask the text once and pass the masked view alongside the real content. Keeps the
+  layering; widens `RuleBase.add`/`replace`/`install`'s signature, which is a lot of call sites for
+  one flag.
+. Narrow each regex to require the construct's own line shape (`agenda-group` at the start of a
+  line, `declare` at the start of a line) rather than masking. Cheapest; still a text scan, and
+  still wrong for the block-comment case - which is exactly the reasoning that produced the current
+  code.
+
+[#dod]
+== Definition of Done, if these are taken on
+
+For each finding acted on:
+
+* A test watched failing against the pre-fix code, for the intended reason (`P-2`). For `<<t1>>`
+  the failing assertion is the fourth line of its own transcript: a plain `/fire`, after a rule
+  whose name contains `when`, must fire the rule rather than crash. For `<<t6>>` it is the
+  round trip: `/save out.drl <id>` then `/open out.drl` in a fresh session must load every
+  definition.
+* `mvn clean verify` green under both engine profiles (`P-3`), against the jar, not the classes.
+* `docs/user-stories.adoc` amended first for `<<t9>>` (`P-1`), and for `<<t10>>` if it takes the
+  new-outcome route; every other finding restores stated behaviour and amends nothing.
+* `docs/solution-design.adoc` updated where a finding touches a documented claim - `<<t1>>`/
+  `<<t2>>` belong beside `C-11`'s own corrected account, which currently describes
+  `hasAgendaGroupAttribute` as the thing that makes the attribute work; `<<t4>>`/`<<t5>>` belong
+  beside `C-22`, whose own note names one caller where there are three.
+* A Revision History row per shipped item; this document's own findings marked closed in place,
+  never deleted, exactly as `docs/tasks/M8/post-M7-code-review.adoc` and
+  `docs/tasks/M9/post-M8-code-review.adoc` mark theirs.
+* `CLAUDE.md` amended only where a finding leaves a lesson a future author needs. `<<t1>>` is the
+  clear candidate, and the lesson is not "mask the text": it is *a pre-check that decides which
+  engine path a resource takes is not the same risk as a pre-check that only improves a message -
+  the first one crashes the session when it is wrong, and this project has now shipped two of them
+  side by side under one shared justification for narrowness.*
+
+== References
+
+*Principles.* `P-1` (no behaviour without a story - `<<t9>>`, `<<t10>>`), `P-2` (`<<dod>>`),
+`P-3` (`<<method>>`), `P-6` (failure never corrupts session state - `<<t1>>`, `<<t12>>`),
+`P-10` (an error says what to do - `<<t3>>`, `<<t7>>`, `<<t8>>`), `P-11` (a command surface is a
+contract - `<<t9>>`), `P-12` (`<<t14>>`'s own shape).
+
+*Design.* `C-1` (`<<t5>>`), `C-7` (`<<t3>>`), `C-11`/`C-19` (`<<t1>>`, `<<t2>>`, `<<t11>>`,
+`<<t12>>`), `C-21` (`<<t12>>`, `<<t13>>`), `C-22` (`<<t4>>`, `<<t5>>`), `D-3` (`<<t11>>`),
+`D-6` (`<<t3>>`), `D-22` (`<<t11>>`).
+
+*Stories.* `US-14` (`<<t3>>`), `US-22` (`<<t1>>`, `<<t2>>`, `<<t8>>`, `<<t9>>`, `<<t11>>`),
+`US-27` (`<<t4>>`, `<<t5>>`), `US-29`/`US-30` (`<<t6>>`), `US-32`/`US-35` (`<<t7>>`),
+`US-33` (`<<t10>>`).
+
+*Documents.* `docs/tasks/M8/post-M7-code-review.adoc` (the first scan, and this one's shape),
+`docs/tasks/M9/post-M8-code-review.adoc` (the second), `docs/tasks/M7/us-22.adoc` (`<<t1>>`'s own
+machinery, and why it exists), `docs/tasks/M7/agenda-group-crash-fix.adoc` (where
+`hasAgendaGroupAttribute` was written, and the justification `<<t1>>` tests).

@@ -7,6 +7,7 @@ import java.util.function.Supplier;
 
 import org.jspecify.annotations.Nullable;
 import org.kie.api.runtime.KieSession;
+import org.kie.api.runtime.rule.AgendaGroup;
 
 import dev.kierat.drlshell.Outcome;
 import dev.kierat.drlshell.Shell;
@@ -17,13 +18,24 @@ import dev.kierat.drlshell.memory.AgendaInspector.FireResult;
 import dev.kierat.drlshell.memory.AgendaInspector.RuleFiring;
 
 /**
- * {@code /fire [n] [--agenda-group <g>]}: runs the agenda through {@link AgendaInspector},
+ * {@code /fire [n] | --agenda-group <g>}: runs the agenda through {@link AgendaInspector},
  * mapped to {@link Outcome.RulesFired}/{@link Outcome.FireFailed} for the plain form, {@link
  * Outcome.AgendaGroupFired}/{@link Outcome.AgendaGroupFireFailed} for the grouped one. By the
  * time this command can be reached, every rule installation has already been made safe by
  * {@code Shell.primeAgendaIfSafe} - this command never has to reason about priming the agenda
  * itself.
  *
+ * <p><b>The two are mutually exclusive, not composable (post-M9 review T9).</b> {@code
+ * execute}'s own dispatch checks whether the whole argument starts with {@code --agenda-group}
+ * before ever trying to parse a bound, so {@code /fire 1 --agenda-group g} and
+ * {@code /fire --agenda-group g 1} both fail - the first as an invalid bound, the second as an
+ * unknown group named {@code "g 1"} - regardless of what square brackets elsewhere might
+ * suggest. This class's own syntax line states that plainly rather than advertising a
+ * combination nothing here supports; building the combination would be new behaviour needing
+ * its own {@code docs/user-stories.adoc} amendment (`US-22`'s own four scenarios never mention
+ * a bound), not a fix to this class.
+ *
+
  * <p>Never touches {@code FactHandleRegistry} or calls {@code session.insert} itself - any
  * mutation this command causes is only whatever the fired consequences themselves do, which is
  * the entire point of the command, not a side effect to guard against.
@@ -73,7 +85,7 @@ final class FireCommand implements ShellCommand {
 
     @Override
     public String syntax() {
-        return "/fire [n] [--agenda-group <g>]";
+        return "/fire [n] | --agenda-group <g>";
     }
 
     @Override
@@ -125,11 +137,17 @@ final class FireCommand implements ShellCommand {
         }
         boolean groupDeclared = ruleBaseInspector.rules().stream()
                 .anyMatch(rule -> group.equals(rule.agendaGroup()));
-        if (!groupDeclared) {
+        // post-M9 review T8: RuleBaseInspector.rules() answers what the KieBase declares;
+        // session().getAgenda().getAgendaGroup(group) answers what the live session's own
+        // agenda actually created - two different authorities that agree in the ordinary case
+        // and can be driven apart (T1's own reproduction did, before that scan was fixed), so
+        // this is checked directly rather than trusted to follow from groupDeclared alone.
+        AgendaGroup agendaGroup = groupDeclared ? session().getAgenda().getAgendaGroup(group) : null;
+        if (!groupDeclared || agendaGroup == null) {
             return new Outcome.NoOp("no rule declares agenda group \"" + group + "\" - nothing fires");
         }
 
-        session().getAgenda().getAgendaGroup(group).setFocus();
+        agendaGroup.setFocus();
         FireResult result = fireGroupOnly(group);
         return switch (result) {
             case FireResult.Completed(int total, List<RuleFiring> byRule, boolean limitReached, String consequenceOutput) ->

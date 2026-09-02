@@ -333,6 +333,31 @@ class FactHandleRegistryTest {
     }
 
     @Test
+    @DisplayName("post-M9 review T13: idOf() compares by identity, not equality - two "
+            + "genuinely different sessions' own first FactHandle can be equal to each other "
+            + "(the same measurement remapAfterSessionReplacement's own test above already "
+            + "relies on), and this method must not confuse the two")
+    void idOfComparesByIdentityNotEquality() {
+        try (Shell otherShell = new Shell()) {
+            FactHandleRegistry registry = new FactHandleRegistry();
+            FactHandle ownHandle = shell.session().insert("ann");
+            int ownId = registry.assign(ownHandle);
+            FactHandle foreignHandle = otherShell.session().insert("ann");
+
+            assertThat(ownHandle)
+                    .as("the two handles must actually be equal() for this test to prove "
+                            + "anything about identity-vs-equality")
+                    .isEqualTo(foreignHandle);
+            assertThat(registry.idOf(foreignHandle))
+                    .as("a handle from a session this registry never assigned must not "
+                            + "resolve to another session's handle merely because the two "
+                            + "compare equal")
+                    .isEmpty();
+            assertThat(registry.idOf(ownHandle)).hasValue(ownId);
+        }
+    }
+
+    @Test
     @DisplayName("US-22: remapAfterSessionReplacement points $N at the new handle, using two "
             + "genuinely different sessions' own real FactHandles - never a handle from the "
             + "same session twice, which would not exercise the identity-keyed lookup this "

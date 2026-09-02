@@ -295,7 +295,16 @@ public final class Shell implements AutoCloseable {
             case Outcome.FactReplacedMany ignored -> factsChangedSincePriorFire = true;
             case Outcome.Retracted ignored -> factsChangedSincePriorFire = true;
             case Outcome.RetractedMany ignored -> factsChangedSincePriorFire = true;
-            case Outcome.AllRetracted ignored -> factsChangedSincePriorFire = false;
+            // post-M9 review T10: workingMemoryFullyCleared tells a genuine /delete --all or
+            // /reset --facts (true - working memory really is empty, so the marker really can
+            // clear) apart from /delete --all <pattern> (false - only the matched facts were
+            // retracted, and an unrelated, still-pending activation elsewhere must not be
+            // reported as settled).
+            case Outcome.AllRetracted(var ignored, boolean workingMemoryFullyCleared) -> {
+                if (workingMemoryFullyCleared) {
+                    factsChangedSincePriorFire = false;
+                }
+            }
             case Outcome.SessionReset ignored -> factsChangedSincePriorFire = false;
             case Outcome.RulesFired(var ignored1, var ignored2, boolean limitReached, var ignored3) ->
                     factsChangedSincePriorFire = limitReached;
@@ -312,13 +321,26 @@ public final class Shell implements AutoCloseable {
     }
 
     /**
-     * Called once, by {@code ScriptDriver}, before the first line of a non-interactive run -
-     * never by {@code OpenCommand}: {@code /open}'s own behaviour is unaffected. Once set, a
-     * command that would otherwise pause on the pending-confirmation mechanism is refused
-     * outright instead - see {@link #handleCommand}, the one place this flag is read.
+     * Called once, by {@code ScriptDriver}, before the first line of a non-interactive run, and
+     * by {@code DrlShell.call()} before {@code --classpath}/{@code --drl} startup
+     * composition runs (post-M9 review T7) - never by {@code OpenCommand} on its own: {@code
+     * /open}'s own behaviour, called mid-session, is unaffected. Once set, a command that would
+     * otherwise pause on the pending-confirmation mechanism is refused outright instead - see
+     * {@link #handleCommand}, the one place this flag is read.
      */
     void disableConfirmations() {
         confirmationsDisabled = true;
+    }
+
+    /**
+     * Reverses {@link #disableConfirmations()} - {@code DrlShell.call()}'s own call, once,
+     * after startup composition has run with confirmations disabled and interactive mode is
+     * about to begin, where a confirmation must resolve on the next <em>typed</em> line exactly
+     * as {@code D-21} specifies (post-M9 review T7). Never called by {@code ScriptDriver}: its
+     * own disablement must last the whole non-interactive run.
+     */
+    void enableConfirmations() {
+        confirmationsDisabled = false;
     }
 
     /**
@@ -1058,8 +1080,16 @@ public final class Shell implements AutoCloseable {
                 }
                 yield outcome;
             }
-            case RuleBase.BuildResult.Rejected(var failures) ->
-                    rejected(failures, path, preamble.lineCount(), verbatimSource);
+            case RuleBase.BuildResult.Rejected(var failures) -> {
+                // post-M9 review T12: this rule resource could have carried agenda-group/
+                // ruleflow-group and reached installCarryingAgendaGroup's own failure-path
+                // recovery, which re-inserts every fact into a fresh session without ever
+                // going through Success.remapped() - repaired here, silently (nothing was
+                // accepted for Outcome to report), a no-op when the list is empty, which it
+                // always is unless that exact path just ran.
+                factHandleRegistry.remapAfterSessionReplacement(ruleBase.lastRejectionRecoveryRemap());
+                yield rejected(failures, path, preamble.lineCount(), verbatimSource);
+            }
         };
     }
 
@@ -1252,7 +1282,7 @@ public final class Shell implements AutoCloseable {
         RuleBase.BuildResult probe = ruleBase.probeMultiReplacement(pathsToRemove, newContentByPath);
         if (probe instanceof RuleBase.BuildResult.Rejected(var failures)) {
             return rejectedGlobalBatch(failures, globalId, rewriteTargetsByNewId,
-                    declarePreamble().lineCount(), newRulePreamble.lineCount(), verbatimSource);
+                    declarePreamble().lineCount(), verbatimSource);
         }
 
         // The probe above already proved the whole batch compiles together - committed
@@ -1269,7 +1299,7 @@ public final class Shell implements AutoCloseable {
         RuleBase.BuildResult globalBuild = build(globalPath, globalContent, previousActive.orElse(null));
         if (globalBuild instanceof RuleBase.BuildResult.Rejected(var failures)) {
             return rejectedGlobalBatch(failures, globalId, rewriteTargetsByNewId,
-                    declarePreamble().lineCount(), newRulePreamble.lineCount(), verbatimSource);
+                    declarePreamble().lineCount(), verbatimSource);
         }
         SnippetStore.InstallResult globalInstall =
                 snippetStore.installGlobal(definedName, declaredType, verbatimSource, globalPath);
@@ -1291,8 +1321,12 @@ public final class Shell implements AutoCloseable {
             RuleBase.BuildResult ruleBuild = ruleBase.replace(rule.resourcePath(), rulePaths.get(i),
                     newRulePreamble.text() + rule.verbatimSource());
             if (ruleBuild instanceof RuleBase.BuildResult.Rejected(var failures)) {
+                // post-M9 review T12: this rewrite could have carried agenda-group/
+                // ruleflow-group and reached installCarryingAgendaGroup's own failure-path
+                // recovery - repaired silently, a no-op unless that exact path just ran.
+                factHandleRegistry.remapAfterSessionReplacement(ruleBase.lastRejectionRecoveryRemap());
                 return rejectedGlobalBatch(failures, globalId, rewriteTargetsByNewId,
-                        declarePreamble().lineCount(), newRulePreamble.lineCount(), verbatimSource);
+                        declarePreamble().lineCount(), verbatimSource);
             }
             List<RuleBase.HandleRemap> remapped = switch (ruleBuild) {
                 case RuleBase.BuildResult.Success(var r) -> r;
@@ -1313,7 +1347,7 @@ public final class Shell implements AutoCloseable {
                     newRulePreamble.text() + query.verbatimSource());
             if (queryBuild instanceof RuleBase.BuildResult.Rejected(var failures)) {
                 return rejectedGlobalBatch(failures, globalId, rewriteTargetsByNewId,
-                        declarePreamble().lineCount(), newRulePreamble.lineCount(), verbatimSource);
+                        declarePreamble().lineCount(), verbatimSource);
             }
             // A query never carries agenda-group/ruleflow-group - RuleBase.hasAgendaGroupAttribute
             // is scoped to the text before a rule's own "when", which a query has none of - so
@@ -1438,22 +1472,30 @@ public final class Shell implements AutoCloseable {
         }
         snippetStore.drop(globalSnippet.id());
 
+        // post-M9 review T11: mirrors submitGlobal's own commit loop (S1) - a rewritten rule
+        // can still carry agenda-group/ruleflow-group, routing through
+        // installCarryingAgendaGroup exactly as a fresh submission does (US-22, C-11), and
+        // until now this loop remapped FactHandleRegistry (closing S1's own silent-ghost
+        // hazard) but never accumulated or reported the cost: C-19's re-armed agenda was
+        // incurred and never disclosed. Read the identical way submitGlobal's own two loops
+        // already do, "symmetrically... rather than assumed".
+        int refiredEligibleCount = 0;
         for (int i = 0; i < rulesToRewrite.size(); i++) {
             Snippet rule = rulesToRewrite.get(i);
             RuleBase.BuildResult ruleBuild = ruleBase.replace(rule.resourcePath(), rulePaths.get(i),
                     strippedPreamble.text() + rule.verbatimSource());
             if (ruleBuild instanceof RuleBase.BuildResult.Rejected(var failures)) {
+                // post-M9 review T12: see submitGlobal's own identical note above.
+                factHandleRegistry.remapAfterSessionReplacement(ruleBase.lastRejectionRecoveryRemap());
                 return dropGlobalRefused(globalSnippet, failures, rewriteTargetsByNewId);
             }
-            // A rewritten rule can still carry agenda-group/ruleflow-group, routing through
-            // installCarryingAgendaGroup exactly as submitGlobal's own rewrite loop already
-            // must handle (post-M8 review S1) - remapped here for the identical reason.
             List<RuleBase.HandleRemap> remapped = switch (ruleBuild) {
                 case RuleBase.BuildResult.Success(var r) -> r;
                 case RuleBase.BuildResult.Rejected ignored -> List.of();
             };
             if (!remapped.isEmpty()) {
                 factHandleRegistry.remapAfterSessionReplacement(remapped);
+                refiredEligibleCount += remapped.size();
             }
             snippetStore.installRule(rule.definedName(), rule.verbatimSource(), rulePaths.get(i));
         }
@@ -1464,10 +1506,26 @@ public final class Shell implements AutoCloseable {
             if (queryBuild instanceof RuleBase.BuildResult.Rejected(var failures)) {
                 return dropGlobalRefused(globalSnippet, failures, rewriteTargetsByNewId);
             }
+            // A query never carries agenda-group/ruleflow-group (RuleBase.hasAgendaGroupAttribute
+            // is scoped to a rule's own header, which a query has none of), so remapped is
+            // always empty here - read anyway, symmetrically with the rule loop above and with
+            // submitGlobal's own query loop, rather than assumed.
+            List<RuleBase.HandleRemap> remapped = switch (queryBuild) {
+                case RuleBase.BuildResult.Success(var r) -> r;
+                case RuleBase.BuildResult.Rejected ignored -> List.of();
+            };
+            if (!remapped.isEmpty()) {
+                factHandleRegistry.remapAfterSessionReplacement(remapped);
+                refiredEligibleCount += remapped.size();
+            }
             snippetStore.installQuery(query.definedName(), query.verbatimSource(), queryPaths.get(i));
         }
 
-        return new Outcome.Dropped(globalSnippet.id().value(), SnippetKind.GLOBAL, definedName, List.of());
+        Outcome outcome = new Outcome.Dropped(globalSnippet.id().value(), SnippetKind.GLOBAL, definedName, List.of());
+        // Outcome.SessionRefreshed is submitGlobal's own wrapper (US-22) - reused rather than a
+        // second, near-identical shape: the cost this reports (C-19's re-armed agenda) is
+        // identical regardless of which submission triggered the swap.
+        return refiredEligibleCount == 0 ? outcome : new Outcome.SessionRefreshed(outcome, refiredEligibleCount);
     }
 
     /** {@link #globalDeclarationsWith}, without a replacement line - {@link #dropGlobal}'s own shape. */
@@ -1520,21 +1578,34 @@ public final class Shell implements AutoCloseable {
      * itself. This attributes "which dependent broke" using the existing {@code Rejected}/
      * {@code Diagnostic} shape, which already covers this once it can name a snippet other than
      * the one just submitted, rather than a dedicated rejection variant.
+     *
+     * <p><b>Falls back to {@code snippetStore} for a path outside the batch (post-M9 review
+     * T14), mirroring {@link #mapFailure}'s own S6 discovery rather than throwing for it.</b>
+     * The whole-project {@code buildAll()} behind this batch can report a failure against a
+     * sibling resource the batch never rewrote at all (a {@code declare}/{@code function}/
+     * {@code import} whose own preamble policy this batch's {@code rulePreambleLineCount} does
+     * not apply to) - located against that snippet's own text and kind, via {@link
+     * #preambleLineCountFor}, rather than raising an internal invariant violation for a shape
+     * {@code mapFailure} already treats as ordinary. A failure naming no snippet at all
+     * (empty path - {@code RuleBase.probeContent}'s own internal-error fallback, which blames
+     * no one resource) degrades to an unlocated diagnostic instead, the same treatment {@link
+     * DiagnosticMapper#map} itself now gives the identical shape.
      */
     private Outcome.Rejected rejectedGlobalBatch(List<RuleBase.BuildFailure> failures, SnippetId globalId,
-            Map<SnippetId, Snippet> rewriteTargetsByNewId, int declarePreambleLineCount,
-            int rulePreambleLineCount, String verbatimSource) {
+            Map<SnippetId, Snippet> rewriteTargetsByNewId, int declarePreambleLineCount, String verbatimSource) {
         List<Outcome.Diagnostic> diagnostics = failures.stream()
                 .map(failure -> {
                     Optional<SnippetId> failureId = ResourceNamer.idFor(failure.path());
                     if (failureId.isPresent() && failureId.get().equals(globalId)) {
                         return DiagnosticMapper.map(failure, declarePreambleLineCount, verbatimSource);
                     }
-                    Snippet target = failureId.map(rewriteTargetsByNewId::get).orElseThrow(
-                            () -> new IllegalStateException(
-                                    "engine reported a failure against a path outside this batch: "
-                                            + failure.path()));
-                    return DiagnosticMapper.mapAgainstSnippet(failure, rulePreambleLineCount, target);
+                    Optional<Snippet> target = failureId.flatMap(id -> Optional
+                            .ofNullable(rewriteTargetsByNewId.get(id)).or(() -> snippetStore.byId(id)));
+                    if (target.isPresent()) {
+                        return DiagnosticMapper.mapAgainstSnippet(
+                                failure, preambleLineCountFor(target.get().kind()), target.get());
+                    }
+                    return new Outcome.Diagnostic(null, failure.message(), 0, null, "");
                 })
                 .toList();
         return new Outcome.Rejected(diagnostics);

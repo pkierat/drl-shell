@@ -1438,6 +1438,45 @@ class ShellTest {
         }
 
         @Test
+        @DisplayName("post-M9 review T4: /rules' own summary line agrees with /globals about a "
+                + "dropped global (C-22) - both must say it is gone, not just one of the two")
+        void rulesOverviewAgreesWithGlobalsAboutADroppedGlobal() {
+            shell.execute("global java.util.List auditLog");
+            shell.execute("declare Person\n    name : String\nend");
+
+            shell.execute("/drop global auditLog");
+            Outcome overview = shell.execute("/rules").orElseThrow();
+
+            assertThat(shell.execute("/globals").orElseThrow())
+                    .isEqualTo(new Outcome.GlobalsListed(List.of()));
+            assertThat(overview).isInstanceOfSatisfying(Outcome.RulesOverview.class,
+                    o -> assertThat(o.globalCount())
+                            .as("KiePackage.getGlobalVariables() still lists the dropped "
+                                    + "name (C-22's own stickiness) - this count must not "
+                                    + "trust it directly")
+                            .isZero());
+        }
+
+        @Test
+        @DisplayName("post-M9 review T5: /global <name> = <expr> against a dropped global is "
+                + "refused exactly as an undeclared one is, never a clean assignment that "
+                + "reaches nothing")
+        void globalAssignmentAgainstADroppedGlobalIsRefused() {
+            shell.execute("global java.util.List auditLog");
+            shell.execute("/drop global auditLog");
+
+            Optional<Outcome> result = shell.execute("/global auditLog = new java.util.ArrayList()");
+
+            assertThat(result.orElseThrow())
+                    .as("setGlobal alone cannot tell this apart from a live global - "
+                            + "KiePackage still lists the name (C-22) - so a clean "
+                            + "GlobalAssigned would silently reach nothing")
+                    .isInstanceOf(Outcome.Rejected.class);
+            assertThat(shell.execute("/globals").orElseThrow())
+                    .isEqualTo(new Outcome.GlobalsListed(List.of()));
+        }
+
+        @Test
         @DisplayName("post-M8 review S5: dropping a global a rule still references is "
                 + "refused, naming the rule and its snippet id, and nothing changes")
         void dropOfAGlobalARuleStillReferencesIsRefused() {
@@ -1522,6 +1561,31 @@ class ShellTest {
             assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.Saved.class,
                     saved -> assertThat(saved.count()).isEqualTo(2));
             assertThat(Files.readString(target)).contains("declare Person").contains("rule \"adult\"");
+        }
+
+        @Test
+        @DisplayName("post-M9 review T6: /save <path> <id> writes a file a fresh Shell can "
+                + "read back with /open - a dependency pulled in after the id named must not "
+                + "be written after its own dependent")
+        void saveByIdWritesAFileAFreshShellCanOpen() throws Exception {
+            shell.execute("declare Parent\n    name : String\nend");
+            shell.execute("declare Child extends Parent\n    age : int\nend");
+            Path target = tempDir.resolve("out.drl");
+
+            // "Child" is snippet 2; "Parent" (snippet 1) is pulled in only because Child's own
+            // text mentions it - the exact shape that used to write Child before Parent.
+            Optional<Outcome> saved = shell.execute("/save " + target + " 2");
+            assertThat(saved.orElseThrow()).isInstanceOfSatisfying(Outcome.Saved.class,
+                    outcome -> assertThat(outcome.count()).isEqualTo(2));
+
+            try (Shell fresh = new Shell()) {
+                Outcome loaded = fresh.execute("/open " + target).orElseThrow();
+                assertThat(loaded).isInstanceOfSatisfying(Outcome.FileLoaded.class, fileLoaded -> {
+                    assertThat(fileLoaded.failed()).as("failures: %s", fileLoaded.failures()).isZero();
+                    assertThat(fileLoaded.succeeded()).isEqualTo(2);
+                });
+                assertThat(fresh.factType("Child")).isNotNull();
+            }
         }
 
         @Test
@@ -2329,7 +2393,10 @@ class ShellTest {
 
             Outcome outcome = shell.execute("/delete --all Person(age < 18)").orElseThrow();
 
-            assertThat(outcome).isEqualTo(new Outcome.AllRetracted(2));
+            assertThat(outcome)
+                    .as("post-M9 review T10: workingMemoryFullyCleared is false - this is a "
+                            + "scoped retraction, not a claim that working memory is empty")
+                    .isEqualTo(new Outcome.AllRetracted(2, false));
             assertThat(shell.session().getFactCount())
                     .as("only the two matches are gone; Cid (age 20) survives")
                     .isEqualTo(1);
@@ -4395,6 +4462,49 @@ class ShellTest {
             assertThat(fired).isInstanceOfSatisfying(Outcome.AgendaGroupFired.class,
                     f -> assertThat(f.total()).isZero());
         }
+
+        @Test
+        @DisplayName("post-M9 review T11: dropping a global rewrites an active agenda-group "
+                + "rule's own resource exactly as declaring one does (S1's own remap machinery) "
+                + "- but until now dropGlobal never reported the cost, so C-19's re-armed "
+                + "agenda was incurred silently instead of through Outcome.SessionRefreshed")
+        void droppingAGlobalBesideAnAgendaGroupRuleReportsTheRefresh() {
+            shell.execute("""
+                    declare Person
+                        name : String
+                    end
+                    """);
+            shell.execute("global java.util.List otherGlobal");
+            shell.execute("""
+                    rule "grouped"
+                        agenda-group "phase1"
+                    when
+                        $p : Person()
+                    then
+                    end
+                    """);
+            Outcome.Inserted inserted =
+                    (Outcome.Inserted) shell.execute("/insert Person(name = \"Ann\")").orElseThrow();
+            int handleId = inserted.handleId();
+            shell.execute("/fire --agenda-group phase1");
+
+            Outcome dropped = shell.execute("/drop global otherGlobal").orElseThrow();
+
+            assertThat(dropped).isInstanceOfSatisfying(Outcome.SessionRefreshed.class, refreshed -> {
+                assertThat(refreshed.refiredEligibleCount())
+                        .as("the one live fact was carried across the session replacement "
+                                + "dropGlobal's own rewrite triggered - this cost must be "
+                                + "reported, not silently incurred")
+                        .isEqualTo(1);
+                assertThat(refreshed.inner()).isInstanceOf(Outcome.Dropped.class);
+            });
+            // The fact is still live under its original id - proof the handle was remapped,
+            // not merely that Outcome.SessionRefreshed's own count was reported honestly.
+            Outcome facts = shell.execute("/facts").orElseThrow();
+            assertThat(facts).isInstanceOfSatisfying(Outcome.FactsListed.class,
+                    listed -> assertThat(listed.rows()).extracting(Outcome.FactRow::handleId)
+                            .containsExactly(handleId));
+        }
     }
 
     @Nested
@@ -4792,6 +4902,51 @@ class ShellTest {
             assertThat(shell.hasPendingWork())
                     .as("one of the two matching activations was left unfired")
                     .isTrue();
+        }
+
+        @Test
+        @DisplayName("post-M9 review T10: /delete --all <pattern> never clears the flag - it "
+                + "retracts only what matched, so an unrelated fact's own still-pending "
+                + "activation must not be reported as settled")
+        void deleteAllByPatternNeverClearsTheFlag() {
+            shell.execute("declare Person\n    age : int\nend");
+            shell.execute("declare Order\n    id : int\nend");
+            shell.execute("rule \"r\" when $o : Order() then end");
+            shell.execute("/insert Person(age = 30)");
+            shell.execute("/insert Order(id = 7)");
+            assertThat(shell.hasPendingWork()).isTrue();
+            // Not a no-op padding step: /delete --all <pattern> builds a synthetic addressing
+            // query via PatternAddress, and doing that while a sibling rule's own live match
+            // has never had Phreak's own lazy propagation forced at all (never even a bound-0
+            // /fire) crashes the engine with a raw NullPointerException in
+            // SegmentMemory$SegmentPrototype.getNodesInSegment() - a genuine, pre-existing
+            // defect unrelated to T10 (reproduced independently against the pre-session jar,
+            // C-10-adjacent: PatternAddress's own primeIfSafe judges priming unsafe here,
+            // since "r" mentions Order by name, so C-10's lazy-propagation gap reaches this
+            // path too). /agenda forces exactly the propagation a real interactive session
+            // would eventually trigger some other way; out of this fix's own scope to close.
+            shell.execute("/agenda");
+
+            Outcome deleted = shell.execute("/delete --all Person()").orElseThrow();
+
+            assertThat(deleted).isEqualTo(new Outcome.AllRetracted(1, false));
+            assertThat(shell.hasPendingWork())
+                    .as("Order's own activation was never touched - still genuinely pending")
+                    .isTrue();
+        }
+
+        @Test
+        @DisplayName("post-M9 review T10: bare /delete --all still clears the flag - working "
+                + "memory really is empty afterward")
+        void bareDeleteAllStillClearsTheFlag() {
+            shell.execute("declare Person\n    age : int\nend");
+            shell.execute("/insert Person(age = 30)");
+            assertThat(shell.hasPendingWork()).isTrue();
+
+            Outcome deleted = shell.execute("/delete --all").orElseThrow();
+
+            assertThat(deleted).isEqualTo(new Outcome.AllRetracted(1, true));
+            assertThat(shell.hasPendingWork()).isFalse();
         }
 
         @Test

@@ -62,6 +62,17 @@ public final class DiagnosticMapper {
      */
     public static Outcome.Diagnostic map(RuleBase.BuildFailure failure, int preambleLineCount,
             String verbatimSource) {
+        if (failure.path().isEmpty()) {
+            // post-M9 review T14: RuleBase.probeContent's own internal-error fallback
+            // manufactures exactly this shape - an empty path - when the whole candidate
+            // build itself threw, blaming no one resource (see BuildFailure's own class
+            // Javadoc). A genuine, anticipated failure mode (R10), not the "engine reported a
+            // failure against a path this shell never wrote" invariant violation the throw
+            // below still guards - degrades to an unlocated diagnostic instead, the same
+            // "no source line, no column" rule this method already applies when a mapped line
+            // falls outside the snippet's own text.
+            return new Outcome.Diagnostic(null, translate(failure.message()), 0, null, "");
+        }
         SnippetId snippetId = ResourceNamer.idFor(failure.path())
                 .orElseThrow(() -> new IllegalStateException(
                         "engine reported a failure against a path this shell never wrote: "

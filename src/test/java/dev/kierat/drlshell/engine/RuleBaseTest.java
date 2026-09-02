@@ -364,6 +364,48 @@ class RuleBaseTest {
 
             assertThat(result).isInstanceOf(RuleBase.BuildResult.Success.class);
         }
+
+        @Test
+        @DisplayName("post-M9 review T3: a '//' comment merely mentioning 'declare X extends Y' "
+                + "is not mistaken for a genuine extends clause")
+        void aCommentMentioningExtendsIsNotMistakenForAGenuineClause() {
+            ruleBase = new RuleBase();
+            ruleBase.add("src/main/resources/shell/snippet-1.drl", DECLARE_PERSON);
+
+            RuleBase.BuildResult result = ruleBase.add("src/main/resources/shell/snippet-2.drl", """
+                    package shell;
+                    rule "audit"
+                        // TODO: declare Audit extends LegacyBase once available
+                    when
+                        $p : Person(age >= 18)
+                    then
+                    end
+                    """);
+
+            assertThat(result)
+                    .as("no genuine extends clause is present - the comment must not be refused")
+                    .isInstanceOf(RuleBase.BuildResult.Success.class);
+        }
+
+        @Test
+        @DisplayName("post-M9 review T3: a string literal mentioning 'declare X extends Y' in a "
+                + "rule's own consequence is not mistaken for a genuine extends clause either")
+        void aStringLiteralMentioningExtendsIsNotMistakenForAGenuineClause() {
+            ruleBase = new RuleBase();
+            ruleBase.add("src/main/resources/shell/snippet-1.drl", DECLARE_PERSON);
+
+            RuleBase.BuildResult result = ruleBase.add("src/main/resources/shell/snippet-2.drl", """
+                    package shell;
+                    rule "audit"
+                    when
+                        $p : Person(age >= 18)
+                    then
+                        System.out.println("try: declare Audit extends LegacyBase");
+                    end
+                    """);
+
+            assertThat(result).isInstanceOf(RuleBase.BuildResult.Success.class);
+        }
     }
 
     @Nested
@@ -431,6 +473,86 @@ class RuleBaseTest {
 
             assertThat(result).isInstanceOf(RuleBase.BuildResult.Success.class);
             assertThat(ruleBase.hasRule("grouped")).isTrue();
+        }
+
+        @Test
+        @DisplayName("post-M9 review T1: a rule named with the word 'when' still takes the "
+                + "session-replacement path - unmasked, the scan for the real 'when' keyword "
+                + "stopped at the quoted one inside the rule's own name, missed the attribute "
+                + "entirely, and let the rule take the ordinary live path, reproducing C-11's "
+                + "crash on the very next fire")
+        void aRuleNamedWithTheWordWhenStillInstallsCarryingTheAttribute() {
+            ruleBase = new RuleBase();
+            ruleBase.add("src/main/resources/shell/snippet-1.drl", DECLARE_PERSON);
+
+            RuleBase.BuildResult result = ruleBase.add("src/main/resources/shell/snippet-2.drl", """
+                    package shell;
+                    rule "notify when late"
+                    agenda-group "validate"
+                    when
+                        $p : Person(age >= 18)
+                    then
+                    end
+                    """);
+
+            assertThat(result).isInstanceOfSatisfying(RuleBase.BuildResult.Success.class,
+                    success -> assertThat(success.remapped())
+                            .as("the attribute must still be seen despite 'when' appearing "
+                                    + "earlier, inside the quoted rule name")
+                            .isNotNull());
+            assertThat(ruleBase.hasRule("notify when late")).isTrue();
+            assertThatCode(() -> ruleBase.session().fireAllRules())
+                    .as("the crash this pre-check exists to prevent must not reappear")
+                    .doesNotThrowAnyException();
+            ruleBase.session().getAgenda().getAgendaGroup("validate").setFocus();
+            assertThat(ruleBase.session().fireAllRules()).isZero();
+        }
+
+        @Test
+        @DisplayName("post-M9 review T1: a '//' comment mentioning 'when' above the attribute "
+                + "line has the identical effect as the rule name")
+        void aCommentMentioningWhenAboveTheAttributeStillInstallsCarryingIt() {
+            ruleBase = new RuleBase();
+            ruleBase.add("src/main/resources/shell/snippet-1.drl", DECLARE_PERSON);
+
+            RuleBase.BuildResult result = ruleBase.add("src/main/resources/shell/snippet-2.drl", """
+                    package shell;
+                    rule "late"
+                        // this one only fires when the person is late
+                        agenda-group "validate"
+                    when
+                        $p : Person(age >= 18)
+                    then
+                    end
+                    """);
+
+            assertThat(result).isInstanceOfSatisfying(RuleBase.BuildResult.Success.class,
+                    success -> assertThat(success.remapped()).isNotNull());
+            assertThatCode(() -> ruleBase.session().fireAllRules()).doesNotThrowAnyException();
+        }
+
+        @Test
+        @DisplayName("post-M9 review T2: a rule that only mentions 'agenda-group' in its own "
+                + "name or a comment - never carrying it - is not routed into a session "
+                + "replacement at all")
+        void aRuleMerelyMentioningAgendaGroupIsUnaffected() {
+            ruleBase = new RuleBase();
+            ruleBase.add("src/main/resources/shell/snippet-1.drl", DECLARE_PERSON);
+
+            RuleBase.BuildResult result = ruleBase.add("src/main/resources/shell/snippet-2.drl", """
+                    package shell;
+                    rule "how to set an agenda-group"
+                    when
+                        $p : Person(age >= 18)
+                    then
+                    end
+                    """);
+
+            assertThat(result).isInstanceOfSatisfying(RuleBase.BuildResult.Success.class,
+                    success -> assertThat(success.remapped())
+                            .as("no genuine agenda-group attribute is present, so the ordinary "
+                                    + "live path applies and no session is replaced")
+                            .isEmpty());
         }
 
         @Test
@@ -511,6 +633,26 @@ class RuleBaseTest {
                     end
                     """);
             assertThat(recovery).isInstanceOf(RuleBase.BuildResult.Success.class);
+        }
+
+        @Test
+        @DisplayName("post-M9 review T12: lastRejectionRecoveryRemap() is empty by default and "
+                + "stays empty across an ordinary, successful install - it is set only by "
+                + "installCarryingAgendaGroup's own unreproduced failure-path recovery (R9), "
+                + "never left over from an unrelated call")
+        void lastRejectionRecoveryRemapIsEmptyOutsideTheRecoveryPathItExistsFor() {
+            ruleBase = new RuleBase();
+
+            assertThat(ruleBase.lastRejectionRecoveryRemap()).isEmpty();
+
+            ruleBase.add("src/main/resources/shell/snippet-1.drl", DECLARE_PERSON);
+            assertThat(ruleBase.lastRejectionRecoveryRemap()).isEmpty();
+
+            ruleBase.add("src/main/resources/shell/snippet-2.drl", GROUPED_RULE);
+            assertThat(ruleBase.lastRejectionRecoveryRemap())
+                    .as("the ordinary success path reports its own remap through "
+                            + "Success.remapped(), never through this side-channel")
+                    .isEmpty();
         }
 
         @Test

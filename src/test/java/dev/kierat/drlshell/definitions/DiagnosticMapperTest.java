@@ -90,6 +90,24 @@ class DiagnosticMapperTest {
     }
 
     @Test
+    @DisplayName("post-M9 review T14: an empty path - RuleBase.probeContent's own "
+            + "internal-error fallback, which blames no one resource when the whole candidate "
+            + "build itself threw - degrades to an unlocated diagnostic instead of throwing, "
+            + "unlike a genuinely unrecognized non-empty path above")
+    void degradesGracefullyForAnEmptyPathRatherThanThrowing() {
+        RuleBase.BuildFailure failure = new RuleBase.BuildFailure(
+                "an internal error occurred rebuilding the session for this agenda group: boom",
+                "", 0, null);
+
+        Outcome.Diagnostic diagnostic = DiagnosticMapper.map(failure, 0, "");
+
+        assertThat(diagnostic.snippetId()).isNull();
+        assertThat(diagnostic.message()).contains("boom");
+        assertThat(diagnostic.sourceLine()).isEmpty();
+        assertThat(diagnostic.column()).isNull();
+    }
+
+    @Test
     @DisplayName("mapAgainstSnippet (US-11): a failure against a candidate rewrite reads the "
             + "currently active snippet's own text and reports its real, already-installed id - "
             + "never a phantom candidate id nobody could look up")

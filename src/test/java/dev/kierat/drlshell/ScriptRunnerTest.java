@@ -107,6 +107,27 @@ class ScriptRunnerTest {
     }
 
     @Test
+    @DisplayName("post-M9 review T7: a confirmation left pending by the last /command at end "
+            + "of input is cancelled, never reported as an unterminated definition - the "
+            + "/command's own outcome already ran, correctly, and is left uncounted like any "
+            + "other command line")
+    void aTrailingConfirmationAtEndOfInputIsNotReportedAsAnUnterminatedDefinition() {
+        ScriptRunner.Result result = ScriptRunner.run(List.of(
+                "declare Person",
+                "    age : int",
+                "end",
+                "/insert Person(age = 30)",
+                "/drop type Person"), shell::execute, shell::isPending);
+
+        assertThat(result.succeeded()).isEqualTo(1);
+        assertThat(result.failed()).isZero();
+        assertThat(shell.isPending()).isFalse();
+        // The confirmation was genuinely cancelled, not silently answered - the type is
+        // still declared.
+        assertThat(shell.factType("Person")).isNotNull();
+    }
+
+    @Test
     @DisplayName("post-M8 review S4: a line that is neither a command nor a recognized DRL "
             + "construct is tallied a failure, not a success - run()'s own two-case check "
             + "(Rejected/TypeRedefinitionFailed) predates Outcome.isFailure() (M6) and never "
@@ -198,6 +219,29 @@ class ScriptRunnerTest {
             assertThat(shell.execute("declare Order")).isEmpty();
             assertThat(shell.execute("    total : double")).isEmpty();
             assertThat(shell.execute("end").orElseThrow()).isInstanceOf(Outcome.Defined.class);
+        }
+
+        @Test
+        @DisplayName("post-M9 review T7: replay's own end-of-input check has the identical "
+                + "fix - a trailing confirmation is cancelled, not reported as an unterminated "
+                + "definition")
+        void replayDoesNotReportATrailingConfirmationAsAnUnterminatedDefinition() {
+            List<Outcome> seen = new ArrayList<>();
+
+            ScriptRunner.replay(List.of(
+                    "declare Person",
+                    "    age : int",
+                    "end",
+                    "/insert Person(age = 30)",
+                    "/drop type Person"), shell::execute, shell::isPending, (fileLine, outcome) -> {
+                seen.add(outcome);
+                return true;
+            });
+
+            assertThat(seen).hasSize(3);
+            assertThat(seen.get(2)).isInstanceOf(Outcome.ConfirmationRequired.class);
+            assertThat(shell.isPending()).isFalse();
+            assertThat(shell.factType("Person")).isNotNull();
         }
 
         @Test

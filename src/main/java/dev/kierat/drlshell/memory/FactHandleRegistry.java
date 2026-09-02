@@ -126,10 +126,18 @@ public final class FactHandleRegistry {
      * <p>A linear scan of {@link #entries()}, not a second, indexed map: REPL-scale working
      * memory (hundreds of facts) makes an index unwarranted, and {@link #resolve}'s own forward
      * map stays the only indexed lookup this class needs.
+     *
+     * <p><b>Identity, not equality (post-M9 review T13).</b> {@link #reconcile} and {@link
+     * #remapAfterSessionReplacement} both moved to identity comparison for the same measured
+     * reason ({@code S11}, {@code US-22}): two {@code FactHandle}s from two different {@code
+     * KieSession}s can be {@code equals()} to each other. This class's own contract - "a handle
+     * already known is left untouched, never reassigned, never duplicated" - is stated in terms
+     * of identity; a third implementation comparing by equality was the one place that still
+     * disagreed with it.
      */
     public OptionalInt idOf(FactHandle handle) {
         for (Map.Entry<Integer, FactHandle> entry : byId.entrySet()) {
-            if (entry.getValue().equals(handle)) {
+            if (entry.getValue() == handle) {
                 return OptionalInt.of(entry.getKey());
             }
         }

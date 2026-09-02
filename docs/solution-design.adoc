@@ -28,6 +28,59 @@ running it - see <<constraints>>. Nothing in that section is inference.
 |===
 | Version | Date | Change
 
+| 1.34 | 2026-09-02
+| **`docs/tasks/M10/post-M9-code-review.adoc`'s own third whole-tree scan closes all fourteen of
+  its findings.** A third shape, sharper than the first two: a pre-check that decides *which
+  engine path a resource takes* had never masked comments and string literals before scanning,
+  even though `InputClassifier` - one package away, and what had already classified the same text
+  as a `RULE` - carries exactly that masker. `T1`: a rule named `"notify when late"`, or one
+  carrying a `//` comment mentioning `when` above its `agenda-group` line, ended
+  `RuleBase.hasAgendaGroupAttribute`'s header scan at the wrong `when`, missed the attribute
+  entirely, took the ordinary live path, and reproduced `C-11`'s own crash permanently on the
+  very next `/fire`. `T2` is the same scan's false positive (a rule merely *mentioning* the
+  attribute pays for a session replacement it does not need); `T3` is `checkExtendsClause`'s
+  identical gap, refusing a valid rule because a comment or string mentions `declare X extends
+  Y`. Fixed once, for all three: `RuleBase.maskCommentsAndLiterals`, a deliberately independent
+  copy of `InputClassifier`'s own algorithm (`D-6`), is what both pre-checks now scan. `T4`/`T5`:
+  `C-22`'s engine-stickiness reached two callers `S5` did not fix - `RulesCommand`'s own summary
+  line and `GlobalCommand`'s own assignment guard, both now cross-checking `SnippetStore` the
+  identical way `GlobalsCommand` already does. `T6`: `/save <path> <id>` could write a
+  dependency's own resource *after* the snippet that named it (`declare Child extends Parent`
+  before `Parent`), a file `/open` then refused - `DrlWriter.write` now sorts within each kind by
+  `SnippetId`, since the "fixed file order" promise belongs to that class, not its one caller.
+  `T7`: `--drl`'s own startup composition ran before `Shell.disableConfirmations()` was ever
+  called, so a confirming command in the file was misreported as an unterminated definition and
+  failed startup outright - fixed by disabling confirmations before startup composition and
+  re-enabling them before an interactive session begins, plus a second, independent fix to
+  `ScriptRunner`'s own end-of-input check, which had conflated a pending confirmation with a
+  pending snippet buffer. `T8`: `/fire --agenda-group` dereferenced `getAgendaGroup()` without a
+  null guard, a second raw crash reachable through `T1`'s own reproduction. `T9`: `/fire`'s own
+  advertised syntax implied `n` and `--agenda-group` compose; narrowed to match what the command
+  actually supports rather than building the unstated combination (`US-22`'s own scenarios never
+  mention a bound). `T10`: `Outcome.AllRetracted` gained a second component,
+  `workingMemoryFullyCleared`, so a scoped `/delete --all <pattern>` no longer clears `US-33`'s
+  own pending-work marker on the strength of a retraction that never claimed to empty working
+  memory. `T11`: `Shell.dropGlobal` remapped `FactHandleRegistry` after a session replacement
+  (closing `S1`'s own silent-ghost hazard) but never reported the cost - now wraps in
+  `Outcome.SessionRefreshed` exactly as `submitGlobal` already does. `T12`:
+  `installCarryingAgendaGroup`'s own failure-path recovery re-inserts every fact into a fresh
+  session and minted new handles nothing downstream ever read - a new, narrow accessor,
+  `RuleBase.lastRejectionRecoveryRemap()`, carries the pairing without widening
+  `BuildResult.Rejected`'s shape for a trigger `R9` already found unreproduced. `T13`:
+  `FactHandleRegistry.idOf` was the one method `S11` left comparing handles by `equals()` rather
+  than identity. `T14`: two `orElseThrow` sites threw where their own siblings (`Shell
+  .mapFailure`, `S6`) already degrade for the identical shape - both now fall back the same way.
+  `mvn clean verify` green under the default engine profile throughout (866 unit tests, 168
+  Cucumber scenarios, `ShadedJarIT`), against the jar. **One further, genuine, more severe
+  defect was found and left open, documented in `T10`'s own closing note**: `/delete --all
+  <pattern>`/`/update <pattern>`/`/facts <pattern>` crash with a raw `NullPointerException`
+  (`SegmentMemory$SegmentPrototype.getNodesInSegment()`) whenever a sibling rule has a live match
+  that has never had Phreak's own lazy propagation forced - reproduced independently against the
+  pre-session jar, `C-10`-adjacent, out of this scan's own scope. `CLAUDE.md`,
+  `docs/user-stories.adoc` (Appendix A's own `/fire` row) and
+  `docs/tasks/M10/post-M9-code-review.adoc` (findings marked closed in place) all updated; this
+  section (`C-11`) and `C-22`'s own section both carry the correction.
+
 | 1.33 | 2026-09-02
 | **`docs/tasks/M9/post-M8-code-review.adoc`'s own second whole-tree scan closes all twelve of
   its findings.** Where M8's own scan found the last of the raw-throwable-escapes-`Shell.execute`
@@ -1541,11 +1594,38 @@ copying the surrounding pattern; every future caller of `RuleBase.install`/`repl
 reach `installCarryingAgendaGroup` must read `remapped` itself, not assume the collaborator that
 happens to run first already handled it.
 
+*The pre-check that routes to `installCarryingAgendaGroup` scanned raw text, unmasked, and a
+rule's own name could defeat it either way - post-M9 review T1/T2, fixed.*
+`RuleBase.hasAgendaGroupAttribute` found the text's first `\bwhen\b` and scanned only what came
+before it for the attribute - a narrow, regex-based pre-check, the same discipline `C-7`'s own
+`checkExtendsClause` already uses, and *both* shared the identical gap: neither masked comments
+or string/character literals before scanning, even though `InputClassifier` - the class that had
+already classified this same text as a `RULE` in the first place - carries exactly that masker.
+A rule named `"notify when late"` ends the header scan at the quoted `when` inside its own name,
+before ever reaching the real one; the attribute goes unseen, the rule takes the *ordinary* live
+path, and this section's own crash reappears, permanently, on the very next `/fire` (every later
+call reports `0 rule(s) fired` for a rule that genuinely matches a live fact - the activation
+this crash consumed is never recreated). A `//` comment mentioning `when` above the attribute
+line reproduces it identically. In the other direction, a rule that merely *mentions*
+`agenda-group` - in its own name or a comment - without carrying it is wrongly routed *into* the
+session-replacement dance for nothing, re-arming every fact (`C-19`) with no genuine new group to
+show for it. Fixed by scanning `RuleBase.maskCommentsAndLiterals`'s masked view instead of the
+raw text - a deliberately independent copy of `InputClassifier`'s own masking algorithm (this
+class takes no dependency on anything above it, the identical `D-6` trade `FactCodec.escape`/
+`JsonRenderer.writeString` already make for an unrelated pair of methods), applied to both this
+scan and `checkExtendsClause`'s, since both shared the one root cause. **The general lesson:** a
+pre-check that decides *which engine path a resource takes* is not the same risk as one that only
+improves a diagnostic's wording - the first crashes the session when it is wrong, and this
+project shipped two of them side by side, under one shared "narrow, regex-based" justification,
+for three milestones before either was checked against masked text.
+
 Where enforced: `RuleAttributeContractTest` pins the raw engine's own crash, unchanged - it is a
 characterization test of Drools, not of this project's code, and the crash it pins is still
 exactly what the bare engine does. `RuleBaseTest`'s own `AgendaGroupAttribute` nested class pins
 `installCarryingAgendaGroup`'s real behaviour: successful installation, the probe's own P-6
-guarantee for a broken candidate, and the carried-over fact's own eligibility once focused.
+guarantee for a broken candidate, the carried-over fact's own eligibility once focused, and (T1/
+T2) that a rule name or comment merely containing `when`/`agenda-group` neither hides the real
+attribute nor is mistaken for one.
 
 [#c12]
 === C-12 `fireAllRules`'s bound signal and its thrown-consequence wrapper
@@ -2048,6 +2128,25 @@ is not the source of truth for what is currently active" discipline `US-26`'s ow
 already established for a *different* reason (`SnippetStatus`, not engine stickiness). A future
 caller reading global names directly from `KiePackage` must apply the identical filter or
 reproduce this exact defect.
+
+*The warning was not heeded the first two times it applied - post-M9 review T4/T5, fixed.*
+`RuleBaseInspector.counts().globals()` (read by `RulesCommand` for `/rules`' own summary line)
+and `GlobalCommand`'s own `setGlobal` call (`/global <name> = <expr>`) were both already-existing
+callers at the time `S5` shipped, and neither applied the filter it named. Measured directly:
+after `/drop global auditLog`, `/globals` and `/list` both correctly report it gone, while
+`/rules`' own summary line - three lines of output away, in the same session - still says
+`"1 global"`; and `/global auditLog = new java.util.ArrayList()` against the same dropped name
+reports a clean `GlobalAssigned`, indistinguishable from a real one, that reaches nothing (no
+rule can resolve the name, `C-1`). Fixed the identical way: `RulesCommand` computes its own
+global count from `snippetStore.activeByKind(GLOBAL)` directly rather than trusting the
+inspector's count (the other three counts `RuleBaseInspector.counts()` returns are not sticky
+the same way, so only this one needed the correction); `GlobalCommand` checks the identical
+`SnippetStore` predicate before ever calling `setGlobal`, refusing with the wording `setGlobal`
+itself already uses for a name that was never declared at all - the two are the same claim from
+a caller's point of view. **The general lesson, restated because it was missed twice:** *every*
+caller reading global names from `KiePackage`, not only the one a story happened to be building
+at the time, needs the filter - a lesson stated in prose is not the same as a lesson enforced,
+and this constraint has no compiler or test to catch a third instance automatically.
 
 === What the spike confirmed
 

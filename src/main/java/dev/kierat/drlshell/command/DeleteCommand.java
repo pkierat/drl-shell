@@ -151,12 +151,19 @@ final class DeleteCommand implements ShellCommand {
         return new Outcome.Retracted(entry.id(), typeName, fields);
     }
 
+    /**
+     * {@code /delete --all <pattern>}: unlike bare {@code --all}, this never empties working
+     * memory - only what matched is gone, and an unrelated, still-pending activation elsewhere
+     * is untouched. {@code workingMemoryFullyCleared} is {@code false} (post-M9 review T10) so
+     * {@code Shell.updatePendingFlag} does not clear the "facts have changed since the last
+     * /fire" marker on the strength of a retraction that was never claiming to be complete.
+     */
     private Outcome retractAllOf(List<FactHandleRegistry.Entry> entries) {
         for (FactHandleRegistry.Entry entry : entries) {
             session().delete(entry.handle());
             factHandleRegistry.release("$" + entry.id());
         }
-        return new Outcome.AllRetracted(entries.size());
+        return new Outcome.AllRetracted(entries.size(), false);
     }
 
     /**

@@ -77,7 +77,9 @@ public class AddressFactsByPatternSteps {
 
     @Then("every matching fact is retracted and the count is reported")
     public void everyMatchingFactIsRetractedAndTheCountIsReported() {
-        assertThat(fixture.lastOutcome()).isEqualTo(new Outcome.AllRetracted(2));
+        // post-M9 review T10: workingMemoryFullyCleared is false - a scoped /delete --all
+        // <pattern> retraction, not a claim that working memory is empty.
+        assertThat(fixture.lastOutcome()).isEqualTo(new Outcome.AllRetracted(2, false));
         assertThat(fixture.factCount())
                 .as("only the two under-18 matches are gone; Cid (20) survives")
                 .isEqualTo(1);

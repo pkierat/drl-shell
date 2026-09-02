@@ -1114,6 +1114,123 @@ places, worse shape: *the shell reporting something that did not happen.* Twelve
   `S10` (`Shell.updatePendingFlag` predated three wrapper outcomes M7 added). M5's and M8's own
   reviews each found the second shape twice already.
 
+**M10 (`docs/tasks/M10/`) is complete.** `docs/tasks/M10/post-M9-code-review.adoc` is a third
+whole-tree scan, asking the same question a third time against the tree M9's twelve fixes
+produced. It found a third shape, sharper than the first two, because this project had already
+built the tool that would have prevented it and simply never reached for it in two places.
+
+* **Two of `RuleBase`'s own narrow, regex-based pre-checks scanned raw text — the same text
+  `InputClassifier` had already lexically classified a resource by, one package away, using a
+  masker neither pre-check called.** `checkExtendsClause` (`C-7`) and `hasAgendaGroupAttribute`
+  (`C-11`, M7's own crash-fix) each scan for a keyword in the whole submitted text; neither
+  masked comments or string/character literals first, even though `InputClassifier
+  .maskStringsCommentsAndTextBlocks` exists for exactly that reason. **`T1` is the sharpest
+  finding this project's reviews have produced**: a rule named `"notify when late"` — the word
+  `when` sitting inside its own quoted name — makes `hasAgendaGroupAttribute`'s scan stop at the
+  wrong `when`, before it ever reaches the rule's real header. The `agenda-group` attribute goes
+  unseen, the rule takes the *ordinary* live path instead of `installCarryingAgendaGroup`'s
+  session-replacement dance, and `C-11`'s own crash — the one `US-22` was built to close —
+  reappears, permanently: the very next `/fire` throws a raw `NullPointerException`, and every
+  `/fire` after that reports `0 rule(s) fired` for a rule that genuinely matches a live fact,
+  because the activation the crash consumed is never recreated. A `//` comment mentioning `when`
+  above the attribute line reproduces it identically (`T1`). The same unmasked scan misfires the
+  other way too — a rule merely *mentioning* `agenda-group` in its name or a comment pays for a
+  session replacement it does not need, re-arming every live fact (`C-19`) for nothing (`T2`) —
+  and `checkExtendsClause`'s identical gap refuses a perfectly valid rule because a comment or a
+  string in its own consequence happens to contain `declare X extends Y` (`T3`). Fixed once, for
+  all three: `RuleBase.maskCommentsAndLiterals`, a deliberately independent copy of
+  `InputClassifier`'s own algorithm — `engine` still takes no dependency on anything above it,
+  the same `D-6` trade `FactCodec.escape`/`JsonRenderer.writeString` already make for an
+  unrelated pair of methods — is what both pre-checks scan now. **The general lesson:** a
+  pre-check that decides *which engine path a resource takes* carries a different risk than one
+  that only improves a diagnostic's wording — the first crashes the session when it is wrong,
+  and this project shipped two of them side by side, under one shared "narrow, regex-based, not
+  a parser" justification, for three milestones before either was checked against masked text.
+* **`C-22`'s stickiness reached two more callers `S5` never fixed, because they already existed
+  the day `S5` shipped.** `RulesCommand`'s own `/rules` summary line and `GlobalCommand`'s own
+  `/global <name> = <expr>` guard both read a dropped global's continued presence in
+  `KiePackage.getGlobalVariables()` at face value — so `/rules` could report "1 global" three
+  lines after `/globals` correctly reported none in the same session (`T4`), and `/global`
+  against a dropped name reported a clean `GlobalAssigned` that reached nothing, since no rule
+  can resolve a name its own preamble no longer declares (`T5`, `C-1`). Both now cross-check
+  `SnippetStore.activeByKind(GLOBAL)` first, the identical filter `GlobalsCommand` already
+  applies — restated because it was missed twice: **every** caller reading a global's name from
+  `KiePackage`, not only the one a story happened to be building at the time, needs this filter,
+  and nothing but discipline enforces that.
+* **A file this shell writes with `/save <path> <id>` could not always be read back with
+  `/open`.** `DrlWriter.write` laid its selected snippets out in the caller's own list order
+  within each kind; `SaveCommand.withMentionedSnippets` returns the explicitly named snippet
+  first and whatever dependency it pulled in second, so `/save out.drl <id>` for a `Child`
+  extending a `Parent` could write `declare Child extends Parent` before `declare Parent` itself
+  — a file `/open` then genuinely refuses (`T6`). Fixed in `DrlWriter`, not `SaveCommand`: that
+  class's own Javadoc already promises "a fixed file order," so it, not its one caller, is
+  responsible for not trusting an unordered input — it now sorts by `SnippetId` within each
+  `EXPORT_ORDER` kind before writing.
+* **`--drl`'s own startup composition ran before `Shell.disableConfirmations()` was ever
+  called, so a confirming command in the file was misreported as an unterminated definition and
+  failed startup outright for a script that had no unterminated definition in it at all (`T7`).**
+  `ScriptDriver.run` was already calling `disableConfirmations()` before its own first line —
+  `DrlShell.call()`'s `--classpath`/`--drl` composition, which runs *before* either driver is
+  even built, was not covered by that call at all. Fixed by disabling confirmations
+  unconditionally before startup composition runs, in either mode, and adding a new
+  `Shell.enableConfirmations()` to reverse it immediately before an interactive session begins —
+  a confirmation typed interactively still resolves on the next line exactly as `D-21`
+  specifies. A second, independent half of the same finding: `ScriptRunner`'s own end-of-input
+  check read `Shell.isPending()`, which is true for *either* a pending snippet buffer or a
+  pending confirmation, and reported the fixed "unexpected end of file" wording for both —
+  naming the wrong problem whenever the lingering state was actually a confirmation a
+  `/command` had asked and nobody could answer. Fixed by tracking, purely for that end-of-input
+  decision, whether the last unit to start was a `/command` — a DRL construct's own first line
+  never starts with `/`, so this tells the two apart with no new state beyond what `run()`
+  already tracked for a different reason, and `replay()` gained the identical tracking to reach
+  the same fix.
+* **Two smaller crashes, both downstream of the same root cause.** `T8`: `/fire --agenda-group`
+  called `session().getAgenda().getAgendaGroup(group).setFocus()` unconditionally once
+  `RuleBaseInspector.rules()` confirmed *some* rule declares the group — two different
+  authorities (what the `KieBase` declares versus what the live session's own agenda actually
+  created) that `T1`'s own reproduction drove apart, reaching a second raw
+  `NullPointerException`; now guarded directly. `T9`: `/fire`'s own advertised syntax,
+  `/fire [n] [--agenda-group <g>]`, implied the two compose; they never did — `/fire 1
+  --agenda-group g` and `/fire --agenda-group g 1` both fail, in different ways.
+  `US-22`'s own four scenarios never mention a bound, so *building* the combination would be new
+  behaviour needing its own story amendment — narrowing the advertised line to
+  `/fire [n] | --agenda-group <g>` needed none, since it only corrects a command surface that
+  was already contradicting itself (`P-11`).
+* **A fourth round of "a guard written for one path, and a second path that reaches the same
+  place."** `T11`: `Shell.dropGlobal` remapped `FactHandleRegistry` after a session replacement
+  — closing `S1`'s own silent-ghost hazard for this second caller too — but never accumulated or
+  reported the cost, so `C-19`'s re-armed agenda was incurred silently instead of through
+  `Outcome.SessionRefreshed`; now wraps exactly as `submitGlobal` already does. `T13`:
+  `FactHandleRegistry.idOf` was the one method `S11` left comparing handles by `equals()` rather
+  than the identity every sibling method already moved to. `T14`: two `orElseThrow` sites threw
+  for a shape their own siblings (`Shell.mapFailure`, `S6`; `DiagnosticMapper.map`'s own
+  "unlocated diagnostic" precedent) already degrade for — both now fall back the same way,
+  reserving the throw for a genuine, unrecognized path.
+* **`T12` is this round's version of `R9`'s own trade, made again for a narrower reason.**
+  `installCarryingAgendaGroup`'s failure-path recovery re-inserts every fact into a fresh
+  session and mints new `FactHandle`s nothing downstream ever read — unreproduced, per `R9`'s
+  own note that this exact disagreement has never been triggered, but real: a rejection there
+  left `FactHandleRegistry` silently pointing at a disposed session. Widening
+  `BuildResult.Rejected` to carry a remap list would touch every exhaustive `switch` over that
+  sealed interface in the codebase for a trigger nobody has produced — instead,
+  `RuleBase.lastRejectionRecoveryRemap()` is a narrow side-channel, cleared at the top of every
+  `install()` call, that `Shell` reads immediately after any rule-resource build/replace that
+  could reach the recovery path and applies to `FactHandleRegistry` silently, the same "argument,
+  not a reproduction" standard `R9` itself shipped under.
+* **A genuine, more severe, unrelated defect was found and left open — documented, not fixed,
+  in `T10`'s own closing note.** `/delete --all <pattern>`, and by the same code path `/update
+  <pattern>`/`/facts <pattern>`, crash with a raw `NullPointerException`
+  (`SegmentMemory$SegmentPrototype.getNodesInSegment()` returning `null`) whenever a *different*,
+  sibling rule has a live match that has never once had Phreak's own lazy propagation forced —
+  not an edge case, ordinary usage (two unrelated declared types, one with unfired pending work,
+  a scoped pattern delete on the other). Reproduced independently against the pre-session jar
+  (commit `6f148aa`, by stashing every M10 change and re-running the identical transcript), so
+  it is not a regression this milestone introduced; almost certainly `C-10`-adjacent —
+  `PatternAddress.resolve`'s own `primeIfSafe` is the identical conservative check
+  `Shell.primeAgendaIfSafe` already makes elsewhere, and judges priming unsafe here for the same
+  reason it sometimes does there. `R3`'s backstop catches it, so no session is lost — but it is
+  real, and it is the next thing to investigate, not a rare corner.
+
 Two things from M3 worth knowing before touching the introspection or
 confirmation layers again:
 
@@ -1262,7 +1379,14 @@ it bites:
   the same container, re-inserting every fact by the same object reference and pairing old and
   new `FactHandle`s *by list position*, never by `equals()` (two handles from different
   sessions can be equal to each other, measured). `C-19`'s re-armed-agenda hazard is the
-  unavoidable cost, reported via `Outcome.SessionRefreshed`.
+  unavoidable cost, reported via `Outcome.SessionRefreshed`. **The pre-check that routes a
+  resource into this path must scan masked text, never raw text** (M10, `T1`/`T2`) — a rule
+  named `"notify when late"`, or one carrying a `//` comment mentioning `when`, defeats an
+  unmasked scan for the real header keyword either direction: the attribute goes unseen (this
+  crash reappears, permanently) or is wrongly seen (a needless session replacement).
+  `RuleBase.hasAgendaGroupAttribute`/`checkExtendsClause` (`C-7`) both scan
+  `RuleBase.maskCommentsAndLiterals`'s masked view now, a deliberately independent copy of
+  `InputClassifier`'s own masking algorithm.
 - **A stale fact handle cannot be retracted** (`C-13`). After a `declare` is replaced,
   `delete(handle)` against a fact of that type returns normally and does nothing. Resolved for
   real callers by `US-14`: `Shell.submitDeclaration` now collects, renders and retracts every
@@ -1301,7 +1425,10 @@ it bites:
   since `C-1` means it only ever sees what its own resource's preamble declares. The
   stickiness is confined to `KiePackage`'s own listing — any caller reading global names
   from it as "currently declared" must cross-check `SnippetStore` first, or reproduce
-  `GlobalsCommand`'s own pre-M9 defect.
+  `GlobalsCommand`'s own pre-M9 defect. **Stated once, missed twice** (M10, `T4`/`T5`):
+  `RulesCommand`'s own `/rules` summary and `GlobalCommand`'s own `/global` assignment guard
+  both predated this note and neither applied it — fixed the identical way `GlobalsCommand`
+  already was.
 
 Several claims in earlier versions of that document were wrong and are marked as corrections
 in place. Prefer the document's measurements to its prose where the two disagree, and prefer

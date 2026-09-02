@@ -156,6 +156,10 @@ public final class RuleBase implements AutoCloseable {
     // merely cleared, whenever session itself is replaced - attachPendingTracker's own job.
     private List<Match> pendingMatches = new ArrayList<>();
     private final Map<String, String> currentContent = new LinkedHashMap<>();
+    // Set only by installCarryingAgendaGroup's own failure-path recovery, cleared at the top
+    // of every install() call - see that method's own T12 note (post-M9 review) and
+    // lastRejectionRecoveryRemap()'s own Javadoc.
+    private List<HandleRemap> lastRejectionRecoveryRemap = List.of();
     // The fully-qualified names of the imports currently in force, so the extends-clause
     // pre-check can resolve `declare X extends Y` for an imported Y. A supplier, not a
     // snapshot, for the same reason RuleBaseInspector takes one: the set changes under this
@@ -210,6 +214,24 @@ public final class RuleBase implements AutoCloseable {
      */
     public List<Match> pendingActivations() {
         return List.copyOf(pendingMatches);
+    }
+
+    /**
+     * The old-to-new {@link FactHandle} pairing from the most recent call's own recovery, if
+     * {@link #installCarryingAgendaGroup}'s probe passed but the real build then disagreed and
+     * the recovery path took over - empty for every ordinary call, cleared at the top of every
+     * {@link #install}, whether or not that call ever reaches {@code
+     * installCarryingAgendaGroup} (post-M9 review T12).
+     *
+     * <p>Not carried on {@link BuildResult.Rejected} itself - widening that record's shape
+     * would touch every exhaustive {@code switch} over {@link BuildResult} in this codebase for
+     * a trigger that has never been reproduced ({@code R9}). {@code Shell} reads this
+     * immediately after any rule-resource {@code add}/{@code replace} call that could have
+     * reached the recovery path, and applies it to {@code FactHandleRegistry} the same way the
+     * success path's own {@code Success.remapped()} already is.
+     */
+    public List<HandleRemap> lastRejectionRecoveryRemap() {
+        return lastRejectionRecoveryRemap;
     }
 
     /** Writes a brand new resource. */
@@ -451,6 +473,10 @@ public final class RuleBase implements AutoCloseable {
     // ------------------------------------------------------------------------- the protocol
 
     private BuildResult install(List<String> pathsToRemove, String newPath, String newContent) {
+        // Cleared at the top of every install, whether or not it ever reaches
+        // installCarryingAgendaGroup - the one caller of lastRejectionRecoveryRemap() (Shell)
+        // must never read a value left over from a previous, unrelated submission.
+        lastRejectionRecoveryRemap = List.of();
         Optional<BuildFailure> supertypeProblem = checkExtendsClause(newPath, newContent);
         if (supertypeProblem.isPresent()) {
             // nothing has touched the KieFileSystem yet - nothing to compensate.
@@ -517,6 +543,17 @@ public final class RuleBase implements AutoCloseable {
      * still a live, working one - never the stale, disposed reference {@link #session} would
      * otherwise be left holding (the same shape {@code C-21} names for a discarded session
      * nothing repairs).
+     *
+     * <p><b>The failure path's own recovery re-inserts every object into a fresh session too -
+     * new {@code FactHandle}s again - and until post-M9 review T12, reported none of them.</b>
+     * {@code BuildResult.Rejected} carries no {@code HandleRemap} list (widening it would touch
+     * every exhaustive {@code switch} over this sealed interface across the codebase, for a
+     * trigger {@code R9}'s own note already states has never been reproduced), so the recovery
+     * pairing is instead recorded in {@link #lastRejectionRecoveryRemap}, a narrow side-channel
+     * {@link #install} clears at the top of every call and {@code Shell} reads immediately after
+     * any rule-resource build/replace that could have reached this method, applying it to {@code
+     * FactHandleRegistry} exactly as the success path's own {@code remapped} list already is -
+     * silently, since nothing was accepted here for {@code Outcome} to report.
      */
     private BuildResult installCarryingAgendaGroup(List<String> pathsToRemove, String newPath, String newContent) {
         Map<String, String> candidateContent = new LinkedHashMap<>(currentContent);
@@ -558,9 +595,12 @@ public final class RuleBase implements AutoCloseable {
             compensate();
             session = container.newKieSession();
             attachPendingTracker(session);
-            for (Object object : objects) {
-                session.insert(object);
+            List<HandleRemap> recoveryRemap = new ArrayList<>(objects.size());
+            for (int i = 0; i < objects.size(); i++) {
+                FactHandle newHandle = session.insert(objects.get(i));
+                recoveryRemap.add(new HandleRemap(oldHandles.get(i), newHandle));
             }
+            lastRejectionRecoveryRemap = List.copyOf(recoveryRemap);
             return new BuildResult.Rejected(attempt.failures());
         }
 
@@ -675,7 +715,8 @@ public final class RuleBase implements AutoCloseable {
     // -------------------------------------------------------------- the extends-clause pre-check
 
     private Optional<BuildFailure> checkExtendsClause(String path, String content) {
-        Matcher matcher = EXTENDS_CLAUSE.matcher(content);
+        String masked = maskCommentsAndLiterals(content);
+        Matcher matcher = EXTENDS_CLAUSE.matcher(masked);
         if (!matcher.find()) {
             return Optional.empty();
         }
@@ -686,9 +727,11 @@ public final class RuleBase implements AutoCloseable {
 
         // Unlike a Message-based failure, the exact position of the offending name is known
         // here - it is what the regex just matched - so the diagnostic can carry a real
-        // column, not a heuristic one.
+        // column, not a heuristic one. Computed from the masked text, not the original -
+        // masking only ever replaces a character with a space, never adds or removes one, so
+        // every offset and every newline is exactly where it was in content.
         int nameStart = matcher.start(1);
-        String beforeName = content.substring(0, nameStart);
+        String beforeName = masked.substring(0, nameStart);
         int line = 1 + (int) beforeName.chars().filter(c -> c == '\n').count();
         int lastNewline = beforeName.lastIndexOf('\n');
         int column = nameStart - lastNewline;
@@ -709,14 +752,107 @@ public final class RuleBase implements AutoCloseable {
      * query has no {@code when} at all, so this never scans query text, and a {@code
      * declare}/{@code global}/{@code import}/{@code function} resource never contains {@code
      * when} either - the attribute can only ever appear in a rule's own header.
+     *
+     * <p><b>Scans {@link #maskCommentsAndLiterals}'s masked view, not the raw content
+     * (post-M9 review T1/T2).</b> Unmasked, a rule named {@code "notify when late"} ends the
+     * header scan at the quoted {@code when} inside its own name, before ever reaching the real
+     * one - the attribute goes unseen, the rule takes the ordinary live path, and {@code C-11}'s
+     * crash reappears on the very next {@code /fire}. In the other direction, a rule that merely
+     * <em>mentions</em> {@code agenda-group} in a comment above its header (unmasked) is judged
+     * to carry the attribute when it does not, and pays for a session replacement - disposing the
+     * live session and re-arming every fact (`C-19`) - for nothing.
      */
     private boolean hasAgendaGroupAttribute(String content) {
-        Matcher headerEnd = RULE_HEADER_END.matcher(content);
+        String masked = maskCommentsAndLiterals(content);
+        Matcher headerEnd = RULE_HEADER_END.matcher(masked);
         if (!headerEnd.find()) {
             return false;
         }
-        String header = content.substring(0, headerEnd.start());
+        String header = masked.substring(0, headerEnd.start());
         return AGENDA_OR_RULEFLOW_GROUP.matcher(header).find();
+    }
+
+    /**
+     * Masks every string literal, character literal, text block, line comment and block comment
+     * in {@code text} with spaces (newlines preserved), leaving every structural character and
+     * keyword exactly where it was - what {@link #checkExtendsClause} and {@link
+     * #hasAgendaGroupAttribute} both scan, so that a keyword's own text appearing inside a rule
+     * name, a comment or a string is never mistaken for the keyword itself.
+     *
+     * <p>A deliberately independent copy of {@code dev.kierat.drlshell
+     * .InputClassifier.maskStringsCommentsAndTextBlocks}'s identical algorithm, not a shared
+     * dependency - this class's own class Javadoc states {@code engine} takes no dependency on
+     * anything above it, and {@code InputClassifier} lives above it. The same trade {@code
+     * FactCodec.escape}/{@code JsonRenderer.writeString} already make for an unrelated pair of
+     * methods (D-6).
+     */
+    private static String maskCommentsAndLiterals(String text) {
+        StringBuilder masked = new StringBuilder(text.length());
+        int i = 0;
+        int n = text.length();
+        while (i < n) {
+            char c = text.charAt(i);
+
+            if (c == '/' && i + 1 < n && text.charAt(i + 1) == '/') {
+                while (i < n && text.charAt(i) != '\n') {
+                    masked.append(' ');
+                    i++;
+                }
+            } else if (c == '/' && i + 1 < n && text.charAt(i + 1) == '*') {
+                masked.append("  ");
+                i += 2;
+                while (i < n && !(text.charAt(i) == '*' && i + 1 < n && text.charAt(i + 1) == '/')) {
+                    masked.append(text.charAt(i) == '\n' ? '\n' : ' ');
+                    i++;
+                }
+                if (i < n) {
+                    masked.append("  ");
+                    i += 2;
+                }
+            } else if (c == '"' && i + 2 < n && text.charAt(i + 1) == '"' && text.charAt(i + 2) == '"') {
+                masked.append("   ");
+                i += 3;
+                while (i < n && !isTripleQuoteAt(text, i)) {
+                    if (text.charAt(i) == '\\' && i + 1 < n) {
+                        masked.append("  ");
+                        i += 2;
+                        continue;
+                    }
+                    masked.append(text.charAt(i) == '\n' ? '\n' : ' ');
+                    i++;
+                }
+                if (i < n) {
+                    masked.append("   ");
+                    i += 3;
+                }
+            } else if (c == '"' || c == '\'') {
+                char quote = c;
+                masked.append(' ');
+                i++;
+                while (i < n && text.charAt(i) != quote && text.charAt(i) != '\n') {
+                    if (text.charAt(i) == '\\' && i + 1 < n) {
+                        masked.append("  ");
+                        i += 2;
+                        continue;
+                    }
+                    masked.append(' ');
+                    i++;
+                }
+                if (i < n && text.charAt(i) == quote) {
+                    masked.append(' ');
+                    i++;
+                }
+            } else {
+                masked.append(c);
+                i++;
+            }
+        }
+        return masked.toString();
+    }
+
+    private static boolean isTripleQuoteAt(String text, int i) {
+        return text.charAt(i) == '"' && i + 2 < text.length()
+                && text.charAt(i + 1) == '"' && text.charAt(i + 2) == '"';
     }
 
     private boolean isResolvableSupertype(String name) {

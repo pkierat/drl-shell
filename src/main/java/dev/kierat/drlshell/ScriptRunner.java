@@ -86,18 +86,28 @@ public final class ScriptRunner {
             }
         }
 
-        // An unterminated definition at end of input: nothing was ever submitted to the
-        // engine for it, so there is no engine diagnostic to report - only the fact that the
-        // file ended too soon, stating what actually happened rather than inventing a compile
-        // error that never occurred. /cancel is Shell's own only way to abandon a pending
-        // buffer - left pending here, the next line fed to this Shell after run() returns
-        // would be read as this abandoned definition's own continuation.
+        // Something is still pending at end of input: either a genuinely unterminated
+        // definition (nothing was ever submitted to the engine for it), or a confirmation
+        // left over from the last /command that nobody here can answer - Shell.isPending()
+        // means either. /cancel is Shell's own one way to abandon either kind, and must run
+        // regardless: left pending, the next line fed to this Shell after run() returns would
+        // be read as this abandoned unit's own continuation.
         if (isPending.getAsBoolean()) {
             executor.apply("/cancel");
-            failed++;
-            failures.add(new Failure(currentStartLine, List.of(new Outcome.Diagnostic(
-                    null, "unexpected end of file: this definition was never completed",
-                    0, null, ""))));
+            // post-M9 review T7: currentIsCommand tells the two apart without any new state -
+            // a DRL construct's own first line never starts with "/", so currentIsCommand is
+            // false throughout a genuinely unterminated buffer; only a /command sets it true,
+            // and only a /command can ever leave a confirmation pending. Reporting a
+            // fabricated "unexpected end of file" for the confirmation case named the wrong
+            // problem outright - the /command's own outcome (e.g.
+            // Outcome.ConfirmationRequired) already ran and was correctly left uncounted, per
+            // this method's own "commands are uncounted" rule two lines above.
+            if (!currentIsCommand) {
+                failed++;
+                failures.add(new Failure(currentStartLine, List.of(new Outcome.Diagnostic(
+                        null, "unexpected end of file: this definition was never completed",
+                        0, null, ""))));
+            }
         }
 
         return new Result(succeeded, failed, failures);
@@ -163,12 +173,17 @@ public final class ScriptRunner {
     public static void replay(List<String> lines, Function<String, Optional<Outcome>> executor,
             BooleanSupplier isPending, UnitHandler handler) {
         int currentStartLine = 0;
+        // Tracked for the end-of-input check alone (post-M9 review T7) - every completed
+        // unit, command or definition, still reaches handler exactly as before; this method's
+        // own "does not distinguish a command from a DRL definition" contract is unchanged.
+        boolean currentIsCommand = false;
 
         for (int i = 0; i < lines.size(); i++) {
             String line = lines.get(i);
             int fileLine = i + 1;
             if (!isPending.getAsBoolean()) {
                 currentStartLine = fileLine;
+                currentIsCommand = line.strip().startsWith("/");
             }
 
             Optional<Outcome> result = executor.apply(line);
@@ -182,9 +197,15 @@ public final class ScriptRunner {
 
         if (isPending.getAsBoolean()) {
             executor.apply("/cancel");
-            handler.onUnit(currentStartLine, new Outcome.Rejected(List.of(new Outcome.Diagnostic(
-                    null, "unexpected end of file: this definition was never completed",
-                    0, null, ""))));
+            // post-M9 review T7: a confirmation left pending by the last /command (e.g. an
+            // /edit whose replayed content ends in a /drop) is cancelled above like any other
+            // pending state, but is not a fabricated "unexpected end of file" - the /command's
+            // own outcome already reached handler once, correctly, when it first ran.
+            if (!currentIsCommand) {
+                handler.onUnit(currentStartLine, new Outcome.Rejected(List.of(new Outcome.Diagnostic(
+                        null, "unexpected end of file: this definition was never completed",
+                        0, null, ""))));
+            }
         }
     }
 }

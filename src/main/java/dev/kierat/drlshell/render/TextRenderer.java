@@ -89,7 +89,7 @@ public final class TextRenderer {
             case Outcome.RetractedMany(var retracted) -> confirmation(options, retracted.stream()
                     .map(TextRenderer::retracted)
                     .collect(Collectors.joining("\n")));
-            case Outcome.AllRetracted(var count) -> confirmation(options, "Retracted " + count + " fact(s).");
+            case Outcome.AllRetracted(var count, var ignored) -> confirmation(options, "Retracted " + count + " fact(s).");
             // Neither is a confirmation of a mutation - each is the command's entire answer,
             // so neither goes through confirmation()/--quiet: there is nothing here for
             // --quiet to suppress that isn't the very thing /facts was asked for.

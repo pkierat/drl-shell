@@ -2443,7 +2443,7 @@ channel it exits through.
 | `/update <id\|pattern> <value>`           | Replace a fact and notify the engine      | US-17, US-19
 | `/delete <id...\|pattern> [--all]`        | Retract facts                             | US-18, US-19
 | `/facts [id\|type\|pattern]`              | Inspect working memory                    | US-20
-| `/fire [n] [--agenda-group <g>]`          | Run the engine                            | US-21, US-22
+| `/fire [n] \| --agenda-group <g>`          | Run the engine                            | US-21, US-22
 | `/agenda`                                 | List pending activations                  | US-22
 | `/query <name>(args) \| <patterns>`       | Named or ad-hoc query                     | US-23, US-24
 | `/list [--all\|kind\|id]`                 | List snippets                             | US-26

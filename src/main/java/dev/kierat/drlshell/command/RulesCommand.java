@@ -18,6 +18,18 @@ import dev.kierat.drlshell.engine.RuleBaseInspector;
  *
  * <p>Pure reader: never calls {@code fireAllRules()}, {@code session.insert}, or any {@code
  * RuleBase} mutator, the same discipline {@code ListCommand} already established.
+ *
+ * <p><b>The globals count in the overview's summary line reads {@code SnippetStore}, not {@code
+ * RuleBaseInspector.counts().globals()} (post-M9 review T4, {@code C-22}).</b> A {@code global}
+ * registration is sticky in {@code KiePackage.getGlobalVariables()} - it survives the removal
+ * of the resource that declared it - so trusting the inspector's own count here would report a
+ * global {@code /globals} (already fixed for the identical reason, {@code S5}) and {@code
+ * /list} both agree is gone. The other three counts {@code RuleBaseInspector.counts()} returns
+ * are not sticky the same way - a dropped rule, query, type or function genuinely disappears
+ * from {@code KiePackage} after {@code RuleBase.remove}'s full rebuild - so only this one count
+ * needs the correction; {@code importCount}, two lines below, already reads {@code
+ * SnippetStore} directly for an unrelated reason (imports are a {@code SnippetStore} concept
+ * {@code RuleBaseInspector} never touches at all).
  */
 final class RulesCommand implements ShellCommand {
 
@@ -66,9 +78,10 @@ final class RulesCommand implements ShellCommand {
                         snippetIdOf(rule.name()), rule.name(), rule.salience(), rule.agendaGroup()))
                 .toList();
         RuleBaseInspector.Counts counts = inspector.counts();
+        int globalCount = snippetStore.activeByKind(SnippetKind.GLOBAL).size();
         int importCount = snippetStore.activeByKind(SnippetKind.IMPORT).size();
         return new Outcome.RulesOverview(
-                rules, counts.types(), counts.queries(), counts.functions(), counts.globals(), importCount);
+                rules, counts.types(), counts.queries(), counts.functions(), globalCount, importCount);
     }
 
     private Outcome detail(String name) {

@@ -218,11 +218,30 @@ public sealed interface Outcome {
     }
 
     /**
-     * {@code /delete --all}: every live fact retracted, count only - no per-fact listing,
-     * unlike {@link Retracted}/{@link RetractedMany}. Definitions remain in force; this outcome
-     * only ever follows a {@code KieSession.delete} loop, never a {@code RuleBase} mutation.
+     * {@code /delete --all}, {@code /delete --all <pattern>}, {@code /reset --facts}: a batch
+     * of facts retracted, count only - no per-fact listing, unlike {@link Retracted}/{@link
+     * RetractedMany}. Definitions remain in force; this outcome only ever follows a {@code
+     * KieSession.delete} loop, never a {@code RuleBase} mutation.
+     *
+     * <p><b>{@code workingMemoryFullyCleared} (post-M9 review T10).</b> {@code true} for a bare
+     * {@code /delete --all} or {@code /reset --facts} - working memory genuinely is empty
+     * afterward, which is what {@code Shell.updatePendingFlag} uses to clear the "facts have
+     * changed since the last /fire" marker. {@code /delete --all <pattern>} retracts only what
+     * matched and passes {@code false}: trusting this outcome's own shape to mean "everything
+     * is gone" regardless of which producer built it used to clear that marker even when an
+     * unrelated, still-pending activation was left untouched - a scoped delete is not the same
+     * claim as an unscoped one, even though both render the identical {@code "Retracted N
+     * fact(s)."} line.
      */
-    record AllRetracted(int count) implements Outcome {}
+    record AllRetracted(int count, boolean workingMemoryFullyCleared) implements Outcome {
+        /** {@code workingMemoryFullyCleared} defaults {@code true} - every pre-existing call
+         * site (a genuine {@code /delete --all} or {@code /reset --facts}) keeps meaning
+         * exactly what it always meant; only {@code /delete --all <pattern>} passes
+         * {@code false} explicitly. */
+        public AllRetracted(int count) {
+            this(count, true);
+        }
+    }
 
     /**
      * {@code /facts}, with no argument or filtered to a bare type name: every live fact this

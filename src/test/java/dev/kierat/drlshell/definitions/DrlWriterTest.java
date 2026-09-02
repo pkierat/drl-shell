@@ -53,6 +53,27 @@ class DrlWriterTest {
     }
 
     @Test
+    @DisplayName("post-M9 review T6: within one kind, snippets are written in SnippetId order, "
+            + "never the caller's own list order - SaveCommand's own subset path "
+            + "(withMentionedSnippets) hands a dependency to this class after the snippet that "
+            + "named it, which /open then refuses to read back if this class trusted that order")
+    void withinOneKindSnippetsAreOrderedByIdRegardlessOfListOrder() {
+        Snippet declareParent = new Snippet.Declaration(
+                new SnippetId(1), "Parent", "declare Parent\n    name : String\nend",
+                "src/main/resources/shell/snippet-1.drl", SnippetStatus.ACTIVE);
+        Snippet declareChild = new Snippet.Declaration(
+                new SnippetId(2), "Child", "declare Child extends Parent\n    age : int\nend",
+                "src/main/resources/shell/snippet-2.drl", SnippetStatus.ACTIVE);
+
+        // The caller (SaveCommand's own withMentionedSnippets) hands the explicitly named
+        // snippet (Child, id 2) first and the dependency it pulled in (Parent, id 1) second -
+        // the exact order a "/save out.drl 2" produces.
+        String written = DrlWriter.write("rules", List.of(declareChild, declareParent));
+
+        assertThat(written.indexOf("declare Parent")).isLessThan(written.indexOf("declare Child"));
+    }
+
+    @Test
     @DisplayName("the output compiles as a standalone DRL resource, fed to a fresh "
             + "KieBuilder - not merely inspected as text (P-3)")
     void theOutputCompilesAsAStandaloneDrlResource() {
