@@ -79,7 +79,7 @@ final class InsertCommand implements ShellCommand {
             if (result instanceof FactConstructionResult.Rejected(var message)) {
                 // Nothing constructed so far was ever inserted or handed to
                 // FactHandleRegistry - returning here leaves both exactly as they were.
-                return rejectedOutcome(message, valueText);
+                return Outcome.Rejected.of(message, valueText);
             }
             facts.add(((FactConstructionResult.Constructed) result).fact());
         }
@@ -95,11 +95,6 @@ final class InsertCommand implements ShellCommand {
                 .map(field -> new Outcome.FieldValue(field.name(), field.renderedValue()))
                 .toList();
         return new Outcome.Inserted(handleId, fact.getClass().getSimpleName(), fields);
-    }
-
-    private static Outcome rejectedOutcome(String message, String sourceText) {
-        return new Outcome.Rejected(List.of(new Outcome.Diagnostic(
-                null, message, 1, null, sourceText)));
     }
 
     /** The live session, resolved afresh at every use. */

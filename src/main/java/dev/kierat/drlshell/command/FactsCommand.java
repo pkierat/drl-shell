@@ -132,8 +132,7 @@ final class FactsCommand implements ShellCommand {
                 preambleSupplier, factHandleRegistry, session(), pattern, true, "/facts's argument");
         return switch (resolution) {
             case PatternAddress.Resolution.NoMatches ignored -> new Outcome.FactsListed(List.of());
-            case PatternAddress.Resolution.Invalid(var message) -> new Outcome.Rejected(
-                    List.of(new Outcome.Diagnostic(null, message, 1, null, pattern)));
+            case PatternAddress.Resolution.Invalid(var message) -> FactAddressing.invalid(message, pattern);
             case PatternAddress.Resolution.Resolved(var entries) ->
                     new Outcome.FactsListed(entries.stream().map(this::rowFor).toList());
             case PatternAddress.Resolution.Ambiguous ignored -> throw new IllegalStateException(

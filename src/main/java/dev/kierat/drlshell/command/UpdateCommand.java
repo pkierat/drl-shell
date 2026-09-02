@@ -113,7 +113,7 @@ final class UpdateCommand implements ShellCommand {
 
         Optional<FactHandle> handleOpt = factHandleRegistry.resolve(token);
         if (handleOpt.isEmpty() || !isLive(handleOpt.get())) {
-            return rejected("the handle " + token + " is unknown or has been retracted", valueText);
+            return Outcome.Rejected.of("the handle " + token + " is unknown or has been retracted", valueText);
         }
         int handleId = Integer.parseInt(token.substring(1));
         return updateOne(handleId, handleOpt.get(), valueText);
@@ -131,13 +131,10 @@ final class UpdateCommand implements ShellCommand {
                 ruleBase(), preambleSupplier, factHandleRegistry, session(), pattern, all,
                 "/update's pattern argument");
         return switch (resolution) {
-            case PatternAddress.Resolution.NoMatches ignored ->
-                    new Outcome.NoOp("'" + pattern + "' matches 0 facts");
-            case PatternAddress.Resolution.Ambiguous(var matchingIds) -> rejected(
-                    "'" + pattern + "' matches " + matchingIds.size() + " facts ("
-                            + PatternAddress.idsText(matchingIds) + ") - use --all to act on all of them",
-                    pattern);
-            case PatternAddress.Resolution.Invalid(var message) -> rejected(message, pattern);
+            case PatternAddress.Resolution.NoMatches ignored -> FactAddressing.noMatches(pattern);
+            case PatternAddress.Resolution.Ambiguous(var matchingIds) ->
+                    FactAddressing.ambiguous(pattern, matchingIds);
+            case PatternAddress.Resolution.Invalid(var message) -> FactAddressing.invalid(message, pattern);
             case PatternAddress.Resolution.Resolved(var entries) -> all
                     ? updateAllOf(entries, valueText)
                     : updateOne(entries.get(0).id(), entries.get(0).handle(), valueText);
@@ -150,12 +147,12 @@ final class UpdateCommand implements ShellCommand {
 
         FactConstructionResult result = factCodec.construct(valueText);
         if (result instanceof FactConstructionResult.Rejected(var message)) {
-            return rejected(message, valueText);
+            return Outcome.Rejected.of(message, valueText);
         }
         Object updated = ((FactConstructionResult.Constructed) result).fact();
 
         if (!current.getClass().equals(updated.getClass())) {
-            return rejected("an update may not change a fact's type (found "
+            return Outcome.Rejected.of("an update may not change a fact's type (found "
                     + current.getClass().getSimpleName() + ", got " + updated.getClass().getSimpleName()
                     + ") - use /delete then /insert instead", valueText);
         }
@@ -182,14 +179,14 @@ final class UpdateCommand implements ShellCommand {
     private Outcome updateAllOf(List<FactHandleRegistry.Entry> entries, String valueText) {
         FactConstructionResult probe = factCodec.construct(valueText);
         if (probe instanceof FactConstructionResult.Rejected(var message)) {
-            return rejected(message, valueText);
+            return Outcome.Rejected.of(message, valueText);
         }
         Object probeValue = ((FactConstructionResult.Constructed) probe).fact();
 
         for (FactHandleRegistry.Entry entry : entries) {
             Object current = session().getObject(entry.handle());
             if (!current.getClass().equals(probeValue.getClass())) {
-                return rejected("an update may not change a fact's type (found "
+                return Outcome.Rejected.of("an update may not change a fact's type (found "
                         + current.getClass().getSimpleName() + ", got " + probeValue.getClass().getSimpleName()
                         + ") - use /delete then /insert instead", valueText);
             }
@@ -211,25 +208,12 @@ final class UpdateCommand implements ShellCommand {
         return new Outcome.FactReplaced(handleId, updated.getClass().getSimpleName(), fields);
     }
 
-    private static Outcome rejected(String message, String sourceText) {
-        return new Outcome.Rejected(List.of(new Outcome.Diagnostic(
-                null, message, 1, null, sourceText)));
-    }
-
     /**
-     * Whether {@code handle} still names a live fact. A registry entry can outlive the fact it
-     * points at: a rule's own consequence can call {@code delete($p)}, retracting the fact
-     * without ever passing through this shell, and {@link FactHandleRegistry} - deliberately
-     * session-unaware, and whose {@code reconcile} only ever <em>adds</em> - goes on mapping
-     * {@code $n} to a handle {@code KieSession.getObject} now answers {@code null} for.
-     *
-     * <p>An unresolved id and a retracted one are both refused as "unknown or has been
-     * retracted" - the retracted case, left unguarded, reaches {@code FactCodec} with a
-     * {@code null} fact and throws a raw {@code NullPointerException} that propagates out of
-     * {@code Shell.execute} and terminates the shell, taking the whole session with it.
+     * {@link FactAddressing#isLive} against the live session - see there for why it exists. An
+     * unresolved id and a retracted one are both refused as "unknown or has been retracted".
      */
     private boolean isLive(FactHandle handle) {
-        return session().getObject(handle) != null;
+        return FactAddressing.isLive(session(), handle);
     }
 
     /** The live session, resolved afresh at every use. */

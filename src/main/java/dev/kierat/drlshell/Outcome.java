@@ -122,6 +122,26 @@ public sealed interface Outcome {
         public Rejected {
             diagnostics = List.copyOf(diagnostics);
         }
+
+        /**
+         * The one-diagnostic rejection every caller that refuses <em>its own</em> argument
+         * builds - a message this shell wrote itself, against the single line the user typed,
+         * with no snippet id and no engine coordinates to carry ({@code line} is 1 because that
+         * line is the whole of the source text).
+         *
+         * <p>Written out by hand in a dozen places before this existed, including four command
+         * classes each holding a byte-identical private {@code rejected} helper. Nothing about
+         * the shape was ever in doubt; having it named once is what stops the thirteenth caller
+         * inventing a slightly different one - a {@code line} of 0, say, which
+         * {@code TextRenderer} renders differently.
+         *
+         * <p>Not for a diagnostic translated from the engine: those carry a real line, usually a
+         * snippet id, and sometimes a column, and are built by {@code DiagnosticMapper}.
+         */
+        public static Rejected of(String message, String sourceLine) {
+            return new Rejected(List.of(new Diagnostic(null, message, 1, null, sourceLine)));
+        }
+
         @Override public boolean isFailure() {
             return true;
         }

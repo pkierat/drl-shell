@@ -161,7 +161,7 @@ final class QueryCommand implements ShellCommand {
      */
     private static Outcome rejectedNamedQuery(String message, Snippet.Query querySnippet, String rawArguments) {
         String sourceLine = querySnippet.definedName() + "(" + (rawArguments == null ? "" : rawArguments) + ")";
-        return new Outcome.Rejected(List.of(new Outcome.Diagnostic(null, message, 1, null, sourceLine)));
+        return Outcome.Rejected.of(message, sourceLine);
     }
 
     private static boolean hasLeadingFlag(String remainder, String flag) {

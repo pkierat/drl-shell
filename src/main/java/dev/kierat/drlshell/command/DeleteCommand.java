@@ -113,7 +113,7 @@ final class DeleteCommand implements ShellCommand {
         if (!unresolved.isEmpty()) {
             // Nothing below this point has run yet - no handle has been deleted, no id
             // released - so returning here leaves the session exactly as it was.
-            return rejected("these handles are unknown or have been retracted: "
+            return Outcome.Rejected.of("these handles are unknown or have been retracted: "
                     + String.join(", ", unresolved), trimmed);
         }
 
@@ -126,13 +126,10 @@ final class DeleteCommand implements ShellCommand {
                 ruleBase(), preambleSupplier, factHandleRegistry, session(), pattern, all,
                 "/delete's argument");
         return switch (resolution) {
-            case PatternAddress.Resolution.NoMatches ignored ->
-                    new Outcome.NoOp("'" + pattern + "' matches 0 facts");
-            case PatternAddress.Resolution.Ambiguous(var matchingIds) -> rejected(
-                    "'" + pattern + "' matches " + matchingIds.size() + " facts ("
-                            + PatternAddress.idsText(matchingIds) + ") - use --all to act on all of them",
-                    pattern);
-            case PatternAddress.Resolution.Invalid(var message) -> rejected(message, pattern);
+            case PatternAddress.Resolution.NoMatches ignored -> FactAddressing.noMatches(pattern);
+            case PatternAddress.Resolution.Ambiguous(var matchingIds) ->
+                    FactAddressing.ambiguous(pattern, matchingIds);
+            case PatternAddress.Resolution.Invalid(var message) -> FactAddressing.invalid(message, pattern);
             case PatternAddress.Resolution.Resolved(var entries) ->
                     all ? retractAllOf(entries) : retractOne(entries.getFirst());
         };
@@ -195,25 +192,9 @@ final class DeleteCommand implements ShellCommand {
         return new Outcome.AllRetracted(retracted);
     }
 
-    private static Outcome rejected(String message, String sourceText) {
-        return new Outcome.Rejected(List.of(new Outcome.Diagnostic(
-                null, message, 1, null, sourceText)));
-    }
-
-    /**
-     * Whether {@code handle} still names a live fact. A registry entry can outlive the fact it
-     * points at: a rule's own consequence can call {@code delete($p)}, retracting the fact
-     * without ever passing through this shell, and {@link FactHandleRegistry} - deliberately
-     * session-unaware, and whose {@code reconcile} only ever <em>adds</em> - goes on mapping
-     * {@code $n} to a handle {@code KieSession.getObject} now answers {@code null} for.
-     *
-     * <p>Left unchecked, the retracted case reaches {@code FactCodec} with a {@code null} fact
-     * and throws a raw {@code NullPointerException} that propagates out of
-     * {@code Shell.execute} and terminates the shell, taking the whole session with it - this
-     * check is what turns that into an ordinary "unknown or has been retracted" rejection.
-     */
+    /** {@link FactAddressing#isLive} against the live session - see there for why it exists. */
     private boolean isLive(FactHandle handle) {
-        return session().getObject(handle) != null;
+        return FactAddressing.isLive(session(), handle);
     }
 
     /** The live session, resolved afresh at every use. */

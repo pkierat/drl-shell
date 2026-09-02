@@ -1,6 +1,5 @@
 package dev.kierat.drlshell.command;
 
-import java.util.List;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -119,8 +118,7 @@ final class GlobalCommand implements ShellCommand {
     }
 
     private static Outcome.Rejected rejected(String name, String expression, String message) {
-        return new Outcome.Rejected(List.of(new Outcome.Diagnostic(
-                null, message, 1, null, name + " = " + expression)));
+        return Outcome.Rejected.of(message, name + " = " + expression);
     }
 
     /** The live session, resolved afresh at every use. */

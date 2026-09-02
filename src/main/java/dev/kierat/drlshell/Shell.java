@@ -822,9 +822,8 @@ public final class Shell implements AutoCloseable {
     private Outcome submitImport(String verbatimSource) {
         Matcher matcher = IMPORT_STATEMENT.matcher(verbatimSource.strip());
         if (!matcher.matches()) {
-            return new Outcome.Rejected(List.of(new Outcome.Diagnostic(
-                    null, "cannot read a type name from this import",
-                    1, null, verbatimSource.strip())));
+            return Outcome.Rejected.of("cannot read a type name from this import",
+                    verbatimSource.strip());
         }
         boolean staticImport = matcher.group(1) != null;
         String fullyQualifiedName = matcher.group(2);
@@ -920,9 +919,7 @@ public final class Shell implements AutoCloseable {
     private Outcome submitDeclaration(String verbatimSource) {
         Optional<String> definedName = declaredName(verbatimSource);
         if (definedName.isEmpty()) {
-            return new Outcome.Rejected(List.of(new Outcome.Diagnostic(
-                    null, "cannot find a type name after 'declare'",
-                    1, null, "")));
+            return Outcome.Rejected.of("cannot find a type name after 'declare'", "");
         }
 
         PreambleBuilder.Preamble preamble = declarePreamble();
@@ -1148,9 +1145,8 @@ public final class Shell implements AutoCloseable {
     private Outcome submitFunction(String verbatimSource) {
         Matcher matcher = FUNCTION_HEADER.matcher(verbatimSource);
         if (!matcher.find()) {
-            return new Outcome.Rejected(List.of(new Outcome.Diagnostic(
-                    null, "cannot read a function signature from this definition",
-                    1, null, verbatimSource.strip())));
+            return Outcome.Rejected.of("cannot read a function signature from this definition",
+                    verbatimSource.strip());
         }
         String definedName = matcher.group(1);
         List<Outcome.FieldSpec> parameters = QuerySignature.parseParameterList(matcher.group(2));
@@ -1199,9 +1195,8 @@ public final class Shell implements AutoCloseable {
     private Outcome submitQuery(String verbatimSource) {
         Optional<QuerySignature> signature = QuerySignature.parse(verbatimSource);
         if (signature.isEmpty()) {
-            return new Outcome.Rejected(List.of(new Outcome.Diagnostic(
-                    null, "cannot read a query name from this definition",
-                    1, null, verbatimSource.strip())));
+            return Outcome.Rejected.of("cannot read a query name from this definition",
+                    verbatimSource.strip());
         }
         String definedName = signature.get().definedName();
         List<Outcome.FieldSpec> parameters = signature.get().parameters();
@@ -1263,9 +1258,8 @@ public final class Shell implements AutoCloseable {
     private Outcome submitGlobal(String verbatimSource) {
         Matcher matcher = GLOBAL_STATEMENT.matcher(verbatimSource.strip());
         if (!matcher.matches()) {
-            return new Outcome.Rejected(List.of(new Outcome.Diagnostic(
-                    null, "cannot read a type and name from this global declaration",
-                    1, null, verbatimSource.strip())));
+            return Outcome.Rejected.of("cannot read a type and name from this global declaration",
+                    verbatimSource.strip());
         }
         String declaredType = matcher.group(1);
         String definedName = matcher.group(2);
