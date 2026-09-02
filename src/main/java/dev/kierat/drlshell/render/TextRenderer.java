@@ -10,7 +10,6 @@ import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 import dev.kierat.drlshell.Outcome;
-import dev.kierat.drlshell.definitions.SnippetKind;
 
 /**
  * Turns an {@link Outcome} into the text a terminal shows, and nothing else: no stream is
@@ -59,15 +58,9 @@ public final class TextRenderer {
             case Outcome.Replaced replaced -> confirmation(options, replaced(replaced));
             // The inner Defined/Replaced renders exactly as it would on its own, plus one line
             // stating the re-fire cost a new agenda group makes unavoidable - never hidden
-            // behind --quiet, since a re-fired consequence is a real behavioural surprise, not
+            // behind --quiet, since a re-fired consequence is a real behavioral surprise, not
             // a confirmation.
-            case Outcome.SessionRefreshed(var inner, var refiredEligibleCount) -> {
-                Optional<String> innerText = render(inner, options);
-                String note = "Session refreshed for the new agenda group - "
-                        + refiredEligibleCount + " live fact(s) carried over and eligible to "
-                        + "match and fire again.";
-                yield Optional.of(innerText.map(text -> text + "\n" + note).orElse(note));
-            }
+            case Outcome.SessionRefreshed sessionRefreshed -> Optional.of(sessionRefreshed(sessionRefreshed, options));
             case Outcome.Rejected rejected -> Optional.of(rejected(rejected, options));
             // Shell.execute's own backstop (R3) - always rendered, never suppressed, the same
             // treatment every other failure-shaped outcome gets.
@@ -160,13 +153,11 @@ public final class TextRenderer {
             }
             // An error, never suppressed: a pending or recorded snippet's text is preserved,
             // but the author still needs to know why nothing happened.
-            case Outcome.EditorUnavailable unavailable ->
-                    Optional.of(asError("could not edit: " + unavailable.reason(), options));
+            case Outcome.EditorUnavailable(var reason) -> Optional.of(asError("could not edit: " + reason, options));
             case Outcome.Imported imported -> confirmation(options, imported(imported));
             case Outcome.Reimported reimported -> confirmation(options, reimported(reimported));
             // An error, never suppressed by --quiet.
-            case Outcome.ImportRebindingRefused refused ->
-                    Optional.of(asError(importRebindingRefused(refused), options));
+            case Outcome.ImportRebindingRefused refused -> Optional.of(asError(importRebindingRefused(refused), options));
             case Outcome.ClasspathExtended extended -> confirmation(options, classpathExtended(extended));
             // The command's entire answer, not a confirmation of a mutation visible some
             // other way - FactsListed's and SnippetsListed's own treatment.
@@ -184,8 +175,7 @@ public final class TextRenderer {
             case Outcome.EvalFailed failed -> Optional.of(evalFailed(failed, options));
             // An error, never suppressed - UnknownCommand's own treatment for the DRL-input
             // equivalent of an unrecognized /command.
-            case Outcome.NotADefinition notADefinition ->
-                    Optional.of(asError(notADefinition(notADefinition), options));
+            case Outcome.NotADefinition notADefinition -> Optional.of(asError(notADefinition(notADefinition), options));
             case Outcome.GlobalDeclared declared -> confirmation(options, globalDeclared(declared));
             case Outcome.GlobalRedeclared redeclared -> confirmation(options, globalRedeclared(redeclared));
             case Outcome.GlobalAssigned assigned -> confirmation(options, globalAssigned(assigned));
@@ -203,6 +193,14 @@ public final class TextRenderer {
             // --quiet.
             case Outcome.HistoryListed listed -> Optional.of(historyListed(listed));
         };
+    }
+
+    private static String sessionRefreshed(Outcome.SessionRefreshed sessionRefreshed, Options options) {
+        Optional<String> innerText = render(sessionRefreshed.inner(), options);
+        String note = "Session refreshed for the new agenda group - "
+                + sessionRefreshed.refiredEligibleCount() + " live fact(s) carried over and eligible to "
+                + "match and fire again.";
+        return innerText.map(text -> text + "\n" + note).orElse(note);
     }
 
     /**
@@ -629,9 +627,8 @@ public final class TextRenderer {
      * that rather than left to infer it from a "replaced" they cannot explain.
      */
     private static String reimported(Outcome.Reimported reimported) {
-        return "Imported " + reimported.fullyQualifiedName() + "  [snippet " + reimported.snippetId()
-                + ", was snippet " + reimported.previousSnippetId() + "]. "
-                + reimported.name() + " already meant this; nothing changed.";
+        return "Imported %s  [snippet %d, was snippet %d]. %s already meant this; nothing changed."
+                .formatted(reimported.fullyQualifiedName(), reimported.snippetId(), reimported.previousSnippetId(), reimported.name());
     }
 
     /**
@@ -669,9 +666,8 @@ public final class TextRenderer {
      * {@link #globalDeclared} uses.
      */
     private static String globalRedeclared(Outcome.GlobalRedeclared redeclared) {
-        String header = "Redeclared global " + redeclared.declaredType() + " " + redeclared.name()
-                + "  [snippet " + redeclared.snippetId() + ", was snippet "
-                + redeclared.previousSnippetId() + "]";
+        String header = "Redeclared global %s %s  [snippet %d, was snippet %d]"
+                .formatted(redeclared.declaredType(), redeclared.name(), redeclared.snippetId(), redeclared.previousSnippetId());
         return header + invalidationSuffix(redeclared.rulesInvalidated(), redeclared.queriesInvalidated());
     }
 
@@ -679,9 +675,8 @@ public final class TextRenderer {
         if (rulesInvalidated == 0 && queriesInvalidated == 0) {
             return "";
         }
-        return "\n" + countPhrase(rulesInvalidated, "rule", "rules") + " and "
-                + countPhrase(queriesInvalidated, "query", "queries")
-                + " will re-match on the next /fire.";
+        return "%n%s and %s will re-match on the next /fire."
+                .formatted(countPhrase(rulesInvalidated, "rule", "rules"), countPhrase(queriesInvalidated, "query", "queries"));
     }
 
     /** {@code /global <name> = <expr>}: {@code "auditLog = []"}, the shared value notation. */
@@ -1288,8 +1283,7 @@ public final class TextRenderer {
             block.append('\n').append("  at line ").append(diagnostic.line());
             block.append('\n').append("      ").append(diagnostic.sourceLine());
             if (diagnostic.column() != null) {
-                block.append('\n').append("      ")
-                        .append(" ".repeat(diagnostic.column() - 1)).append('^');
+                block.append('\n').append("      ").repeat(" ", diagnostic.column() - 1).append('^');
             }
         }
         return block.toString();

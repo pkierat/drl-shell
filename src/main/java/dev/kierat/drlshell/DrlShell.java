@@ -20,7 +20,6 @@ import picocli.CommandLine;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 
-import dev.kierat.drlshell.render.JsonRenderer;
 import dev.kierat.drlshell.render.TextRenderer;
 
 /**
@@ -175,10 +174,8 @@ public final class DrlShell implements Callable<Integer> {
         // No /fire can occur during startup composition (only /classpath add, /open) - the flag
         // defaults false here rather than reading Shell.stackTraceOnRequest(), since no /set has
         // run yet and this call site never renders a FireFailed/AgendaGroupFireFailed outcome.
-        String text = format == OutputFormat.JSON
-                ? JsonRenderer.render(outcome)
-                : TextRenderer.render(outcome,
-                        new TextRenderer.Options(false, quiet, TextRenderer.DEFAULT_TABLE_WIDTH)).orElse(null);
+        String text = format.renderer(() -> new TextRenderer.Options(
+                false, quiet, TextRenderer.DEFAULT_TABLE_WIDTH)).render(outcome).orElse(null);
         if (text != null) {
             (outcome.isFailure() ? System.err : System.out).println(text);
         }

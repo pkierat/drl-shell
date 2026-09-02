@@ -260,16 +260,13 @@ public final class FactCodec {
 
     private static Optional<PropertyName> propertyNameOf(java.lang.reflect.Method method) {
         String name = method.getName();
+        PropertyName propertyName = null;
         if (name.startsWith("get") && name.length() > 3) {
-            return Optional.of(new PropertyName(decapitalize(name.substring(3)),
-                    method.getReturnType().getSimpleName()));
+            propertyName = new PropertyName(decapitalize(name.substring(3)), method.getReturnType().getSimpleName());
+        } else if (name.startsWith("is") && name.length() > 2 && (method.getReturnType() == boolean.class || method.getReturnType() == Boolean.class)) {
+            propertyName = new PropertyName(decapitalize(name.substring(2)), method.getReturnType().getSimpleName());
         }
-        if (name.startsWith("is") && name.length() > 2
-                && (method.getReturnType() == boolean.class || method.getReturnType() == Boolean.class)) {
-            return Optional.of(new PropertyName(decapitalize(name.substring(2)),
-                    method.getReturnType().getSimpleName()));
-        }
-        return Optional.empty();
+        return Optional.ofNullable(propertyName);
     }
 
     private static String decapitalize(String name) {

@@ -12,7 +12,7 @@ import org.jline.reader.UserInterruptException;
 import org.jline.terminal.Terminal;
 import org.jspecify.annotations.Nullable;
 
-import dev.kierat.drlshell.render.JsonRenderer;
+import dev.kierat.drlshell.render.OutcomeRenderer;
 import dev.kierat.drlshell.render.TextRenderer;
 
 /**
@@ -22,8 +22,8 @@ import dev.kierat.drlshell.render.TextRenderer;
  * the {@code Terminal} and {@code LineReader} this class is handed, are the only things that do.
  *
  * <p>The engine's own stdout/stderr never reach this loop raw: {@code RuleBase} already captures
- * them around every build, so whatever this class prints came through {@link TextRenderer}/
- * {@link JsonRenderer} or nowhere.
+ * them around every build, so whatever this class prints came through the
+ * {@link OutcomeRenderer} {@code --format} selected, or nowhere.
  *
  * <h2>Interrupting a runaway {@code /fire}</h2>
  *
@@ -64,9 +64,7 @@ final class InteractiveDriver {
     private final Shell shell;
     private final LineReader reader;
     private final PrintWriter out;
-    private final boolean colorEnabled;
-    private final boolean quiet;
-    private final OutputFormat format;
+    private final OutcomeRenderer renderer;
     private final AtomicBoolean interruptedDuringFire = new AtomicBoolean(false);
 
     InteractiveDriver(Shell shell, LineReader reader, PrintWriter out, boolean colorEnabled, boolean quiet) {
@@ -80,9 +78,11 @@ final class InteractiveDriver {
         this.shell = shell;
         this.reader = reader;
         this.out = out;
-        this.colorEnabled = colorEnabled;
-        this.quiet = quiet;
-        this.format = format;
+        // A Supplier, called per rendered line rather than an Options frozen here:
+        // table.max-width and fire.stack-trace are read through Shell so a /set typed
+        // mid-session reaches the very next line rendered.
+        this.renderer = format.renderer(() -> new TextRenderer.Options(
+                colorEnabled, quiet, shell.tableMaxWidth(), shell.stackTraceOnRequest()));
     }
 
     int run() {
@@ -208,20 +208,7 @@ final class InteractiveDriver {
         if (outcome == null) {
             return;
         }
-        if (format == OutputFormat.JSON) {
-            // JSON is never suppressed by --quiet (a downstream consumer wants one object per
-            // line, deterministically) and carries no colour - JsonRenderer's own class Javadoc
-            // states the boundary this envelope draws.
-            out.println(JsonRenderer.render(outcome));
-            out.flush();
-            return;
-        }
-        // Built fresh on every line, never cached: table.max-width is read through
-        // Shell.tableMaxWidth() so a /set typed mid-session reaches the very next line
-        // rendered - read through, never capture, applied here to a value instead of an object.
-        TextRenderer.Options renderOptions = new TextRenderer.Options(
-                colorEnabled, quiet, shell.tableMaxWidth(), shell.stackTraceOnRequest());
-        TextRenderer.render(outcome, renderOptions).ifPresent(text -> {
+        renderer.render(outcome).ifPresent(text -> {
             out.println(text);
             out.flush();
         });
