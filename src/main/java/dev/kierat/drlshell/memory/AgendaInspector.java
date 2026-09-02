@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 import org.drools.mvel.ConstraintEvaluationException;
 import org.kie.api.event.rule.AfterMatchFiredEvent;
@@ -49,6 +50,10 @@ import org.kie.api.runtime.rule.ConsequenceException;
  * </ul>
  */
 public final class AgendaInspector {
+
+    /** {@code shell.Rule_adult0Eval0Invoker@b973f055 : } - this shell's own generated class, never the author's. */
+    private static final Pattern GENERATED_INVOKER_PREFIX =
+            Pattern.compile("^\\S+Invoker@[0-9a-fA-F]+\\s*:\\s*");
 
     private AgendaInspector() {
     }
@@ -108,11 +113,53 @@ public final class AgendaInspector {
             int firedBeforeFailure = counts.values().stream().mapToInt(Integer::intValue).sum();
             return new FireResult.Threw(firedBeforeFailure, byRule(counts), "unknown", e.getMessage(), e,
                     consequenceOutput(captured));
+        } catch (RuntimeException | StackOverflowError e) {
+            // post-M13 review X3/X4. The two catches above name the two shapes this project had
+            // measured; they are not the only ones. An eval() in a rule's own left-hand side
+            // that throws surfaces as a plain java.lang.RuntimeException naming the generated
+            // invoker class, and a function that recurses without a base case surfaces as a
+            // StackOverflowError, which is not an Exception at all and walked past every
+            // backstop this shell has, ending the process. Both are the author's own rule code
+            // failing while the engine runs it, which is precisely what FireResult.Threw
+            // reports - and reporting them here rather than letting them escape is also what
+            // keeps byRule and the captured consequence output of everything that DID fire in
+            // this same call (P-8), all of which was discarded with the exception before.
+            int firedBeforeFailure = counts.values().stream().mapToInt(Integer::intValue).sum();
+            return new FireResult.Threw(firedBeforeFailure, byRule(counts), "unknown", firingFailureMessage(e), e,
+                    consequenceOutput(captured));
         } finally {
             System.setOut(originalOut);
             System.setErr(originalErr);
             session.removeEventListener(listener);
         }
+    }
+
+    /**
+     * What a fire-time throw with no shape of its own is reported as (post-M13 review
+     * {@code X3}/{@code X5}).
+     *
+     * <p>A {@code StackOverflowError} carries no message at all, so it gets its own wording. An
+     * {@code eval()} that throws carries one, but it opens with the generated invoker class
+     * this shell's own build produced ({@code shell.Rule_adult0Eval0Invoker@b973f055 : }) -
+     * text the author never typed and cannot act on, and exactly the kind of scaffolding {@code
+     * W2} already stopped {@code /eval} leaking. The real exception rides on the cause, whose
+     * message is the author's own ({@code / by zero}); the generated prefix is stripped only
+     * when there is no cause to prefer over it.
+     */
+    private static String firingFailureMessage(Throwable thrown) {
+        if (thrown instanceof StackOverflowError) {
+            return "evaluating this rule overflowed the stack - check for a function or a rule "
+                    + "that calls itself without a base case";
+        }
+        Throwable cause = thrown.getCause();
+        if (cause != null && cause.getMessage() != null && !cause.getMessage().isBlank()) {
+            return cause.getMessage();
+        }
+        String message = thrown.getMessage();
+        if (message == null) {
+            return thrown.getClass().getSimpleName();
+        }
+        return GENERATED_INVOKER_PREFIX.matcher(message).replaceFirst("");
     }
 
     private static String consequenceOutput(ByteArrayOutputStream captured) {

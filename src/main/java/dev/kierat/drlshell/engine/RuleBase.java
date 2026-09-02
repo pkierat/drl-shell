@@ -547,7 +547,22 @@ public final class RuleBase implements AutoCloseable {
      * propagation before reading {@link #pendingActivations()}.
      */
     private void flushPropagation() {
-        session.fireAllRules(0);
+        try {
+            session.fireAllRules(0);
+        } catch (RuntimeException | StackOverflowError e) {
+            // post-M13 review X2. Propagation evaluates the author's own constraints, and one
+            // of them can throw - a function dividing by zero, a null dereference. This call is
+            // made on the shell's own initiative, for the two engine constraints above; nobody
+            // asked for it, and it must never be the reason an unrelated install or removal
+            // fails. It defeated the very cleanup it precedes: QueryRunner removes its
+            // transient query in a finally, that removal reaches this method, and the throw
+            // here left the synthetic resource permanently in the rule base, counted by
+            // /rules and re-thrown on every later pattern-addressed command.
+            //
+            // Nothing is lost by swallowing it: whatever the flush would have propagated is
+            // propagated again by the next real fire, which is where the author does get told.
+            LOG.debug("propagation flush threw - a live rule's own constraint failed to evaluate", e);
+        }
     }
 
     /**
@@ -691,11 +706,44 @@ public final class RuleBase implements AutoCloseable {
                 return new Attempt(phase1Failures);
             }
 
-            Results phase2 = container.updateToVersion(releaseId);
+            Results phase2;
+            try {
+                phase2 = container.updateToVersion(releaseId);
+            } catch (RuntimeException | StackOverflowError e) {
+                // post-M13 review X1. Phase two does not merely promote - it propagates every
+                // live fact into whatever the candidate added, which runs the author's own
+                // constraint code. A constraint that throws there (a function dividing by
+                // zero, a null dereference) throws out of updateToVersion, and before this
+                // catch existed it escaped build(), install(), and Shell.submit* alike,
+                // skipping install()'s own restore()/compensate() - so a snippet reported as
+                // rejected was in fact live, firing, and invisible to /list, /rules <name>,
+                // /drop and /save. Reported as an ordinary build failure instead, which is
+                // what makes install()'s existing rejection path run. Measured, not assumed:
+                // RuntimeEvaluationFailureContractTest.
+                LOG.debug("promotion of {} threw", paths.getLast(), e);
+                return new Attempt(List.of(new BuildFailure(promotionFailureMessage(e), paths.getLast(), 0, null)));
+            }
             List<BuildFailure> phase2Failures =
                     phase2 == null ? List.of() : toFailures(phase2.getMessages(Message.Level.ERROR));
             return new Attempt(phase2Failures);
         });
+    }
+
+    /**
+     * What a throw out of phase two is reported as. The engine's own message is the whole of it
+     * when it has one - it names the failing constraint text and the rule it belongs to, which
+     * is exactly what the author needs and more than this shell could reconstruct ({@code D-6}:
+     * never second-guess the compiler's judgement). A {@code StackOverflowError} carries no
+     * message at all, so it gets its own wording rather than an empty one.
+     */
+    private static String promotionFailureMessage(Throwable e) {
+        if (e instanceof StackOverflowError) {
+            return "evaluating this definition overflowed the stack - check for a function or a "
+                    + "rule that calls itself without a base case";
+        }
+        return e.getMessage() == null
+                ? "an internal error occurred installing this snippet: " + e.getClass().getSimpleName()
+                : e.getMessage();
     }
 
     private <T> T withConsoleCaptured(Supplier<T> action) {
@@ -732,8 +780,20 @@ public final class RuleBase implements AutoCloseable {
      */
     private void compensate() {
         withConsoleCaptured(() -> {
-            kieServices.newKieBuilder(fileSystem, classLoader).buildAll();
-            container.updateToVersion(releaseId);
+            try {
+                kieServices.newKieBuilder(fileSystem, classLoader).buildAll();
+                container.updateToVersion(releaseId);
+            } catch (RuntimeException | StackOverflowError e) {
+                // post-M13 review X1. Compensation promotes too, so it evaluates the author's
+                // own constraints for a second time - and an already-live rule whose constraint
+                // throws (never the rejected one, which restore() has just taken back out)
+                // throws here as well. Letting that escape would undo the whole point of the
+                // catch that routed us here: the caller would see a raw throwable again, from
+                // the cleanup rather than from the attempt. The KieFileSystem is restored
+                // either way - only the promotion of that restoration is lost, and the next
+                // build promotes it.
+                LOG.debug("compensating promotion threw", e);
+            }
             return null;
         });
     }

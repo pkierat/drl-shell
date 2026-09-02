@@ -1,0 +1,454 @@
+= Post-M13 Code Review: A Seventh Whole-Tree Scan
+:doctype: book
+:toc: left
+:toclevels: 2
+:sectnums:
+:sectnumlevels: 2
+:icons: font
+:source-highlighter: rouge
+:revnumber: 1.0
+:revdate: 2026-09-02
+
+[abstract]
+--
+A seventh scan of every file under `src/main/java`, asking `docs/tasks/M8/post-M7-code-review
+.adoc`'s question for the seventh time - *what is wrong with the code that no story ever thought
+to promise?* - against the tree M13's own two fixes produced.
+
+Five findings, and one sentence explains all five: **an engine call this shell makes for a
+mechanical reason still runs the author's own code.** A promotion propagates facts into the
+constraint just added. A bound-zero flush propagates them into every constraint already there.
+A fire runs an `eval()` and a function body. Every one of those calls had been reasoned about as
+plumbing - "promote this", "propagate that", "count what fires" - and every one of them can
+therefore throw an exception that belongs to the author, in a place where the shell had no
+handler and no cleanup.
+
+The consequences run from cosmetic to fatal. `<<x1>>` is a `P-6` violation with a live ghost: a
+rule reported as *rejected*, over the words "Rule base and working memory unchanged", was
+installed in the `KieBase`, fired, and could be neither listed, inspected by name, dropped nor
+saved. `<<x2>>` leaks a transient query into the rule base permanently and re-throws it on every
+later pattern-addressed command. `<<x3>>` throws away the per-rule counts and consequence output
+of everything that already fired in the same `/fire`. `<<x4>>` **ends the process** - a DRL
+function that recurses without a base case raises a `StackOverflowError`, which is not a
+`RuntimeException`, and which therefore walked past `R3`'s own backstop. `<<x5>>` is the small
+one: `W2`'s scrub reached one of `/eval`'s two failure exits.
+--
+
+[NOTE]
+====
+*Authority.* This document is working material, not authority - `docs/constitution.adoc`,
+`docs/user-stories.adoc` and `docs/solution-design.adoc` govern, in that order. It is a findings
+register, in the shape `docs/tasks/M8/post-M7-code-review.adoc` established and the five
+subsequent scans continued.
+
+*Status: all five findings closed, 2026-09-02.* `X1`-`X5` are fixed, each marked closed in place
+below. No `docs/user-stories.adoc` amendment was needed: `P-6`, `P-8`, `P-10` and `US-24`'s own
+*"the temporary query is discarded, leaving no snippet behind"* already describe every behaviour
+restored. `mvn clean verify` is green **under both engine profiles** - 935 unit tests, 168
+Cucumber scenarios, 193 failsafe tests including the shaded-jar `ShadedJarIT` suite.
+
+*One residual is stated rather than fixed* - see `<<residual>>`.
+====
+
+[#method]
+== What this scan was, and what it was not
+
+*Subject.* The working tree as M13's own two fixes left it, `target/drlshell.jar` rebuilt
+from it. Every finding below was reproduced through that jar first, at a prompt, before any test
+was written and before any explanation was attempted.
+
+*Where the effort went.*
+
+. **Driving the jar with rule code that fails at runtime rather than at compile time.** Six
+  rounds have hammered on what happens when a snippet does not *compile*; almost nothing had
+  been asked about what happens when it compiles and then throws. The first probe - a function
+  dividing by zero, called from a constraint - produced `<<x1>>` immediately, and the same probe
+  moved to an `eval()`, to an ad-hoc `/query`, to `/facts`, `/delete --all` and `/eval` produced
+  the rest.
+. **Re-reading the three catch sites this project already has for engine exceptions**
+  (`RuleBase.build`'s phase one, `AgendaInspector.fire`'s two, `QueryRunner`'s two) and asking
+  what each one's *sibling* does. Two of the five findings are a guard present on one path of a
+  pair and absent on the other - the recurring shape M5, M8, M9, M10 and M12 each found at least
+  once, here for the sixth and seventh time.
+. **The `Error` hierarchy**, prompted by `<<x3>>`: once it was clear that `AgendaInspector`
+  enumerated exception *types*, the question "what can the author's code raise that is not an
+  exception at all" had an obvious answer and a two-line reproduction.
+
+*What this scan did not check.* Acceptance coverage per story - the milestone reviews do that.
+Performance. Concurrency. Engine behaviour beyond the one new constraint this round measured
+(`C-25`); nothing here revisits `C-1`-`C-24` by experiment.
+
+*Numbering.* `X1`-`X5`, `X` for this seventh scan - not a continuation of `R`, `S`, `T`, `U`, `V`
+or `W`, all closed sequences.
+
+[#x1]
+== X1 - a rejected rule stays live: phase two can throw, and a throw does not un-promote
+
+*Closed 2026-09-02.* `RuleBase.build` catches a throw out of `container.updateToVersion` and
+reports it as an ordinary `BuildFailure`, which is what makes `install`'s existing
+`restore()`/`compensate()` run. `RuleBase.compensate` catches too, since it promotes as well.
+
+*Reproduced against the jar.* A function that is fine for every argument but the one a live fact
+carries:
+
+[source,text]
+----
+drl> declare Person
+            name : String
+            age  : int
+        end
+drl> /insert Person(name = "A", age = 1)
+$1  Person(name="A", age=1)
+drl> function int boom(int n) { return 1 / (n - 1); }
+drl> rule "constraint-fn-throws"
+        when
+            Person(boom(age) > 0)
+        then
+            System.out.println("GHOST FIRED");
+        end
+Error: an internal error occurred processing: end (ConstraintEvaluationException: Error
+evaluating constraint 'boom(age) > 0' in [Rule "constraint-fn-throws" in shell/snippet-3.drl])
+- this is a bug, please report it.
+----
+
+Two things are wrong there, and the second is far worse than the first.
+
+*The message is wrong.* The author's own rule failed to evaluate; they are told it is a bug in
+the shell and asked to report it (`P-10`). It also names `shell/snippet-3.drl`, a file they
+never wrote (`W2`'s own boundary - see `<<x5>>`).
+
+*The state is wrong.* The rule is **live**:
+
+[source,text]
+----
+drl> /list --all
+ id   kind       status   headline
+ 1    type       active   declare Person
+ 2    function   active   function int boom(int n) { return 1 / (n - 1); }
+2 snippet(s)
+
+drl> /rules
+ id   name                     salience   agenda-group
+ ?    "constraint-fn-throws"   0
+
+drl> /insert Person(name = "B", age = 2)
+$2  Person(name="B", age=2)
+drl> /fire
+> GHOST FIRED
+1 rule(s) fired:
+  "constraint-fn-throws"  1
+
+drl> /rules "constraint-fn-throws"
+Warning: no such rule '"constraint-fn-throws"'
+drl> /drop rule "constraint-fn-throws"
+Error: Cannot drop rule "constraint-fn-throws": no such snippet
+----
+
+A rule that fires, that `/rules`' own summary lists with `?` for an id, that `/rules <name>`
+denies exists, that `/drop` cannot remove, that `/save` omits - so a saved file no longer
+reproduces the session - and that only `/reset` clears. This is `P-6` (*"failure never corrupts
+session state... a rejected snippet leaves the rule base and working memory exactly as they
+were"*) failing, under a rendered line that says in words that it has not: *"Snippet rejected.
+Rule base and working memory unchanged."*
+
+*The mechanism, measured rather than reasoned* (`RuntimeEvaluationFailureContractTest`):
+
+[cols="3,2", options="header"]
+|===
+| Engine call | Result
+
+| `container.updateToVersion` with a throwing constraint and a matching live fact | throws `ConstraintEvaluationException`
+| the resource, after that throw | **still promoted** - `getRule()` finds it
+| deleting the resource and rebuilding | clean
+|===
+
+`RuleBase.build` wrapped phase *one* in a `try/catch` from the beginning - `C-7`'s own thrown
+`NullPointerException` is why - and left phase two bare, because promotion reads as a mechanical
+step. It is not: promotion propagates every live fact into whatever the candidate added, which
+runs the author's constraint code. The throw escaped `build`, `install`, and `Shell.submitRule`
+alike, so `install`'s restore-and-compensate - the entire mechanism `D-2` documents and `P-6`
+depends on - was skipped, while the promotion it was meant to undo had already happened.
+
+*The fix is the one the existing protocol already implies.* A throw out of phase two becomes a
+`BuildFailure` carrying the engine's own message, which routes it into the rejection path that
+was always there. `compensate()` is guarded as well, and that half is not defensive padding: it
+promotes too, so an *already-live* rule whose constraint throws (never the rejected one -
+`restore()` has just taken that back out) would otherwise make the cleanup throw where the
+attempt did, putting the caller back where it started.
+
+[NOTE]
+====
+*A consequence worth stating, because it will look like a defect the first time it happens.* Once
+a rule with a throwing constraint is live and a fact it throws on is inserted, an *unrelated*
+later submission can be rejected with that rule's error - the promotion evaluates it too. That is
+honest (the session genuinely cannot be updated while that pairing exists) and `P-6` still holds:
+the unrelated snippet is not installed, and nothing else changes. Before this fix the same
+situation crashed out of `Shell.execute` instead.
+====
+
+[#x2]
+== X2 - a transient query survives its own `finally`, and poisons the session
+
+*Closed 2026-09-02.* `RuleBase.flushPropagation` swallows-and-logs, so the removal it precedes
+can complete; `QueryRunner.run` and `QueryRunner.matchFacts` catch around their own results read,
+exactly as `runNamed` and `evaluate` in the same class always have.
+
+*Reproduced against the jar,* same session as `<<x1>>`:
+
+[source,text]
+----
+drl> /query Person(boom(age) > 0)
+Error: an internal error occurred processing: /query Person(boom(age) > 0)
+(ConstraintEvaluationException: Error evaluating constraint 'boom(age) > 0'
+in [Rule "$adhoc$2" in shell/adhoc-2.drl]) - this is a bug, please report it.
+
+drl> /rules
+1 declared type, 1 query, 1 function, 0 globals, 0 imports
+----
+
+`US-24` promises *"the temporary query is discarded, leaving no snippet behind"*, and `D-10`
+repeats it. One query is left behind, and it stays for the session's life. It compounds: each
+later pattern-addressed command adds another, and the message accumulates them, because the
+leaked resources are evaluated again every time -
+
+[source,text]
+----
+drl> /facts Person(boom(age) > 0)
+Error: ... in [Rule "$addr$3" in shell/addr-3.drl] [Rule "$adhoc$2" in shell/adhoc-2.drl] ...
+drl> /delete --all Person(boom(age) > 0)
+Error: ... [Rule "$addr$3" ...] [Rule "$addr$4" ...] [Rule "$adhoc$2" ...] ...
+----
+
+*Two independent causes, and the second is the interesting one.*
+
+. **No `catch` around the results read.** `QueryRunner` has four methods that evaluate something
+  against the live session. `runNamed` catches `RuntimeException` around `getQueryResults` and
+  returns a rejection - its Javadoc even explains why. `evaluate` catches and returns
+  `EvalOutcome.Failed`. `run` and `matchFacts` catch nothing, so `/query <patterns>`, `/facts
+  <pattern>`, `/delete <pattern>`, `/delete --all <pattern>` and `/update <pattern>` all reached
+  `Shell.execute`'s backstop. Sixth instance of *a guard written for one path, and a second path
+  that reaches the same place* - and the two paths here are in the same file, sixty lines apart.
+. **The `finally` was defeated by its own removal.** Both methods do remove their resource in a
+  `finally`, with a comment promising exactly that: *"Removed always, including when reading the
+  results somehow fails above."* But `ruleBase.remove(path)` calls `RuleBase.install`, whose
+  first act is `flushPropagation()` - `session.fireAllRules(0)`, added by `U1` (M11) to close
+  `C-10` and `C-23`. A bound-zero fire fires nothing, but it *propagates*, and propagating
+  evaluates the same throwing constraint. So the cleanup threw where the attempt had thrown,
+  and the resource stayed. Measured directly: the removal itself is clean - it is only the flush
+  in front of it that objects.
+
+*The fix, in the place the call is made from, not the place it throws.* `flushPropagation` is a
+call this shell makes **on its own initiative**: nobody typed anything that asks for propagation,
+and it exists purely to satisfy two engine constraints. It must never be the reason an unrelated
+install or removal fails, so it now swallows and logs. Nothing is lost by that: whatever it
+would have propagated is propagated by the next real fire, which is where the author does get
+told about it - through `<<x3>>`'s own path.
+
+[#x3]
+== X3 - `/fire` calls its own report a bug, and throws away what already fired
+
+*Closed 2026-09-02.* `AgendaInspector.fire` catches `RuntimeException` and `StackOverflowError`
+beside the two named types, reporting them through the existing `FireResult.Threw`.
+
+*Reproduced against the jar.* Two rules over one fact - one prints and fires, the other's
+`eval()` throws:
+
+[source,text]
+----
+drl> /fire
+Error: an internal error occurred processing: /fire (RuntimeException:
+shell.Rule_eval$u45$throws1682546520Eval0Invoker@b973f055 :
+java.lang.ArithmeticException: / by zero) - this is a bug, please report it.
+----
+
+`EARLIER OUTPUT`, printed by the rule that *did* fire, is gone. So is its firing count. The
+activation was consumed - a following `/agenda` reports nothing pending - so the author is told
+neither what ran, nor what it printed, nor that anything ran at all, and re-firing will not
+reproduce it. That is `P-8` (*"nothing is truncated silently"*) as well as `P-10`.
+
+*The mechanism.* `AgendaInspector.fire` catches two types, both of which this project measured
+when it met them: `ConsequenceException` (`C-12`, M1) and `ConstraintEvaluationException` (`US-11`'s
+own hazard-3 work, M5, which itself was a review finding after the milestone plan predicted the
+wrong shape). An `eval()` that throws is a third: a plain `java.lang.RuntimeException` whose
+message opens with the generated invoker class and whose *cause* carries the author's own message.
+Neither catch matched, so the exception escaped - and with it the `byRule` map and the capture
+buffer, both of which were already populated with everything that had fired before the throw.
+
+*Third time this exact enumeration has been found short*, which is the reason the fix is a general
+catch rather than a third named type: `AgendaInspector` cannot enumerate what an arbitrary rule
+body can raise, and every exception raised inside `fireAllRules` is by construction the engine
+running the author's own code. `FireResult.Threw` is exactly the shape for that. The reported
+message prefers the cause's (`/ by zero`) over the outer one, so the generated invoker class -
+this shell's own build product - does not reach the author (`<<x5>>`'s boundary again).
+
+[#x4]
+== X4 - a runaway function ends the shell: an `Error` is not a `RuntimeException`
+
+*Closed 2026-09-02.* `Shell.execute`'s backstop catches `StackOverflowError` alongside
+`RuntimeException`, and `AgendaInspector.fire` reports one as an ordinary fire failure.
+
+*Reproduced against the jar,* and the reproduction is four ordinary lines:
+
+[source,text]
+----
+$ drlshell -f runaway.dsh
+Declared type Person(name: String)
+$1  Person(name="A")
+Defined function deep(n: int)  [snippet 2]
+Defined rule "so"  [snippet 3]
+Exception in thread "main" java.lang.StackOverflowError
+        at shell.Deep.deep(Deep.java:32)
+        ... 1024 more lines
+$ echo $?
+1
+----
+
+The process is gone, with every definition and every fact in it. `US-09` ships user-written
+functions; a function that recurses without a base case is an ordinary mistake, not an exotic
+one - and `US-21` gave this shell an interrupt for a runaway *loop* precisely because runaway
+rule code was expected.
+
+*The mechanism is one word in one `catch`.* `R3` (M8) added `Shell.execute`'s backstop after this
+project had met three raw throwables escaping it in shipped releases, and it catches
+`RuntimeException`. A `StackOverflowError` is an `Error`. It walked past the backstop, past
+`ScriptDriver`, past `DrlShell`, and out of `main`. Fourth throwable to escape `Shell.execute`
+in a shipped release, fifth counting `R3`'s own trigger - and the first that was not an exception,
+which is why the backstop built for exactly this class of defect did not catch it.
+
+*Deliberately this one `Error` and not `Error` generally.* A stack overflow is raised at a known
+boundary and leaves the JVM usable once the stack unwinds - measured: the session below it
+continues to work, facts and definitions intact. That is not something to assume of an
+`OutOfMemoryError` or a linkage failure, and catching those would trade a fatal-but-honest exit
+for a session in an unknown state.
+
+[#x5]
+== X5 - `W2` scrubbed one of two exits
+
+*Closed 2026-09-02.* One method (`QueryRunner.withoutScaffolding`) is applied at every failure
+exit of every method in that class; `DiagnosticMapper` removes the same resource path from a real
+snippet's own diagnostic.
+
+*Reproduced against the jar.* `W2` (M13) closed exactly this for a *rejection*. A runtime failure
+still had it:
+
+[source,text]
+----
+drl> /eval boom(1)
+Error evaluating 'boom(1)': [Error: boom(1): / by zero]
+[Near : {... java.util.Collections.singletonList((Object) (boom(1))) ....}]
+                                                 ^
+In Rule "$eval$1"
+----
+
+`QueryRunner.evaluate` has two failure exits - `EvalOutcome.Rejected` and `EvalOutcome.Failed` -
+and `W2` scrubbed the first. Seventh instance of *a guard written for one path, and a second path
+that reaches the same place*, this time with the two paths in the same method, eight lines apart.
+
+A runtime failure also carries two kinds of scaffolding a build failure does not: the **synthetic
+query name** (`$eval$1`, `$adhoc$3`, `$addr$7`) and the **in-memory resource path** it was written
+to (`shell/adhoc-3.drl`). Both are `ResourceNamer`'s inventions. After the fix:
+
+[source,text]
+----
+drl> /eval boom(1)
+Error evaluating 'boom(1)': [Error: boom(1): / by zero]
+[Near : {... boom(1) ....}]
+
+drl> /query Person(boom(age) > 0)
+Error: Error evaluating constraint 'boom(age) > 0'
+  at line 1
+      Person(boom(age) > 0)
+Snippet rejected. Rule base and working memory unchanged.
+----
+
+*The caret is dropped, not shifted.* The engine draws it under a character counted along a line
+this shell has just shortened by removing the wrapper. Shifting it would be guessing; leaving it
+points at the wrong character. Dropping it is the same *"degrade rather than claim a position that
+cannot honestly be claimed"* rule `DiagnosticMapper` already applies to a line outside a snippet's
+own text.
+
+*The rule name is kept where it is the author's own.* `DiagnosticMapper` removes
+`shell/snippet-3.drl` from `... in [Rule "adult" in shell/snippet-3.drl]` and leaves `[Rule
+"adult"]`, because after `<<x1>>` an evaluation failure can genuinely belong to a *different*
+rule than the one just submitted, and naming it is the only clue the author gets. `QueryRunner`
+removes the whole bracket, because there the name is synthetic too.
+
+[#residual]
+== One residual, stated rather than fixed
+
+`TextRenderer` renders a fire failure whose rule cannot be identified as `rule "unknown" threw:
+...`, which reads as though a rule is literally named `unknown`. That wording predates this round
+(`US-11`'s constraint path, M5, introduced the `"unknown"` sentinel) and `<<x3>>` now routes two
+more shapes through it, making it more visible without making it worse.
+
+It is left alone deliberately. Fixing it properly means making the rule name genuinely optional
+on `Outcome.FireFailed` and `Outcome.AgendaGroupFireFailed` and teaching both renderers about the
+absence - `rule "unknown"` is legal DRL, so a sentinel comparison in the renderer would silently
+mis-render a real rule with that name. That is a change to two records on the `Shell`/renderer API
+boundary for a wording blemish, with no defect behind it, which is exactly the trade `U2` and
+`T14` declined before.
+
+== Proposed order of work
+
+Recorded for the shape of the document; all five are closed.
+
+[cols="1,3,1,3", options="header"]
+|===
+| # | Finding | Cost | Note
+
+| 1 | `<<x1>>` a rejected rule stays live | ~35 lines + 1 test | `P-6`, with a firing ghost; must land before `<<x2>>`, which depends on the same protocol
+| 2 | `<<x2>>` a transient query survives its `finally` | ~30 lines + 3 tests | `US-24`'s own promise; two independent causes
+| 3 | `<<x3>>` `/fire` calls itself a bug and loses what fired | ~20 lines + 1 test | `P-8` as well as `P-10`
+| 4 | `<<x4>>` a runaway function ends the shell | ~2 lines + 2 tests | Fatal, and the cheapest fix of the five
+| 5 | `<<x5>>` `W2` scrubbed one of two exits | ~40 lines + 2 tests | Cosmetic beside the others; done last
+|===
+
+[#dod]
+== Definition of Done
+
+For each finding - all five were:
+
+* A test watched failing against the pre-fix code, for the intended reason (`P-2`). Verified by
+  stashing `src/main/java` alone and re-running the new tests: nine of them fail - five as
+  assertion failures naming the defect, three as the raw throwable escaping the test itself
+  (`StackOverflowError` twice, the `eval()` `RuntimeException` once), which is itself the finding,
+  and one on `/eval`'s leaked wrapper.
+* Reproduced against the shipped jar before any code was written, and re-driven against the
+  rebuilt jar afterwards (`P-3`).
+* `mvn clean verify` green **under both engine profiles** - 935 unit tests, 168 Cucumber
+  scenarios, 193 failsafe tests.
+* `docs/user-stories.adoc` amended for nothing. Every finding restores something already
+  accepted: `P-6` (`<<x1>>`, `<<x2>>`), `US-24`'s *"the temporary query is discarded, leaving no
+  snippet behind"* (`<<x2>>`), `P-8` and `P-10` (`<<x3>>`, `<<x5>>`), and the shell continuing to
+  exist (`<<x4>>`).
+* `docs/solution-design.adoc` amended where a finding touches a documented claim: `C-25` is new,
+  `D-2`'s own protocol diagram and prose now record that phase two can throw and that a throw
+  does not un-promote, and `D-10`'s `W2` box carries the widened scrub obligation. `CLAUDE.md`
+  carries the lessons a future author needs.
+
+*A characterization test, not only regression tests.* `RuntimeEvaluationFailureContractTest`
+(`engine` package) asserts *Drools*, not this project - the promotion throw, the resource staying
+promoted, the bound-zero flush throw, the clean-removal control, and all three fire-time shapes
+with the `ConsequenceException` control beside them. `ImportContractTest`'s and
+`QueryResourceRemovalContractTest`'s own discipline: a Drools upgrade that changes any row is
+noticed rather than silently relied on.
+
+== References
+
+*Principles.* `P-2` (`<<dod>>`), `P-3` (`<<method>>`), `P-6` (`<<x1>>`, `<<x2>>`), `P-8`
+(`<<x3>>`), `P-10` (all five), `P-11` (`<<x1>>` - a command surface that says "unchanged" must
+mean it).
+
+*Design.* `C-25` (new - this round's measurements), `C-10`/`C-23` (`<<x2>>` - what
+`flushPropagation` exists for), `C-12` (`<<x3>>` - the one fire-time shape that was measured),
+`D-2` (`<<x1>>`'s two-phase commit and its compensation), `D-6` (`<<x5>>`'s boundary), `D-10`
+(`<<x2>>`'s transient query, `<<x5>>`'s wrapper).
+
+*Stories.* `US-08`/`US-21` (`<<x3>>`'s `/fire`), `US-09` (`<<x4>>`'s functions, `<<x5>>`'s
+`/eval`), `US-11` (`<<x3>>`'s second catch, added there), `US-19`/`US-11b` (`<<x2>>`'s
+pattern addressing), `US-24` (`<<x2>>`'s own broken promise).
+
+*Documents.* `docs/tasks/M8/post-M7-code-review.adoc` (the first scan, and this one's shape, and
+`R3`'s backstop that `<<x4>>` walks past), `docs/tasks/M11/post-M10-code-review.adoc` (`U1`, whose
+`flushPropagation` `<<x2>>` turns on), `docs/tasks/M13/post-M12-code-review.adoc` (`W2`, which
+`<<x5>>` finishes).

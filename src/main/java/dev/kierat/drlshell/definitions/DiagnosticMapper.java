@@ -50,6 +50,10 @@ public final class DiagnosticMapper {
     private static final Pattern IMPORT_FAILURE =
             Pattern.compile("^Error importing\\s*:\\s*'([^']+)'\\s*$");
 
+    /** {@code  in shell/snippet-3.drl]} - the tail of the engine's own {@code [Rule "x" in <path>]} form. */
+    private static final Pattern SNIPPET_PATH_IN_BRACKETS = Pattern.compile(
+            "\\s+in\\s+(?:src/main/resources/)?" + ResourceNamer.PACKAGE + "/[^\\s\\]]+\\.drl\\]");
+
     private DiagnosticMapper() {
     }
 
@@ -98,13 +102,29 @@ public final class DiagnosticMapper {
      * not the compiler's judgement of any of them.
      */
     private static String translate(String message) {
-        Matcher importFailure = IMPORT_FAILURE.matcher(message);
+        String withoutOurOwnPath = withoutResourcePath(message);
+        Matcher importFailure = IMPORT_FAILURE.matcher(withoutOurOwnPath);
         if (!importFailure.matches()) {
-            return message;
+            return withoutOurOwnPath;
         }
         String name = importFailure.group(1);
         return name + " cannot be resolved. If it is your own class, put it on the session "
                 + "classpath first: /classpath add <path>";
+    }
+
+    /**
+     * The one other thing removed from a message, and it is removal, not translation (post-M13
+     * review {@code X5}): the in-memory resource path this shell wrote for a snippet.
+     *
+     * <p>A runtime evaluation failure names both the rule and the file - {@code Error evaluating
+     * constraint 'boom(age) > 0' in [Rule "adult" in shell/snippet-3.drl]}. The rule name is the
+     * author's own and stays; {@code shell/snippet-3.drl} is a path {@link ResourceNamer}
+     * invented, which appears in no text the author ever typed and which they cannot open, look
+     * at or act on. Same boundary as {@code W2}'s: what this shell injected comes out, the
+     * compiler's own judgement is untouched.
+     */
+    private static String withoutResourcePath(String message) {
+        return SNIPPET_PATH_IN_BRACKETS.matcher(message).replaceAll("]");
     }
 
     /**

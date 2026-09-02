@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Pattern;
 
 import org.drools.drl.ast.descr.AndDescr;
 import org.drools.drl.ast.descr.BaseDescr;
@@ -104,7 +105,8 @@ public final class QueryRunner {
 
         RuleBase.BuildResult result = ruleBase.add(path, content);
         if (result instanceof RuleBase.BuildResult.Rejected(var failures)) {
-            return new QueryOutcome.Rejected(failures, preamble.lineCount());
+            return new QueryOutcome.Rejected(
+                    withoutScaffolding(failures, queryName, null, null), preamble.lineCount());
         }
         try {
             QueryResults results = ruleBase.session().getQueryResults(queryName);
@@ -118,9 +120,21 @@ public final class QueryRunner {
                 rows.add(values);
             }
             return new QueryOutcome.Matched(columns, rows);
+        } catch (RuntimeException | StackOverflowError e) {
+            // post-M13 review X2. The patterns compiled; evaluating them against live facts is
+            // what threw - a constraint calling a function that divides by zero, say. Its two
+            // sibling paths in this same class ({@link #runNamed}, {@link #evaluate}) have
+            // always caught exactly this; the ad-hoc path and {@link #matchFacts} did not, so
+            // it reached Shell.execute's own backstop and the author was told their pattern was
+            // a bug in the shell. Reported as a rejection of the pattern they typed instead,
+            // unlocated (there is no line to blame - nothing failed to compile).
+            return new QueryOutcome.Rejected(
+                    List.of(evaluationFailure(e, queryName, path)), preamble.lineCount());
         } finally {
             // Removed always, including when reading the results somehow fails above - the
-            // synthetic resource must never outlive this one call.
+            // synthetic resource must never outlive this one call. That promise held only
+            // because RuleBase.flushPropagation stopped throwing (X2): this removal reaches it,
+            // and a throw there left the synthetic resource in the rule base for good.
             ruleBase.remove(path);
         }
     }
@@ -328,18 +342,29 @@ public final class QueryRunner {
 
         RuleBase.BuildResult result = ruleBase.add(path, content);
         if (result instanceof RuleBase.BuildResult.Rejected(var failures)) {
-            return new EvalOutcome.Rejected(withoutWrapper(failures, wrapped, expression.strip()), 1);
+            return new EvalOutcome.Rejected(
+                    withoutScaffolding(failures, queryName, wrapped, expression.strip()), 1);
         }
         try {
             QueryResults results = ruleBase.session().getQueryResults(queryName);
             var rows = results.iterator();
             Object value = rows.hasNext() ? rows.next().get("$result") : null;
             return new EvalOutcome.Evaluated(value);
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | StackOverflowError e) {
             // A function that throws at runtime surfaces here, not as a build failure - the
             // expression itself compiled fine, but a real function body can throw just as a
             // rule's consequence can.
-            return new EvalOutcome.Failed(e.getMessage());
+            //
+            // post-M13 review X5: W2 scrubbed the wrapper out of this method's OTHER exit only.
+            // A runtime failure still quoted it back - "[Near : {... java.util.Collections
+            // .singletonList((Object) (boom(1))) ....}]", and "In Rule \"$eval$1\"" underneath -
+            // so the fix W2 made for a rejection had to be made a second time, here, for a
+            // failure. Both exits scrub now, and both leave the compiler's own wording alone.
+            String message = e instanceof StackOverflowError
+                    ? "evaluating this expression overflowed the stack - check for a function "
+                            + "that calls itself without a base case"
+                    : withoutScaffolding(e.getMessage(), queryName, wrapped, expression.strip());
+            return new EvalOutcome.Failed(message);
         } finally {
             // Removed always, including when reading the result somehow fails above - the
             // synthetic resource must never outlive this one call.
@@ -353,25 +378,78 @@ public final class QueryRunner {
     }
 
     /**
-     * {@code failures}, with every mention of {@link #evalWrapper}'s own text replaced by the
-     * author's own expression (post-M12 review {@code W2}).
+     * A runtime evaluation failure, as a {@link RuleBase.BuildFailure} the existing rejection
+     * plumbing can carry (post-M13 review {@code X2}).
      *
-     * <p>Two forms are replaced: the wrapper built around the expression exactly as submitted,
-     * and the same wrapper around the stripped expression, since the engine sometimes echoes a
-     * normalized copy. Nothing else in the message is touched - not the wording, not the line,
-     * not the column: this removes text the shell added, it does not edit the compiler's
-     * judgement, which is the boundary {@code D-6} draws.
+     * <p>Line {@code 0} on purpose: nothing failed to <em>compile</em>, so there is no line in
+     * the author's own text to point at, and {@code DiagnosticMapper.mapSyntheticQuery} already
+     * degrades an out-of-range line to an unlocated diagnostic rather than inventing a
+     * position - the same rule it applies to an unresolvable import. The message is the
+     * engine's own, minus this class's own synthetic query name and resource path.
      */
-    private static List<RuleBase.BuildFailure> withoutWrapper(
-            List<RuleBase.BuildFailure> failures, String wrapped, String strippedExpression) {
-        String strippedWrapper = evalWrapper(strippedExpression);
+    private static RuleBase.BuildFailure evaluationFailure(Throwable thrown, String queryName, String path) {
+        String message = thrown instanceof StackOverflowError
+                ? "evaluating this pattern overflowed the stack - check for a function that "
+                        + "calls itself without a base case"
+                : withoutScaffolding(thrown.getMessage(), queryName, null, null);
+        return new RuleBase.BuildFailure(message == null ? thrown.getClass().getSimpleName() : message, path, 0, null);
+    }
+
+    /**
+     * {@code failures}, each message put through {@link #withoutScaffolding} (post-M12 review
+     * {@code W2}, widened by the post-M13 review's {@code X5}).
+     *
+     * <p>Every failure reaching a caller of this class was produced while building or
+     * evaluating a resource <em>this class</em> named and wrote, so every one of them can name
+     * scaffolding the author never typed - originally only {@link #evaluate}'s own wrapper, and
+     * as it turned out the synthetic query name and resource path as well.
+     */
+    private static List<RuleBase.BuildFailure> withoutScaffolding(List<RuleBase.BuildFailure> failures,
+            String queryName, String wrapped, String expression) {
         return failures.stream()
                 .map(failure -> new RuleBase.BuildFailure(
-                        failure.message()
-                                .replace(wrapped, strippedExpression)
-                                .replace(strippedWrapper, strippedExpression),
+                        withoutScaffolding(failure.message(), queryName, wrapped, expression),
                         failure.path(), failure.line(), failure.column()))
                 .toList();
+    }
+
+    /**
+     * {@code message} with every trace of this class's own scaffolding removed (post-M12 review
+     * {@code W2}, widened by the post-M13 review's {@code X5}): the synthetic query name and
+     * resource path every method here builds and discards, and - for {@link #evaluate} - the
+     * {@code singletonList((Object) (...))} wrapper it puts around the author's expression.
+     *
+     * <p>The boundary is the one {@code W2} drew and {@code D-6} requires: text <em>this shell
+     * injected</em> comes out, the compiler's own wording, line and column stay exactly as they
+     * were. An author who typed {@code /eval boom(1)} is told {@code boom(1): / by zero}, not
+     * about a rule named {@code $eval$1} in a file they never wrote.
+     *
+     * @param wrapped {@link #evalWrapper}'s own text, or {@code null} when the caller wrapped nothing
+     * @param expression the author's own expression, paired with {@code wrapped}
+     */
+    private static String withoutScaffolding(String message, String queryName,
+            String wrapped, String expression) {
+        if (message == null) {
+            return null;
+        }
+        String cleaned = message;
+        if (wrapped != null) {
+            cleaned = cleaned.replace(wrapped, expression).replace(evalWrapper(expression), expression);
+            if (!cleaned.equals(message)) {
+                // The engine draws a caret under the character it means, counted along a line
+                // this method has just shortened. Shifting it would be guessing; leaving it
+                // would point at the wrong character. It is dropped instead - the same "degrade
+                // rather than claim a position that cannot honestly be claimed" rule
+                // DiagnosticMapper already applies to a line outside the snippet's own text.
+                cleaned = cleaned.replaceAll("(?m)^[ \\t]*\\^[ \\t]*$\\R?", "");
+            }
+        }
+        String quotedName = Pattern.quote(queryName);
+        return cleaned
+                .replaceAll("\\s*in \\[Rule \"" + quotedName + "\"[^\\]]*\\]", "")
+                .replaceAll("(?m)^\\s*In Rule \"" + quotedName + "\"\\s*$", "")
+                .replaceAll("\\s*\\[Rule \"" + quotedName + "\"[^\\]]*\\]", "")
+                .stripTrailing();
     }
 
     /** What one {@link #evaluate} call produced - mapped to an {@code Outcome} by {@code EvalCommand}. */
@@ -451,7 +529,8 @@ public final class QueryRunner {
 
         RuleBase.BuildResult result = ruleBase.add(path, content);
         if (result instanceof RuleBase.BuildResult.Rejected(var failures)) {
-            return new MatchOutcome.Rejected(failures, preamble.lineCount());
+            return new MatchOutcome.Rejected(
+                    withoutScaffolding(failures, queryName, null, null), preamble.lineCount());
         }
         if (!rewrite.parsed()) {
             // The probe itself could not parse this text (rare: if our own probe cannot, the
@@ -469,6 +548,12 @@ public final class QueryRunner {
                 facts.add(row.get(rewrite.column()));
             }
             return new MatchOutcome.Matched(facts);
+        } catch (RuntimeException | StackOverflowError e) {
+            // post-M13 review X2, the same gap as {@link #run}'s: /delete, /update and /facts
+            // all address facts through this method, and a constraint that throws while it is
+            // evaluated was reported to the author as an internal error in the shell.
+            return new MatchOutcome.Rejected(
+                    List.of(evaluationFailure(e, queryName, path)), preamble.lineCount());
         } finally {
             // Removed always, including when reading the results somehow fails above - the
             // synthetic resource must never outlive this one call.

@@ -108,10 +108,10 @@ since `/facts <pattern>` is `PatternAddress`'s third caller and inherits the gua
 
 '''
 
-= The Tasks
+== The Tasks
 
 [#t1]
-== T1 Confirm `US-11b` needs no amendment
+=== T1 Confirm `US-11b` needs no amendment
 
 *Goal.* `P-1` requires this check even when the answer is "no amendment needed" - the same
 discipline every prior story's own `T1` established, here producing a smaller artifact than
@@ -129,7 +129,7 @@ story's existing scope, not an extension of it.
 *References.* `P-1`. `US-11b`, `US-20`.
 
 [#t2]
-== T2 `FactCodec`: a value slot given a comparison (D3)
+=== T2 `FactCodec`: a value slot given a comparison (D3)
 
 *Goal.* `/insert Person(name == "Ann")` today matches `construct`'s existing bare-call-shape
 check and is rejected with *"'Person(name == "Ann")' is not a valid expression - did you mean
@@ -151,8 +151,7 @@ top-level `==`/`!=`/`<=`/`>=` segment gets a new, correct one.
   pattern rather than a value.
 * `public static Optional<OperatorMismatch> firstRelationalSegment(String callShapeBody)`:
   scans `splitTopLevel(callShapeBody, ',')` for the first segment `relationalOperatorIndex`
-  finds one in, returning the segment text and - only for `==`, which has a clean single-
-  character fix - the corrected `=` form; `null` for `!=`/`<=`/`>=`, which do not.
+  finds one in, returning the segment text and - only for `==`, which has a clean single-character fix - the corrected `=` form; `null` for `!=`/`<=`/`>=`, which do not.
   `OperatorMismatch(String segment, @Nullable String corrected)` is a small new public record,
   shared with `<<t3>>`'s own mirror-image use.
 * `construct` gains one branch: when `callShapeBody(value)` is present and
@@ -181,7 +180,7 @@ the test asserts on the two substrings, not the exact sentence, the same style
 *References.* `P-2`, `P-10`, `P-11`. `D-16`. `US-11b`, `US-16`.
 
 [#t3]
-== T3 `FactCodec`: constraint-slot primitives
+=== T3 `FactCodec`: constraint-slot primitives
 
 *Goal.* The mirror image of `<<t2>>`, built here rather than inside `PatternAddress` because
 `bareEqualsIndex`/`splitTopLevel` - the primitives it needs - are already private to this class,
@@ -212,7 +211,7 @@ and `PatternAddress` (a different package: `shell` versus `shell.memory`) alread
 *References.* `P-17`. `D-16`. `US-11b`.
 
 [#t4]
-== T4 `PatternAddress`: a constraint slot given an assignment (D4)
+=== T4 `PatternAddress`: a constraint slot given an assignment (D4)
 
 *Goal.* `/delete Person(name = "Ann")` today reaches `QueryRunner.matchFacts`, which compiles
 the pattern into a real, throwaway synthetic query and lets the *real compiler* refuse it -
@@ -262,7 +261,7 @@ assigns"`/`"=="`/`"/delete's argument"`, and none of `"ERR"`, a line number, or 
 *References.* `P-2`, `P-6`, `P-10`, `P-11`. `D-10`. `US-11b`, `US-18`, `US-19`.
 
 [#t5]
-== T5 `FactsCommand`: `/facts <pattern>` (the `US-20` → `US-24` handoff)
+=== T5 `FactsCommand`: `/facts <pattern>` (the `US-20` → `US-24` handoff)
 
 *Goal.* `/facts Person(age < 18)` today returns a `NoOp` naming the gap as deferred - honest,
 and the third milestone plan in a row to have to record it. `US-20`'s own `NOTE` named the exact
@@ -314,7 +313,7 @@ fail (`P-2`): today it returns the "not supported yet" `NoOp`. After this task, 
 *References.* `P-2`, `P-6`, `P-10`, `P-11`. `D-10`. `US-11b`, `US-20`, `US-24`.
 
 [#t6]
-== T6 Cucumber acceptance suite
+=== T6 Cucumber acceptance suite
 
 *Goal.* The story is not done until its own scenarios run - written *first*, before `<<t2>>` to
 `<<t5>>`, and watched failing, exactly as every prior story's own final task was.
@@ -347,7 +346,7 @@ fail (`P-2`): today it returns the "not supported yet" `NoOp`. After this task, 
 '''
 
 [appendix]
-= Definition of Done for the Story
+== Definition of Done for the Story
 
 Beyond each task's own criteria, `US-11b` (and the `/facts <pattern>` handoff bundled with it)
 is done only when Part II of the constitution is satisfied.

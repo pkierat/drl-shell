@@ -252,11 +252,20 @@ public final class Shell implements AutoCloseable {
             result = pendingConfirmation != null
                     ? continueConfirmation(line)
                     : (buffer.isPending() ? continueBuffering(line) : classifyFresh(line));
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | StackOverflowError e) {
             // The backstop (R3, post-M7 code review) for every throw site on this path argued
             // unreachable and, at least once, wrong - see the class Javadoc above. Not a
             // licence to stop making that argument for a new throw site; see it made at each
             // one still below.
+            //
+            // StackOverflowError joined RuntimeException in the post-M13 review (X4): a DRL
+            // function that recurses without a base case is ordinary authoring, and an Error is
+            // not an Exception, so it walked past this backstop and ended the process - taking
+            // every definition and every fact with it, the fifth raw throwable this project has
+            // met escaping here and the first that was not a RuntimeException. Deliberately
+            // this one Error and not Error generally: a stack overflow is raised at a known
+            // boundary and leaves the JVM usable once the stack unwinds, which is not something
+            // to assume of an OutOfMemoryError or a linkage failure.
             result = Optional.of(new Outcome.InternalError(line.strip(), e));
         }
         result.ifPresent(this::updatePendingFlag);

@@ -1393,6 +1393,72 @@ reason is worth recording as much as the findings are.
   fixed*: an early parse failure still surfaces `[ERR 101] Line 3:65 ... in query`, which reaches
   `/query` and `/facts` identically and is the compiler's own text about a resource nobody wrote.
 
+**M14 (`docs/tasks/M14/`) is complete.** `docs/tasks/M14/post-M13-code-review.adoc` is a seventh
+whole-tree scan. Five findings, `X1`–`X5`, all fixed, and one sentence explains every one of them:
+**an engine call this shell makes for a mechanical reason still runs the author's own code.** Six
+rounds had hammered on what happens when a snippet does not *compile*; almost nothing had been
+asked about what happens when it compiles and then *throws*. The first probe — a function
+dividing by zero, called from a constraint — found the round's worst defect immediately. Recorded
+as `C-25`, measured against the raw engine (`RuntimeEvaluationFailureContractTest`).
+
+* **A rejected rule was live, fired, and could be neither listed, dropped nor saved (`X1`, a
+  direct `P-6` violation).** `container.updateToVersion` — phase two of every install (`D-2`) —
+  propagates every live fact into whatever the candidate added, which runs the author's own
+  constraint code, and **a promotion that throws still promotes**. `RuleBase.build` wrapped phase
+  *one* in a `try/catch` from the beginning (`C-7`'s own thrown `NullPointerException` is why) and
+  left phase two bare, because promotion reads as a mechanical step. The throw escaped `build`,
+  `install` and `Shell.submitRule` alike, so `install`'s restore-and-compensate — the entire
+  mechanism `D-2` documents and `P-6` depends on — never ran, while the promotion it was meant to
+  undo already had. The author saw *"an internal error occurred… this is a bug, please report
+  it"*, then *"Snippet rejected. Rule base and working memory unchanged"* — over a rule that
+  `/rules` listed with `?` for an id, that `/fire` fired, that `/rules <name>` denied existed,
+  that `/drop` refused as "no such snippet", that `/save` omitted, and that only `/reset` removed.
+  Phase two is caught now, reported as an ordinary `BuildFailure` so the existing rejection path
+  runs. **`compensate()` is guarded too, and that half is not padding:** it promotes as well, so
+  an *already-live* throwing rule would otherwise make the cleanup throw where the attempt did.
+* **A transient query survived its own `finally`, and the `finally` was defeated by the call it
+  makes to do the removal (`X2`).** `QueryRunner.run`/`matchFacts` remove their synthetic resource
+  in a `finally` whose comment promises *"removed always, including when reading the results
+  somehow fails"* — but `ruleBase.remove(path)` reaches `RuleBase.install`, whose first act is
+  `flushPropagation()`, and a bound-0 fire *propagates*, so it evaluated the same throwing
+  constraint and threw again. The `$adhoc$`/`$addr$` resource then stayed in the rule base for the
+  session's life, was counted by `/rules`, and re-threw on every later pattern-addressed command,
+  each one leaking another. Against `US-24`'s own *"the temporary query is discarded, leaving no
+  snippet behind"*. **`flushPropagation` swallows-and-logs now** — it is a call this shell makes on
+  its own initiative, for two engine constraints, and it must never be why an unrelated install or
+  removal fails; nothing is lost, since the next real fire propagates the same thing and *does*
+  tell the author. Second cause, independent: `run`/`matchFacts` had no `catch` around their
+  results read, where `runNamed` and `evaluate` in the same file always had one.
+* **`/fire` called the author's own rule a bug in the shell, and threw away everything that had
+  already fired (`X3`).** `AgendaInspector.fire` catches `ConsequenceException` (`C-12`) and
+  `ConstraintEvaluationException` (`US-11`'s hazard-3 work) — an `eval()` that throws is a third
+  shape, a plain `java.lang.RuntimeException` whose message opens with the generated invoker class
+  and whose *cause* carries the real message. Neither catch matched, so the exception escaped with
+  the `byRule` counts and the capture buffer, both already populated: a rule that fired and
+  printed was never reported at all, and its activation was consumed, so re-firing does not
+  reproduce it (`P-8`). **Third time this enumeration has been found short, which is why the fix
+  is a general catch rather than a third named type** — `AgendaInspector` cannot enumerate what an
+  arbitrary rule body raises, and every throw out of `fireAllRules` is by construction the engine
+  running the author's code.
+* **A DRL function that recurses without a base case ended the process (`X4`).** A
+  `StackOverflowError` is not a `RuntimeException`, so it walked past `R3`'s backstop (M8), past
+  `ScriptDriver`, past `DrlShell`, out of `main` — every definition and fact gone, exit 1. The
+  fifth raw throwable this project has met escaping `Shell.execute` in a shipped release, and the
+  first that was not an exception. `Shell.execute` and `AgendaInspector.fire` catch it now,
+  **deliberately this one `Error` and not `Error` generally**: a stack overflow is raised at a
+  known boundary and leaves the JVM usable once the stack unwinds (measured — the session below
+  keeps working), which is not something to assume of an `OutOfMemoryError`.
+* **`W2`'s scrub had reached one of `/eval`'s two failure exits (`X5`).** A *runtime* failure
+  still quoted the whole `singletonList((Object) (…))` wrapper and `In Rule "$eval$1"` underneath.
+  Two more kinds of shell-injected text ride on a runtime failure that a build failure does not
+  carry: the synthetic query name (`$adhoc$3`, `$addr$7`, `$eval$1`) and the in-memory resource
+  path (`shell/adhoc-3.drl`). One method (`QueryRunner.withoutScaffolding`) at every exit now, and
+  `DiagnosticMapper` removes the same resource path from a real snippet's diagnostic while
+  **keeping the rule name, which is the author's own** — after `X1` an evaluation failure can
+  belong to a different rule than the one just submitted, and naming it is the only clue there is.
+  When the wrapper is removed from a line the engine drew a caret under, the caret is *dropped,
+  not shifted*: after the edit it cannot honestly claim a position.
+
 Two things from M3 worth knowing before touching the introspection or
 confirmation layers again:
 
@@ -1539,7 +1605,22 @@ it bites:
   nothing and *preserves* the pending activation (measured — it is not the destructive
   `AgendaFilter` this project already rejected), so it needs no gate; the gated, *unbounded*
   version did, and its gate declining is what exposed `C-23` for three milestones. `/fire`
-  itself still never reasons about `C-10` at all.
+  itself still never reasons about `C-10` at all. **It does not throw, either (M14, `X2`):** a
+  bound-0 fire propagates, propagating evaluates the author's own constraints, and one of those
+  can throw — which used to make the flush the reason an unrelated install or *removal* failed,
+  defeating `QueryRunner`'s own cleanup `finally`. It swallows and logs; nobody asked for it, and
+  the next real fire propagates the same thing and does tell the author.
+- **The author's own rule code runs during a promotion and during a bound-0 fire, not only
+  during a fire** (`C-25`, M14) — and *a promotion that throws still promotes*. Three engine
+  calls this shell makes for reasons of its own (`container.updateToVersion`, `fireAllRules(0)`,
+  `fireAllRules()`) all execute arbitrary user code, so every one of them needs its own guard:
+  `RuleBase.build` (phase two → an ordinary `BuildFailure`, which is what makes `install`'s
+  restore-and-compensate run), `RuleBase.compensate` and `RuleBase.flushPropagation`
+  (swallow-and-log — neither is something the author asked for), `QueryRunner.run`/`matchFacts`
+  (around the results read, as `runNamed`/`evaluate` always did), and `AgendaInspector.fire`.
+  **A fire-time failure is not always one of the two named exception types:** an `eval()` throws
+  a plain `RuntimeException` (the real message on its *cause*), and a runaway function throws a
+  `StackOverflowError`, which no catch of `RuntimeException` sees at all.
 - **A rule's non-default `agenda-group`/`ruleflow-group` crashes the raw engine** — not because
   of the attribute itself, and not because a rule is "added after the session exists" (`C-11`,
   corrected M7): the real trigger is a *live session attached at update time*, only for the

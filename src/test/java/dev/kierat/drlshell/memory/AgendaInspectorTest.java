@@ -349,4 +349,99 @@ class AgendaInspectorTest {
             }
         }
     }
+
+    @Nested
+    @DisplayName("post-M13 review X3/X4: a fire-time failure that is neither a "
+            + "ConsequenceException nor a ConstraintEvaluationException")
+    class OtherFireTimeFailures {
+
+        private static final String THROWING_FUNCTION = """
+                package shell;
+                function int boom(int n) { return 1 / (n - 1); }
+                """;
+        private static final String RECURSIVE_FUNCTION = """
+                package shell;
+                function int deep(int n) { return deep(n + 1); }
+                """;
+
+        @Test
+        @DisplayName("an eval() that throws is Threw, not propagated - and everything that "
+                + "fired first, and everything it printed, is still reported (P-8)")
+        void anEvalThatThrowsIsReportedWithWhatAlreadyFired() throws Exception {
+            try (RuleBase ruleBase = new RuleBase()) {
+                addClean(ruleBase, "src/main/resources/shell/declare-person.drl", DECLARE_PERSON);
+                addClean(ruleBase, "src/main/resources/shell/function.drl", THROWING_FUNCTION);
+                addClean(ruleBase, "src/main/resources/shell/rule-prints.drl", """
+                        package shell;
+                        rule "prints"
+                            salience 10
+                        when
+                            Person()
+                        then
+                            System.out.println("EARLIER OUTPUT");
+                        end
+                        """);
+                addClean(ruleBase, "src/main/resources/shell/rule-eval.drl", """
+                        package shell;
+                        rule "eval-throws"
+                        when
+                            $p : Person()
+                            eval(boom($p.getAge()) > 0)
+                        then
+                        end
+                        """);
+
+                KieSession session = ruleBase.session();
+                session.insert(person(ruleBase.factType("Person").orElseThrow(), "Ann", 1));
+
+                FireResult result = AgendaInspector.fire(session, AgendaInspector.Bound.UNBOUNDED);
+
+                assertThat(result).isInstanceOfSatisfying(FireResult.Threw.class, threw -> {
+                    assertThat(threw.byRule())
+                            .as("the rule that did fire is still counted")
+                            .containsExactly(new RuleFiring("prints", 1));
+                    assertThat(threw.consequenceOutput())
+                            .as("and what it printed is still returned, not discarded with "
+                                    + "the exception")
+                            .contains("EARLIER OUTPUT");
+                    assertThat(threw.message())
+                            .as("the author's own cause, not the generated invoker class this "
+                                    + "shell's own build produced")
+                            .isEqualTo("/ by zero");
+                    assertThat(threw.message()).doesNotContain("Invoker@");
+                });
+            }
+        }
+
+        @Test
+        @DisplayName("a function that recurses without a base case is Threw, not a "
+                + "StackOverflowError thrown at the caller - an Error is not a RuntimeException")
+        void aStackOverflowIsReportedRatherThanPropagated() throws Exception {
+            try (RuleBase ruleBase = new RuleBase()) {
+                addClean(ruleBase, "src/main/resources/shell/declare-person.drl", DECLARE_PERSON);
+                addClean(ruleBase, "src/main/resources/shell/function.drl", RECURSIVE_FUNCTION);
+                addClean(ruleBase, "src/main/resources/shell/rule-deep.drl", """
+                        package shell;
+                        rule "deep"
+                        when
+                            Person()
+                        then
+                            System.out.println(deep(1));
+                        end
+                        """);
+
+                KieSession session = ruleBase.session();
+                session.insert(person(ruleBase.factType("Person").orElseThrow(), "Ann", 1));
+
+                FireResult result = AgendaInspector.fire(session, AgendaInspector.Bound.UNBOUNDED);
+
+                assertThat(result).isInstanceOfSatisfying(FireResult.Threw.class, threw ->
+                        assertThat(threw.message())
+                                .as("a StackOverflowError carries no message of its own, so one "
+                                        + "naming the likely cause is supplied")
+                                .contains("overflowed the stack"));
+            }
+        }
+    }
+
 }

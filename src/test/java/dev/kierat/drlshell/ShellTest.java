@@ -5198,4 +5198,163 @@ class ShellTest {
         }
     }
 
+
+    @Nested
+    @DisplayName("post-M13 review X1-X4: the engine throws while evaluating the author's own "
+            + "rule code")
+    class RuntimeEvaluationFailures {
+
+        /** A function every rule below calls: fine for any argument but 1, which divides by zero. */
+        private static final String BOOM = "function int boom(int n) { return 1 / (n - 1); }";
+
+        @Test
+        @DisplayName("X1: a rule whose constraint throws while it is promoted is rejected, and "
+                + "never goes live - P-6, and the rule base is what proves it, not the Outcome")
+        void aRuleWhoseConstraintThrowsIsRejectedAndNeverGoesLive() {
+            sessionWithAThrowingFunctionAndAMatchingFact();
+
+            Outcome result = shell.execute("""
+                    rule "ghost"
+                    when
+                        Person(boom(age) > 0)
+                    then
+                        System.out.println("GHOST FIRED");
+                    end
+                    """).orElseThrow();
+
+            assertThat(result)
+                    .as("the author's own rule failing to evaluate is not an internal error")
+                    .isInstanceOf(Outcome.Rejected.class);
+            assertThat(rulesOverview().rules())
+                    .as("P-6: a rejected snippet leaves the rule base exactly as it was - "
+                            + "before this fix the rule was live, fired, and could be neither "
+                            + "listed by /list, inspected by /rules <name>, dropped nor saved")
+                    .isEmpty();
+        }
+
+        @Test
+        @DisplayName("X2: an ad-hoc /query whose constraint throws is reported, and leaves no "
+                + "transient query behind (US-24: the temporary query is discarded)")
+        void anAdHocQueryWhoseConstraintThrowsLeavesNothingBehind() {
+            sessionWithAThrowingFunctionAndAMatchingFact();
+
+            Outcome result = shell.execute("/query Person(boom(age) > 0)").orElseThrow();
+
+            assertThat(result.isFailure())
+                    .as("reported as a failure of the pattern the author typed, not as "
+                            + "\"this is a bug, please report it\"")
+                    .isTrue();
+            assertThat(rulesOverview().queryCount())
+                    .as("the synthetic $adhoc$N resource is removed even when reading its "
+                            + "results throws - before this fix it leaked into the rule base, "
+                            + "was counted by /rules, and re-threw on every later command")
+                    .isZero();
+        }
+
+        @Test
+        @DisplayName("X5: and the rejection names neither the transient query nor the file this "
+                + "shell wrote for it - only the constraint the author typed")
+        void anAdHocQueryFailureNamesNoScaffolding() {
+            sessionWithAThrowingFunctionAndAMatchingFact();
+
+            Outcome result = shell.execute("/query Person(boom(age) > 0)").orElseThrow();
+
+            assertThat(result).isInstanceOfSatisfying(Outcome.Rejected.class,
+                    rejected -> assertThat(rejected.diagnostics())
+                            .extracting(Outcome.Diagnostic::message)
+                            .allSatisfy(message -> assertThat(message)
+                                    .as("$adhoc$3 and shell/adhoc-3.drl are this shell's own "
+                                            + "scaffolding - W2's boundary, applied to a second "
+                                            + "kind of failure")
+                                    .doesNotContain("$adhoc$")
+                                    .doesNotContain(".drl")
+                                    .contains("boom(age) > 0")));
+        }
+
+        @Test
+        @DisplayName("X2: a pattern-addressed command whose constraint throws is reported the "
+                + "same way - /facts is the second caller of the same transient-query path")
+        void aPatternAddressedCommandWhoseConstraintThrowsIsReported() {
+            sessionWithAThrowingFunctionAndAMatchingFact();
+
+            Outcome result = shell.execute("/facts Person(boom(age) > 0)").orElseThrow();
+
+            assertThat(result.isFailure()).isTrue();
+            assertThat(rulesOverview().queryCount()).isZero();
+        }
+
+        @Test
+        @DisplayName("X3: an eval() that throws at fire time is reported as a fire failure, "
+                + "and everything that did fire before it is still reported")
+        void anEvalThatThrowsIsReportedAsAFireFailure() {
+            sessionWithAThrowingFunctionAndAMatchingFact();
+            shell.execute("""
+                    rule "prints"
+                    when
+                        Person()
+                    then
+                        System.out.println("EARLIER OUTPUT");
+                    end
+                    """);
+            shell.execute("""
+                    rule "eval-throws"
+                    when
+                        $p : Person()
+                        eval(boom($p.getAge()) > 0)
+                    then
+                    end
+                    """);
+
+            Outcome result = shell.execute("/fire").orElseThrow();
+
+            assertThat(result).isInstanceOfSatisfying(Outcome.FireFailed.class, failed -> {
+                assertThat(failed.byRule())
+                        .as("P-8: what did fire is not thrown away with the exception")
+                        .extracting(Outcome.RuleFiring::ruleName)
+                        .contains("prints");
+                assertThat(failed.consequenceOutput())
+                        .as("nor is what it printed")
+                        .contains("EARLIER OUTPUT");
+            });
+        }
+
+        @Test
+        @DisplayName("X4: a consequence that overflows the stack fails the /fire, and the "
+                + "session survives - a StackOverflowError is not a RuntimeException")
+        void aStackOverflowInAConsequenceDoesNotEndTheSession() {
+            shell.execute("declare Person\n    age : int\nend");
+            shell.execute("function int deep(int n) { return deep(n + 1); }");
+            shell.execute("/insert Person(age = 1)");
+            shell.execute("""
+                    rule "deep"
+                    when
+                        Person()
+                    then
+                        System.out.println(deep(1));
+                    end
+                    """);
+
+            Outcome result = assertThatFireReturns();
+
+            assertThat(result.isFailure()).isTrue();
+            assertThat(shell.execute("/facts").orElseThrow())
+                    .as("the session is still usable afterwards")
+                    .isInstanceOf(Outcome.FactsListed.class);
+        }
+
+        private Outcome assertThatFireReturns() {
+            return shell.execute("/fire").orElseThrow();
+        }
+
+        private Outcome.RulesOverview rulesOverview() {
+            return (Outcome.RulesOverview) shell.execute("/rules").orElseThrow();
+        }
+
+        private void sessionWithAThrowingFunctionAndAMatchingFact() {
+            shell.execute("declare Person\n    age : int\nend");
+            shell.execute(BOOM);
+            shell.execute("/insert Person(age = 1)");
+        }
+    }
+
 }

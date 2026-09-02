@@ -6,7 +6,7 @@
 :sectnumlevels: 3
 :icons: font
 :source-highlighter: rouge
-:revnumber: 1.32
+:revnumber: 1.38
 :revdate: 2026-09-02
 
 [abstract]
@@ -27,6 +27,40 @@ running it - see <<constraints>>. Nothing in that section is inference.
 [cols="1,1,4",options="header"]
 |===
 | Version | Date | Change
+
+| 1.38 | 2026-09-02
+| **`docs/tasks/M14/post-M13-code-review.adoc`'s own seventh whole-tree scan closes all five of
+  its findings.** A seventh shape, and the one with the sharpest consequence the series has
+  produced: *an engine call this shell makes for a mechanical reason still runs the author's own
+  code, and every one of those calls had been reasoned about as plumbing.* Recorded as `<<c25>>`,
+  measured against the raw engine before any code. `X1`: `container.updateToVersion` - phase two
+  of every install (`<<d2>>`) - propagates every live fact into what the candidate added, so a
+  constraint that throws throws out of the promotion, and **the resource stays promoted anyway**.
+  Uncaught, that skipped `install`'s own `restore()`/`compensate()` entirely: a rule this shell
+  reported as *rejected*, over the words "Rule base and working memory unchanged", was live in the
+  `KieBase`, fired on the next `/fire`, and appeared in `/rules`' own summary while `/list`,
+  `/rules <name>`, `/drop` and `/save` all denied it existed - a direct `P-6` violation, and only
+  `/reset` removed it. `X2`: the same evaluation throws out of `RuleBase.flushPropagation`'s
+  bound-zero fire, which `QueryRunner`'s own `finally` reaches when it removes its transient
+  query - so the synthetic `$adhoc$`/`$addr$` resource leaked into the rule base permanently, was
+  counted by `/rules`, and re-threw on every later pattern-addressed command, against `US-24`'s
+  own "the temporary query is discarded, leaving no snippet behind"; and `run`/`matchFacts`
+  lacked the `catch` their siblings `runNamed`/`evaluate` in the same class have always had.
+  `X3`: `AgendaInspector.fire` named two exception types and an `eval()` produces a third (a plain
+  `RuntimeException`), so `/fire` answered with the `R3` backstop's "this is a bug, please report
+  it" *and discarded the per-rule counts and captured consequence output of everything that had
+  already fired in that same call* (`P-8`). `X4`: a DRL function recursing without a base case
+  raises a `StackOverflowError`, which is not a `RuntimeException` - it walked past every backstop
+  and **ended the process**, taking every definition and fact with it; the fifth raw throwable
+  this project has met escaping `Shell.execute`, and the first that was not an exception. `X5`:
+  `W2`'s scrub covered one of `/eval`'s two failure exits, so a runtime failure still quoted the
+  wrapper, and a runtime failure also names the synthetic query and the resource path this shell
+  wrote - now removed at every exit, and by `DiagnosticMapper` for a real snippet's own path
+  (`<<d10>>` carries the widened obligation). `mvn clean verify` green **under both engine
+  profiles** (935 unit tests, 168 Cucumber scenarios, 193 failsafe tests including `ShadedJarIT`).
+  No `docs/user-stories.adoc` amendment: `P-6`, `P-8`, `P-10` and `US-24` already describe every
+  behaviour restored. `:revnumber:` corrected in the same commit - it had read 1.32 since M12
+  while this table had reached 1.37.
 
 | 1.37 | 2026-09-02
 | **`docs/tasks/M13/post-M12-code-review.adoc`'s own sixth whole-tree scan closes both of its
@@ -2408,6 +2442,70 @@ Where enforced: `CrossKindNameContractTest` (`engine` package) - every pair, bot
 `RuleBase`, plus the cold-vs-live discrepancy; `ShellTest`'s own `CrossKindNames` covers the
 consequences through `Shell.execute`, including the two pairs that must *keep* superseding.
 
+[#c25]
+=== C-25 The author's own rule code runs during a promotion and during a bound-zero fire, not only during a fire
+
+Found by the post-M13 review (`X1`-`X4`), reproduced through the shipped jar before any code was
+written. Measured against the raw engine with the same probe shape `<<c23>>` used - a fresh
+`KieBuilder`'s `buildAll()` per change, promoted into one live `KieContainer`.
+
+*The constraint.* A rule's constraint is not evaluated only when someone fires. It is evaluated
+whenever the network propagates, and the shell forces propagation twice for reasons of its own:
+`container.updateToVersion` (phase two of every install - `<<d2>>`) propagates every live fact
+into whatever the candidate added, and `session.fireAllRules(0)` (`RuleBase.flushPropagation`,
+run before every install for `<<c10>>`/`<<c23>>`) propagates without firing. A constraint that
+throws - a function dividing by zero, a null dereference - therefore throws out of *those* calls,
+which no caller made in order to evaluate anything.
+
+[cols="3,2,3", options="header"]
+|===
+| Engine call | With a throwing constraint | The shape
+
+| `container.updateToVersion` | throws | `ConstraintEvaluationException`
+| ...and the resource | *stays promoted* | the rule is live, `getRule()` finds it
+| `fireAllRules(0)` (fact not yet propagated) | throws | `ConstraintEvaluationException`
+| removing the resource (nothing fired first) | clean | -
+| `fireAllRules()`, thrown consequence | throws | `ConsequenceException` (`<<c12>>`)
+| `fireAllRules()`, throwing `eval()` | throws | plain `java.lang.RuntimeException`
+| `fireAllRules()`, runaway recursion | throws | `java.lang.StackOverflowError`
+|===
+
+Two of these rows are the whole finding. **A promotion that throws still promotes** - so the
+shell's own two-phase commit reported a snippet as rejected while the rule was live, firing, and
+absent from `/list`, `/rules <name>`, `/drop` and `/save`. And **a bound-zero flush throws too** -
+so `QueryRunner`'s `finally`, which removes its transient query whatever happens, was defeated by
+the removal's own flush: the synthetic `$adhoc$`/`$addr$` resource stayed in the rule base for
+the rest of the session, counted by `/rules`, re-thrown by every later pattern-addressed command.
+
+The last two rows are the shapes an exception handler has to recognize. `<<c12>>` recorded the
+`ConsequenceException` wrapper, and `US-11`'s own hazard work added `ConstraintEvaluationException`;
+neither is what an `eval()` produces (a plain `RuntimeException` whose message opens with the
+generated invoker class - `shell.Rule_adult0Eval0Invoker@b973f055` - and whose *cause* carries the
+author's own message), and neither is what runaway recursion produces (an `Error`, which no catch
+of `RuntimeException` sees at all).
+
+*Therefore:* every engine call this shell makes on its own initiative is guarded where the guard
+belongs. `RuleBase.build` catches a throw out of phase two and reports it as an ordinary build
+failure, which is what makes `install`'s existing `restore()`/`compensate()` run;
+`RuleBase.compensate` and `RuleBase.flushPropagation` swallow-and-log, because neither is
+something the author asked for and neither may be the reason an unrelated operation fails;
+`QueryRunner.run`/`matchFacts` catch around their own results read, exactly as their siblings
+`runNamed`/`evaluate` always did; and `AgendaInspector.fire` catches `RuntimeException` and
+`StackOverflowError` beside the two named types, so what already fired in the same call - the
+per-rule counts, and the consequence output captured so far - is reported rather than discarded
+with the exception (`P-8`).
+
+*The general lesson.* `<<c23>>`'s was about a *gated* guard. This one is about *where* the
+author's code runs: a call made for a mechanical reason (promote this, propagate that) is still a
+call that executes arbitrary user code, and a failure it raises belongs to the author, not to the
+shell. Every one of these five sites had been reasoned about as plumbing.
+
+Where enforced: `RuntimeEvaluationFailureContractTest` (`engine` package) - the constraint itself
+and all four fire-time shapes, asserting *Drools*, not this project, so a Drools upgrade that
+changes any row is noticed. `ShellTest`'s own `RuntimeEvaluationFailures` covers what the shell
+does about it through `Shell.execute`; `AgendaInspectorTest` covers the two fire-time shapes at
+the component level.
+
 === What the spike confirmed
 
 Add, redefine, reject and remove were each exercised against a populated session:
@@ -2512,6 +2610,12 @@ for a Drools upgrade to break. `RuleBaseTest` is the exception: it tests this pr
 | <<c12>> - `fireAllRules(int)`'s bound signal and the `ConsequenceException` wrapper a
   thrown consequence surfaces as, both through `AgendaInspector` itself
 
+| `RuntimeEvaluationFailureContractTest`
+| <<c25>> - a constraint that throws throws out of the promotion and out of a bound-zero fire,
+  the resource staying promoted regardless, with the clean-removal control; and the two
+  fire-time shapes neither <<c12>> nor `US-11`'s hazard work names, an `eval()`'s plain
+  `RuntimeException` and a runaway function's `StackOverflowError`
+
 | `IncrementalRuleBaseTest` (`DeclaredTypeRegeneration`)
 | <<c13>>, <<c14>>, alongside <<c3>>/<<c6>> in the same nested class - a stale handle's
   `delete` is a silent no-op, retracting before the replace works cleanly, and an unrelated
@@ -2549,6 +2653,7 @@ phase 1   a fresh KieBuilder's buildAll() over the whole KieFileSystem       (C-
             ├─ throws ─────────────────────────▶ reject; nothing was attempted    (C-7)
             └─ Results has errors ─────────────▶ reject; nothing was promoted
 phase 2   container.updateToVersion(releaseId)
+            ├─ throws ─────────────────────────▶ COMPENSATE (as below)                (C-25)
             └─ returned Results has errors ────▶ COMPENSATE:
                                                   restore the resource's previous content
                                                   rebuild it, promote again,
@@ -2594,6 +2699,19 @@ compensates every rejection, not only phase two's - restoring each touched path'
 content (or deleting it, if the path was new) and rebuilding that restoration, so the
 builder's own internal state forgets the failed attempt as completely as the `KieFileSystem`
 does.
+
+*Phase two can throw, not only report - and a throw does not un-promote (<<c25>>).* Added by the
+post-M13 review (`X1`), and the second time this document's account of the protocol has had to be
+corrected by measurement rather than by reasoning. Phase one's throw was anticipated from the
+start (the paragraph above); phase two's was not, because promotion reads as a mechanical step.
+It is not: `updateToVersion` propagates every live fact into whatever the candidate added, which
+runs the author's own constraint code, and a constraint that throws throws out of it. Measured:
+the resource stays promoted anyway. Uncaught, that skipped the compensation entirely - so a
+snippet this shell reported as *rejected* was live in the `KieBase`, fired, and could be neither
+listed, inspected by name, dropped nor saved, and only `/reset` removed it. `build` now catches it
+and reports it as an ordinary failure, which is what routes it into the compensation above; and
+`compensate` itself catches, since it promotes too and an *already-live* throwing rule would
+otherwise make the cleanup throw where the attempt did.
 
 *Why not a full rebuild instead,* now that incremental has turned out to need compensation?
 Because a full `buildAll` rebuilds the resources holding declarations, and <<c6>> shows that
@@ -2959,6 +3077,20 @@ parse fails early enough that the wrapper never reaches the message, the engine'
 coordinates (`[ERR 101] Line 3:65 ... in query`) still describe a resource the author did not
 write - which reaches `/query` and `/facts` identically, so it is not `/eval`'s to fix and
 rewriting engine coordinates generally would be a `<<d6>>` reversal.
+
+*Widened by the post-M13 review (`X5`), because `W2` had scrubbed one exit of two.*
+`QueryRunner.evaluate` has two failure exits - a build rejection and a *runtime* failure - and
+only the first was scrubbed, so `/eval boom(1)`, where `boom` throws, still answered with the
+whole wrapper and `In Rule "$eval$1"` underneath. The scrub is now one method
+(`withoutScaffolding`) applied at every exit of every method here, and it removes two further
+kinds of shell-injected text besides the wrapper: **the synthetic query name** (`$adhoc$3`,
+`$addr$7`, `$eval$1`) and **the in-memory resource path** it was written to
+(`shell/adhoc-3.drl`), both of which a runtime evaluation failure names. `DiagnosticMapper`
+removes the same resource path from a *snippet's* own diagnostic for the identical reason - the
+rule name there is the author's own and stays; the file name is one `ResourceNamer` invented.
+One further consequence, worth stating because it is a deliberate loss: when the wrapper is
+removed from a line the engine had drawn a caret under, the caret is dropped rather than shifted,
+since after the edit it can no longer honestly claim a position.
 ====
 
 [#d11]

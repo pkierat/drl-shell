@@ -644,6 +644,30 @@ class QueryRunnerTest {
         }
 
         @Test
+        @DisplayName("post-M13 review X5: a runtime failure does not leak the wrapper either - "
+                + "W2 scrubbed the rejection exit only, and this is the other one")
+        void aRuntimeFailureDoesNotLeakTheSyntheticWrapper() {
+            try (RuleBase ruleBase = functionsRuleBase()) {
+                QueryRunner.EvalOutcome result = QueryRunner.evaluate(ruleBase, "boom()");
+
+                assertThat(result).isInstanceOfSatisfying(QueryRunner.EvalOutcome.Failed.class,
+                        failed -> {
+                            assertThat(failed.message())
+                                    .as("the wrapper, the cast, and the synthetic query name are "
+                                            + "all text this shell injected")
+                                    .doesNotContain("singletonList")
+                                    .doesNotContain("java.util.Collections")
+                                    .doesNotContain("$eval$");
+                            assertThat(failed.message())
+                                    .as("the author's own expression, and the compiler's own "
+                                            + "wording about it, both survive - a scrub that "
+                                            + "took too much would fail here")
+                                    .contains("boom");
+                        });
+            }
+        }
+
+        @Test
         @DisplayName("every call removes its transient resource, success or failure (D-10)")
         void everyCallRemovesItsTransientResource() {
             try (RuleBase ruleBase = functionsRuleBase()) {
