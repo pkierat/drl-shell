@@ -87,7 +87,7 @@ final class RulesCommand implements ShellCommand {
     private Outcome detail(String name) {
         return inspector.rule(name)
                 .<Outcome>map(rule -> {
-                    Optional<Snippet> snippet = snippetStore.activeByName(name);
+                    Optional<Snippet> snippet = snippetStore.activeByName(SnippetKind.RULE, name);
                     Integer snippetId = snippet.map(s -> s.id().value()).orElse(null);
                     String source = snippet.map(Snippet::verbatimSource).orElse("");
                     return new Outcome.RuleDetailShown(snippetId, rule.name(), rule.salience(), rule.agendaGroup(),
@@ -97,6 +97,6 @@ final class RulesCommand implements ShellCommand {
     }
 
     private @Nullable Integer snippetIdOf(String ruleName) {
-        return snippetStore.activeByName(ruleName).map(s -> s.id().value()).orElse(null);
+        return snippetStore.activeByName(SnippetKind.RULE, ruleName).map(s -> s.id().value()).orElse(null);
     }
 }

@@ -38,10 +38,13 @@ import dev.kierat.drlshell.engine.RuleBase;
  *
  * <ul>
  * <li><b>A fact inserted but never fired over is matched twice</b> by the first query later
- * added for it - the same lazy-propagation defect that affects a rule, reaching a query too.
- * {@link #run} therefore primes before {@link RuleBase#add}, via the exact same
- * {@code Runnable} a rule installation already uses, rather than a second,
- * independently-maintained safety check.
+ * added for it ({@code C-10}) - and, worse, that query resource can then never be removed again
+ * ({@code C-23}), which is what a transient query below is always about to do. Neither is this
+ * class's own concern any more: {@code RuleBase.flushPropagation} runs before every install,
+ * unconditionally, so {@link RuleBase#add} below is already safe by the time it is reached. It
+ * used to be, via a {@code Runnable} every caller had to remember to thread through - removed
+ * by the post-M10 review's own {@code U1}, which found the guard it carried was gated, and
+ * silently skipped in exactly the sessions that needed it.
  * <li><b>{@code QueryResults.getIdentifiers()}'s order is not declaration order.</b> It
  * tracks the identifier names themselves (consistent with an unordered, hash-keyed
  * collection internally), not their position in the pattern text. Column order is instead
@@ -88,13 +91,10 @@ public final class QueryRunner {
     }
 
     /**
-     * @param primeIfSafe must be called immediately before {@link RuleBase#add}, never
-     *         skipped and never reordered - avoids the fact-matched-twice hazard described
-     *         above
      * @param preamble the same preamble policy {@code Shell} applies to a rule resource
      * @param patterns the user's own, unparsed LHS text
      */
-    public static QueryOutcome run(RuleBase ruleBase, Runnable primeIfSafe,
+    public static QueryOutcome run(RuleBase ruleBase,
             PreambleBuilder.Preamble preamble, String patterns) {
         Rewrite rewrite = rewrite(patterns);
         int n = SEQUENCE.incrementAndGet();
@@ -102,7 +102,6 @@ public final class QueryRunner {
         String path = ResourceNamer.syntheticPath("adhoc-%d.drl".formatted(n));
         String content = "%squery \"%s\"()%n%s%nend%n".formatted(preamble.text(), queryName, rewrite.lhsText());
 
-        primeIfSafe.run();
         RuleBase.BuildResult result = ruleBase.add(path, content);
         if (result instanceof RuleBase.BuildResult.Rejected(var failures)) {
             return new QueryOutcome.Rejected(failures, preamble.lineCount());
@@ -308,17 +307,28 @@ public final class QueryRunner {
      *
      * <p>No preamble beyond the package line: an expression is evaluated in the session's
      * <em>type</em> context (declared types, functions), never against a particular global.
+     *
+     * <p><b>A rejection's own message has the wrapper scrubbed out of it before it leaves this
+     * method (post-M12 review {@code W2}).</b> The wrapper is text <em>this shell</em> injected;
+     * the author typed {@code nosuchthing} and was told about
+     * {@code java.util.Collections.singletonList((Object) (nosuchthing))} and
+     * {@code java.lang.Object.nosuchthing()}. That is the same class of leak {@code US-11b}
+     * closed for {@code /delete}, and the ad-hoc {@code /query} path one method away already
+     * gets right. Only the scaffolding is removed - the compiler's own judgement, and its own
+     * line and column, are passed through exactly as {@code D-6} and {@code DiagnosticMapper}'s
+     * own "messages pass through unchanged" discipline require.
      */
     public static EvalOutcome evaluate(RuleBase ruleBase, String expression) {
         int n = SEQUENCE.incrementAndGet();
         String queryName = "$eval$" + n;
         String path = ResourceNamer.syntheticPath("eval-" + n + ".drl");
-        String content = "package %s;%nquery \"%s\"()%n    $result : Object() from java.util.Collections.singletonList((Object) (%s))%nend%n"
-                .formatted(PACKAGE, queryName, expression);
+        String wrapped = evalWrapper(expression);
+        String content = "package %s;%nquery \"%s\"()%n    $result : Object() from %s%nend%n"
+                .formatted(PACKAGE, queryName, wrapped);
 
         RuleBase.BuildResult result = ruleBase.add(path, content);
         if (result instanceof RuleBase.BuildResult.Rejected(var failures)) {
-            return new EvalOutcome.Rejected(failures, 1);
+            return new EvalOutcome.Rejected(withoutWrapper(failures, wrapped, expression.strip()), 1);
         }
         try {
             QueryResults results = ruleBase.session().getQueryResults(queryName);
@@ -335,6 +345,33 @@ public final class QueryRunner {
             // synthetic resource must never outlive this one call.
             ruleBase.remove(path);
         }
+    }
+
+    /** {@code /eval}'s own {@code D-10} scaffolding around the author's expression - built once, scrubbed once. */
+    private static String evalWrapper(String expression) {
+        return "java.util.Collections.singletonList((Object) (%s))".formatted(expression);
+    }
+
+    /**
+     * {@code failures}, with every mention of {@link #evalWrapper}'s own text replaced by the
+     * author's own expression (post-M12 review {@code W2}).
+     *
+     * <p>Two forms are replaced: the wrapper built around the expression exactly as submitted,
+     * and the same wrapper around the stripped expression, since the engine sometimes echoes a
+     * normalized copy. Nothing else in the message is touched - not the wording, not the line,
+     * not the column: this removes text the shell added, it does not edit the compiler's
+     * judgement, which is the boundary {@code D-6} draws.
+     */
+    private static List<RuleBase.BuildFailure> withoutWrapper(
+            List<RuleBase.BuildFailure> failures, String wrapped, String strippedExpression) {
+        String strippedWrapper = evalWrapper(strippedExpression);
+        return failures.stream()
+                .map(failure -> new RuleBase.BuildFailure(
+                        failure.message()
+                                .replace(wrapped, strippedExpression)
+                                .replace(strippedWrapper, strippedExpression),
+                        failure.path(), failure.line(), failure.column()))
+                .toList();
     }
 
     /** What one {@link #evaluate} call produced - mapped to an {@code Outcome} by {@code EvalCommand}. */
@@ -398,12 +435,9 @@ public final class QueryRunner {
      * than {@link #run}: exactly one base pattern, no {@code and}/{@code or}/{@code not}/
      * {@code exists} - "which fact does a join address" has no answer this class could invent.
      *
-     * @param primeIfSafe the same fact-matched-twice guard {@link #run} already requires -
-     *         called immediately before {@link RuleBase#add}, never skipped and never
-     *         reordered
      * @param pattern the user's own, unparsed constraint text - one pattern
      */
-    public static MatchOutcome matchFacts(RuleBase ruleBase, Runnable primeIfSafe,
+    public static MatchOutcome matchFacts(RuleBase ruleBase,
             PreambleBuilder.Preamble preamble, String pattern) {
         AddressRewrite rewrite = addressRewrite(pattern);
         if (rewrite.parsed() && !rewrite.addressable()) {
@@ -415,7 +449,6 @@ public final class QueryRunner {
         String path = ResourceNamer.syntheticPath("addr-%d.drl".formatted(n));
         String content = "%squery \"%s\"()%n%s%nend%n".formatted(preamble.text(), queryName, rewrite.lhsText());
 
-        primeIfSafe.run();
         RuleBase.BuildResult result = ruleBase.add(path, content);
         if (result instanceof RuleBase.BuildResult.Rejected(var failures)) {
             return new MatchOutcome.Rejected(failures, preamble.lineCount());

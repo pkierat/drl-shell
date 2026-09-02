@@ -79,6 +79,23 @@ final class SessionFixture implements AutoCloseable {
         return container.updateToVersion(releaseId);
     }
 
+    /**
+     * The rebuild protocol {@link RuleBase} itself uses (C-8's own fix): a brand new
+     * {@code KieBuilder}'s {@code buildAll()} over the whole file system, promoted into the one
+     * live {@code KieContainer} - never {@link #incrementalBuild}'s single-resource phase-one
+     * build, and never a second {@code KieContainer}, which would leave {@link #session}
+     * belonging to the one just discarded.
+     *
+     * <p>A test whose subject is what a <em>live</em> session sees after a resource is added or
+     * removed has to use this rather than {@link #buildAll}: the two phases are separate here
+     * precisely so {@link BuildErrorPhaseTest} can assert on them separately, but a test about
+     * live-session behaviour wants the whole protocol in one call, exactly as the shell runs it.
+     */
+    Results rebuildAndPromote() {
+        builder = kieServices.newKieBuilder(fileSystem).buildAll();
+        return container.updateToVersion(releaseId);
+    }
+
     KieSession newSession() {
         session = container.newKieSession();
         return session;

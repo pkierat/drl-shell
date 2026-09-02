@@ -226,10 +226,12 @@ construct behaves like its neighbour, because **the three do not**:
 
 * **A function is the cheapest construct this shell installs, cheaper even than an import.**
   `Shell.submitFunction` carries no preamble beyond the package line (`declarePreamble()`,
-  reused as-is) and calls `primeAgendaIfSafe()` *never* — verified directly that adding a
-  function resource with an unfired fact present and a matching rule already installed does
-  not retrigger `C-10`, because a function introduces no new left-hand side for a fact to be
-  matched against. **`US-10` confirmed the prediction the other way**: a named query *does*
+  reused as-is) and, as shipped, primed *never* — verified directly that adding a function
+  resource with an unfired fact present and a matching rule already installed does not
+  retrigger `C-10`, because a function introduces no new left-hand side for a fact to be
+  matched against. (Since M11's `U1` the distinction no longer exists in code: `RuleBase`
+  flushes before every install regardless. The measurement stands; the special case is gone.)
+  **`US-10` confirmed the prediction the other way**: a named query *does*
   add a left-hand side, and needed the opposite fix.
 * **Redefining a function does not retroactively re-fire, and the story was wrong until it was
   amended.** `docs/user-stories.adoc`'s original "Redefine a function" scenario said rules
@@ -262,8 +264,9 @@ things to know:
   caller that installs a permanent, user-named resource. Measured directly: without priming,
   a fact inserted but never fired over is reported *twice* in the query's own
   `getQueryResults` — visible on the very first read, before any rule is even involved — and a
-  rule added afterward matching the same fact then double-fires too. `Shell.submitQuery` calls
-  `primeAgendaIfSafe()` unconditionally before every build, `submitRule`'s own placement.
+  rule added afterward matching the same fact then double-fires too. `Shell.submitQuery` primed
+  unconditionally before every build, `submitRule`'s own placement; since M11's `U1` the flush
+  lives in `RuleBase.install` and no `submit*` method mentions priming at all.
   **The general lesson, stated plainly because two stories in a row turned on it:** whether a
   new construct needs `C-10`'s priming is not inferable from a neighbouring construct's own
   answer — `US-09`'s function needed none, `US-10`'s query needed it unconditionally, and both
@@ -727,15 +730,16 @@ things to know:
   fire) flushes the network's lazy propagation without firing anything, after which
   `((InternalAgenda) session.getAgenda()).peekNextRule()` answers non-destructively — measured
   directly, before finding that `solution-design.adoc`'s own `US-21` section had already
-  recorded rejecting exactly this trade once, for `primeAgendaIfSafe`'s own narrower question.
+  recorded rejecting exactly this trade once, for the then-current `primeAgendaIfSafe`'s own
+  narrower question.
   Re-deciding it differently here would leave this project with two contradictory answers to
   "is `kie-internal` worth it for an approximate pending signal" a few hundred lines apart. What
   shipped instead: a `boolean` flag on `Shell`, updated centrally in `Shell.execute` by
   pattern-matching the returned `Outcome` (a working-memory mutation sets it, a fully-consumed
   `/fire` clears it, a bare rule/query definition alone leaves it unchanged — extending it to
   cover that last case would fire on every rule definition regardless of whether any live fact
-  could match it, worse noise than the gap it closes, the same trade-off `primeAgendaIfSafe`'s
-  own residual gap already accepts). `InteractiveDriver` decorates the prompt with it, computed
+  could match it, worse noise than the gap it closes). `InteractiveDriver` decorates the prompt
+  with it, computed
   fresh every loop iteration, never cached.
 * **A dumb `Terminal` does not echo the literal prompt text `readLine(prompt)` is given at
   all** — measured writing this story's own `InteractiveDriverTest` case: it substitutes a fixed
@@ -858,8 +862,9 @@ correction predicted. Five things to know:
   failing test, not predicted: Phreak's own propagation is lazy for a fact inserted against an
   *already-existing* rule too, not only for a rule added after a fact (`C-10`'s own narrower
   shape), so a match is invisible to the listener until something forces evaluation. Bound `0`
-  is the same genuine no-op `AgendaInspector.Bound.of(0)`/`Shell.primeAgendaIfSafe` already
-  rely on — nothing ever fires because of it.
+  is the same genuine no-op `AgendaInspector.Bound.of(0)` already relies on — nothing ever fires
+  because of it. **M11's `U1` made this the project's one priming primitive**: the same call is
+  what `RuleBase.flushPropagation` runs before every install, closing `C-10` and `C-23` both.
 * **`Outcome.SessionRefreshed(inner, refiredEligibleCount)` wraps rather than extends
   `Defined`/`Replaced`, the identical shape `Outcome.EditSubmitted` (US-13) already established
   for "an existing outcome plus one more fact the caller needs."** Touching either of those
@@ -1218,18 +1223,175 @@ built the tool that would have prevented it and simply never reached for it in t
   could reach the recovery path and applies to `FactHandleRegistry` silently, the same "argument,
   not a reproduction" standard `R9` itself shipped under.
 * **A genuine, more severe, unrelated defect was found and left open — documented, not fixed,
-  in `T10`'s own closing note.** `/delete --all <pattern>`, and by the same code path `/update
-  <pattern>`/`/facts <pattern>`, crash with a raw `NullPointerException`
+  in `T10`'s own closing note. M11 closed it; see below.** `/delete --all <pattern>`, and by the
+  same code path `/update <pattern>`/`/facts <pattern>`, crash with a raw `NullPointerException`
   (`SegmentMemory$SegmentPrototype.getNodesInSegment()` returning `null`) whenever a *different*,
   sibling rule has a live match that has never once had Phreak's own lazy propagation forced —
-  not an edge case, ordinary usage (two unrelated declared types, one with unfired pending work,
-  a scoped pattern delete on the other). Reproduced independently against the pre-session jar
-  (commit `6f148aa`, by stashing every M10 change and re-running the identical transcript), so
-  it is not a regression this milestone introduced; almost certainly `C-10`-adjacent —
-  `PatternAddress.resolve`'s own `primeIfSafe` is the identical conservative check
-  `Shell.primeAgendaIfSafe` already makes elsewhere, and judges priming unsafe here for the same
-  reason it sometimes does there. `R3`'s backstop catches it, so no session is lost — but it is
-  real, and it is the next thing to investigate, not a rare corner.
+  not an edge case, ordinary usage. Reproduced independently against the pre-session jar (commit
+  `6f148aa`), so it is not a regression M10 introduced. Its guess that this is `C-10`-adjacent was
+  right; everything else about the diagnosis was not — it is `C-23`, the throw is in the
+  *removal*, and the reach is four commands. See M11.
+
+**M11 (`docs/tasks/M11/`) is complete.** `docs/tasks/M11/post-M10-code-review.adoc` is a fourth
+whole-tree scan, asking the same question a fourth time. Three findings, `U1`–`U3`, all fixed. It
+closes `T10`'s own open half, and it found a fourth recurring shape — the **inverse** of the one
+M5, M8, M9 and M10 each found. Those were all *a guard written for one path, and a second path
+that reaches the same place*. This one is **one guard, present and correctly ordered at every
+call site, that declined to run**; a scan looking only for missing call sites would never have
+found it.
+
+* **`C-23`: a query resource installed while the session holds un-propagated inserts can never
+  be removed again — and `C-10`'s own gate is what put it there (`U1`).** `Shell.primeAgendaIfSafe`
+  closed `C-10` with an *unbounded* `fireAllRules()`, which genuinely can fire what nobody asked
+  for, so it was gated behind `safeToPrimeUnconditionally()` — a text scan that skipped priming
+  whenever any live fact's type was so much as mentioned in an active rule. Its own Javadoc named
+  the residual gap and priced it: `C-10` stays open in that overlap, a double count, acceptable.
+  **The price was wrong.** That overlap is exactly where a query resource gets installed
+  un-propagated, and removing one throws a raw `NullPointerException` out of `drools-core` past
+  every guard this shell has. Four commands reach it — `/delete --all <pattern>`/`/update
+  <pattern>`/`/facts <pattern>` (`T10`'s own three, one code path), `/query <patterns>` (a
+  different method), `/drop query "q"` (a *permanent* user-named query, an unrelated command), and
+  **`global <type> <name>`, an ordinary definition**, which reaches it only because declaring a
+  global rewrites every active *query* resource under the new preamble (`D-3`) and a rewrite is a
+  remove-plus-add. `Shell.submitGlobal`'s own Javadoc had argued it needed no priming, correctly,
+  about `C-10` — and said nothing about the constraint nobody had measured.
+* **Two things about `C-23` that the crash's own stack trace actively misleads about, both
+  measured.** *The damage is done at add time, not removal time* — the identical bound-0 flush
+  that prevents it entirely when run before the add repairs nothing at all when run before the
+  remove, so a fix aimed at the throw site (the obvious place) cannot work. And *it is specific to
+  a query* — a rule resource in the byte-for-byte identical position removes cleanly, which is why
+  five milestones of installing and removing rules never met it. `QueryResourceRemovalContractTest`
+  pins both controls, not just the crash.
+* **The fix deleted more than it added, because a bound-zero fire needs no gate.**
+  `RuleBase.flushPropagation()` — `session.fireAllRules(0)`, unconditional, at the top of
+  `RuleBase.install` — is the whole of it. Measured before the change (`P-3`): a bound-0 fire fires
+  nothing; **preserves** the pending activation for a later real fire, across repeated calls, so it
+  is emphatically *not* the rejecting `AgendaFilter` that `IncrementalRuleBaseTest
+  .RejectingAgendaFilterIsDestructive` pins as destructive and that `primeAgendaIfSafe`'s Javadoc
+  rejected for that reason; closes `C-10` exactly as well as an unbounded fire does; and prevents
+  `C-23`. With nothing left to guard against, `Shell.primeAgendaIfSafe`,
+  `Shell.safeToPrimeUnconditionally` and the `Runnable primeIfSafe` threaded through
+  `QueryRunner.run`/`matchFacts`, `PatternAddress.resolve` and four command classes are all gone —
+  and `C-10`'s stated residual gap goes with them. **The primitive had been sitting here since M7:**
+  `fireAllRules(0)` is the same no-op `/agenda` and `/fire --agenda-group` (`US-22`) already use to
+  force propagation, built three milestones before anything connected it to the priming question it
+  was already answering.
+* **Four existing tests failed on the fix, and every one was pinning the gap as accepted — which
+  is the strongest evidence the round produced.** `ShellTest`'s C-10 overlap case asserted `2` for
+  a count that is now `1`, under a rationale beginning "the documented, accepted residual gap";
+  its real invariant (nothing fires before the author asks) still holds and is still asserted, so
+  both hold at once now rather than one at the other's expense. `NamedQueryContractTest`'s two
+  "without priming" cases could no longer reproduce the constraint through `RuleBase` — **re-pointed
+  at `SessionFixture`, the raw rig, never deleted**: an engine constraint stays characterized for
+  the next Drools upgrade even once this project can no longer trigger it, `GlobalContractTest`'s
+  own discipline. And `ShellTest.PendingWork.deleteAllByPatternNeverClearsTheFlag` lost an
+  `/agenda` call carrying an eleven-line comment explaining that the engine crashes without it.
+  **A workaround in a test is a finding nobody wrote down.**
+* **The two small ones.** `U2`: neither `Outcome.AgendaGroupFired` nor `AgendaGroupFireFailed` had
+  a case in `Shell.updatePendingFlag` — the fifth instance of `S10`'s shape, and the first where
+  `default`'s behaviour was already right. Closed as *stated reasoning, not changed behaviour*: a
+  grouped fire never drains the whole agenda, so it cannot conclude nothing is pending; reading
+  `RuleBase.pendingActivations()` would answer it exactly and is deliberately not done, since that
+  field's own comment rejects engine queries and reversing that is a story's call (`P-1`). `U3`:
+  `JsonRenderer.renderedMessage`'s `orElseThrow` was justified by a claim that is false —
+  `TextRenderer.render` has a second empty path (an `EditSubmitted` whose inner results all render
+  empty) with nothing to do with `--quiet`. Unreachable today only because of a three-class chain
+  nobody wrote down, and it sits on the render path, **after `Shell.execute` returns, where `R3`'s
+  backstop cannot reach**; degraded to `orElse("")`, `T14`'s precedent.
+
+**M12 (`docs/tasks/M12/`) is complete.** `docs/tasks/M12/post-M11-code-review.adoc` is a fifth
+whole-tree scan, deliberately weighted toward the files M11's own scan had not read closely.
+Three findings, `V1`–`V3`, all fixed. It found a fifth recurring shape: **a lookup that answers a
+broader question than its callers are asking, with a caller set that has silently arranged itself
+around the wrong answer.**
+
+* **Every construct kind used to supersede every other kind that shared its name (`V1`).**
+  `SnippetStore.activeByName` was kind-agnostic — "the currently active snippet by this name,
+  regardless of kind" — and all five `Shell.submit*` methods used it to decide whether a
+  submission is a *redefinition*. So `rule "Person"`, typed in a session with a declared type
+  `Person`, **removed that type's resource**, reported `Replaced rule "Person" [was snippet 1]`,
+  and left its live fact rendering as `Person()` with every field gone (`C-16`) — and *without*
+  running `C-13`'s retraction sweep, which lives in `submitDeclaration`, a method that path never
+  reaches. Four directions reproduce it (rule, query and function over a type; a type over a
+  rule), and `/list` hides the victim, so the author cannot see what happened. Fixed by
+  `SnippetKind.namespace()` plus a namespace-scoped `activeByName(SnippetKind, String)`.
+* **`C-24`: of the ten kind pairs, only two genuinely collide** — `rule`/`query` (`C-15`'s own
+  consequence: `KiePackage.getRules()` includes queries) and `declare`/`function` (a DRL
+  function compiles to a holder class named after the function). The other eight coexist. The
+  rule the fix encodes, stated once in `SnippetKind.namespace()`: **the shell supersedes a name
+  exactly when the engine refuses to let two definitions of it coexist, and never otherwise.**
+* **The five supersession sites were not the whole fix, and this is the part worth remembering.**
+  `activeByName` had four *other* callers — `DropCommand`, `RulesCommand` (twice), `QueryCommand`
+  — each resolving a name whose kind it already knew, and each correct only *because* the defect
+  made cross-kind coexistence impossible. Scoping supersession alone would have introduced three
+  new defects: `/drop rule "Foo"` answering with a type and reporting "no such snippet",
+  `/rules "Foo"` printing a type's source as a rule's detail, and `/query big()` falling through
+  to the ad-hoc path with `Unable to resolve ObjectType 'big'` — the exact defect `US-23` exists
+  to prevent. **When a lookup is narrowed, every caller that was relying on it being wide has to
+  move with it, including the ones the finding did not name.**
+* **`C-1`'s cold-build trap reached a question with nothing to do with globals, and the first
+  measurement for `C-24` was wrong because of it.** A cold `buildAll()` of `declare Foo` beside
+  `function int Foo(int)` compiles clean; installed one at a time into a live container the
+  engine refuses the pair. Nothing about the cold probe looked suspicious — the wrong answer was
+  caught only because a shell-level test built on it failed. **A cold `buildAll()` is not a
+  measurement of anything the live path does**, and `CrossKindNameContractTest.ColdBuildDisagrees`
+  now pins the discrepancy in the same file as the live measurements so the cheap probe cannot be
+  repeated without contradiction.
+* **`/save` still wrote a file `/open` refuses, and this time a plain `/save <path>` reached it
+  (`V2`).** `T6` (M10) fixed the ordering with a `SnippetId` sort, which is only a *proxy* for
+  dependency order: redefining a base type after its subtype gives the active base a higher id,
+  so the export wrote `declare Child extends Parent` before `Parent`. Fifth instance of "a guard
+  written for one path, and a second path that reaches the same place". **The file itself is
+  valid DRL** — measured: DRL is order-independent within one resource — so do not describe it as
+  invalid; what refuses it is this project's own `C-7` pre-check, because `/open` submits one
+  definition per resource. `DrlWriter.dependencyOrdered` now orders declared types by any
+  whole-word mention (covering `extends` and forward field types with one mechanism), cycles
+  degrading to id order.
+* **One candidate was reproduced and deliberately left unfixed.** `/save <path> <id>` writes an
+  unreadable file for a dependency chain deeper than one level — and `US-29`'s own `NOTE`
+  sanctions exactly that ("one level only — not transitively"). Changing it is `P-1` behaviour
+  needing a story amendment first, so it was excluded rather than folded into `V2`, which it
+  superficially resembles.
+
+**M13 (`docs/tasks/M13/`) is complete.** `docs/tasks/M13/post-M12-code-review.adoc` is a sixth
+whole-tree scan. Two findings, `W1`–`W2`, both fixed — the smallest round of the series, and the
+reason is worth recording as much as the findings are.
+
+* **Its first act was to attack the state space `V1` had just opened, and that found nothing.**
+  M12's fix made a declared type and a rule sharing a name reachable for the first time, so every
+  command that resolves a name by kind was re-driven against a session holding both — `/drop type
+  Person` (with confirmation, and `--force`, retracting the right facts), `/save` + `/open` round
+  trip, `/list`, `/types`. All correct. **A fix that widens what a session can hold is exactly
+  where the next scan should look first**, and reporting that the widened surface held up is part
+  of the result, not an absence of one.
+* **Both findings are the shell handing the author back something they did not type, and both
+  are silent.** No test fails, nothing throws, nothing is corrupted — which is why six rounds
+  went past them. That is a distinct class from everything the earlier scans found (a raw
+  throwable; a false report; unused machinery; a gate that declined; a lookup answering too
+  broadly), and it is the hardest kind to notice from the code alone: you have to *use* the
+  thing.
+* **`W1`: Tab completion silently offered nothing whenever a token precedes the pattern slot.**
+  `ShellCompleter` routes `/insert`, `/facts`, `/delete` and `/update` to the type/field arm —
+  but only `/insert`'s argument *starts* with the pattern. `/update $1 Person(na` derived a type
+  name of `"$1 Person"`; `/delete --all Per` derived `"--all Per"`. Neither matches a declared
+  type, so the candidate list came back empty — and **an empty candidate list is
+  indistinguishable at a prompt from "nothing matches what you typed"**. Fixed with
+  `ShellCompleter.patternSlotOf`, a positional strip of a leading `$N` and `--all`, deliberately
+  not per-command argument parsing (`D-8` keeps that in each command's own collaborator). A `$N`
+  is stripped only when a further token follows, so `/update $1` — still typing the id — is left
+  alone.
+* **`W2`: a failing `/eval` quoted `D-10`'s own transient-query wrapper back at the author.**
+  `/eval nosuchthing` was answered with `Unable to Analyse Expression
+  java.util.Collections.singletonList((Object) (nosuchthing))` and a complaint about
+  `java.lang.Object.nosuchthing()` — three things the author never typed. Same class of leak
+  `US-11b` closed for `/delete` in M7, with the ad-hoc `/query` path *one method away* already
+  doing it right. `QueryRunner.evaluate` now builds the wrapper through `evalWrapper` and scrubs
+  it from every failure message. **The boundary is the whole point: remove the text this shell
+  injected, never touch the compiler's own wording, line or column** (`D-6`). Two tests pull in
+  opposite directions — the wrapper is absent, the author's own expression is still present — so
+  scrubbing too much fails as loudly as scrubbing too little. One residual is *stated, not
+  fixed*: an early parse failure still surfaces `[ERR 101] Line 3:65 ... in query`, which reaches
+  `/query` and `/facts` identically and is the compiler's own text about a resource nobody wrote.
 
 Two things from M3 worth knowing before touching the introspection or
 confirmation layers again:
@@ -1365,10 +1527,19 @@ it bites:
 - Diagnostic line numbers are offset by the generated preamble, and the offset varies
   (`C-4`).
 - **A fact inserted but never fired over is matched *twice*** by the first rule later added
-  for it, unless `fireAllRules()` is called once, as a no-op, in between (`C-10`). Resolved
-  for real callers by `US-21` — `Shell.primeAgendaIfSafe`, called before every rule
-  installation and before every ad-hoc query. Any *new* path that installs a rule or a query
-  must call it too; `/fire` itself never reasons about `C-10` at all.
+  for it (`C-10`) — **and if what is added is a *query*, that resource can then never be removed
+  again** (`C-23`, M11): removing it throws a raw `NullPointerException` out of `drools-core`
+  (`SegmentMemory$SegmentPrototype.getNodesInSegment()`), reached by `/query`, `/facts <pattern>`,
+  `/update <pattern>`, `/delete --all <pattern>`, `/drop query`, and an ordinary `global`
+  declaration (which rewrites every active query resource, `D-3`). Both are closed by one
+  unconditional `session.fireAllRules(0)` — `RuleBase.flushPropagation()`, at the top of
+  `RuleBase.install`. **No caller needs to reason about either any more, and none should try:**
+  `US-21`'s `Shell.primeAgendaIfSafe` and its `safeToPrimeUnconditionally` gate are gone, along
+  with the `primeIfSafe` `Runnable` four commands used to thread through. A bound-0 fire fires
+  nothing and *preserves* the pending activation (measured — it is not the destructive
+  `AgendaFilter` this project already rejected), so it needs no gate; the gated, *unbounded*
+  version did, and its gate declining is what exposed `C-23` for three milestones. `/fire`
+  itself still never reasons about `C-10` at all.
 - **A rule's non-default `agenda-group`/`ruleflow-group` crashes the raw engine** — not because
   of the attribute itself, and not because a rule is "added after the session exists" (`C-11`,
   corrected M7): the real trigger is a *live session attached at update time*, only for the

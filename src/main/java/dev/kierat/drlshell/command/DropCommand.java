@@ -136,7 +136,11 @@ final class DropCommand implements ShellCommand {
             return Optional.empty();
         }
         String name = unquote(spec.substring(spaceIndex + 1).strip());
-        return snippetStore.activeByName(name).filter(s -> s.kind() == kind.get());
+        // Scoped to kind's own name space (post-M11 review V1), never a global lookup then a
+        // kind filter: activeByName used to answer with whichever kind was installed first
+        // under this name, so `/drop function Foo` reported "no such snippet" whenever a rule,
+        // query or type named Foo had been installed before it.
+        return snippetStore.activeByName(kind.get(), name);
     }
 
     private static String unquote(String text) {

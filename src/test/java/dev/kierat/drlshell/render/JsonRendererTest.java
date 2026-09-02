@@ -61,6 +61,24 @@ class JsonRendererTest {
         }
 
         @Test
+        @DisplayName("post-M10 review U3: an outcome TextRenderer renders as empty for a reason "
+                + "unrelated to --quiet still produces a complete envelope, never a throw")
+        void anOutcomeRenderingEmptyStillProducesAnEnvelope() {
+            // TextRenderer.render returns Optional.empty() for an EditSubmitted whose inner
+            // results all render empty - a second empty path, with nothing to do with the
+            // --quiet suppression JsonRenderer's own Javadoc used to cite as the only one.
+            // EditCommand never builds this shape today; JsonRenderer must not depend on that,
+            // since it runs after Shell.execute has returned, past R3's own backstop.
+            Outcome.EditSubmitted empty = new Outcome.EditSubmitted(List.of());
+
+            String json = JsonRenderer.render(empty);
+
+            assertThat(json).contains("\"v\":1")
+                    .contains("\"kind\":\"EditSubmitted\"")
+                    .contains("\"message\":\"\"");
+        }
+
+        @Test
         @DisplayName("an unstructured variant (not among the documented subset) still gets a "
                 + "complete envelope - never left looking like an oversight")
         void unstructuredVariantStillGetsACompleteEnvelope() {

@@ -63,7 +63,7 @@ public final class SnippetStore {
 
     /**
      * Installs a {@code global} declaration as the new {@code ACTIVE} snippet for {@code
-     * definedName} - the redefinition bookkeeping is the same kind-agnostic {@link
+     * definedName} - the redefinition bookkeeping is the same name-space-scoped {@link
      * #activeByName} lookup {@link #installRule}/{@link #installFunction}/{@link #installQuery}
      * already use, deliberately not {@link #installImport}'s own extra-key scheme: a global is
      * not sticky like an import - redefining one under the same name, even with a different
@@ -74,7 +74,7 @@ public final class SnippetStore {
      */
     public InstallResult installGlobal(String definedName, String declaredType,
             String verbatimSource, String resourcePath) {
-        Optional<Snippet> previous = activeByName(definedName);
+        Optional<Snippet> previous = activeByName(SnippetKind.GLOBAL, definedName);
         previous.ifPresent(old -> byId.put(old.id(), old.withStatus(SnippetStatus.OVERWRITTEN)));
 
         SnippetId id = new SnippetId(nextId++);
@@ -126,7 +126,7 @@ public final class SnippetStore {
      */
     private InstallResult install(SnippetKind kind, String definedName, String verbatimSource,
             String resourcePath) {
-        Optional<Snippet> previous = activeByName(definedName);
+        Optional<Snippet> previous = activeByName(kind, definedName);
         previous.ifPresent(old -> byId.put(old.id(), old.withStatus(SnippetStatus.OVERWRITTEN)));
 
         SnippetId id = new SnippetId(nextId++);
@@ -170,8 +170,9 @@ public final class SnippetStore {
 
     /**
      * The currently active import of exactly this fully-qualified name, if any - what an
-     * import's supersession keys on, and deliberately not {@link #activeByName}, which is
-     * kind-agnostic because declare/rule redefinition depends on it being so. See
+     * import's supersession keys on, and deliberately not {@link #activeByName}, which keys on
+     * a {@code definedName} within a name space - for an import that would be the simple name,
+     * and two static imports of the same member name must not evict each other. See
      * {@link #installImport} for why the full name rather than the simple one.
      */
     public Optional<Snippet> activeImportOf(String fullyQualifiedName) {
@@ -195,10 +196,33 @@ public final class SnippetStore {
         return byId.values().stream().filter(s -> s.kind() == kind).toList();
     }
 
-    /** The currently active snippet by this name, regardless of kind, if any. */
-    public Optional<Snippet> activeByName(String definedName) {
+    /**
+     * The currently active snippet named {@code definedName} <em>in {@code kind}'s own DRL name
+     * space</em> - {@link SnippetKind#namespace()}, which is measured against the engine rather
+     * than assumed (see {@code CrossKindNameContractTest}). Passing {@code RULE} or {@code
+     * QUERY} searches the one name space those two genuinely share; every other kind searches
+     * its own alone.
+     *
+     * <p><b>This parameter is not optional bookkeeping, and it was not always here (post-M11
+     * review {@code V1}).</b> The kind-agnostic version this replaced answered with whichever
+     * active snippet happened to be installed first under that name, whatever its kind, and had
+     * two distinct classes of caller who both relied on it not to:
+     *
+     * <ul>
+     *   <li>every {@code Shell.submit*} method, deciding whether a submission is a redefinition -
+     *       so {@code rule "Person"} superseded a declared type named {@code Person}, removing
+     *       its resource, reporting a redefinition that never happened, and leaving that type's
+     *       live facts with unreadable fields ({@code C-16});
+     *   <li>{@code DropCommand}, {@code RulesCommand} and {@code QueryCommand}, each resolving a
+     *       name they already knew the kind of - correct only because the supersession defect
+     *       above made cross-kind coexistence impossible in the first place. Scoping
+     *       supersession without moving those three would have traded one defect for three.
+     * </ul>
+     */
+    public Optional<Snippet> activeByName(SnippetKind kind, String definedName) {
         return byId.values().stream()
                 .filter(s -> s.status() == SnippetStatus.ACTIVE)
+                .filter(s -> s.kind().namespace() == kind.namespace())
                 .filter(s -> s.definedName().equals(definedName))
                 .findFirst();
     }

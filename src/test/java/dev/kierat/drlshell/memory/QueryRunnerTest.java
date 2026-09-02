@@ -20,18 +20,17 @@ import dev.kierat.drlshell.memory.QueryRunner.QueryOutcome;
  * add, run, remove - against a real {@link RuleBase}, the same seam {@link AgendaInspectorTest}
  * already established for a {@code memory}-package component.
  *
- * <p>{@code primeIfSafe} is a plain {@code Runnable} in every test here, never {@code
- * Shell.primeAgendaIfSafe} itself - that gating heuristic is {@code Shell}'s own concern,
- * covered by {@code ShellTest}. What this class proves is narrower and just as load-bearing:
- * that {@link QueryRunner#run} actually calls whatever {@code Runnable} it is given, at the one
- * point that closes the query-shaped extension of {@code C-10} (found in {@code
- * AdHocQueryContractTest}), and does not second-guess it with a safety check of its own.
+ * <p><b>No {@code primeIfSafe} {@code Runnable} anywhere here any more.</b> Every test in this
+ * class used to thread one through, because closing the query-shaped extension of {@code C-10}
+ * (found in {@code AdHocQueryContractTest}) was the caller's job and this class's own job was to
+ * prove {@link QueryRunner} called it and did not second-guess it. The post-M10 review's own
+ * {@code U1} moved that responsibility into {@code RuleBase.flushPropagation}, run before every
+ * install - so there is no longer a caller obligation for this class to prove, and
+ * {@link C10Priming} below asserts the closure directly instead.
  */
 class QueryRunnerTest {
 
     private static final PreambleBuilder.Preamble PREAMBLE = PreambleBuilder.build(List.of(), List.of());
-    private static final Runnable ALWAYS_PRIME = () -> {
-    };
     private static final String DECLARE_TYPES = """
             package shell;
             declare Person
@@ -78,7 +77,7 @@ class QueryRunnerTest {
                 session.fireAllRules(); // prime, as every other test in this project's own convention does
 
                 QueryOutcome result = QueryRunner.run(
-                        ruleBase, ALWAYS_PRIME, PREAMBLE, "Person($n : name, age > 25)");
+                        ruleBase, PREAMBLE, "Person($n : name, age > 25)");
 
                 assertThat(result).isInstanceOf(QueryOutcome.Matched.class);
                 QueryOutcome.Matched matched = (QueryOutcome.Matched) result;
@@ -102,7 +101,7 @@ class QueryRunnerTest {
                 session.insert(order(ruleBase.factType("Order").orElseThrow(), "Ann", 120.0));
                 session.fireAllRules();
 
-                QueryOutcome result = QueryRunner.run(ruleBase, ALWAYS_PRIME, PREAMBLE,
+                QueryOutcome result = QueryRunner.run(ruleBase, PREAMBLE,
                         "Person($n : name) and Order(buyer == $n, $t : total)");
 
                 assertThat(result).isInstanceOf(QueryOutcome.Matched.class);
@@ -127,7 +126,7 @@ class QueryRunnerTest {
                 session.insert(ann);
                 session.fireAllRules();
 
-                QueryOutcome result = QueryRunner.run(ruleBase, ALWAYS_PRIME, PREAMBLE, "Person(age > 25)");
+                QueryOutcome result = QueryRunner.run(ruleBase, PREAMBLE, "Person(age > 25)");
 
                 assertThat(result).isInstanceOf(QueryOutcome.Matched.class);
                 QueryOutcome.Matched matched = (QueryOutcome.Matched) result;
@@ -145,7 +144,7 @@ class QueryRunnerTest {
                 session.insert(person(ruleBase.factType("Person").orElseThrow(), "Ann", 30));
                 session.fireAllRules();
 
-                QueryOutcome result = QueryRunner.run(ruleBase, ALWAYS_PRIME, PREAMBLE,
+                QueryOutcome result = QueryRunner.run(ruleBase, PREAMBLE,
                         "Person($n : name) and not Order(buyer == $n)");
 
                 assertThat(result).isInstanceOf(QueryOutcome.Matched.class);
@@ -174,7 +173,7 @@ class QueryRunnerTest {
                 session.insert(person(ruleBase.factType("Person").orElseThrow(), "Ann", 31));
                 session.fireAllRules();
 
-                QueryOutcome result = QueryRunner.run(ruleBase, ALWAYS_PRIME, PREAMBLE,
+                QueryOutcome result = QueryRunner.run(ruleBase, PREAMBLE,
                         "Person(age > 25) or Order(total > 100)");
 
                 assertThat(result).isInstanceOf(QueryOutcome.Matched.class);
@@ -201,7 +200,7 @@ class QueryRunnerTest {
                 session.insert(person(ruleBase.factType("Person").orElseThrow(), "Anna", 31));
                 session.fireAllRules();
 
-                QueryOutcome result = QueryRunner.run(ruleBase, ALWAYS_PRIME, PREAMBLE,
+                QueryOutcome result = QueryRunner.run(ruleBase, PREAMBLE,
                         "Person($n : name, age > 25) or Order($n : buyer)");
 
                 assertThat(result).isInstanceOf(QueryOutcome.Matched.class);
@@ -222,7 +221,7 @@ class QueryRunnerTest {
                 session.fireAllRules();
 
                 QueryOutcome result =
-                        QueryRunner.run(ruleBase, ALWAYS_PRIME, PREAMBLE, "forall(Person(age > 5))");
+                        QueryRunner.run(ruleBase, PREAMBLE, "forall(Person(age > 5))");
 
                 assertThat(result).isInstanceOf(QueryOutcome.Matched.class);
                 QueryOutcome.Matched matched = (QueryOutcome.Matched) result;
@@ -240,7 +239,7 @@ class QueryRunnerTest {
                 session.insert(order(ruleBase.factType("Order").orElseThrow(), "Bob", 20.0));
                 session.fireAllRules();
 
-                QueryOutcome result = QueryRunner.run(ruleBase, ALWAYS_PRIME, PREAMBLE,
+                QueryOutcome result = QueryRunner.run(ruleBase, PREAMBLE,
                         "$t : Number() from accumulate(Order($v : total), sum($v))");
 
                 assertThat(result).isInstanceOf(QueryOutcome.Matched.class);
@@ -260,7 +259,7 @@ class QueryRunnerTest {
                 session.insert(person(ruleBase.factType("Person").orElseThrow(), "Bob", 12));
                 session.fireAllRules();
 
-                QueryOutcome result = QueryRunner.run(ruleBase, ALWAYS_PRIME, PREAMBLE,
+                QueryOutcome result = QueryRunner.run(ruleBase, PREAMBLE,
                         "$all : java.util.List() from collect(Person())");
 
                 assertThat(result).isInstanceOf(QueryOutcome.Matched.class);
@@ -282,7 +281,7 @@ class QueryRunnerTest {
             try (RuleBase ruleBase = declaredTypesRuleBase()) {
                 int rulesBefore = ruleCount(ruleBase);
 
-                QueryOutcome result = QueryRunner.run(ruleBase, ALWAYS_PRIME, PREAMBLE, "Persn(age > 25)");
+                QueryOutcome result = QueryRunner.run(ruleBase, PREAMBLE, "Persn(age > 25)");
 
                 assertThat(result).isInstanceOf(QueryOutcome.Rejected.class);
                 QueryOutcome.Rejected rejected = (QueryOutcome.Rejected) result;
@@ -294,7 +293,7 @@ class QueryRunnerTest {
                 KieSession session = ruleBase.session();
                 session.insert(person(ruleBase.factType("Person").orElseThrow(), "Ann", 30));
                 session.fireAllRules();
-                QueryOutcome laterResult = QueryRunner.run(ruleBase, ALWAYS_PRIME, PREAMBLE, "Person(age > 25)");
+                QueryOutcome laterResult = QueryRunner.run(ruleBase, PREAMBLE, "Person(age > 25)");
 
                 assertThat(laterResult)
                         .as("a rejected query does not poison a later, unrelated one (P-6)")
@@ -325,9 +324,9 @@ class QueryRunnerTest {
                 }
                 session.fireAllRules();
 
-                QueryOutcome first = QueryRunner.run(ruleBase, ALWAYS_PRIME, PREAMBLE, "$p : Person(age > 25)");
-                QueryOutcome second = QueryRunner.run(ruleBase, ALWAYS_PRIME, PREAMBLE, "$p : Person(age > 25)");
-                QueryOutcome third = QueryRunner.run(ruleBase, ALWAYS_PRIME, PREAMBLE, "$p : Person(age > 25)");
+                QueryOutcome first = QueryRunner.run(ruleBase, PREAMBLE, "$p : Person(age > 25)");
+                QueryOutcome second = QueryRunner.run(ruleBase, PREAMBLE, "$p : Person(age > 25)");
+                QueryOutcome third = QueryRunner.run(ruleBase, PREAMBLE, "$p : Person(age > 25)");
 
                 assertThat(order(second)).as("a second run against unchanged working memory")
                         .isEqualTo(order(first));
@@ -347,41 +346,24 @@ class QueryRunnerTest {
     class C10Priming {
 
         @Test
-        @DisplayName("the given Runnable is called before RuleBase.add, closing the defect for a real caller")
-        void primingRunnableClosesTheDefect() throws Exception {
+        @DisplayName("closed with no caller obligation at all - RuleBase.install flushes before "
+                + "every add, so an un-propagated fact is matched once, not twice")
+        void ruleBaseFlushesSoTheDefectIsClosedWithNoCallerObligation() throws Exception {
             try (RuleBase ruleBase = declaredTypesRuleBase()) {
                 KieSession session = ruleBase.session();
                 FactType personType = ruleBase.factType("Person").orElseThrow();
                 session.insert(person(personType, "Ann", 30));
                 session.insert(person(personType, "Bob", 40));
-                // Deliberately no fireAllRules() here - the exact C-10 trigger sequence.
+                // Deliberately no fireAllRules() here, and - since the post-M10 review's own
+                // U1 - no priming Runnable to pass either: the exact C-10 trigger sequence,
+                // with nothing but RuleBase's own flush standing between it and four rows.
 
-                QueryOutcome result = QueryRunner.run(
-                        ruleBase, session::fireAllRules, PREAMBLE, "Person(age > 25)");
+                QueryOutcome result = QueryRunner.run(ruleBase, PREAMBLE, "Person(age > 25)");
 
                 assertThat(result).isInstanceOf(QueryOutcome.Matched.class);
                 assertThat(((QueryOutcome.Matched) result).rows())
-                        .as("primed correctly: two facts, two rows, not four")
+                        .as("two facts, two rows, not four")
                         .hasSize(2);
-            }
-        }
-
-        @Test
-        @DisplayName("QueryRunner defers entirely to the given Runnable - a no-op one leaves C-10 open")
-        void aNoOpRunnableLeavesTheDefectOpen() throws Exception {
-            try (RuleBase ruleBase = declaredTypesRuleBase()) {
-                KieSession session = ruleBase.session();
-                FactType personType = ruleBase.factType("Person").orElseThrow();
-                session.insert(person(personType, "Ann", 30));
-                session.insert(person(personType, "Bob", 40));
-
-                QueryOutcome result = QueryRunner.run(ruleBase, ALWAYS_PRIME, PREAMBLE, "Person(age > 25)");
-
-                assertThat(result).isInstanceOf(QueryOutcome.Matched.class);
-                assertThat(((QueryOutcome.Matched) result).rows())
-                        .as("proves QueryRunner does not implement its own safety check - it "
-                                + "relies entirely on the caller's Runnable, which here does nothing")
-                        .hasSize(4);
             }
         }
     }
@@ -401,7 +383,7 @@ class QueryRunnerTest {
                 session.fireAllRules();
 
                 QueryRunner.MatchOutcome result =
-                        QueryRunner.matchFacts(ruleBase, ALWAYS_PRIME, PREAMBLE, "Person(name == \"Ann\")");
+                        QueryRunner.matchFacts(ruleBase, PREAMBLE, "Person(name == \"Ann\")");
 
                 assertThat(result).isInstanceOfSatisfying(QueryRunner.MatchOutcome.Matched.class,
                         matched -> assertThat(matched.facts()).containsExactly(ann));
@@ -419,7 +401,7 @@ class QueryRunnerTest {
                 session.fireAllRules();
 
                 QueryRunner.MatchOutcome result = QueryRunner.matchFacts(
-                        ruleBase, ALWAYS_PRIME, PREAMBLE, "$p : Person($n : name, age > 20)");
+                        ruleBase, PREAMBLE, "$p : Person($n : name, age > 20)");
 
                 assertThat(result).isInstanceOfSatisfying(QueryRunner.MatchOutcome.Matched.class,
                         matched -> assertThat(matched.facts()).containsExactly(ann));
@@ -439,7 +421,7 @@ class QueryRunnerTest {
                 session.fireAllRules();
 
                 QueryRunner.MatchOutcome result =
-                        QueryRunner.matchFacts(ruleBase, ALWAYS_PRIME, PREAMBLE, "Person(age < 18)");
+                        QueryRunner.matchFacts(ruleBase, PREAMBLE, "Person(age < 18)");
 
                 assertThat(result).isInstanceOfSatisfying(QueryRunner.MatchOutcome.Matched.class,
                         matched -> assertThat(matched.facts()).containsExactlyInAnyOrder(ann, bob));
@@ -454,7 +436,7 @@ class QueryRunnerTest {
                 ruleBase.session().fireAllRules();
 
                 QueryRunner.MatchOutcome result =
-                        QueryRunner.matchFacts(ruleBase, ALWAYS_PRIME, PREAMBLE, "Person(age > 999)");
+                        QueryRunner.matchFacts(ruleBase, PREAMBLE, "Person(age > 999)");
 
                 assertThat(result).isInstanceOfSatisfying(QueryRunner.MatchOutcome.Matched.class,
                         matched -> assertThat(matched.facts()).isEmpty());
@@ -465,7 +447,7 @@ class QueryRunnerTest {
         @DisplayName("two patterns joined by and is NotAddressable - not exactly one pattern")
         void twoPatternsJoinedIsNotAddressable() throws Exception {
             try (RuleBase ruleBase = declaredTypesRuleBase()) {
-                QueryRunner.MatchOutcome result = QueryRunner.matchFacts(ruleBase, ALWAYS_PRIME, PREAMBLE,
+                QueryRunner.MatchOutcome result = QueryRunner.matchFacts(ruleBase, PREAMBLE,
                         "Person(name == \"Ann\") and Order(total > 10)");
 
                 assertThat(result).isInstanceOf(QueryRunner.MatchOutcome.NotAddressable.class);
@@ -477,7 +459,7 @@ class QueryRunnerTest {
         void notIsNotAddressable() throws Exception {
             try (RuleBase ruleBase = declaredTypesRuleBase()) {
                 QueryRunner.MatchOutcome result = QueryRunner.matchFacts(
-                        ruleBase, ALWAYS_PRIME, PREAMBLE, "not Order(buyer == \"Ann\")");
+                        ruleBase, PREAMBLE, "not Order(buyer == \"Ann\")");
 
                 assertThat(result).isInstanceOf(QueryRunner.MatchOutcome.NotAddressable.class);
             }
@@ -489,7 +471,7 @@ class QueryRunnerTest {
         void unresolvableTypeIsRejectedNotNotAddressable() throws Exception {
             try (RuleBase ruleBase = declaredTypesRuleBase()) {
                 QueryRunner.MatchOutcome result =
-                        QueryRunner.matchFacts(ruleBase, ALWAYS_PRIME, PREAMBLE, "Ghost(x == 1)");
+                        QueryRunner.matchFacts(ruleBase, PREAMBLE, "Ghost(x == 1)");
 
                 assertThat(result).isInstanceOfSatisfying(QueryRunner.MatchOutcome.Rejected.class,
                         rejected -> assertThat(rejected.failures()).isNotEmpty());
@@ -502,7 +484,7 @@ class QueryRunnerTest {
             try (RuleBase ruleBase = declaredTypesRuleBase()) {
                 int rulesBefore = ruleBase.session().getKieBase().getKiePackage("shell").getRules().size();
 
-                QueryRunner.matchFacts(ruleBase, ALWAYS_PRIME, PREAMBLE, "Ghost(x == 1)");
+                QueryRunner.matchFacts(ruleBase, PREAMBLE, "Ghost(x == 1)");
 
                 assertThat(ruleBase.session().getKieBase().getKiePackage("shell").getRules())
                         .hasSize(rulesBefore);
@@ -614,6 +596,38 @@ class QueryRunnerTest {
 
                 assertThat(result).isInstanceOfSatisfying(QueryRunner.EvalOutcome.Rejected.class,
                         rejected -> assertThat(rejected.failures()).isNotEmpty());
+            }
+        }
+
+        @Test
+        @DisplayName("post-M12 review W2: a rejection never quotes this shell's own singletonList "
+                + "wrapper back at the author - they typed an expression, not a query")
+        void aRejectionDoesNotLeakTheSyntheticWrapper() {
+            try (RuleBase ruleBase = functionsRuleBase()) {
+                QueryRunner.EvalOutcome result = QueryRunner.evaluate(ruleBase, "nosuchthing");
+
+                assertThat(result).isInstanceOfSatisfying(QueryRunner.EvalOutcome.Rejected.class,
+                        rejected -> assertThat(rejected.failures())
+                                .extracting(RuleBase.BuildFailure::message)
+                                .allSatisfy(message -> assertThat(message)
+                                        .as("D-10's transient-query wrapper is this shell's own "
+                                                + "scaffolding, injected by evaluate() - the "
+                                                + "compiler's judgement stays, the scaffolding goes")
+                                        .doesNotContain("singletonList")
+                                        .doesNotContain("java.util.Collections")));
+            }
+        }
+
+        @Test
+        @DisplayName("post-M12 review W2: the author's own expression still appears in the message")
+        void aRejectionStillNamesTheAuthorsOwnExpression() {
+            try (RuleBase ruleBase = functionsRuleBase()) {
+                QueryRunner.EvalOutcome result = QueryRunner.evaluate(ruleBase, "nosuchthing");
+
+                assertThat(result).isInstanceOfSatisfying(QueryRunner.EvalOutcome.Rejected.class,
+                        rejected -> assertThat(rejected.failures())
+                                .extracting(RuleBase.BuildFailure::message)
+                                .anySatisfy(message -> assertThat(message).contains("nosuchthing")));
             }
         }
 

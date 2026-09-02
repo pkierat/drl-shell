@@ -422,7 +422,14 @@ public final class FactCodec {
             return new FactConstructionResult.Rejected("'%s': %s".formatted(expression.strip(), e.getMessage()));
         }
         if (value == null) {
-            return new FactConstructionResult.Rejected("'%s' evaluates to null - nothing to insert".formatted(expression.strip()));
+            // Worded without naming an operation (post-M11 review V3). This method is the value
+            // slot for /insert *and* /update alike - UpdateCommand calls construct() on this
+            // exact path three times - so "nothing to insert" misreported what the author had
+            // actually typed whenever /update was the caller. The same reason PatternAddress
+            // takes an argumentLabel (US-11b): a shared diagnostic must not name one caller's
+            // own verb.
+            return new FactConstructionResult.Rejected(
+                    "'%s' evaluates to null - there is no fact here to store".formatted(expression.strip()));
         }
         return new FactConstructionResult.Constructed(value);
     }

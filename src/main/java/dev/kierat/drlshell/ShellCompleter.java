@@ -3,6 +3,8 @@ package dev.kierat.drlshell;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.jline.builtins.Completers;
 import org.jline.reader.Candidate;
@@ -44,6 +46,9 @@ import dev.kierat.drlshell.memory.FieldDetail;
  * {@code RuleBaseInspector}'s own cast to {@code RuleImpl} already established.
  */
 public final class ShellCompleter implements Completer {
+
+    /** A leading {@code $N} handle id, and the whitespace separating it from the value slot. */
+    private static final Pattern LEADING_HANDLE_ID = Pattern.compile("^\\$\\d+\\s+");
 
     private final Shell shell;
 
@@ -119,7 +124,8 @@ public final class ShellCompleter implements Completer {
             }
             case "rules" -> completeRuleNames(argsSoFar, candidates);
             case "drop" -> completeDropTargets(argsSoFar, candidates);
-            case "insert", "facts", "delete", "update" -> completeTypeOrField(lastTopLevelSegment(argsSoFar), candidates);
+            case "insert", "facts", "delete", "update" ->
+                    completeTypeOrField(lastTopLevelSegment(patternSlotOf(argsSoFar)), candidates);
             case "fire" -> completeAgendaGroupNames(argsSoFar, candidates);
             default -> { /* no completion source for this command */ }
         }
@@ -129,6 +135,33 @@ public final class ShellCompleter implements Completer {
     private static String lastTopLevelSegment(String argsSoFar) {
         List<String> segments = dev.kierat.drlshell.memory.FactCodec.splitTopLevel(argsSoFar, ';');
         return segments.isEmpty() ? argsSoFar : segments.get(segments.size() - 1).stripLeading();
+    }
+
+    /**
+     * {@code argsSoFar} with the leading tokens that are not part of a type/field pattern
+     * removed - a {@code $N} handle id and an {@code --all} flag (post-M12 review {@code W1}).
+     *
+     * <p>Without this, {@link #completeTypeOrField} was handed the whole argument and derived a
+     * type name of {@code "$1 Person"} or {@code "--all Person"}, which matches no declared type,
+     * so <b>every</b> completion in {@code /update <$id> <value>}, {@code /update --all
+     * <pattern> <value>} and {@code /delete --all <pattern>} silently offered nothing. Silently
+     * is the operative word: an empty candidate list is indistinguishable at the prompt from
+     * "nothing matches what you typed".
+     *
+     * <p>Deliberately a small, positional strip rather than per-command argument parsing: this
+     * class already refuses to own an argument grammar ({@code D-8} - a command's argument is one
+     * opaque string until its own collaborator parses it), and both tokens are recognizable
+     * without one. A {@code $N} is stripped only when a further token follows it, so {@code
+     * /update $1} - still typing the id itself - is left alone rather than treated as an empty
+     * value slot.
+     */
+    private static String patternSlotOf(String argsSoFar) {
+        String remaining = argsSoFar.stripLeading();
+        if (remaining.startsWith("--all ")) {
+            remaining = remaining.substring("--all ".length()).stripLeading();
+        }
+        Matcher handleId = LEADING_HANDLE_ID.matcher(remaining);
+        return handleId.find() ? remaining.substring(handleId.end()) : remaining;
     }
 
     // --------------------------------------------------------------------------------- paths

@@ -473,6 +473,10 @@ public final class RuleBase implements AutoCloseable {
     // ------------------------------------------------------------------------- the protocol
 
     private BuildResult install(List<String> pathsToRemove, String newPath, String newContent) {
+        // Before anything else, and before installCarryingAgendaGroup below can dispose the
+        // session out from under it - see the method's own Javadoc for the two constraints this
+        // one call closes.
+        flushPropagation();
         // Cleared at the top of every install, whether or not it ever reaches
         // installCarryingAgendaGroup - the one caller of lastRejectionRecoveryRemap() (Shell)
         // must never read a value left over from a previous, unrelated submission.
@@ -509,6 +513,41 @@ public final class RuleBase implements AutoCloseable {
             return new BuildResult.Rejected(attempt.failures());
         }
         return new BuildResult.Success(List.of());
+    }
+
+    /**
+     * Forces Phreak's own lazy propagation for every insert made since the last fire, by firing
+     * with a bound of zero - <b>the one call that closes both {@code C-10} and {@code C-23}</b>,
+     * made immediately before every resource install, which is the exact moment both need it.
+     *
+     * <p><b>{@code C-23}:</b> a query resource added while the live session holds un-propagated
+     * inserts can never be removed again - {@code EagerPhreakBuilder$Remove.removeExistingPaths}
+     * throws a raw {@code NullPointerException} out of {@code drools-core}, past every guard
+     * this shell has. The damage is done at <em>add</em> time and nothing repairs it afterward:
+     * the identical call made before the <em>removal</em> instead of before the add changes
+     * nothing at all, measured. A <em>rule</em> resource in the byte-for-byte identical position
+     * is unaffected, which is why five milestones of installing and removing rules never met it.
+     *
+     * <p><b>{@code C-10}:</b> a fact inserted but never fired over is matched <em>twice</em> by
+     * the first rule - or query - later added for it. This is the same defect {@code
+     * Shell.primeAgendaIfSafe} was built for in {@code US-21}, and this call closes it more
+     * completely than that one did: priming there used a real, unbounded {@code fireAllRules()},
+     * which genuinely can fire an activation nobody asked for, and so had to be gated behind a
+     * conservative "no live fact could match any installed rule" text scan - leaving {@code
+     * C-10} open, by its own Javadoc's admission, for exactly the overlap where the gate says
+     * no. A bound of zero needs no gate.
+     *
+     * <p><b>Why a bound of zero is safe, measured rather than assumed.</b> It fires nothing - a
+     * genuinely pending activation's consequence does not run. It does <em>not</em> discard the
+     * activation either, unlike the rejecting {@code AgendaFilter}
+     * {@code IncrementalRuleBaseTest.RejectingAgendaFilterIsDestructive} already pins as
+     * destructive and which {@code primeAgendaIfSafe}'s own Javadoc rejected for that reason: a
+     * later real fire still fires it, across repeated bound-zero calls. It is the same
+     * no-op {@code /agenda} and {@code /fire --agenda-group} already rely on to force
+     * propagation before reading {@link #pendingActivations()}.
+     */
+    private void flushPropagation() {
+        session.fireAllRules(0);
     }
 
     /**

@@ -43,7 +43,7 @@ class SnippetStoreTest {
         assertThat(store.byId(first.installed().id()))
                 .as("the old snippet is retained, not deleted, so /list --all can show it")
                 .contains(first.installed().withStatus(SnippetStatus.OVERWRITTEN));
-        assertThat(store.activeByName("adult"))
+        assertThat(store.activeByName(kind, "adult"))
                 .as("exactly one ACTIVE snippet remains for the name")
                 .contains(second.installed());
         assertThat(second.installed().status()).isEqualTo(SnippetStatus.ACTIVE);
@@ -75,7 +75,7 @@ class SnippetStoreTest {
         assertThat(store.byId(s1.id())).contains(s1.withStatus(SnippetStatus.OVERWRITTEN));
         assertThat(store.byId(s2.id())).contains(s2.withStatus(SnippetStatus.OVERWRITTEN));
         assertThat(store.byId(s3.id())).contains(s3);
-        assertThat(store.activeByName("Person")).contains(s3);
+        assertThat(store.activeByName(SnippetKind.DECLARE, "Person")).contains(s3);
     }
 
     @Nested
@@ -137,7 +137,7 @@ class SnippetStoreTest {
         store.reset();
 
         assertThat(store.all()).isEmpty();
-        assertThat(store.activeByName("Person")).isEmpty();
+        assertThat(store.activeByName(SnippetKind.DECLARE, "Person")).isEmpty();
         assertThat(store.previewNextId()).isEqualTo(new SnippetId(1));
 
         var installed = store.installDeclaration("Order", "v1", "shell/snippet-1.drl").installed();
@@ -183,7 +183,7 @@ class SnippetStoreTest {
         SnippetStore store = new SnippetStore();
         store.installDeclaration("Person", "v1", "shell/snippet-1.drl");
 
-        assertThat(store.activeByName("Order")).isEmpty();
+        assertThat(store.activeByName(SnippetKind.DECLARE, "Order")).isEmpty();
         assertThat(store.byId(new SnippetId(999))).isEmpty();
         assertThat(store.activeByKind(SnippetKind.DECLARE)).hasSize(1);
     }
@@ -240,7 +240,7 @@ class SnippetStoreTest {
             Snippet dropped = store.drop(person.id());
 
             assertThat(dropped.status()).isEqualTo(SnippetStatus.DROPPED);
-            assertThat(store.activeByName("Person")).isEmpty();
+            assertThat(store.activeByName(SnippetKind.DECLARE, "Person")).isEmpty();
             assertThat(store.activeByKind(SnippetKind.DECLARE)).isEmpty();
             assertThat(store.byId(person.id())).contains(dropped);
         }

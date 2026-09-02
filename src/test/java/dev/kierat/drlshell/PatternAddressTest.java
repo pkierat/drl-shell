@@ -23,8 +23,6 @@ import dev.kierat.drlshell.memory.FactHandleRegistry;
 class PatternAddressTest {
 
     private static final PreambleBuilder.Preamble PREAMBLE = PreambleBuilder.build(List.of(), List.of());
-    private static final Runnable ALWAYS_PRIME = () -> {
-    };
     private static final String DECLARE_PERSON = """
             package shell;
             declare Person
@@ -55,7 +53,7 @@ class PatternAddressTest {
     }
 
     private PatternAddress.Resolution resolve(String pattern, boolean all) {
-        return PatternAddress.resolve(ruleBase, ALWAYS_PRIME, () -> PREAMBLE, registry,
+        return PatternAddress.resolve(ruleBase, () -> PREAMBLE, registry,
                 ruleBase.session(), pattern, all, "/delete's argument");
     }
 

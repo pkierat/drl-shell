@@ -736,6 +736,17 @@ identical for "all of working memory" and "the three that matched").
 
 [NOTE]
 ====
+*Closed 2026-09-02 by `docs/tasks/M11/post-M10-code-review.adoc`'s own `U1`, and the diagnosis
+below is corrected there.* Two things this note got wrong, both worth reading before trusting a
+stack trace's own top frame again: the throw is in `RuleBase.remove` - `QueryRunner.matchFacts`'
+own `finally` - not in the synthetic query's *add*, which succeeds; and the reach is four
+commands, not the three named here (`/query <patterns>`, `/drop query "q"` and an ordinary
+`global <type> <name>` declaration all reach it too, the last because declaring a global rewrites
+every active query resource). The cause is confirmed `C-10`-adjacent, as guessed, but not in the
+way guessed: it is a distinct engine constraint, now `C-23`, and `primeIfSafe`'s own gate is what
+exposes it rather than merely failing to hide it. The text below is left exactly as it was
+written.
+
 *A new, unrelated, more severe defect found closing this one - not part of T10, not fixed here,
 named because it is serious.* `/delete --all <pattern>` (`PatternAddress.resolve`, reached
 identically by `/update <pattern>`/`/facts <pattern>`) crashes with a raw

@@ -21,9 +21,9 @@ import dev.kierat.drlshell.memory.AgendaInspector.RuleFiring;
  * {@code /fire [n] | --agenda-group <g>}: runs the agenda through {@link AgendaInspector},
  * mapped to {@link Outcome.RulesFired}/{@link Outcome.FireFailed} for the plain form, {@link
  * Outcome.AgendaGroupFired}/{@link Outcome.AgendaGroupFireFailed} for the grouped one. By the
- * time this command can be reached, every rule installation has already been made safe by
- * {@code Shell.primeAgendaIfSafe} - this command never has to reason about priming the agenda
- * itself.
+ * time this command can be reached, every resource installation has already flushed Phreak's
+ * own lazy propagation ({@code RuleBase.flushPropagation}) - this command never has to reason
+ * about {@code C-10} or {@code C-23} itself.
  *
  * <p><b>The two are mutually exclusive, not composable (post-M9 review T9).</b> {@code
  * execute}'s own dispatch checks whether the whole argument starts with {@code --agenda-group}

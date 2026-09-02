@@ -18,7 +18,9 @@ import dev.kierat.drlshell.Outcome;
  * {@code v}/{@code ok}/{@code kind}/{@code message} - {@code message} is the identical text
  * {@link TextRenderer} would print, rendered with colour off and {@code quiet} off so it is
  * never suppressed (a JSON consumer wants one object per line, deterministically, and
- * {@code --quiet} is a text-formatting nicety with nothing to say about structured output). A
+ * {@code --quiet} is a text-formatting nicety with nothing to say about structured output);
+ * an outcome {@link TextRenderer} renders as nothing for some other reason carries an empty
+ * {@code message} rather than failing the line - see {@link #renderedMessage}. A
  * documented, stated subset carries real structured fields on top: {@link Outcome.QueryResult},
  * every {@code /fire}-shaped outcome (the other primary machine-actionable signal - {@link
  * Outcome.RulesFired}, {@link Outcome.FireFailed}, {@link Outcome.AgendaGroupFired}, {@link
@@ -101,13 +103,25 @@ public final class JsonRenderer {
     }
 
     /**
-     * Rendered with colour off (JSON carries no ANSI) and {@code quiet} off - {@code
-     * TextRenderer.confirmation} only ever suppresses when {@code quiet} is {@code true}, so
-     * this is always present; every other outcome renders unconditionally regardless.
+     * Rendered with colour off (JSON carries no ANSI) and {@code quiet} off, so
+     * {@code TextRenderer.confirmation}'s own suppression - the only one gated on {@code quiet} -
+     * is unreachable from here.
+     *
+     * <p><b>That is not the same as "the render is always present", which is what an earlier
+     * version of this Javadoc claimed while calling {@code orElseThrow} on the strength of it
+     * (post-M10 review {@code U3}).</b> {@code TextRenderer.render} has a second empty-returning
+     * path with nothing to do with {@code quiet}: an {@link Outcome.EditSubmitted} whose inner
+     * results all render empty yields {@link java.util.Optional#empty()} outright. No caller
+     * builds that shape today - {@code EditCommand.replay} only ever constructs an {@code
+     * EditSubmitted} with two or more results - but this class runs from {@code ScriptDriver}/
+     * {@code InteractiveDriver} <em>after</em> {@code Shell.execute} has returned, so {@code R3}'s
+     * backstop cannot catch a throw here and the whole session would go with it. Degraded to an
+     * empty message instead, {@code T14}'s own precedent: a renderer's job is to render, not to
+     * assert an invariant three classes away.
      */
     private static String renderedMessage(Outcome outcome) {
         TextRenderer.Options options = new TextRenderer.Options(false, false, TextRenderer.DEFAULT_TABLE_WIDTH);
-        return TextRenderer.render(outcome, options).orElseThrow();
+        return TextRenderer.render(outcome, options).orElse("");
     }
 
     private static List<Map<String, Object>> byRuleList(List<Outcome.RuleFiring> byRule) {

@@ -45,7 +45,7 @@ public final class PatternAddress {
      * "/facts's argument"} - so a located message can say which command's argument was
      * malformed.
      */
-    public static Resolution resolve(RuleBase ruleBase, Runnable primeIfSafe,
+    public static Resolution resolve(RuleBase ruleBase,
             Supplier<PreambleBuilder.Preamble> preambleSupplier, FactHandleRegistry registry,
             KieSession session, String pattern, boolean all, String argumentLabel) {
         Optional<String> assignmentInConstraint = FactCodec.callShapeBody(pattern)
@@ -61,7 +61,7 @@ public final class PatternAddress {
         registry.reconcile(session.getFactHandles());
 
         QueryRunner.MatchOutcome outcome =
-                QueryRunner.matchFacts(ruleBase, primeIfSafe, preambleSupplier.get(), pattern);
+                QueryRunner.matchFacts(ruleBase, preambleSupplier.get(), pattern);
 
         return switch (outcome) {
             case QueryRunner.MatchOutcome.NotAddressable ignored -> new Resolution.Invalid(

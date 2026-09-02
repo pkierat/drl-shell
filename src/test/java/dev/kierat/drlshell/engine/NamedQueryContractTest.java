@@ -12,74 +12,100 @@ import org.kie.api.runtime.rule.Variable;
 
 /**
  * Pins the platform fact `US-10` rests on: `C-10` reaches a *named* query's own installation,
- * not only the ad-hoc synthetic query `QueryRunner` already primes for. A fact inserted but
- * never fired over, then a named query installed with no priming in between, double-counts -
- * in the query's own results, and in a rule added after it that matches the same fact.
+ * not only the ad-hoc synthetic query the shell builds for `/query`. A fact inserted but never
+ * fired over, then a named query installed with nothing flushed in between, double-counts - in
+ * the query's own results, and in a rule added after it that matches the same fact.
  *
  * <p>Asserts Drools' behaviour, not this project's - the regression suite for the next engine
- * upgrade. When one of these fails, the engine has changed and `Shell.submitQuery` needs
- * revisiting; do not adjust the assertion to make it pass.
+ * upgrade. When one of these fails, the engine has changed and `RuleBase.flushPropagation`
+ * needs revisiting; do not adjust the assertion to make it pass.
  */
 class NamedQueryContractTest {
 
     private static final String DECLARE_NUM = "package shell;\ndeclare Num v : int end\n";
     private static final String QUERY_ADULTS =
             "package shell;\nquery \"adults\"() $n : Num() end\n";
+    private static final String RULE_OVER_NUM =
+            "package shell;\nrule \"r\" when $n : Num() then System.out.println(\"FIRED\"); end\n";
 
     @Nested
     @DisplayName("C-10 reaches a named query's own installation")
     class ReachesNamedQueryInstallation {
 
+        /**
+         * <b>Driven through {@link SessionFixture}, not {@link RuleBase}, since the post-M10
+         * review's own {@code U1}.</b> These two assert what the <em>engine</em> does when
+         * nothing flushes propagation, and {@code RuleBase.install} now always does - so
+         * reproducing the constraint through {@code RuleBase} is no longer possible, exactly as
+         * intended. Re-pointing them at the raw rig keeps the constraint pinned (a Drools
+         * upgrade that fixes it is still noticed) rather than deleting the evidence because the
+         * shell stopped being able to trigger it; {@code GlobalContractTest} and
+         * {@code QueryResourceRemovalContractTest} keep their own raw hazards for the same
+         * reason. That the shell no longer triggers it is proven separately, below and at the
+         * {@code Shell} level.
+         */
         @Test
-        @DisplayName("without priming: the query's own results double-count for a fact "
+        @DisplayName("without a flush: the query's own results double-count for a fact "
                 + "already present but never fired over")
-        void withoutPrimingTheQueryItselfDoubleCounts() {
-            try (RuleBase ruleBase = new RuleBase()) {
-                ruleBase.add(path(1), DECLARE_NUM);
-                insertNum(ruleBase, 5);
+        void withoutAFlushTheQueryItselfDoubleCounts() {
+            try (SessionFixture fixture = fixtureHoldingAnUnpropagatedNum()) {
+                fixture.write("q", QUERY_ADULTS);
+                fixture.rebuildAndPromote();
 
-                ruleBase.add(path(2), QUERY_ADULTS);
-
-                QueryResults results = ruleBase.session().getQueryResults("adults");
+                QueryResults results = fixture.session().getQueryResults("adults");
                 assertThat(results.size())
-                        .as("C-10's own shape: one fact, reported twice, with no priming")
+                        .as("C-10's own shape: one fact, reported twice, with nothing flushed")
                         .isEqualTo(2);
             }
         }
 
         @Test
-        @DisplayName("without priming, a RULE added afterward matching the same fact also "
+        @DisplayName("without a flush, a RULE added afterward matching the same fact also "
                 + "double-fires - the corruption outlives the query's own installation")
-        void withoutPrimingALaterRuleAlsoDoubleFires() {
-            try (RuleBase ruleBase = new RuleBase()) {
-                ruleBase.add(path(1), DECLARE_NUM);
-                insertNum(ruleBase, 5);
+        void withoutAFlushALaterRuleAlsoDoubleFires() {
+            try (SessionFixture fixture = fixtureHoldingAnUnpropagatedNum()) {
+                fixture.write("q", QUERY_ADULTS);
+                fixture.rebuildAndPromote();
+                fixture.write("r", RULE_OVER_NUM);
+                fixture.rebuildAndPromote();
 
-                ruleBase.add(path(2), QUERY_ADULTS);
-                ruleBase.add(path(3),
-                        "package shell;\nrule \"r\" when $n : Num() then System.out.println(\"FIRED\"); end\n");
-
-                assertThat(ruleBase.session().fireAllRules()).isEqualTo(2);
+                assertThat(fixture.session().fireAllRules()).isEqualTo(2);
             }
         }
 
         @Test
-        @DisplayName("WITH priming (one fireAllRules() between the insert and the query's own "
-                + "add()) - the fix Shell.submitQuery must apply - both report correctly")
-        void withPrimingBothReportCorrectly() {
+        @DisplayName("RuleBase flushes on every install, so both report correctly with no "
+                + "explicit fire anywhere - the closure U1 replaced Shell.primeAgendaIfSafe with")
+        void ruleBaseFlushesSoBothReportCorrectly() {
             try (RuleBase ruleBase = new RuleBase()) {
                 ruleBase.add(path(1), DECLARE_NUM);
                 insertNum(ruleBase, 5);
 
-                ruleBase.session().fireAllRules(); // the fix
-
+                // No fireAllRules() call here at all - RuleBase.install's own flushPropagation
+                // is what the two raw-rig tests above show is required, and it is unconditional.
                 ruleBase.add(path(2), QUERY_ADULTS);
                 assertThat(ruleBase.session().getQueryResults("adults").size()).isEqualTo(1);
 
-                ruleBase.add(path(3),
-                        "package shell;\nrule \"r\" when $n : Num() then System.out.println(\"FIRED\"); end\n");
+                ruleBase.add(path(3), RULE_OVER_NUM);
                 assertThat(ruleBase.session().fireAllRules()).isEqualTo(1);
             }
+        }
+
+        /** One live {@code Num} that has never had Phreak's lazy propagation forced, on a raw rig. */
+        private SessionFixture fixtureHoldingAnUnpropagatedNum() {
+            SessionFixture fixture = new SessionFixture();
+            fixture.write("t", DECLARE_NUM);
+            SessionFixture.capturingConsole(fixture::buildAll);
+            fixture.newSession();
+            try {
+                FactType num = fixture.factType("Num");
+                Object fact = num.newInstance();
+                num.set(fact, "v", 5);
+                fixture.session().insert(fact);
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException("could not build a Num fact", e);
+            }
+            return fixture;
         }
     }
 

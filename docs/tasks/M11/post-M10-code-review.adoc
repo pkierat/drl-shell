@@ -1,0 +1,434 @@
+= Post-M10 Code Review: A Fourth Whole-Tree Scan
+:doctype: book
+:toc: left
+:toclevels: 2
+:sectnums:
+:sectnumlevels: 2
+:icons: font
+:source-highlighter: rouge
+:revnumber: 1.0
+:revdate: 2026-09-02
+
+[abstract]
+--
+A fourth scan of every file under `src/main/java`, asking `docs/tasks/M8/post-M7-code-review
+.adoc`'s question for the fourth time - *what is wrong with the code that no story ever thought
+to promise?* - against the tree M10's own fourteen fixes produced.
+
+The first scan (`R1`-`R17`) found a class of defect: a raw throwable escaping `Shell.execute`.
+The second (`S1`-`S12`) found the shell reporting something that did not happen. The third
+(`T1`-`T14`) found this project failing to use machinery it had already built. This one found
+something different again, and narrower to state: **a guard that was correct, and gated, and the
+gate was the defect.**
+
+`Shell.primeAgendaIfSafe` (`US-21`) closed `C-10` - a fact inserted but never fired over is
+matched *twice* by the first rule or query later added for it - by firing the agenda as a no-op
+before every installation. Because it fired *unboundedly*, it could genuinely fire an activation
+nobody had asked for, so it was gated behind a conservative text scan and skipped whenever any
+live fact's type was so much as mentioned in an active rule. Its own Javadoc named the residual
+cost and accepted it: `C-10` stays open in that overlap, and an exactly-right fired count "in
+every interleaving" is not worth firing unbidden.
+
+That trade was measured against the wrong price. The overlap where the gate says *no* is not
+merely where a count comes out double - it is where **a query resource gets installed into a
+session holding un-propagated inserts, and can then never be removed again.** Removing it throws
+a raw `NullPointerException` out of `drools-core` past every guard this shell has. That is
+`<<u1>>`, a new engine constraint `C-23`, and the sole reason `docs/tasks/M10/post-M9-code-review
+.adoc`'s own `T10` closing note could reproduce a crash in ordinary `/delete --all <pattern>`
+usage and could not explain it.
+
+Three findings. `<<u1>>` is the round, and it is larger than `T10`'s note supposed in every
+direction: four commands reach it, not three; the crash is in the *removal*, not the add that
+`T10` blamed; and one of the four is an ordinary `global` declaration, which reaches it through a
+path nobody had connected to querying at all. `<<u2>>` and `<<u3>>` are small and marked *Read*.
+
+**The recurring shape this document does _not_ add a sixth instance of.** M5, M8, M9 and M10 each
+found *a guard written for one path, and a second path that reaches the same place*. `<<u1>>` is
+its inverse and worth naming as such: **one guard, one path, and a condition under which the guard
+deliberately declined to run.** A scan looking only for missing call sites would not have found
+it - the call site was there, in all four callers, correctly placed and correctly ordered.
+--
+
+[NOTE]
+====
+*Authority.* This document is working material, not authority - `docs/constitution.adoc`,
+`docs/user-stories.adoc` and `docs/solution-design.adoc` govern, in that order. It is a findings
+register, in the shape `docs/tasks/M8/post-M7-code-review.adoc` established and
+`docs/tasks/M9/post-M8-code-review.adoc` and `docs/tasks/M10/post-M9-code-review.adoc` continued.
+
+*Status: all three findings closed, 2026-09-02.* `U1`-`U3` are fixed; each is marked closed in
+place below, nothing deleted, the same "state the correction, do not silently rewrite history"
+discipline the three prior scans established. No `docs/user-stories.adoc` amendment was needed for
+any of them: `<<u1>>` restores behaviour four accepted stories already promise, and `<<u2>>`/
+`<<u3>>` are internal. `mvn clean verify` is green under the default engine profile - 896 unit
+tests, 168 Cucumber scenarios, 193 failsafe tests including the shaded-jar `ShadedJarIT` suite -
+against the fixed tree.
+
+*`T10`'s open half is closed by `<<u1>>`.* `docs/tasks/M10/post-M9-code-review.adoc`'s own `T10`
+closing note documented, unfixed, "a new, unrelated, more severe defect... named because it is
+serious", and `CLAUDE.md` records it as "the next thing to investigate, not a rare corner". It is
+this document's `<<u1>>`. That note's diagnosis was half right and is corrected in place below.
+====
+
+[#method]
+== What this scan was, and what it was not
+
+*Subject.* Commit `0b1ca93` ("Clean up round 4"), working tree clean before, `target/drlshell
+.jar` as built at that commit (13,608,179 bytes) from a green `mvn clean verify`. All 67 files
+under `src/main/java` were read. The test tree was read where a finding turns on which assertion
+exists (`<<u1>>` - four tests pin the very gap it closes).
+
+*Reproductions.* The shaded jar driven non-interactively from a scratch directory outside the
+repository (`java -jar target/drlshell.jar -f script.dsh --keep-going`), which is what every
+transcript below is copied from. `<<u1>>` additionally needed three throwaway raw-engine probes,
+compiled against the project's own dependency classpath and run outside the build - the one
+finding this round where "what does the engine actually do" could not be settled from the shell's
+own surface, and where the shell's surface had already misled a previous scan.
+
+*What this scan did not check.* Acceptance coverage per story - the milestone reviews do that.
+Performance. The test tree's own quality. Documentation accuracy, except where a finding
+contradicts a shipped claim - `<<u1>>` contradicts four.
+
+*Numbering.* `U1`-`U3`, `U` for this fourth scan - deliberately not a continuation of `R`, `S` or
+`T`, all closed sequences, for the reason `docs/tasks/M9/post-M8-code-review.adoc` first stated: a
+reader meeting "U1" in a commit message should not have to work out which document it belongs to.
+
+[#u1]
+== U1 - a query installed into an un-propagated session can never be removed again
+
+*Closed 2026-09-02.* `RuleBase.flushPropagation` - one `session.fireAllRules(0)` call at the top of
+`RuleBase.install`, before anything else and before `installCarryingAgendaGroup` can dispose the
+session out from under it - is the whole fix. `Shell.primeAgendaIfSafe`,
+`Shell.safeToPrimeUnconditionally`, and the `Runnable primeIfSafe` parameter threaded through
+`QueryRunner.run`, `QueryRunner.matchFacts`, `PatternAddress.resolve` and four command classes are
+*gone*: every one of their call sites is immediately followed by a `RuleBase` install, so the
+flush subsumes all of them, ungated. See `<<u1-fix>>`.
+
+*Reproduced*, four ways, against the shipped `0.9.0` jar.
+
+=== The transcript
+
+Two unrelated declared types, one sibling rule, two inserts, and a scoped pattern delete - the
+`T10` note's own script, which is ordinary usage, not an edge case:
+
+[source,text]
+----
+$ cat r.dsh
+declare Person
+    age : int
+end
+declare Order
+    id : int
+end
+rule "r" when $o : Order() then end
+/insert Person(age = 30)
+/insert Order(id = 7)
+/delete --all Person(age < 100)
+
+$ java -jar target/drlshell.jar -f r.dsh --keep-going
+...
+r.dsh:10: Error: an internal error occurred processing: /delete --all Person(age < 100)
+  (NullPointerException: Cannot read the array length because the return value of
+  "org.drools.core.reteoo.SegmentMemory$SegmentPrototype.getNodesInSegment()" is null)
+  - this is a bug, please report it.
+----
+
+=== Where the throw actually is - `T10`'s diagnosis, corrected
+
+`T10`'s closing note placed this at the *add*: "leaving the same lazy-propagation gap `C-10`
+already describes to reach a synthetic query add it was never measured against." The stack trace
+says otherwise. Taken from the jar with `/set fire.stack-trace true`, which
+`Outcome.InternalError` already honours:
+
+[source,text]
+----
+at org.drools.core.phreak.EagerPhreakBuilder$Remove.removeExistingPaths(EagerPhreakBuilder.java:665)
+at org.drools.core.phreak.EagerPhreakBuilder.removeRule(EagerPhreakBuilder.java:159)
+...
+at org.drools.compiler.kie.builder.impl.KieContainerImpl.updateToVersion(KieContainerImpl.java:200)
+at dev.kierat.drlshell.engine.RuleBase.build(RuleBase.java:636)
+at dev.kierat.drlshell.engine.RuleBase.remove(RuleBase.java:258)          <1>
+at dev.kierat.drlshell.memory.QueryRunner.matchFacts(QueryRunner.java:442) <2>
+at dev.kierat.drlshell.PatternAddress.resolve(PatternAddress.java:64)
+----
+<1> `remove`, not `add`.
+<2> `matchFacts`' own `finally` block - the line that cleans up the synthetic resource - not
+    line 419, where it was added.
+
+The add succeeds. The query runs. The results are read. The `finally` that removes the transient
+resource is what throws. **That is why adding a permanent rule or a named query in the identical
+state is safe, and why five milestones of installing and removing rules never met this:** nothing
+was being removed, or what was removed was a rule.
+
+=== What the engine actually does
+
+Measured with a raw-engine probe modelling `RuleBase`'s own protocol (a fresh `KieBuilder`'s
+`buildAll()` per change, promoted into one live `KieContainer`), now pinned as
+`QueryResourceRemovalContractTest`:
+
+[cols="2,2,1", options="header"]
+|===
+| removed resource | bound-0 `fireAllRules(0)` | result
+
+| query | none | `NullPointerException`
+| rule | none | clean
+| query | before the *remove* | `NullPointerException`
+| query | before the *add* | clean
+| rule | before the *add* | clean
+|===
+
+Two things in that table are the whole finding, and neither was guessable:
+
+* **The damage is done at _add_ time.** The identical flush that prevents it entirely when run
+  before the add repairs nothing at all when run before the remove. A fix aimed at the throw site
+  - the obvious place, given the stack trace - cannot work.
+* **It is specific to a query.** A rule resource in the byte-for-byte identical position removes
+  cleanly.
+
+Stated as a constraint: **a query resource added to a `KieBase` while the live session holds
+un-propagated inserts is unremovable for the rest of that session.** Recorded as `C-23`.
+
+=== Why the guard that exists did not run
+
+`Shell.primeAgendaIfSafe` was called, correctly, immediately before the add, by all four
+callers. It did nothing, because `safeToPrimeUnconditionally()` returned `false`: rule `"r"`'s
+verbatim source contains the word `Order`, and an `Order` is live. That gate is not a bug either -
+it is doing exactly what its Javadoc says, protecting the invariant that this shell never fires a
+rule the author did not ask it to fire, at the stated price of leaving `C-10` open in the overlap.
+
+The price was underestimated, and this is the finding's real lesson: **the overlap where the gate
+declines is not a place where a count comes out wrong. It is a place where the next operation
+crashes the command outright.**
+
+=== Four reaches, not three
+
+`T10`'s note named three (`/delete --all <pattern>`, `/update <pattern>`, `/facts <pattern>` -
+all one code path, `PatternAddress.resolve`). There are four, and the two it missed are the
+interesting ones:
+
+[cols="2,3", options="header"]
+|===
+| Command | Path
+
+| `/delete --all <p>`, `/update <p>`, `/facts <p>` | `PatternAddress.resolve` -> `QueryRunner.matchFacts` - `T10`'s own three
+| `/query <patterns>` | `QueryRunner.run` - the ad-hoc query, a *different* method, never named by `T10`
+| `/drop query "q"` | `Shell.dropSnippet` -> `RuleBase.remove` - a **permanent, user-named** query, removed by a command with no connection to pattern addressing at all
+| `global <type> <name>` | `Shell.submitGlobal` -> `RuleBase.replace` - **an ordinary definition**
+|===
+
+The last is the one worth dwelling on. `submitGlobal` rewrites every active rule *and query*
+resource under the new preamble (`D-3`), and a rewrite is a remove-plus-add. So a session holding
+one un-propagated fact and one named query crashes on `global java.lang.String note` - a line with
+no query, no pattern and no fact in it:
+
+[source,text]
+----
+$ cat g1.dsh
+declare Person
+    age : int
+end
+rule "keep" when $p : Person(age > 0) then end
+/insert Person(age = 30)
+query "q" $p : Person() end
+global java.lang.String note
+
+$ java -jar target/drlshell.jar -f g1.dsh --keep-going
+...
+g1.dsh:7: Error: an internal error occurred processing: global java.lang.String note
+  (NullPointerException: ... getNodesInSegment() is null) - this is a bug, please report it.
+----
+
+`Shell.submitGlobal`'s own Javadoc had argued, correctly, that it needed no `C-10` priming:
+priming stops a never-fired fact being matched twice by a *newly installed left-hand side*, and
+rewriting a preamble introduces no new LHS. Sound for `C-10`, and silent about the constraint
+nobody had measured. Corrected in place in that method's Javadoc.
+
+[#u1-fix]
+=== The fix, and why it removed more than it added
+
+The fix is one call. What makes it worth stating at length is that a *bound-zero* fire turns out
+to need no gate at all, which the gated, unbounded one did - so closing this crash also closed
+`C-10` completely, and deleted the gate, the heuristic and the plumbing that carried it.
+
+Measured before the change, not assumed (`P-3`), against the raw engine:
+
+[cols="3,2", options="header"]
+|===
+| Claim about `fireAllRules(0)` | Measured
+
+| Fires nothing - a genuinely pending consequence does not run | confirmed
+| Preserves the activation for a later real fire | confirmed - the later real fire fires it
+| Still preserves it across repeated bound-0 calls | confirmed
+| Closes `C-10`'s double-match when run before the add | confirmed - 1 match, not 2
+| Prevents `C-23` when run before the add | confirmed
+|===
+
+The second row is the load-bearing one. `primeAgendaIfSafe`'s Javadoc had explicitly rejected an
+`AgendaFilter` that rejects every match, on `IncrementalRuleBaseTest`'s own pinned
+`RejectingAgendaFilterIsDestructive` finding: a filtered-out match is *discarded*, not deferred,
+which is worse than the defect. A bound of zero is not that. It does not reach the match at all,
+and the match survives. It is the same no-op `/agenda` (`US-22`) and `/fire --agenda-group`
+already rely on to force propagation before reading `RuleBase.pendingActivations()` - **machinery
+this project built in M7 and never connected to the priming question it was already solving.**
+
+So `RuleBase.flushPropagation()` runs unconditionally at the top of `RuleBase.install`, and:
+
+* `Shell.primeAgendaIfSafe()` and `Shell.safeToPrimeUnconditionally()` are deleted.
+* The `Runnable primeIfSafe` parameter is deleted from `QueryRunner.run`,
+  `QueryRunner.matchFacts` and `PatternAddress.resolve`, and the field from `DeleteCommand`,
+  `UpdateCommand`, `FactsCommand` and `QueryCommand`.
+* `WordBoundaryMatcher` survives - `SaveCommand` is its other caller.
+
+Every removed call site was immediately followed by a `RuleBase` install, so nothing is left
+uncovered; `RuleBase.remove` deliberately does *not* flush, because the table above shows it would
+do nothing there.
+
+=== What the existing tests said, and what they say now
+
+Four tests failed on the fix, and every one of them was pinning the gap as accepted:
+
+* `ShellTest.installingAnUnrelatedRuleDoesNotFireAnAlreadyPendingActivation` asserted `2` for a
+  count that is now `1`, with a rationale beginning "the documented, accepted residual gap". The
+  invariant the test exists to protect - nothing fires before the author asks - still holds and is
+  still asserted. Both invariants hold at once now, rather than one at the other's expense.
+* `NamedQueryContractTest`'s two "without priming" cases drove `RuleBase`, which now flushes, so
+  the constraint is no longer reproducible through it - **as intended**. Re-pointed at
+  `SessionFixture`, the raw rig, so the engine constraint stays pinned for the next Drools upgrade
+  rather than being deleted because the shell stopped being able to trigger it. `GlobalContractTest`
+  keeps its own raw hazard for exactly this reason. `SessionFixture` gained `rebuildAndPromote()`
+  for it - the whole two-phase protocol in one call, which a live-session test needs and the
+  existing split (built for `BuildErrorPhaseTest`) does not give.
+* `QueryRunnerTest.aNoOpRunnableLeavesTheDefectOpen` proved `QueryRunner` "relies entirely on the
+  caller's `Runnable`". True until this fix, false after it, and the premise is the thing that
+  changed. Replaced by one test asserting the closure with no caller obligation at all.
+
+And one test lost a workaround it should never have needed: `ShellTest.PendingWork
+.deleteAllByPatternNeverClearsTheFlag` carried an `/agenda` call with an eleven-line comment
+explaining that without it the engine crashes and that closing it was out of `T10`'s scope. The
+call is gone; the test asserts `T10`'s own subject directly, as it always meant to.
+
+New coverage: `ShellTest.PropagationFlush`, four cases, one per reach, each watched failing with
+`Outcome.InternalError` carrying the raw `NullPointerException` before the fix (`P-2`).
+
+[#u2]
+== U2 - `updatePendingFlag` never weighed either agenda-group fire outcome
+
+*Closed 2026-09-02, as stated reasoning rather than changed behaviour.* Both variants now have
+explicit cases in the `switch`, carrying the argument below; the flag is left unchanged exactly as
+`default` already left it, so no observable behaviour changed. Justified as the honest close
+rather than a behavioural one: the alternative - clearing the flag when `RuleBase
+.pendingActivations()` comes back empty - would put an engine query inside a field whose own
+comment rejects engine queries by design, which is a decision for a story, not a review round
+(`P-1`).
+
+*Read.* `Shell.updatePendingFlag`, against `Outcome.AgendaGroupFired`/`AgendaGroupFireFailed`.
+
+`updatePendingFlag` reasons about eleven `Outcome` variants and lets everything else fall to
+`default`. `Outcome.RulesFired` sets the flag to `limitReached` - a fire that consumed everything
+clears the prompt's own `*` marker. `Outcome.FireFailed` sets it `true`. Neither
+`AgendaGroupFired` nor `AgendaGroupFireFailed`, added by `US-22` in M7, appears at all: a
+`/fire --agenda-group g` that drains the group and leaves the agenda genuinely empty still reports
+work pending.
+
+This is the fifth instance of `S10`'s own shape - *an enumeration that stopped tracking the type it
+enumerates* - and the reason it is small rather than serious is that it errs in the safe direction:
+`T10`, the fourth instance, cleared the marker while work remained, and this one keeps it while
+none does. Over-reporting a hint costs a character on a prompt. It is listed because `default`
+absorbing two variants nobody weighed is how the previous four started, and because a reader
+checking whether a grouped fire was considered here currently cannot tell "considered and
+deliberately left alone" from "never noticed".
+
+[#u3]
+== U3 - `JsonRenderer`'s `orElseThrow` rests on a claim that is not true
+
+*Closed 2026-09-02.* Degraded to `.orElse("")`, `T14`'s own precedent ("two `orElseThrow` sites
+where their own siblings degrade"), and the class Javadoc's incorrect justification replaced with
+the accurate one.
+
+*Read.* `JsonRenderer.renderedMessage`, `JsonRenderer.java:108-111`.
+
+[source,java]
+----
+private static String renderedMessage(Outcome outcome) {
+    TextRenderer.Options options = new TextRenderer.Options(false, false, DEFAULT_TABLE_WIDTH);
+    return TextRenderer.render(outcome, options).orElseThrow();
+}
+----
+
+Its Javadoc justifies the `orElseThrow` thus: "`TextRenderer.confirmation` only ever suppresses
+when `quiet` is `true`, so this is always present; every other outcome renders unconditionally
+regardless." The first clause is true and the conclusion does not follow from it.
+`TextRenderer.render` has a *second* empty-returning path, at `TextRenderer.java:159`, which has
+nothing to do with `quiet`: `Outcome.EditSubmitted` whose inner results all render empty yields
+`Optional.empty()` outright.
+
+The conclusion happens to hold anyway, for a reason the Javadoc does not give and that lives in a
+third class: `EditCommand.replay` only ever constructs an `EditSubmitted` with two or more
+results, and under `quiet=false` an inner confirmation always renders. So this is not a reachable
+crash today - it is an unguarded `orElseThrow` whose stated reason is wrong and whose real reason
+is a three-class chain nobody wrote down.
+
+It is worth the two-line fix rather than a note because of *where* it sits. `JsonRenderer` is
+called by `ScriptDriver`/`InteractiveDriver` **after `Shell.execute` has returned**, so `R3`'s
+backstop cannot catch it - the same reasoning M8's own review used to make `TextRenderer`'s
+`SnippetKind` switches degrade instead of throw. Both text drivers already use `ifPresent` here
+and are unaffected; `--format json` was the one caller that could not survive an empty render.
+
+== Proposed order of work
+
+Recorded for the shape of the document; all three are closed.
+
+[cols="1,3,1,2", options="header"]
+|===
+| # | Finding | Cost | Note
+
+| 1 | `<<u1>>` a query installed un-propagated is unremovable
+| one call, then a wide deletion | Crashes four commands, one of them an ordinary `global` line. Closes `T10`'s open half and `C-10`'s stated residual gap with it
+| 2 | `<<u3>>` `JsonRenderer`'s `orElseThrow` | 2 lines | Render path - outside `R3`'s backstop
+| 3 | `<<u2>>` grouped fires absent from `updatePendingFlag` | 4 lines | Stated reasoning; errs safe today
+|===
+
+[#dod]
+== Definition of Done
+
+For each finding acted on - all three were:
+
+* A test watched failing against the pre-fix code, for the intended reason (`P-2`). For `<<u1>>`
+  that is four `ShellTest.PropagationFlush` cases, each failing with `Outcome.InternalError`
+  carrying `NullPointerException: ... getNodesInSegment() is null` - the crash itself, not a proxy
+  for it.
+* The engine behaviour behind `<<u1>>` pinned as a characterization test asserting *Drools*, not
+  this project (`QueryResourceRemovalContractTest`), including the two controls that make it a
+  finding rather than a guess: a rule removes cleanly, and a flush before the remove does not help.
+* `mvn clean verify` green (`P-3`), against the jar. All four original crash transcripts re-driven
+  against the rebuilt shaded jar and clean.
+* `docs/user-stories.adoc` amended for nothing: `<<u1>>` restores behaviour `US-17`, `US-18`,
+  `US-20` and `US-11` already promise, and the other two are internal.
+* `docs/solution-design.adoc`: `C-23` added; `C-10` amended to record that its own fix is now
+  unconditional and where it lives; `US-21`'s account of `primeAgendaIfSafe` retired.
+* `CLAUDE.md` amended where a finding leaves a lesson a future author needs - `<<u1>>` does, and
+  the lesson is not "flush before installing": it is *a guard that is gated has two failure modes,
+  and the one nobody costs is what the guarded operation does when the gate declines.*
+
+== References
+
+*Principles.* `P-2` (`<<dod>>`), `P-3` (`<<method>>`, and `<<u1-fix>>`'s own measurement table),
+`P-6` (failure never corrupts session state - `<<u1>>`), `P-10` (an error says what to do -
+`<<u1>>`'s "this is a bug, please report it" was the honest report of a defect that was ours),
+`P-12` (`<<u2>>`'s own shape).
+
+*Design.* `C-10` (`<<u1>>` - closed unconditionally at last), `C-23` (new, `<<u1>>`), `C-11`
+(`<<u1>>` - `installCarryingAgendaGroup` is why the flush must precede the dispose), `D-3`
+(`<<u1>>`'s fourth reach), `D-10` (`<<u1>>`'s transient query), `R3`'s backstop (`<<u3>>`).
+
+*Stories.* `US-21` (`<<u1>>` - whose `primeAgendaIfSafe` this retires), `US-10`/`US-23`/`US-24`
+(`<<u1>>`'s query paths), `US-11` (`<<u1>>`'s fourth reach), `US-17`/`US-18`/`US-20`
+(`<<u1>>`'s first three), `US-22` (`<<u1>>`'s bound-0 primitive, and `<<u2>>`), `US-13`
+(`<<u3>>`'s `EditSubmitted`), `US-35a` (`<<u3>>`'s `--format json`).
+
+*Documents.* `docs/tasks/M8/post-M7-code-review.adoc` (the first scan, and this one's shape),
+`docs/tasks/M9/post-M8-code-review.adoc` (the second),
+`docs/tasks/M10/post-M9-code-review.adoc` (the third, and `T10`'s own closing note - the open
+item this document's `<<u1>>` closes), `docs/tasks/M7/us-21-interrupt.adoc` and
+`docs/tasks/M7/us-22.adoc` (where `fireAllRules(0)` was established as a genuine no-op, three
+milestones before anything connected it to priming).

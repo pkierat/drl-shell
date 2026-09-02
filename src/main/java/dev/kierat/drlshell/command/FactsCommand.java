@@ -50,7 +50,6 @@ final class FactsCommand implements ShellCommand {
     // /reset would have thrown away. The same three PatternAddress-facing dependencies
     // DeleteCommand/UpdateCommand already carry.
     private final Supplier<RuleBase> ruleBaseSupplier;
-    private final Runnable primeIfSafe;
     private final Supplier<PreambleBuilder.Preamble> preambleSupplier;
 
     FactsCommand(Shell shell) {
@@ -59,7 +58,6 @@ final class FactsCommand implements ShellCommand {
         this.sessionSupplier = shell::session;
         this.typeResolver = name -> shell.ruleBase().factType(name);
         this.ruleBaseSupplier = shell::ruleBase;
-        this.primeIfSafe = shell::primeAgendaIfSafe;
         this.preambleSupplier = shell::rulePreamble;
     }
 
@@ -130,7 +128,7 @@ final class FactsCommand implements ShellCommand {
      * can never actually be produced through this call.
      */
     private Outcome listByPattern(String pattern) {
-        PatternAddress.Resolution resolution = PatternAddress.resolve(ruleBase(), primeIfSafe,
+        PatternAddress.Resolution resolution = PatternAddress.resolve(ruleBase(),
                 preambleSupplier, factHandleRegistry, session(), pattern, true, "/facts's argument");
         return switch (resolution) {
             case PatternAddress.Resolution.NoMatches ignored -> new Outcome.FactsListed(List.of());

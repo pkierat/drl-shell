@@ -133,8 +133,8 @@ public final class Shell implements AutoCloseable {
     private final RuleBaseInspector ruleBaseInspector;
     // "Facts have changed since the last /fire" - a shell-level flag, deliberately not an
     // engine query. Reaching into kie-internal's InternalAgenda would work technically but is
-    // rejected in favor of consistency with the same trade already made for the identical
-    // question elsewhere in this class (see primeAgendaIfSafe's own Javadoc). Updated
+    // rejected for the same reason ShellCompleter's own "pending work is visible" fragment
+    // (US-33) rejected it: an approximate signal is not worth an internal dependency. Updated
     // centrally in execute(), never per command (see updatePendingFlag).
     private boolean factsChangedSincePriorFire = false;
     // Empty until DrlShell.runInteractive calls enableInteractiveEditing, after it has a
@@ -271,8 +271,7 @@ public final class Shell implements AutoCloseable {
      * working-memory mutation sets it, a fully-consumed fire clears it, and a rule/query
      * definition alone leaves it unchanged - extending it to cover "a new rule now matches a
      * pre-existing fact" would fire on every rule definition regardless of whether any live
-     * fact could ever match it, worse noise than the gap it would close, the same trade-off
-     * {@link #primeAgendaIfSafe()}'s own residual gap already accepts.
+     * fact could ever match it, worse noise than the gap it would close.
      *
      * <p><b>{@code Outcome.SessionRefreshed} is a dedicated case, not the {@code default}
      * arm (post-M8 review S10).</b> It wraps whatever construct triggered a session
@@ -286,6 +285,14 @@ public final class Shell implements AutoCloseable {
      * EditSubmitted} passed through this exact method on its own when it was originally
      * executed, and {@code FireInterrupted} is built by {@code InteractiveDriver} only after
      * {@code execute} has already returned, so this method never sees one.
+     *
+     * <p><b>{@code Outcome.AgendaGroupFired}/{@code AgendaGroupFireFailed} are cases too, and
+     * deliberately do nothing (post-M10 review {@code U2}).</b> They were absent entirely until
+     * that scan - the fifth instance of {@code S10}'s own shape, an enumeration that stopped
+     * tracking the type it enumerates - and the reason it went unnoticed is that {@code
+     * default}'s behaviour happened to be the right one. Written out anyway, so a reader can
+     * tell "considered and left alone" from "never noticed", which is the distinction the
+     * previous four instances of that shape each destroyed.
      */
     private void updatePendingFlag(Outcome outcome) {
         switch (outcome) {
@@ -316,6 +323,18 @@ public final class Shell implements AutoCloseable {
                     updatePendingFlag(inner);
                 }
             }
+            // post-M10 review U2: both are cases rather than default arms, and both deliberately
+            // leave the flag alone - the distinction being recorded, not the behaviour changed.
+            // Unlike RulesFired, a grouped fire never drains the whole agenda by construction
+            // (it stops the instant its own group empties, per FireCommand.fireGroupOnly), so it
+            // cannot conclude "nothing is pending" and must not clear the marker. It can leave
+            // the marker set over an agenda that is in fact empty, which over-reports a hint -
+            // the safe direction, and the opposite of T10's own under-reporting defect. Reading
+            // RuleBase.pendingActivations() here would answer it exactly and is deliberately not
+            // done: factsChangedSincePriorFire is a shell-level flag whose own field comment
+            // rejects engine queries, and reversing that is a story's decision, not a review's.
+            case Outcome.AgendaGroupFired ignored -> { }
+            case Outcome.AgendaGroupFireFailed ignored -> { }
             default -> { /* every other Outcome leaves the flag unchanged, see method Javadoc */ }
         }
     }
@@ -900,7 +919,7 @@ public final class Shell implements AutoCloseable {
         PreambleBuilder.Preamble preamble = declarePreamble();
         String content = preamble.text() + verbatimSource;
 
-        Optional<Snippet> previousActive = snippetStore.activeByName(definedName.get());
+        Optional<Snippet> previousActive = snippetStore.activeByName(SnippetKind.DECLARE, definedName.get());
         SnippetId candidateId = snippetStore.previewNextId();
         String path = ResourceNamer.path(candidateId);
 
@@ -1060,10 +1079,9 @@ public final class Shell implements AutoCloseable {
         PreambleBuilder.Preamble preamble = rulePreamble();
         String content = preamble.text() + contentSource;
 
-        Optional<Snippet> previousActive = snippetStore.activeByName(definedName);
+        Optional<Snippet> previousActive = snippetStore.activeByName(SnippetKind.RULE, definedName);
         String path = ResourceNamer.path(candidateId);
 
-        primeAgendaIfSafe();
         RuleBase.BuildResult result = build(path, content, previousActive.orElse(null));
 
         return switch (result) {
@@ -1102,14 +1120,17 @@ public final class Shell implements AutoCloseable {
      * excluded because rewriting it is destructive; a function is excluded because it cannot
      * see a global regardless).
      *
-     * <p>No {@link #primeAgendaIfSafe()} call: adding a function resource with an unfired fact
-     * already present and an existing rule matching it does not require priming - a function
-     * introduces no new left-hand side for a fact to be matched against, so there is nothing
-     * for the double-match defect's mechanism to reach. Calling it here anyway would guard
-     * against a defect that cannot occur.
+     * <p>Nothing here reasons about {@code C-10} priming, and since the post-M10 review's own
+     * {@code U1} nothing anywhere in this class does: {@code RuleBase.flushPropagation} runs
+     * before every resource install, unconditionally, so a function resource is covered by the
+     * same one call every other kind is. It was already the case that a function needed no
+     * priming - it introduces no new left-hand side for a fact to be matched against - but that
+     * is no longer a distinction this method has to make, or a reader has to check.
      *
      * <p>No pre-emptive duplicate-name check either: {@code snippetStore.activeByName} is
-     * kind-agnostic and checked exactly as {@link #submitRule} checks it, so a second
+     * checked here exactly as {@link #submitRule} checks it, within {@code FUNCTION}'s own name
+     * space (post-M11 review {@code V1}; a function shares that space with a declared type, and
+     * with nothing else - {@code C-24}), so a second
      * submission of an existing function's name always reaches {@code RuleBase.replace}, never
      * a second {@code RuleBase.add} of a live name - the only way the engine's own raw,
      * misattributed duplicate-function diagnostic is ever produced. The existing redefinition
@@ -1128,7 +1149,7 @@ public final class Shell implements AutoCloseable {
         PreambleBuilder.Preamble preamble = declarePreamble();
         String content = preamble.text() + verbatimSource;
 
-        Optional<Snippet> previousActive = snippetStore.activeByName(definedName);
+        Optional<Snippet> previousActive = snippetStore.activeByName(SnippetKind.FUNCTION, definedName);
         SnippetId candidateId = snippetStore.previewNextId();
         String path = ResourceNamer.path(candidateId);
 
@@ -1152,11 +1173,15 @@ public final class Shell implements AutoCloseable {
      * resource, rejected identically without it. A global declared elsewhere reaches queries
      * exactly as it reaches rules.
      *
-     * <p><b>Unlike a function, this calls {@link #primeAgendaIfSafe()}.</b> A fact inserted
-     * but never fired over, then a named query installed with no priming, reports the fact
-     * <em>twice</em> in the query's own results - and a rule added afterward matching the same
-     * fact then double-fires too. This is the double-match defect reaching a named query's own
-     * installation, not only the ad-hoc synthetic query {@code QueryRunner} already primes for.
+     * <p><b>A named query needs propagation flushed before it is installed, for two independent
+     * reasons</b>, and {@code RuleBase.flushPropagation} - run before every install since the
+     * post-M10 review's own {@code U1} - is what supplies it. {@code C-10}: a fact inserted but
+     * never fired over, then a named query installed with nothing flushed, is reported
+     * <em>twice</em> in the query's own results, and a rule added afterward matching the same
+     * fact then double-fires too. {@code C-23}: that same query resource can then never be
+     * removed again - {@code /drop query}, a redefinition, or the rewrite a {@code global}
+     * declaration performs over every active query all crash with a raw {@code
+     * NullPointerException} out of {@code drools-core}.
      *
      * <p>Only the quoted name form is parsed - {@link QuerySignature}'s own precedent is
      * {@link #RULE_NAME}: DRL accepts a bare, unquoted query name too, but that form is not
@@ -1175,11 +1200,10 @@ public final class Shell implements AutoCloseable {
         PreambleBuilder.Preamble preamble = rulePreamble();
         String content = preamble.text() + verbatimSource;
 
-        Optional<Snippet> previousActive = snippetStore.activeByName(definedName);
+        Optional<Snippet> previousActive = snippetStore.activeByName(SnippetKind.QUERY, definedName);
         SnippetId candidateId = snippetStore.previewNextId();
         String path = ResourceNamer.path(candidateId);
 
-        primeAgendaIfSafe();
         RuleBase.BuildResult result = build(path, content, previousActive.orElse(null));
 
         return switch (result) {
@@ -1205,18 +1229,27 @@ public final class Shell implements AutoCloseable {
      * the exact "two live resources, conflicting declarations" hazard this probe-first approach
      * exists to close.
      *
-     * <p>Redefinition is by name ({@code snippetStore.activeByName}), the same kind-agnostic
-     * mechanism {@code submitRule}/{@code submitFunction}/{@code submitQuery} already use -
+     * <p>Redefinition is by name ({@code snippetStore.activeByName}), the same name-space-scoped
+     * mechanism {@code submitRule}/{@code submitFunction}/{@code submitQuery} already use - a
+     * global's own name space is its alone ({@code C-24}), so nothing else can ever supersede
+     * one, nor it anything else -
      * never a second, {@code installImport}-style sticky binding: unlike an import binding, a
      * global genuinely can be redefined, even to a different type, as long as nothing that
      * depends on it breaks (checked by the probe below, not pre-judged here).
      *
-     * <p>No {@link #primeAgendaIfSafe()} call anywhere in this method: priming exists to stop
-     * a <em>never-fired</em> fact being matched twice by a <em>newly installed</em> left-hand
-     * side, and rewriting a rule's preamble introduces no new LHS for any rule - the re-fire
-     * that does happen here is a different, desired phenomenon (an already-fired fact
-     * re-matching a rule whose preamble changed), reported below via the invalidation counts,
-     * never suppressed by priming.
+     * <p><b>This method used to argue it needed no {@code C-10} priming, and the argument was
+     * sound for {@code C-10} and wrong for the constraint nobody had measured yet.</b> The
+     * reasoning was that priming stops a never-fired fact being matched twice by a <em>newly
+     * installed</em> left-hand side, and that rewriting a preamble introduces no new LHS - true,
+     * and it says nothing about {@code C-23}: the batch below <em>replaces every active query
+     * resource</em>, and replacing one means removing the old path. A query installed earlier
+     * while inserts were un-propagated is unremovable, so an ordinary {@code global} declaration
+     * crashed with a raw {@code NullPointerException} out of {@code drools-core} - the fourth
+     * and least expected reach of the post-M10 review's own {@code U1}. Nothing in this method
+     * closes it; {@code RuleBase.flushPropagation}, run before every install including each of
+     * this batch's own, is what does. The re-fire that does happen here remains a different,
+     * desired phenomenon (an already-fired fact re-matching a rule whose preamble changed),
+     * reported below via the invalidation counts.
      */
     private Outcome submitGlobal(String verbatimSource) {
         Matcher matcher = GLOBAL_STATEMENT.matcher(verbatimSource.strip());
@@ -1229,7 +1262,7 @@ public final class Shell implements AutoCloseable {
         String definedName = matcher.group(2);
         String normalizedLine = normalizedGlobalLine(verbatimSource);
 
-        Optional<Snippet> previousActive = snippetStore.activeByName(definedName);
+        Optional<Snippet> previousActive = snippetStore.activeByName(SnippetKind.GLOBAL, definedName);
         PreambleBuilder.Preamble newRulePreamble =
                 PreambleBuilder.build(List.of(), globalDeclarationsWith(definedName, normalizedLine));
 
@@ -1624,83 +1657,6 @@ public final class Shell implements AutoCloseable {
                         prev.id().value(), kind, definedName, fields))
                 .orElseGet(() -> new Outcome.Defined(
                         install.installed().id().value(), kind, definedName, fields));
-    }
-
-    // ---------------------------------------------------------- priming the agenda before install
-
-    /**
-     * Works around an engine quirk: a fact inserted but never fired over is matched
-     * <em>twice</em> by the first rule - or the first ad-hoc query - later added for it, unless
-     * {@code fireAllRules()} runs at least once, as a no-op, between the insert and that
-     * addition. Called immediately before every rule installation ({@code add} or
-     * {@code replace}), and passed to {@link QueryCommand} as a {@code Runnable} for {@link
-     * dev.kierat.drlshell.memory.QueryRunner} to call immediately before
-     * installing a transient query - before the new construct ever reaches {@code RuleBase}
-     * either way, which the fix requires: priming <em>after</em> a matching rule already
-     * exists does not merely fail to help, it silently discards the very match it was meant to
-     * preserve (a real, unfiltered {@code fireAllRules()} call made after installation loses
-     * the rule's own genuine first match rather than letting it survive for a later real fire).
-     *
-     * <p><b>Why this is gated, not unconditional.</b> A real, unfiltered {@code
-     * fireAllRules()} is the only mechanism that actually closes the defect - an {@code
-     * AgendaFilter} that rejects every match looks safer, on the theory that a call
-     * structurally incapable of executing a consequence must be safe by construction, but does
-     * the opposite: a rejected match is not preserved for a later real fire, it is discarded
-     * outright, silently - worse than the double-match defect itself, which at least
-     * double-counts a match rather than erasing one. A real fire, by contrast, only risks
-     * firing something the user has not asked for yet, which is visible (console output,
-     * mutated facts), not a silent loss.
-     *
-     * <p>That residual risk - firing a genuine, unrelated, already-pending activation early -
-     * is why this method checks {@link #safeToPrimeUnconditionally()} first: it only primes
-     * when no live fact could possibly match any rule already installed, which makes the call
-     * provably a true no-op for every existing rule, not merely a no-op in the one scenario
-     * tried. When it is not safe - some other rule genuinely has unfired work pending - priming
-     * is skipped and the double-match defect is left open for that specific, narrow overlap (an
-     * unrelated new rule's own first match may still be double-counted). No side-effect-free
-     * way to detect "is anything currently pending" exists in the public {@code kie-api}:
-     * {@code AgendaGroup} exposes no size, and a {@code matchCreated} listener that calls
-     * {@code KieSession.halt()} the instant a match appears does not prevent that match's own
-     * consequence from running first. Reaching into {@code kie-internal}'s {@code
-     * InternalAgenda} for a precise pending-count is disproportionate to this gap for a REPL
-     * feature. "Never fire without being asked" is judged the more important invariant to hold
-     * unconditionally; "the fired count is exactly right in every interleaving" is not.
-     */
-    public void primeAgendaIfSafe() {
-        if (safeToPrimeUnconditionally()) {
-            ruleBase.session().fireAllRules();
-        }
-    }
-
-    /**
-     * True only when no live fact in working memory could possibly match any rule already
-     * installed - checked by testing each live fact's simple class name against every active
-     * rule's own verbatim source, the same lightweight whole-word text scan {@link
-     * #declaredName}/{@link #ruleName} already use elsewhere in this class rather than a real
-     * parse. This can only ever be conservative in the safe direction: a live fact whose type
-     * is merely <em>mentioned</em> in a rule that does not actually match that instance's field
-     * values (e.g. {@code Order(fired == false)} against an {@code Order} that already has
-     * {@code fired == true}) is treated as unsafe even though priming would truly be harmless
-     * - over-cautious, never over-eager.
-     */
-    private boolean safeToPrimeUnconditionally() {
-        List<Snippet> activeRules = snippetStore.activeByKind(SnippetKind.RULE);
-        if (activeRules.isEmpty()) {
-            return true;
-        }
-        for (Object fact : ruleBase.session().getObjects()) {
-            String simpleName = fact.getClass().getSimpleName();
-            // R12 (post-M7 code review): compiled once per fact - the pattern depends only on
-            // simpleName, not on which rule is being checked - and reused across every active
-            // rule below, rather than recompiling an identical pattern once per fact x rule.
-            Pattern pattern = WordBoundaryMatcher.wholeWordPattern(simpleName);
-            for (Snippet rule : activeRules) {
-                if (pattern.matcher(rule.verbatimSource()).find()) {
-                    return false;
-                }
-            }
-        }
-        return true;
     }
 
     /** The two-phase commit itself: identical for every kind, per {@code RuleBase}'s own design. */

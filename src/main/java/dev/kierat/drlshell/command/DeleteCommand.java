@@ -50,7 +50,6 @@ final class DeleteCommand implements ShellCommand {
     // A Supplier, never the RuleBase itself - a rule base captured at construction is the one
     // /reset would have thrown away.
     private final Supplier<RuleBase> ruleBaseSupplier;
-    private final Runnable primeIfSafe;
     private final Supplier<PreambleBuilder.Preamble> preambleSupplier;
 
     DeleteCommand(Shell shell) {
@@ -58,7 +57,6 @@ final class DeleteCommand implements ShellCommand {
         this.factCodec = shell.factCodec();
         this.sessionSupplier = shell::session;
         this.ruleBaseSupplier = shell::ruleBase;
-        this.primeIfSafe = shell::primeAgendaIfSafe;
         this.preambleSupplier = shell::rulePreamble;
     }
 
@@ -125,7 +123,7 @@ final class DeleteCommand implements ShellCommand {
 
     private Outcome deleteByPattern(String pattern, boolean all) {
         PatternAddress.Resolution resolution = PatternAddress.resolve(
-                ruleBase(), primeIfSafe, preambleSupplier, factHandleRegistry, session(), pattern, all,
+                ruleBase(), preambleSupplier, factHandleRegistry, session(), pattern, all,
                 "/delete's argument");
         return switch (resolution) {
             case PatternAddress.Resolution.NoMatches ignored ->

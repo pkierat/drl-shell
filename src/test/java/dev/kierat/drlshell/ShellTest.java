@@ -624,10 +624,9 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("the fix must not fire an already-pending, unrelated activation merely "
-                + "because an unrelated new rule is installed afterward - even at the "
-                + "documented cost (see Shell.primeAgendaIfSafe's own Javadoc) of leaving "
-                + "C-10 open for that new rule in this specific overlap")
+        @DisplayName("installing an unrelated rule neither fires an already-pending activation "
+                + "nor double-counts its own first match - post-M10 review U1 closed the "
+                + "second half, which US-21 had accepted as a permanent residual cost")
         void installingAnUnrelatedRuleDoesNotFireAnAlreadyPendingActivation() {
             shell.execute("""
                     declare Order
@@ -674,14 +673,16 @@ class ShellTest {
 
             assertThat(countFactsOfType("OrderFired")).isEqualTo(1);
             assertThat(countFactsOfType("Fired"))
-                    .as("the documented, accepted residual gap: because a live Order fact "
-                            + "already matched an existing rule, priming was correctly "
-                            + "skipped for safety (Shell.safeToPrimeUnconditionally), so "
-                            + "'adult' - an entirely unrelated rule - still double-counts "
-                            + "its own first match in this specific overlap. Never firing "
-                            + "without being asked is judged the more important invariant; "
-                            + "an exactly-right count in every interleaving is not")
-                    .isEqualTo(2);
+                    .as("US-21 accepted 2 here as a permanent residual gap: a live Order fact "
+                            + "already matched an existing rule, so Shell.safeToPrimeUnconditionally "
+                            + "skipped priming for safety and 'adult' - an entirely unrelated "
+                            + "rule - double-counted its own first match. The gap existed only "
+                            + "because priming used an unbounded fireAllRules(), which genuinely "
+                            + "can fire what nobody asked for and so had to be gated. A bound-0 "
+                            + "flush cannot fire anything, needs no gate, and closes C-10 here "
+                            + "too - both invariants hold at once now, not one at the other's "
+                            + "expense (post-M10 review U1)")
+                    .isEqualTo(1);
         }
 
         private long countFactsOfType(String typeName) {
@@ -4915,18 +4916,11 @@ class ShellTest {
             shell.execute("/insert Person(age = 30)");
             shell.execute("/insert Order(id = 7)");
             assertThat(shell.hasPendingWork()).isTrue();
-            // Not a no-op padding step: /delete --all <pattern> builds a synthetic addressing
-            // query via PatternAddress, and doing that while a sibling rule's own live match
-            // has never had Phreak's own lazy propagation forced at all (never even a bound-0
-            // /fire) crashes the engine with a raw NullPointerException in
-            // SegmentMemory$SegmentPrototype.getNodesInSegment() - a genuine, pre-existing
-            // defect unrelated to T10 (reproduced independently against the pre-session jar,
-            // C-10-adjacent: PatternAddress's own primeIfSafe judges priming unsafe here,
-            // since "r" mentions Order by name, so C-10's lazy-propagation gap reaches this
-            // path too). /agenda forces exactly the propagation a real interactive session
-            // would eventually trigger some other way; out of this fix's own scope to close.
-            shell.execute("/agenda");
-
+            // The /agenda call that used to stand here was a workaround, not a step this
+            // scenario needs: without it, /delete --all <pattern> crashed with a raw
+            // NullPointerException out of drools-core, which T10 named and left open. That is
+            // C-23, closed by RuleBase.flushPropagation (post-M10 review U1) - so the workaround
+            // is gone and this test asserts T10's own subject directly, as it always meant to.
             Outcome deleted = shell.execute("/delete --all Person()").orElseThrow();
 
             assertThat(deleted).isEqualTo(new Outcome.AllRetracted(1, false));
@@ -4996,6 +4990,25 @@ class ShellTest {
         }
 
         @Test
+        @DisplayName("post-M10 review U2: a grouped fire leaves the flag alone - it never drains "
+                + "the whole agenda, so it can never conclude that nothing is pending")
+        void aGroupedFireLeavesTheFlagAlone() {
+            shell.execute("declare Person\n    age : int\nend");
+            shell.execute("rule \"g\"\n    agenda-group \"phase1\"\nwhen\n    $p : Person()\nthen\nend");
+            shell.execute("/insert Person(age = 30)");
+            assertThat(shell.hasPendingWork()).isTrue();
+
+            Outcome fired = shell.execute("/fire --agenda-group phase1").orElseThrow();
+
+            assertThat(fired).isInstanceOf(Outcome.AgendaGroupFired.class);
+            assertThat(shell.hasPendingWork())
+                    .as("over-reporting a hint is the safe direction, and the opposite of T10's "
+                            + "own under-reporting defect - stated in updatePendingFlag, not "
+                            + "left to default")
+                    .isTrue();
+        }
+
+        @Test
         @DisplayName("a bare rule/query definition alone leaves the flag unchanged - the accepted, documented residual gap")
         void aBareDefinitionAloneLeavesTheFlagUnchanged() {
             shell.execute("declare Person\n    age : int\nend");
@@ -5003,6 +5016,185 @@ class ShellTest {
             assertThat(shell.hasPendingWork()).isFalse();
             shell.execute("rule \"adult\" when $p : Person(age >= 18) then end");
             assertThat(shell.hasPendingWork()).isFalse();
+        }
+    }
+
+    @Nested
+    @DisplayName("post-M11 review V1: a name is scoped to its own DRL namespace, so one kind "
+            + "never supersedes another that merely shares its name")
+    class CrossKindNames {
+
+        /**
+         * The engine's own namespace partition, measured across all ten kind pairs, is pinned by
+         * {@code CrossKindNameContractTest}: only {@code RULE}/{@code QUERY} genuinely collide.
+         * These four cases are the shell-level consequence - before V1 every pair collided,
+         * because {@code SnippetStore.activeByName} was kind-agnostic.
+         */
+        @Test
+        @DisplayName("a rule named like a declared type leaves the type alone - and its facts readable")
+        void aRuleDoesNotSupersedeADeclaredType() {
+            shell.execute("declare Person\n    age : int\nend");
+            shell.execute("declare Order\n    id : int\nend");
+            shell.execute("/insert Person(age = 30)");
+
+            Outcome defined = shell.execute("rule \"Person\" when $o : Order() then end").orElseThrow();
+
+            assertThat(defined)
+                    .as("a brand new rule, not a replacement of the type that shares its name")
+                    .isInstanceOf(Outcome.Defined.class);
+            assertThat(shell.factType("Person"))
+                    .as("the declared type must still exist")
+                    .isNotNull();
+            assertThat(shell.execute("/facts $1").orElseThrow())
+                    .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories
+                            .type(Outcome.FactInspected.class))
+                    .satisfies(inspected -> assertThat(inspected.fields())
+                            .as("C-16: destroying the type would leave its live fact's fields unreadable")
+                            .isNotEmpty());
+        }
+
+        @Test
+        @DisplayName("a query named like a declared type leaves the type alone")
+        void aQueryDoesNotSupersedeADeclaredType() {
+            shell.execute("declare Person\n    age : int\nend");
+            shell.execute("declare Order\n    id : int\nend");
+
+            Outcome defined = shell.execute("query \"Person\" $o : Order() end").orElseThrow();
+
+            assertThat(defined).isInstanceOf(Outcome.Defined.class);
+            assertThat(shell.factType("Person")).isNotNull();
+        }
+
+        @Test
+        @DisplayName("a function still supersedes a declared type of the same name - the second "
+                + "pair the engine itself refuses to let coexist")
+        void aFunctionStillSupersedesADeclaredType() {
+            shell.execute("declare Person\n    age : int\nend");
+
+            Outcome replaced = shell.execute("function int Person(int x) { return x; }").orElseThrow();
+
+            assertThat(replaced)
+                    .as("a DRL function's holder class takes the type's own name, so the engine "
+                            + "refuses coexistence - this must stay a replacement")
+                    .isInstanceOf(Outcome.Replaced.class);
+        }
+
+        @Test
+        @DisplayName("a declared type named like an existing rule leaves the rule alone")
+        void aDeclaredTypeDoesNotSupersedeARule() {
+            shell.execute("declare Order\n    id : int\nend");
+            shell.execute("rule \"Thing\" when $o : Order() then end");
+
+            Outcome defined = shell.execute("declare Thing\n    n : int\nend").orElseThrow();
+
+            assertThat(defined).isInstanceOf(Outcome.Defined.class);
+            assertThat(shell.ruleBase().hasRule("Thing"))
+                    .as("the rule must survive a type declaration that shares its name")
+                    .isTrue();
+        }
+
+        @Test
+        @DisplayName("a query still supersedes a rule of the same name - the one pair the engine "
+                + "itself refuses to let coexist (C-15)")
+        void aQueryStillSupersedesARuleOfTheSameName() {
+            shell.execute("declare Order\n    id : int\nend");
+            shell.execute("rule \"both\" when $o : Order() then end");
+
+            Outcome replaced = shell.execute("query \"both\" $o : Order() end").orElseThrow();
+
+            assertThat(replaced)
+                    .as("rule and query share one DRL namespace - this must stay a replacement")
+                    .isInstanceOf(Outcome.Replaced.class);
+        }
+
+        @Test
+        @DisplayName("/drop <kind> <name> reaches the right one of two same-named snippets")
+        void dropResolvesWithinTheRequestedKindsNamespace() {
+            shell.execute("declare Order\n    id : int\nend");
+            shell.execute("declare Person\n    age : int\nend");
+            shell.execute("rule \"Person\" when $o : Order() then end");
+
+            Outcome dropped = shell.execute("/drop rule \"Person\"").orElseThrow();
+
+            assertThat(dropped)
+                    .as("DropCommand looked the name up kind-agnostically and then filtered by "
+                            + "kind, so it answered with the declared type and reported "
+                            + "'no such snippet' for a rule that genuinely exists")
+                    .isInstanceOf(Outcome.Dropped.class);
+            assertThat(shell.factType("Person"))
+                    .as("and the type it shares a name with is untouched")
+                    .isNotNull();
+        }
+    }
+
+    @Nested
+    @DisplayName("post-M10 review U1 / C-23: a query resource is never installed while inserts "
+            + "are un-propagated, so it can always be removed again")
+    class PropagationFlush {
+
+        /**
+         * The engine-level constraint these four tests close at the {@code Shell} level is
+         * pinned separately, against raw Drools, by {@code QueryResourceRemovalContractTest}.
+         * Every one of them ends in {@code Outcome.InternalError} - {@code Shell.execute}'s own
+         * backstop catching a raw {@code NullPointerException} out of {@code drools-core} -
+         * before {@code RuleBase.flushPropagation} existed.
+         */
+        @Test
+        @DisplayName("/delete --all <pattern> with an un-propagated sibling match - post-M9 "
+                + "review T10's own closing-note transcript, without its /agenda workaround")
+        void deleteAllByPatternWithAnUnpropagatedSiblingMatch() {
+            unpropagatedSessionWithASiblingRule();
+
+            Outcome deleted = shell.execute("/delete --all Person(age < 100)").orElseThrow();
+
+            assertThat(deleted).isEqualTo(new Outcome.AllRetracted(1, false));
+        }
+
+        @Test
+        @DisplayName("/query <pattern> with an un-propagated sibling match - the ad-hoc query "
+                + "path, which post-M9 review T10's own note never named")
+        void adHocQueryWithAnUnpropagatedSiblingMatch() {
+            unpropagatedSessionWithASiblingRule();
+
+            Outcome queried = shell.execute("/query Person(age < 100)").orElseThrow();
+
+            assertThat(queried).isInstanceOf(Outcome.QueryResult.class);
+        }
+
+        @Test
+        @DisplayName("/drop query - a permanent named query added after an insert, reached by a "
+                + "completely different command from every path T10's own note named")
+        void droppingANamedQueryAddedAfterAnInsert() {
+            unpropagatedSessionWithASiblingRule();
+            shell.execute("query \"q\" $p : Person() end");
+
+            Outcome dropped = shell.execute("/drop query \"q\"").orElseThrow();
+
+            assertThat(dropped).isInstanceOf(Outcome.Dropped.class);
+        }
+
+        @Test
+        @DisplayName("declaring a global rewrites every active query resource - an ordinary "
+                + "definition, and the fourth reach of the same crash")
+        void declaringAGlobalWhileAnActiveQueryExists() {
+            unpropagatedSessionWithASiblingRule();
+            shell.execute("query \"q\" $p : Person() end");
+
+            Outcome declared = shell.execute("global java.lang.String note").orElseThrow();
+
+            assertThat(declared).isInstanceOf(Outcome.GlobalDeclared.class);
+        }
+
+        /**
+         * One live {@code Person} that has never had Phreak's own lazy propagation forced, and
+         * a sibling rule naming {@code Person} - which is what made the pre-U1
+         * {@code safeToPrimeUnconditionally} gate judge priming unsafe and skip it, leaving the
+         * session in exactly the state {@code C-23} needs.
+         */
+        private void unpropagatedSessionWithASiblingRule() {
+            shell.execute("declare Person\n    age : int\nend");
+            shell.execute("rule \"keep\" when $p : Person(age > 0) then end");
+            shell.execute("/insert Person(age = 30)");
         }
     }
 

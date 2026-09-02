@@ -1,0 +1,397 @@
+= Post-M11 Code Review: A Fifth Whole-Tree Scan
+:doctype: book
+:toc: left
+:toclevels: 2
+:sectnums:
+:sectnumlevels: 2
+:icons: font
+:source-highlighter: rouge
+:revnumber: 1.0
+:revdate: 2026-09-02
+
+[abstract]
+--
+A fifth scan of every file under `src/main/java`, asking `docs/tasks/M8/post-M7-code-review
+.adoc`'s question for the fifth time - *what is wrong with the code that no story ever thought
+to promise?* - against the tree M11's own three fixes produced. Deliberately weighted toward the
+files the fourth scan did not read closely: `SnippetStore`, `InputClassifier`, `DrlWriter`,
+`DiagnosticMapper`, `ScriptRunner`, the drivers, and the command classes.
+
+The prior four scans found, in order: a raw throwable escaping `Shell.execute`; the shell
+reporting something that did not happen; machinery this project built and then did not use; and
+a guard that was correct, and gated, where the gate was the defect. **This one found a fifth: a
+lookup that answers a narrower question than its callers are asking, and a caller set that had
+silently arranged itself around the wrong answer.**
+
+`SnippetStore.activeByName(name)` was kind-agnostic - "the currently active snippet by this
+name, regardless of kind". Every one of `Shell`'s five `submit*` methods used it to decide
+whether a submission is a *redefinition*. So a name shared across kinds was treated as a
+redefinition, and `RuleBase.replace` removed the other kind's resource: **`rule "Person"`
+silently destroyed a declared type named `Person`**, reported it as `Replaced rule "Person"
+[was snippet 1]`, and left that type's live fact rendering as `Person()` with every field
+gone. `<<v1>>`. Four directions reproduce it, and the engine permits eight of the ten kind
+pairs to coexist perfectly happily - this supersession was never anything the engine asked for.
+
+Three findings. `<<v1>>` is the round. `<<v2>>` is `T6`'s own property - *a file this shell
+writes is one it can read back* - failing by a second route: an id sort is only a proxy for
+dependency order, and any redefinition of a base type breaks the proxy, so a plain `/save
+<path>` with no ids named at all writes a file `/open` refuses. `<<v3>>` is small and marked
+*Read*. One further candidate was reproduced and **deliberately excluded** - see
+`<<not-a-finding>>`.
+
+**The measurement in `<<v1>>` was taken twice, and the first answer was wrong.** A cold
+`buildAll()` of `declare Foo` beside `function int Foo(int)` compiles clean; installed one at a
+time into a live container, the engine refuses the pair outright. That is `C-1`'s own
+already-recorded trap - "a cold `buildAll()` shows every half green and proves nothing" -
+reaching a second, entirely unrelated question five milestones later. It is recorded here rather
+than quietly corrected, because the wrong answer was caught only by a shell-level test failing,
+not by noticing the methodology.
+--
+
+[NOTE]
+====
+*Authority.* This document is working material, not authority - `docs/constitution.adoc`,
+`docs/user-stories.adoc` and `docs/solution-design.adoc` govern, in that order. It is a findings
+register, in the shape `docs/tasks/M8/post-M7-code-review.adoc` established and the three
+subsequent scans continued.
+
+*Status: all three findings closed, 2026-09-02.* `V1`-`V3` are fixed; each is marked closed in
+place below. No `docs/user-stories.adoc` amendment was needed for any of them. `mvn clean
+verify` is green **under both engine profiles** - 914 unit tests, 168 Cucumber scenarios, 193
+failsafe tests including the shaded-jar `ShadedJarIT` suite.
+====
+
+[#method]
+== What this scan was, and what it was not
+
+*Subject.* The working tree as M11's own three fixes left it (commit `0b1ca93` plus the
+uncommitted `U1`-`U3` changes), `target/drlshell.jar` rebuilt from it. All 67 files under
+`src/main/java` were considered; the scan was weighted toward the ~25 the fourth scan had not
+read closely, since re-reading `Shell.submit*` and `RuleBase` a second time was unlikely to be
+where the next defect was. `docs/user-stories.adoc` was read wherever a candidate turned on
+whether behaviour was already sanctioned - which decided `<<not-a-finding>>` outright.
+
+*Reproductions.* The shaded jar driven non-interactively from a scratch directory outside the
+repository, which is what every transcript below is copied from. `<<v1>>` additionally needed
+two raw-engine probes, and needed the second one because the first was measured wrong.
+
+*What this scan did not check.* Acceptance coverage per story - the milestone reviews do that.
+Performance. The test tree's own quality, except where a workaround in a test was itself
+evidence.
+
+*Numbering.* `V1`-`V3`, `V` for this fifth scan - deliberately not a continuation of `R`, `S`,
+`T` or `U`, all closed sequences.
+
+[#v1]
+== V1 - every construct kind superseded every other kind that shared its name
+
+*Closed 2026-09-02.* `SnippetKind.namespace()` is new and measured; `SnippetStore.activeByName`
+now takes the kind whose name space to search, and all nine callers pass one. See
+`<<v1-fix>>`.
+
+*Reproduced*, four directions, against the jar.
+
+=== The transcript
+
+An ordinary session: two declared types, a live fact, and a rule the author happens to name
+after one of the types.
+
+[source,text]
+----
+$ cat x1.dsh
+declare Person
+    age : int
+end
+declare Order
+    id : int
+end
+/insert Person(age = 30)
+rule "Person" when $o : Order() then end
+/list
+/types
+/facts
+
+$ java -jar target/drlshell.jar -f x1.dsh --keep-going
+Declared type Person(age: int)
+Declared type Order(id: int)
+$1  Person(age=30)
+Replaced rule "Person"  [snippet 3, was snippet 1]     <1>
+ id   kind   status   headline
+ 2    type   active   declare Order
+ 3    rule   active   rule "Person" when $o : Order() then end
+2 snippet(s)                                            <2>
+Order (declared)                                        <3>
+  id : int
+ id   type     fact
+ $1   Person   Person()                                 <4>
+1 fact(s)
+----
+<1> A rule reports that it replaced a *declared type*. Nothing about that is true.
+<2> The type is gone from `/list`, so the author cannot see what happened to it.
+<3> `/types` confirms it: `Person` no longer exists.
+<4> Its live fact survives with **every field gone** - `C-16`, "a fact's fields become
+    unreadable once the type is removed". It read `Person(age=30)` three lines earlier.
+
+Worse than the display: `Shell.submitDeclaration`'s own `C-13` retraction sweep - the thing that
+retracts a declared type's live facts *before* its resource is replaced - never runs on this
+path, because this went through `submitRule`. So the fact is not retracted, not repaired, and
+not reported. It is simply orphaned.
+
+=== All four directions
+
+[cols="3,3", options="header"]
+|===
+| Typed | Effect
+
+| `rule "Person"`, with type `Person` live | type destroyed; `Replaced rule "Person" [was snippet 1]`
+| `query "Person"`, with type `Person` live | type destroyed; `Replaced query "Person"`
+| `function int Person(int)`, with type `Person` | type destroyed; `/types` reports `no types`
+| `declare Thing`, with rule `"Thing"` live | rule destroyed; `Replaced type Thing [was snippet 2]`
+|===
+
+=== What the engine actually permits - measured twice, correctly the second time
+
+`SnippetStore.activeByName`'s own Javadoc justified being kind-agnostic on the grounds that
+"declare/rule redefinition depends on it being so". That is a confusion between *name*-based and
+*cross-kind*: redefinition needs the former and never needed the latter. The engine's own answer,
+installing each pair under one name through the live two-phase path `RuleBase` uses, in both
+orders:
+
+[cols="2,2,3", options="header"]
+|===
+| Pair | Result | The engine's own words
+
+| `rule` + `query` | *collide* | `Duplicate rule name: Foo`
+| `declare` + `function` | *collide* | `New declaration of shell.Foo can't declare a different set of fields`
+| the other eight pairs | coexist | (no complaint at all)
+|===
+
+So the shell was superseding on eight pairs where the engine is perfectly content, and on two
+where it genuinely refuses coexistence. `rule`/`query` is `C-15`'s own consequence
+(`KiePackage.getRules()` silently includes queries). `declare`/`function` is a DRL function
+compiling to a holder class named after the function, colliding with a declared type's own
+generated class.
+
+[IMPORTANT]
+====
+*The first measurement of this table was wrong, and the way it was wrong is the reusable
+lesson.* It was taken with a single cold `buildAll()` over both resources at once, which
+reports `declare` + `function` as coexisting happily. Installed one at a time into a live
+container - which is what the shell does - the engine refuses them. That is exactly `C-1`'s own
+recorded trap, *"a cold `buildAll()` shows every half green and proves nothing... measure it
+through a live container"*, reaching a question that has nothing to do with globals, five
+milestones after it was first written down.
+
+It was caught only because a shell-level test built on the wrong table failed. Nothing about
+the probe looked suspicious. `CrossKindNameContractTest.ColdBuildDisagrees` now pins the
+discrepancy itself, so the cheap measurement cannot be taken again without the expensive one
+contradicting it in the same file.
+====
+
+[#v1-fix]
+=== The fix, and the three callers that made it bigger than it looked
+
+`SnippetKind.namespace()` encodes one rule, and it is the rule the table above states:
+**the shell supersedes a name exactly when the engine refuses to let two definitions of it
+coexist, and never otherwise.** `DECLARE`+`FUNCTION` share a name space, `RULE`+`QUERY` share
+one, `GLOBAL` and `IMPORT` have their own. `SnippetStore.activeByName(SnippetKind, String)`
+searches within one.
+
+The five `Shell.submit*` sites are the defect. They are not the whole fix. `activeByName` had
+**four other callers**, each resolving a name whose kind it already knew, and each correct today
+*only because the supersession defect made cross-kind coexistence impossible in the first
+place*:
+
+* `DropCommand.resolve` looked the name up kind-agnostically and *then* filtered by kind - so
+  with a rule `Foo` and a type `Foo` both live, `/drop rule "Foo"` would answer with the type,
+  fail the filter, and report `no such snippet` for a rule that plainly exists.
+* `RulesCommand` (two sites) had no kind guard at all: `/rules "Foo"` would print a *type's* id
+  and source as the detail of a rule.
+* `QueryCommand` guarded with `instanceof Snippet.Query`, so it degrades rather than lies - but
+  it then falls through to the ad-hoc pattern path, and `/query big()` fails with
+  `Unable to resolve ObjectType 'big'`, which is precisely the defect `US-23` was built to
+  remove.
+
+**Fixing only the five supersession sites would have traded one defect for three**, and all
+three would have been introduced by the fix rather than found by it. The finding is not "scope
+supersession"; it is "give the store a namespace-aware lookup and move every caller to it".
+
+=== Coverage
+
+`CrossKindNameContractTest` (new) pins the engine partition, both orders, through `RuleBase`,
+plus the cold-vs-live discrepancy. `ShellTest.CrossKindNames` (new, six cases) covers the four
+reproductions, `/drop`'s own resolution, **and the two pairs that must keep superseding** - a
+test suite that only asserted "kinds no longer collide" would have been satisfied by a fix that
+broke rule/query redefinition. Five of the six were watched failing first (`P-2`); the sixth,
+`aQueryStillSupersedesARuleOfTheSameName`, passed before and after by design.
+
+[#v2]
+== V2 - `/save` still writes a file `/open` refuses, when a base type was redefined
+
+*Closed 2026-09-02.* `DrlWriter.dependencyOrdered` orders declared types so that a type precedes
+every other type whose own source names it; id order is preserved wherever no dependency forces
+otherwise, and a reference cycle degrades to id order rather than looping.
+
+*Reproduced* end to end against the jar.
+
+`T6` (M10) closed "a file this shell writes with `/save <path> <id>` could not always be read
+back with `/open`" by making `DrlWriter` sort by `SnippetId` within each kind. An id sort is only
+a **proxy** for dependency order - it holds precisely while the type a snippet depends on was
+defined earlier - and a redefinition breaks the proxy:
+
+[source,text]
+----
+$ cat z1.dsh
+declare Parent
+    a : int
+end
+declare Child extends Parent
+    b : int
+end
+declare Parent            # an ordinary edit: Parent gains a field
+    a : int
+    c : int
+end
+/save out.drl             # note: no ids named at all
+
+$ cat out.drl
+package rules;
+
+declare Child extends Parent     <1>
+    b : int
+end
+
+declare Parent
+    a : int
+    c : int
+end
+
+$ java -jar target/drlshell.jar -f open-it.dsh
+    Error: cannot resolve supertype 'Parent': it is not a declared type and is not
+    resolvable on the classpath
+----
+<1> The redefined `Parent` now carries a *higher* id than the `Child` extending it.
+
+This is the fifth instance of the shape M5, M8, M9 and M10 each found - *a guard written for one
+path, and a second path that reaches the same place*. `T6` closed the `/save <id>` route and
+left the redefinition route, which is the worse of the two: it needs no ids, and reaches plain
+whole-session `/save`.
+
+[NOTE]
+====
+*The file is valid DRL. Do not state otherwise - it is checkable, and false.* Measured: within
+one resource, DRL is order-independent, and `declare Child extends Parent` before `declare
+Parent` compiles clean. `US-29`'s own criterion, "the file compiles as a standalone DRL
+resource", is therefore satisfied.
+
+What refuses the file is **this project**: `/open` submits one definition per resource, so a
+forward reference reaches `RuleBase.checkExtendsClause`'s own pre-check (`C-7`) with the
+supertype not yet installed. The violated property is `T6`'s own - *a file this shell writes is
+one it can read back* - which `T6` fixed without any story amendment, and which this fix
+restores by the same route.
+====
+
+The fix orders by *any* whole-word mention of another declared type's name, not by `extends`
+alone: measured, `/open` refuses a forward **field** reference too (`declare A b : B end` before
+`declare B`, with the engine's own `Cannot resolve type 'B'`), and one mechanism covers both.
+That is the same word-boundary technique `SaveCommand.withMentionedSnippets` already uses,
+not a DRL parse.
+
+[#v3]
+== V3 - the shared value-slot diagnostic names `/insert` on the `/update` path
+
+*Closed 2026-09-02.* Reworded to name no operation at all.
+
+*Read*, then reproduced. `FactCodec.constructFromExpression`, `FactCodec.java:425`.
+
+[source,text]
+----
+$ /insert P(s = "x")
+$1  P(s="x")
+$ /update $1 null
+Error: 'null' evaluates to null - nothing to insert
+----
+
+`construct()` is the value slot for `/insert` **and** `/update` alike - `UpdateCommand` calls it
+at three sites - but the null rejection was worded for one of them. Small, and listed because
+this project already built the mechanism for exactly this class of mistake and did not apply it
+here: `PatternAddress.resolve` takes an `argumentLabel` (`"/delete's argument"`, `"/update's
+pattern argument"`) precisely so a shared diagnostic can name the right caller (`US-11b`). Its
+sibling `comparisonInValueSlotMessage`, one method away, is already correctly command-neutral.
+
+[#not-a-finding]
+== Checked, reproduced, and deliberately excluded
+
+*`/save <path> <id>` writes an unreadable file for a dependency chain deeper than one.*
+`declare A`, `declare B extends A`, `declare C extends B`, then `/save out.drl 3` writes `B` and
+`C` and omits `A`; `/open` then refuses it. Reproduced against the jar.
+
+This is **not** a defect: `US-29`'s own `NOTE` sanctions it explicitly, and names this exact
+case - *"a direct mention pulls that snippet in, one level only - not transitively (a pulled-in
+type's own `extends` clause, say, is not itself followed)"*. Changing it is `P-1` behaviour and
+needs a `docs/user-stories.adoc` amendment before any code. Recorded here rather than silently
+dropped, and rather than fixed under cover of `<<v2>>`, which it superficially resembles - the
+same explicit-exclusion discipline `docs/tasks/M8/post-M7-code-review.adoc` used for `R17` and
+`R2`'s behavioural half.
+
+Worth a maintainer's decision at some point, since the two halves of `US-29` now disagree in
+spirit: "Save to a file" promises a file that compiles, and "Save a subset" promises only the
+snippets "plus the imports and types they need" - which, one level deep, is sometimes not
+enough for the result to load.
+
+== Proposed order of work
+
+Recorded for the shape of the document; all three are closed.
+
+[cols="1,3,1,2", options="header"]
+|===
+| # | Finding | Cost | Note
+
+| 1 | `<<v1>>` cross-kind supersession
+| a measured enum, then nine call sites | Destroys a declared type and orphans its facts. Three of the nine callers are read sites that become wrong if only supersession is scoped
+| 2 | `<<v2>>` `/save` writes what `/open` refuses | ~20 lines + tests | Reaches plain `/save <path>`; `T6`'s own property, second route
+| 3 | `<<v3>>` value-slot message names the wrong command | 1 line | Wording only
+|===
+
+[#dod]
+== Definition of Done
+
+For each finding acted on - all three were:
+
+* A test watched failing against the pre-fix code, for the intended reason (`P-2`).
+* The engine behaviour behind `<<v1>>` pinned as a characterization test asserting *Drools*, not
+  this project (`CrossKindNameContractTest`), driving the live path, in both orders, and
+  including the cold-vs-live discrepancy that made the first measurement wrong.
+* `mvn clean verify` green **under both engine profiles** (`P-3`), against the jar. Every
+  reproduction re-driven against the rebuilt shaded jar.
+* `docs/user-stories.adoc` amended for nothing. `<<v1>>` restores behaviour `US-08`, `US-09`,
+  `US-10` and `US-14` already promise; `<<v2>>` restores the round-trip property `T6` already
+  fixed once; `<<v3>>` is wording. The one item that *would* need an amendment was excluded
+  rather than built - `<<not-a-finding>>`.
+* `docs/solution-design.adoc`: `C-24` added for the measured namespace partition and its
+  cold-vs-live trap; `D-14`'s own redefinition account corrected where it described supersession
+  as kind-agnostic.
+* `CLAUDE.md` amended where a finding leaves a lesson a future author needs. `<<v1>>` does, and
+  the lesson is two-part: *a lookup that answers a broader question than its callers ask will
+  eventually be relied on for the breadth*, and *a cold `buildAll()` is not a measurement of
+  anything the live path does - `C-1` said so about globals, and it was equally true about a
+  question nobody connected to globals at all.*
+
+== References
+
+*Principles.* `P-1` (`<<not-a-finding>>`), `P-2` (`<<dod>>`), `P-3` (`<<v1>>`'s two
+measurements), `P-6` (failure never corrupts session state - `<<v1>>` orphans a live fact),
+`P-10` (an error says what to do - `<<v3>>`), `P-11` (`<<v1>>`'s "Replaced rule" naming a type).
+
+*Design.* `C-1` (`<<v1>>`'s cold-build trap, reused), `C-7` (`<<v2>>`'s own refusal), `C-13`/
+`C-14` (`<<v1>>` bypasses the retraction sweep), `C-15` (`<<v1>>`'s rule/query collision),
+`C-16` (`<<v1>>`'s orphaned fields), `C-24` (new, `<<v1>>`), `D-3` (`<<v2>>`'s export order),
+`D-6` (`<<v2>>`'s scan-not-parse choice).
+
+*Stories.* `US-08`/`US-09`/`US-10`/`US-11`/`US-14` (`<<v1>>`'s redefinition contracts),
+`US-23` (`<<v1>>`'s `QueryCommand` read site), `US-26`/`US-27` (`<<v1>>`'s `/list` and `/drop`),
+`US-29`/`US-30` (`<<v2>>`, `<<not-a-finding>>`), `US-11b` (`<<v3>>`'s own precedent).
+
+*Documents.* `docs/tasks/M8/post-M7-code-review.adoc` (the first scan, and this one's shape),
+`docs/tasks/M9/post-M8-code-review.adoc`, `docs/tasks/M10/post-M9-code-review.adoc` (`T6`, whose
+property `<<v2>>` restores), `docs/tasks/M11/post-M10-code-review.adoc` (the fourth scan).

@@ -147,6 +147,21 @@ class FactCodecTest {
     }
 
     @Test
+    @DisplayName("post-M11 review V3: the null rejection names no command - this method serves "
+            + "/insert and /update alike, and /update reached a message saying 'to insert'")
+    void theNullRejectionNamesNoCommand() {
+        declarePerson();
+
+        FactConstructionResult result = codec.constructFromExpression("null");
+
+        assertThat(result).isInstanceOfSatisfying(FactConstructionResult.Rejected.class,
+                rejected -> assertThat(rejected.message())
+                        .as("UpdateCommand calls construct() on exactly this path, so a message "
+                                + "naming /insert's own operation misreports what the user did")
+                        .doesNotContain("insert"));
+    }
+
+    @Test
     @DisplayName("an expression yielding null through a longer computation is rejected the same way")
     void anExpressionComputingToNullIsRejected() {
         declarePerson();

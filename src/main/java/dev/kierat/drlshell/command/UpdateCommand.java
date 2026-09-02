@@ -53,7 +53,6 @@ final class UpdateCommand implements ShellCommand {
     // A Supplier, never the RuleBase itself - a rule base captured at construction would be the
     // one /reset had thrown away.
     private final Supplier<RuleBase> ruleBaseSupplier;
-    private final Runnable primeIfSafe;
     private final Supplier<PreambleBuilder.Preamble> preambleSupplier;
 
     UpdateCommand(Shell shell) {
@@ -61,7 +60,6 @@ final class UpdateCommand implements ShellCommand {
         this.factCodec = shell.factCodec();
         this.sessionSupplier = shell::session;
         this.ruleBaseSupplier = shell::ruleBase;
-        this.primeIfSafe = shell::primeAgendaIfSafe;
         this.preambleSupplier = shell::rulePreamble;
     }
 
@@ -130,7 +128,7 @@ final class UpdateCommand implements ShellCommand {
         }
 
         PatternAddress.Resolution resolution = PatternAddress.resolve(
-                ruleBase(), primeIfSafe, preambleSupplier, factHandleRegistry, session(), pattern, all,
+                ruleBase(), preambleSupplier, factHandleRegistry, session(), pattern, all,
                 "/update's pattern argument");
         return switch (resolution) {
             case PatternAddress.Resolution.NoMatches ignored ->

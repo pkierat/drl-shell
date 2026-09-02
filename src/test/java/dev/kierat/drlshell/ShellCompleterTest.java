@@ -142,6 +142,44 @@ class ShellCompleterTest {
     }
 
     @Test
+    @DisplayName("post-M12 review W1: /update's value slot follows a $id, and the id must not be "
+            + "read as part of the type name - the type position")
+    void updateOffersTypeNamesAfterTheHandleId() {
+        shell.execute("declare Person\n    name : String\n    age : int\nend");
+        shell.execute("/insert Person(name = \"Ann\", age = 30)");
+
+        List<String> values = complete("/update $1 Per").stream().map(Candidate::value).toList();
+
+        assertThat(values)
+                .as("/update <$id> <value> states the new value in /insert's own notation "
+                        + "(US-17), and ShellCompleter dispatches \"update\" to the type/field "
+                        + "arm on purpose - but the leading \"$1 \" was never stripped")
+                .contains("Person");
+    }
+
+    @Test
+    @DisplayName("post-M12 review W1: /update's value slot offers field names once the type is typed")
+    void updateOffersFieldNamesAfterTheHandleId() {
+        shell.execute("declare Person\n    name : String\n    age : int\nend");
+        shell.execute("/insert Person(name = \"Ann\", age = 30)");
+
+        List<String> values = complete("/update $1 Person(na").stream().map(Candidate::value).toList();
+
+        assertThat(values).contains("name = ");
+    }
+
+    @Test
+    @DisplayName("post-M12 review W1: a leading --all flag is not part of the pattern either")
+    void deleteAllOffersTypeNamesAfterTheFlag() {
+        shell.execute("declare Person\n    name : String\n    age : int\nend");
+
+        assertThat(complete("/delete --all Per").stream().map(Candidate::value).toList())
+                .contains("Person");
+        assertThat(complete("/delete --all Person(na").stream().map(Candidate::value).toList())
+                .contains("name = ");
+    }
+
+    @Test
     @DisplayName("US-22: /fire --agenda-group offers every distinct group some active rule declares")
     void fireAgendaGroupOffersDeclaredGroupNames() {
         shell.execute("declare Person\n    age : int\nend");

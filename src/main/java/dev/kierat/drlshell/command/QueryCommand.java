@@ -13,6 +13,7 @@ import dev.kierat.drlshell.Shell;
 import dev.kierat.drlshell.definitions.DiagnosticMapper;
 import dev.kierat.drlshell.definitions.PreambleBuilder;
 import dev.kierat.drlshell.definitions.Snippet;
+import dev.kierat.drlshell.definitions.SnippetKind;
 import dev.kierat.drlshell.definitions.SnippetStore;
 import dev.kierat.drlshell.engine.RuleBase;
 import dev.kierat.drlshell.memory.FactCodec;
@@ -45,7 +46,6 @@ final class QueryCommand implements ShellCommand {
     // A Supplier, never the RuleBase itself - a rule base captured at construction is the one
     // /reset would have thrown away.
     private final Supplier<RuleBase> ruleBaseSupplier;
-    private final Runnable primeIfSafe;
     private final Supplier<PreambleBuilder.Preamble> preambleSupplier;
     private final FactCodec factCodec;
     // Never a Supplier, unlike RuleBase: SnippetStore is never replaced, only RuleBase is.
@@ -53,7 +53,6 @@ final class QueryCommand implements ShellCommand {
 
     QueryCommand(Shell shell) {
         this.ruleBaseSupplier = shell::ruleBase;
-        this.primeIfSafe = shell::primeAgendaIfSafe;
         this.preambleSupplier = shell::rulePreamble;
         this.factCodec = shell.factCodec();
         this.snippetStore = shell.snippetStore();
@@ -122,13 +121,16 @@ final class QueryCommand implements ShellCommand {
 
         Matcher callShape = NAMED_QUERY_CALL.matcher(patterns);
         if (callShape.matches()) {
-            Optional<Snippet> active = snippetStore.activeByName(callShape.group(1));
+            // QUERY's own name space (post-M11 review V1) - an unscoped lookup could answer
+            // with a declared type sharing the name, fall through to the ad-hoc path below, and
+            // fail with "Unable to resolve ObjectType", the exact defect US-23 was built to fix.
+            Optional<Snippet> active = snippetStore.activeByName(SnippetKind.QUERY, callShape.group(1));
             if (active.isPresent() && active.get() instanceof Snippet.Query querySnippet) {
                 return runNamedQuery(querySnippet, callShape.group(2), layout);
             }
         }
 
-        QueryOutcome result = QueryRunner.run(ruleBase(), primeIfSafe, preambleSupplier.get(), patterns);
+        QueryOutcome result = QueryRunner.run(ruleBase(), preambleSupplier.get(), patterns);
         return switch (result) {
             case QueryOutcome.Matched(var columns, var rows) -> toQueryResult(columns, rows, layout);
             case QueryOutcome.Rejected(var failures, var preambleLineCount) ->

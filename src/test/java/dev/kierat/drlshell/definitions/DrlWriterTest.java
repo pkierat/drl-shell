@@ -74,6 +74,61 @@ class DrlWriterTest {
     }
 
     @Test
+    @DisplayName("post-M11 review V2: a base type REDEFINED after its subtype still precedes it "
+            + "- SnippetId order is only a proxy for dependency order, and redefinition breaks it")
+    void aRedefinedBaseTypeStillPrecedesItsSubtype() {
+        Snippet declareChild = new Snippet.Declaration(
+                new SnippetId(2), "Child", "declare Child extends Parent\n    age : int\nend",
+                "src/main/resources/shell/snippet-2.drl", SnippetStatus.ACTIVE);
+        // Parent redefined after Child was declared, so the currently ACTIVE Parent carries a
+        // HIGHER id than the Child that extends it - an ordinary edit, and one plain
+        // "/save out.drl" (no ids at all) reproduces. T6's id sort writes Child first here, and
+        // /open then refuses the file this shell just wrote.
+        Snippet redefinedParent = new Snippet.Declaration(
+                new SnippetId(3), "Parent", "declare Parent\n    name : String\n    note : String\nend",
+                "src/main/resources/shell/snippet-3.drl", SnippetStatus.ACTIVE);
+
+        String written = DrlWriter.write("rules", List.of(declareChild, redefinedParent));
+
+        assertThat(written.indexOf("declare Parent")).isLessThan(written.indexOf("declare Child"));
+    }
+
+    @Test
+    @DisplayName("post-M11 review V2: a declared type used as another's FIELD type also precedes "
+            + "it - /open refuses a forward field reference exactly as it refuses an extends one")
+    void aFieldsTypeStillPrecedesTheTypeThatUsesIt() {
+        Snippet usesB = new Snippet.Declaration(
+                new SnippetId(2), "A", "declare A\n    b : B\nend",
+                "src/main/resources/shell/snippet-2.drl", SnippetStatus.ACTIVE);
+        Snippet redefinedB = new Snippet.Declaration(
+                new SnippetId(3), "B", "declare B\n    n : int\nend",
+                "src/main/resources/shell/snippet-3.drl", SnippetStatus.ACTIVE);
+
+        String written = DrlWriter.write("rules", List.of(usesB, redefinedB));
+
+        assertThat(written.indexOf("declare B")).isLessThan(written.indexOf("declare A"));
+    }
+
+    @Test
+    @DisplayName("post-M11 review V2: two declares that reference each other cannot be ordered, "
+            + "and fall back to id order rather than looping or dropping one")
+    void aMutualReferenceFallsBackToIdOrder() {
+        Snippet a = new Snippet.Declaration(
+                new SnippetId(4), "A", "declare A\n    b : B\nend",
+                "src/main/resources/shell/snippet-4.drl", SnippetStatus.ACTIVE);
+        Snippet b = new Snippet.Declaration(
+                new SnippetId(5), "B", "declare B\n    a : A\nend",
+                "src/main/resources/shell/snippet-5.drl", SnippetStatus.ACTIVE);
+
+        String written = DrlWriter.write("rules", List.of(b, a));
+
+        assertThat(written).contains("declare A").contains("declare B");
+        assertThat(written.indexOf("declare A"))
+                .as("neither can precede the other, so the id sequence decides")
+                .isLessThan(written.indexOf("declare B"));
+    }
+
+    @Test
     @DisplayName("the output compiles as a standalone DRL resource, fed to a fresh "
             + "KieBuilder - not merely inspected as text (P-3)")
     void theOutputCompilesAsAStandaloneDrlResource() {

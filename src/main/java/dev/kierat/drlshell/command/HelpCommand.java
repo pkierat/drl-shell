@@ -14,7 +14,7 @@ import dev.kierat.drlshell.Shell;
  * constructor builds this command as one element of the very list it passes to {@code
  * CommandRegistry}'s own constructor, so the registry does not exist yet at the point this
  * command is constructed. Resolved the same way {@code QueryCommand}/{@code DeleteCommand}/
- * {@code UpdateCommand} already receive {@code this::primeAgendaIfSafe} - a reference to
+ * {@code UpdateCommand} already receive {@code shell::rulePreamble} - a reference to
  * {@code Shell} bound now, read later, well after construction completes. {@link
  * Supplier#get()} is only ever called from {@link #execute}, always after {@code Shell}'s
  * constructor has returned.
