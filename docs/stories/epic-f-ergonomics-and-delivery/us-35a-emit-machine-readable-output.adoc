@@ -28,7 +28,7 @@ needs. Deliberately left unscoped beyond the one scenario the original text alre
 shape of a JSON `Outcome` encoding is this story's own design work, not something to pre-judge
 here.
 
-NOTE: *The shape, decided.* `docs/tasks/M7/milestone-a-shell-you-can-live-in.adoc`'s own
+NOTE: *The shape, decided.* The milestone plan's own
 `<<json>>` decision named two candidates and left the choice to this story: one JSON shape per
 `Outcome` variant (`P-11` then freezes fifty-nine of them forever), or a small versioned
 envelope with a documented core and a generic tail. The envelope was built: every `Outcome`

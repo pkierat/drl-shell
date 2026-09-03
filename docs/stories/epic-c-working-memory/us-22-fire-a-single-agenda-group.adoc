@@ -179,8 +179,10 @@ against masked text.
 
 === Acceptance coverage
 
-Notes from `fire-a-single-agenda-group.feature` on what that feature file does and does not transcribe. "Here" and "below"
+Notes from `fire-a-single-agenda-group.feature` on what that feature file does and does not
+transcribe. "Here" and "below"
 refer to the feature file.
 
-* "Runaway rules can be interrupted" is not this story's own scope (US-21's own deferred fragment, still unbuilt) - nothing here touches interrupting a blocking /fire.
+* "Runaway rules can be interrupted" is not this story's own scope (US-21's own deferred fragment,
+  still unbuilt) - nothing here touches interrupting a blocking /fire.
 

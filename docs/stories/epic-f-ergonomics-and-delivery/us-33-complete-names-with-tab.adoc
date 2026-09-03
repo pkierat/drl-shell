@@ -112,9 +112,18 @@ read loop calls rather than simulations of them.
 
 === Acceptance coverage
 
-Notes from `tab-completion.feature` on what that feature file does and does not transcribe. "Here" and "below"
+Notes from `tab-completion.feature` on what that feature file does and does not transcribe. "Here"
+and "below"
 refer to the feature file.
 
-* Every "When I press Tab..." step below calls ShellCompleter.complete(...) directly rather than simulating a keypress - the same substitution US-31's own browse-command-history.feature already made for its two JLine-terminal-only scenarios, and for the identical reason: a dumb, streams-backed Terminal reads an escape sequence as literal characters, not a key event's own <<m-ergonomics>>).
-* "Pending work is visible" (the story's sixth scenario) has no scenario here at all - it is InteractiveDriver's own prompt string, which Shell.execute never returns and this suite's own ShellFixture (Shell.execute only, D-7) therefore cannot observe. InteractiveDriverTest is this scenario's acceptance proof instead, the same substitution US-34's own persistence scenarios already made for the identical structural reason
+* Every "When I press Tab..." step below calls ShellCompleter.complete(...) directly rather than
+  simulating a keypress - the same substitution US-31's own browse-command-history.feature already
+  made for its two JLine-terminal-only scenarios, and for the identical reason: a dumb, streams-
+  backed Terminal reads an escape sequence as literal characters, not a key event's own
+  <<m-ergonomics>>).
+* "Pending work is visible" (the story's sixth scenario) has no scenario here at all - it is
+  InteractiveDriver's own prompt string, which Shell.execute never returns and this suite's own
+  ShellFixture (Shell.execute only, D-7) therefore cannot observe. InteractiveDriverTest is this
+  scenario's acceptance proof instead, the same substitution US-34's own persistence scenarios
+  already made for the identical structural reason
 

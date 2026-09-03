@@ -75,9 +75,14 @@ deliberately does not. It is an ordinary refusal now, naming the reason.
 
 === Acceptance coverage
 
-Notes from `address-facts-by-pattern.feature` on what that feature file does and does not transcribe. "Here" and "below"
+Notes from `address-facts-by-pattern.feature` on what that feature file does and does not
+transcribe. "Here" and "below"
 refer to the feature file.
 
-* The story's own "Ambiguous pattern is refused" scenario covers both /delete and /update under one "When I use that pattern in /delete or /update" - split into two concrete scenarios here, the same reason insert-facts.feature's own header already gives for a comparable case: one Gherkin scenario cannot hold two distinct commands.
-* "Pattern matches nothing" is elliptical in the story's own text (no explicit Given/When) - transcribed here against /delete, the simpler of the two commands the story names.
+* The story's own "Ambiguous pattern is refused" scenario covers both /delete and /update under
+  one "When I use that pattern in /delete or /update" - split into two concrete scenarios here,
+  the same reason insert-facts.feature's own header already gives for a comparable case: one
+  Gherkin scenario cannot hold two distinct commands.
+* "Pattern matches nothing" is elliptical in the story's own text (no explicit Given/When) -
+  transcribed here against /delete, the simpler of the two commands the story names.
 

@@ -122,8 +122,11 @@ then the author sees an internal-error line, which is honest but not helpful.
 
 === Acceptance coverage
 
-Notes from `session-lifecycle.feature` on what that feature file does and does not transcribe. "Here" and "below"
+Notes from `session-lifecycle.feature` on what that feature file does and does not transcribe.
+"Here" and "below"
 refer to the feature file.
 
-* add one Given the story's literal Gherkin does not spell out: a classpath entry, reused from ExtendClasspathSteps, because "the session classpath is preserved" cannot be tested without one,.
+* add one Given the story's literal Gherkin does not spell out: a classpath entry, reused from
+  ExtendClasspathSteps, because "the session classpath is preserved" cannot be tested without
+  one,.
 

@@ -55,8 +55,8 @@ Scenario: Drop an unknown snippet
 
 NOTE: The original "Drop a type still in use" scenario bundled two triggers - live facts, or a
 dependent rule - under one consequence: warn, then confirm-or-`--force`. Measured against the
-shipped engine (`solution-design.adoc` `C-16`, `docs/tasks/M3/milestone-knowing-the-session.adoc`'s
-own `<<cascade>>`), only the first trigger can actually reach that consequence. When a rule
+shipped engine (`solution-design.adoc` `C-16`, and the milestone plan's own analysis), only the first
+trigger can actually reach that consequence. When a rule
 still references the type, the engine rejects the removal outright and rolls it back with no
 side effect at all - there is no state in which the type is gone and a snippet is "broken" for
 `--force` to push through, so nothing is left for a confirmation to authorise. The two
@@ -143,8 +143,10 @@ silently. It reports the cost now, exactly as declaring a global already did.
 
 === Acceptance coverage
 
-Notes from `drop-a-snippet.feature` on what that feature file does and does not transcribe. "Here" and "below"
+Notes from `drop-a-snippet.feature` on what that feature file does and does not transcribe. "Here"
+and "below"
 refer to the feature file.
 
-* - the original "Drop a type still in use" scenario is now two: "Drop a type with live facts" and "Drop a definition another definition depends on").
+* - the original "Drop a type still in use" scenario is now two: "Drop a type with live facts" and
+  "Drop a definition another definition depends on").
 

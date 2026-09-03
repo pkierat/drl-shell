@@ -114,8 +114,11 @@ and reports exactly as it would if typed, just uncounted.
 
 === Acceptance coverage
 
-Notes from `load-definitions-from-a-file.feature` on what that feature file does and does not transcribe. "Here" and "below"
+Notes from `load-definitions-from-a-file.feature` on what that feature file does and does not
+transcribe. "Here" and "below"
 refer to the feature file.
 
-* Every file this suite writes lives in a scenario-scoped temporary directory (LoadDefinitionsSteps' own concern), never this project's own source tree - the same isolation ExportAsDrlSteps already established for /save, reused here for /open's own reads.
+* Every file this suite writes lives in a scenario-scoped temporary directory
+  (LoadDefinitionsSteps' own concern), never this project's own source tree - the same isolation
+  ExportAsDrlSteps already established for /save, reused here for /open's own reads.
 

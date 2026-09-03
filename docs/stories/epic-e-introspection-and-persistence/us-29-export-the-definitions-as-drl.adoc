@@ -112,8 +112,13 @@ which it superficially resembles.
 
 === Acceptance coverage
 
-Notes from `export-as-drl.feature` on what that feature file does and does not transcribe. "Here" and "below"
+Notes from `export-as-drl.feature` on what that feature file does and does not transcribe. "Here"
+and "below"
 refer to the feature file.
 
-* . "I save {string}" resolves its filename against a scenario-scoped temporary directory (ExportAsDrlSteps' own concern), never this project's own source tree, so a failing assertion cannot leave a stray file behind in the repository - the one place this suite paraphrases "/save rules.drl" rather than reusing the shared "I type" step, for that isolation alone; the command actually submitted is still exactly "/save <path>".
+* . "I save {string}" resolves its filename against a scenario-scoped temporary directory
+  (ExportAsDrlSteps' own concern), never this project's own source tree, so a failing assertion
+  cannot leave a stray file behind in the repository - the one place this suite paraphrases "/save
+  rules.drl" rather than reusing the shared "I type" step, for that isolation alone; the command
+  actually submitted is still exactly "/save <path>".
 

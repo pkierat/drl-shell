@@ -91,8 +91,13 @@ and the engine's own message for that shape names neither the parameter names no
 
 === Acceptance coverage
 
-Notes from `run-named-queries.feature` on what that feature file does and does not transcribe. "Here" and "below"
+Notes from `run-named-queries.feature` on what that feature file does and does not transcribe.
+"Here" and "below"
 refer to the feature file.
 
-* "Named and ad-hoc forms are distinguished" (US-24's own scenario, picked back up by this story per US-24's own NOTE) is not re-transcribed here - QueryFactsSteps' existing suite already proves the ad-hoc path still runs unchanged for a declared-type pattern, and this story's own "Invoke with arguments" scenario proves the named path is reached for a query name - together they are the distinction, without a scenario asserting the negative twice.
+* "Named and ad-hoc forms are distinguished" (US-24's own scenario, picked back up by this story
+  per US-24's own NOTE) is not re-transcribed here - QueryFactsSteps' existing suite already
+  proves the ad-hoc path still runs unchanged for a declared-type pattern, and this story's own
+  "Invoke with arguments" scenario proves the named path is reached for a query name - together
+  they are the distinction, without a scenario asserting the negative twice.
 

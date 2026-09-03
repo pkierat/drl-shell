@@ -35,7 +35,7 @@ NOTE: *"It appears in ... Tab completion after `/query`"* moved to `US-33` - no 
 mechanism exists yet, and this story only supplies the metadata (a defined query's name)
 that story would consume, exactly as `US-05`'s own `ShellCommand` metadata predates `/help`
 consuming it. **Landed**: `ShellCompleter`'s definition-name arm offers every active query's
-own name after `/query` (`docs/tasks/M7/us-33.adoc` task T5).
+own name after `/query`.
 
 NOTE: *"It is invocable as `/query name` and as `/query name()`"* moves to `US-23` - running a
 named query by name is that story's own subject, not this one's. This story is done once a
@@ -96,9 +96,13 @@ unconditional zero-bound fire at the top of every install.
 
 === Acceptance coverage
 
-Notes from `define-named-queries.feature` on what that feature file does and does not transcribe. "Here" and "below"
+Notes from `define-named-queries.feature` on what that feature file does and does not transcribe.
+"Here" and "below"
 refer to the feature file.
 
-* 2026-08-30 (see that file's own two NOTEs splitting off Tab completion, US-33 (not built), and named-query invocation, US-23 (built - see features/run-named-queries.feature)).
-* The abstract "I enter a complete \"query ... end\" block" step carries a concrete docstring, the same shape DefineFunctionsSteps' own "I enter a complete DRL function declaration:" already established for US-09.
+* 2026-08-30 (see that file's own two NOTEs splitting off Tab completion, US-33 (not built), and
+  named-query invocation, US-23 (built - see features/run-named-queries.feature)).
+* The abstract "I enter a complete \"query ... end\" block" step carries a concrete docstring, the
+  same shape DefineFunctionsSteps' own "I enter a complete DRL function declaration:" already
+  established for US-09.
 

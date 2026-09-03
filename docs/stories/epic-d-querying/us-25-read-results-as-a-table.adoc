@@ -63,7 +63,7 @@ headers, then `"0 row(s)"`, exactly as the "Empty result" scenario states. `--ve
 header row of its own - each row already carries its own column names beside its values - so
 an empty result there is `"0 row(s)"` alone.
 
-See `docs/tasks/M1/us-25.adoc` for the task breakdown that built the above.
+See that story's own notes for the task breakdown that built the above.
 
 == Implementation notes
 
@@ -95,9 +95,13 @@ exercised.
 
 === Acceptance coverage
 
-Notes from `query-result-tables.feature` on what that feature file does and does not transcribe. "Here" and "below"
+Notes from `query-result-tables.feature` on what that feature file does and does not transcribe.
+"Here" and "below"
 refer to the feature file.
 
 * : the exact wording of each Then step below is the story's own.
-* Exact rendered text - column alignment, the ellipsis, "column: value" spacing - is TextRendererTest's own job (US-25, the same split US-24already established: this suite's job is proving the real /query command reaches the right layout and data, not re-proving character-for-character formatting a second time at this level.
+* Exact rendered text - column alignment, the ellipsis, "column: value" spacing - is
+  TextRendererTest's own job (US-25, the same split US-24already established: this suite's job is
+  proving the real /query command reaches the right layout and data, not re-proving character-for-
+  character formatting a second time at this level.
 

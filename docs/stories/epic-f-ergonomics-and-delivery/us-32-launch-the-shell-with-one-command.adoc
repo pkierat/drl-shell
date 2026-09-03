@@ -32,7 +32,7 @@ NOTE: *"Launch via JBang" is discarded, moved to Appendix B (M7).* Every other s
 this story is code this project builds and tests; this one's own blocker was never code -
 `jbang drlshell@<org>` resolves against a published JBang catalog entry, a distribution
 action outside this project's own repository, no different in kind from publishing to Maven
-Central. `docs/tasks/M7/milestone-a-shell-you-can-live-in.adoc`'s own framing named it "the
+Central. The milestone's own framing named it "the
 one remaining item whose blocker is publication, not code" before this decision, and nothing
 built since has changed that. See Appendix B for the explicit exclusion.
 

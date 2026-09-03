@@ -78,7 +78,7 @@ NOTE: *"Interactive-only commands degrade cleanly" is now proven, not merely rea
 Both examples it names exist (`/history`, `US-31`; `/edit`, `US-13`), and `/edit` is what
 made the scenario testable - proved at `ScriptDriverTest` rather than a new feature file,
 since this story's own scope was never reachable through `ShellFixture` either
-(`docs/tasks/M7/us-13.adoc`'s own "Why no Cucumber feature file"). Reported as
+(for the reason that story records). Reported as
 `Outcome.NoOp` (a warning), never a failure-shaped `Outcome` - this story's own "execution
 stops at the first failure unless `--keep-going`" would otherwise halt a script on the very
 command this scenario says must not even count as one.

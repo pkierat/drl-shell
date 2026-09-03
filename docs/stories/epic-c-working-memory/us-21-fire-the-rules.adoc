@@ -74,7 +74,7 @@ NOTE: *"Pending work is visible"* was deferred in full, not half-built, and its 
 `kie-api`, and reaching into `kie-internal`'s `InternalAgenda` for one - measured to work,
 technically - was rejected as the identical trade this project had already declined once, in
 `Shell.primeAgendaIfSafe`'s own `C-10` workaround, for the same underlying question
-(`solution-design.adoc`'s `US-21` section, and `docs/tasks/M7/us-33.adoc`'s own measurement).
+(`solution-design.adoc`'s `US-21` section, and that story's own measurement).
 **Landed** (`US-33`) as a shell-level flag instead - "facts have changed since the last
 `/fire`", this scenario's own literal wording, tracked in `Shell.execute` itself, never an
 engine query - surfaced as a marker on the interactive prompt, satisfying both of this
@@ -107,7 +107,7 @@ NOTE: This is the story that makes `solution-design.adoc`'s `C-10` (a fact inser
 fired over is matched twice by the first rule later added for it) reachable by a real user
 for the first time - `/insert` (`US-16`) made the first half of the trigger sequence
 reachable, `/fire` is the second. Resolved for real callers as part of this story's own
-build, not merely documented further; see `docs/tasks/M1/us-21.adoc`.
+build, not merely documented further; see that story's own notes.
 
 == Implementation notes
 
@@ -174,13 +174,34 @@ cause is actually present.
 
 === Acceptance coverage
 
-Notes from `fire-rules.feature` on what that feature file does and does not transcribe. "Here" and "below"
+Notes from `fire-rules.feature` on what that feature file does and does not transcribe. "Here" and
+"below"
 refer to the feature file.
 
-* "Runaway rules can be interrupted" is built, but not transcribed here: it is entirely behaviour above Shell.execute - a real Terminal, a real signal handler, a real second thread calling KieSession.halt() while /fire blocks the first - none of which ShellFixture can reach any more than it can reach a keypress or a subprocess (US-13's/US-31's own "why no Cucumber feature" reasoning). InteractiveDriverTest's own ctrlCDuringARunawayFireHaltsTheEngineAndReportsThePartialCount is this scenario's acceptance proof instead: a real InteractiveDriver, a real dumb Terminal, a real genuinely-looping rule, interrupted from another thread, reporting the interruption and the true partial count, with the session still usable afterward.
-* "Pending work is visible" is not transcribed here either: its detection half needs nothing this story doesn't already build, but its display half means changing the prompt string or InteractiveDriver's empty-line handling, which no story before this one has touched. Deferred to whichever story next touches the prompt.
-* "with a stack trace on request" (A consequence throws) is deferred in its own scenario below: this version's command surface has no flag or follow-up command to make that request with, so only the rule name and the exception's message are asserted.
-* "Nothing to fire"'s own "Then the shell reports ..." is reworded below to "the shell prints ...": that exact phrase is already bound, in InsertFactsSteps, to an exact-text assertion on the rendered Outcome - the same reuse-driven rewording list-working-memory.feature's own header already explains for a comparable case.
-* The last scenario is not one of the story's own five: it re-proves, through the real /fire command rather than the raw-session workaround, the double-match regression the flush resolved in Shell.submitRule - the story's whole reason to name C-10 explicitly in the first place.
-* "An invalid bound is rejected..." is likewise not one of the story's own five: milestone review finding F5 found /fire's argument parsing had no test at any level, at this layer or any other - added here, alongside ShellTest.Fire, to close that gap.
+* "Runaway rules can be interrupted" is built, but not transcribed here: it is entirely behaviour
+  above Shell.execute - a real Terminal, a real signal handler, a real second thread calling
+  KieSession.halt() while /fire blocks the first - none of which ShellFixture can reach any more
+  than it can reach a keypress or a subprocess (US-13's/US-31's own "why no Cucumber feature"
+  reasoning). InteractiveDriverTest's own
+  ctrlCDuringARunawayFireHaltsTheEngineAndReportsThePartialCount is this scenario's acceptance
+  proof instead: a real InteractiveDriver, a real dumb Terminal, a real genuinely-looping rule,
+  interrupted from another thread, reporting the interruption and the true partial count, with the
+  session still usable afterward.
+* "Pending work is visible" is not transcribed here either: its detection half needs nothing this
+  story doesn't already build, but its display half means changing the prompt string or
+  InteractiveDriver's empty-line handling, which no story before this one has touched. Deferred to
+  whichever story next touches the prompt.
+* "with a stack trace on request" (A consequence throws) is deferred in its own scenario below:
+  this version's command surface has no flag or follow-up command to make that request with, so
+  only the rule name and the exception's message are asserted.
+* "Nothing to fire"'s own "Then the shell reports ..." is reworded below to "the shell prints
+  ...": that exact phrase is already bound, in InsertFactsSteps, to an exact-text assertion on the
+  rendered Outcome - the same reuse-driven rewording list-working-memory.feature's own header
+  already explains for a comparable case.
+* The last scenario is not one of the story's own five: it re-proves, through the real /fire
+  command rather than the raw-session workaround, the double-match regression the flush resolved
+  in Shell.submitRule - the story's whole reason to name C-10 explicitly in the first place.
+* "An invalid bound is rejected..." is likewise not one of the story's own five: milestone review
+  finding F5 found /fire's argument parsing had no test at any level, at this layer or any other -
+  added here, alongside ShellTest.Fire, to close that gap.
 

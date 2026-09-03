@@ -123,9 +123,13 @@ already earned.
 
 === Acceptance coverage
 
-Notes from `concise-feedback.feature` on what that feature file does and does not transcribe. "Here" and "below"
+Notes from `concise-feedback.feature` on what that feature file does and does not transcribe.
+"Here" and "below"
 refer to the feature file.
 
 * - the "Distinguish channels" NOTE defining what a channel is).
-* Four of these five scenarios already passed by accretion across six milestones, proven by other stories' own suites rather than this story's own - this feature is what makes each pass *because US-36 says so*, not by inference. "Distinguish channels" is the one this task's own implementation makes newly true.
+* Four of these five scenarios already passed by accretion across six milestones, proven by other
+  stories' own suites rather than this story's own - this feature is what makes each pass *because
+  US-36 says so*, not by inference. "Distinguish channels" is the one this task's own
+  implementation makes newly true.
 

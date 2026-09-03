@@ -135,9 +135,13 @@ identically.
 
 === Acceptance coverage
 
-Notes from `define-functions.feature` on what that feature file does and does not transcribe. "Here" and "below"
+Notes from `define-functions.feature` on what that feature file does and does not transcribe.
+"Here" and "below"
 refer to the feature file.
 
 * 2026-08-30 (see that file's own NOTE beside the split "Redefine a function" scenario).
-* The abstract "I enter a complete DRL function declaration" and "I define a function whose name already exists" steps carry a concrete docstring, the same shape DeclareFactTypesSteps' own "I enter a complete {string} block:" already established for US-07 - the story's own wording names the *shape* of the input, the docstring supplies it.
+* The abstract "I enter a complete DRL function declaration" and "I define a function whose name
+  already exists" steps carry a concrete docstring, the same shape DeclareFactTypesSteps' own "I
+  enter a complete {string} block:" already established for US-07 - the story's own wording names
+  the *shape* of the input, the docstring supplies it.
 

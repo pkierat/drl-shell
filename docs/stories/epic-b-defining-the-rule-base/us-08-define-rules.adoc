@@ -73,7 +73,7 @@ shell's one long-lived session already exists" were both wrong, corrected in pla
 take a new one from the same container), and the trigger is a live session attached *at update
 time*, not merely a session that predates the rule. `US-22` is unblocked by that correction, at
 the cost of a session replacement it must own; until it ships, the crash itself is closed a
-different way (`docs/tasks/M7/milestone-a-shell-you-can-live-in.adoc`'s own Design 1, the
+different way (the milestone plan's own Design 1, the
 milestone's first commit): submitting a rule that carries either attribute is now *refused*, with
 a located error naming the attribute, before the resource ever reaches the engine -
 `RuleBase.checkAgendaGroupAttribute`, the same narrow pre-check discipline `C-7`'s own
@@ -135,9 +135,14 @@ scheme was built on top of an assumption.
 
 === Acceptance coverage
 
-Notes from `define-rules.feature` on what that feature file does and does not transcribe. "Here" and "below"
+Notes from `define-rules.feature` on what that feature file does and does not transcribe. "Here"
+and "below"
 refer to the feature file.
 
 * plus the "Redefine a rule" scenario from US-14, which US-08 itself cross-references.
-* "Consequence output reaches the terminal, distinguishable from shell messages" is US-21's and US-36's criterion, not this one's (see US-08's own note) - every scenario here proves a rule's effect through working memory, never through captured console output. "/insert" and "/fire" do not exist yet either, so scenarios reach the engine through ShellFixture's insertFact/fireAllRules helpers, the same seam Shell.factType already provides for US-07.
+* "Consequence output reaches the terminal, distinguishable from shell messages" is US-21's and
+  US-36's criterion, not this one's (see US-08's own note) - every scenario here proves a rule's
+  effect through working memory, never through captured console output. "/insert" and "/fire" do
+  not exist yet either, so scenarios reach the engine through ShellFixture's
+  insertFact/fireAllRules helpers, the same seam Shell.factType already provides for US-07.
 
