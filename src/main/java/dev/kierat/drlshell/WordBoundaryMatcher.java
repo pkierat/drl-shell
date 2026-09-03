@@ -3,12 +3,11 @@ package dev.kierat.drlshell;
 import java.util.regex.Pattern;
 
 /**
- * The word-boundary text scan {@code Shell.safeToPrimeUnconditionally} and {@code
- * SaveCommand.withMentionedSnippets} both need - "does this DRL source text mention this name as
- * a whole word" - factored out once rather than kept as two byte-identical private methods
- * (R12, post-M7 code review). Deliberately not a parse: both callers accept the same
- * over-cautious false positive a bare text mention creates (a name mentioned in a comment, say)
- * in exchange for never needing a DRL AST at all.
+ * A whole-word scan over DRL source text: does this text mention this name as a whole word?
+ *
+ * <p>Deliberately not a parse. The caller accepts the false positive a bare text mention
+ * creates - a name inside a comment or a string, say - in exchange for never needing a DRL
+ * syntax tree to answer a question this simple.
  */
 public final class WordBoundaryMatcher {
 
@@ -20,9 +19,9 @@ public final class WordBoundaryMatcher {
     }
 
     /**
-     * Exposed separately so a caller scanning the same {@code word} against many different
-     * {@code source}s - or vice versa - can compile once and reuse, rather than recompiling an
-     * identical pattern on every combination in a nested loop.
+     * Exposed separately so a caller scanning one word against many sources, or one source
+     * against many words, can compile the pattern once instead of recompiling an identical one
+     * on every combination.
      */
     public static Pattern wholeWordPattern(String word) {
         return Pattern.compile("\\b" + Pattern.quote(word) + "\\b");

@@ -14,11 +14,11 @@ import dev.kierat.drlshell.ScriptRunner;
 import dev.kierat.drlshell.Shell;
 
 /**
- * {@code /open <path>}: reads a file, replays every line through {@link ScriptRunner} exactly
- * as if it had been typed, and reports a summary.
+ * {@code /open <path>}: reads a file, replays every line exactly as if it had been typed, and
+ * reports a summary.
  *
- * <p>Never touches {@link ScriptRunner} for a missing or unreadable file - the check runs
- * first, so a bad path never replays anything and the session is left exactly as it was.
+ * <p>A missing or unreadable file is caught before any replay begins, so a bad path leaves the
+ * session exactly as it was.
  */
 final class OpenCommand implements ShellCommand {
 
@@ -66,10 +66,9 @@ final class OpenCommand implements ShellCommand {
         try {
             path = Path.of(trimmed);
         } catch (InvalidPathException e) {
-            // R14 (post-M7 code review): the same guard ClasspathCommand.add already has -
-            // Path.of throws for a path no filesystem could ever hold (an embedded NUL byte,
-            // say), and Outcome.FileLoadRefused already says something more useful than
-            // Shell.execute's own generic backstop would.
+            // The same guard the classpath command has: Path.of throws for a path no filesystem
+            // could hold - an embedded NUL byte, say - and this outcome says something more
+            // useful than the generic backstop would.
             return new Outcome.FileLoadRefused(trimmed, "not a usable path");
         }
         List<String> lines;

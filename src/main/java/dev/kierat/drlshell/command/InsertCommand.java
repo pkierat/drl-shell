@@ -16,12 +16,11 @@ import dev.kierat.drlshell.memory.FactHandleRegistry;
 /**
  * {@code /insert <value>[; <value>]}.
  *
- * <p>Splits the argument list on top-level {@code ;} ({@link FactCodec#splitTopLevel}, the
- * same scanning discipline {@code InputClassifier} applies elsewhere), constructs every value
- * through {@link FactCodec} first, and inserts none of them until every one has succeeded - a
- * rejection anywhere in the list leaves working memory and {@link FactHandleRegistry} exactly
- * as they were, with no fact handle id consumed. Never calls {@code fireAllRules()}: no rule
- * fires as a result of {@code /insert} alone, only of {@code /fire}.
+ * <p>Splits the argument list on top-level semicolons, constructs every value first, and inserts
+ * none of them until every one has succeeded. A rejection anywhere in the list leaves working
+ * memory and the fact-handle registry exactly as they were, with no handle id consumed.
+ *
+ * <p>Never fires: no rule runs as a result of an insert alone.
  */
 final class InsertCommand implements ShellCommand {
 

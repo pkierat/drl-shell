@@ -20,7 +20,7 @@ import java.util.regex.Pattern;
  * shorter form - {@code shell/snippet-<id>.drl}, without the source-root prefix - that
  * {@code Message.getPath()} actually reports for an engine-side build failure (see
  * {@code RuleBase.BuildFailure}'s Javadoc). {@code RuleBase} deliberately keeps that path raw
- * rather than normalising it, so the inversion has to handle both.
+ * rather than normalizing it, so the inversion has to handle both.
  */
 public final class ResourceNamer {
 
@@ -30,12 +30,10 @@ public final class ResourceNamer {
      * configuration point no caller needs. {@link PreambleBuilder} depends on this exact value
      * too, rather than holding its own copy, so the two can never drift apart.
      *
-     * <p><b>Public since R11 (post-M7 code review), for {@code memory}'s own two callers
-     * ({@code QueryRunner}, {@code FactCodec}) that used to hold a second, independent copy of
-     * this literal.</b> {@code engine}'s {@code RuleBase} is deliberately excluded from that
-     * change and keeps its own copy - its class Javadoc states, on purpose, that {@code engine}
-     * takes no dependency on {@code definitions} at all, and this one constant is not worth
-     * breaking that layering for.
+     * <p>Public so that the {@code memory} package's two callers read this value rather than
+     * holding their own copies of the literal. {@code RuleBase} is deliberately excluded and
+     * keeps its own copy: the {@code engine} package takes no dependency on this one at all, and
+     * a single constant is not worth breaking that layering for.
      */
     public static final String PACKAGE = "shell";
 

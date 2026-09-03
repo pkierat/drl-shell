@@ -94,14 +94,11 @@ public final class ScriptRunner {
         // be read as this abandoned unit's own continuation.
         if (isPending.getAsBoolean()) {
             executor.apply("/cancel");
-            // post-M9 review T7: currentIsCommand tells the two apart without any new state -
-            // a DRL construct's own first line never starts with "/", so currentIsCommand is
-            // false throughout a genuinely unterminated buffer; only a /command sets it true,
-            // and only a /command can ever leave a confirmation pending. Reporting a
-            // fabricated "unexpected end of file" for the confirmation case named the wrong
-            // problem outright - the /command's own outcome (e.g.
-            // Outcome.ConfirmationRequired) already ran and was correctly left uncounted, per
-            // this method's own "commands are uncounted" rule two lines above.
+            // The command flag tells the two apart with no new state: a DRL construct's first
+            // line never starts with "/", so it stays false throughout a genuinely unterminated
+            // buffer, and only a command can leave a confirmation pending. Reporting a fabricated
+            // "unexpected end of file" for the confirmation case named the wrong problem
+            // outright - the command's own outcome already ran and was correctly left uncounted.
             if (!currentIsCommand) {
                 failed++;
                 failures.add(new Failure(currentStartLine, List.of(new Outcome.Diagnostic(
@@ -114,16 +111,16 @@ public final class ScriptRunner {
     }
 
     /**
-     * The diagnostics a failed unit's own {@link Outcome} carries - {@link Outcome.Rejected}
-     * and {@link Outcome.TypeRedefinitionFailed} already carry a real, located list; every
-     * other {@code isFailure()}-true outcome a non-command line can produce (post-M8 review
-     * S4: {@code run}'s own two-case check predates {@link Outcome#isFailure()}, M6, and never
-     * took it on - a line the classifier reports {@link Outcome.NotADefinition} for, or one
-     * that reaches {@link Outcome.InternalError}'s backstop, both used to fall through to
-     * {@code succeeded++} with no diagnostic at all) is translated into one synthetic,
-     * unlocated {@link Outcome.Diagnostic} carrying that outcome's own message, rather than
-     * silently dropped. A branch this project has not yet named explicitly still gets a real,
-     * if generic, message - never nothing.
+     * The diagnostics a failed unit's outcome carries. A rejection and a failed type
+     * redefinition already carry a real, located list. Every other failure a non-command line can
+     * produce is translated into one synthetic, unlocated diagnostic carrying that outcome's own
+     * message, rather than silently dropped.
+     *
+     * <p>That matters because the check this replaced named two outcome types by hand and
+     * predated the general failure signal, so a line reported as not-a-definition, or one
+     * reaching the internal-error backstop, used to be counted as a success with no diagnostic at
+     * all. A branch nobody has named explicitly still gets a real, if generic, message - never
+     * nothing.
      */
     private static List<Outcome.Diagnostic> diagnosticsOf(Outcome outcome) {
         return switch (outcome) {
@@ -173,9 +170,9 @@ public final class ScriptRunner {
     public static void replay(List<String> lines, Function<String, Optional<Outcome>> executor,
             BooleanSupplier isPending, UnitHandler handler) {
         int currentStartLine = 0;
-        // Tracked for the end-of-input check alone (post-M9 review T7) - every completed
-        // unit, command or definition, still reaches handler exactly as before; this method's
-        // own "does not distinguish a command from a DRL definition" contract is unchanged.
+        // Tracked for the end-of-input check alone. Every completed unit, command or
+        // definition, still reaches the handler exactly as before, so this method's "does not
+        // distinguish a command from a DRL definition" contract is unchanged.
         boolean currentIsCommand = false;
 
         for (int i = 0; i < lines.size(); i++) {
@@ -197,10 +194,10 @@ public final class ScriptRunner {
 
         if (isPending.getAsBoolean()) {
             executor.apply("/cancel");
-            // post-M9 review T7: a confirmation left pending by the last /command (e.g. an
-            // /edit whose replayed content ends in a /drop) is cancelled above like any other
-            // pending state, but is not a fabricated "unexpected end of file" - the /command's
-            // own outcome already reached handler once, correctly, when it first ran.
+            // A confirmation left pending by the last command - an edit whose replayed content
+            // ends in a /drop, say - is cancelled above like any other pending state, but it is
+            // not a fabricated "unexpected end of file": the command's own outcome already
+            // reached the handler once, correctly, when it first ran.
             if (!currentIsCommand) {
                 handler.onUnit(currentStartLine, new Outcome.Rejected(List.of(new Outcome.Diagnostic(
                         null, "unexpected end of file: this definition was never completed",

@@ -65,13 +65,11 @@ public final class FactCodec {
     private static final Pattern BARE_CALL_SHAPE = Pattern.compile("^([A-Za-z_]\\w*)\\s*\\((.*)\\)$", Pattern.DOTALL);
     private static final Pattern FIELD_NAME = Pattern.compile("^[A-Za-z_]\\w*$");
 
-    // Every declared type is generated into this one DRL package (RuleBase, ResourceNamer):
-    // FactType.getPackageName() reads "shell" for any declare, never configurable. MVEL does
-    // not resolve a simple name through the classloader alone (it reports "could not resolve
-    // class: Person" with the classloader correctly wired but no import); a package import is
-    // what actually makes every declared type's simple name resolvable, with no need to
-    // enumerate them one by one. R11 (post-M7 code review): reads ResourceNamer's own copy of
-    // this literal rather than holding a second, independent one.
+    // Every declared type is generated into this one DRL package, never configurable. MVEL does
+    // not resolve a simple name through the classloader alone - it reports "could not resolve
+    // class: Person" with the classloader correctly wired but no import - so a package import is
+    // what makes every declared type's simple name resolvable, without enumerating them one by
+    // one. Read from the one place that owns the literal rather than copied.
     private static final String DECLARED_TYPE_PACKAGE = ResourceNamer.PACKAGE;
 
     private final Function<String, Optional<FactType>> typeResolver;
@@ -368,13 +366,12 @@ public final class FactCodec {
     }
 
     /**
-     * R4 (post-M7 code review): {@code \}/{@code "} alone left every other control character -
-     * a {@code \n}, most visibly - printed literally, which broke both this method's own
-     * pasteable-into-{@code /insert} promise and {@code /facts}' table layout (a row's own
-     * newline breaks out of its columns). Deliberately a second, independent copy of {@code
-     * JsonRenderer.writeString}'s identical escaping rather than a shared helper across the
-     * {@code memory}/{@code render} package boundary - {@code US-36} made the identical call for
-     * the console-capture block, keeping the two components deliberately decoupled (D-6).
+     * Escapes every control character, not only the backslash and the quote. A literal newline
+     * broke both this method's pasteable-into-{@code /insert} promise and the {@code /facts}
+     * table layout, since a row's own newline breaks out of its columns.
+     *
+     * <p>Deliberately a second, independent copy of the JSON writer's identical escaping rather
+     * than a shared helper across a package boundary this project keeps decoupled on purpose.
      */
     private static String escape(String value) {
         StringBuilder sb = new StringBuilder(value.length());
@@ -419,12 +416,10 @@ public final class FactCodec {
             return new FactConstructionResult.Rejected("'%s': %s".formatted(expression.strip(), e.getMessage()));
         }
         if (value == null) {
-            // Worded without naming an operation (post-M11 review V3). This method is the value
-            // slot for /insert *and* /update alike - UpdateCommand calls construct() on this
-            // exact path three times - so "nothing to insert" misreported what the author had
-            // actually typed whenever /update was the caller. The same reason PatternAddress
-            // takes an argumentLabel (US-11b): a shared diagnostic must not name one caller's
-            // own verb.
+            // Worded without naming an operation. This method is the value slot for /insert and
+            // /update alike, so "nothing to insert" misreported what the author had typed
+            // whenever /update was the caller. A shared diagnostic must not name one caller's
+            // own verb - the same reason pattern resolution takes a label for its argument.
             return new FactConstructionResult.Rejected(
                     "'%s' evaluates to null - there is no fact here to store".formatted(expression.strip()));
         }
@@ -469,7 +464,7 @@ public final class FactCodec {
     private record ParsedAssignmentList(String typeName, Map<String, String> fields) {}
 
     /**
-     * Recognises {@code Type(field = value, …)}: {@link #BARE_CALL_SHAPE} for the outer
+     * Recognizes {@code Type(field = value, …)}: {@link #BARE_CALL_SHAPE} for the outer
      * shape, then every top-level comma-separated segment must itself be
      * {@code identifier = expression} (a bare {@code =}, never {@code ==}/{@code !=}/
      * {@code <=}/{@code >=}). Any segment that fails either check means this is not an
@@ -562,7 +557,7 @@ public final class FactCodec {
 
     /**
      * {@code Ident(...)} spanning the whole of {@code text}, body only - the same shape
-     * {@link #BARE_CALL_SHAPE} already recognises inside {@link #construct} and
+     * {@link #BARE_CALL_SHAPE} already recognizes inside {@link #construct} and
      * {@link #parseAssignmentList}, extracted so a caller outside this class ({@code
      * PatternAddress}) can ask the identical shape question about a <em>pattern</em> rather
      * than a value, the same way it already reuses {@link #splitTopLevel}/

@@ -138,22 +138,20 @@ public final class ShellCompleter implements Completer {
     }
 
     /**
-     * {@code argsSoFar} with the leading tokens that are not part of a type/field pattern
-     * removed - a {@code $N} handle id and an {@code --all} flag (post-M12 review {@code W1}).
+     * {@code argsSoFar} with the leading tokens that are not part of a type or field pattern
+     * removed: a handle id and an {@code --all} flag.
      *
-     * <p>Without this, {@link #completeTypeOrField} was handed the whole argument and derived a
-     * type name of {@code "$1 Person"} or {@code "--all Person"}, which matches no declared type,
-     * so <b>every</b> completion in {@code /update <$id> <value>}, {@code /update --all
-     * <pattern> <value>} and {@code /delete --all <pattern>} silently offered nothing. Silently
-     * is the operative word: an empty candidate list is indistinguishable at the prompt from
-     * "nothing matches what you typed".
+     * <p>Without this, the type/field completion was handed the whole argument and derived a type
+     * name of {@code "$1 Person"} or {@code "--all Person"}, which matches no declared type - so
+     * <b>every</b> completion after a handle id or an {@code --all} silently offered nothing.
+     * Silently is the operative word: an empty candidate list is indistinguishable at the prompt
+     * from "nothing matches what you typed".
      *
-     * <p>Deliberately a small, positional strip rather than per-command argument parsing: this
-     * class already refuses to own an argument grammar ({@code D-8} - a command's argument is one
-     * opaque string until its own collaborator parses it), and both tokens are recognizable
-     * without one. A {@code $N} is stripped only when a further token follows it, so {@code
-     * /update $1} - still typing the id itself - is left alone rather than treated as an empty
-     * value slot.
+     * <p>Deliberately a small, positional strip rather than per-command argument parsing. This
+     * class refuses to own an argument grammar - a command's argument is one opaque string until
+     * its own collaborator parses it - and both tokens are recognizable without one. A handle id
+     * is stripped only when a further token follows it, so {@code /update $1}, still being typed,
+     * is left alone rather than treated as an empty value slot.
      */
     private static String patternSlotOf(String argsSoFar) {
         String remaining = argsSoFar.stripLeading();
@@ -292,10 +290,9 @@ public final class ShellCompleter implements Completer {
             }
         }
         for (Snippet snippet : active) {
-            // post-M8 review S8: label(), not name().toLowerCase() - DropCommand parses
-            // "<kind> <name>" through SnippetKind.fromLabel, whose DECLARE label is "type", not
-            // "declare" (SnippetKind.label()'s own Javadoc: "a declare block defines a type,
-            // not a 'declare'"). The other five kinds coincide either way.
+            // The kind's label, not its enum name lowercased: /drop parses "<kind> <name>" by
+            // label, and a declared type's label is "type", not "declare". The other five kinds
+            // coincide either way.
             String kindNamePair = snippet.kind().label() + " " + snippet.definedName();
             if (kindNamePair.startsWith(typedSoFar)) {
                 candidates.add(new Candidate(kindNamePair));

@@ -84,7 +84,7 @@ import org.kie.api.runtime.rule.Match;
  * pre-check - not a parser, leaving structure-reading to {@code drools-drl-parser} - that
  * catches exactly this one pattern before the resource ever reaches the builder, so the
  * reported diagnostic names the actual problem. It only recognizes declared types, imported
- * names, and java.lang's default visibility. Phase one's {@code try/catch} remains as defence
+ * names, and java.lang's default visibility. Phase one's {@code try/catch} remains as defense
  * in depth regardless.
  *
  * <h2>{@code agenda-group}/{@code ruleflow-group} crashes the engine</h2>
@@ -123,10 +123,9 @@ import org.kie.api.runtime.rule.Match;
  */
 public final class RuleBase implements AutoCloseable {
 
-    // R10 (post-M7 code review): defence-in-depth for whatever engine failure pattern the
-    // three catch blocks below do not anticipate - logged at debug so the maintainer has the
-    // actual throwable to look at, since the fixed messages those catches return name nothing
-    // about the underlying cause.
+    // Defense in depth for whatever engine failure pattern the three catch blocks below do
+    // not anticipate. Logged at debug so the maintainer has the actual throwable to look at,
+    // since the fixed messages those catches return name nothing about the underlying cause.
     private static final Logger LOG = LoggerFactory.getLogger(RuleBase.class);
 
     private static final String PACKAGE = "shell";
@@ -156,9 +155,8 @@ public final class RuleBase implements AutoCloseable {
     // merely cleared, whenever session itself is replaced - attachPendingTracker's own job.
     private List<Match> pendingMatches = new ArrayList<>();
     private final Map<String, String> currentContent = new LinkedHashMap<>();
-    // Set only by installCarryingAgendaGroup's own failure-path recovery, cleared at the top
-    // of every install() call - see that method's own T12 note (post-M9 review) and
-    // lastRejectionRecoveryRemap()'s own Javadoc.
+    // Set only by the agenda-group install's failure-path recovery, and cleared at the top of
+    // every install call - see lastRejectionRecoveryRemap()'s own Javadoc.
     private List<HandleRemap> lastRejectionRecoveryRemap = List.of();
     // The fully-qualified names of the imports currently in force, so the extends-clause
     // pre-check can resolve `declare X extends Y` for an imported Y. A supplier, not a
@@ -217,18 +215,16 @@ public final class RuleBase implements AutoCloseable {
     }
 
     /**
-     * The old-to-new {@link FactHandle} pairing from the most recent call's own recovery, if
-     * {@link #installCarryingAgendaGroup}'s probe passed but the real build then disagreed and
-     * the recovery path took over - empty for every ordinary call, cleared at the top of every
-     * {@link #install}, whether or not that call ever reaches {@code
-     * installCarryingAgendaGroup} (post-M9 review T12).
+     * The old-to-new handle pairing from the most recent call's recovery, for the case where the
+     * agenda-group install's probe passed but the real build then disagreed and the recovery
+     * path took over. Empty for every ordinary call, and cleared at the top of every install
+     * whether or not that call ever reaches the agenda-group path.
      *
-     * <p>Not carried on {@link BuildResult.Rejected} itself - widening that record's shape
-     * would touch every exhaustive {@code switch} over {@link BuildResult} in this codebase for
-     * a trigger that has never been reproduced ({@code R9}). {@code Shell} reads this
-     * immediately after any rule-resource {@code add}/{@code replace} call that could have
-     * reached the recovery path, and applies it to {@code FactHandleRegistry} the same way the
-     * success path's own {@code Success.remapped()} already is.
+     * <p>Not carried on the rejection result itself: widening that record would touch every
+     * exhaustive {@code switch} over the build result in this codebase, for a trigger that has
+     * never been reproduced. {@code Shell} reads this immediately after any rule-resource build
+     * that could have reached the recovery path, and applies it the same way the success path's
+     * own remap already is.
      */
     public List<HandleRemap> lastRejectionRecoveryRemap() {
         return lastRejectionRecoveryRemap;
@@ -288,7 +284,7 @@ public final class RuleBase implements AutoCloseable {
 
     /**
      * This project's one {@code KiePackage}, for {@code RuleBaseInspector} - the same
-     * centralising role {@link #factType}/{@link #hasRule}/{@link #hasQuery} already play, so
+     * centralizing role {@link #factType}/{@link #hasRule}/{@link #hasQuery} already play, so
      * no other class needs to know the literal package name. {@code null} (an empty session)
      * becomes {@link Optional#empty()}, the same handling {@link #declaredTypeClassLoader}
      * already gives it.
@@ -421,10 +417,9 @@ public final class RuleBase implements AutoCloseable {
                         .buildAll().getResults().getMessages(Message.Level.ERROR));
             } catch (RuntimeException e) {
                 // For a build nobody asked for by typing a snippet: there is no one resource
-                // to blame, so the whole attempt is reported as the failure. R10: e was
-                // discarded entirely before this fix - logged here, and appended to the
-                // reported message when it has one, so an unanticipated engine failure is at
-                // least attributable with a debugger rather than unattributable even then.
+                // to blame, so the whole attempt is reported as the failure. The throwable is
+                // logged, and appended to the reported message when it has one, so an
+                // unanticipated engine failure is at least attributable with a debugger.
                 LOG.debug("internal error building a candidate KieFileSystem", e);
                 String message = e.getMessage() == null
                         ? internalErrorMessage
@@ -463,9 +458,9 @@ public final class RuleBase implements AutoCloseable {
         try {
             classLoader.close();
         } catch (IOException e) {
-            // nothing meaningful to recover: the session is already disposed and the process
-            // is done with this class loader either way. R10: still logged, not silently
-            // dropped - the only remaining evidence a maintainer would otherwise have.
+            // Nothing meaningful to recover: the session is already disposed and the process is
+            // done with this classloader either way. Still logged rather than silently dropped -
+            // it is the only evidence a maintainer would otherwise have.
             LOG.debug("failed to close the session classloader", e);
         }
     }
@@ -516,48 +511,46 @@ public final class RuleBase implements AutoCloseable {
     }
 
     /**
-     * Forces Phreak's own lazy propagation for every insert made since the last fire, by firing
-     * with a bound of zero - <b>the one call that closes both {@code C-10} and {@code C-23}</b>,
-     * made immediately before every resource install, which is the exact moment both need it.
+     * Forces the engine's lazy propagation for every insert made since the last fire, by firing
+     * with a bound of zero. <b>This one call closes two separate engine constraints</b>, and it
+     * runs immediately before every resource install, which is the exact moment both need it.
      *
-     * <p><b>{@code C-23}:</b> a query resource added while the live session holds un-propagated
-     * inserts can never be removed again - {@code EagerPhreakBuilder$Remove.removeExistingPaths}
-     * throws a raw {@code NullPointerException} out of {@code drools-core}, past every guard
-     * this shell has. The damage is done at <em>add</em> time and nothing repairs it afterward:
-     * the identical call made before the <em>removal</em> instead of before the add changes
-     * nothing at all, measured. A <em>rule</em> resource in the byte-for-byte identical position
-     * is unaffected, which is why five milestones of installing and removing rules never met it.
+     * <p><b>An unremovable query.</b> A query resource added while the live session holds
+     * un-propagated inserts can never be removed again: the removal throws a raw
+     * {@code NullPointerException} out of {@code drools-core}, past every guard this shell has.
+     * The damage is done at <em>add</em> time and nothing repairs it afterward - the identical
+     * call made before the <em>removal</em> instead changes nothing at all, measured. A rule
+     * resource in the byte-for-byte identical position is unaffected, which is why milestones of
+     * installing and removing rules never met it.
      *
-     * <p><b>{@code C-10}:</b> a fact inserted but never fired over is matched <em>twice</em> by
-     * the first rule - or query - later added for it. This is the same defect {@code
-     * Shell.primeAgendaIfSafe} was built for in {@code US-21}, and this call closes it more
-     * completely than that one did: priming there used a real, unbounded {@code fireAllRules()},
-     * which genuinely can fire an activation nobody asked for, and so had to be gated behind a
-     * conservative "no live fact could match any installed rule" text scan - leaving {@code
-     * C-10} open, by its own Javadoc's admission, for exactly the overlap where the gate says
-     * no. A bound of zero needs no gate.
+     * <p><b>A double match.</b> A fact inserted but never fired over is matched <em>twice</em> by
+     * the first rule, or query, later added for it.
      *
-     * <p><b>Why a bound of zero is safe, measured rather than assumed.</b> It fires nothing - a
+     * <p><b>Why a bound of zero is safe, measured rather than assumed.</b> It fires nothing: a
      * genuinely pending activation's consequence does not run. It does <em>not</em> discard the
-     * activation either, unlike the rejecting {@code AgendaFilter}
-     * {@code IncrementalRuleBaseTest.RejectingAgendaFilterIsDestructive} already pins as
-     * destructive and which {@code primeAgendaIfSafe}'s own Javadoc rejected for that reason: a
-     * later real fire still fires it, across repeated bound-zero calls. It is the same
-     * no-op {@code /agenda} and {@code /fire --agenda-group} already rely on to force
-     * propagation before reading {@link #pendingActivations()}.
+     * activation either, unlike a rejecting agenda filter, which a characterization test pins as
+     * destructive: a later real fire still fires it, across repeated bound-zero calls. It is the
+     * same no-op {@code /agenda} and {@code /fire --agenda-group} already rely on to force
+     * propagation before reading pending activations.
+     *
+     * <p>An earlier attempt at the double-match problem used a real, unbounded fire, which
+     * genuinely can fire an activation nobody asked for, and so had to be gated behind a
+     * conservative text scan - leaving the constraint open, by its own admission, for exactly
+     * the overlap where the gate said no. A bound of zero needs no gate.
      */
     private void flushPropagation() {
         try {
             session.fireAllRules(0);
         } catch (RuntimeException | StackOverflowError e) {
-            // post-M13 review X2. Propagation evaluates the author's own constraints, and one
-            // of them can throw - a function dividing by zero, a null dereference. This call is
-            // made on the shell's own initiative, for the two engine constraints above; nobody
-            // asked for it, and it must never be the reason an unrelated install or removal
-            // fails. It defeated the very cleanup it precedes: QueryRunner removes its
-            // transient query in a finally, that removal reaches this method, and the throw
-            // here left the synthetic resource permanently in the rule base, counted by
-            // /rules and re-thrown on every later pattern-addressed command.
+            // Propagation evaluates the author's own constraints, and one of them can throw - a
+            // function dividing by zero, a null dereference. This call is made on the shell's own
+            // initiative, for the two engine constraints above. Nobody asked for it, and it must
+            // never be the reason an unrelated install or removal fails.
+            //
+            // It once defeated the very cleanup it precedes: the transient query removal happens
+            // in a finally, that removal reaches this method, and a throw here left the synthetic
+            // resource permanently in the rule base, counted by /rules and re-thrown on every
+            // later pattern-addressed command.
             //
             // Nothing is lost by swallowing it: whatever the flush would have propagated is
             // propagated again by the next real fire, which is where the author does get told.
@@ -567,47 +560,35 @@ public final class RuleBase implements AutoCloseable {
 
     /**
      * The class Javadoc names the sequence; this is it. The candidate is proven clean in a
-     * throwaway build first - {@link #probeContent}, the same primitive {@link #probeWith}/
-     * {@link #probeReplacement}/{@link #probeMultiReplacement} already share - so a rejection
-     * here touches nothing: no session is disposed, no content is written, {@link
-     * #currentContent} is exactly what it was, trivially, since this method has not yet done
-     * anything to undo.
+     * throwaway build first, so a rejection here touches nothing: no session disposed, no content
+     * written, and nothing yet done to undo.
      *
-     * <p>Only once the probe is clean does anything live change: every fact currently in
-     * {@link #session} is read <em>before</em> disposal (a disposed session throws on
-     * {@code getObject}), the session is disposed, the real {@code KieFileSystem}/{@code
-     * KieContainer} are updated exactly as {@link #install}'s own ordinary path would, and a
-     * fresh session takes over - re-inserting every captured object by the same reference (no
-     * declared-type regenerates for a rule-only change), and pairing each resulting new {@link
-     * FactHandle} with its old one <em>by list position</em>, never by {@code FactHandle}
-     * equality, per the class Javadoc.
+     * <p>Only once the probe is clean does anything live change. Every fact in the session is
+     * read <em>before</em> disposal, because a disposed session throws on a read; the session is
+     * disposed; the real file system and container are updated exactly as the ordinary path
+     * would; and a fresh session takes over, re-inserting every captured object by the same
+     * reference and pairing each new handle with its old one <em>by list position</em>, never by
+     * handle equality.
      *
-     * <p><b>R9 (post-M7 code review):</b> a live disagreement at this point has never been
-     * reproduced - the probe above already proved this exact candidate compiles, and {@code
-     * C-5}'s own confirmed trigger needs two resources added to a live container at different
-     * times, which this method never does. The earlier version of this Javadoc trusted that
-     * completely and discarded {@link #build}'s own result outright; the trust in the probe was
-     * correct, but discarding the result meant a genuine disagreement, however unreproduced,
-     * would report {@code Success} regardless and leave the failed candidate's content live.
-     * {@link #session} being already disposed by the time this runs still means {@link
-     * #install}'s own restore-and-compensate cannot restore <em>into</em> a live session the way
-     * it does - but {@link #restore}/{@link #compensate} can still put {@link #fileSystem}/
-     * {@link #currentContent}/{@link #container} back to the pre-candidate content, exactly as
-     * {@link #install} already does, and a fresh session taken from that restored container is
-     * still a live, working one - never the stale, disposed reference {@link #session} would
-     * otherwise be left holding (the same shape {@code C-21} names for a discarded session
-     * nothing repairs).
+     * <p><b>A disagreement at this point has never been reproduced</b> - the probe already proved
+     * this exact candidate compiles, and the one confirmed trigger for a phase-one/phase-two
+     * disagreement needs two resources added to a live container at different times, which this
+     * method never does. An earlier version trusted that completely and discarded the build
+     * result outright. The trust was correct; discarding the result was not, because a genuine
+     * disagreement would then report success and leave the failed candidate's content live.
      *
-     * <p><b>The failure path's own recovery re-inserts every object into a fresh session too -
-     * new {@code FactHandle}s again - and until post-M9 review T12, reported none of them.</b>
-     * {@code BuildResult.Rejected} carries no {@code HandleRemap} list (widening it would touch
-     * every exhaustive {@code switch} over this sealed interface across the codebase, for a
-     * trigger {@code R9}'s own note already states has never been reproduced), so the recovery
-     * pairing is instead recorded in {@link #lastRejectionRecoveryRemap}, a narrow side-channel
-     * {@link #install} clears at the top of every call and {@code Shell} reads immediately after
-     * any rule-resource build/replace that could have reached this method, applying it to {@code
-     * FactHandleRegistry} exactly as the success path's own {@code remapped} list already is -
-     * silently, since nothing was accepted here for {@code Outcome} to report.
+     * <p>The session is already disposed by the time this runs, so the ordinary restore cannot
+     * restore <em>into</em> a live session the way it does. It can still put the file system,
+     * the content map and the container back to the pre-candidate state, and a fresh session
+     * taken from that restored container is a live, working one - never the stale, disposed
+     * reference this class would otherwise be left holding.
+     *
+     * <p><b>The failure path's own recovery re-inserts every object into a fresh session too,
+     * minting new handles again.</b> The rejection result carries no remap list, and widening it
+     * would touch every exhaustive {@code switch} over that sealed interface for a trigger that
+     * has never been reproduced, so the recovery pairing is recorded in a narrow side-channel
+     * that {@code install} clears at the top of every call and {@code Shell} reads immediately
+     * afterward - silently, since nothing was accepted here to report.
      */
     private BuildResult installCarryingAgendaGroup(List<String> pathsToRemove, String newPath, String newContent) {
         Map<String, String> candidateContent = new LinkedHashMap<>(currentContent);
@@ -642,9 +623,9 @@ public final class RuleBase implements AutoCloseable {
         Attempt attempt = build(touchedPaths);
 
         if (!attempt.failures().isEmpty()) {
-            // See this method's own class Javadoc (R9): restored to the pre-candidate content,
-            // same as install()'s own compensating path, then a fresh session is still taken so
-            // this RuleBase is never left holding the disposed reference above.
+            // Restored to the pre-candidate content, the same as the ordinary compensating path,
+            // then a fresh session is still taken so this class is never left holding the
+            // disposed reference above.
             restore(newPath, previousContent, pathsToRemove);
             compensate();
             session = container.newKieSession();
@@ -692,10 +673,10 @@ public final class RuleBase implements AutoCloseable {
             try {
                 phase1 = kieServices.newKieBuilder(fileSystem, classLoader).buildAll().getResults();
             } catch (RuntimeException e) {
-                // The message itself names nothing useful - that is exactly why
-                // checkExtendsClause exists. This catch is defence in depth for whatever
-                // pattern it does not anticipate. R10: logged, and appended to the reported
-                // message when it has one - the same treatment probeContent's own catch gets.
+                // The message names nothing useful - which is exactly why the extends-clause
+                // pre-check exists. This catch is defense in depth for whatever pattern that
+                // pre-check does not anticipate. Logged, and appended to the reported message
+                // when it has one.
                 LOG.debug("internal error compiling {}", paths.getLast(), e);
                 String baseMessage = "an internal error occurred compiling this snippet";
                 String message = e.getMessage() == null ? baseMessage : baseMessage + ": " + e.getMessage();
@@ -710,16 +691,15 @@ public final class RuleBase implements AutoCloseable {
             try {
                 phase2 = container.updateToVersion(releaseId);
             } catch (RuntimeException | StackOverflowError e) {
-                // post-M13 review X1. Phase two does not merely promote - it propagates every
-                // live fact into whatever the candidate added, which runs the author's own
-                // constraint code. A constraint that throws there (a function dividing by
-                // zero, a null dereference) throws out of updateToVersion, and before this
-                // catch existed it escaped build(), install(), and Shell.submit* alike,
-                // skipping install()'s own restore()/compensate() - so a snippet reported as
-                // rejected was in fact live, firing, and invisible to /list, /rules <name>,
-                // /drop and /save. Reported as an ordinary build failure instead, which is
-                // what makes install()'s existing rejection path run. Measured, not assumed:
-                // RuntimeEvaluationFailureContractTest.
+                // Phase two does not merely promote: it propagates every live fact into whatever
+                // the candidate added, which runs the author's own constraint code. A constraint
+                // that throws there - a function dividing by zero, a null dereference - throws
+                // out of the update call, and before this catch existed it escaped the build, the
+                // install and the submission alike, skipping the restore and compensate this
+                // class does on a rejection. A snippet reported as rejected was then in fact
+                // live, firing, and invisible to /list, /rules, /drop and /save. Reported as an
+                // ordinary build failure instead, which is what makes the existing rejection path
+                // run. Measured, not assumed.
                 LOG.debug("promotion of {} threw", paths.getLast(), e);
                 return new Attempt(List.of(new BuildFailure(promotionFailureMessage(e), paths.getLast(), 0, null)));
             }
@@ -731,10 +711,9 @@ public final class RuleBase implements AutoCloseable {
 
     /**
      * What a throw out of phase two is reported as. The engine's own message is the whole of it
-     * when it has one - it names the failing constraint text and the rule it belongs to, which
-     * is exactly what the author needs and more than this shell could reconstruct ({@code D-6}:
-     * never second-guess the compiler's judgement). A {@code StackOverflowError} carries no
-     * message at all, so it gets its own wording rather than an empty one.
+     * when it has one: it names the failing constraint text and the rule it belongs to, which is
+     * exactly what the author needs and more than this shell could reconstruct. A stack overflow
+     * carries no message at all, so it gets its own wording rather than an empty one.
      */
     private static String promotionFailureMessage(Throwable e) {
         if (e instanceof StackOverflowError) {
@@ -784,14 +763,13 @@ public final class RuleBase implements AutoCloseable {
                 kieServices.newKieBuilder(fileSystem, classLoader).buildAll();
                 container.updateToVersion(releaseId);
             } catch (RuntimeException | StackOverflowError e) {
-                // post-M13 review X1. Compensation promotes too, so it evaluates the author's
-                // own constraints for a second time - and an already-live rule whose constraint
-                // throws (never the rejected one, which restore() has just taken back out)
-                // throws here as well. Letting that escape would undo the whole point of the
-                // catch that routed us here: the caller would see a raw throwable again, from
-                // the cleanup rather than from the attempt. The KieFileSystem is restored
-                // either way - only the promotion of that restoration is lost, and the next
-                // build promotes it.
+                // Compensation promotes too, so it evaluates the author's own constraints a
+                // second time - and an already-live rule whose constraint throws, never the
+                // rejected one, which has just been taken back out, throws here as well. Letting
+                // that escape would undo the whole point of the catch that routed us here: the
+                // caller would see a raw throwable again, from the cleanup rather than from the
+                // attempt. The file system is restored either way; only the promotion of that
+                // restoration is lost, and the next build promotes it.
                 LOG.debug("compensating promotion threw", e);
             }
             return null;
@@ -844,22 +822,21 @@ public final class RuleBase implements AutoCloseable {
     // -------------------------------------------------------------------- the agenda-group scan
 
     /**
-     * Whether {@code content} carries {@code agenda-group}/{@code ruleflow-group} - {@link
-     * #install}'s own routing to {@link #installCarryingAgendaGroup} instead of the ordinary
-     * live path. Scoped to the text before the first {@code when}, the same "narrow,
-     * regex-based, not a parser" discipline {@link #checkExtendsClause} already established: a
-     * query has no {@code when} at all, so this never scans query text, and a {@code
-     * declare}/{@code global}/{@code import}/{@code function} resource never contains {@code
-     * when} either - the attribute can only ever appear in a rule's own header.
+     * Whether {@code content} carries {@code agenda-group} or {@code ruleflow-group}, which is
+     * what routes an install to the session-replacing path instead of the ordinary live one.
      *
-     * <p><b>Scans {@link #maskCommentsAndLiterals}'s masked view, not the raw content
-     * (post-M9 review T1/T2).</b> Unmasked, a rule named {@code "notify when late"} ends the
-     * header scan at the quoted {@code when} inside its own name, before ever reaching the real
-     * one - the attribute goes unseen, the rule takes the ordinary live path, and {@code C-11}'s
-     * crash reappears on the very next {@code /fire}. In the other direction, a rule that merely
-     * <em>mentions</em> {@code agenda-group} in a comment above its header (unmasked) is judged
-     * to carry the attribute when it does not, and pays for a session replacement - disposing the
-     * live session and re-arming every fact (`C-19`) - for nothing.
+     * <p>Scoped to the text before the first {@code when} - the same "narrow, regex-based, not a
+     * parser" discipline the extends-clause check follows. A query has no {@code when} at all, so
+     * this never scans query text, and a declare, global, import or function resource never
+     * contains one either: the attribute can only appear in a rule's own header.
+     *
+     * <p><b>Scans the masked view, not the raw content.</b> Unmasked, a rule named
+     * {@code "notify when late"} ends the header scan at the quoted {@code when} inside its own
+     * name, before reaching the real one - the attribute goes unseen, the rule takes the ordinary
+     * live path, and the engine crash this routing exists to avoid reappears on the very next
+     * fire. In the other direction, a rule that merely <em>mentions</em> the attribute in a
+     * comment above its header is judged to carry it, and pays for a session replacement -
+     * disposing the live session and re-arming every fact - for nothing.
      */
     private boolean hasAgendaGroupAttribute(String content) {
         String masked = maskCommentsAndLiterals(content);
@@ -873,17 +850,13 @@ public final class RuleBase implements AutoCloseable {
 
     /**
      * Masks every string literal, character literal, text block, line comment and block comment
-     * in {@code text} with spaces (newlines preserved), leaving every structural character and
-     * keyword exactly where it was - what {@link #checkExtendsClause} and {@link
-     * #hasAgendaGroupAttribute} both scan, so that a keyword's own text appearing inside a rule
-     * name, a comment or a string is never mistaken for the keyword itself.
+     * with spaces, preserving newlines and leaving every structural character and keyword exactly
+     * where it was. Both narrow pre-checks scan this, so that a keyword's own text appearing
+     * inside a rule name, a comment or a string is never mistaken for the keyword itself.
      *
-     * <p>A deliberately independent copy of {@code dev.kierat.drlshell
-     * .InputClassifier.maskStringsCommentsAndTextBlocks}'s identical algorithm, not a shared
-     * dependency - this class's own class Javadoc states {@code engine} takes no dependency on
-     * anything above it, and {@code InputClassifier} lives above it. The same trade {@code
-     * FactCodec.escape}/{@code JsonRenderer.writeString} already make for an unrelated pair of
-     * methods (D-6).
+     * <p>A deliberately independent copy of the input classifier's identical algorithm rather
+     * than a shared dependency: this package takes no dependency on anything above it. The same
+     * trade two other pairs of methods already make.
      */
     private static String maskCommentsAndLiterals(String text) {
         StringBuilder masked = new StringBuilder(text.length());

@@ -9,11 +9,9 @@ import dev.kierat.drlshell.Shell;
  * {@code /reset [--facts]}: wipes the session back to its starting state, or retracts only its
  * facts.
  *
- * <p>Carries no logic of its own beyond dispatch: both branches are {@link Supplier}s bound to
- * {@code Shell} itself - a bound reference to the receiver a swap <em>replaces</em> would be
- * the defect; a bound reference to {@code Shell}, which a swap never touches, is not - the
- * same no-argument-vs-{@code add} dispatch {@code ClasspathCommand} already uses for its own
- * two branches.
+ * <p>Carries no logic beyond dispatch. Both branches are suppliers bound to the shell itself: a
+ * bound reference to the receiver a swap <em>replaces</em> would be the defect, while a bound
+ * reference to the shell, which a swap never touches, is not.
  */
 final class ResetCommand implements ShellCommand {
 

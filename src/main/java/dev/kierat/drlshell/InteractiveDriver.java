@@ -34,7 +34,7 @@ import dev.kierat.drlshell.render.TextRenderer;
  * {@code finally} block that runs regardless of how the read ended. So this class's own handler
  * is active for exactly the window {@code readLine()} is not - precisely the window
  * {@link Shell#execute} runs in, {@code /fire} included - and the existing Ctrl-C-cancels-a-
- * pending-snippet behaviour, which depends on {@code readLine()}'s own handler, is untouched.
+ * pending-snippet behavior, which depends on {@code readLine()}'s own handler, is untouched.
  *
  * <p>The handler calls {@code shell.session().halt()} unconditionally. Halting a session with
  * nothing in progress does not linger into a later, unrelated fire, and halting one from another
@@ -90,12 +90,9 @@ final class InteractiveDriver {
         // runaway /fire" section for why this and readLine()'s own handler never conflict.
         reader.getTerminal().handle(Terminal.Signal.INT, signal -> interrupt());
 
-        // R16 (post-M7 code review): whatever History LineReaderBuilder was given -
-        // DrlShell.runInteractive binds a SessionHistory, which swallows JLine's own
-        // automatic per-readLine recording outright (LineReader.DISABLE_HISTORY was tried
-        // first and found actively harmful - see runInteractive's own comment there), so the
-        // only entries it ever holds are the ones mirrored below, one per complete unit, never
-        // one per physical line.
+        // Whatever history the reader was built with. The session history bound there swallows
+        // JLine's own automatic per-line recording outright, so the only entries it holds are the
+        // ones mirrored below - one per complete unit, never one per physical line.
         History jlineHistory = reader.getHistory();
         while (true) {
             String prompt = promptFor(shell);

@@ -30,10 +30,6 @@ import dev.kierat.drlshell.memory.FactCodec;
  * declared-type one: with no declared type in the session, the declared-type classloader's
  * supplier falls back to a classloader that cannot see the session classpath, and every
  * imported type would list no fields at all.
- *
- * <p>{@code TypeOrigin.IMPORTED} is a real enum value even for a session that could never
- * produce it (nothing importable yet) - declared from the start so imports could be added
- * later with no {@code Outcome} change.
  */
 final class TypesCommand implements ShellCommand {
 
@@ -78,8 +74,7 @@ final class TypesCommand implements ShellCommand {
     public Outcome execute(String arguments) {
         String trimmed = arguments.strip();
         if (!trimmed.isEmpty()) {
-            // No argument shape is defined yet - reported rather than guessed at, the same
-            // narrow-grammar treatment given to any other unsupported shape.
+            // No argument shape is defined yet - reported rather than guessed at.
             return new Outcome.NoOp("/types takes no argument yet");
         }
 

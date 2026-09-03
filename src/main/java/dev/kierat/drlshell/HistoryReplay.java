@@ -8,7 +8,7 @@ import java.util.function.Supplier;
 /**
  * The "resolve a sequence number, replay its text as if typed" logic both
  * {@code /history --rerun <n>} and {@code /! <n>} reach - one implementation, so the two
- * spellings can never drift apart in behaviour.
+ * spellings can never drift apart in behavior.
  */
 public final class HistoryReplay {
 

@@ -13,23 +13,18 @@ import dev.kierat.drlshell.definitions.SnippetStore;
 import dev.kierat.drlshell.engine.RuleBaseInspector;
 
 /**
- * {@code /rules [<name>]}: joins {@code RuleBaseInspector} (a rule's compiled attributes) with
- * {@code SnippetStore} (its id and verbatim source), matched by name.
+ * {@code /rules [<name>]}: joins the rule base inspector, for a rule's compiled attributes,
+ * with the snippet store, for its id and verbatim source, matched by name.
  *
- * <p>Pure reader: never calls {@code fireAllRules()}, {@code session.insert}, or any {@code
- * RuleBase} mutator, the same discipline {@code ListCommand} already established.
+ * <p>Pure reader: never fires, never inserts, never mutates the rule base.
  *
- * <p><b>The globals count in the overview's summary line reads {@code SnippetStore}, not {@code
- * RuleBaseInspector.counts().globals()} (post-M9 review T4, {@code C-22}).</b> A {@code global}
- * registration is sticky in {@code KiePackage.getGlobalVariables()} - it survives the removal
- * of the resource that declared it - so trusting the inspector's own count here would report a
- * global {@code /globals} (already fixed for the identical reason, {@code S5}) and {@code
- * /list} both agree is gone. The other three counts {@code RuleBaseInspector.counts()} returns
- * are not sticky the same way - a dropped rule, query, type or function genuinely disappears
- * from {@code KiePackage} after {@code RuleBase.remove}'s full rebuild - so only this one count
- * needs the correction; {@code importCount}, two lines below, already reads {@code
- * SnippetStore} directly for an unrelated reason (imports are a {@code SnippetStore} concept
- * {@code RuleBaseInspector} never touches at all).
+ * <p><b>The globals count in the summary line comes from the snippet store, not from the
+ * inspector.</b> A global registration is sticky in the engine's own package listing, surviving
+ * the removal of the resource that declared it, so the inspector's count would report a global
+ * that {@code /globals} and {@code /list} both agree is gone. The inspector's other three
+ * counts are not sticky that way - a dropped rule, query, type or function genuinely
+ * disappears - so only this one needs correcting. The import count already reads the snippet
+ * store for an unrelated reason: imports are a snippet-store concept the inspector never sees.
  */
 final class RulesCommand implements ShellCommand {
 
@@ -53,7 +48,7 @@ final class RulesCommand implements ShellCommand {
 
     @Override
     public String help() {
-        return "Summarise the compiled rule base, or show one rule's full attributes and source.";
+        return "Summarize the compiled rule base, or show one rule's full attributes and source.";
     }
 
     @Override

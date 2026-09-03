@@ -80,14 +80,13 @@ final class TerminalEditorInvoker implements EditorInvoker {
         }
     }
 
-    // R15 (post-M7 code review): the JDK's own "no such file" wording for a failed exec -
-    // ProcessBuilder.start() reports this shape for a candidate that simply is not installed,
-    // distinct from every other start failure (permission denied, a broken shebang), which
-    // names a real problem with a command the author may have configured correctly. The exact
-    // wording is JVM/OS-internal and not a documented contract, so this is a heuristic, not a
-    // guarantee - but it is the only signal ProcessBuilder.start() actually exposes here, and a
-    // wrong guess only ever costs the milder of the two failure modes this fixes (falling
-    // through when it should have reported, never the reverse).
+    // The JDK's own "no such file" wording for a failed exec. Starting a process reports this
+    // shape for a candidate that simply is not installed, distinct from every other start failure
+    // - permission denied, a broken shebang - which names a real problem with a command the
+    // author may have configured correctly. The exact wording is JVM and OS internal, not a
+    // documented contract, so this is a heuristic rather than a guarantee. A wrong guess only
+    // ever costs the milder of the two failure modes: falling through when it should have
+    // reported, never the reverse.
     private static final Pattern NOT_INSTALLED = Pattern.compile("error[:=]\\s*2\\b");
 
     /** @return the result if {@code candidate} launched, or empty to try the next candidate. */

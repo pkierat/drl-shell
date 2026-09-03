@@ -22,27 +22,26 @@ import dev.kierat.drlshell.engine.RuleBase;
 import dev.kierat.drlshell.engine.RuleBaseInspector;
 
 /**
- * {@code /classpath [add <path>]}: the first command that can extend what the session is able
- * to compile against at all.
+ * {@code /classpath [add <path>]}: the one command that can extend what the session is able to
+ * compile against.
  *
  * <h2>Try, then append - and why it cannot be the other way round</h2>
  *
- * The session classloader is append-only, and that has a cost: an appended entry can stop
+ * The session classloader is append-only, and that has a cost. An appended entry can stop
  * resources that had <em>already built</em> from compiling - a rival class sharing a declared
  * type's binary name is enough - and it cannot be withdrawn. The live session survives the
- * append itself; it is every subsequent submission that fails, blaming resources the author
- * never touched.
+ * append itself; every subsequent submission is what fails, blaming resources the author never
+ * touched.
  *
- * <p>So this command never appends first. It builds the current snippet set against a
- * throwaway classloader carrying the candidate entry ({@link RuleBase#probeWith}), and
- * appends only if that build is clean. A breaking entry is named, refused, and nothing
- * changes - no other ordering can deliver that for an irreversible operation. The author who
- * wants the entry regardless starts a fresh session, which is the escape hatch a rejection
- * points to.
+ * <p>So this never appends first. It builds the current snippet set against a throwaway
+ * classloader carrying the candidate entry, and appends only if that build is clean. A breaking
+ * entry is named, refused, and nothing changes. No other ordering can deliver that for an
+ * irreversible operation. An author who wants the entry regardless can reset the session, which
+ * is the escape hatch a rejection points to.
  *
- * <p>Two alternative designs were considered and rejected: appending unconditionally and
- * quarantining the casualties under a fourth snippet status, or swapping the whole session
- * onto a new classloader on every append.
+ * <p>Two alternatives were considered and rejected: appending unconditionally and quarantining
+ * the casualties under a fourth snippet status, or swapping the whole session onto a new
+ * classloader on every append.
  */
 final class ClasspathCommand implements ShellCommand {
 
@@ -95,8 +94,7 @@ final class ClasspathCommand implements ShellCommand {
         if (trimmed.startsWith("add ")) {
             return add(trimmed.substring("add ".length()).strip());
         }
-        // The same shape ListCommand's own unrecognized-argument branch uses: name what was
-        // given rather than guess what was meant.
+        // Name what was given rather than guess what was meant.
         return new Outcome.NoOp("'" + trimmed + "' is not a recognized /classpath argument - "
                 + "expected nothing, or 'add <path>'");
     }
@@ -126,8 +124,8 @@ final class ClasspathCommand implements ShellCommand {
                         brokenSnippets(failures));
             }
         } catch (IOException e) {
-            // Closing a classloader that was only ever read from. Nothing was appended, so
-            // the session is untouched either way; report it rather than swallow it.
+            // Closing a classloader that was only ever read from. Nothing was appended, so the
+            // session is untouched either way; report it rather than swallow it.
             return new Outcome.ClasspathRejected(
                     entry.toString(), "could not be examined: " + e.getMessage(), List.of());
         }
@@ -139,12 +137,12 @@ final class ClasspathCommand implements ShellCommand {
 
     /**
      * Groups the candidate build's failures by the snippet they were reported against, keeping
-     * every message: one resource routinely draws several, and the first is not reliably the
-     * one that explains the clash. Order is first-failure-reported order, which for a
-     * whole-project {@code buildAll()} follows the resources themselves.
+     * every message: one resource routinely draws several, and the first is not reliably the one
+     * that explains the clash. Order is first-reported order, which for a whole-project build
+     * follows the resources themselves.
      *
-     * <p>A failure whose path this shell never wrote keeps its raw path as its name and no id,
-     * rather than being dropped or given a manufactured one.
+     * <p>A failure whose path this shell never wrote keeps its raw path as its name and gets no
+     * id, rather than being dropped or given a manufactured one.
      */
     private List<Outcome.BrokenSnippet> brokenSnippets(List<RuleBase.BuildFailure> failures) {
         Map<String, List<String>> reasonsByPath = new LinkedHashMap<>();

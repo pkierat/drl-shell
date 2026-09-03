@@ -85,7 +85,7 @@ final class LiteralAwareCursor {
     }
 
     /**
-     * The index just past the literal opening at {@code quoteIndex}, honouring backslash
+     * The index just past the literal opening at {@code quoteIndex}, honoring backslash
      * escapes - or the end of the text for a literal that is never closed, which leaves nothing
      * after it for a caller to act on.
      */

@@ -39,33 +39,15 @@ public final class CommandRegistry {
     private final Map<String, ShellCommand> commandsByName;
 
     /**
-     * Registration order is /help's own topic order (Session Lifecycle, then Defining the
-     * Rule Base, then Working Memory, then Querying, then Introspection and Persistence) - this
-     * registry groups by registration order (see the class Javadoc), so there is no second,
-     * separately maintained ordering table to keep in sync.
+     * Registration order <em>is</em> the topic order {@code /help} prints: Session Lifecycle,
+     * Defining the Rule Base, Working Memory, Querying, then Introspection and Persistence. This
+     * registry groups by first-encountered topic in this order, so there is no second, separately
+     * maintained ordering table to keep in sync - and registering a command out of place splits
+     * its topic's block in {@code /help}'s output.
      *
-     * <p>/help, /classpath, /reset and /set open the list: the three after /help are the whole
-     * of Session Lifecycle, so registering any of them elsewhere would split that topic's own
-     * block in /help's output.
-     *
-     * <p>/eval and /edit come next, ahead of the working-memory commands: both belong to
-     * "Defining the Rule Base", which precedes "Working Memory" in the topic order, so
-     * registering either later would split that section in two.
-     *
-     * <p>/insert through /globals form the Working Memory block - /agenda sits right after
-     * /fire, the command it reads the identical live pending-activation state for, and
-     * /global/globals extend the block once a global's value became session state worth
-     * inspecting, even though the bare `global` keyword belongs to the rule-definition topic
-     * like a function or a query does.
-     *
-     * <p>/query opens Querying; /list, /rules, /types, /drop, /save, /open, /history and /!
-     * open Introspection and Persistence, registered last so that topic's own /help section
-     * follows Querying's. Every other /command is reported as unknown until its own case is
-     * added here.
-     *
-     * <p>Every command's constructor takes exactly one argument - {@code shell} itself - and
-     * derives whatever it needs from it via {@code Shell}'s public accessors, rather than being
-     * handed a bag of pre-bound collaborators.
+     * <p>Every command's constructor takes exactly one argument, the shell itself, and derives
+     * whatever it needs through the shell's accessors rather than being handed a bag of
+     * pre-bound collaborators.
      */
     public CommandRegistry(Shell shell) {
         this(List.of(

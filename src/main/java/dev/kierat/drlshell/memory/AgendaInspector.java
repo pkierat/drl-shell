@@ -104,26 +104,24 @@ public final class AgendaInspector {
             return new FireResult.Threw(firedBeforeFailure, byRule(counts), ruleName, cause.getMessage(), cause,
                     consequenceOutput(captured));
         } catch (ConstraintEvaluationException e) {
-            // A constraint referencing an unassigned global throws here, not as a
-            // ConsequenceException - no getRule() exists on this type, and its own message
-            // already names the rule and the failing constraint text, unlike
-            // ConsequenceException's cause chain, which is Drools' own MVEL-internal parse-context
-            // dump, not the user's exception - so the outer message is what is reported, not the
-            // cause's.
+            // A constraint referencing an unassigned global throws this rather than a
+            // consequence exception. This type has no rule accessor, and its own message already
+            // names the rule and the failing constraint text - unlike a consequence exception's
+            // cause chain, which is an MVEL-internal parse-context dump rather than the author's
+            // exception - so the outer message is what is reported.
             int firedBeforeFailure = counts.values().stream().mapToInt(Integer::intValue).sum();
             return new FireResult.Threw(firedBeforeFailure, byRule(counts), "unknown", e.getMessage(), e,
                     consequenceOutput(captured));
         } catch (RuntimeException | StackOverflowError e) {
-            // post-M13 review X3/X4. The two catches above name the two shapes this project had
-            // measured; they are not the only ones. An eval() in a rule's own left-hand side
-            // that throws surfaces as a plain java.lang.RuntimeException naming the generated
-            // invoker class, and a function that recurses without a base case surfaces as a
-            // StackOverflowError, which is not an Exception at all and walked past every
-            // backstop this shell has, ending the process. Both are the author's own rule code
-            // failing while the engine runs it, which is precisely what FireResult.Threw
-            // reports - and reporting them here rather than letting them escape is also what
-            // keeps byRule and the captured consequence output of everything that DID fire in
-            // this same call (P-8), all of which was discarded with the exception before.
+            // The two catches above name the two shapes this project had measured, and they
+            // are not the only ones. An eval() in a rule's left-hand side that throws surfaces
+            // as a plain RuntimeException naming the generated invoker class, and a function
+            // that recurses without a base case surfaces as a StackOverflowError, which is not
+            // an Exception at all and used to walk past every backstop this shell has, ending
+            // the process. Both are the author's own rule code failing while the engine runs it,
+            // which is exactly what a thrown result reports. Catching here is also what keeps
+            // the per-rule counts and the captured output of everything that DID fire in this
+            // same call, all of which used to be discarded with the exception.
             int firedBeforeFailure = counts.values().stream().mapToInt(Integer::intValue).sum();
             return new FireResult.Threw(firedBeforeFailure, byRule(counts), "unknown", firingFailureMessage(e), e,
                     consequenceOutput(captured));
@@ -135,16 +133,13 @@ public final class AgendaInspector {
     }
 
     /**
-     * What a fire-time throw with no shape of its own is reported as (post-M13 review
-     * {@code X3}/{@code X5}).
+     * What a fire-time throw with no shape of its own is reported as.
      *
-     * <p>A {@code StackOverflowError} carries no message at all, so it gets its own wording. An
-     * {@code eval()} that throws carries one, but it opens with the generated invoker class
-     * this shell's own build produced ({@code shell.Rule_adult0Eval0Invoker@b973f055 : }) -
-     * text the author never typed and cannot act on, and exactly the kind of scaffolding {@code
-     * W2} already stopped {@code /eval} leaking. The real exception rides on the cause, whose
-     * message is the author's own ({@code / by zero}); the generated prefix is stripped only
-     * when there is no cause to prefer over it.
+     * <p>A stack overflow carries no message at all, so it gets its own wording. An
+     * {@code eval()} that throws carries one, but it opens with the generated invoker class this
+     * shell's own build produced - text the author never typed and cannot act on. The real
+     * exception rides on the cause, whose message is the author's own, so the generated prefix
+     * is stripped only when there is no cause to prefer over it.
      */
     private static String firingFailureMessage(Throwable thrown) {
         if (thrown instanceof StackOverflowError) {

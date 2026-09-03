@@ -47,9 +47,9 @@ final class ScriptDriver {
         this.keepGoing = keepGoing;
         this.out = out;
         this.err = err;
-        // R5 (post-M7 code review): read through, never capture - a Supplier called per rendered
-        // line, not an Options frozen here, is what makes a script's own "/set table.max-width"
-        // line take effect on its own next line.
+        // Read through, never capture: a supplier called per rendered line, rather than an
+        // options value frozen here, is what makes a script's own "/set table.max-width" line
+        // take effect on its own next line.
         this.renderer = format.renderer(() -> new TextRenderer.Options(
                 false, quiet, shell.tableMaxWidth(), shell.stackTraceOnRequest()));
     }

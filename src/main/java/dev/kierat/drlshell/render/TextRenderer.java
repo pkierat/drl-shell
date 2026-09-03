@@ -62,7 +62,7 @@ public final class TextRenderer {
             // a confirmation.
             case Outcome.SessionRefreshed sessionRefreshed -> Optional.of(sessionRefreshed(sessionRefreshed, options));
             case Outcome.Rejected rejected -> Optional.of(rejected(rejected, options));
-            // Shell.execute's own backstop (R3) - always rendered, never suppressed, the same
+            // The execute path's own backstop - always rendered, never suppressed, the same
             // treatment every other failure-shaped outcome gets.
             case Outcome.InternalError error -> Optional.of(internalError(error, options));
             case Outcome.NoOp(var explanation) -> confirmation(options, asWarning(explanation, options));
@@ -372,7 +372,7 @@ public final class TextRenderer {
 
     /**
      * {@code /eval}: a runtime failure, named by the expression and the message the failure
-     * actually carried - the same visual register as a {@code Rejected} diagnostic (colourised
+     * actually carried - the same visual register as a {@code Rejected} diagnostic (colorised
      * the same way under {@code colorize}), but not {@link #rejected} itself: this is not a
      * compile diagnostic, and reusing that wording would claim a location this failure does
      * not have.
@@ -873,12 +873,11 @@ public final class TextRenderer {
             // different rendering per kind.
             case QUERY -> "Defined query \"" + defined.name() + "\"" + queryParameterList(defined.fields())
                     + "  [snippet " + defined.snippetId() + "]";
-            // R8 (post-M7 code review): IMPORT and GLOBAL are genuinely unreachable through
-            // Outcome.Defined today - Shell.submitImport/submitGlobal report their own
-            // dedicated Imported/GlobalDeclared outcomes instead - but a render path is the
-            // wrong place to assert that invariant (P-8: something incomplete beats nothing).
-            // An honest, degraded rendering rather than a throw, so a future caller that does
-            // reach here is told something rather than crashing the renderer outright.
+            // Imports and globals are genuinely unreachable through this outcome today, since
+            // each reports its own dedicated one instead. But a render path is the wrong place
+            // to assert that: something incomplete beats nothing. An honest, degraded rendering
+            // rather than a throw, so a future caller reaching here is told something instead of
+            // crashing the renderer.
             case IMPORT, GLOBAL -> "Defined " + defined.kind().label() + " " + defined.name();
         };
     }
@@ -900,10 +899,9 @@ public final class TextRenderer {
             // A query's name is quoted in DRL, like a rule's - RULE's own wording, not
             // FUNCTION's bare one.
             case QUERY -> "Replaced query \"" + replaced.name() + "\"" + suffix;
-            // R8 (post-M7 code review): DECLARE never reaches this switch (see this method's
-            // own class Javadoc above) and IMPORT/GLOBAL are unreachable through Outcome
-            // .Replaced entirely today - but an honest, degraded rendering is still cheaper and
-            // safer here than a throw a render path has no business making (P-8).
+            // A declared type never reaches this switch, and imports and globals are
+            // unreachable through this outcome entirely. An honest, degraded rendering is still
+            // cheaper and safer than a throw a render path has no business making.
             case DECLARE, IMPORT, GLOBAL -> "Replaced " + replaced.kind().label() + " " + replaced.name() + suffix;
         };
     }
@@ -1034,7 +1032,7 @@ public final class TextRenderer {
 
     /**
      * A thrown consequence, named by rule and message - the same visual register as a
-     * {@code Rejected} diagnostic (colourised the same way under {@code colorize}) but not
+     * {@code Rejected} diagnostic (colorised the same way under {@code colorize}) but not
      * {@link #rejected} itself: a thrown consequence is not a rejected snippet, and reusing
      * that wording would claim the session was left untouched when here it was not.
      *
@@ -1257,11 +1255,10 @@ public final class TextRenderer {
     }
 
     /**
-     * {@code Shell.execute}'s own backstop (R3, post-M7 code review). Unlike every other
-     * failure this renderer names, the cause here was never anticipated by name - the message
-     * says so, invites a bug report, and (unlike {@link #fireFailed}) never claims anything
-     * about working-memory state, since a {@code RuntimeException} escaping mid-operation can
-     * leave that in whatever state its own throw site left it in.
+     * The execute path's own backstop. Unlike every other failure this renderer names, the cause
+     * here was never anticipated by name: the message says so, invites a bug report, and - unlike
+     * a fire failure - never claims anything about working-memory state, since an exception
+     * escaping mid-operation can leave that in whatever state its own throw site left it in.
      */
     private static String internalError(Outcome.InternalError error, Options options) {
         String header = "Error: an internal error occurred processing: " + error.input()
@@ -1294,8 +1291,8 @@ public final class TextRenderer {
     }
 
     /**
-     * The shared wrapper every channel marker uses - a colour when {@code colorEnabled}, the
-     * bare text otherwise, so the marker itself (never the colour alone) is what survives a
+     * The shared wrapper every channel marker uses - a color when {@code colorEnabled}, the
+     * bare text otherwise, so the marker itself (never the color alone) is what survives a
      * dumb terminal, a piped run, or {@code NO_COLOR}.
      */
     private static String colorize(String color, String text, Options options) {
@@ -1305,7 +1302,7 @@ public final class TextRenderer {
     /**
      * The error channel: every {@code isFailure()}-true outcome renders through this,
      * unifying the outcomes that carry no marker of their own with the ones that already
-     * colour themselves individually ({@code Rejected}/{@code TypeRedefinitionFailed}/{@code
+     * color themselves individually ({@code Rejected}/{@code TypeRedefinitionFailed}/{@code
      * FireFailed} through {@link #diagnosticBlock}, {@code EvalFailed} through its own call to
      * {@link #colorize(String, Options)} directly - left as is, already visually distinct).
      */

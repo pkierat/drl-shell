@@ -34,29 +34,26 @@ import dev.kierat.drlshell.memory.FactCodec;
 import dev.kierat.drlshell.memory.FactHandleRegistry;
 
 /**
- * The single entry point of the shell's core - the test seam this project is built around.
+ * The single entry point of the shell's core, and the test seam this project is built around.
  * Feed it one line, or one whole snippet, at a time; it returns the resulting {@link Outcome}
- * once a complete definition or command has been submitted, and {@link Optional#empty()}
- * while a multi-line snippet is still being buffered by {@link SnippetBuffer}.
+ * once a complete definition or command has been submitted, and nothing while a multi-line
+ * snippet is still being buffered.
  *
- * <p>Composes classification ({@link InputClassifier}), buffering while incomplete, then on
- * completion resolves a resource path ({@link ResourceNamer}), assembles its content
- * ({@link PreambleBuilder}), submits it under {@link RuleBase}'s two-phase commit, records
- * success in {@link SnippetStore}, and maps any failure through {@link DiagnosticMapper}.
- * Every branch returns an {@link Outcome}; none throws for user input - a construct this
- * shell does not support becomes {@link Outcome.NoOp}, never an exception.
+ * <p>Composes classification, buffering while incomplete, then on completion resolves a resource
+ * path, assembles its content, submits it under the rule base's two-phase commit, records
+ * success in the snippet store, and maps any failure to a located diagnostic. Every branch
+ * returns an outcome; none throws for user input - a construct this shell does not support
+ * becomes a warning, never an exception.
  *
- * <p>Every {@link SnippetKind} reaches {@link RuleBase}, and {@link #submit}'s own
- * {@code switch} is exhaustive over the enum: a new kind cannot compile without a case here.
+ * <p>Every construct kind reaches the rule base, and {@link #submit}'s own {@code switch} is
+ * exhaustive over the enum: a new kind cannot compile without a case here.
  *
- * <p><b>{@link #execute} carries a backstop, {@link Outcome.InternalError}, added by the
- * post-M7 code review (R3) after a fourth distinct raw throwable was found escaping this
- * method in a shipped release.</b> Every {@code throw} site reachable from {@code execute} is
- * still expected to carry its own argument for why it cannot fire - the backstop is not a
- * licence to stop making that argument for a new one. It exists because every argument made so
- * far has been sound right up until the day it was not, and on that day the alternative is not
- * "a slightly wrong answer", it is the whole session: every definition and every fact, gone
- * with the process. See {@code docs/tasks/M8/post-M7-code-review.adoc}, R3.
+ * <p><b>{@link #execute} carries a backstop, {@link Outcome.InternalError}.</b> Every throw site
+ * reachable from it is still expected to carry its own argument for why it cannot fire - the
+ * backstop is not a license to stop making that argument for a new one. It exists because every
+ * argument made so far has been sound right up until the day it was not, and on that day the
+ * alternative is not a slightly wrong answer, it is the whole session: every definition and every
+ * fact, gone with the process. Five raw throwables have escaped this method in a shipped release.
  */
 public final class Shell implements AutoCloseable {
 
@@ -116,7 +113,7 @@ public final class Shell implements AutoCloseable {
     // pending, rather than Optional.empty() - a field, never wrapped for its own sake; every
     // caller sees Optional only at the method boundaries that already returned one.
     private @Nullable Supplier<Outcome> pendingConfirmation = null;
-    // False until ScriptDriver calls disableConfirmations() - interactive behaviour (a
+    // False until ScriptDriver calls disableConfirmations() - interactive behavior (a
     // confirmation resolves on the next typed line) is therefore unchanged unless a caller
     // explicitly opts out of it.
     private boolean confirmationsDisabled = false;
@@ -132,11 +129,10 @@ public final class Shell implements AutoCloseable {
     // constructor already wires into ClasspathCommand/RulesCommand/TypesCommand, rather than a
     // second one built fresh against the same Supplier<Optional<KiePackage>>.
     private final RuleBaseInspector ruleBaseInspector;
-    // "Facts have changed since the last /fire" - a shell-level flag, deliberately not an
-    // engine query. Reaching into kie-internal's InternalAgenda would work technically but is
-    // rejected for the same reason ShellCompleter's own "pending work is visible" fragment
-    // (US-33) rejected it: an approximate signal is not worth an internal dependency. Updated
-    // centrally in execute(), never per command (see updatePendingFlag).
+    // "Facts have changed since the last /fire" - a shell-level flag, deliberately not an engine
+    // query. Reaching into the engine's internal agenda would work technically and is rejected
+    // for the reason the completer's own pending-work signal rejected it: an approximate signal
+    // is not worth an internal dependency. Updated centrally in execute(), never per command.
     private boolean factsChangedSincePriorFire = false;
     // Empty until DrlShell.runInteractive calls enableInteractiveEditing, after it has a
     // real Terminal to hand off to - a script, a startup option, or a Shell never handed one
@@ -254,19 +250,16 @@ public final class Shell implements AutoCloseable {
                     ? continueConfirmation(line)
                     : (buffer.isPending() ? continueBuffering(line) : classifyFresh(line));
         } catch (RuntimeException | StackOverflowError e) {
-            // The backstop (R3, post-M7 code review) for every throw site on this path argued
-            // unreachable and, at least once, wrong - see the class Javadoc above. Not a
-            // licence to stop making that argument for a new throw site; see it made at each
-            // one still below.
+            // The backstop for every throw site on this path argued unreachable and, at least
+            // once, wrong - see the class Javadoc. Not a license to stop making that argument for
+            // a new throw site; see it made at each one still below.
             //
-            // StackOverflowError joined RuntimeException in the post-M13 review (X4): a DRL
-            // function that recurses without a base case is ordinary authoring, and an Error is
-            // not an Exception, so it walked past this backstop and ended the process - taking
-            // every definition and every fact with it, the fifth raw throwable this project has
-            // met escaping here and the first that was not a RuntimeException. Deliberately
-            // this one Error and not Error generally: a stack overflow is raised at a known
-            // boundary and leaves the JVM usable once the stack unwinds, which is not something
-            // to assume of an OutOfMemoryError or a linkage failure.
+            // A stack overflow is caught alongside runtime exceptions because a DRL function that
+            // recurses without a base case is ordinary authoring, and an Error is not an
+            // Exception, so it walked past this backstop and ended the process. Deliberately this
+            // one Error and not Error generally: a stack overflow is raised at a known boundary
+            // and leaves the JVM usable once the stack unwinds, which is not something to assume
+            // of an out-of-memory error or a linkage failure.
             result = Optional.of(new Outcome.InternalError(line.strip(), e));
         }
         result.ifPresent(this::updatePendingFlag);
@@ -274,35 +267,29 @@ public final class Shell implements AutoCloseable {
     }
 
     /**
-     * The single choke point every {@link #execute} caller passes through - interactive,
-     * script, {@code /open}, {@code /!} replay - the same "one recording point" discipline
-     * history recording already established, reused here for a second cross-cutting concern
-     * rather than re-derived per call site. A conservative, presence-only signal: a
-     * working-memory mutation sets it, a fully-consumed fire clears it, and a rule/query
-     * definition alone leaves it unchanged - extending it to cover "a new rule now matches a
-     * pre-existing fact" would fire on every rule definition regardless of whether any live
-     * fact could ever match it, worse noise than the gap it would close.
+     * The single choke point every {@link #execute} caller passes through - interactive, script,
+     * {@code /open}, replay - reusing the same "one recording point" discipline history recording
+     * already established, rather than re-deriving the decision per call site.
      *
-     * <p><b>{@code Outcome.SessionRefreshed} is a dedicated case, not the {@code default}
-     * arm (post-M8 review S10).</b> It wraps whatever construct triggered a session
-     * replacement ({@code Defined}/{@code Replaced} from {@code submitRule}, {@code
-     * GlobalDeclared}/{@code GlobalRedeclared} from {@code submitGlobal}), none of which the
-     * switch below otherwise treats as pending-setting - so falling through to {@code default}
-     * left the flag exactly as a fully-consumed {@code /fire} had just left it, even though
-     * {@code C-19}'s own re-armed agenda means every carried-over fact is freshly eligible to
-     * fire again. {@code Outcome.EditSubmitted}/{@code Outcome.FireInterrupted}, the switch's
-     * other two wrappers, need no case: each already-replayed unit inside an {@code
-     * EditSubmitted} passed through this exact method on its own when it was originally
-     * executed, and {@code FireInterrupted} is built by {@code InteractiveDriver} only after
-     * {@code execute} has already returned, so this method never sees one.
+     * <p>A conservative, presence-only signal: a working-memory mutation sets it, a fully
+     * consumed fire clears it, and a rule or query definition alone leaves it unchanged.
+     * Extending it to cover "a new rule now matches a pre-existing fact" would fire on every rule
+     * definition regardless of whether any live fact could match it - worse noise than the gap it
+     * would close.
      *
-     * <p><b>{@code Outcome.AgendaGroupFired}/{@code AgendaGroupFireFailed} are cases too, and
-     * deliberately do nothing (post-M10 review {@code U2}).</b> They were absent entirely until
-     * that scan - the fifth instance of {@code S10}'s own shape, an enumeration that stopped
-     * tracking the type it enumerates - and the reason it went unnoticed is that {@code
-     * default}'s behaviour happened to be the right one. Written out anyway, so a reader can
-     * tell "considered and left alone" from "never noticed", which is the distinction the
-     * previous four instances of that shape each destroyed.
+     * <p><b>A session refresh is a dedicated case, not the default arm.</b> It wraps whatever
+     * construct triggered a session replacement, none of which the switch otherwise treats as
+     * pending-setting, so falling through left the flag exactly as a fully consumed fire had just
+     * left it - even though every carried-over fact is freshly eligible to fire again. The
+     * switch's other two wrappers need no case: each already-replayed unit inside an edit
+     * submission passed through this method on its own when it was originally executed, and an
+     * interrupted fire is built after {@code execute} has already returned, so this method never
+     * sees one.
+     *
+     * <p><b>Both agenda-group fire outcomes are cases too, and deliberately do nothing.</b> They
+     * were absent entirely until a review found them, and the reason it went unnoticed is that
+     * the default arm's behavior happened to be right. Written out anyway, so a reader can tell
+     * "considered and left alone" from "never noticed".
      */
     private void updatePendingFlag(Outcome outcome) {
         switch (outcome) {
@@ -312,11 +299,10 @@ public final class Shell implements AutoCloseable {
             case Outcome.FactReplacedMany ignored -> factsChangedSincePriorFire = true;
             case Outcome.Retracted ignored -> factsChangedSincePriorFire = true;
             case Outcome.RetractedMany ignored -> factsChangedSincePriorFire = true;
-            // post-M9 review T10: workingMemoryFullyCleared tells a genuine /delete --all or
-            // /reset --facts (true - working memory really is empty, so the marker really can
-            // clear) apart from /delete --all <pattern> (false - only the matched facts were
-            // retracted, and an unrelated, still-pending activation elsewhere must not be
-            // reported as settled).
+            // Tells a genuine /delete --all or /reset --facts, where working memory really is
+            // empty so the marker really can clear, apart from a pattern-scoped /delete --all,
+            // where only the matched facts were retracted and an unrelated, still-pending
+            // activation elsewhere must not be reported as settled.
             case Outcome.AllRetracted(var ignored, boolean workingMemoryFullyCleared) -> {
                 if (workingMemoryFullyCleared) {
                     factsChangedSincePriorFire = false;
@@ -333,16 +319,14 @@ public final class Shell implements AutoCloseable {
                     updatePendingFlag(inner);
                 }
             }
-            // post-M10 review U2: both are cases rather than default arms, and both deliberately
-            // leave the flag alone - the distinction being recorded, not the behaviour changed.
-            // Unlike RulesFired, a grouped fire never drains the whole agenda by construction
-            // (it stops the instant its own group empties, per FireCommand.fireGroupOnly), so it
-            // cannot conclude "nothing is pending" and must not clear the marker. It can leave
-            // the marker set over an agenda that is in fact empty, which over-reports a hint -
-            // the safe direction, and the opposite of T10's own under-reporting defect. Reading
-            // RuleBase.pendingActivations() here would answer it exactly and is deliberately not
-            // done: factsChangedSincePriorFire is a shell-level flag whose own field comment
-            // rejects engine queries, and reversing that is a story's decision, not a review's.
+            // Both are cases rather than default arms, and both deliberately leave the flag
+            // alone - the distinction is being recorded, not the behavior changed. Unlike an
+            // unbounded fire, a grouped fire never drains the whole agenda by construction: it
+            // stops the instant its own group empties, so it cannot conclude that nothing is
+            // pending. It can leave the marker set over an agenda that is in fact empty, which
+            // over-reports a hint - the safe direction. Asking the engine would answer it
+            // exactly and is deliberately not done: this flag's own field comment rejects engine
+            // queries, and reversing that is a story's decision, not a review's.
             case Outcome.AgendaGroupFired ignored -> { }
             case Outcome.AgendaGroupFireFailed ignored -> { }
             default -> { /* every other Outcome leaves the flag unchanged, see method Javadoc */ }
@@ -350,23 +334,20 @@ public final class Shell implements AutoCloseable {
     }
 
     /**
-     * Called once, by {@code ScriptDriver}, before the first line of a non-interactive run, and
-     * by {@code DrlShell.call()} before {@code --classpath}/{@code --drl} startup
-     * composition runs (post-M9 review T7) - never by {@code OpenCommand} on its own: {@code
-     * /open}'s own behaviour, called mid-session, is unaffected. Once set, a command that would
-     * otherwise pause on the pending-confirmation mechanism is refused outright instead - see
-     * {@link #handleCommand}, the one place this flag is read.
+     * Called once by script mode before its first line, and by the startup path before the
+     * classpath and DRL options are composed - never by {@code /open} on its own, whose
+     * mid-session behavior is unaffected. Once set, a command that would otherwise pause on a
+     * confirmation is refused outright instead.
      */
     void disableConfirmations() {
         confirmationsDisabled = true;
     }
 
     /**
-     * Reverses {@link #disableConfirmations()} - {@code DrlShell.call()}'s own call, once,
-     * after startup composition has run with confirmations disabled and interactive mode is
-     * about to begin, where a confirmation must resolve on the next <em>typed</em> line exactly
-     * as {@code D-21} specifies (post-M9 review T7). Never called by {@code ScriptDriver}: its
-     * own disablement must last the whole non-interactive run.
+     * Reverses {@link #disableConfirmations()} - called once, after startup composition has run
+     * with confirmations disabled and an interactive session is about to begin, where a
+     * confirmation must resolve on the next <em>typed</em> line. Never called by script mode,
+     * whose disablement must last the whole run.
      */
     void enableConfirmations() {
         confirmationsDisabled = false;
@@ -381,10 +362,9 @@ public final class Shell implements AutoCloseable {
         pendingConfirmation = onConfirmed;
     }
 
-    // R13 (post-M7 code review): @Nullable is documentation-only in this codebase (no
-    // @NullMarked package, no checker wired into the build - see solution-design.adoc's own
-    // JSpecify disposition note) but is applied consistently, so a reader can trust an
-    // unannotated reference/return is never null without re-deriving it from the body.
+    // @Nullable is documentation-only in this codebase - no null-marked package, no checker
+    // wired into the build - but it is applied consistently, so a reader can trust that an
+    // unannotated reference or return is never null without re-deriving it from the body.
     public @Nullable FactType factType(String name) {
         return ruleBase.factType(name).orElse(null);
     }
@@ -779,7 +759,7 @@ public final class Shell implements AutoCloseable {
         return Optional.of(spaceIndex == -1 ? withoutSlash : withoutSlash.substring(0, spaceIndex));
     }
 
-    /** Everything after the command name, unparsed (T2: no argument-parsing framework here). */
+    /** Everything after the command name, unparsed - there is no argument-parsing framework here. */
     private static String argumentsOf(String stripped) {
         int spaceIndex = stripped.indexOf(' ');
         return spaceIndex == -1 ? "" : stripped.substring(spaceIndex + 1).strip();
@@ -1106,12 +1086,11 @@ public final class Shell implements AutoCloseable {
                 yield outcome;
             }
             case RuleBase.BuildResult.Rejected(var failures) -> {
-                // post-M9 review T12: this rule resource could have carried agenda-group/
-                // ruleflow-group and reached installCarryingAgendaGroup's own failure-path
-                // recovery, which re-inserts every fact into a fresh session without ever
-                // going through Success.remapped() - repaired here, silently (nothing was
-                // accepted for Outcome to report), a no-op when the list is empty, which it
-                // always is unless that exact path just ran.
+                // This rule resource could have carried agenda-group or ruleflow-group and
+                // reached the session-replacing install's failure-path recovery, which re-inserts
+                // every fact into a fresh session without going through the success remap.
+                // Repaired here, silently, since nothing was accepted to report - a no-op when
+                // the list is empty, which it always is unless that exact path just ran.
                 factHandleRegistry.remapAfterSessionReplacement(ruleBase.lastRejectionRecoveryRemap());
                 yield rejected(failures, path, preamble.lineCount(), verbatimSource);
             }
@@ -1119,29 +1098,18 @@ public final class Shell implements AutoCloseable {
     }
 
     /**
-     * A function is cheap in exactly the way an import is (a global declared elsewhere does
-     * not reach it), and cheaper still: unlike an import, a function body cannot reference a
-     * global under any arrangement - {@code declarePreamble()} (package line alone) is reused
-     * as-is rather than a third near-identical method, since a function's preamble policy is
-     * identical to a {@code declare} resource's for a different reason (a {@code declare} is
-     * excluded because rewriting it is destructive; a function is excluded because it cannot
-     * see a global regardless).
+     * A function is cheap in exactly the way an import is, and cheaper still: unlike an import, a
+     * function body cannot reference a global under any arrangement. The package-line-only
+     * preamble is reused as-is rather than given a third near-identical method, since a
+     * function's preamble policy matches a declared type's for a different reason - a declared
+     * type is excluded because rewriting it is destructive, a function because it cannot see a
+     * global regardless.
      *
-     * <p>Nothing here reasons about {@code C-10} priming, and since the post-M10 review's own
-     * {@code U1} nothing anywhere in this class does: {@code RuleBase.flushPropagation} runs
-     * before every resource install, unconditionally, so a function resource is covered by the
-     * same one call every other kind is. It was already the case that a function needed no
-     * priming - it introduces no new left-hand side for a fact to be matched against - but that
-     * is no longer a distinction this method has to make, or a reader has to check.
-     *
-     * <p>No pre-emptive duplicate-name check either: {@code snippetStore.activeByName} is
-     * checked here exactly as {@link #submitRule} checks it, within {@code FUNCTION}'s own name
-     * space (post-M11 review {@code V1}; a function shares that space with a declared type, and
-     * with nothing else - {@code C-24}), so a second
-     * submission of an existing function's name always reaches {@code RuleBase.replace}, never
-     * a second {@code RuleBase.add} of a live name - the only way the engine's own raw,
-     * misattributed duplicate-function diagnostic is ever produced. The existing redefinition
-     * path already closes this, the same way it already closes it for {@code RULE}.
+     * <p>No pre-emptive duplicate-name check: the active-by-name lookup is used here exactly as
+     * {@link #submitRule} uses it, within the function name space, which it shares with a
+     * declared type and nothing else. So a second submission of an existing function's name
+     * always reaches a replace, never a second add of a live name - the only way the engine's
+     * raw, misattributed duplicate-function diagnostic is ever produced.
      */
     private Outcome submitFunction(String verbatimSource) {
         Matcher matcher = FUNCTION_HEADER.matcher(verbatimSource);
@@ -1174,24 +1142,21 @@ public final class Shell implements AutoCloseable {
     }
 
     /**
-     * A query needs the <em>rule</em> preamble, not the package-line-only one a function gets:
-     * a query referencing a global compiles only with the active-globals copy in its own
-     * resource, rejected identically without it. A global declared elsewhere reaches queries
-     * exactly as it reaches rules.
+     * A query needs the <em>rule</em> preamble, not the package-line-only one a function gets: a
+     * query referencing a global compiles only with the active-globals copy in its own resource,
+     * and is rejected identically without it. A global declared elsewhere reaches queries exactly
+     * as it reaches rules.
      *
      * <p><b>A named query needs propagation flushed before it is installed, for two independent
-     * reasons</b>, and {@code RuleBase.flushPropagation} - run before every install since the
-     * post-M10 review's own {@code U1} - is what supplies it. {@code C-10}: a fact inserted but
-     * never fired over, then a named query installed with nothing flushed, is reported
-     * <em>twice</em> in the query's own results, and a rule added afterward matching the same
-     * fact then double-fires too. {@code C-23}: that same query resource can then never be
-     * removed again - {@code /drop query}, a redefinition, or the rewrite a {@code global}
-     * declaration performs over every active query all crash with a raw {@code
-     * NullPointerException} out of {@code drools-core}.
+     * reasons</b>, and the rule base's own flush - run before every install - supplies both. A
+     * fact inserted but never fired over, with a named query installed and nothing flushed, is
+     * reported <em>twice</em> in the query's own results, and a rule added afterward matching the
+     * same fact then double-fires too. And that same query resource can then never be removed
+     * again: dropping it, redefining it, or the rewrite a global declaration performs over every
+     * active query all crash with a raw {@code NullPointerException} out of {@code drools-core}.
      *
-     * <p>Only the quoted name form is parsed - {@link QuerySignature}'s own precedent is
-     * {@link #RULE_NAME}: DRL accepts a bare, unquoted query name too, but that form is not
-     * built here.
+     * <p>Only the quoted name form is parsed. DRL accepts a bare, unquoted query name too, but
+     * that form is not built here.
      */
     private Outcome submitQuery(String verbatimSource) {
         Optional<QuerySignature> signature = QuerySignature.parse(verbatimSource);
@@ -1223,7 +1188,7 @@ public final class Shell implements AutoCloseable {
         };
     }
 
-    // ------------------------------------------------------------- preamble invalidation (D-3)
+    // ------------------------------------------------------------------ preamble invalidation
 
     /**
      * One active rule or query resource, paired with the candidate path its rewritten copy will
@@ -1237,9 +1202,8 @@ public final class Shell implements AutoCloseable {
 
         /**
          * Every rewrite is live. {@code refiredEligibleCount} is non-zero only where a rewritten
-         * rule still carried {@code agenda-group}/{@code ruleflow-group} and {@code RuleBase}
-         * replaced the live session for it ({@code US-22}, {@code C-11}) - {@code C-19}'s
-         * re-armed agenda, which the caller reports through {@code Outcome.SessionRefreshed}.
+         * rule still carried an agenda group and the rule base replaced the live session for it,
+         * re-arming every carried-over fact - which the caller reports as a session refresh.
          */
         record Committed(int refiredEligibleCount) implements RewriteCommit {}
 
@@ -1314,34 +1278,30 @@ public final class Shell implements AutoCloseable {
 
     /**
      * Commits an already-probed batch of rewrites, one resource at a time, stopping at the first
-     * rejection - the second half of the "probe before mutating" discipline every caller here
-     * follows ({@code C-18}, Open Question 12, {@code US-11}).
+     * rejection - the second half of the probe-before-mutating discipline every caller here
+     * follows.
      *
-     * <p><b>This loop is the whole reason there is one of it.</b> {@code submitGlobal} and
-     * {@code dropGlobal} each carried their own copy, and the copies drifted three times: the
-     * remap after a session replacement was added to one and not the other (post-M8 review
-     * {@code S1} - every handle the shell held went stale silently while the fact stayed live
-     * under a new handle nothing re-addressed it to), the re-fire accounting was added to one
-     * and not the other a milestone later ({@code T11} - {@code C-19}'s cost incurred and never
-     * disclosed), and the rejection-path recovery had to be applied to both ({@code T12}). Every
-     * one of those is the shape four of this project's own review rounds have named: a guard
-     * written for one path, and a second path that reaches the same place.
+     * <p><b>This loop is the whole reason there is one of it.</b> The two callers each carried
+     * their own copy, and the copies drifted three times: the remap after a session replacement
+     * was added to one and not the other, so every handle the shell held went stale silently
+     * while the fact stayed live under a new handle nothing re-addressed it to; the re-fire
+     * accounting was added to one and not the other a milestone later, so the cost was incurred
+     * and never disclosed; and the rejection-path recovery had to be applied to both. Every one
+     * of those is the shape four review rounds have named: a guard written for one path, and a
+     * second path that reaches the same place.
      *
-     * <p>The remap is applied <em>inside</em> the loop, not after it, so a second grouped
-     * rewrite in the same batch composes correctly on top of the first ({@code RuleBase
-     * .HandleRemap} pairs are by list position within one swap).
+     * <p>The remap is applied <em>inside</em> the loop, not after it, so a second grouped rewrite
+     * in the same batch composes correctly on top of the first - handle pairs are by list
+     * position within one swap.
      *
-     * <p>{@code lastRejectionRecoveryRemap} is read on every rejection, including a query's,
-     * where the previous two copies read it only for a rule. A query never carries
-     * {@code agenda-group}/{@code ruleflow-group} - {@code RuleBase.hasAgendaGroupAttribute} is
-     * scoped to the text before a rule's own {@code when}, which a query has none of - so it is
-     * always empty there and remapping it is a no-op ({@code RuleBase} clears it at the top of
-     * every {@code install}). Read unconditionally anyway, the same "state what's needed rather
-     * than assume it" trade both copies already made for {@code Success.remapped}.
+     * <p>The rejection-recovery remap is read on every rejection, including a query's, where the
+     * previous two copies read it only for a rule. A query never carries an agenda group, so it
+     * is always empty there and remapping it is a no-op. Read unconditionally anyway, the same
+     * "state what is needed rather than assume it" trade both copies already made for the success
+     * path's own remap.
      *
-     * @param onRejection the caller's own failure reporter - {@code Shell} has two, and which
-     *         one applies is exactly what differs between a global being declared and one being
-     *         dropped
+     * @param onRejection the caller's own failure reporter - which one applies is exactly what
+     *         differs between a global being declared and one being dropped
      */
     private RewriteCommit commitRewrites(List<Rewrite> rewrites, PreambleBuilder.Preamble preamble,
             Function<List<RuleBase.BuildFailure>, Outcome> onRejection) {
@@ -1371,37 +1331,32 @@ public final class Shell implements AutoCloseable {
     }
 
     /**
-     * A global's own resource is cheap in isolation ({@code declarePreamble()}'s own shape -
-     * a {@code global} line never needs to see another global), but every active rule and
-     * query resource carries its own copy of the full global set, so declaring or redefining
-     * one means <em>rewriting every one of them</em> under a new preamble - and that rewrite
-     * must be proven to compile, as a whole batch, before any of it - including the global's
-     * own resource - touches the live session. Sequentially committing live and hoping would
-     * leave a dependent's stale preamble behind on any failure partway through, reintroducing
-     * the exact "two live resources, conflicting declarations" hazard this probe-first approach
-     * exists to close.
+     * A global's own resource is cheap in isolation - a {@code global} line never needs to see
+     * another global - but every active rule and query resource carries its own copy of the full
+     * global set. So declaring or redefining one means <em>rewriting every one of them</em> under
+     * a new preamble, and that rewrite must be proven to compile as a whole batch before any of
+     * it, the global's own resource included, touches the live session.
      *
-     * <p>Redefinition is by name ({@code snippetStore.activeByName}), the same name-space-scoped
-     * mechanism {@code submitRule}/{@code submitFunction}/{@code submitQuery} already use - a
-     * global's own name space is its alone ({@code C-24}), so nothing else can ever supersede
-     * one, nor it anything else -
-     * never a second, {@code installImport}-style sticky binding: unlike an import binding, a
-     * global genuinely can be redefined, even to a different type, as long as nothing that
-     * depends on it breaks (checked by the probe below, not pre-judged here).
+     * <p>Committing sequentially and hoping would leave a dependent's stale preamble behind on
+     * any failure partway through, reintroducing the exact "two live resources, conflicting
+     * declarations" hazard this probe-first approach exists to close.
      *
-     * <p><b>This method used to argue it needed no {@code C-10} priming, and the argument was
-     * sound for {@code C-10} and wrong for the constraint nobody had measured yet.</b> The
-     * reasoning was that priming stops a never-fired fact being matched twice by a <em>newly
-     * installed</em> left-hand side, and that rewriting a preamble introduces no new LHS - true,
-     * and it says nothing about {@code C-23}: the batch below <em>replaces every active query
-     * resource</em>, and replacing one means removing the old path. A query installed earlier
-     * while inserts were un-propagated is unremovable, so an ordinary {@code global} declaration
-     * crashed with a raw {@code NullPointerException} out of {@code drools-core} - the fourth
-     * and least expected reach of the post-M10 review's own {@code U1}. Nothing in this method
-     * closes it; {@code RuleBase.flushPropagation}, run before every install including each of
-     * this batch's own, is what does. The re-fire that does happen here remains a different,
-     * desired phenomenon (an already-fired fact re-matching a rule whose preamble changed),
-     * reported below via the invalidation counts.
+     * <p>Redefinition is by name, the same name-space-scoped mechanism the other submissions use.
+     * A global's name space is its alone, so nothing else can supersede one, nor it anything
+     * else. Never a sticky binding like an import's: a global genuinely can be redefined, even to
+     * a different type, as long as nothing that depends on it breaks - which the probe checks
+     * rather than this method pre-judging.
+     *
+     * <p><b>This method used to argue it needed no propagation flush, and the argument was sound
+     * for the constraint it named and wrong for the one nobody had measured yet.</b> Rewriting a
+     * preamble introduces no new left-hand side, so a never-fired fact cannot be double-matched -
+     * true, and it says nothing about the second constraint: the batch below <em>replaces every
+     * active query resource</em>, and replacing one means removing the old path. A query
+     * installed earlier while inserts were un-propagated is unremovable, so an ordinary global
+     * declaration crashed out of {@code drools-core}. Nothing in this method closes that; the
+     * flush run before every install does. The re-fire that does happen here is a different,
+     * desired phenomenon - an already-fired fact re-matching a rule whose preamble changed -
+     * reported below through the invalidation counts.
      */
     private Outcome submitGlobal(String verbatimSource) {
         Matcher matcher = GLOBAL_STATEMENT.matcher(verbatimSource.strip());
@@ -1437,17 +1392,15 @@ public final class Shell implements AutoCloseable {
             return onRejection.apply(failures);
         }
 
-        // The probe above already proved the whole batch compiles together - committed
-        // sequentially below, the same trust submitDeclaration's own probe already places in a
-        // single-resource version of this exact guarantee. R9 (post-M7 code review): each
-        // commit's own result is still captured rather than discarded - if C-5's own
-        // never-reproduced phase-1-vs-phase-2 disagreement ever did strike partway through this
-        // sequence, the earlier version of this code would report GlobalDeclared/GlobalRedeclared
-        // regardless, with SnippetStore recording an install RuleBase never actually made. This
-        // does not restore whatever the loop already committed before the disagreement - that
-        // would need the same session-replacement machinery installCarryingAgendaGroup's own R9
-        // fix uses, disproportionate for a trigger no test has ever produced - but it stops
-        // silently reporting success over it.
+        // The probe above already proved the whole batch compiles together, so the commits below
+        // run sequentially on that trust - the same trust a single-resource submission already
+        // places in its own probe. Each commit's result is still captured rather than discarded:
+        // if the two build phases ever did disagree partway through this sequence, an earlier
+        // version of this code would report success regardless, with the snippet store recording
+        // an install the rule base never made. This does not restore whatever the loop already
+        // committed before the disagreement - that would need the same session-replacement
+        // machinery the agenda-group path uses, disproportionate for a trigger no test has ever
+        // produced - but it stops silently reporting success over it.
         RuleBase.BuildResult globalBuild = build(globalPath, globalContent, previousActive.orElse(null));
         if (globalBuild instanceof RuleBase.BuildResult.Rejected(var failures)) {
             return onRejection.apply(failures);
@@ -1465,11 +1418,10 @@ public final class Shell implements AutoCloseable {
                                 prev.id().value(), definedName, declaredType, rulesInvalidated, queriesInvalidated))
                         .orElseGet(() -> new Outcome.GlobalDeclared(globalInstall.installed().id().value(),
                                 definedName, declaredType, rulesInvalidated, queriesInvalidated));
-                // Non-empty only when this batch rewrote a rule that carries agenda-group/
-                // ruleflow-group and RuleBase replaced the live session for it -
-                // Outcome.SessionRefreshed is submitRule's own wrapper (US-22), reused rather than
-                // a second, near-identical shape: the cost this reports (C-19's re-armed agenda)
-                // is identical regardless of which submission triggered the swap.
+                // Non-empty only when this batch rewrote a rule carrying an agenda group and the
+                // rule base replaced the live session for it. The session-refresh wrapper is
+                // reused rather than given a second, near-identical shape: the cost it reports is
+                // identical regardless of which submission triggered the swap.
                 yield refiredEligibleCount == 0
                         ? outcome
                         : new Outcome.SessionRefreshed(outcome, refiredEligibleCount);
@@ -1503,25 +1455,19 @@ public final class Shell implements AutoCloseable {
     }
 
     /**
-     * {@code /drop global <name>}: the mirror image of {@link #submitGlobal}'s own
-     * invalidation batch (post-M8 review S5, {@code US-27}'s own amendment). The general
-     * {@code /drop} mechanism relies on {@code RuleBase.remove}'s own rejection as its
-     * dependency check, which is structurally blind for a global - a rule does not depend on
-     * the global's own resource, it carries its own embedded copy of the declaration in its
-     * preamble ({@code D-3}, since {@code C-1} means a rule cannot see a global declared in a
-     * sibling resource at all) - so removing only the standalone global snippet left every
-     * dependent still compiling and still working against its own unchanged copy, silently.
+     * {@code /drop global <name>}: the mirror image of {@link #submitGlobal}'s invalidation batch.
      *
-     * <p>This rewrites every active rule's and query's own preamble to exclude the global,
-     * proven as one batch before anything live changes - the same probe-before-mutating
-     * discipline {@code C-18}/Open Question 12/{@code US-11} already established - so a
-     * dependent whose own body still names the global fails that probe, and the compiler's
-     * own refusal is what {@link #dropGlobalRefused} reports back, by snippet: never a second,
-     * independently-maintained dependency graph.
+     * <p>The general drop mechanism relies on the rule base's own rejection as its dependency
+     * check, which is structurally blind for a global: a rule does not depend on the global's
+     * resource, it carries an embedded copy of the declaration in its own preamble, because a
+     * rule cannot see a global declared in a sibling resource at all. So removing only the
+     * standalone snippet left every dependent still compiling against its own unchanged copy,
+     * silently.
      *
-     * <p>Committed sequentially once the probe is clean, the same trust {@code submitGlobal}'s
-     * own commit loop already places in an identical guarantee - unreproduced, and, per that
-     * method's own R9 note, not restored if it ever disagreed anyway.
+     * <p>This rewrites every active rule's and query's preamble to exclude the global, proven as
+     * one batch before anything live changes. A dependent whose body still names the global fails
+     * that probe, and the compiler's refusal is what gets reported back, by snippet - never a
+     * second, independently maintained dependency graph.
      */
     public Outcome dropGlobal(Snippet globalSnippet) {
         String definedName = globalSnippet.definedName();
@@ -1554,9 +1500,9 @@ public final class Shell implements AutoCloseable {
             case RewriteCommit.Committed(int refiredEligibleCount) -> {
                 Outcome outcome = new Outcome.Dropped(
                         globalSnippet.id().value(), SnippetKind.GLOBAL, definedName, List.of());
-                // Outcome.SessionRefreshed is submitGlobal's own wrapper (US-22) - reused rather
-                // than a second, near-identical shape: the cost this reports (C-19's re-armed
-                // agenda) is identical regardless of which submission triggered the swap.
+                // The session-refresh wrapper is reused rather than given a second,
+                // near-identical shape: the cost it reports is identical regardless of which
+                // submission triggered the swap.
                 yield refiredEligibleCount == 0
                         ? outcome
                         : new Outcome.SessionRefreshed(outcome, refiredEligibleCount);
@@ -1604,28 +1550,22 @@ public final class Shell implements AutoCloseable {
     }
 
     /**
-     * Maps every failure from a rejected invalidation batch to a located {@link
-     * Outcome.Diagnostic} - the global's own new resource maps through the ordinary {@link
-     * DiagnosticMapper#map} (the caller already holds that exact text), but a failure against
-     * any <em>other</em> candidate path in the batch is against a pre-existing rule or query
-     * the user did not just type - never installed under that candidate path either, since the
-     * whole batch is refused - so it maps through {@link DiagnosticMapper#mapAgainstSnippet}
-     * instead, named by {@code rewriteTargetsByNewId} rather than derived from the failing path
-     * itself. This attributes "which dependent broke" using the existing {@code Rejected}/
-     * {@code Diagnostic} shape, which already covers this once it can name a snippet other than
-     * the one just submitted, rather than a dedicated rejection variant.
+     * Maps every failure from a rejected invalidation batch to a located diagnostic.
      *
-     * <p><b>Falls back to {@code snippetStore} for a path outside the batch (post-M9 review
-     * T14), mirroring {@link #mapFailure}'s own S6 discovery rather than throwing for it.</b>
-     * The whole-project {@code buildAll()} behind this batch can report a failure against a
-     * sibling resource the batch never rewrote at all (a {@code declare}/{@code function}/
-     * {@code import} whose own preamble policy this batch's {@code rulePreambleLineCount} does
-     * not apply to) - located against that snippet's own text and kind, via {@link
-     * #preambleLineCountFor}, rather than raising an internal invariant violation for a shape
-     * {@code mapFailure} already treats as ordinary. A failure naming no snippet at all
-     * (empty path - {@code RuleBase.probeContent}'s own internal-error fallback, which blames
-     * no one resource) degrades to an unlocated diagnostic instead, the same treatment {@link
-     * DiagnosticMapper#map} itself now gives the identical shape.
+     * <p>The global's own new resource maps the ordinary way, since the caller already holds that
+     * exact text. A failure against any <em>other</em> candidate path in the batch is against a
+     * pre-existing rule or query the author did not just type - and one never installed under
+     * that candidate path either, since the whole batch is refused - so it is mapped against the
+     * snippet it stands in for, named from the batch rather than derived from the failing path.
+     * That attributes which dependent broke using the existing rejection shape, which already
+     * covers it once it can name a snippet other than the one just submitted.
+     *
+     * <p><b>Falls back to the snippet store for a path outside the batch, rather than throwing
+     * for it.</b> The whole-project build behind this batch can report a failure against a
+     * sibling resource the batch never rewrote at all, whose preamble policy differs - located
+     * against that snippet's own text and kind instead of raising an internal invariant
+     * violation for a shape the single-resource path already treats as ordinary. A failure naming
+     * no snippet at all degrades to an unlocated diagnostic.
      */
     private Outcome.Rejected rejectedGlobalBatch(List<RuleBase.BuildFailure> failures, SnippetId globalId,
             Map<SnippetId, Snippet> rewriteTargetsByNewId, int declarePreambleLineCount, String verbatimSource) {
@@ -1648,7 +1588,7 @@ public final class Shell implements AutoCloseable {
     }
 
     /**
-     * Mirrors {@link #ruleOutcome}, generalised to a {@code kind} and a parameter/field list -
+     * Mirrors {@link #ruleOutcome}, generalized to a {@code kind} and a parameter/field list -
      * {@code Outcome.Defined}/{@code Outcome.Replaced} already carry {@code List<FieldSpec>},
      * and a function's parameter list and a query's are the same shape, so both kinds share
      * this one construction rather than a third near-identical copy.
@@ -1699,18 +1639,16 @@ public final class Shell implements AutoCloseable {
     }
 
     /**
-     * Post-M8 review S6: every build behind {@link #rejected} is a full, whole-project
-     * {@code buildAll()} ({@code RuleBase}'s own class Javadoc) - a redefinition need not touch
-     * a sibling resource's own content for a rebuild to report a failure against it (a
-     * {@code declare} redefinition that drops a field a rule's own consequence still calls a
-     * getter for, say). {@link DiagnosticMapper#map} always assumed a failure belonged to the
-     * caller's own {@code candidatePath}/{@code preambleLineCount}/{@code verbatimSource}; when
-     * {@code failure.path()} names a different, already-active snippet instead, this maps
-     * through {@link DiagnosticMapper#mapAgainstSnippet} against <em>that</em> snippet's own
-     * text and preamble policy instead - the same primitive {@code submitGlobal}'s own
-     * invalidation batch already uses for the identical reason - so the located line and quoted
-     * text belong to whichever definition actually has the problem, and the message says which
-     * one that is.
+     * Every build behind a rejection is a full, whole-project build, so a redefinition need not
+     * touch a sibling resource's content for the rebuild to report a failure against it - a
+     * declared type that drops a field a rule's consequence still calls a getter for, say.
+     *
+     * <p>The ordinary mapping assumes a failure belongs to the caller's own candidate path,
+     * preamble and source text. When the failure names a different, already-active snippet
+     * instead, this maps against <em>that</em> snippet's own text and preamble policy - the same
+     * primitive the invalidation batch uses for the identical reason - so the located line and
+     * quoted text belong to whichever definition actually has the problem, and the message says
+     * which one that is.
      */
     private Outcome.Diagnostic mapFailure(RuleBase.BuildFailure failure, String candidatePath,
             int preambleLineCount, String verbatimSource) {

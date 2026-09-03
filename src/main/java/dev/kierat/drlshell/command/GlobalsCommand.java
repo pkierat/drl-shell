@@ -19,34 +19,25 @@ import dev.kierat.drlshell.memory.FactCodec;
 /**
  * {@code /globals}: every declared global, with its type and current value.
  *
- * <p>Two different APIs, joined: {@code KiePackage.getGlobalVariables()} names every
- * <em>declared</em> global, present from the moment it is declared, before any assignment;
- * {@code session.getGlobals()} names only the <em>assigned</em> ones. A declared-but-unassigned
- * global exists only in the first - {@code session.getGlobals().get(name)} answers {@code null}
- * for it, rendered the same way any other unset value already is, not a special marker.
+ * <p>Two APIs joined. The engine's package listing names every <em>declared</em> global, present
+ * from the moment it is declared and before any assignment; the session names only the
+ * <em>assigned</em> ones. A declared-but-unassigned global exists only in the first, and its
+ * value renders the same way any other unset value does rather than as a special marker.
  *
- * <p>{@link RuleBase#kiePackage()}, not a literal {@code "shell"} package name read a second
- * time - the same centralising role that method already plays for {@code RuleBaseInspector},
- * so no other class needs to know the literal.
- *
- * <p><b>Filtered against {@code SnippetStore}, not read from {@code KiePackage} alone
- * (post-M8 review S5, {@code C-22}).</b> A global registration is sticky at the engine level -
- * measured directly: once registered, {@code KiePackage.getGlobalVariables()} keeps reporting
- * it even after the one resource that declared it is removed and every dependent rewritten
- * without it, the same class of engine stickiness {@code C-20} already found for an import's
- * simple-name binding. Unlike {@code C-20}, this has no functional effect - a rule submitted
- * afterward still genuinely cannot resolve the name (its own preamble no longer declares it,
- * and a rule sees only what its own resource declares, {@code C-1}) - it only means {@code
- * KiePackage} is the wrong source of truth for whether a global is <em>currently</em> declared.
- * {@code SnippetStore}'s own {@code ACTIVE}/{@code DROPPED} bookkeeping is not stale the same
- * way, so this class asks it instead of trusting the engine's own listing at face value.
+ * <p><b>The engine's listing is filtered against the snippet store rather than trusted at face
+ * value.</b> A global registration is sticky: once registered, the engine keeps reporting it
+ * even after the one resource that declared it is removed and every dependent rewritten without
+ * it. That has no functional effect - a rule submitted afterward still cannot resolve the name,
+ * since it sees only what its own resource declares - but it does mean the engine is the wrong
+ * source of truth for whether a global is <em>currently</em> declared. The snippet store's own
+ * bookkeeping is not stale the same way.
  */
 final class GlobalsCommand implements ShellCommand {
 
     // A Supplier, never the RuleBase itself.
     private final Supplier<RuleBase> ruleBaseSupplier;
     private final FactCodec factCodec;
-    // Never a Supplier, unlike RuleBase: SnippetStore is never replaced, only RuleBase is.
+    // Never a Supplier, unlike the rule base: the snippet store is never replaced.
     private final SnippetStore snippetStore;
 
     GlobalsCommand(Shell shell) {

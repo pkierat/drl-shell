@@ -6,12 +6,10 @@ import java.util.Optional;
 /**
  * The six top-level DRL construct kinds the shell recognizes.
  *
- * <p>The set is complete even where support is not: {@link
- * dev.kierat.drlshell.InputClassifier} must tell apart every recognized
- * construct - including ones {@link Snippet} cannot yet store - so that recognized-but-
- * unsupported input (a rule, say) is classified correctly rather than falling through to
- * {@code UNKNOWN}. A kind can exist here before {@link Snippet} has a corresponding subtype
- * for it or {@link SnippetStore} has an install method for it.
+ * <p>The set is complete even where support is not: input classification must tell apart every
+ * recognized construct, including ones the snippet model cannot yet store, so that
+ * recognized-but-unsupported input is classified correctly rather than falling through to
+ * unknown.
  */
 public enum SnippetKind {
     IMPORT,
@@ -22,10 +20,9 @@ public enum SnippetKind {
     FUNCTION;
 
     /**
-     * The singular noun a listing row shows: {@code "type"} for {@code DECLARE} - a
-     * {@code declare} block defines a <em>type</em>, not a "declare" - {@code "rule"} for
-     * every other kind's own DRL keyword. A {@code switch} expression, exhaustive by
-     * construction: a seventh {@code SnippetKind} cannot compile without a label.
+     * The singular noun a listing row shows: {@code "type"} for a {@code declare} block, which
+     * defines a type rather than a "declare", and each other kind's own DRL keyword. Exhaustive
+     * by construction - a seventh kind cannot compile without a label.
      */
     public String label() {
         return switch (this) {
@@ -39,40 +36,32 @@ public enum SnippetKind {
     }
 
     /**
-     * The DRL name space this kind's own {@code definedName} lives in - what decides whether
-     * two snippets sharing a name are the same definition redefined, or two unrelated
-     * definitions that merely collide in spelling (post-M11 review {@code V1}).
+     * The DRL name space this kind's defined name lives in - what decides whether two snippets
+     * sharing a name are the same definition redefined, or two unrelated definitions that merely
+     * collide in spelling.
      *
-     * <p><b>The rule this encodes: the shell supersedes exactly when the engine refuses to let
-     * two definitions of that name coexist, and never otherwise.</b> Which pairs those are is
-     * measured, not assumed - {@code CrossKindNameContractTest} installs each pair under one
-     * name, in both orders, and reads what the engine says. <b>Exactly two pairs collide:</b>
+     * <p><b>The rule this encodes: the shell supersedes a name exactly when the engine refuses to
+     * let two definitions of it coexist, and never otherwise.</b> Which pairs those are was
+     * measured, not assumed, by installing each pair under one name in both orders and reading
+     * what the engine says. <b>Exactly two pairs collide:</b>
      *
      * <ul>
-     *   <li>{@link #RULE} and {@link #QUERY} - {@code C-15}'s own consequence ({@code
-     *       KiePackage.getRules()} silently includes queries); the engine answers {@code
-     *       "Duplicate rule name"}.
-     *   <li>{@link #DECLARE} and {@link #FUNCTION} - a DRL function compiles to a holder class
-     *       named after the function, which collides with a declared type's own generated
-     *       class; the engine answers {@code "New declaration of shell.X can't declare a
-     *       different set of fields"}.
+     *   <li>{@link #RULE} and {@link #QUERY}, because the engine's own rule listing silently
+     *       includes queries. It answers {@code "Duplicate rule name"}.
+     *   <li>{@link #DECLARE} and {@link #FUNCTION}, because a DRL function compiles to a holder
+     *       class named after the function, colliding with a declared type's generated class. It
+     *       answers {@code "New declaration of shell.X can't declare a different set of fields"}.
      * </ul>
      *
-     * <p>The remaining eight pairs coexist. <b>And the {@code DECLARE}/{@code FUNCTION}
-     * collision is only visible through a live container</b> - a cold {@code buildAll()} of the
-     * identical two resources compiles clean, which is {@code C-1}'s own trap ("a cold {@code
-     * buildAll()} shows every half green and proves nothing") reaching a second, unrelated
-     * question. The first measurement taken for this method was a cold one and got the wrong
-     * answer; the characterization test drives {@code RuleBase} for that reason, and pins the
-     * discrepancy itself so nobody re-measures it the cheap way.
+     * <p>The remaining eight pairs coexist. <b>The declare/function collision is only visible
+     * through a live container:</b> a cold whole-project build of the identical two resources
+     * compiles clean. The first measurement taken here was a cold one and got the wrong answer,
+     * so the characterization test drives the real path and pins the discrepancy itself, to stop
+     * anyone re-measuring it the cheap way.
      *
-     * <p>Before this existed, {@code SnippetStore.activeByName} was kind-agnostic and all ten
-     * pairs were treated as colliding, so {@code rule "Person"} silently destroyed a declared
-     * type named {@code Person} - reporting it as a redefinition, and leaving that type's live
-     * facts with unreadable fields ({@code C-16}). {@code IMPORT} keeps a name space of its own
-     * here for completeness; an import's supersession is decided by {@code
-     * SnippetStore.activeImportOf} on the fully-qualified name instead, for the separate reason
-     * that class's own Javadoc gives.
+     * <p>Imports keep a name space of their own here for completeness. An import's supersession
+     * is decided on the fully-qualified name instead, for the separate reason the snippet store
+     * gives.
      */
     public Namespace namespace() {
         return switch (this) {

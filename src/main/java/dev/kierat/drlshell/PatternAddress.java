@@ -86,13 +86,12 @@ public final class PatternAddress {
         for (Object fact : facts) {
             Optional<FactHandleRegistry.Entry> entry = entryOf(fact, session, registry);
             if (entry.isEmpty()) {
-                // post-M8 review S7: a base pattern sourced via `from` (or `accumulate`) is
-                // exactly one pattern - addressRewrite accepts it - but what it matches is
-                // never a genuine working-memory fact, so session.getFactHandle(fact) answers
-                // null and there is no FactHandleRegistry id to resolve it to. Not a bug in
-                // this class - an earlier version threw IllegalStateException here, arguing
-                // the case unreachable for a match that came from working memory, which this
-                // one deliberately does not.
+                // A base pattern sourced via `from` or `accumulate` is exactly one pattern, so
+                // the rewrite accepts it - but what it matches is never a genuine working-memory
+                // fact, so the session answers no handle for it and there is no id to resolve it
+                // to. Not a bug in this class. An earlier version threw here, arguing the case
+                // unreachable for a match that came from working memory, which this one
+                // deliberately does not.
                 return new Resolution.Invalid("'" + pattern + "' does not address a fact in "
                         + "working memory - a pattern sourced via 'from' has no working-memory "
                         + "handle for this command to act on");

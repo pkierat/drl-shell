@@ -21,7 +21,7 @@ enum OutputFormat {
      *
      * <p>{@code textOptions} is a supplier, called per render rather than once here, so a
      * {@code /set table.max-width} typed mid-session reaches the very next rendered line. The
-     * JSON renderer ignores it entirely: it carries no colour and is never suppressed by
+     * JSON renderer ignores it entirely: it carries no color and is never suppressed by
      * {@code --quiet}.
      */
     OutcomeRenderer renderer(Supplier<TextRenderer.Options> textOptions) {

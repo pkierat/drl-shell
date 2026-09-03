@@ -7,17 +7,13 @@ import dev.kierat.drlshell.Outcome;
 import dev.kierat.drlshell.Shell;
 
 /**
- * {@code /help [<command>]}: the one command that has to read the registry it is itself a
- * member of.
+ * {@code /help [<command>]}: the one command that has to read the registry it is itself a member
+ * of.
  *
- * <p>Takes a {@link Supplier} rather than a {@link CommandRegistry} directly: {@code Shell}'s
- * constructor builds this command as one element of the very list it passes to {@code
- * CommandRegistry}'s own constructor, so the registry does not exist yet at the point this
- * command is constructed. Resolved the same way {@code QueryCommand}/{@code DeleteCommand}/
- * {@code UpdateCommand} already receive {@code shell::rulePreamble} - a reference to
- * {@code Shell} bound now, read later, well after construction completes. {@link
- * Supplier#get()} is only ever called from {@link #execute}, always after {@code Shell}'s
- * constructor has returned.
+ * <p>Takes a {@link Supplier} rather than the registry directly, because the shell's constructor
+ * builds this command as one element of the very list it passes to the registry's constructor -
+ * so the registry does not exist yet at the point this command is built. The supplier is only
+ * ever called from {@link #execute}, always after that constructor has returned.
  */
 final class HelpCommand implements ShellCommand {
 
@@ -59,8 +55,8 @@ final class HelpCommand implements ShellCommand {
             return listAll();
         }
 
-        // The first whitespace-delimited token only - "/help insert extra" has no defined
-        // shape beyond that.
+        // The first whitespace-delimited token only: "/help insert extra" has no defined shape
+        // beyond that.
         int spaceIndex = trimmed.indexOf(' ');
         String name = spaceIndex == -1 ? trimmed : trimmed.substring(0, spaceIndex);
         return registry.get().find(name)

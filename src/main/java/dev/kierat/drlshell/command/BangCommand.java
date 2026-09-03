@@ -11,12 +11,12 @@ import dev.kierat.drlshell.Outcome;
 import dev.kierat.drlshell.Shell;
 
 /**
- * {@code /! <n>}: the short spelling of {@code /history --rerun <n>} - both reach the identical
- * {@link HistoryReplay#replay} so the two can never drift apart. Its own command, not an alias
- * inside {@link HistoryCommand}: {@code Shell.commandName} already extracts {@code "!"} as the
- * token right after the leading {@code /} for {@code "/! 12"}, the same way it extracts {@code
- * "history"} for {@code "/history ..."} - {@code CommandRegistry}'s own key space, not a special
- * case.
+ * {@code /! <n>}: the short spelling of {@code /history --rerun <n>}. Both reach one shared
+ * replay so the two cannot drift apart.
+ *
+ * <p>Its own command rather than an alias inside {@link HistoryCommand}, because the dispatcher
+ * already extracts {@code "!"} as the token after the leading slash exactly as it extracts
+ * {@code "history"} - the registry's ordinary key space, not a special case.
  */
 final class BangCommand implements ShellCommand {
 

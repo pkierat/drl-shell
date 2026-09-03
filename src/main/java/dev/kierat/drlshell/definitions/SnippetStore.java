@@ -118,19 +118,16 @@ public final class SnippetStore {
     }
 
     /**
-     * Reinstalls an existing snippet under a new resource path - same kind, same name, same
-     * verbatim text, fresh id, and the snippet it supersedes (itself, in practice) marked
-     * {@code OVERWRITTEN}, exactly as a retyped definition would be.
+     * Reinstalls an existing snippet under a new resource path: same kind, same name, same
+     * verbatim text, fresh id, and the snippet it supersedes - itself, in practice - marked
+     * overwritten, exactly as a retyped definition would be.
      *
-     * <p>What {@code Shell}'s preamble-invalidation batches do to every active rule and query
-     * when the declared globals change ({@code D-3}): the resource has to move, because a
-     * rewritten preamble is new content at a new path, but nothing the <em>author</em> wrote
-     * changed. Written as {@code installRule}/{@code installQuery} calls chosen by hand before
-     * this existed, which meant every caller re-derived a kind it was already holding.
+     * <p>What the preamble-invalidation batches do to every active rule and query when the
+     * declared globals change. The resource has to move, because a rewritten preamble is new
+     * content at a new path, but nothing the <em>author</em> wrote changed.
      *
-     * <p>Only ever called for a {@code RULE} or a {@code QUERY} - the two kinds whose resources
-     * carry a preamble copy. {@link #install}'s own {@code IMPORT}/{@code GLOBAL} guard is what
-     * enforces that, rather than a second check here.
+     * <p>Only ever called for a rule or a query, the two kinds whose resources carry a preamble
+     * copy. {@link #install}'s own guard is what enforces that, rather than a second check here.
      */
     public InstallResult reinstall(Snippet snippet, String resourcePath) {
         return install(snippet.kind(), snippet.definedName(), snippet.verbatimSource(), resourcePath);
@@ -158,13 +155,11 @@ public final class SnippetStore {
                     id, definedName, verbatimSource, resourcePath, SnippetStatus.ACTIVE);
             case QUERY -> new Snippet.Query(
                     id, definedName, verbatimSource, resourcePath, SnippetStatus.ACTIVE);
-            // R8 (post-M7 code review): named explicitly rather than caught by a default, so
-            // the throw is unreachable by construction (a seventh SnippetKind cannot compile
-            // without a case here, P-12) rather than by an argument this switch makes about
-            // GLOBAL/IMPORT's own dedicated install methods (installImport, and GLOBAL's own
-            // caller in Shell) always being used instead. Unlike TextRenderer's two switches,
-            // this one is not on the render path - Shell never calls this method for either
-            // kind - so it keeps throwing rather than degrading.
+            // Named explicitly rather than caught by a default, so the throw is unreachable by
+            // construction - a seventh kind cannot compile without a case here - rather than by
+            // an argument this switch makes about those two kinds having their own dedicated
+            // install methods. This is not on the render path, so it keeps throwing rather than
+            // degrading to an honest but incomplete answer.
             case IMPORT, GLOBAL -> throw new IllegalArgumentException(
                     "no Snippet subtype installable for " + kind);
         };
@@ -217,25 +212,23 @@ public final class SnippetStore {
 
     /**
      * The currently active snippet named {@code definedName} <em>in {@code kind}'s own DRL name
-     * space</em> - {@link SnippetKind#namespace()}, which is measured against the engine rather
-     * than assumed (see {@code CrossKindNameContractTest}). Passing {@code RULE} or {@code
-     * QUERY} searches the one name space those two genuinely share; every other kind searches
-     * its own alone.
+     * space</em>. Passing a rule or a query searches the one name space those two genuinely
+     * share; every other kind searches its own alone.
      *
-     * <p><b>This parameter is not optional bookkeeping, and it was not always here (post-M11
-     * review {@code V1}).</b> The kind-agnostic version this replaced answered with whichever
-     * active snippet happened to be installed first under that name, whatever its kind, and had
-     * two distinct classes of caller who both relied on it not to:
+     * <p><b>The kind parameter is not optional bookkeeping.</b> The kind-agnostic version this
+     * replaced answered with whichever active snippet happened to be installed first under that
+     * name, whatever its kind, and had two distinct classes of caller who both relied on it not
+     * to:
      *
      * <ul>
-     *   <li>every {@code Shell.submit*} method, deciding whether a submission is a redefinition -
-     *       so {@code rule "Person"} superseded a declared type named {@code Person}, removing
-     *       its resource, reporting a redefinition that never happened, and leaving that type's
-     *       live facts with unreadable fields ({@code C-16});
-     *   <li>{@code DropCommand}, {@code RulesCommand} and {@code QueryCommand}, each resolving a
-     *       name they already knew the kind of - correct only because the supersession defect
-     *       above made cross-kind coexistence impossible in the first place. Scoping
-     *       supersession without moving those three would have traded one defect for three.
+     *   <li>every submission path, deciding whether a submission is a redefinition - so
+     *       {@code rule "Person"} superseded a declared type named {@code Person}, removing its
+     *       resource, reporting a redefinition that never happened, and leaving that type's live
+     *       facts with unreadable fields;
+     *   <li>{@code /drop}, {@code /rules} and {@code /query}, each resolving a name whose kind it
+     *       already knew - correct only because the supersession defect above made cross-kind
+     *       coexistence impossible in the first place. Scoping supersession without moving those
+     *       three would have traded one defect for three.
      * </ul>
      */
     public Optional<Snippet> activeByName(SnippetKind kind, String definedName) {

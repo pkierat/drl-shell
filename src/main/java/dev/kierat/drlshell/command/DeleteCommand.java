@@ -18,26 +18,21 @@ import dev.kierat.drlshell.memory.FactCodec;
 import dev.kierat.drlshell.memory.FactHandleRegistry;
 
 /**
- * {@code /delete $N [$M ...] | <pattern> | --all [<pattern>]}: the first command to remove an
- * entry from {@link FactHandleRegistry} rather than only ever add one.
+ * {@code /delete $N [$M ...] | <pattern> | --all [<pattern>]}: the one command that removes an
+ * entry from the fact-handle registry rather than only ever adding one.
  *
- * <p>A multi-id delete resolves every token first ({@link FactHandleRegistry#resolve}, purely
- * read-only) and retracts nothing until every one resolves - the same all-or-nothing
- * discipline {@code InsertCommand} already applies to a multi-value {@code /insert}: one
- * unknown handle among several rejects the whole command, retracting none of the others. A
- * repeated id is deduplicated in first-occurrence order rather than double-processed.
+ * <p>A multi-id delete resolves every token first, read-only, and retracts nothing until every
+ * one resolves: one unknown handle among several rejects the whole command and retracts none of
+ * the others. A repeated id is de-duplicated in first-occurrence order rather than processed
+ * twice.
  *
- * <p>A pattern reduces to one or more {@link FactHandleRegistry.Entry} through {@link
- * PatternAddress} first - this class never resolves a pattern itself - and the resulting
- * entries run through the identical retraction path {@code $N} already uses. Zero matches is a
- * warning-shaped {@code NoOp}; more than one match without {@code --all} refuses the whole
- * command and lists the matching ids, the same all-or-nothing discipline the {@code $N} path
- * already follows.
+ * <p>A pattern is resolved to entries elsewhere, and the resulting entries run through the same
+ * retraction path an explicit id uses. Zero matches is a warning; more than one match without
+ * {@code --all} refuses the whole command and lists the matching ids.
  *
- * <p>Each fact's fields are read through {@link FactCodec#fieldsOf} <em>before</em> the
- * session-level delete: a handle's object cannot be read back once retracted. {@code /delete
- * --all}, alone or scoped to a pattern, never reports individual values, only the count - and
- * never touches a definition, only {@code KieSession.delete}.
+ * <p>Each fact's fields are read <em>before</em> the delete: a handle's object cannot be read
+ * back once retracted. {@code --all}, alone or scoped to a pattern, reports only the count, and
+ * never touches a definition.
  */
 final class DeleteCommand implements ShellCommand {
 
@@ -111,8 +106,8 @@ final class DeleteCommand implements ShellCommand {
             }
         }
         if (!unresolved.isEmpty()) {
-            // Nothing below this point has run yet - no handle has been deleted, no id
-            // released - so returning here leaves the session exactly as it was.
+            // Nothing below this point has run yet - no handle deleted, no id released - so
+            // returning here leaves the session exactly as it was.
             return Outcome.Rejected.of("these handles are unknown or have been retracted: "
                     + String.join(", ", unresolved), trimmed);
         }
@@ -147,11 +142,10 @@ final class DeleteCommand implements ShellCommand {
     }
 
     /**
-     * {@code /delete --all <pattern>}: unlike bare {@code --all}, this never empties working
-     * memory - only what matched is gone, and an unrelated, still-pending activation elsewhere
-     * is untouched. {@code workingMemoryFullyCleared} is {@code false} (post-M9 review T10) so
-     * {@code Shell.updatePendingFlag} does not clear the "facts have changed since the last
-     * /fire" marker on the strength of a retraction that was never claiming to be complete.
+     * A pattern-scoped {@code --all} never empties working memory: only what matched is gone,
+     * and an unrelated pending activation elsewhere is untouched. So it reports that working
+     * memory was <em>not</em> fully cleared, and the pending-work marker is left alone rather
+     * than cleared on the strength of a retraction that never claimed to be complete.
      */
     private Outcome retractAllOf(List<FactHandleRegistry.Entry> entries) {
         for (FactHandleRegistry.Entry entry : entries) {
@@ -162,22 +156,21 @@ final class DeleteCommand implements ShellCommand {
     }
 
     /**
-     * "Working memory is emptied and the number of retracted facts is reported" - where
-     * <em>the session</em>, not this registry, is the authority on what working memory holds.
-     * Trusting the registry alone gets both halves of that wrong, in opposite directions:
+     * "Working memory is emptied and the number of retracted facts is reported" - where <em>the
+     * session</em>, not this registry, is the authority on what working memory holds. Trusting
+     * the registry alone gets both halves wrong, in opposite directions:
      *
      * <ul>
-     *   <li>A fact a rule's own consequence <em>inserted</em> never passes through {@link
-     *       FactHandleRegistry#assign}, so it was neither deleted nor counted - working memory
-     *       was not emptied, and said it was. Reconciling first closes that, the same discipline
-     *       {@code FactsCommand} already applies before reading.
+     *   <li>A fact a consequence <em>inserted</em> never passed through this registry, so it was
+     *       neither deleted nor counted. Working memory was not emptied, and the shell said it
+     *       was. Reconciling first closes that.
      *   <li>A fact a consequence <em>retracted</em> leaves its id mapped to a handle that names
-     *       nothing, and was counted as though this command had retracted it. {@link #isLive}
+     *       nothing, and was counted as though this command had retracted it. The liveness check
      *       closes that.
      * </ul>
      *
-     * <p>Every id is still released either way: an entry whose fact is already gone has nothing
-     * left to name, so keeping it would only preserve the trap {@link #isLive} exists to catch.
+     * <p>Every id is released either way: an entry whose fact is already gone has nothing left
+     * to name, so keeping it would only preserve the trap the liveness check exists to catch.
      */
     private Outcome deleteAll() {
         factHandleRegistry.reconcile(session().getFactHandles());
@@ -192,7 +185,7 @@ final class DeleteCommand implements ShellCommand {
         return new Outcome.AllRetracted(retracted);
     }
 
-    /** {@link FactAddressing#isLive} against the live session - see there for why it exists. */
+    /** Whether the handle still names a live fact - see {@link FactAddressing#isLive}. */
     private boolean isLive(FactHandle handle) {
         return FactAddressing.isLive(session(), handle);
     }

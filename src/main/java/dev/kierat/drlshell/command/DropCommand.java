@@ -23,16 +23,15 @@ import dev.kierat.drlshell.engine.RuleBase;
  * {@code /drop <id> | <kind> <name> [--force]}: removes a rule, query, function, import or
  * declared type, retracting its facts first if any exist.
  *
- * <p>A type's fields are always read (via {@code factsOfType}) <em>before</em> {@code RuleBase}
- * is ever asked to remove anything: removing a declared type makes its fields unreadable the
- * instant the removal succeeds, so rendering has to happen first regardless of whether a
- * confirmation is asked. The retraction itself, given the already-rendered rows, happens only
- * <em>after</em> a successful removal ({@code retractByIds}, no re-render) - the opposite
- * ordering from a type <em>redefinition</em>, which must retract before replacing.
+ * <p>A type's fields are always read <em>before</em> the rule base is asked to remove anything.
+ * Removing a declared type makes its fields unreadable the instant the removal succeeds, so
+ * rendering has to happen first, whether or not a confirmation is asked. The retraction itself
+ * happens only <em>after</em> a successful removal, against the already-rendered rows. That is
+ * the opposite ordering from a type redefinition, which must retract before replacing.
  *
- * <p>A dependent rule is never cascaded past: {@code RuleBase.remove}'s own rejection, with its
- * own automatic rollback, <em>is</em> the dependency check this command relies on - asked fresh
- * on every attempt, never precomputed into a graph this project does not otherwise need.
+ * <p>A dependent is never cascaded past. The rule base's own rejection, with its own automatic
+ * rollback, <em>is</em> the dependency check - asked fresh on every attempt, never precomputed
+ * into a graph this project does not otherwise need.
  */
 final class DropCommand implements ShellCommand {
 
@@ -43,9 +42,9 @@ final class DropCommand implements ShellCommand {
     private final Function<String, List<Outcome.FactRow>> factsOfType;
     private final Consumer<List<Integer>> retractByIds;
     private final Consumer<Supplier<Outcome>> requestConfirmation;
-    // post-M8 review S5: a global's own dependency check cannot be RuleBase.remove's ordinary
-    // rejection (a rule depends on the global's embedded preamble copy, D-3, never its own
-    // resource) - Shell.dropGlobal is the dedicated batch this kind needs instead.
+    // A global needs its own drop path. The rule base's rejection cannot serve as its
+    // dependency check, because a rule depends on the copy of the declaration embedded in its
+    // own preamble rather than on the global's resource.
     private final Function<Snippet, Outcome> dropGlobal;
 
     DropCommand(Shell shell) {
@@ -136,10 +135,10 @@ final class DropCommand implements ShellCommand {
             return Optional.empty();
         }
         String name = unquote(spec.substring(spaceIndex + 1).strip());
-        // Scoped to kind's own name space (post-M11 review V1), never a global lookup then a
-        // kind filter: activeByName used to answer with whichever kind was installed first
-        // under this name, so `/drop function Foo` reported "no such snippet" whenever a rule,
-        // query or type named Foo had been installed before it.
+        // Scoped to the kind's own name space, never a global lookup followed by a kind filter.
+        // An unscoped lookup answers with whichever kind was installed first under this name, so
+        // `/drop function Foo` would report "no such snippet" whenever a rule, query or type
+        // named Foo had been installed before it.
         return snippetStore.activeByName(kind.get(), name);
     }
 

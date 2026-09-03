@@ -15,7 +15,7 @@ public sealed interface Snippet {
     /** The name redefinition keys on: a declared type's name, a rule's name, and so on. */
     String definedName();
 
-    /** Exactly what the user typed - not reformatted, not normalised. */
+    /** Exactly what the user typed - not reformatted, not normalized. */
     String verbatimSource();
 
     /** Where this snippet lives in the in-memory {@code KieFileSystem}. */

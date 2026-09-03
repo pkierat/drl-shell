@@ -12,8 +12,8 @@ import dev.kierat.drlshell.Shell;
 
 /**
  * {@code /history [--rerun <n>]}: lists every complete input unit the session has recorded, or
- * replays one by its sequence number - the long spelling of {@link BangCommand}, both
- * funnelled through {@link HistoryReplay} so the two can never drift apart.
+ * replays one by its sequence number. The long spelling of {@link BangCommand}; both go through
+ * one shared replay so the two cannot drift apart.
  */
 final class HistoryCommand implements ShellCommand {
 
@@ -69,7 +69,7 @@ final class HistoryCommand implements ShellCommand {
         return new Outcome.HistoryListed(rows);
     }
 
-    /** The entry's own first line - {@code /list}'s "brief by default" split, applied here. */
+    /** The entry's first line - the same "brief by default" split {@code /list} uses. */
     private static String headline(String text) {
         return text.lines().findFirst().orElse("");
     }

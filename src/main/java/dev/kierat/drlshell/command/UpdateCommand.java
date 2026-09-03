@@ -20,27 +20,23 @@ import dev.kierat.drlshell.memory.FactHandleRegistry;
 /**
  * {@code /update $N <value> | <pattern> <value> | --all <pattern> <value>}: replaces the object
  * behind an existing handle, so the engine sees a genuine modification rather than a retraction
- * and a re-insertion. The handle and its id are unaffected - {@code KieSession.update} preserves
- * handle identity - so a single-target update never touches {@link FactHandleRegistry} at all,
- * unlike {@code DeleteCommand}.
+ * and a re-insertion. The handle and its id are unaffected, because the engine's update
+ * preserves handle identity, so a single-target update never touches the fact-handle registry.
  *
- * <p>A pattern reduces to one or more {@link FactHandleRegistry.Entry} through {@link
- * PatternAddress} first - this class never resolves a pattern itself. One match runs through
- * the identical single-target path {@code $N} already uses. More than one match under
- * {@code --all} applies the same construction to every match, unconditionally - no per-fact
- * no-op skip, since {@code --all} is an explicit bulk instruction, not the single deliberate
- * edit the no-op guard below protects. A pattern and its value both being {@code Ident(...)}
- * -shaped and adjacent (e.g. {@code Person(name == "Ann") Person(name = "Ann", age = 31)}) is
- * split via {@link FactCodec#leadingCallShapeEnd}.
+ * <p>A pattern is resolved to entries elsewhere; this class never resolves one itself. One
+ * match runs through the same single-target path an explicit id uses. Under {@code --all},
+ * every match is updated unconditionally - no per-fact no-op skip, since {@code --all} is a bulk
+ * instruction rather than the single deliberate edit the no-op guard protects.
  *
- * <p>Every read (resolving the target, constructing the new value, both guards below) happens
- * before any mutation - a rejection at any point leaves the session exactly as it was, the
- * same ordering discipline {@code InsertCommand} and {@code DeleteCommand} already established.
+ * <p>A pattern and its value are both call-shaped and sit adjacent, so the boundary between
+ * them is found by scanning for the end of the leading call shape.
  *
- * <p>Two mandatory guards: a type-changing update is refused outright - the engine itself does
- * not refuse one, so this class must - and, for a single target, an update equal to the
- * current value, compared field-by-field via {@link FactCodec#fieldsEqual}, is a no-op that
- * never notifies the engine.
+ * <p>Every read - resolving the target, constructing the new value, both guards - happens before
+ * any mutation, so a rejection at any point leaves the session exactly as it was.
+ *
+ * <p>Two mandatory guards: a type-changing update is refused outright, because the engine does
+ * not refuse one; and for a single target, an update equal to the current value, compared field
+ * by field, is a no-op that never notifies the engine.
  */
 final class UpdateCommand implements ShellCommand {
 
@@ -141,7 +137,7 @@ final class UpdateCommand implements ShellCommand {
         };
     }
 
-    /** The single-target path both {@code $N} and a one-match pattern share (both guards, in full). */
+    /** The single-target path both an explicit id and a one-match pattern share, with both guards. */
     private Outcome updateOne(int handleId, FactHandle handle, String valueText) {
         Object current = session().getObject(handle);
 
@@ -165,16 +161,18 @@ final class UpdateCommand implements ShellCommand {
     }
 
     /**
-     * {@code --all <pattern> <value>}: every matched fact is updated unconditionally - no
-     * per-fact no-op skip. The type guard runs against <em>every</em> entry's current class,
-     * before any mutation (post-M8 review S3) - the pattern is not guaranteed to name one
-     * declared type ({@code Object()} matches every type, and a pattern with no {@code ==} on
-     * a discriminating field can match a mix), so the first match's class is not necessarily
-     * every match's class; checking only {@code entries.get(0)} let a heterogeneous {@code
-     * --all} silently coerce a later match into the new value's type. A fresh instance is
-     * constructed per entry rather than one shared across every {@code session.update} call:
-     * {@code KieSession} ties exactly one live object to one handle, so reusing an instance
-     * across handles would let two handles reference the same object.
+     * Every matched fact is updated unconditionally, with no per-fact no-op skip.
+     *
+     * <p>The type guard runs against <em>every</em> entry's current class, before any mutation.
+     * The pattern is not guaranteed to name one declared type - {@code Object()} matches every
+     * type, and a pattern with no equality constraint on a discriminating field can match a mix
+     * - so the first match's class is not necessarily every match's class. Checking only the
+     * first let a heterogeneous {@code --all} silently coerce a later match into the new value's
+     * type.
+     *
+     * <p>A fresh instance is constructed per entry rather than one shared across every update:
+     * the engine ties exactly one live object to one handle, so reusing an instance across
+     * handles would let two handles reference the same object.
      */
     private Outcome updateAllOf(List<FactHandleRegistry.Entry> entries, String valueText) {
         FactConstructionResult probe = factCodec.construct(valueText);
@@ -209,8 +207,9 @@ final class UpdateCommand implements ShellCommand {
     }
 
     /**
-     * {@link FactAddressing#isLive} against the live session - see there for why it exists. An
-     * unresolved id and a retracted one are both refused as "unknown or has been retracted".
+     * Whether the handle still names a live fact - see {@link FactAddressing#isLive} for why the
+     * check exists. An unresolved id and a retracted one are both refused as "unknown or has
+     * been retracted".
      */
     private boolean isLive(FactHandle handle) {
         return FactAddressing.isLive(session(), handle);

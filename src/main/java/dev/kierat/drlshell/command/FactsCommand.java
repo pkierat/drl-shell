@@ -21,21 +21,19 @@ import dev.kierat.drlshell.memory.FieldDetail;
 import dev.kierat.drlshell.memory.FieldValue;
 
 /**
- * {@code /facts [<TypeName> | $N]}: reads working memory back, in three shapes - every live
- * fact, every fact of one type, or one fact in full. Never mutates working memory or the rule
- * base: every branch reads through {@link FactHandleRegistry#entries()} and
- * {@link KieSession#getObject}, none calls {@code session.insert} or any retraction, so
- * failure never corrupts session state, structurally, with no rollback path needed. It does
- * call {@link FactHandleRegistry#reconcile} first - pure bookkeeping that assigns a {@code $N}
- * to a handle a rule's own consequence created (via {@code insert} or {@code insertLogical})
- * and the shell never saw, so such a fact is listed like any other rather than silently
- * omitted; it never touches the session or a fact's identity.
+ * {@code /facts [<TypeName> | $N | <pattern>]}: reads working memory back, in four shapes -
+ * every live fact, every fact of one type, every fact matching a pattern, or one fact in full.
  *
- * <p>Argument dispatch: {@code $N} inspects one fact in full; an argument containing {@code (}
- * is a constraint pattern, resolved through {@link PatternAddress} - the identical
- * single-addressable-pattern machinery {@code /delete}/{@code /update} already use, making
- * this command's own third caller of it; anything else is taken as a bare type name, filtering
- * the listing if it resolves and naming it as unknown if it does not.
+ * <p>Never mutates. Every branch reads through the registry and the session's own object
+ * lookup, and none inserts or retracts, so failure cannot corrupt session state structurally,
+ * with no rollback path needed. It does reconcile the registry first: pure bookkeeping that
+ * assigns an id to a handle a rule's consequence created and the shell never saw, so such a
+ * fact is listed like any other rather than silently omitted.
+ *
+ * <p>An argument containing {@code (} is a constraint pattern, resolved through the same
+ * single-addressable-pattern machinery {@code /delete} and {@code /update} use. Anything else
+ * is a bare type name, filtering the listing if it resolves and named as unknown if it does
+ * not.
  */
 final class FactsCommand implements ShellCommand {
 
@@ -47,8 +45,7 @@ final class FactsCommand implements ShellCommand {
     private final Supplier<KieSession> sessionSupplier;
     private final Function<String, Optional<FactType>> typeResolver;
     // A Supplier, never the RuleBase itself - a rule base captured at construction is the one
-    // /reset would have thrown away. The same three PatternAddress-facing dependencies
-    // DeleteCommand/UpdateCommand already carry.
+    // /reset would have thrown away.
     private final Supplier<RuleBase> ruleBaseSupplier;
     private final Supplier<PreambleBuilder.Preamble> preambleSupplier;
 
@@ -99,13 +96,11 @@ final class FactsCommand implements ShellCommand {
         if (trimmed.contains("(")) {
             return listByPattern(trimmed);
         }
-        // post-M8 review S9: a declared type is not the only kind of fact working memory can
-        // hold - /insert <java expression> (US-16) constructs anything, and this command's own
-        // listAll already filters by a fact's runtime simple name (row.typeName()), not by
-        // whether a FactType resolves it. Refusing here on typeResolver alone said a type was
-        // "unknown" while the very listing above it had just printed a fact of exactly that
-        // name - checked against the live session, the same value listAll's own filter compares
-        // against, before refusing.
+        // A declared type is not the only kind of fact working memory can hold: /insert takes
+        // any Java expression, and the listing above filters by a fact's runtime simple name
+        // rather than by whether the type resolves. Refusing on the resolver alone said a type
+        // was unknown while the listing had just printed a fact of exactly that name, so the
+        // live session is checked too, against the same value the listing compares.
         if (typeResolver.apply(trimmed).isEmpty() && !anyLiveFactOfType(trimmed)) {
             return new Outcome.NoOp("unknown type '" + trimmed + "'");
         }
@@ -120,12 +115,10 @@ final class FactsCommand implements ShellCommand {
     }
 
     /**
-     * {@code /facts} filtering by a pattern is exactly what {@code /delete}/{@code /update}
-     * already resolve through {@link PatternAddress} - a single addressable pattern - with one
-     * difference. {@code all} is unconditionally {@code true}: a read-only listing has no
-     * "ambiguous, refuse and ask for {@code --all}" concept the way a mutating command does -
-     * every match is exactly what this command should show, so {@code Resolution.Ambiguous}
-     * can never actually be produced through this call.
+     * The same single-addressable-pattern resolution {@code /delete} and {@code /update} use,
+     * with one difference: this always acts on every match. A read-only listing has no
+     * "ambiguous, refuse and ask for --all" concept, so that resolution can never be produced
+     * through this call.
      */
     private Outcome listByPattern(String pattern) {
         PatternAddress.Resolution resolution = PatternAddress.resolve(ruleBase(),
@@ -160,15 +153,14 @@ final class FactsCommand implements ShellCommand {
     }
 
     /**
-     * {@link Optional#empty()} for a handle {@code KieSession.getObject} no longer resolves.
-     * A {@code declare} redefinition leaves the old handle counted by {@code getFactCount()}
-     * and still returned by {@code getFactHandles()}, yet {@code getObject} against that exact
-     * handle returns {@code null} - even though the same fact instance is still reachable
-     * through {@code getObjects()}. The row is silently omitted rather than shown empty: with
-     * no object in hand, this command has no type name to report either. Every declared type's
-     * facts are retracted before a genuine redefinition is attempted, so this branch is
-     * defensive depth against a stale handle reaching {@code /facts} some other way, not a
-     * reachable-through-the-shell gap.
+     * Empty for a handle the session no longer resolves. A redefinition leaves the old handle
+     * counted and still returned by the session, while looking the object up against that exact
+     * handle answers null. The row is omitted rather than shown empty: with no object in hand
+     * there is no type name to report either.
+     *
+     * <p>Every declared type's facts are retracted before a genuine redefinition is attempted,
+     * so this is defensive depth against a stale handle arriving some other way, not a gap
+     * reachable through the shell.
      */
     private Optional<Outcome.FactRow> toRow(FactHandleRegistry.Entry entry) {
         Object fact = session().getObject(entry.handle());
@@ -187,9 +179,8 @@ final class FactsCommand implements ShellCommand {
         if (fact == null) {
             return new Outcome.NoOp("no such fact " + token);
         }
-        // token is exactly what /facts $N accepts and FactHandleRegistry just resolved
-        // successfully, so its numeric suffix is guaranteed present and valid - the same
-        // shape FactHandleRegistry.resolve itself already validated.
+        // The token is exactly what this command accepts and the registry has just resolved,
+        // so its numeric suffix is guaranteed present and valid.
         int handleId = Integer.parseInt(token.substring(1));
         List<Outcome.FactField> fields = factCodec.fieldDetailsOf(fact).stream()
                 .map(FactsCommand::asOutcomeField)

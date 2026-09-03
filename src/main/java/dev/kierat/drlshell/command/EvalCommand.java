@@ -11,13 +11,13 @@ import dev.kierat.drlshell.memory.QueryRunner;
 import dev.kierat.drlshell.memory.QueryRunner.EvalOutcome;
 
 /**
- * {@code /eval <expression>}: evaluates {@code arguments} once, through {@link
- * QueryRunner#evaluate}'s transient-query mechanism - never MVEL, which cannot reach a DRL
- * function at all (no loadable class exists for one, even though {@code
- * KiePackage.getFunctionNames()} reports it).
+ * {@code /eval <expression>}: evaluates the expression once, through the same transient-query
+ * mechanism an ad-hoc query uses.
  *
- * <p>Never touches {@code FactHandleRegistry} or {@code SnippetStore}, and never fires a rule
- * - the same "reads only" discipline {@code QueryCommand} already established.
+ * <p>Never MVEL, which cannot reach a DRL function at all: no loadable class exists for one,
+ * even though the engine reports it by name.
+ *
+ * <p>Never touches the fact-handle registry or the snippet store, and never fires a rule.
  */
 final class EvalCommand implements ShellCommand {
 

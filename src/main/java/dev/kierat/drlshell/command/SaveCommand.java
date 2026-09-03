@@ -27,22 +27,21 @@ import dev.kierat.drlshell.definitions.SnippetStatus;
 import dev.kierat.drlshell.definitions.SnippetStore;
 
 /**
- * {@code /save <path> [<id> ...] [--force]}: writes every active definition - or a named
- * subset, plus whatever else a direct word-boundary scan finds mentioned inside it - as one
- * standalone DRL file via {@link DrlWriter}.
+ * {@code /save <path> [<id> ...] [--force]}: writes every active definition - or a named subset,
+ * plus whatever a whole-word scan finds mentioned inside it - as one standalone DRL file.
  *
- * <p>Never reads working memory: nothing here touches a fact, a global's value or a handle
- * id, by construction - this class only ever hands {@link DrlWriter} {@link Snippet}s. An
- * existing target reuses the pending-confirmation mechanism {@code DropCommand} already uses,
- * unchanged, and a write is always temp-file-then-atomic-move, never direct, so an unwritable
- * target never leaves a partial file behind.
+ * <p>Never reads working memory. Nothing here touches a fact, a global's value or a handle id,
+ * by construction: this class only ever hands the writer snippets. An existing target reuses the
+ * pending-confirmation mechanism {@code /drop} already uses, unchanged, and a write is always
+ * to a temporary file followed by an atomic move, so an unwritable target never leaves a partial
+ * file behind.
  */
 final class SaveCommand implements ShellCommand {
 
     private final SnippetStore snippetStore;
     private final Consumer<Supplier<Outcome>> requestConfirmation;
-    // A Supplier, not a captured value - Settings.packageName() reads through to whatever
-    // /set package last put there, so a change typed mid-session reaches the very next /save.
+    // A Supplier, not a captured value, so a /set package typed mid-session reaches the very
+    // next /save.
     private final Supplier<String> packageName;
 
     SaveCommand(Shell shell) {
@@ -83,10 +82,9 @@ final class SaveCommand implements ShellCommand {
             return new Outcome.NoOp("/save requires a file path");
         }
 
-        // R6 (post-M7 code review): split first, then remove every --force token from
-        // wherever it appears, rather than special-casing its position in the raw string -
-        // Appendix A and this command's own syntax() both advertise "[<id> ...] [--force]" as
-        // if flag position were free, as it is for every other flag-bearing command here.
+        // Split first, then remove every --force token wherever it appears, rather than
+        // special-casing its position in the raw string: the advertised syntax presents flag
+        // position as free, as it is for every other flag-bearing command here.
         List<String> tokens = new ArrayList<>(List.of(trimmed.split("\\s+")));
         boolean force = tokens.remove("--force");
         if (tokens.isEmpty()) {
@@ -96,10 +94,8 @@ final class SaveCommand implements ShellCommand {
         try {
             path = Path.of(tokens.get(0));
         } catch (InvalidPathException e) {
-            // R14 (post-M7 code review): the same guard ClasspathCommand.add already has -
-            // Path.of throws for a path no filesystem could ever hold (an embedded NUL byte,
-            // say), and Outcome.SaveFailed already says something more useful than
-            // Shell.execute's own generic backstop would.
+            // Path.of throws for a path no filesystem could hold - an embedded NUL byte, say -
+            // and this outcome says something more useful than the generic backstop would.
             return new Outcome.SaveFailed(tokens.get(0), "not a usable path");
         }
 
@@ -131,11 +127,9 @@ final class SaveCommand implements ShellCommand {
     }
 
     /**
-     * {@code named}, plus every other active snippet whose defined name is mentioned as a
-     * whole word inside one of {@code named}'s own {@code verbatimSource} - one level only,
-     * never followed transitively. {@link WordBoundaryMatcher} is the same word-boundary
-     * technique {@code Shell.safeToPrimeUnconditionally} already uses, not a DRL-AST dependency
-     * graph.
+     * {@code named}, plus every other active snippet whose defined name is mentioned as a whole
+     * word inside one of {@code named}'s own sources. One level only, never transitive, and a
+     * text scan rather than a dependency graph over a parsed syntax tree.
      */
     private List<Snippet> withMentionedSnippets(List<Snippet> named) {
         Set<SnippetId> ids = new LinkedHashSet<>();
@@ -143,10 +137,9 @@ final class SaveCommand implements ShellCommand {
             ids.add(snippet.id());
         }
         List<Snippet> active = snippetStore.all().stream().filter(s -> s.status() == SnippetStatus.ACTIVE).toList();
-        // R12 (post-M7 code review): active's own candidates - and so their definedNames -
-        // repeat once per outer named iteration; each distinct name's pattern is compiled once
-        // here and reused, rather than recompiled on every named x active combination. A plain
-        // HashMap local to this one call, not a field - nothing outlives this method.
+        // The same candidate names repeat once per outer iteration, so each distinct name's
+        // pattern is compiled once here and reused rather than recompiled on every combination.
+        // A local map, not a field - nothing outlives this call.
         Map<String, Pattern> patternsByName = new HashMap<>();
         for (Snippet snippet : named) {
             for (Snippet candidate : active) {
@@ -166,14 +159,14 @@ final class SaveCommand implements ShellCommand {
     private static Outcome writeAndReport(Path path, String content, int count) {
         Path parent = path.toAbsolutePath().getParent();
         if (parent == null) {
-            // getParent() answers null for a filesystem root (e.g. "/") - there is no
-            // directory to write a file named "/" into, and no candidate to name below.
+            // getParent() answers null for a filesystem root - there is no directory to write a
+            // file named "/" into, and no candidate to name below.
             return new Outcome.SaveFailed(path.toString(), "not a writable file path: " + path);
         }
         if (!Files.isDirectory(parent)) {
-            // Checked before ever touching the filesystem for real: otherwise the reason
-            // reported would be Files.createTempFile's own failed attempt, naming a temp file
-            // the user never asked about instead of the actual problem.
+            // Checked before touching the filesystem for real. Otherwise the reason reported
+            // would be the failed temp-file creation, naming a temporary file the author never
+            // asked about instead of the actual problem.
             return new Outcome.SaveFailed(path.toString(), "no such directory: " + parent);
         }
 
@@ -195,8 +188,8 @@ final class SaveCommand implements ShellCommand {
                 try {
                     Files.deleteIfExists(tempFile);
                 } catch (IOException ignored) {
-                    // Best effort only: the temp file was never the target path, so leaving
-                    // it behind never breaks the "no partial file" guarantee.
+                    // Best effort only: the temp file was never the target path, so leaving it
+                    // behind never breaks the "no partial file" guarantee.
                 }
             }
         }

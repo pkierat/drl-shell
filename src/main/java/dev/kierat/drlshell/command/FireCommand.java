@@ -18,46 +18,33 @@ import dev.kierat.drlshell.memory.AgendaInspector.FireResult;
 import dev.kierat.drlshell.memory.AgendaInspector.RuleFiring;
 
 /**
- * {@code /fire [n] | --agenda-group <g>}: runs the agenda through {@link AgendaInspector},
- * mapped to {@link Outcome.RulesFired}/{@link Outcome.FireFailed} for the plain form, {@link
- * Outcome.AgendaGroupFired}/{@link Outcome.AgendaGroupFireFailed} for the grouped one. By the
- * time this command can be reached, every resource installation has already flushed Phreak's
- * own lazy propagation ({@code RuleBase.flushPropagation}) - this command never has to reason
- * about {@code C-10} or {@code C-23} itself.
+ * {@code /fire [n] | --agenda-group <g>}: runs the agenda through {@link AgendaInspector}. By
+ * the time this command can be reached, every resource installation has already flushed the
+ * engine's lazy propagation, so this command never has to reason about it.
  *
- * <p><b>The two are mutually exclusive, not composable (post-M9 review T9).</b> {@code
- * execute}'s own dispatch checks whether the whole argument starts with {@code --agenda-group}
- * before ever trying to parse a bound, so {@code /fire 1 --agenda-group g} and
- * {@code /fire --agenda-group g 1} both fail - the first as an invalid bound, the second as an
- * unknown group named {@code "g 1"} - regardless of what square brackets elsewhere might
- * suggest. This class's own syntax line states that plainly rather than advertising a
- * combination nothing here supports; building the combination would be new behaviour needing
- * its own {@code docs/user-stories.adoc} amendment (`US-22`'s own four scenarios never mention
- * a bound), not a fix to this class.
+ * <p><b>The two forms are mutually exclusive, not composable.</b> Dispatch checks whether the
+ * whole argument starts with {@code --agenda-group} before trying to parse a bound, so
+ * {@code /fire 1 --agenda-group g} fails as an invalid bound and {@code /fire --agenda-group g
+ * 1} fails as an unknown group named {@code "g 1"}. The syntax line says so plainly rather than
+ * advertising a combination nothing here supports.
  *
-
- * <p>Never touches {@code FactHandleRegistry} or calls {@code session.insert} itself - any
- * mutation this command causes is only whatever the fired consequences themselves do, which is
- * the entire point of the command, not a side effect to guard against.
+ * <p>Never touches the fact-handle registry and never inserts. Any mutation this command causes
+ * is whatever the fired consequences do, which is the point of the command rather than a side
+ * effect to guard against.
  *
  * <p>{@code --agenda-group <g>} sets focus only after confirming some rule actually declares
- * {@code g} ({@code RuleBaseInspector}, already built for {@code /rules}) - an unknown group
- * fires nothing and never touches focus at all: a warning states that the group has no rules,
- * and nothing fires.
+ * {@code g}. An unknown group fires nothing and never touches focus: it warns that the group
+ * has no rules.
  *
- * <p><b>{@code --agenda-group} fires only that group (post-M8 review S2).</b> {@code setFocus()}
- * followed by an unbounded {@code fireAllRules()} drains the focused group and then falls
- * straight through to whatever the focus stack holds underneath - {@code MAIN} included, since
- * {@code kie-api}'s {@code AgendaGroup} exposes no way to ask "is this group still active" (only
- * {@code getName()}/{@code clear()}/{@code setFocus()}). {@link #fireGroupOnly} fires one
- * activation at a time instead, gated each iteration on whether {@link RuleBase
- * #pendingActivations()} - {@code /agenda}'s own primitive - still holds a match belonging to
- * the group, stopping the instant it does not; whatever the focus stack holds underneath is left
- * genuinely untouched. An {@code AgendaFilter} rejecting every non-group match was considered
- * and rejected for the identical reason {@code /agenda} itself already declined one:
- * {@code IncrementalRuleBaseTest}'s own pinned {@code RejectingAgendaFilterIsDestructive}
- * finding - a filtered-out match is discarded outright, not deferred for a later, unfiltered
- * fire, which this method's own loop still needs to reach it.
+ * <p><b>{@code --agenda-group} fires only that group.</b> Setting focus and then firing without
+ * a bound drains the focused group and falls straight through to whatever the focus stack holds
+ * underneath, the main group included, because the engine's public agenda interface exposes no
+ * way to ask whether a group is still active. {@link #fireGroupOnly} fires one activation at a
+ * time instead, gated each iteration on whether a match belonging to the group is still
+ * pending, and stops the instant one is not. A filter rejecting every non-group match was
+ * considered and rejected for the reason {@code /agenda} already declined one: a filtered-out
+ * match is discarded outright rather than deferred, so filtering would destroy the very
+ * activations this loop still needs to reach.
  */
 final class FireCommand implements ShellCommand {
 
@@ -68,7 +55,7 @@ final class FireCommand implements ShellCommand {
     // has not been disposed still accepts every call.
     private final Supplier<KieSession> sessionSupplier;
     // A Supplier, never the RuleBase itself - a rule base captured at construction would be the
-    // one /reset had thrown away. Needed only for fireGroupOnly's own pendingActivations() read.
+    // one /reset had thrown away. Needed only for the pending-activation read below.
     private final Supplier<RuleBase> ruleBaseSupplier;
     private final RuleBaseInspector ruleBaseInspector;
 
@@ -114,7 +101,7 @@ final class FireCommand implements ShellCommand {
         if (!trimmed.isEmpty()) {
             Optional<Integer> parsed = parseBound(trimmed);
             if (parsed.isEmpty()) {
-                // A located NoOp naming the problem, not a silent fallback to unbounded.
+                // A located warning naming the problem, not a silent fallback to unbounded.
                 return new Outcome.NoOp("'" + trimmed + "' is not a valid activation bound - expected a non-negative integer");
             }
             bound = AgendaInspector.Bound.of(parsed.get());
@@ -137,11 +124,10 @@ final class FireCommand implements ShellCommand {
         }
         boolean groupDeclared = ruleBaseInspector.rules().stream()
                 .anyMatch(rule -> group.equals(rule.agendaGroup()));
-        // post-M9 review T8: RuleBaseInspector.rules() answers what the KieBase declares;
-        // session().getAgenda().getAgendaGroup(group) answers what the live session's own
-        // agenda actually created - two different authorities that agree in the ordinary case
-        // and can be driven apart (T1's own reproduction did, before that scan was fixed), so
-        // this is checked directly rather than trusted to follow from groupDeclared alone.
+        // Two different authorities: the inspector answers what the rule base declares, while
+        // the session's agenda answers what it actually created. They agree in the ordinary case
+        // and have been driven apart by a defect once, so this is checked directly rather than
+        // trusted to follow from the declaration alone.
         AgendaGroup agendaGroup = groupDeclared ? session().getAgenda().getAgendaGroup(group) : null;
         if (!groupDeclared || agendaGroup == null) {
             return new Outcome.NoOp("no rule declares agenda group \"" + group + "\" - nothing fires");
@@ -160,10 +146,9 @@ final class FireCommand implements ShellCommand {
     }
 
     /**
-     * See the class Javadoc's own "{@code --agenda-group} fires only that group" section for
-     * why this exists instead of a single unbounded {@code fireAllRules()}. {@code
-     * limitReached} is always reported {@code false}: this loop is never bounded by a count,
-     * only by the group itself emptying, so there is never a suppressed remainder to disclose.
+     * See the class Javadoc for why this exists instead of a single unbounded fire.
+     * {@code limitReached} is always false: this loop is bounded only by the group emptying,
+     * never by a count, so there is never a suppressed remainder to disclose.
      */
     private FireResult fireGroupOnly(String group) {
         int totalFired = 0;
@@ -177,8 +162,8 @@ final class FireCommand implements ShellCommand {
                     if (total == 0) {
                         // Safety net against an infinite loop, not a reachable path in
                         // practice: the check above already found a pending match in the
-                        // group, and the group is on top of the focus stack (just set), so
-                        // the next single fire must draw from it.
+                        // group, and the group is on top of the focus stack, so the next
+                        // single fire must draw from it.
                         return new FireResult.Completed(totalFired, byRule, false, finish(consequenceOutput));
                     }
                     totalFired += total;
@@ -198,11 +183,10 @@ final class FireCommand implements ShellCommand {
     }
 
     /**
-     * Whether {@link RuleBase#pendingActivations()} - {@code /agenda}'s own primitive - still
-     * holds a match for a rule declaring {@code group}. {@code fireAllRules(0)} forces Phreak's
-     * own lazy propagation first, the same precaution {@code /agenda} already takes: a match
-     * against an already-existing rule, not only a newly-installed one, is otherwise invisible
-     * to the listener until something forces network evaluation (C-10's own broader shape).
+     * Whether a match is still pending for a rule declaring {@code group}. The zero-bound fire
+     * forces the engine's lazy propagation first, the same precaution {@code /agenda} takes: a
+     * match against an already-existing rule, not only a newly installed one, is otherwise
+     * invisible to the listener until something forces network evaluation.
      */
     private boolean anyPendingActivationInGroup(String group) {
         ruleBase().session().fireAllRules(0);
@@ -214,7 +198,7 @@ final class FireCommand implements ShellCommand {
         return ruleBaseInspector.rule(ruleName).map(RuleBaseInspector.RuleAttributes::agendaGroup).orElse(null);
     }
 
-    /** Merges one fire step's own firings into the running total, by rule name - the same "keep the first firing's position, accumulate the count" rule {@link AgendaInspector#fire} itself follows. */
+    /** Merges one step's firings into the running total by rule name, keeping the first firing's position and accumulating the count - the same rule {@link AgendaInspector#fire} follows. */
     private static void mergeInto(List<RuleFiring> accumulated, List<RuleFiring> step) {
         for (RuleFiring firing : step) {
             int index = indexOfRule(accumulated, firing.ruleName());

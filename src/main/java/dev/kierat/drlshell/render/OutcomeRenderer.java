@@ -7,18 +7,18 @@ import dev.kierat.drlshell.Outcome;
 
 /**
  * One rendering of an {@link Outcome}, chosen once per process by {@code --format} - the seam
- * that keeps {@code InteractiveDriver}, {@code ScriptDriver} and {@code DrlShell}'s own
- * startup reporting from each carrying their own {@code if (format == JSON)} branch. All three
- * did, and the three branches were not identical: two called {@link JsonRenderer}'s one-argument
- * form and one its two-argument form, and only the script one had a text-mode location prefix to
- * apply. Selecting a strategy up front puts each of those where the format that needs it lives,
- * so a third format is one new implementation rather than three new branches.
+ * that keeps both drivers and the startup reporting from each carrying their own
+ * {@code if (format == JSON)} branch.
  *
- * <p><b>Nothing here holds a rendered {@code Options} value.</b> {@link #text} takes a supplier
- * and calls it per render, so {@code table.max-width} and {@code fire.stack-trace} are read
- * through on every line and a {@code /set} typed mid-session reaches the very next one - the same
- * "read through, never capture" discipline {@code D-22} established for {@code RuleBase} and
- * {@code US-11a} applied to these two settings.
+ * <p>All three did, and the three branches were not identical: two called the JSON renderer's
+ * one-argument form and one its two-argument form, and only the script one had a text-mode
+ * location prefix to apply. Selecting a strategy up front puts each of those where the format
+ * that needs it lives, so a third format is one new implementation rather than three new
+ * branches.
+ *
+ * <p><b>Nothing here holds a rendered options value.</b> {@link #text} takes a supplier and calls
+ * it per render, so the table width and stack-trace settings are read through on every line and a
+ * {@code /set} typed mid-session reaches the very next one.
  */
 public interface OutcomeRenderer {
 

@@ -9,26 +9,23 @@ import dev.kierat.drlshell.definitions.SnippetKind;
 import dev.kierat.drlshell.definitions.SnippetStatus;
 
 /**
- * What a completed submission produced: {@link Shell#execute} returns data, never text, and
- * never writes to a stream.
+ * What a completed submission produced: {@link Shell#execute} returns data, never text, and never
+ * writes to a stream.
  *
- * <p>{@code snippetId}/{@code previousSnippetId} are raw {@code int}s rather than
- * {@code SnippetId} deliberately: an {@code Outcome} is what {@code Shell} hands back to a
- * caller that has no reason to depend on the {@code definitions} package's types.
+ * <p>Snippet ids are raw {@code int}s rather than the typed id deliberately: an outcome is what
+ * the shell hands back to a caller that has no reason to depend on the definitions package.
  *
- * <p>{@code Defined} and {@code Replaced} carry {@code kind} so {@code TextRenderer} can word a
- * confirmation for whichever construct was installed without a second pair of outcome cases per
- * kind. {@code fields} stays on both: it is a declaration's field list, {@code List.of()} for a
- * rule, and - for {@code Replaced} - the fields of the definition that now replaces the old one.
+ * <p>{@code Defined} and {@code Replaced} carry the construct kind so the renderer can word a
+ * confirmation for whichever construct was installed, without a second pair of outcome cases per
+ * kind. Both carry a field list: it is a declaration's fields, empty for a rule, and for a
+ * replacement the fields of the definition that now replaces the old one.
  *
- * <p><b>Every {@code List} component crossing this interface is defensively copied in a compact
- * constructor</b> (R7, post-M7 code review, closing a {@code P-13} gap: most construction sites
- * already passed an unmodifiable {@code .toList()} result, but a few passed a live,
- * caller-held {@code ArrayList} - harmless only because nothing mutates an {@code Outcome} after
- * construction today). A new record added here with a {@code List} component needs the same
- * {@code someField = List.copyOf(someField);} line, unless a {@code null} element is genuinely
- * legitimate for it, in which case {@code Collections.unmodifiableList(new ArrayList<>(...))}
- * is the right substitute - checked per record, never assumed.
+ * <p><b>Every list crossing this interface is defensively copied in a compact constructor.</b>
+ * Most construction sites already passed an unmodifiable result, but a few passed a live,
+ * caller-held list - harmless only because nothing mutates an outcome after construction today.
+ * A new record with a list component needs the same copy, unless a null element is genuinely
+ * legitimate for it, in which case an unmodifiable wrapper around a copy is the right substitute.
+ * Checked per record, never assumed.
  */
 public sealed interface Outcome {
 
@@ -148,15 +145,14 @@ public sealed interface Outcome {
     }
 
     /**
-     * {@code Shell.execute}'s own backstop (R3, post-M7 code review): a {@code RuntimeException}
-     * escaped every reachability argument made for the {@code throw} site that produced it.
-     * {@code input} is the line that was being processed, verbatim; {@code cause} is the raw
-     * throwable, rendered as a stack trace only when {@code /set fire.stack-trace} is on - the
-     * same opt-in {@code TextRenderer.stackTraceSuffix} already gives {@code FireFailed}.
+     * The execute path's own backstop: a runtime exception escaped every reachability argument
+     * made for the throw site that produced it. {@code input} is the line being processed,
+     * verbatim; {@code cause} is the raw throwable, rendered as a stack trace only when the
+     * stack-trace setting is on.
      *
-     * <p>This is not a substitute for arguing a new {@code throw} site is unreachable before
-     * adding it - see {@code Shell}'s own class Javadoc. It exists so that the argument being
-     * wrong, someday, costs a failure-shaped line instead of the whole session.
+     * <p>This is not a substitute for arguing a new throw site unreachable before adding it. It
+     * exists so that the argument being wrong, someday, costs a failure-shaped line instead of
+     * the whole session.
      */
     record InternalError(String input, Throwable cause) implements Outcome {
         @Override public boolean isFailure() {
@@ -238,20 +234,16 @@ public sealed interface Outcome {
     }
 
     /**
-     * {@code /delete --all}, {@code /delete --all <pattern>}, {@code /reset --facts}: a batch
-     * of facts retracted, count only - no per-fact listing, unlike {@link Retracted}/{@link
-     * RetractedMany}. Definitions remain in force; this outcome only ever follows a {@code
-     * KieSession.delete} loop, never a {@code RuleBase} mutation.
+     * A batch of facts retracted, count only - no per-fact listing. Definitions remain in force;
+     * this only ever follows a loop of session deletes, never a rule-base mutation.
      *
-     * <p><b>{@code workingMemoryFullyCleared} (post-M9 review T10).</b> {@code true} for a bare
-     * {@code /delete --all} or {@code /reset --facts} - working memory genuinely is empty
-     * afterward, which is what {@code Shell.updatePendingFlag} uses to clear the "facts have
-     * changed since the last /fire" marker. {@code /delete --all <pattern>} retracts only what
-     * matched and passes {@code false}: trusting this outcome's own shape to mean "everything
-     * is gone" regardless of which producer built it used to clear that marker even when an
-     * unrelated, still-pending activation was left untouched - a scoped delete is not the same
-     * claim as an unscoped one, even though both render the identical {@code "Retracted N
-     * fact(s)."} line.
+     * <p><b>{@code workingMemoryFullyCleared}</b> is true for a bare {@code /delete --all} or
+     * {@code /reset --facts}, where working memory genuinely is empty afterward, which is what
+     * clears the "facts have changed since the last fire" marker. A pattern-scoped
+     * {@code /delete --all} retracts only what matched and passes false: trusting this outcome's
+     * shape to mean "everything is gone" regardless of which producer built it used to clear that
+     * marker even when an unrelated, still-pending activation was left untouched. A scoped delete
+     * is not the same claim as an unscoped one, even though both render the identical line.
      */
     record AllRetracted(int count, boolean workingMemoryFullyCleared) implements Outcome {
         /** {@code workingMemoryFullyCleared} defaults {@code true} - every pre-existing call
@@ -522,7 +514,7 @@ public sealed interface Outcome {
     /**
      * {@code /rules}: every compiled rule (never a query - {@code RuleBaseInspector}'s own
      * {@code getKnowledgeType()} filter), joined with its {@code SnippetStore} id, followed by
-     * declared types/queries/functions/globals/imports summarised by count. {@code
+     * declared types/queries/functions/globals/imports summarized by count. {@code
      * importCount} comes from {@code SnippetStore} alone - {@code kie-api}'s own {@code
      * KiePackage} has no concept of an import at all.
      */
@@ -763,7 +755,7 @@ public sealed interface Outcome {
     }
 
     /**
-     * Any {@code /word} typed with no command prefix, and any DRL-shaped-but-unrecognised
+     * Any {@code /word} typed with no command prefix, and any DRL-shaped-but-unrecognized
      * input, that is neither a {@code /command} nor a construct {@link
      * dev.kierat.drlshell.InputClassifier} recognizes - the DRL-input equivalent
      * of {@link UnknownCommand}: the two differ in exactly the respect that matters (one names

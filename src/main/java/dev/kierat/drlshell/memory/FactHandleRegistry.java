@@ -87,13 +87,10 @@ public final class FactHandleRegistry {
      * iteration order, which is all a single reconciling caller needs: nothing here promises
      * an order stable across two different {@code KieSession} states.
      *
-     * <p><b>Identity, not equality (post-M8 review S11).</b> Two {@code FactHandle}s from two
-     * different {@code KieSession}s can be {@code equals()} to each other - the same "first
-     * fact inserted" shape in both sessions, measured for {@code US-22} - which a plain
-     * {@code HashSet} would treat as "already known" and silently swallow a genuinely new
-     * handle from a replaced session, leaving a stale entry unnoticed. Matches
-     * {@link #remapAfterSessionReplacement}'s own {@link IdentityHashMap} choice, for the
-     * identical reason.
+     * <p><b>Identity, not equality.</b> Two handles from two different sessions can be equal to
+     * each other - measured: the first fact inserted into any two sessions compares identically.
+     * A plain hash set would treat that as "already known" and silently swallow a genuinely new
+     * handle from a replaced session, leaving a stale entry unnoticed.
      */
     public void reconcile(Iterable<FactHandle> liveHandles) {
         Set<FactHandle> known = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -127,13 +124,10 @@ public final class FactHandleRegistry {
      * memory (hundreds of facts) makes an index unwarranted, and {@link #resolve}'s own forward
      * map stays the only indexed lookup this class needs.
      *
-     * <p><b>Identity, not equality (post-M9 review T13).</b> {@link #reconcile} and {@link
-     * #remapAfterSessionReplacement} both moved to identity comparison for the same measured
-     * reason ({@code S11}, {@code US-22}): two {@code FactHandle}s from two different {@code
-     * KieSession}s can be {@code equals()} to each other. This class's own contract - "a handle
-     * already known is left untouched, never reassigned, never duplicated" - is stated in terms
-     * of identity; a third implementation comparing by equality was the one place that still
-     * disagreed with it.
+     * <p><b>Identity, not equality</b>, for the same measured reason every other lookup here
+     * uses it: two handles from two different sessions can be equal to each other. This class's
+     * contract - a handle already known is left untouched, never reassigned, never duplicated -
+     * is stated in terms of identity.
      */
     public OptionalInt idOf(FactHandle handle) {
         for (Map.Entry<Integer, FactHandle> entry : byId.entrySet()) {

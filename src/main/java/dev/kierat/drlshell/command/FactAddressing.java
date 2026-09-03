@@ -10,23 +10,21 @@ import dev.kierat.drlshell.PatternAddress;
 import dev.kierat.drlshell.memory.FactHandleRegistry;
 
 /**
- * What every command that addresses a fact - by {@code $N} or by pattern - has to decide before
- * it acts: whether a resolved handle still names a live fact, and what to answer when a pattern
- * resolves to nothing, to too much, or to something the compiler refused.
+ * What every command that addresses a fact - by id or by pattern - has to decide before it acts:
+ * whether a resolved handle still names a live fact, and what to answer when a pattern resolves
+ * to nothing, to too much, or to something the compiler refused.
  *
- * <p>{@code /delete} and {@code /update} carried private, byte-identical copies of all of this:
- * the same liveness check under the same fifteen-line Javadoc, and the same three
- * {@link PatternAddress.Resolution} refusal wordings, down to the "use --all to act on all of
- * them" text built twice. {@code /facts} shares the {@link #invalid} arm and, deliberately, none
- * of the others - a read-only listing answers an empty listing rather than a warning, and cannot
- * be ambiguous at all.
+ * <p>{@code /delete} and {@code /update} each carried private, identical copies of all of this,
+ * down to the "use --all to act on all of them" text built twice. {@code /facts} shares the
+ * {@link #invalid} arm and, deliberately, none of the others: a read-only listing answers with an
+ * empty listing rather than a warning, and cannot be ambiguous at all.
  *
- * <p><b>Not on {@link PatternAddress}</b>, whose own class Javadoc states it never touches
- * {@link Outcome} - "the wording a caller gives {@code Resolution.Invalid} is that caller's own
- * choice". That boundary stands; this is the callers agreeing among themselves, on their own
- * side of it, and it is why each command still writes its own exhaustive {@code switch} over the
- * four resolutions rather than handing the whole decision away. The {@code Resolved} arm - what
- * the command actually does - stays where it can be read beside the refusals it shares.
+ * <p><b>Not on {@link PatternAddress}</b>, which never touches {@link Outcome} - the wording a
+ * caller gives an invalid resolution is that caller's own choice. That boundary stands; this is
+ * the callers agreeing among themselves on their own side of it. It is also why each command
+ * still writes its own exhaustive {@code switch} over the four resolutions rather than handing
+ * the whole decision away: the arm that says what the command actually does stays where it can
+ * be read beside the refusals it shares.
  *
  * <p><b>Not on {@link FactHandleRegistry}</b> either, for {@link #isLive}: that class is
  * deliberately session-unaware, which is the very reason an entry can outlive the fact it points
@@ -39,15 +37,13 @@ final class FactAddressing {
 
     /**
      * Whether {@code handle} still names a live fact. A registry entry can outlive the fact it
-     * points at: a rule's own consequence can call {@code delete($p)}, retracting the fact
-     * without ever passing through this shell, and {@link FactHandleRegistry} - deliberately
-     * session-unaware, and whose {@code reconcile} only ever <em>adds</em> - goes on mapping
-     * {@code $n} to a handle {@code KieSession.getObject} now answers {@code null} for.
+     * points at: a rule's consequence can retract a fact without ever passing through this shell,
+     * and the registry - deliberately session-unaware, and only ever adding - goes on mapping the
+     * id to a handle the session now answers {@code null} for.
      *
-     * <p>Left unchecked, the retracted case reaches {@code FactCodec} with a {@code null} fact
-     * and throws a raw {@code NullPointerException} that propagates out of {@code Shell.execute}
-     * and terminates the shell, taking the whole session with it (C-21) - this check is what
-     * turns that into an ordinary "unknown or has been retracted" rejection.
+     * <p>Left unchecked, that reaches the fact codec with a null fact and throws out of
+     * {@code Shell.execute}, terminating the shell and taking the whole session with it. This
+     * check turns it into an ordinary "unknown or has been retracted" rejection.
      */
     static boolean isLive(KieSession session, FactHandle handle) {
         return session.getObject(handle) != null;

@@ -18,19 +18,15 @@ import dev.kierat.drlshell.memory.FactCodec;
 /**
  * {@code /agenda}: lists every pending activation, grouped by agenda group, in firing order.
  *
- * <p>Reads {@link RuleBase#pendingActivations()} - a list maintained from a persistent
- * {@code AgendaEventListener} attached for the whole life of whichever session is currently
- * live, entirely through public {@code kie-api} events ({@code matchCreated}/{@code
- * matchCancelled}/{@code afterMatchFired}). {@code kie-api}'s own {@code Agenda}/{@code
- * AgendaGroup} expose neither a listing nor a count, which is why this listener exists instead
- * of a dependency on {@code kie-internal}'s {@code InternalAgenda}.
+ * <p>Reads a list maintained from a listener attached for the whole life of whichever session is
+ * currently live, entirely through public engine events. The engine's public agenda interfaces
+ * expose neither a listing nor a count, which is why this listener exists instead of a
+ * dependency on an internal one.
  *
- * <p>{@code RuleBaseInspector.rules()} (already built for {@code /rules}) supplies which agenda
- * group each rule belongs to - {@code null}/{@code "MAIN"} for a rule with none. Groups are
- * listed {@code MAIN} first, then every other name encountered, alphabetically; within a group,
- * entries are ordered by salience descending (a single active group's own real tie-break),
- * never firing order across groups, which depends on a focus stack {@code kie-api} does not
- * expose.
+ * <p>Which agenda group each rule belongs to comes from the rule base inspector. Groups are
+ * listed with the main group first, then every other name alphabetically; within a group,
+ * entries are ordered by salience descending. Not firing order across groups, which depends on
+ * a focus stack the engine does not expose.
  */
 final class AgendaCommand implements ShellCommand {
 
@@ -74,10 +70,10 @@ final class AgendaCommand implements ShellCommand {
     @Override
     public Outcome execute(String arguments) {
         RuleBase ruleBase = ruleBaseSupplier.get();
-        // Phreak's own propagation is lazy: a fact inserted against an already-existing rule does
-        // not create a Match, and so never fires this class's own matchCreated listener, until
-        // something forces network evaluation. A bound of 0 forces propagation without ever
-        // firing a consequence, so /agenda never mutates anything it is only meant to inspect.
+        // Propagation is lazy: a fact inserted against an already-existing rule creates no
+        // match, and so never reaches this class's listener, until something forces network
+        // evaluation. A bound of zero forces propagation without firing a consequence, so this
+        // never mutates what it is only meant to inspect.
         ruleBase.session().fireAllRules(0);
 
         Map<String, String> groupByRuleName = new LinkedHashMap<>();

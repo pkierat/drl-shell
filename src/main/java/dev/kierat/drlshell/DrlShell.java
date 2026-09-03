@@ -112,14 +112,12 @@ public final class DrlShell implements Callable<Integer> {
         }
 
         try (Shell shell = new Shell()) {
-            // post-M9 review T7: nobody is at a terminal yet, in either mode, while startup
-            // composition (--classpath/--drl) runs - disabled unconditionally here, before
-            // applyStartupOptions, not only inside ScriptDriver's own later call. Without
-            // this, a confirming command in a --drl file (e.g. /drop) left its question
-            // pending with nothing left to answer it; ScriptRunner's own end-of-input check
-            // then reported a fabricated "unexpected end of file: this definition was never
-            // completed" and startup failed outright, for a script that never had an
-            // unterminated definition in it at all.
+            // Nobody is at a terminal yet, in either mode, while the classpath and DRL options
+            // are composed - so confirmations are disabled here, before that runs, not only
+            // inside script mode's own later call. Without this, a confirming command in a --drl
+            // file left its question pending with nothing to answer it, the end-of-input check
+            // then reported a fabricated "unexpected end of file", and startup failed outright
+            // for a script with no unterminated definition in it at all.
             shell.disableConfirmations();
             Optional<Integer> startupFailure = applyStartupOptions(shell);
             if (startupFailure.isPresent()) {
@@ -139,9 +137,8 @@ public final class DrlShell implements Callable<Integer> {
                     List<String> lines = new BufferedReader(terminal.reader()).lines().toList();
                     return runNonInteractive(shell, "<stdin>", lines);
                 }
-                // Startup composition's own disablement above must not leak into the
-                // interactive session that follows - a confirmation typed interactively
-                // must resolve on the next line exactly as D-21 specifies (T7).
+                // The disablement above must not leak into the interactive session that
+                // follows: a confirmation typed interactively resolves on the next line.
                 shell.enableConfirmations();
                 return runInteractive(shell, terminal);
             }

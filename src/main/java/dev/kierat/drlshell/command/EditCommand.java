@@ -17,25 +17,24 @@ import dev.kierat.drlshell.definitions.SnippetId;
 import dev.kierat.drlshell.definitions.SnippetStore;
 
 /**
- * {@code /edit [id]}: opens the pending snippet, a recorded one, or a blank buffer in an
- * external editor, then replays whatever comes back through {@link Shell#execute} exactly as
- * {@link OpenCommand} replays a file - the same replay primitive, this time for a single unit
- * of text instead of a whole file.
+ * {@code /edit [id]}: opens the pending snippet, a recorded one, or a blank buffer in an external
+ * editor, then replays whatever comes back exactly as {@code /open} replays a file - the same
+ * replay primitive, for a single unit of text instead of a whole file.
  *
- * <p>Never touches a {@code Terminal} itself - {@code editorInvoker} is read fresh on every
- * call, because {@code Shell} only learns it has a real terminal to hand off to after {@code
- * EditCommand} is already constructed. An <em>empty</em> {@code editorInvoker} (a script, a
- * pipe, or a startup option - nothing ever called {@code Shell.enableInteractiveEditing}) is
- * not the same claim as a <em>present</em> one answering {@link EditResult.Unavailable} (a
- * real, interactive launch attempt that failed): the first must degrade cleanly - a skipped
- * warning, never halting a script with no {@code --keep-going} - the second is a genuine
- * error naming what to configure.
+ * <p>Never touches a terminal itself. The editor gateway is read fresh on every call, because
+ * the shell only learns it has a real terminal to hand off to after this command is already
+ * constructed.
  *
- * <p>A pending snippet is never cleared before the editor is known to have produced a change -
- * {@link EditResult.Unchanged} and {@link EditResult.Unavailable} both leave it exactly as it
- * was. Only {@link EditResult.Edited} discards it, via the same {@code /cancel} the user could
- * have typed themselves - its {@code Outcome} is deliberately discarded, not rendered, since
- * it is bookkeeping the replay's own {@code Outcome} already supersedes.
+ * <p><b>An absent gateway and a present one that fails are two different claims.</b> Absent - a
+ * script, a pipe, or a startup option, where nothing was ever wired in - must degrade cleanly:
+ * a skipped warning that never halts a script running without {@code --keep-going}. Present but
+ * failing is a genuine error naming what to configure, because a real launch was attempted and
+ * nothing could start.
+ *
+ * <p>A pending snippet is never cleared before the editor is known to have produced a change:
+ * an unchanged or unavailable result leaves it exactly as it was. Only a real edit discards it,
+ * through the same {@code /cancel} the author could have typed. That cancel's own outcome is
+ * deliberately discarded rather than rendered, since the replay's outcome supersedes it.
  */
 final class EditCommand implements ShellCommand {
 
@@ -82,10 +81,9 @@ final class EditCommand implements ShellCommand {
     public Outcome execute(String arguments) {
         Optional<EditorInvoker> invoker = editorInvoker.get();
         if (invoker.isEmpty()) {
-            // No Terminal was ever wired in at all - a script, a pipe, or a startup option -
-            // so there is nothing to even attempt. A warning, not an error (Outcome.NoOp):
-            // this must not stop a script that has no --keep-going, the same way a suppressed
-            // diagnostic is skipped rather than treated as a halting failure.
+            // No terminal was ever wired in - a script, a pipe, or a startup option - so there
+            // is nothing to attempt. A warning rather than an error: this must not stop a script
+            // running without --keep-going.
             return new Outcome.NoOp("/edit requires an interactive session - skipped");
         }
 
@@ -119,9 +117,8 @@ final class EditCommand implements ShellCommand {
             case EditResult.Unchanged ignored -> new Outcome.NoOp("no changes made");
             case EditResult.Edited(String content) -> {
                 if (editingPending) {
-                    // Discards the abandoned draft before replaying - deliberately not
-                    // rendered, since the replay's own Outcome(s) below are what the user
-                    // actually asked to see.
+                    // Discards the abandoned draft before replaying. Deliberately not rendered:
+                    // the replay's own outcome below is what the author asked to see.
                     executor.apply("/cancel");
                 }
                 yield replay(content);

@@ -30,62 +30,50 @@ import dev.kierat.drlshell.definitions.Snippet;
 import dev.kierat.drlshell.engine.RuleBase;
 
 /**
- * {@code /query <patterns>}: an ad-hoc query becomes {@code query "$adhoc$<n>"() <patterns>
- * end}, added incrementally, run once, and removed - always, whether running it succeeds or
- * not. Never a {@code Snippet}: never visible to {@code /list}, {@code /rules} or
+ * {@code /query <patterns>}: an ad-hoc query becomes a synthetic {@code query "$adhoc$<n>"()
+ * <patterns> end}, added incrementally, run once, and removed - always, whether running it
+ * succeeds or not. Never a snippet, and never visible to {@code /list}, {@code /rules} or
  * {@code /save}.
  *
- * <p>Two engine findings shape it:
+ * <p>Three engine findings shape it:
  *
  * <ul>
  * <li><b>A fact inserted but never fired over is matched twice</b> by the first query later
- * added for it ({@code C-10}) - and, worse, that query resource can then never be removed again
- * ({@code C-23}), which is what a transient query below is always about to do. Neither is this
- * class's own concern any more: {@code RuleBase.flushPropagation} runs before every install,
- * unconditionally, so {@link RuleBase#add} below is already safe by the time it is reached. It
- * used to be, via a {@code Runnable} every caller had to remember to thread through - removed
- * by the post-M10 review's own {@code U1}, which found the guard it carried was gated, and
- * silently skipped in exactly the sessions that needed it.
- * <li><b>{@code QueryResults.getIdentifiers()}'s order is not declaration order.</b> It
- * tracks the identifier names themselves (consistent with an unordered, hash-keyed
- * collection internally), not their position in the pattern text. Column order is instead
- * derived by this class's own {@code drools-drl-parser} scan of the pattern text - the same
- * scan that finds each unbound pattern for implicit binding - never from
- * {@code getIdentifiers()}, which is used only as a graceful fallback if that scan itself
- * could not parse the text (in which case {@code RuleBase.add}'s own compiler error is what
- * actually gets reported to the user; this class never invents a diagnostic the real compiler
- * did not raise).
- * <li><b>A binding inside {@code not}/{@code exists} compiles but cannot be read back.</b>
- * {@code not $x : Order(...)} (or {@code exists}) installs cleanly, {@code $x} is silently
- * absent from {@code getIdentifiers()}, and {@code QueryResultsRow.get("$x")} throws
- * {@code IllegalArgumentException}. Not a defect to work around - {@code not} succeeds
- * exactly when no such fact exists and {@code exists} does not isolate one, so there is
- * genuinely nothing for a row to carry there. {@link #collectReadablePatterns} therefore
- * never descends into a {@code NotDescr}/{@code ExistsDescr}/{@code ForallDescr} at all: no
- * pattern inside one becomes a column, bound or not, explicit or synthetic - the shell binds
- * each pattern's fact implicitly everywhere else, and it narrows there because the engine
- * leaves nothing to bind, not because the scan cannot reach that far.
+ * added for it - and, worse, that query resource can then never be removed again, which is
+ * exactly what a transient query is always about to do. Neither is this class's concern any
+ * more: the rule base flushes propagation before every install, unconditionally, so the add
+ * below is already safe by the time it is reached.
+ * <li><b>The engine's own identifier list is not in declaration order.</b> It tracks the
+ * identifier names themselves rather than their position in the pattern text. Column order is
+ * derived instead from this class's own parser scan of the pattern text - the same scan that
+ * finds each unbound pattern for implicit binding. The engine's list is used only as a graceful
+ * fallback when that scan cannot parse the text, in which case the compiler's own error is what
+ * reaches the author. This class never invents a diagnostic the real compiler did not raise.
+ * <li><b>A binding inside {@code not} or {@code exists} compiles but cannot be read back.</b> It
+ * installs cleanly, the identifier is silently absent from the results, and asking a row for it
+ * throws. That is not a defect to work around: {@code not} succeeds exactly when no such fact
+ * exists, and {@code exists} does not isolate one, so there is genuinely nothing for a row to
+ * carry. The scan therefore never descends into those constructs at all - no pattern inside one
+ * becomes a column, bound or not. It narrows there because the engine leaves nothing to bind,
+ * not because the scan could not reach that far.
  * </ul>
  *
- * <p>Implicit binding reaches a top-level or {@code and}/{@code or}-nested base pattern with
- * no {@code $x :} prefix, rewriting it with a synthetic {@code $row$<n> :} binding inserted at
- * the exact offset {@code drools-drl-parser} reports for that pattern. Two further, accepted
- * boundaries, both documented on {@link #collectReadablePatterns} rather than chased further:
- * an unbound pattern inside a multi-branch {@code or} draws its own, independently-numbered
- * synthetic binding per branch, since this class does not unify synthetic names across
- * branches - a row satisfying only one branch then has nothing for the other branch's column,
- * reported as {@code null} by {@link #readCell} rather than thrown; and a pattern that is
- * itself the source of a {@code from}/{@code accumulate} clause (nested inside {@code
- * PatternDescr#getSource()}) is not reached by this walk at all - reachable only through the
- * outer pattern's own binding, which every meaningful {@code from}/{@code accumulate} usage
- * already supplies.
+ * <p>Implicit binding reaches a top-level or {@code and}/{@code or}-nested base pattern with no
+ * binding prefix, rewriting it with a synthetic binding inserted at the exact offset the parser
+ * reports for that pattern. Two further boundaries are accepted rather than chased: an unbound
+ * pattern inside a multi-branch {@code or} draws its own independently numbered synthetic
+ * binding per branch, since this class does not unify synthetic names across branches - so a row
+ * satisfying only one branch has nothing for the other branch's column, reported as null rather
+ * than thrown; and a pattern that is itself the source of a {@code from} or {@code accumulate}
+ * clause is not reached by this walk at all, being reachable only through the outer pattern's
+ * own binding, which every meaningful use of those clauses already supplies.
  */
 public final class QueryRunner {
 
     private static final AtomicInteger SEQUENCE = new AtomicInteger();
-    // R11 (post-M7 code review): reads ResourceNamer's own copy rather than holding a second
-    // one - the memory/engine layering RuleBase's own class Javadoc protects does not reach
-    // definitions, so this class taking the dependency is not a layering violation.
+    // Read from the one place that owns the literal rather than held as a second copy. The
+    // layering this project protects keeps the engine package independent, and does not reach
+    // the definitions package, so taking this dependency is not a violation.
     private static final String PACKAGE = ResourceNamer.PACKAGE;
 
     private QueryRunner() {
@@ -121,20 +109,18 @@ public final class QueryRunner {
             }
             return new QueryOutcome.Matched(columns, rows);
         } catch (RuntimeException | StackOverflowError e) {
-            // post-M13 review X2. The patterns compiled; evaluating them against live facts is
-            // what threw - a constraint calling a function that divides by zero, say. Its two
-            // sibling paths in this same class ({@link #runNamed}, {@link #evaluate}) have
-            // always caught exactly this; the ad-hoc path and {@link #matchFacts} did not, so
-            // it reached Shell.execute's own backstop and the author was told their pattern was
-            // a bug in the shell. Reported as a rejection of the pattern they typed instead,
-            // unlocated (there is no line to blame - nothing failed to compile).
+            // The patterns compiled; evaluating them against live facts is what threw - a
+            // constraint calling a function that divides by zero, say. Reported as a rejection
+            // of the pattern the author typed, unlocated, because nothing failed to compile and
+            // there is no line to blame. Without this the author was told their own pattern was
+            // a bug in the shell.
             return new QueryOutcome.Rejected(
                     List.of(evaluationFailure(e, queryName, path)), preamble.lineCount());
         } finally {
-            // Removed always, including when reading the results somehow fails above - the
-            // synthetic resource must never outlive this one call. That promise held only
-            // because RuleBase.flushPropagation stopped throwing (X2): this removal reaches it,
-            // and a throw there left the synthetic resource in the rule base for good.
+            // Removed always, including when reading the results above somehow fails: the
+            // synthetic resource must never outlive this one call. That promise holds only
+            // because the propagation flush no longer throws - this removal reaches it, and a
+            // throw there used to leave the synthetic resource in the rule base for good.
             ruleBase.remove(path);
         }
     }
@@ -306,31 +292,26 @@ public final class QueryRunner {
     }
 
     /**
-     * {@code /eval <expression>}: evaluates {@code expression} once, in the session's type
-     * context, through the identical transient-query mechanism {@link #run} already uses - not
-     * MVEL, which cannot reach a DRL function at all (no loadable class exists for one, even
-     * though {@code KiePackage.getFunctionNames()} reports it).
+     * {@code /eval <expression>}: evaluates the expression once, in the session's type context,
+     * through the same transient-query mechanism {@link #run} uses. Not MVEL, which cannot reach
+     * a DRL function at all - no loadable class exists for one, even though the engine reports
+     * it by name.
      *
      * <p>Wrapped in {@code java.util.Collections.singletonList((Object) (...))} rather than a
-     * bare {@code from (...)} - a bare {@code from} flattens a returned collection into one row
-     * per element (in reverse order) and rejects a {@code void}-returning call outright at
-     * build time. The wrapper closes both: a collection becomes one row holding the list
-     * itself, and a {@code void} call compiles, runs its side effect, and reports no value -
-     * indistinguishable from a genuine {@code null} result, which is `/eval`'s one stated
-     * limitation.
+     * bare {@code from (...)}. A bare {@code from} flattens a returned collection into one row
+     * per element, in reverse order, and rejects a void-returning call outright at build time.
+     * The wrapper closes both: a collection becomes one row holding the list itself, and a void
+     * call compiles, runs its side effect, and reports no value - indistinguishable from a
+     * genuine null result, which is this command's one stated limitation.
      *
      * <p>No preamble beyond the package line: an expression is evaluated in the session's
-     * <em>type</em> context (declared types, functions), never against a particular global.
+     * <em>type</em> context - declared types and functions - never against a particular global.
      *
-     * <p><b>A rejection's own message has the wrapper scrubbed out of it before it leaves this
-     * method (post-M12 review {@code W2}).</b> The wrapper is text <em>this shell</em> injected;
-     * the author typed {@code nosuchthing} and was told about
-     * {@code java.util.Collections.singletonList((Object) (nosuchthing))} and
-     * {@code java.lang.Object.nosuchthing()}. That is the same class of leak {@code US-11b}
-     * closed for {@code /delete}, and the ad-hoc {@code /query} path one method away already
-     * gets right. Only the scaffolding is removed - the compiler's own judgement, and its own
-     * line and column, are passed through exactly as {@code D-6} and {@code DiagnosticMapper}'s
-     * own "messages pass through unchanged" discipline require.
+     * <p><b>The wrapper is scrubbed out of a failure message before it leaves this method.</b>
+     * It is text this shell injected: the author typed {@code nosuchthing} and was told about
+     * {@code java.util.Collections.singletonList((Object) (nosuchthing))} and a method on
+     * {@code java.lang.Object}. Only the scaffolding is removed - the compiler's own judgement,
+     * line and column pass through exactly as they arrived.
      */
     public static EvalOutcome evaluate(RuleBase ruleBase, String expression) {
         int n = SEQUENCE.incrementAndGet();
@@ -351,15 +332,14 @@ public final class QueryRunner {
             Object value = rows.hasNext() ? rows.next().get("$result") : null;
             return new EvalOutcome.Evaluated(value);
         } catch (RuntimeException | StackOverflowError e) {
-            // A function that throws at runtime surfaces here, not as a build failure - the
-            // expression itself compiled fine, but a real function body can throw just as a
-            // rule's consequence can.
+            // A function that throws at runtime surfaces here rather than as a build failure:
+            // the expression compiled fine, but a real function body can throw just as a rule's
+            // consequence can.
             //
-            // post-M13 review X5: W2 scrubbed the wrapper out of this method's OTHER exit only.
-            // A runtime failure still quoted it back - "[Near : {... java.util.Collections
-            // .singletonList((Object) (boom(1))) ....}]", and "In Rule \"$eval$1\"" underneath -
-            // so the fix W2 made for a rejection had to be made a second time, here, for a
-            // failure. Both exits scrub now, and both leave the compiler's own wording alone.
+            // This exit needs the same scrub the rejection exit does. A runtime failure quoted
+            // the whole wrapper back, and named a synthetic rule underneath it, so the fix made
+            // for a rejection had to be made a second time here. Both exits scrub now, and both
+            // leave the compiler's own wording alone.
             String message = e instanceof StackOverflowError
                     ? "evaluating this expression overflowed the stack - check for a function "
                             + "that calls itself without a base case"
@@ -372,20 +352,18 @@ public final class QueryRunner {
         }
     }
 
-    /** {@code /eval}'s own {@code D-10} scaffolding around the author's expression - built once, scrubbed once. */
+    /** The scaffolding {@code /eval} puts around the author's expression - built once, scrubbed once. */
     private static String evalWrapper(String expression) {
         return "java.util.Collections.singletonList((Object) (%s))".formatted(expression);
     }
 
     /**
-     * A runtime evaluation failure, as a {@link RuleBase.BuildFailure} the existing rejection
-     * plumbing can carry (post-M13 review {@code X2}).
+     * A runtime evaluation failure, shaped so the existing rejection plumbing can carry it.
      *
-     * <p>Line {@code 0} on purpose: nothing failed to <em>compile</em>, so there is no line in
-     * the author's own text to point at, and {@code DiagnosticMapper.mapSyntheticQuery} already
-     * degrades an out-of-range line to an unlocated diagnostic rather than inventing a
-     * position - the same rule it applies to an unresolvable import. The message is the
-     * engine's own, minus this class's own synthetic query name and resource path.
+     * <p>Line zero on purpose: nothing failed to <em>compile</em>, so there is no line in the
+     * author's own text to point at, and the mapper already degrades an out-of-range line to an
+     * unlocated diagnostic rather than inventing a position. The message is the engine's own,
+     * minus this class's synthetic query name and resource path.
      */
     private static RuleBase.BuildFailure evaluationFailure(Throwable thrown, String queryName, String path) {
         String message = thrown instanceof StackOverflowError
@@ -396,13 +374,11 @@ public final class QueryRunner {
     }
 
     /**
-     * {@code failures}, each message put through {@link #withoutScaffolding} (post-M12 review
-     * {@code W2}, widened by the post-M13 review's {@code X5}).
+     * {@code failures}, each message put through {@link #withoutScaffolding}.
      *
-     * <p>Every failure reaching a caller of this class was produced while building or
-     * evaluating a resource <em>this class</em> named and wrote, so every one of them can name
-     * scaffolding the author never typed - originally only {@link #evaluate}'s own wrapper, and
-     * as it turned out the synthetic query name and resource path as well.
+     * <p>Every failure reaching a caller of this class was produced while building or evaluating
+     * a resource <em>this class</em> named and wrote, so every one of them can name scaffolding
+     * the author never typed.
      */
     private static List<RuleBase.BuildFailure> withoutScaffolding(List<RuleBase.BuildFailure> failures,
             String queryName, String wrapped, String expression) {
@@ -414,15 +390,13 @@ public final class QueryRunner {
     }
 
     /**
-     * {@code message} with every trace of this class's own scaffolding removed (post-M12 review
-     * {@code W2}, widened by the post-M13 review's {@code X5}): the synthetic query name and
-     * resource path every method here builds and discards, and - for {@link #evaluate} - the
-     * {@code singletonList((Object) (...))} wrapper it puts around the author's expression.
+     * {@code message} with every trace of this class's own scaffolding removed: the synthetic
+     * query name and resource path every method here builds and discards, and - for
+     * {@link #evaluate} - the wrapper it puts around the author's expression.
      *
-     * <p>The boundary is the one {@code W2} drew and {@code D-6} requires: text <em>this shell
-     * injected</em> comes out, the compiler's own wording, line and column stay exactly as they
-     * were. An author who typed {@code /eval boom(1)} is told {@code boom(1): / by zero}, not
-     * about a rule named {@code $eval$1} in a file they never wrote.
+     * <p>The boundary: text <em>this shell injected</em> comes out, and the compiler's own
+     * wording, line and column stay exactly as they were. An author who typed {@code /eval
+     * boom(1)} is told {@code boom(1): / by zero}, not about a rule in a file they never wrote.
      *
      * @param wrapped {@link #evalWrapper}'s own text, or {@code null} when the caller wrapped nothing
      * @param expression the author's own expression, paired with {@code wrapped}
@@ -549,9 +523,9 @@ public final class QueryRunner {
             }
             return new MatchOutcome.Matched(facts);
         } catch (RuntimeException | StackOverflowError e) {
-            // post-M13 review X2, the same gap as {@link #run}'s: /delete, /update and /facts
-            // all address facts through this method, and a constraint that throws while it is
-            // evaluated was reported to the author as an internal error in the shell.
+            // The same gap the ad-hoc path had: /delete, /update and /facts all address facts
+            // through this method, and a constraint that threw while being evaluated was
+            // reported to the author as an internal error in the shell.
             return new MatchOutcome.Rejected(
                     List.of(evaluationFailure(e, queryName, path)), preamble.lineCount());
         } finally {
