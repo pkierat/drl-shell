@@ -44,10 +44,10 @@ is done. `docs/solution-design.adoc` governs how the shell is built — its comp
 decisions `D-1`–`D-22`, the engine constraints `C-1`–`C-25` established by experiment, and a
 summary of the recurring defect shapes seven whole-tree code reviews have found.
 
-Milestones M1–M14 are complete; the project is at `0.9.0`, one release short of `1.0.0`. Two
-behavioral questions are recorded as open in their own story files rather than decided in code:
-what `/reset` should do about a classpath entry deleted from disk mid-session, and whether the
-editor's exit code should abandon an edit.
+Milestones M1–M14 are complete and the project is at `1.0.0`. Two behavioral questions remain
+recorded as open in their own story files rather than decided in code, and `1.0.0` ships with
+them open rather than guessing: what `/reset` should do about a classpath entry deleted from
+disk mid-session, and whether the editor's exit code should abandon an edit.
 
 
 ## Before touching the input layer
@@ -278,11 +278,14 @@ java -jar target/drlshell.jar
 ```
 
 `config/checkstyle/checkstyle.xml` is stock `google_checks.xml` from the checkstyle version the
-pom pins, with the `Indentation` module's widths doubled for this project's four spaces and
-nothing else changed. The existing tree has thousands of findings against it, none of them
-addressed, which is why nothing is bound to a lifecycle phase; the pom's own comment records
-what to change to make it a gate. Upgrading checkstyle means re-extracting `google_checks.xml`
-from the new jar and re-applying that one block.
+pom pins, with two modules changed and nothing else: `Indentation`'s widths doubled for this
+project's four spaces, and `LineLength`'s max raised from 100 to 120. The file's own header
+comment carries the exact values and the one-line diff that re-checks it against stock — keep
+that list in step with the file, since it is the only record of what is local. The existing tree
+still has thousands of findings against this configuration, none of them addressed, which is why
+nothing is bound to a lifecycle phase; the pom's own comment records what to change to make it a
+gate. Upgrading checkstyle means re-extracting `google_checks.xml` from the new jar and
+re-applying those two blocks.
 
 `*Test` runs under surefire, `*IT` under failsafe after packaging. `ShadedJarIT` guards the
 distributable artifact and must not be weakened (P-3).

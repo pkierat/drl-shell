@@ -18,19 +18,25 @@
 
 <!--
     LOCAL COPY. This is google_checks.xml as shipped inside checkstyle 14.1.0, with exactly
-    one deliberate departure: the Indentation module's widths are doubled, so this project
-    indents by four spaces rather than Google's two. Every other module is untouched.
+    two deliberate departures. Every other module is untouched.
 
-    Google's own widths scale as basic:continuation = 1:2, so doubling keeps that ratio
-    rather than only widening the block offset:
+    1. Indentation - widths doubled, so this project indents by four spaces rather than
+       Google's two. Google's own widths scale as basic:continuation = 1:2, so doubling
+       keeps that ratio rather than only widening the block offset:
 
-      basicOffset 2 -> 4    braceAdjustment 2 -> 4    caseIndent 2 -> 4
-      throwsIndent 4 -> 8   lineWrappingIndentation 4 -> 8   arrayInitIndent 2 -> 4
+         basicOffset 2 -> 4    braceAdjustment 2 -> 4    caseIndent 2 -> 4
+         throwsIndent 4 -> 8   lineWrappingIndentation 4 -> 8   arrayInitIndent 2 -> 4
 
-    Refreshing this file after a checkstyle upgrade means re-extracting google_checks.xml
-    from the new jar and re-applying that one block; there is no other local change to carry
-    across. The version to extract from is <checkstyle.version> in pom.xml, and the plugin
-    pins it explicitly so the two cannot drift.
+    2. LineLength - max 100 -> 120, matching the width this codebase was already written to.
+
+    Refreshing this file after a checkstyle upgrade means re-extracting google_checks.xml from
+    the new jar and re-applying those two blocks; there is no other local change to carry
+    across. Keep this list in step with the file - a stock-vs-local diff is one command:
+
+      diff <(unzip -p checkstyle-<ver>.jar google_checks.xml) config/checkstyle/checkstyle.xml
+
+    The version to extract from is <checkstyle.version> in pom.xml, and the plugin pins it
+    explicitly so the two cannot drift.
  -->
 
 <module name="Checker">
