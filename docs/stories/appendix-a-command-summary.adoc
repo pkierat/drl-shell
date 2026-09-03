@@ -1,0 +1,33 @@
+= Appendix A: Command Summary
+:icons: font
+:source-highlighter: rouge
+
+
+[cols="2,3,1",options="header"]
+|===
+| Command | Purpose | Story
+
+| `/help [command]`                         | Command overview or detail                | US-05
+| `/exit`                                   | Dispose the session and quit              | US-02
+| `/reset [--facts]`                        | Clear everything, or only working memory  | US-03
+| `/classpath [add <path>]`                 | Show or extend the session classpath      | US-04
+| `/cancel`                                 | Discard the pending snippet               | US-12
+| `/edit [id]`                              | Open a snippet in `$EDITOR`               | US-13
+| `/eval <expression>`                      | Evaluate an expression; session untouched | US-09
+| `/global <name> = <expr>`                 | Assign a declared global                  | US-11
+| `/globals`                                | List globals with their values            | US-11
+| `/set [<name> <value>]`                   | List or change a shell setting             | US-11a
+| `/insert <value>[; <value>]`              | Construct and insert facts                | US-16
+| `/update <id\|pattern> <value>`           | Replace a fact and notify the engine      | US-17, US-19
+| `/delete <id...\|pattern> [--all]`        | Retract facts                             | US-18, US-19
+| `/facts [id\|type\|pattern]`              | Inspect working memory                    | US-20
+| `/fire [n] \| --agenda-group <g>`          | Run the engine                            | US-21, US-22
+| `/agenda`                                 | List pending activations                  | US-22
+| `/query <name>(args) \| <patterns>`       | Named or ad-hoc query                     | US-23, US-24
+| `/list [--all\|kind\|id]`                 | List snippets                             | US-26
+| `/drop <id\|name>`                        | Remove a definition                       | US-27
+| `/rules [name]`, `/types`                 | Inspect the rule base                     | US-28
+| `/save <file> [ids...] [--force]`         | Export definitions as DRL                 | US-29
+| `/open <file>`                            | Load a `.drl` or a shell script           | US-30
+| `/history [--rerun n]`, `/! n`            | Browse and replay input                   | US-31
+|===

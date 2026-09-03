@@ -1,0 +1,49 @@
+= US-02 End the session
+:icons: font
+:source-highlighter: rouge
+
+Epic A: Session Lifecycle and Environment | Priority: Must
+
+
+[quote]
+____
+*As a* rule author, *I want* to leave the shell explicitly, *so that* I am not left
+guessing whether Ctrl-C discarded something I still needed.
+____
+
+[source,gherkin]
+----
+Scenario: Explicit exit
+  When I type "/exit"
+  Then the session is disposed
+  And the process terminates with exit code 0
+
+Scenario: End of input
+  When the input stream reaches end-of-file (Ctrl-D)
+  Then the shell behaves as if "/exit" had been typed
+
+Scenario: Interrupt does not exit
+  Given a snippet is partially typed
+  When I press Ctrl-C
+  Then the pending snippet is discarded
+  And a fresh "drl> " prompt is displayed
+  And the session, its rule base and its working memory are unchanged
+----
+
+== Implementation notes
+
+=== What shipped
+
+`/exit` is intercepted structurally by `InteractiveDriver`, not dispatched as an ordinary
+command: it has to stop the read loop, which no `Outcome` can express. Ctrl-D reaches the same
+exit through JLine's end-of-file exception.
+
+A script or a pipe needs no `/exit` at all. End of input ends the run, and the exit code
+reports whether any unit failed.
+
+=== Why `/exit` is the only command handled this way
+
+Every other command is reachable through `Shell.execute`, which is what makes it visible to
+`/help`, Tab completion and `/history` for free. `/edit` was nearly given the same structural
+treatment and deliberately was not, because that would have made it the first command whose
+behavior could not be observed through `Shell.execute` alone.

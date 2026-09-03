@@ -1,0 +1,150 @@
+= US-11 Declare and assign globals
+:icons: font
+:source-highlighter: rouge
+
+Epic B: Defining the Rule Base | Priority: Should
+
+
+[quote]
+____
+*As a* rule author, *I want* to declare globals and give them values from the shell,
+*so that* I can exercise rules that collect results or call out to a collaborator.
+____
+
+[source,gherkin]
+----
+Scenario: Declare a global
+  When I type "global java.util.List auditLog"
+  Then the global is registered on the KieBase and confirmed
+  And its value is null until assigned
+
+Scenario: Assign a global
+  When I type "/global auditLog = new java.util.ArrayList()"
+  Then the expression is evaluated and set on the session
+  And the assignment is confirmed with the value's type
+
+Scenario: Inspect globals
+  When I type "/globals"
+  Then every declared global is listed with its type and current value
+
+Scenario: Observe a mutation made by a rule
+  Given a rule whose consequence adds to auditLog
+  When the rule fires and I inspect the global again
+  Then the added element is visible
+
+Scenario: Unassigned global at fire time
+  Given a declared global with no value
+  When a rule that dereferences it fires
+  Then the failure is reported as a rule-execution error naming the global
+  And the session remains usable
+----
+
+NOTE: *The activation is consumed, not merely reported.* "The session remains usable" is exactly
+right, but incomplete on its own: the match that failed is spent. Assigning the global
+afterwards and firing again does not re-match the same fact - the failure report itself must
+say the activation was lost and the fact needs re-inserting or updating, or an author who fixes
+exactly what the error told them to fix sees a bare, unexplained `0` on the next `/fire` and
+reads it as a second, unrelated bug in their own rule
+(`docs/tasks/M5/milestone-a-complete-rule-language.adoc`'s own `<<unassigned>>`).
+
+NOTE: *An unassigned global dereferenced in a constraint, not a consequence, can throw too - and
+does not always fail silently.* A direct null comparison (`auditLog != null`) fails silently, as
+the scenario above implies; a constraint that calls a method on the global
+(`auditLog.size()`) throws `org.drools.mvel.ConstraintEvaluationException`, a type distinct from
+a consequence's own exception. Both shapes are "the session remains usable" - neither corrupts
+working memory - but both must be caught and reported the same way `/fire` already reports a
+consequence's own failure; an early implementation caught only the consequence-side exception
+and let the constraint-side one escape `Shell.execute` uncaught, ending the process. Found and
+fixed characterizing this story's own hazard table, not predicted by it.
+
+NOTE: *Two `global` declarations of one name with conflicting types are silently accepted by the
+engine, and the last one wins* - a rule already compiled against the first declaration keeps
+compiling, then fails at fire time with a wrong-typed or null global, exactly `C-20`'s shape for
+an import, with the opposite fix: a global's binding is not sticky, so this shell closes the
+hazard by always redefining an existing global *by name* (the way redefining a rule or a query
+already works) rather than by refusing the second declaration outright the way `Shell
+.submitImport` must. Two live declarations of one global name never coexist through the real
+shell; the raw engine behaviour when nothing prevents it is measured and pinned separately, in
+`GlobalContractTest`.
+
+== Implementation notes
+
+=== What shipped
+
+`global <type> <name>`, `/global <name> = <expr>` and `/globals`. This was the story that closed
+the last gap in the rule language: every snippet kind has a case now, and the "not supported yet"
+fallback was deleted outright rather than narrowed.
+
+=== Why a global is the expensive construct
+
+A global's own resource is cheap — one line, no need to see another global. But every active rule
+and query resource carries its own copy of the full global set, because a rule cannot see a global
+declared in a sibling resource. So declaring or redefining one means rewriting every rule and
+query resource under a new preamble.
+
+=== Probe the whole batch before mutating anything
+
+A global redefinition that would break a dependent rule is refused before the global's own
+resource changes. Measured directly: redefining `global java.util.List auditLog` to
+`java.lang.String` while a rule calls `auditLog.add(...)` is rejected cleanly as soon as the
+dependent rule's rewrite is attempted.
+
+A naive design that replaced the global live first and then rewrote dependents one at a time
+would leave that one rule's resource permanently stale on exactly this failure — reintroducing
+the "two live resources, conflicting declarations" hazard through the failure path instead of the
+happy one. The whole batch is probed as one candidate overlay first, and nothing commits until
+that probe is clean.
+
+=== What was measured
+
+*Two global declarations of one name with conflicting types are accepted silently, and the last
+one wins.* Rules compiled against the earlier type still compile, then fail at fire time with a
+null global. That is the same shape as the import binding, but with an important contrast: unlike
+an import, a global binding is not sticky, so dropping and re-declaring one genuinely works.
+
+That hazard is closed by construction rather than by a guard: submission always redefines by
+name, so two live resources never simultaneously declare the same global name through the real
+shell. The raw hazard is pinned by a characterization test that reproduces it directly against
+the rule base, with nothing to prevent it.
+
+=== The predicted rejection variant turned out unneeded
+
+The milestone plan expected a new outcome shape for a global type conflict. The existing
+rejection shape already covers it, once diagnostics can be located in a snippet *other* than the
+one just submitted — handed the currently-active snippet directly rather than deriving one from
+the failure's path, because a rejected batch's candidate paths are never installed and looking
+them up would find nothing.
+
+=== The hazard table's first draft had the wrong axis
+
+The plan paired "consequence throws" with "constraint fails silently", as if which half of the
+rule decided the behavior. That is not what decides it. *Whether a method is invoked on the
+possibly-null global* is. A constraint calling a method on it throws; only a direct null
+comparison is genuinely silent.
+
+This was a real uncaught crash, not a documentation lag: the fire path caught only one exception
+type, so the constraint-side failure escaped it, escaped the command, and escaped `Shell.execute`
+entirely. It was reproduced with a real shell before being trusted as real, and confirmed to end
+the process.
+
+Related, and general rather than global-specific: the activation for a fact is discarded on *any*
+thrown consequence, whether or not a null global caused it. The message says so unconditionally
+rather than sniffing the exception text, so an author who fixes exactly what the error told them
+to fix and fires again does not see a bare, unexplained zero.
+
+=== Defects found since
+
+* *A global declared beside an agenda-group rule turned every live fact into a ghost.* The rewrite
+  loop reaches the same session-replacement path a fresh rule submission does, and never read the
+  new handles. Silent, not thrown: the registry's "already known" check compared handles by
+  equality, and two handles from two different sessions can be equal, so the new session's real
+  handle was judged already known and never assigned. Fixed both ways — the loop reads and applies
+  the remap, and the registry de-duplicates by identity.
+* *Dropping a global dropped the snippet and not the global.* See the drop story.
+* *`/global <name> = <expr>` reported a clean assignment against a global that no longer existed,*
+  because it read the engine's own listing, which keeps a dropped global forever. It cross-checks
+  the snippet store now.
+* *A build result was discarded after a probe in three places here.* A probe proving the batch
+  compiles is only as good as capturing what happens when that trust turns out to be wrong. Each
+  commit's result is captured now. This has never been reproduced; the fix is justified by what is
+  already known to be possible on a different path.

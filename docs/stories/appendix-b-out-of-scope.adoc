@@ -1,0 +1,23 @@
+= Appendix B: Out of Scope for v1
+:icons: font
+:source-highlighter: rouge
+
+
+The following are deliberately excluded so that the first version stays small. They are
+recorded here so that the design does not accidentally preclude them.
+
+* *CEP and temporal reasoning* - `@role(event)`, entry points, sliding windows, a
+  pseudo-clock and a `/advance <duration>` command. The session uses a realtime clock.
+* *Persisting working memory* - `/save` writes DRL only. Restoring a populated session
+  is done by re-running a shell script (US-35).
+* *Truth maintenance inspection* - logical insertions work as the engine implements
+  them, but there is no `/why` command explaining why a fact or activation exists.
+* *Decision tables and DMN* - spreadsheet, DSL/DSLR and DMN resources are not loadable.
+* *Multiple concurrent sessions* - one `KieSession` per shell process.
+* *Remote attach* - inspecting a running application's session over the network.
+* *Rule-level debugging* - breakpoints, stepping into a consequence.
+* *Launch via JBang* - `jbang drlshell@<org>`, discarded from US-32 (M7). Its blocker
+  is publication, not code: it needs a published JBang catalog entry, a distribution action
+  outside this project's own repository, unlike `--drl`/`--classpath`/`-f`, which US-32
+  already ships. Revisit if this project ever publishes a catalog entry; nothing in
+  `DrlShell`'s own startup composition precludes it.

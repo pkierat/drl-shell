@@ -1,0 +1,127 @@
+= US-35 Run a script non-interactively
+:icons: font
+:source-highlighter: rouge
+
+Epic F: Ergonomics and Delivery | Priority: Should
+
+
+[quote]
+____
+*As a* rule author, *I want* to run a session from a file or a pipe, *so that* I can
+keep a reproducible scenario in version control and run it from CI.
+____
+
+[source,gherkin]
+----
+Scenario: Run a script file
+  When I run "drlshell -f scenario.dsh"
+  Then each line is executed in order, without a prompt or banner
+  And normal output goes to standard output
+  And the process exits 0 when every line succeeded
+
+Scenario: Read from a pipe
+  When input is piped on standard input and the terminal is not interactive
+  Then the shell runs in the same non-interactive mode
+
+Scenario: Failure is signalled
+  Given a line fails to compile or a rule throws
+  Then the error goes to standard error, naming the file and line
+  And execution stops at the first failure unless "--keep-going" is passed
+  And the process exits with a non-zero status
+
+Scenario: Comments and blank lines
+  Then lines starting with "//" or "#" and blank lines are ignored
+
+Scenario: Interactive-only commands degrade cleanly
+  When a script uses /edit or /history
+  Then the command is skipped with a warning rather than hanging on input
+----
+
+[source,text]
+----
+$ cat scenario.dsh
+declare Person name : String; age : int; end
+rule "adult" when $p : Person(age >= 18) then System.out.println($p.getName()); end
+/insert Person(name = "Ann", age = 30)
+/fire
+/query Person($n : name)
+
+$ drlshell -f scenario.dsh && echo OK
+Ann
+1 rule(s) fired: "adult" 1
+ $n
+ "Ann"
+1 row(s)
+OK
+----
+
+.An amended scenario, split into its own story - read both halves
+[NOTE]
+====
+*What this story originally asked for.* "Machine-readable output - when `--format json` is
+passed, query results and command outcomes are emitted as JSON for downstream tooling" - one
+line among six, written as if it were this story's own small addition.
+
+*Correction, M6.* It is not small. `Outcome` is a sealed interface of over sixty record
+variants by the time this story is built, and `docs/constitution.adoc`'s `P-11` requires
+machine-readable output to be *versioned or additive only* from the moment it ships - once a
+JSON shape is public, changing it breaks whatever CI pipeline depends on it. Designing that
+shape, for every variant, and committing to its stability, is a story in its own right, not a
+flag bolted onto this one.
+
+*What replaced it.* `US-35a`, immediately below. This story's own remaining scope - running a
+script or a pipe non-interactively, with the right exit status and the right stream for each
+kind of output - needs nothing from it and is complete without it.
+====
+
+NOTE: *"Interactive-only commands degrade cleanly" is now proven, not merely reachable.*
+Both examples it names exist (`/history`, `US-31`; `/edit`, `US-13`), and `/edit` is what
+made the scenario testable - proved at `ScriptDriverTest` rather than a new feature file,
+since this story's own scope was never reachable through `ShellFixture` either
+(`docs/tasks/M7/us-13.adoc`'s own "Why no Cucumber feature file"). Reported as
+`Outcome.NoOp` (a warning), never a failure-shaped `Outcome` - this story's own "execution
+stops at the first failure unless `--keep-going`" would otherwise halt a script on the very
+command this scenario says must not even count as one.
+
+== Implementation notes
+
+=== What shipped
+
+`-f <script>` and a piped standard input. This closed the one principle this project was violating
+outright: `drlshell -f scenario.dsh` used to hang forever.
+
+Script mode is the interactive driver's sibling, not a flag on it — no terminal, no line reader, no
+banner, no prompt. It drives the same replay primitive `/open` already built.
+
+=== A test-harness fact that invalidated three existing tests
+
+A subprocess's standard input is always a pipe, never a real tty, so *every* subprocess test now
+runs non-interactively — including three written before this story that fed `/exit` and checked for
+a banner or a prompt. Those were never really testing interactive mode; they were testing the bug
+this story fixes, since piped input used to reach the interactive driver regardless of whether
+anyone was there to read a prompt. They were fixed forward rather than preserved, re-pointed at the
+non-interactive behavior they now exercise, where there is no banner, no prompt, and `/exit` is
+unnecessary because end of input ends a script on its own.
+
+Genuine interactive-terminal behavior is not testable at the subprocess level at all. Only
+unit-level checks reach it.
+
+=== Detecting non-interactive mode
+
+Once, by asking whether the terminal is a dumb one, measured before this shipped rather than
+assumed. `-f` needs no terminal at all — it reads a named file, never standard input — so it skips
+building one entirely, which closes the actual defect rather than guarding around it.
+
+=== A script line that would ask a confirmation is refused outright
+
+Measured and fixed: before this, a pending confirmation resolved on whatever the *next* submitted
+line said, so a script containing two `/save`s to the same existing path would silently answer the
+first with the second — reinterpreting the script rather than running it. Disabling confirmations
+is opt-in and only script mode asks for it, so interactive behavior is unchanged.
+
+=== A general failure signal
+
+The preceding story had named this and deliberately deferred it; it was built here because script
+mode is the caller that actually needs it. It is a default method answering "not a failure",
+overridden on every outcome already rendered as a never-suppressed error — deliberately not an
+exhaustive switch, so a future variant answers "not a failure" until taught otherwise.

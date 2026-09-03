@@ -1,0 +1,94 @@
+= US-25 Read results as a table
+:icons: font
+:source-highlighter: rouge
+
+Epic D: Querying | Priority: Must
+
+
+[quote]
+____
+*As a* rule author, *I want* query output that is easy to read in a terminal, *so that*
+I can scan many rows without reformatting anything by hand.
+____
+
+[source,gherkin]
+----
+Scenario: Aligned columns
+  Given a query returns several rows
+  Then columns are aligned, headed by the bound variable names, in declaration order
+  And values are rendered compactly, strings quoted and nulls shown as "null"
+
+Scenario: Empty result
+  Then the shell prints "0 row(s)" and the column headers, and no table body
+
+Scenario: Wide values
+  Given a value is too wide for the terminal
+  Then it is truncated with an ellipsis
+  And "/query --wrap" or "/query --vertical" shows it in full
+
+Scenario: One row per record
+  When I pass "--vertical"
+  Then each row is printed as "column: value" lines separated by a blank line
+
+Scenario: Deterministic ordering
+  When I run the same query twice against unchanged working memory
+  Then the rows appear in the same order both times
+----
+
+NOTE: *Flag placement.* A flag, when present, is `/query`'s argument's leading token -
+`"/query --wrap <patterns>"`, `"/query --vertical <patterns>"` - the same position
+`"/reset --facts"` already uses for a leading option. Not trailing: patterns are free-form DRL
+and may contain anything after the first token, so a flag appearing after them would be
+ambiguous with pattern text. `--wrap` and `--vertical` are mutually exclusive; both together
+is refused with a located error naming the conflict, never "last one wins". Neither flag
+changes how the ad-hoc query itself is compiled or matched - only how `TextRenderer` lays out
+what `QueryRunner` already found.
+
+NOTE: *Table width.* Read from the real terminal (`Terminal.getWidth()`), the same way the
+shell already decides whether colour is enabled (`US-36`) - never a `/set table.max-width`
+override, since `US-11a` is not built in this milestone. A terminal reporting width `0` (a
+dumb terminal, or output piped to a file) falls back to a fixed default of `80`.
+
+NOTE: *Truncation is per value, not per table.* "A value is too wide for the terminal" is
+read literally: a single rendered cell longer than the table width is shortened to
+`width - 3` characters plus three ASCII dots, `"..."` - this project's plain-ASCII register,
+the same one the diagnostic caret already uses. Column widths are never redistributed to
+squeeze a table narrower than its columns' combined width; only an individual overlong value
+is shortened. `--wrap` renders every value in full at the cost of a line the terminal itself
+must wrap; `--vertical` renders every value in full because its own layout has no column
+width to exceed.
+
+NOTE: *Empty result under each layout.* The default and `--wrap` layouts print the column
+headers, then `"0 row(s)"`, exactly as the "Empty result" scenario states. `--vertical` has no
+header row of its own - each row already carries its own column names beside its values - so
+an empty result there is `"0 row(s)"` alone.
+
+See `docs/tasks/M1/us-25.adoc` for the task breakdown that built the above.
+
+== Implementation notes
+
+=== What shipped
+
+The four things the ad-hoc query story explicitly deferred: wide-value truncation, `--wrap` and
+`--vertical`, the exact empty-result wording, and deterministic row order.
+
+Flags are the argument's *leading* tokens, not trailing ones: patterns are free-form DRL that may
+legitimately contain anything after the first token, which would make a trailing flag ambiguous
+with pattern text. Both flags may appear, in either order, so each leading token is stripped in a
+loop rather than checked once at a fixed position. Giving both is refused by name rather than
+resolved as "last one wins", which would silently discard half of what the author typed.
+
+=== What was measured
+
+Row ordering is deterministic across two runs against unchanged working memory, and stable under
+both engine profiles — though the two profiles do not agree with each other on the order, which is
+why the test pins stability rather than a particular order.
+
+The terminal-width fallback, for a dumb or absent terminal reporting width zero, was confirmed
+against a real dumb terminal rather than assumed from documentation.
+
+=== What was deliberately not generalized
+
+The rendering stays `/query`'s own rather than being generalized to `/facts` ahead of a second
+caller. No pre-existing `/query` output changed meaning for a case no story before this one
+exercised.

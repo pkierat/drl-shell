@@ -1,0 +1,86 @@
+= US-07 Declare fact types
+:icons: font
+:source-highlighter: rouge
+
+Epic B: Defining the Rule Base | Priority: Must
+
+
+[quote]
+____
+*As a* rule author, *I want* to declare fact types inline, *so that* I can prototype
+rules before any Java classes exist.
+____
+
+[source,gherkin]
+----
+Scenario: Declare a type
+  When I enter a complete "declare ... end" block
+  Then the type is generated and confirmed with its field list, in declaration order
+  And the type is registered in the rule base under its declared name
+  And an instance of it can be constructed, with its fields set, through the generated
+      type itself, independently of any other command
+
+Scenario: Declare with metadata
+  When the declaration carries annotations such as @role or @key
+  Then the annotations are honoured by the generated type
+
+Scenario: Extend a declared or imported type
+  When I declare a type with "extends"
+  Then the supertype is resolved from declared types and imports
+  And an unresolvable supertype is reported as an error
+
+Scenario: Redeclaring a type is a type change, not an edit
+  Given a type Person has already been declared
+  When I declare Person again, in any way
+  Then the type is regenerated and registered as before
+  And any working memory of the previous generation is handled as US-14 specifies, which
+      retracts and lists rather than migrating - see that story for the full behaviour
+----
+
+[source,text]
+----
+drl> declare Person
+...>     name : String
+...>     age  : int
+...> end
+Declared type Person(name: String, age: int)
+----
+
+== Implementation notes
+
+=== What shipped
+
+`declare … end`, installed as its own resource. This was the first story to deliver behavior a
+user can observe, and it forced the whole spine of the design into existence: the execute-to-
+outcome path, input classification, the snippet store, the rule base's two-phase commit,
+diagnostic mapping and text rendering. The smallest problem that needs all of it.
+
+=== The story text needed amending first
+
+The first scenario ended `And it can be used in /insert and in patterns`. Neither `/insert` nor
+patterns existed when this work finished, so the story could not honestly be reported done. The
+engine-level claim — the type is registered, its field list and order are as declared, an
+instance can be created — stayed here. The command-level claim moved to the insert and rule
+stories, where it is actually exercised.
+
+=== Engine behavior this story had to work around
+
+* *Rewriting a declared type's resource is destructive even when the new text is byte-identical.*
+  The generated class is regenerated, and existing facts of that type stop matching. The resource
+  is therefore never rewritten unless the declaration actually changed.
+* *Comparing class identity does not detect this.* `FactType.getFactClass()` conceals the
+  regeneration, so it must never be used to decide whether facts need migrating.
+* *A clean incremental result does not mean the snippet compiled.* There is a second error
+  channel, read after promotion, so installing a snippet needs a compensating rollback.
+
+=== Deviation from the constitution
+
+Phase one moved from an incremental build to a fresh whole-project build on every attempt. The
+original design did not anticipate that. It trades per-submission build cost for correctness,
+and the cost was measured rather than assumed.
+
+=== Defects found since
+
+A valid rule was refused because a comment or a string literal in its consequence happened to
+contain `declare X extends Y`. The extends-clause pre-check scanned raw text. It now scans a
+view with comments and literals masked out.

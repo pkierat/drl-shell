@@ -1,0 +1,96 @@
+= US-35a Emit machine-readable output
+:icons: font
+:source-highlighter: rouge
+
+Epic F: Ergonomics and Delivery | Priority: Could
+
+
+[quote]
+____
+*As a* rule author, *I want* `--format json` to make every command's outcome and every
+query's results machine-readable, *so that* a CI pipeline or a downstream tool can consume
+what this shell did without scraping its terminal-formatted text.
+____
+
+[source,gherkin]
+----
+Scenario: Machine-readable output
+  When "--format json" is passed
+  Then query results and command outcomes are emitted as JSON for downstream tooling
+----
+
+NOTE: Split out of `US-35` (see that story's own amendment note) once `Outcome`'s own size -
+sixty-plus sealed variants, each needing a stable, `P-11`-committed shape - made it clear this
+was never a one-line addition. Priority `Could`, unlike `US-35`'s own `Should`: nothing else in
+this document depends on it, and `US-35`'s worked example already shows a script's plain-text
+output is usable by a caller that only needs an exit status, which is most of what CI actually
+needs. Deliberately left unscoped beyond the one scenario the original text already had - the
+shape of a JSON `Outcome` encoding is this story's own design work, not something to pre-judge
+here.
+
+NOTE: *The shape, decided.* `docs/tasks/M7/milestone-a-shell-you-can-live-in.adoc`'s own
+`<<json>>` decision named two candidates and left the choice to this story: one JSON shape per
+`Outcome` variant (`P-11` then freezes fifty-nine of them forever), or a small versioned
+envelope with a documented core and a generic tail. The envelope was built: every `Outcome`
+gets `{"v":1,"ok":…,"kind":…,"message":…}` - `message` is the identical text a text-format run
+would print, always present regardless of `--quiet` (a downstream consumer needs one object per
+line, deterministically; `--quiet` is a text-formatting nicety with nothing to say about
+structured output). A stated, documented subset carries real structured fields on top:
+`QueryResult` (this story's own named example), every `/fire`-shaped outcome (`RulesFired`,
+`FireFailed`, `AgendaGroupFired`, `AgendaGroupFireFailed` - the other primary machine-actionable
+signal), and `Rejected` (the primary failure diagnostic a CI pipeline needs a line/column from).
+Every other variant is left to the envelope alone, named as such rather than silently - the
+milestone plan's own "not acceptable" clause, met by stating the boundary rather than letting a
+future reader discover it by omission. `docs/solution-design.adoc`'s own `D-12` is corrected in
+place to match.
+
+== Implementation notes
+
+=== What shipped
+
+`--format json`, emitting one compact JSON object per line — the standard shape for a stream a
+downstream tool consumes incrementally, which script mode, an unbounded sequence of lines, cannot
+produce as one array closed only at the very end.
+
+=== A versioned envelope with a documented core and a generic tail
+
+Not one JSON shape per outcome variant. The design had assumed the exhaustive per-variant shape,
+written when there were roughly a dozen outcomes. At fifty-nine, freezing every one of them as a
+public contract the moment this shipped was a cost with no caller asking for it.
+
+Every outcome gets a version, an ok flag, a kind and a message, where the message is the identical
+text the terminal renderer would print. A documented, *stated* subset carries real structured
+fields on top: query results (the story's own named example), every fire-shaped outcome (the other
+primary machine-actionable signal, whose per-rule breakdown a rendered string would lose), and a
+rejection (the primary failure diagnostic a pipeline needs a line and column from).
+
+Every other variant, including the two that wrap another one, gets the envelope alone — named as
+such rather than silently.
+
+It is written by hand rather than with a JSON library: the value tree this ever produces is a fixed
+set of JDK types, so a short recursive writer covers it with no reflection and no dependency.
+
+=== The message is never suppressed by `--quiet`, by construction
+
+The only suppression path is gated on one flag, and JSON always renders with it off, so suppression
+is unreachable rather than merely unlikely — confirmed directly against the shipped jar rather than
+only reasoned about. A downstream tool needs one object per line deterministically, and `--quiet`'s
+reason to exist has nothing to say about that.
+
+=== Adding a parameter without touching every call site
+
+Both drivers gained a defaulting constructor overload rather than a new required parameter. Every
+pre-existing production and test call keeps meaning exactly what it always meant; only the two real
+callers pass the format explicitly.
+
+`--format`'s validation runs before even the script file's readability check: neither needs a shell,
+but this needs nothing at all, not even a filesystem call. An out-of-range value gets a plain
+stderr message and exit code 2, matching the missing-file shape rather than a usage banner, which
+is reserved for a genuinely *unknown* option — a different claim from a known option's bad value.
+
+=== Defects found since
+
+The rendered-message lookup threw on an empty render, justified by a claim that is false: the text
+renderer has a second empty path with nothing to do with `--quiet`. It is unreachable today only
+because of a three-class chain nobody wrote down, and it sits on the render path, *after*
+`Shell.execute` returns, where the backstop cannot reach. Degraded to an empty string.

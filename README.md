@@ -7,7 +7,7 @@ Two documents govern the project:
 | Document | Authority |
 | --- | --- |
 | [`docs/constitution.adoc`](docs/constitution.adoc) | How work is done — binding principles, compliance checklist, amendment procedure. |
-| [`docs/user-stories.adoc`](docs/user-stories.adoc) | What the shell does — stories `US-01` … `US-36` with acceptance criteria. Source and tests cite these ids. |
+| [`docs/stories/index.adoc`](docs/stories/index.adoc) | What the shell does — stories `US-01` … `US-36` with acceptance criteria. Source and tests cite these ids. |
 | [`docs/solution-design.adoc`](docs/solution-design.adoc) | How it is built — components, key decisions, and the Drools constraints established by experiment. |
 
 [`CLAUDE.md`](CLAUDE.md) points AI coding agents at both. This README explains how to
@@ -38,9 +38,9 @@ java -jar target/drlshell.jar
 
 ```
 docs/constitution.adoc                  binding development principles
-docs/user-stories.adoc                  behavioural specification
+docs/stories/                           one file per story: specification and
+                                        implementation notes, grouped by epic
 docs/solution-design.adoc               architecture and design decisions
-docs/tasks/                             per-story task plans (working material)
 CLAUDE.md                               agent entry point
 pom.xml
 src/main/java/                          shell implementation
@@ -54,7 +54,7 @@ src/test/resources/junit-platform.properties
 ## Rule engine dependency
 
 The engine is contributed by a Maven profile, because the two candidate compilation
-strategies (`docs/user-stories.adoc`, Appendix C.2) cannot both be on the classpath:
+strategies (`docs/stories/index.adoc`, Appendix C.2) cannot both be on the classpath:
 
 | Profile | Activation | Engine |
 | --- | --- | --- |

@@ -1,0 +1,286 @@
+= US-14 Redefine an existing snippet
+:icons: font
+:source-highlighter: rouge
+
+Epic B: Defining the Rule Base | Priority: Must
+
+
+[quote]
+____
+*As a* rule author, *I want* to retype a rule or type to correct it, *so that* I can
+iterate on a definition while keeping the facts I have already set up.
+____
+
+[source,gherkin]
+----
+Scenario: Redefine a rule
+  Given a rule "adult" exists and facts are in working memory
+  When I define a rule named "adult" again
+  Then the old rule is replaced, not duplicated
+  And the shell reports that the rule was replaced
+  And all facts remain in working memory
+  And the next /fire uses the new rule
+
+Scenario: Redefine a fact type
+  Given a declared type Person with Person facts in working memory
+  When I redeclare Person in any way
+  Then every fact of that type is retracted
+  And each retracted fact is listed in the notation /insert accepts, so it can be
+      re-inserted by copying it back
+  And the shell states that a type change invalidates facts of that type
+  And the session stays consistent with the new definition
+
+Scenario: A genuine redefinition costs every declared type's facts, not only the one named
+  Given declared types Person and Order, with facts of both in working memory
+  When I redeclare Person with an actual change
+  Then facts of Order are retracted too, and listed the same way Person's are
+  And the shell states that a type change invalidates them, the same wording either type uses
+
+Scenario: The shell never invents a fact value
+  When a redeclaration adds a field
+  Then the shell does not migrate existing facts by defaulting the new field
+  And it retracts and lists them instead, leaving the values to me
+
+Scenario: Re-import the same type
+  When I import a type that is already imported
+  Then the import is recorded again, superseding the earlier snippet
+  And nothing about what that simple name means changes
+
+Scenario: Rebind a simple name to a different type
+  When I import a different type under the same simple name
+  Then the shell refuses, naming both types and the earlier snippet
+  And what the simple name means is unchanged
+  And the shell states that a simple name can be bound only once in a session,
+      and that a fresh session is what rebinds it
+
+Scenario: History is retained
+  Given a snippet has been redefined
+  When I type "/list --all"
+  Then superseded versions are shown as overwritten, in order
+
+Scenario: A broken redefinition costs nothing
+  Given a declared type Person with Person facts in working memory
+  When I redeclare Person with a snippet that does not compile
+  Then the redefinition is rejected and the previous Person definition remains in force
+  And every fact of every declared type is still in working memory
+  And each is still readable through its handle and still matched by the rules
+  And the error is the ordinary compilation diagnostic, with nothing said about lost facts
+
+Scenario: The two builds disagree
+  Given a redeclaration that compiled cleanly when tried off to the side
+  When the live rule base rejects the very same content
+  Then the facts of every declared type are retracted and listed for re-insertion
+  And the shell states plainly that this command could not fully honor its usual guarantee
+      that a rejected snippet leaves working memory untouched
+----
+
+[source,text]
+----
+drl> rule "adult"
+...> when
+...>     $p : Person(age >= 21)
+...> then
+...>     System.out.println($p.getName() + " may drink");
+...> end
+Replaced rule "adult"  [snippet 6, was snippet 4]. 4 fact(s) preserved.
+
+drl> declare Person
+...>     name  : String
+...>     age   : int
+...>     email : String
+...> end
+Replaced type Person  [snippet 7, was snippet 2].
+Retracted 2 Person fact(s) - a type change invalidates them:
+  Person(name = "Ann", age = 31)
+  Person(name = "Bob", age = 12)
+Copy the values above to re-insert them.
+----
+
+NOTE: A rule, query or function may be redefined freely with working memory intact. A
+*type* may not: the engine regenerates the class, and facts of the previous generation
+stop matching without any error being raised. Rather than manage that by guessing at
+migrated values, the shell retracts and shows you what it retracted.
+
+.An amended scenario: an import cannot be rebound, and the engine will not say so
+[NOTE]
+====
+*What this story originally asked for.* "Redefine an import - when I import a different type
+under the same simple name, the later import wins and the shadowing is reported." That reads
+naturally, and it is how `import` behaves in a Java source file, where the file is recompiled
+from scratch every time.
+
+*Correction, `US-06`.* A session is not recompiled from scratch. `solution-design.adoc`'s
+`C-20`, measured: the `KieContainer` records every simple name an import has ever bound and
+never clears that record, so a second import binding the same name to a different type cannot
+win. It is worse than merely not winning - both imports install silently, and the failure
+surfaces later, against whatever *rule* first uses the name: `The import java.awt.List collides
+with another import statement`. Replacing the first import's resource does not rebind. Nor does
+removing it, though removing does stop the name resolving at all. Nor does putting the import in
+the rule's own resource.
+
+*What replaced it.* Two scenarios. Re-importing the *same* type is ordinary supersession and
+changes nothing about meaning - that much of "the later import wins" survives. Rebinding a name
+to a *different* type is refused outright, immediately, naming both types, before the engine
+can accept it and mislead the author about where the problem is. A fresh session rebinds; this
+is the same escape hatch `C-18` forced on `/classpath add`, and for the same reason - an
+irreversible session-level commitment is worth refusing rather than half-honouring.
+
+*The deliberate deviation this records.* `D-6` says the shell does not second-guess the
+compiler, and this pre-check does exactly that. It is justified by the compiler's own behaviour
+here being deferred and misattributed rather than wrong: it blames a rule the author has just
+written for an import they wrote earlier. Everywhere the engine reports a problem accurately -
+an unresolvable import, for instance - the shell still defers to it and only improves the
+wording.
+====
+
+NOTE: *"Redefine a rule"* - "all facts remain in working memory" - is not this story's own
+build: it already shipped with `US-08`'s own rule-redefinition work
+(`ShellTest.RuleRedefinitionRegression`, `define-rules.feature`), true by construction since a
+rule redefinition never touches working memory at all. This story's actual remaining scope is
+the *type* half alone.
+
+NOTE: *Why "facts of other types are untouched" was dropped, not merely reworded.*
+`solution-design.adoc`'s `C-14`, found preparing this story, measures that a *genuine* change
+to any `declare` resource regenerates every currently declared type's class, not only the one
+named - the engine's own `RuleBase.replace` rebuilds the whole rule base from scratch on every
+submission (forced by `C-8`), and that rebuild is what regenerates every type, unrelated ones
+included. A byte-identical redeclaration, or adding a brand-new type or rule, does not have
+this effect - only a genuine change to an existing `declare` does. No way to narrow this within
+the engine's own API was found (`C-14`'s own investigation), so the shell retracts every
+declared type's facts on any genuine redefinition, not only the redefined type's - the new
+scenario above. Costlier than the story originally scoped, and shipped anyway rather than
+silently leaving the contradiction between the old scenario line and the shipped jar
+unresolved.
+
+[NOTE]
+====
+*A declared deviation from `P-6`, narrowed by amendment - read both halves.* As
+shipped in `0.2.0`, a type redefinition that failed to compile still cost the facts of every
+declared type, because they had to be retracted *before* the redefinition was attempted:
+`solution-design.adoc`'s `C-13`, found preparing this story, shows that retracting *after* a
+failed attempt is a silent no-op, not a safety net, and there is no way to know in advance
+whether a `declare` resource will compile without regenerating the type it defines (`C-6`), so
+"validate, then retract" was not available. `solution-design.adoc`'s `D-5` amendments record
+the decisions and the alternatives weighed against each.
+
+*Correction, M4.* "Validate, then retract" *is* available - just not in the live rule base. A
+second rule base built off to the side compiles the candidate redeclaration against the same
+content and answers the question destructively in a place where destruction costs nothing;
+only once it answers *yes* does the live session retract anything. Measured while planning M4
+(`docs/tasks/M4/milestone-a-replaceable-session.adoc`): two rule bases coexist without
+disturbing one another, and a candidate build costs ~480 ms at 1 `declare` + 21 rules. The
+first scenario above is therefore replaced - a broken redeclaration now costs nothing - and
+the deviation survives only in the second one, for the single path where the two builds could
+still disagree. It is kept rather than deleted because deleting it would rest the `P-6`
+promise on an assumption instead of a test; a test must prove the two builds agree, and this
+scenario says what happens if one day they do not.
+
+This narrows, but does not contradict, `US-15`'s own blanket promise that a rejected snippet
+leaves "the previous KieBase, its rules and all facts" untouched: that promise now holds for
+every snippet kind unconditionally, except on the disagreement path above - and the shell says
+so plainly rather than leaving it undescribed (`P-7`).
+====
+
+NOTE: *What this story deliberately did not change with that correction.* Preserving the facts
+across a *successful* redefinition - reconstructing them into the candidate rule base and
+swapping it in whole - is a different story, not a consequence of this one. It would
+contradict the "Redefine a fact type" and "The shell never invents a fact value" scenarios
+above and re-open Appendix C item 4: a fact reconstructed into a type that has gained a field
+carries exactly one value its author never wrote. Measured alongside the above: a swapped-in
+session also arrives with a fully loaded agenda and renumbered fact handles
+(`solution-design.adoc` `C-19`). A successful redeclaration therefore still retracts and lists,
+exactly as the scenarios above describe.
+
+NOTE: The transcript above renders a fact's fields with spaces around `=`
+(`Person(name = "Ann", age = 31)`) and a trailing period after `Replaced type Person  [snippet
+7, was snippet 2].` - neither matches the actual, already-tested rendering this story's own
+`/insert`-notation echo reuses unchanged (no spaces, no trailing period). The rule
+transcript's own "4 fact(s) preserved" line is likewise aspirational: no scenario above asks
+for a count, and none is built - a rule redefinition preserves working memory by never
+touching it, which needs no announcement.
+
+== Implementation notes
+
+=== What shipped
+
+Redefinition by name for every construct kind, and the retraction sweep a declared type's
+redefinition needs.
+
+=== The defect this story closed
+
+Redeclaring a type with facts in working memory silently destroyed them: `/facts` reported no
+facts while the engine's own count disagreed, rules stopped matching, and the shell reported
+success.
+
+=== Engine behavior that shaped it
+
+* *A stale fact handle cannot be retracted.* After a declared type's resource is replaced,
+  deleting a fact of that type returns normally and does nothing. So every live fact of every
+  declared type is collected, rendered and retracted *before* the replace is attempted, never
+  after.
+* *A genuine change regenerates every declared type's class, not only the one changed.* This was
+  found mid-implementation and was not anticipated by the plan. It forced the scope to expand from
+  "retract the redefined type's facts" to "retract every declared type's facts", and the story
+  gained a scenario for it. A byte-identical redeclaration, or adding a brand-new type or rule,
+  does not have this effect.
+
+=== A deviation that was later retired
+
+For a time this story carried a stated deviation from "failure never corrupts session state": a
+redefinition that failed to compile had already retracted facts by the time the failure was known.
+It was reachable only when a redefinition failed *and* facts of some declared type existed, and a
+test pinned that boundary directly.
+
+It is now closed. A broken redefinition costs nothing: the redeclaration is built into a second,
+throwaway file system first — no container, nothing promoted — and the probe runs *before* the
+forced retraction rather than after. A rejected probe returns an ordinary rejection with nothing
+touched. The extends-clause check runs inside the probe too, or a broken extends clause would
+throw there exactly as it would on the live path.
+
+The failure outcome for "the probe agreed and the live build did not" survives, narrowed to
+exactly that case. That disagreement was measured, not found: no trigger was reproduced for a
+plain declaration with today's construct set, because the one confirmed gap between the two build
+phases needs two resources added to a live container at different times, which a single
+content-overlay redefinition never does. The story's own honesty requirement — that a test must
+prove the two builds agree — is met by a probe test rather than by a forced counter-example, and
+the acceptance feature says in its own header why the disagreement scenario is not independently
+transcribed rather than silently dropping it.
+
+=== Designs considered and rejected
+
+* *A compensating rollback* — more machinery, and it still could not preserve the original fact
+  ids without weakening the registry's tested monotonic guarantee.
+* *Refusing the redefinition outright while facts exist* — cheapest, but it turns a one-step
+  scenario into two steps even when the redefinition would have succeeded.
+
+=== Defects found since
+
+*Every construct kind used to supersede every other kind that shared its name.* The active-by-name
+lookup was kind-agnostic, and all five submission paths used it to decide whether a submission is
+a redefinition. So `rule "Person"`, typed in a session with a declared type `Person`, removed that
+type's resource, reported `Replaced rule "Person"`, and left its live fact rendering with every
+field gone — and without running the retraction sweep, which lives in a method that path never
+reaches. Four directions reproduce it, and `/list` hides the victim, so the author cannot see what
+happened.
+
+Fixed by giving each kind a name space. Of the ten kind pairs, only two genuinely collide:
+rule/query, because the engine's rule listing includes queries, and declare/function, because a
+DRL function compiles to a holder class named after the function. The other eight coexist. The
+rule the fix encodes: *the shell supersedes a name exactly when the engine refuses to let two
+definitions of it coexist, and never otherwise.*
+
+The five supersession sites were not the whole fix, and this is the part worth remembering. The
+lookup had four *other* callers, each resolving a name whose kind it already knew, and each correct
+only *because* the defect made cross-kind coexistence impossible. Scoping supersession alone would
+have introduced three new defects: `/drop rule "Foo"` answering with a type and reporting no such
+snippet, `/rules "Foo"` printing a type's source as a rule's detail, and `/query big()` falling
+through to the ad-hoc path with a resolution error. When a lookup is narrowed, every caller that
+was relying on it being wide has to move with it, including the ones the finding did not name.
+
+The first measurement for this was also wrong, and for an instructive reason: a cold whole-project
+build of `declare Foo` beside `function int Foo(int)` compiles clean, while installed one at a
+time into a live container the engine refuses the pair. Nothing about the cold probe looked
+suspicious; the wrong answer was caught only because a shell-level test built on it failed. A cold
+build is not a measurement of anything the live path does, and the characterization test now pins
+the discrepancy in the same file as the live measurements so the cheap probe cannot be repeated
+without contradiction.

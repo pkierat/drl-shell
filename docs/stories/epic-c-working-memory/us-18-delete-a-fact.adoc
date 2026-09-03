@@ -1,0 +1,77 @@
+= US-18 Delete a fact
+:icons: font
+:source-highlighter: rouge
+
+Epic C: Working Memory | Priority: Must
+
+
+[quote]
+____
+*As a* rule author, *I want* to retract a fact, *so that* I can check that rules stop
+matching once the fact is gone.
+____
+
+[source,gherkin]
+----
+Scenario: Delete by fact handle id
+  When I type "/delete $2"
+  Then the fact is retracted and the deletion is confirmed with the fact's summary
+  And the id is not reused
+
+Scenario: Delete several handles
+  When I type "/delete $1 $3"
+  Then both facts are retracted and each is confirmed
+
+Scenario: Delete everything
+  When I type "/delete --all"
+  Then working memory is emptied and the number of retracted facts is reported
+  And all definitions remain in force
+
+Scenario: Reject an unknown handle
+  When I reference an id that is not live
+  Then an error is reported and no other fact is affected
+----
+
+NOTE: *"Delete several handles"* - this and the "reject an unknown handle" scenario compose:
+a multi-id `/delete` validates every id first and mutates nothing until every one resolves,
+the same all-or-nothing discipline `US-16`'s own multi-insert already established for `;`.
+One unknown id among several therefore rejects the whole command, retracting none of the
+others - not a partial delete. An id repeated in the same command is deduplicated rather
+than rejected or double-processed. Confirmation wording is this story's own design choice,
+since it has no worked transcript: each retracted fact echoes in the notation `/insert` and
+`/facts` already print, prefixed `Retracted`, e.g. `Retracted $2  Person(name="Bob",
+age=12)`; `/delete --all` reports only the count, per its own scenario's wording, since no
+story text asks for every value to be listed there.
+
+== Implementation notes
+
+=== What shipped
+
+`/delete <$id> [<$id> …]`, `/delete <pattern>`, `/delete --all` and `/delete --all <pattern>`.
+This was the first command to remove an entry from the fact-handle registry rather than only ever
+add one.
+
+A multi-id delete resolves every token first, read-only, and retracts nothing until every one
+resolves. One unknown handle among several rejects the whole command and retracts none of the
+others. A repeated id is de-duplicated in first-occurrence order rather than processed twice.
+
+Each fact's fields are read *before* the delete: a handle's object cannot be read back once
+retracted.
+
+=== `/delete --all` must ask the session, not the registry
+
+Trusting the registry alone gets both halves of "working memory is emptied and the number
+retracted is reported" wrong, in opposite directions. A fact a consequence *inserted* never passed
+through the registry, so it was neither deleted nor counted — working memory was not emptied, and
+the shell said it was. A fact a consequence *retracted* left its id mapped to a handle that names
+nothing, and was counted as though this command had retracted it. Reconciling against the session
+first closes the first; a liveness check closes the second.
+
+Every id is released either way: an entry whose fact is already gone has nothing left to name.
+
+=== Defects found since
+
+*`/delete --all <pattern>` cleared the pending-work marker for facts it never touched.* Unlike a
+bare `--all`, a scoped delete never empties working memory, so an unrelated still-pending
+activation must not be reported as settled. The outcome now carries whether working memory was
+genuinely cleared, and only that case clears the marker.

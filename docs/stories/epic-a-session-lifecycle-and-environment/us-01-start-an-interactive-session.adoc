@@ -1,0 +1,69 @@
+= US-01 Start an interactive session
+:icons: font
+:source-highlighter: rouge
+
+Epic A: Session Lifecycle and Environment | Priority: Must
+
+
+[quote]
+____
+*As a* rule author, *I want* to start a shell that gives me a prompt with an empty rule
+base and empty working memory, *so that* I can begin experimenting immediately without
+creating a project.
+____
+
+[source,gherkin]
+----
+Scenario: Cold start
+  Given no session is running
+  When I launch the shell with no arguments
+  Then a banner shows the shell version and the Drools engine version
+  And a prompt "drl> " is displayed
+  And the rule base contains no rules, queries or declared types
+  And working memory contains no facts
+
+Scenario: Start with a DRL file preloaded
+  Given a file "rules.drl" that compiles cleanly
+  When I launch the shell with "--drl rules.drl"
+  Then each definition in the file is registered as a snippet
+  And the shell reports how many definitions were loaded
+  And the prompt is displayed
+----
+
+[source,text]
+----
+$ drlshell
+DRLShell 1.0  |  Drools 10.1.0  |  Java 17.0.11
+Type /help for a list of commands, /exit to quit.
+
+drl>
+----
+
+== Implementation notes
+
+=== What shipped
+
+`DrlShell` parses the startup flags with picocli, builds one `Shell`, and hands it to
+either `InteractiveDriver` or `ScriptDriver`. Nothing below `Shell.execute` knows a terminal
+exists.
+
+The startup composition runs in a fixed order, and the order is not optional: `--classpath`
+entries are appended first, then `--drl` is loaded. A `--drl` file naming a type from a
+`--classpath` entry compiles only because the entry went on first. A failing step reports and
+exits before either driver starts, so there is never a prompt over a half-loaded session.
+
+=== What was measured
+
+Interactive mode is chosen by asking the terminal, once, whether it is a dumb one. A piped or
+redirected standard input resolves to `Terminal.TYPE_DUMB` under
+`TerminalBuilder.builder().system(true).build()`. That is the same signal the table width and
+color decisions already trusted.
+
+=== A limitation worth knowing before writing a test
+
+Genuine interactive-terminal behavior cannot be tested at the subprocess level. A
+`ProcessBuilder`'s standard input is always a pipe, never a real tty, so every subprocess test
+runs non-interactively however it is written. Three tests written before this was understood
+fed `/exit` and looked for a banner; they were testing a defect, not a feature, and were
+re-pointed at the non-interactive behavior they actually exercise. The banner text and the
+table-width resolution are checked directly instead, at unit level.

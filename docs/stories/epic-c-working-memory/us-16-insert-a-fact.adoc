@@ -1,0 +1,133 @@
+= US-16 Insert a fact
+:icons: font
+:source-highlighter: rouge
+
+Epic C: Working Memory | Priority: Must
+
+
+[quote]
+____
+*As a* rule author, *I want* to insert a fact by writing it the way I write a pattern,
+*so that* I can set up a scenario quickly.
+____
+
+[source,gherkin]
+----
+Scenario: Insert with named fields
+  When I type "/insert Person(name = "Ann", age = 30)"
+  Then the fact is constructed and inserted into working memory
+  And the shell prints the assigned fact handle id and a summary of the fact
+  And no rules fire yet
+
+Scenario: Insert from a Java expression
+  When I type "/insert new Person("Ann", 30)"
+  Then the expression is evaluated and the resulting object is inserted
+  And the same holds for any expression yielding an object, so that builder-built and
+      factory-built values work without special support:
+      "/insert Invoice.builder().ref("A1").cents(500).build()"
+      "/insert Coord.of(7, 8)"
+
+Scenario: The two notations are told apart by shape
+  Given "Person(name = "Ann")" is not valid Java and a Java expression never has that shape
+  Then input of the form Type(field = value, ...) is read as an assignment list
+  And anything else in a value position is read as a Java expression
+  And a bare "Person("Ann", 30)" is an error suggesting "new Person("Ann", 30)"
+
+Scenario: Assignment is the notation the shell prints
+  When the shell renders a fact anywhere - /facts, query results, /insert and /update
+      echoes, the retraction list of US-14
+  Then it uses the assignment notation, because it reads without knowing the order of a
+      constructor's parameters
+  And what it prints can be copied back into /insert or /update
+
+Scenario: Insert several facts at once
+  When I type "/insert" with two patterns separated by ";"
+  Then both facts are inserted and both ids are printed
+
+Scenario: Reject an unknown type or field
+  When the type is unknown, or a field does not exist, or a value is of the wrong type
+  Then an error names the type or field
+  And nothing is inserted
+  And no fact handle id is consumed
+----
+
+[source,text]
+----
+drl> /insert Person(name = "Ann", age = 30)
+$1  Person(name="Ann", age=30)
+
+drl> /insert Person(name = "Bob", age = 12)
+$2  Person(name="Bob", age=12)
+----
+
+NOTE: *"Insert an imported POJO"* moves to `US-06` (add imports) and `US-04` (extend the
+session classpath): building a fact via a no-arg constructor and setters is not testable
+until a classpath type can be resolved by simple name, and neither story exists yet. Every
+scenario above concerns a `declare`d type, which needs no import at all.
+
+NOTE: *"The two notations are told apart by shape"* is `FactCodec`'s own concern, not
+`InputClassifier`'s. `/insert <anything>` is already a `Command` under `InputClassifier`'s
+existing rule that any input starting with `/` is one - confirmed by the existing case
+`"/insert Person(name = \"Ann\")"` (`InputClassifierTest`), not assumed. Nothing in that
+class changes for this story; the dispatch between an assignment list and a Java expression
+happens entirely inside `FactCodec`, once `/insert`'s argument string reaches it.
+
+NOTE: *"Assignment is the notation the shell prints"* is built here because `/insert` is the
+first command that needs to print a fact at all. `US-20`'s `/facts` is its second caller,
+reusing the same renderer unchanged.
+
+NOTE: *"No rules fire yet"* stays true until `US-21` (`/fire`) exists to call
+`fireAllRules()`. This story's own tests therefore assert only on `FactHandleRegistry` and
+working-memory state, never on a fired consequence.
+
+== Implementation notes
+
+=== What shipped
+
+`/insert`, taking either notation: an assignment list, `Person(name = "Ann", age = 30)`, or any
+Java expression yielding an object — `new Person("Ann", 30)`, `Invoice.builder()…build()`,
+`Coord.of(7, 8)`. Immutable types, records and builder-built values therefore need no special
+support.
+
+This was the first real slash command, so it is where the command registry stopped being a
+design decision on paper.
+
+=== The single reflection boundary
+
+The fact codec is the only class that touches a declared type's generated accessors or a POJO's
+getters and setters. That is checked by grepping the whole source tree, not assumed.
+
+The two notations are told apart by shape: `Type(field = value, …)` is not valid Java, and a Java
+expression never takes that form, so there is no ambiguity to resolve. A bare, `new`-less
+constructor call is rejected with the exact correction rather than guessed at.
+
+Values are evaluated one at a time rather than as one block, so a bad expression is localized to
+one field. A hand-written literal parser was rejected for the same reason: it would break at the
+first `new BigDecimal("1.5")`.
+
+The classloader and every declared type's class are resolved afresh on every call, never cached.
+Redeclaring a type replaces its generated class underneath an unchanged type handle, and a cached
+reference here would reproduce that defect one layer up.
+
+=== What was measured
+
+A declared type always has a no-arg constructor, so creating the instance never fails on its own.
+Only evaluating a value expression, or assigning its result, can fail — a wrong-typed value throws
+from the generated accessor rather than from evaluation. Both are guarded.
+
+A simple name is not resolvable by MVEL through the classloader alone; a package import is what
+makes every declared type's simple name resolvable without enumerating them one by one.
+
+=== A cross-cutting risk this story made reachable
+
+A fact inserted but never fired over is matched *twice* by the first rule later added for it.
+This story is what makes the first half of that sequence reachable from a command. It was flagged
+here rather than left for the fire story to discover independently.
+
+=== Defects found since
+
+* *The fact-handle registry de-duplicated by equality across sessions.* Two handles from two
+  different sessions can be equal to each other, so a genuinely new handle could be judged already
+  known. It de-duplicates by identity now, and one lookup method that was left behind on the first
+  pass was corrected later.
+* *The DRL package name was hardcoded in four places.*

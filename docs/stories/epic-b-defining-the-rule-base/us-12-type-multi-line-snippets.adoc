@@ -1,0 +1,74 @@
+= US-12 Type multi-line snippets
+:icons: font
+:source-highlighter: rouge
+
+Epic B: Defining the Rule Base | Priority: Must
+
+
+[quote]
+____
+*As a* rule author, *I want* the shell to recognize that a rule spans several lines,
+*so that* I can type DRL in its natural shape.
+____
+
+[source,gherkin]
+----
+Scenario: Continuation is detected automatically
+  When I type a line that opens a "rule", "query" or "declare" construct
+  Then the prompt changes to "   ...>"
+  And input is buffered until the matching "end" is read
+  And the buffered snippet is then compiled as a whole
+
+Scenario: Function bodies balance on braces
+  When I type a function declaration spanning several lines
+  Then buffering continues until braces and parentheses balance
+
+Scenario: Single-line snippet is submitted immediately
+  When I type a complete construct on one line
+  Then it is compiled on Enter with no continuation prompt
+
+Scenario: Abandon a pending snippet
+  Given a snippet is partially typed
+  When I type "/cancel" or press Ctrl-C
+  Then the buffer is discarded and nothing is compiled
+  And the shell reports that the snippet was cancelled
+
+Scenario: Commands are refused mid-snippet
+  Given a snippet is partially typed
+  When I type a command other than /cancel, /edit or /exit
+  Then the shell explains that a snippet is pending and offers those options
+  And the buffer is preserved
+----
+
+== Implementation notes
+
+=== What shipped
+
+A definition that is not yet complete keeps buffering, with a continuation prompt, until it is.
+`/cancel` discards the pending snippet, and so does Ctrl-C.
+
+=== The rules for classifying a line
+
+* *A line reaching `Shell.execute` must be the line the author wrote.* No caller may strip, trim
+  or otherwise alter it first. Every classification strips a *local* copy for matching while
+  storing or forwarding the original, so passing a raw, indentation-and-all line is always safe —
+  and it is the only way the "verbatim, ready to copy" promise of `/list <id>` and the fidelity of
+  `/save` can hold.
+* *A comment is skipped only where a fresh line is classified, never where a line is appended to a
+  pending buffer.* At the top level nothing legitimate starts with `//` or `/*`. Inside a pending
+  multi-line snippet, a `//` line is part of the definition's text, and stripping it there is a
+  reproduced defect: the rule compiled successfully, without the comment the author typed.
+* *The "a line starting with `/` is a command" guard exists to refuse a genuine command typed
+  mid-snippet, and must stay narrow rather than disappear.* It excludes `//` and `/*`
+  specifically. Removing the guard instead would silently accept a real command — `/cancel` with a
+  typo, say — as DRL text, buffering it into a definition that then fails to compile with no
+  indication why.
+* `#` has no such collision. It is a script-file convention only, tempting to handle identically
+  to `//` and wrong to, since the difficulty that matters is unique to `//`.
+
+=== Defects found since
+
+The interactive driver stripped every line before handing it over, so an interactively typed,
+indented rule body was stored flush against the left margin. The file-reading paths never had this
+defect, because neither ever trims a line before handing it on. Found in a milestone review rather
+than by any story's acceptance criteria.

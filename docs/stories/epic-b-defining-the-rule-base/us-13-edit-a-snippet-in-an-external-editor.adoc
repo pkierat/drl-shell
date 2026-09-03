@@ -1,0 +1,107 @@
+= US-13 Edit a snippet in an external editor
+:icons: font
+:source-highlighter: rouge
+
+Epic B: Defining the Rule Base | Priority: Should
+
+
+[quote]
+____
+*As a* rule author, *I want* to open a snippet in my editor, *so that* I can fix a
+long rule without retyping it line by line.
+____
+
+[source,gherkin]
+----
+Scenario: Edit a pending snippet
+  Given a snippet is partially typed
+  When I type "/edit"
+  Then the buffer opens in $EDITOR (falling back to a sensible default)
+  And saving and closing submits the edited text for compilation
+  And exiting without saving leaves the buffer as it was
+
+Scenario: Edit a recorded snippet
+  When I type "/edit 4"
+  Then snippet 4 opens in the editor
+  And saving replaces it under the redefinition rules of US-14
+
+Scenario: Compose a new snippet in the editor
+  When I type "/edit" with no pending buffer and no id
+  Then an empty editor opens and its contents are submitted on save
+
+Scenario: No editor available
+  Given neither $EDITOR nor a fallback can be launched
+  When I type "/edit"
+  Then the shell reports how to configure an editor
+  And the buffer is preserved
+----
+
+NOTE: *An editor session that produces more than one complete definition reports every one
+of them, not only the last.* None of the four scenarios above name this - each describes
+editing exactly one definition - but nothing stops a person from typing several before
+saving. Silently keeping only the last would violate `P-8`; the shell reports each unit's
+own result, in order, exactly as if each had been typed at the prompt in turn.
+
+== Implementation notes
+
+=== What shipped
+
+`/edit` and `/edit <id>`. This is the only place the shell hands the terminal to another process
+and takes it back.
+
+=== The split that is the whole design
+
+The editor gateway takes a string and returns a result. It carries no terminal or process type in
+its signature, so `/edit` stays an ordinary command, reached through `Shell.execute` exactly like
+every other one — and therefore visible to `/help`, Tab completion and `/history` for free.
+
+The rejected alternative was intercepting `/edit` structurally in the interactive driver, the way
+`/exit` already is. That would have made it the first command whose behavior was not fully
+observable through `Shell.execute` alone.
+
+The shell holds an optional gateway, empty until the interactive path wires in a real one. A
+script or a startup option never does, so `/edit` degrades cleanly with no special-casing at
+either call site.
+
+=== An absent gateway and a present one that fails are two different claims
+
+Collapsing them was the first design tried, then rejected once the script-mode scenario was read
+closely. "Interactive-only commands degrade cleanly" needs `/edit` in a script to be a warning
+that does not stop the script — otherwise "execution stops at the first failure" would halt on the
+very thing that scenario says must not count as a failure. But "no editor available", run
+interactively, genuinely is an error: a real launch was attempted and nothing could start.
+
+So the command branches on "nothing was ever wired in" first, before ever invoking a present
+gateway that may still fail. A single default that always answers "unavailable" cannot make both
+scenarios true at once. A script-driver test — `/edit` as a script's only line — is what caught
+it: the exit code was non-zero against the first design, where the story requires zero.
+
+=== What was confirmed against the jar rather than assumed from the javadoc
+
+`Terminal.pause()` and `.resume()` are documented no-ops on a terminal that does not support
+them, and that was confirmed by reading the shipped class: the capability check returns false and
+both methods do nothing. Calling them unconditionally around the subprocess is therefore always
+safe, including on the dumb terminal the tests build, so no capability guard is needed anywhere.
+
+=== A saved edit is replayed, not specially handled
+
+It goes through the same replay primitive `/open` and script mode already use. That is what makes
+"saving replaces it under the redefinition rules" true for free: the edited text still names the
+same rule, type or query, so it collides and replaces exactly as retyping it would. No
+redefinition-specific code was written for this story at all.
+
+The one case no scenario names — an editor session saved with more than one complete definition in
+it — reports every one of them rather than only the last. A single unit's outcome is returned
+directly, indistinguishable from having typed it at the prompt, which is what every scenario here
+actually describes.
+
+=== Defects found since
+
+`null` was used as a control-flow sentinel in the editor invoker, and a stale comment sat in the
+first place a reader would look. Both fixed.
+
+=== Open question
+
+The editor's exit code is discarded. Whether a non-zero exit should abandon the edit is
+observable behavior no accepted scenario describes, so this story has to be amended before it is
+decided in code.

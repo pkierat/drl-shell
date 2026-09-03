@@ -1,0 +1,111 @@
+= US-33 Complete names with Tab
+:icons: font
+:source-highlighter: rouge
+
+Epic F: Ergonomics and Delivery | Priority: Should
+
+
+[quote]
+____
+*As a* rule author, *I want* Tab completion, *so that* I do not have to remember exact
+names or command spellings.
+____
+
+[source,gherkin]
+----
+Scenario: Complete a command
+  When I type "/fi" and press Tab
+  Then "/fire" is completed, and ambiguous prefixes list the candidates
+
+Scenario: Complete a type name
+  When I press Tab in a position where a type is expected
+  Then declared types and imported types are offered
+
+Scenario: Complete a field name
+  When I press Tab inside a pattern or an /insert argument list
+  Then the fields of that type are offered, with their declared types
+
+Scenario: Complete a definition name
+  When I press Tab after /query, /drop, /rules or /fire --agenda-group
+  Then defined query names, snippet names, rule names or agenda groups are offered
+
+Scenario: Complete a path
+  When I press Tab after /open, /save or /classpath add
+  Then file system paths are completed
+
+Scenario: Completion never blocks
+  Then completion is computed without stalling the prompt, and never mutates the session
+----
+
+NOTE: *"or /fire --agenda-group" and "or agenda groups are offered" are now proven, not merely
+reachable.* Both were unreachable at the time this story shipped - `/fire --agenda-group` did
+not exist yet (`US-22`, Wave 3) - and `ShellCompleter.dispatchArgumentCompletion`'s own "fire"
+case was left as a named, empty arm rather than an absent one for exactly this reason. Filled
+in once `US-22` shipped: every distinct agenda group some active rule declares, matching what
+was typed after the flag - the identical "surface arrives before the dedicated consumer" shape
+`US-10`'s own deferred completion `NOTE` already accepted for `/query name`, closed the same
+way `US-23` closed that one.
+
+== Implementation notes
+
+=== What shipped
+
+Tab completion for command names, type names, a type's field names, active query, rule and snippet
+names, and filesystem paths. It also carries the "pending work is visible" fragment that the fire
+story had deferred.
+
+=== A framework was evaluated and rejected before any completion code
+
+The picocli shell integration would have meant rewriting every command as an annotated picocli
+command, for a reason unrelated to completion — picocli touches this project exactly once, parsing
+four startup flags, and every REPL command is dispatched with deliberately no argument-parsing
+framework at all. It would still not reach most of what this story needs: a declared type's current
+fields and a session's live rule and query names are dynamic session-state lookups no annotation
+framework supplies. What shipped is one plain completer class and no new dependency.
+
+=== Completion never mutates the session, by construction
+
+The completer reads the shell through dedicated non-JLine accessors and never calls
+`Shell.execute`. It constructs no outcome and calls no command. That is what makes the guarantee
+structural rather than a test hoping nothing changed — though the acceptance scenario asserts both
+halves anyway: the call returns quickly, and the session is byte-for-byte unchanged after.
+
+It also self-filters by the prefix already typed, deliberately not the convention of letting the
+line reader filter and sort. Every candidate it returns already matches what was typed, which is
+what makes a direct unit-level assertion on the returned list meaningful regardless of how a real
+line reader would additionally filter it.
+
+=== "Pending work is visible"
+
+This tried the same internal-API cast that an earlier story's workaround had already tried and
+rejected, independently confirmed it still works, and rejected it again for the same reason. A
+genuine zero-bound fire flushes lazy propagation without firing anything, after which the internal
+agenda answers non-destructively. Re-deciding it differently here would have left this project with
+two contradictory answers to "is this internal dependency worth it for an approximate pending
+signal" a few hundred lines apart.
+
+What shipped is a flag on the shell, updated centrally by pattern-matching the returned outcome: a
+working-memory mutation sets it, a fully consumed fire clears it, and a bare rule or query
+definition leaves it unchanged. Extending it to cover that last case would fire on every rule
+definition regardless of whether any live fact could match, which is worse noise than the gap it
+closes.
+
+=== Two limitations of the test harness, and what is asserted instead
+
+A dumb terminal does not echo the literal prompt text it is given at all — it substitutes a fixed
+placeholder. And a Tab keypress reads as literal characters through this harness. So the prompt
+function and the completer are both asserted against directly, which are the exact functions the
+read loop calls rather than simulations of them.
+
+=== Defects found since
+
+* *Tab completion offered a `/drop` spelling that `/drop` refuses* — the completer spelled a kind
+  one way while the command parsed another.
+* *Completion silently offered nothing whenever a token precedes the pattern slot.* Only `/insert`'s
+  argument *starts* with the pattern; `/update $1 Person(na` derived a type name of `"$1 Person"`,
+  and `/delete --all Per` derived `"--all Per"`. Neither matches a declared type, so the candidate
+  list came back empty — and an empty candidate list is indistinguishable at a prompt from "nothing
+  matches what you typed". Fixed with a positional strip of a leading handle id and `--all`,
+  deliberately not per-command argument parsing, since this class already refuses to own an
+  argument grammar. A handle id is stripped only when a further token follows, so `/update $1` —
+  still being typed — is left alone.

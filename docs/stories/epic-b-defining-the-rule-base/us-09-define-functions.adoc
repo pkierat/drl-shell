@@ -1,0 +1,134 @@
+= US-09 Define functions
+:icons: font
+:source-highlighter: rouge
+
+Epic B: Defining the Rule Base | Priority: Must
+
+
+[quote]
+____
+*As a* rule author, *I want* to define DRL functions, *so that* I can factor logic out
+of constraints and consequences.
+____
+
+[source,gherkin]
+----
+Scenario: Define a function
+  When I enter a complete DRL function declaration
+  Then it is compiled and confirmed with its signature
+  And it is callable from rules, queries and other functions
+
+Scenario: Redefine a function
+  When I define a function whose name already exists
+  Then the new definition replaces the old one
+  And a fact matched for the first time after the redefinition uses the new behaviour
+
+Scenario: A redefined function does not retroactively re-fire
+  Given a fact has already been matched and fired over by a rule that calls a function
+  When I redefine that function
+  Then the next /fire does not re-run that rule for that fact
+  And only a fact matched for the first time afterwards sees the new behaviour
+
+Scenario: Call a function directly
+  When I type "/eval discount(100, 0.2)"
+  Then the expression is evaluated in the session context and its value is printed
+  And the session is not modified
+
+Scenario: A bare expression is not evaluated
+  When I type "2 + 2" with no command prefix
+  Then an error states that bare input must be a DRL definition
+  And it suggests "/eval 2 + 2"
+  And nothing is evaluated
+----
+
+NOTE: *"Redefine a function"* originally read "rules that call it use the new behaviour on
+the next `/fire`" without qualification - measured false as written (M5 milestone plan): a
+rule that has already matched and fired over a fact does not re-activate merely because a
+function it calls was redefined, so that fact's own `/fire` behaviour does not change. Only a
+fact matched for the *first time* after the redefinition sees the new function body - the
+same "add versus replace" distinction `US-14` already draws for a `declare`, here found to
+apply to a redefined function's *callers* rather than to the function resource itself. Split
+into two scenarios so `P-2`'s failing test has an unambiguous claim to fail against, rather
+than one scenario a reader could satisfy either way.
+
+NOTE: *"Confirmed with its signature"* is the function's name and parameter list - the same
+`name: type` notation a declared type's own confirmation already uses for its fields - not
+its return type, which the confirmation does not currently show. A deliberate, stated
+narrowing (`P-4`): the return type is available to a reader from the function's own verbatim
+source, one line up, the moment they defined it.
+
+NOTE: *`/eval`'s one stated limitation.* A function that returns `null`, and one declared
+`void`, are indistinguishable in `/eval`'s output - both print `null`. Measured: neither the
+Drools query mechanism `/eval` is built on, nor any wrapping this shell applies to it, can
+tell the two apart from the caller's side. Stated here rather than left for an author to
+discover, per `P-8`'s "nothing is truncated or capped silently" - the same discipline applied
+to a distinction that is lost rather than a value that is cut short.
+
+== Implementation notes
+
+=== What shipped
+
+`function … { }` and `/eval <expression>`.
+
+=== What was measured
+
+* *A function crosses resources like an import; a global does not.* Measured with controls in
+  four positions. But a function body cannot reference a global at all, with or without a
+  preamble copy — so function resources are excluded from preamble invalidation because there was
+  never anything a preamble could enable for them.
+* *A function is the cheapest construct this shell installs, cheaper even than an import.* It
+  carries only the package line, and adding one with an unfired fact present and a matching rule
+  already installed does not retrigger a re-match, because a function introduces no new left-hand
+  side for a fact to be matched against. (The distinction no longer exists in code: the rule base
+  now flushes propagation before every install regardless. The measurement stands; the special
+  case is gone.)
+* *A DRL function is unreachable from MVEL.* The package reports the function by name while no
+  class exists to load. `/eval` is therefore a transient query, not an MVEL call.
+
+=== Redefining a function does not retroactively re-fire
+
+The story was wrong until it was amended. Its original scenario said that rules calling a
+redefined function "use the new behaviour on the next `/fire`", with no qualification. Measured
+false: a fact already matched and fired over stays fired over. Only a fact matched for the first
+time after the redefinition sees the new body. Split into two scenarios so there was something
+unambiguous to fail against.
+
+The general lesson: a redefinition's blast radius on an already-fired fact is never safe to
+assume from the same construct's "safe to redefine" measurement. They are different claims, and
+they were different here.
+
+=== How `/eval` is built
+
+It wraps the expression in `java.util.Collections.singletonList((Object) (...))` rather than a
+bare `from (...)`. That closes two traps a bare `from` has: a returned collection flattens into
+one row per element, and a void call is rejected at build time.
+
+One residual is stated rather than hidden: a genuine null result and a void call both report no
+value, and `/eval` cannot tell them apart.
+
+=== Defects found since
+
+* *A failing `/eval` quoted the shell's own wrapper back at the author.* `/eval nosuchthing` was
+  answered with a complaint about `java.util.Collections.singletonList((Object) (nosuchthing))`
+  and about a method on `java.lang.Object` — three things the author never typed. The wrapper is
+  now built in one place and scrubbed from every failure message. The boundary is the whole
+  point: remove the text this shell injected, never touch the compiler's own wording, line or
+  column. Two tests pull in opposite directions — the wrapper must be absent, the author's own
+  expression must still be present — so scrubbing too much fails as loudly as scrubbing too
+  little.
+* *That scrub reached only one of two exits.* A runtime failure still quoted the whole wrapper.
+  Runtime failures carry two more kinds of injected text that a build failure does not: the
+  synthetic query name and the in-memory resource path. One method handles every exit now. Where
+  the wrapper is removed from a line the engine drew a caret under, the caret is dropped rather
+  than shifted: after the edit it cannot honestly claim a position.
+* *A function that recurses without a base case ended the process.* A `StackOverflowError` is not
+  an exception, so it walked past the backstop, past the drivers, out of `main` — every definition
+  and fact gone, exit code 1. It is caught now, deliberately this one error and not errors
+  generally: a stack overflow is raised at a known boundary and leaves the JVM usable once the
+  stack unwinds, which is not something to assume of an out-of-memory error.
+
+=== A residual, stated
+
+An early parse failure still surfaces the compiler's own text about a resource nobody wrote,
+naming a line and column inside the generated query. This reaches `/query` and `/facts`
+identically.

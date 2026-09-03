@@ -1,0 +1,114 @@
+= US-15 Recover from a compilation error
+:icons: font
+:source-highlighter: rouge
+
+Epic B: Defining the Rule Base | Priority: Must
+
+
+[quote]
+____
+*As a* rule author, *I want* a failed snippet to leave the session exactly as it was,
+*so that* a typo never costs me the state I spent minutes building.
+____
+
+[source,gherkin]
+----
+Scenario: Reject a malformed snippet
+  Given the session has definitions and facts
+  When I submit a snippet that does not compile
+  Then errors are printed with the line mapped to the lines I typed
+  And each error line is quoted, with a caret under the offending position when the engine
+      reports one
+  And the snippet is not recorded in /list
+  And the previous KieBase, its rules and all facts are untouched
+  And I can immediately resubmit a corrected version
+
+Scenario: Rejected redefinition keeps the old definition
+  Given rule "adult" compiles and is in force
+  When I submit a broken redefinition of "adult"
+  Then the error is reported
+  And the original rule "adult" is still in force
+
+Scenario: Errors are not silently truncated
+  Given a snippet with several independent errors
+  Then all of them are reported, or the count of suppressed errors is stated
+----
+
+[source,text]
+----
+drl> rule "broken"
+...> when
+...>     $p : Persn(age >= 18)
+...> then
+...> end
+Error: unable to resolve type 'Persn'
+  at line 3
+      $p : Persn(age >= 18)
+Snippet rejected. Rule base and working memory unchanged.
+----
+
+NOTE: This example has no caret. Verified: the engine reports column `0` for this class of
+error (unresolved type, unresolved field), so a caret would have to be invented rather than
+read - ruled out by P-10. A caret does appear for errors where the engine (or the shell's own
+pre-check, as for an unresolvable `declare … extends` supertype) reports a real position. See
+solution-design.adoc's Open Question 11 for a possible future improvement.
+
+NOTE: *The carve-out this story used to declare is closed, bar one path.* Through `0.3.0`,
+"the previous KieBase, its rules and all facts are untouched" held for every rejected snippet
+except one: a `declare` redefinition that failed to compile while facts of that type already
+existed, because `C-13` (`solution-design.adoc`) forces those facts to be retracted before the
+attempt can be known to fail. `US-14`'s M4 amendment removes that exception by trying the
+redeclaration in a candidate rule base first, so the promise above now holds for every
+rejected snippet outright - except on `US-14`'s own "The two builds disagree" scenario, where
+the loss is still reported precisely rather than left undescribed. See `US-14`'s own NOTEs and
+`solution-design.adoc` `D-5`'s amendments for the full reasoning.
+
+== Implementation notes
+
+=== What shipped
+
+A rejected snippet leaves the rule base and working memory exactly as they were, and the
+diagnostic is located in the author's own text rather than in the engine's generated coordinates.
+
+=== Locating a diagnostic
+
+Line numbers reported by the engine are offset by the generated preamble, and the offset varies by
+construct kind. The mapper subtracts the preamble's line count and inverts the resource path back
+to a snippet id. A column is present only when the engine reported one. Where a line cannot be
+located in the snippet's text, the source line is left empty rather than invented.
+
+=== The backstop, and what it is not
+
+`Shell.execute` has a backstop that turns an escaped runtime exception into a failure-shaped
+outcome rather than a dead session. It exists because this project has met five raw throwables
+escaping in a shipped release: a stale fact handle, a constraint-side evaluation failure, the
+agenda-group crash, a vanished classpath entry during a reset, and a runaway function's stack
+overflow.
+
+*It is not a licence to stop arguing reachability for a new throw site.* Nine throw sites on the
+execute path each carried their own unreachability argument; eight were sound, and the ninth was
+sound right up until it was not. The backstop closes the class of defect, not the instance. What
+changes is the cost of being wrong about one: a failure-shaped line, not the whole session.
+
+Two limits worth knowing. It catches runtime exceptions and, deliberately, one error — a stack
+overflow, which is raised at a known boundary and leaves the JVM usable. And it sits *inside*
+`Shell.execute`, so nothing on the render path, which runs after execute returns, is protected by
+it.
+
+=== Where an assertion belongs, and where it does not
+
+Two render-path switches over the snippet kinds used to throw on an unrecognized kind. An enum
+switched with a throwing default is not the same guarantee as an exhaustive switch over a sealed
+hierarchy, and the design document had conflated the two. Both now enumerate every kind and
+degrade to an honest, incomplete string for a kind that never actually reaches them, because
+asserting an invariant is not a render method's job. The store's own install keeps its throw,
+which is now unreachable by construction rather than by argument.
+
+Two `orElseThrow` sites were degraded for the same reason, matching what their own siblings
+already did, reserving the throw for a genuinely unrecognized path.
+
+=== Defects found since
+
+* *A failure in another snippet was quoted against the snippet just typed.* The mapper now
+  degrades rather than throwing for a shape it does not recognize.
+* *Three catch blocks discarded the exception entirely.*

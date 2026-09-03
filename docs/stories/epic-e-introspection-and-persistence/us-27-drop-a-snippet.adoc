@@ -1,0 +1,142 @@
+= US-27 Drop a snippet
+:icons: font
+:source-highlighter: rouge
+
+Epic E: Introspection and Persistence | Priority: Must
+
+
+[quote]
+____
+*As a* rule author, *I want* to remove a definition, *so that* I can eliminate a rule
+from the scenario without resetting the whole session.
+____
+
+[source,gherkin]
+----
+Scenario: Drop by snippet id
+  When I type "/drop 4"
+  Then the definition is removed from the KieBase and the removal is confirmed
+  And working memory is preserved
+  And it no longer fires or appears in /rules
+
+Scenario: Drop by name
+  When I type "/drop rule "adult"" or "/drop query adults"
+  Then the named definition is dropped
+
+Scenario: Drop a type with live facts
+  Given facts of a declared type exist
+  When I drop the type declaration
+  Then the shell warns which facts will be retracted
+  And requires confirmation, or "--force", before proceeding
+
+Scenario: Drop a definition another definition depends on
+  Given a rule references a declared type
+  When I drop the type declaration
+  Then the shell refuses, naming the rule and its snippet id
+  And nothing changes
+
+Scenario: Drop a global no longer referenced by any rule or query
+  Given a global is declared and no active rule or query uses it
+  When I drop the global
+  Then it is genuinely removed - not merely marked dropped while still working
+  And it no longer appears in /globals
+  And a rule or query later defined referencing it by name is rejected, exactly as an
+      undeclared global always is
+
+Scenario: Drop a global a rule or query still references
+  Given a rule's consequence or a query's constraint uses a declared global by name
+  When I drop the global
+  Then the shell refuses, naming the dependent and its snippet id
+  And nothing changes - the global, the dependent, and working memory are all as they were
+
+Scenario: Drop an unknown snippet
+  Then an error is reported and nothing changes
+----
+
+NOTE: The original "Drop a type still in use" scenario bundled two triggers - live facts, or a
+dependent rule - under one consequence: warn, then confirm-or-`--force`. Measured against the
+shipped engine (`solution-design.adoc` `C-16`, `docs/tasks/M3/milestone-knowing-the-session.adoc`'s
+own `<<cascade>>`), only the first trigger can actually reach that consequence. When a rule
+still references the type, the engine rejects the removal outright and rolls it back with no
+side effect at all - there is no state in which the type is gone and a snippet is "broken" for
+`--force` to push through, so nothing is left for a confirmation to authorise. The two
+scenarios above replace the one: live facts alone are safe to proceed past, once confirmed (or
+forced) - retracting them is non-destructive (`C-16`: they stay readable and retractable
+throughout) - while a rule dependency is a flat refusal naming exactly what to drop first,
+never a cascade. A type with both a rule dependency and live facts is asked to confirm the
+facts, then still refused if the rule dependency is discovered at that point - confirming an
+attempt is not a guarantee it succeeds, the same honest limit any such prompt has.
+
+NOTE: *Amendment (post-M8 review S5, 2026-09-02).* Dropping a global was never separately
+specified, and the general mechanism above does not reach it: `RuleBase.remove`'s own
+rejection is the dependency check every other kind relies on, but a rule does not depend on a
+global's own *resource* - `D-3`'s preamble mechanism gives every rule and query its own
+embedded copy of every active global's declaration (`C-1`: a rule cannot see a global declared
+in a sibling resource at all), so removing only the global's own standalone snippet left every
+dependent still compiling and still working against its own unchanged copy, silently. Measured
+building the fix: `/globals` kept listing it, `/global <name> = ...` kept assigning it, and a
+`/save` afterward wrote a file whose rules referenced a global the file no longer declared -
+one that therefore failed to `/open` back. The two scenarios above are the fix's own contract:
+dropping a global now rewrites every active rule's and query's own preamble to exclude it
+(`Shell.dropGlobal`, the mirror image of `submitGlobal`'s own invalidation batch, `US-11`) -
+proven as one batch, before anything live changes, the same probe-before-mutating discipline
+`C-18`/Open Question 12/`US-11` already established. A dependent whose own body still names the
+global fails that probe - the compiler's own refusal *is* the dependency check, the same
+"ask the compiler, don't build a second graph" choice `RuleBase.remove`'s own rejection already
+makes for every other kind - and is what the second scenario's own refusal reports, by snippet.
+A second, genuinely new engine constraint was found finishing the rewrite half: a `global`
+registration is *sticky* at the `KiePackage` level - `getGlobalVariables()` kept reporting a
+name after the one resource that ever declared it was removed, even once every dependent was
+rewritten without it (`solution-design.adoc` `C-22`). Unlike `C-20`'s import stickiness this has
+no functional effect - a later rule naming the global is still genuinely rejected, since it can
+only see what its own resource's preamble declares - so the fix is confined to `/globals`
+itself, which now cross-checks `SnippetStore`'s own `ACTIVE`/`DROPPED` bookkeeping rather than
+trusting the engine's listing at face value; the first scenario above is what that fix makes
+true.
+
+== Implementation notes
+
+=== What shipped
+
+`/drop <id>`, `/drop <kind> <name>` and `--force`, with a pending confirmation for a type that
+still has live facts.
+
+=== The story text needed amending first
+
+"Drop a type still in use" asked for one behavior — warn, then confirm or force — regardless of
+*why* the type was in use. Measurement showed a dependent rule cannot reach that behavior at all:
+the engine refuses the removal outright, with its own compensation, before any confirmation could
+matter. The story is now two scenarios, with a note explaining why.
+
+=== Fields are read before the removal, never after
+
+Removing a declared type's resource is not the destructive operation *replacing* one is: a live
+fact of the removed type stays counted, readable through its handle, and retractable afterward.
+What breaks instead is that the fact's *fields* become unreadable once the type is gone. So no
+drop outcome — confirmed, cancelled, forced or refused — ever leaves a fact silently
+field-stripped, and a test compares the reported fields against what `/facts` showed beforehand.
+
+=== The confirmation mechanism
+
+The shell holds a pending action, resolved the same way a pending multi-line snippet already is:
+`yes` or `y` runs it, `no`, `n` or `/cancel` abandons it, and anything else is refused with the
+same wording a mid-snippet command gets. No confirmation ever blocks, and none needs a real
+terminal — the whole confirm, cancel and force flow is driven through `Shell.execute` alone.
+
+`/save` later reused this unchanged, with its own dedicated outcome rather than a retrofit of this
+one: the two confirmations show genuinely different things and were kept as two shapes.
+
+=== Defects found since
+
+*Dropping a global dropped the snippet and not the global.* The general drop mechanism relies on
+the engine's own rejection as its whole dependency check, which is structurally blind for a global:
+a rule does not depend on the global's *resource*, it carries an embedded copy of the declaration
+in its own preamble. So removing the standalone snippet changed nothing a dependent could see, and
+a `/save` afterward wrote a file that no longer compiled.
+
+Dropping a global now rewrites every active rule's and query's preamble to exclude it, proven as
+one batch before anything live changes. A dependent whose body still names the global fails that
+probe, and the compiler's refusal is the dependency check — never a second, hand-built graph.
+
+That path also replaced the session without reporting it, so the re-armed agenda was incurred
+silently. It reports the cost now, exactly as declaring a global already did.

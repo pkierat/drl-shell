@@ -1,0 +1,173 @@
+= US-21 Fire the rules
+:icons: font
+:source-highlighter: rouge
+
+Epic C: Working Memory | Priority: Must
+
+
+[quote]
+____
+*As a* rule author, *I want* rules to run only when I say so, *so that* I control
+exactly which state the engine sees and can set up a scenario in several steps.
+____
+
+[source,gherkin]
+----
+Scenario: Fire all rules
+  Given facts are in working memory and no /fire has run since the last change
+  When I type "/fire"
+  Then fireAllRules is called on the session
+  And the number of activations fired is reported, with a per-rule breakdown
+  And any output produced by consequences appears in the terminal
+
+Scenario: Nothing to fire
+  When I type "/fire" with no eligible activations
+  Then the shell reports "0 rule(s) fired"
+
+Scenario: Bound the number of activations
+  When I type "/fire 10"
+  Then at most 10 activations fire
+  And the shell states whether the limit was reached and activations remain
+
+Scenario: Runaway rules can be interrupted
+  Given a rule set that loops
+  When I press Ctrl-C during /fire
+  Then the engine is halted
+  And the shell reports the interruption and how many activations had fired
+  And the session remains usable
+
+Scenario: A consequence throws
+  When a consequence raises an exception
+  Then the rule name and the exception message are reported, with a stack trace on request
+  And the facts already modified by earlier activations keep their state
+  And the session remains usable
+
+Scenario: Pending work is visible
+  Given facts have changed since the last /fire
+  When I type "/facts" or press Enter on an empty line
+  Then the prompt or status line indicates that activations are pending
+----
+
+[source,text]
+----
+drl> /fire
+Anna is an adult
+2 rule(s) fired:
+  "adult"           1
+  "audit-customer"  1
+----
+
+NOTE: *"Runaway rules can be interrupted" is built (M7, `solution-design.adoc` `D-23`).*
+`InteractiveDriver` registers a real `Terminal.handle(Signal.INT, ...)` once, before the read
+loop begins, active for exactly the window `reader.readLine()` is not - precisely the window
+`/fire` blocks in - and calls `KieSession.halt()` on it, from another thread, exactly as this
+scenario asks. Measured directly rather than assumed: an idle `halt()` (nothing firing) is a
+harmless no-op, and halting one from another thread while `fireAllRules()` blocks makes it
+return normally with the true partial count, never throw - closing the "no component owns
+this" gap the original text named. The interruption and the partial count are both reported,
+wrapped in `Outcome.FireInterrupted`; the session remains usable afterward, proven by a real,
+genuinely looping rule interrupted mid-fire in `InteractiveDriverTest`.
+
+NOTE: *"Pending work is visible"* was deferred in full, not half-built, and its own
+"detection half is cheap" claim did not survive contact with a real session (**correction,
+`US-33`**): no side-effect-free way to ask the engine "is anything eligible to fire" exists in
+`kie-api`, and reaching into `kie-internal`'s `InternalAgenda` for one - measured to work,
+technically - was rejected as the identical trade this project had already declined once, in
+`Shell.primeAgendaIfSafe`'s own `C-10` workaround, for the same underlying question
+(`solution-design.adoc`'s `US-21` section, and `docs/tasks/M7/us-33.adoc`'s own measurement).
+**Landed** (`US-33`) as a shell-level flag instead - "facts have changed since the last
+`/fire`", this scenario's own literal wording, tracked in `Shell.execute` itself, never an
+engine query - surfaced as a marker on the interactive prompt, satisfying both of this
+scenario's own triggers (`/facts`, and Enter on an empty line) the same way, since both
+re-display the already-updated prompt on their very next read.
+
+NOTE: *"the number of activations fired is reported, with a per-rule breakdown"* - the
+breakdown's order is the order rules actually fired, never insertion or definition order.
+`solution-design.adoc` `D-2` records that a rule-base update reorders activations unrelated
+to insertion, so nothing in this story's implementation, or its tests, may assume otherwise.
+
+NOTE: *"states whether the limit was reached and activations remain"* is a boolean
+disclosure, not a count of what remains - the engine does not cheaply expose that number
+without a second, speculative fire, and `P-8` requires only that the bound be disclosed, not
+quantified. The rendered wording is narrower still, and deliberately so: it states only that
+the limit was reached, never that activations remain, since a bound that happens to equal
+exactly the number of eligible activations reaches the limit with nothing left - asserting a
+remainder in that case would be wrong, not merely unquantified (found running the shell, milestone
+review F4).
+
+NOTE: *"with a stack trace on request" is built (M7).* The request mechanism this note once
+had none of is `/set fire.stack-trace true` - `Settings` (`D-18`) grew a boolean-typed entry
+alongside `table.max-width`, and `TextRenderer` appends the carried exception's own stack
+trace to `FireFailed`/`AgendaGroupFireFailed`'s rendering when it is on, exactly the rule
+name and message alone otherwise (the previously-shipped default, unchanged). The exception
+was never lost - it always rode on `Outcome.FireFailed.cause()` - only the rendering-layer
+request mechanism was missing, and now exists.
+
+NOTE: This is the story that makes `solution-design.adoc`'s `C-10` (a fact inserted but never
+fired over is matched twice by the first rule later added for it) reachable by a real user
+for the first time - `/insert` (`US-16`) made the first half of the trigger sequence
+reachable, `/fire` is the second. Resolved for real callers as part of this story's own
+build, not merely documented further; see `docs/tasks/M1/us-21.adoc`.
+
+== Implementation notes
+
+=== What shipped
+
+`/fire` and `/fire <n>`, with a per-rule breakdown and captured consequence output.
+
+The per-rule breakdown's order is never asserted to be insertion order, in code or in a test.
+
+A bounded fire never silently drops the activations it did not reach: a follow-up fire finds them,
+and a test proves it. A thrown consequence leaves the session usable, proven by a later command
+succeeding in the same test.
+
+=== The double-match problem this story had to fix, not merely document
+
+A fact inserted but never fired over is matched *twice* by the first rule later added for it. Every
+test in the project used to work around this by hand, and no production fix existed because until
+this story nothing in the shipped shell ever fired at all. It is fixed for real here, proven
+through a real caller — insert, then define a rule, then fire — and proven not to fire any
+activation the author did not ask for.
+
+The mechanism has since moved and simplified. An unconditional zero-bound fire now runs at the top
+of every install, which closes this and one other engine constraint together. A zero-bound fire
+fires nothing and *preserves* the pending activation, so it needs no gate. The earlier gated,
+unbounded version did, and its gate declining is what hid the second constraint for three
+milestones. `/fire` itself never reasons about any of this.
+
+=== Interrupting a runaway fire
+
+The interrupt handler is registered once, before the read loop, and never re-registered per
+iteration, because the line reader already saves and restores whatever handler is installed around
+each of its own blocking reads. That is what makes one registration correct for the whole session:
+it is active for exactly the window the reader is not, which is exactly the window a fire blocks
+in. Ctrl-C cancelling a pending snippet depends on the reader's own handler and needed no change.
+
+Two things were measured rather than assumed: an idle halt, with nothing firing, never lingers into
+a later unrelated fire; and halting from another thread while a fire blocks makes it return
+normally with the true partial count, never throwing. So there is no separate "halted" outcome
+shape — whichever fire-shaped outcome the interrupted call already produced is wrapped.
+
+A genuinely end-to-end test hung reliably, and the cause was the test's own timing rather than the
+mechanism. Polling for the declared *type* to exist let the interrupt land during the rule's
+compile or the following insert, both of which reset the flag before the fire started, silently
+erasing the request. Polling for the *rule*, and separately for the fact, fixed it outright.
+
+=== A stack trace on request
+
+A thrown consequence's exception was never lost — it always rode on the outcome. Only the
+rendering-layer request mechanism was missing. It is appended only when the setting is on *and* a
+cause is actually present.
+
+=== Defects found since
+
+* *`/fire` called the author's own rule a bug in the shell, and threw away everything that had
+  already fired.* An `eval()` that throws is a third exception shape, a plain runtime exception
+  whose message opens with the generated invoker class and whose *cause* carries the real message.
+  Neither existing catch matched, so the exception escaped with the per-rule counts and the capture
+  buffer both already populated: a rule that fired and printed was never reported at all, and its
+  activation was consumed, so re-firing does not reproduce it. This is the third time that
+  enumeration was found short, which is why the fix is a general catch rather than a third named
+  type — an arbitrary rule body can raise anything, and every throw out of a fire is by
+  construction the engine running the author's code.
+* *The pending-work marker did not look through the wrapper outcomes.*

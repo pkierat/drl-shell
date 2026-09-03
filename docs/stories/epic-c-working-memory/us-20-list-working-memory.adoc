@@ -1,0 +1,131 @@
+= US-20 List working memory
+:icons: font
+:source-highlighter: rouge
+
+Epic C: Working Memory | Priority: Must
+
+
+[quote]
+____
+*As a* rule author, *I want* to see exactly what is in working memory, *so that* I can
+tell whether a rule failed to match or the fact was never there.
+____
+
+[source,gherkin]
+----
+Scenario: List all facts
+  When I type "/facts"
+  Then every live fact is listed with its handle id, type and field values
+  And the total count is printed
+  And an empty working memory is reported as "no facts"
+
+Scenario: Filter by type
+  When I type "/facts Person"
+  Then only Person facts are listed
+
+Scenario: Filter by an unknown type
+  When I type "/facts Ghost" and no type named "Ghost" has been declared
+  Then an error names the type
+
+Scenario: Inspect one fact in full
+  When I type "/facts $1"
+  Then every field of that fact is shown, one per line, with declared types
+
+Scenario: A rendered fact can be fed straight back in
+  When I type "/facts $1"
+  Then the fact is also shown in the notation /insert and /update accept
+  And copying that text into "/update $1 <value>" is a no-op
+  And copying it into "/insert <value>" adds an equivalent fact
+
+Scenario: Inspect a fact id that does not exist
+  When I type "/facts $99" and no fact $99 was ever assigned, or it is no longer live
+  Then the shell reports that no such fact exists
+
+Scenario: A fact inserted by a rule's own consequence is listed too
+  Given a rule inserts a fact logically from its consequence (insertLogical)
+  When that rule fires
+  And I type "/facts"
+  Then the logically-inserted fact is listed, with a handle id of its own
+----
+
+[source,text]
+----
+drl> /facts
+ id   type      fact
+ $1   Person    Person(name="Anna", age=31)
+ $3   Order     Order(buyer="Anna", total=120.00)
+2 fact(s)
+----
+
+NOTE: *"Filter by pattern"* (`/facts Person(age < 18)`) moved to `US-24` when this story shipped
+(M1): matching a full constraint, not just a bare type name, needs the transient-synthetic-query
+technique `solution-design.adoc` D-10 describes, and `QueryRunner` - the component that runs it -
+was `US-24`'s to build. *Built at last in M7*, as `US-11b`'s own `/facts` D5 task: `/facts` is a
+third caller of `PatternAddress`'s single-addressable-pattern machinery (US-19's own `/delete`/
+`/update` mechanism, itself built on `QueryRunner`), not a second caller of the ad-hoc `/query`
+path `US-24` built - the two share `D-10`'s underlying technique but not a call site. Six
+milestones passed between the deferral and the fix; see `docs/tasks/M7/us-11b.adoc`.
+
+NOTE: *"Filter by an unknown type"* and *"Inspect a fact id that does not exist"* are this
+amendment's own addition - the story as first written covered only the successful paths.
+Both name what went wrong rather than returning an empty or misleading result, and neither
+throws: `Shell.execute` promising never to throw for user input (`US-16` task `T8`) applies
+to this story exactly as it did to that one.
+
+NOTE: *"A rendered fact can be fed straight back in"* reuses the assignment-notation
+renderer `US-16` built for `/insert`'s own echo, unchanged - this story is that renderer's
+second caller, exactly as `US-16`'s own cross-reference to this story already anticipated.
+
+NOTE: A fact left behind by a `declare` redefinition (`US-14`'s own remaining scenario,
+`solution-design.adoc` D-5 - not yet built) does not crash `/facts` - measured, not assumed
+(`solution-design.adoc` C-3's own amendment records it): the engine still counts such a fact,
+but the session no longer resolves it through its own handle, so `/facts` silently omits the
+row rather than showing one with unreadable fields, which earlier drafts of this note
+predicted and which the engine does not actually allow. This does not migrate or retract the
+fact, or reconcile the resulting undercount against the working-memory total - that remains
+`US-14`'s job - it only keeps `/facts` from turning an existing, already-documented gap into
+a crash.
+
+NOTE: *"A fact inserted by a rule's own consequence"* is this amendment's own addition,
+found running the shell rather than reading the spec: `FactHandleRegistry` (US-16 task T3)
+was built to assign an id only when the shell itself calls `session.insert` - from
+`/insert` or `/update` - because at the time no story yet had a rule whose consequence
+inserted anything. `US-21`'s own examples do exactly that (`insert(new Fired())`), and
+`insertLogical` is the same gap by the same mechanism: either way, the engine hands the new
+`FactHandle` to the *consequence*, not to the shell, so it was never registered and `/facts`
+silently omitted a fact `getObjects()` plainly still counted. Fixed by having `/facts`
+reconcile against `session.getFactHandles()` before listing, assigning a `$N` id to any live
+handle the registry does not yet recognize (`FactHandleRegistry`, extended, not replaced -
+ids stay monotonic and, once assigned, stable across repeated `/facts` calls). This is a
+conformance fix to this story's own first scenario ("every live fact is listed"), not new
+behaviour: nothing about *what* `/facts` promises changes, only which facts it actually
+finds.
+
+== Implementation notes
+
+=== What shipped
+
+`/facts`, `/facts <id>`, `/facts <type>` and `/facts <pattern>`, rendered as an aligned table with
+a fixed gap between columns and a `N fact(s)` summary. An empty listing renders the words "no
+facts" rather than an empty table.
+
+The count printed is always the real row count, and nothing bounds the listing, so there is
+nothing to disclose as truncated.
+
+=== A row is omitted rather than shown empty
+
+A handle the session no longer resolves is skipped: with no object in hand there is no type name
+to report either. Every declared type's facts are retracted before a genuine redefinition is
+attempted, so this is defensive depth against a stale handle arriving some other way rather than a
+gap reachable through the shell.
+
+=== Defects found since
+
+* *`/facts <TypeName>` rejected a type name its own listing prints.* A declared type is not the
+  only kind of fact working memory can hold — `/insert <java expression>` constructs anything, and
+  the listing filters by a fact's runtime simple name. Refusing on the declared-type resolver
+  alone said a type was unknown while the listing above it had just printed a fact of exactly that
+  name. It checks the live session too now, against the same value the listing compares.
+* *A fact's string field was rendered with control characters unescaped.* A newline, most visibly,
+  printed literally, which broke both the pasteable-into-`/insert` promise and the table layout,
+  since a row's own newline breaks out of its columns.

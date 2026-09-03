@@ -1,0 +1,84 @@
+= US-34 Keep history between sessions
+:icons: font
+:source-highlighter: rouge
+
+Epic F: Ergonomics and Delivery | Priority: Should
+
+
+[quote]
+____
+*As a* rule author, *I want* my history to survive restarts, *so that* I can pick up
+yesterday's experiment where I left it.
+____
+
+[source,gherkin]
+----
+Scenario: Persist on exit
+  When the session ends normally
+  Then input lines are appended to a history file in the user's home directory
+
+Scenario: Restore on start
+  When I start a new session
+  Then Up-arrow and Ctrl-R reach lines from previous sessions
+  And no definitions or facts are restored: only the text of what was typed
+
+Scenario: Bounded and configurable
+  Then the file is capped at a documented number of entries, oldest dropped first
+  And the location can be overridden by an environment variable
+  And history can be disabled
+
+Scenario: Unwritable history file
+  Then the shell warns once at startup and runs normally with in-memory history only
+----
+
+NOTE: "Restore on start" and "Bounded and configurable" both name Up-arrow and Ctrl-R
+specifically, not `/history` (`US-31`) - deliberately. `/history`'s own listing keeps showing
+only the *current* session's input; a previous session's lines become reachable through raw
+recall (Up/Down/Ctrl-R) only. Confirmed by driving two real sessions against the same file,
+one after another: the second session's Up-arrow history holds the first session's own input
+verbatim, while `/list` and `/facts` in that same second session both come back empty -
+"only the text of what was typed" is exact, not approximate.
+
+== Implementation notes
+
+=== What shipped
+
+History survives a restart: arrow-key and reverse-search recall reach a previous session's input.
+
+=== Nearly all of it already existed, unread
+
+JLine's default history already implements loading, saving, an exact in-memory cap and a batched
+on-disk cap, both trimming oldest first. The persistence class only decides *whether* to set those
+variables and reports a write failure once.
+
+The on-disk cap has real slop, worth knowing before assuming it is exact: with a cap of five, eight
+records left six lines in the file, not five. That was probed directly, before any of this
+project's persistence code was written.
+
+=== History is attached lazily, which is too late for a startup warning
+
+Building the line reader never attaches history — the first keystroke does. That is too late for
+"warns once at startup", so the attach and one real save are performed explicitly, before the
+banner prints, rather than relying on the reader's own lazy, exception-swallowing first attach. The
+save is a genuine exercise of the write path even with nothing new to write, because it creates the
+parent directory and opens the file regardless.
+
+=== A second defect, found only because the test kept running
+
+Incremental saving is on by default, so every later record attempts its own save internally. Left
+alone, a session started against an unwritable location would log a failure on *every* subsequent
+command rather than once, silently contradicting "warns once at startup". The fix clears the
+history-file variable on a failed probe, so every later internal attempt becomes a silent no-op for
+the rest of the session. It was verified by counting occurrences of the log line before and after,
+not by re-reading the code.
+
+=== Scope boundary
+
+The in-session history store is untouched by any of this on purpose: `/history`'s listing still
+shows only the current session. Only raw recall reaches across sessions. That is confirmed end to
+end by two real driver sessions sharing one temp file, where the second session's `/list` and
+`/facts` are both empty while its arrow-key history holds the first session's input verbatim.
+
+That test is this story's acceptance proof in place of a Cucumber feature, since every scenario
+here is behavior above `Shell.execute` with nothing to assert against through the acceptance
+fixture.

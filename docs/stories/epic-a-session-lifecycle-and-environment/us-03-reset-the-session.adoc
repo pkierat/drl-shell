@@ -1,0 +1,121 @@
+= US-03 Reset the session
+:icons: font
+:source-highlighter: rouge
+
+Epic A: Session Lifecycle and Environment | Priority: Must
+
+
+[quote]
+____
+*As a* rule author, *I want* to wipe the session back to its starting state, *so that*
+I can retry a scenario from scratch without restarting the process and losing my
+command history.
+____
+
+[source,gherkin]
+----
+Scenario: Full reset
+  Given the session has definitions and facts
+  When I type "/reset"
+  Then all snippets are discarded
+  And the KieBase is rebuilt empty
+  And working memory is empty
+  And the command history and the session classpath are preserved
+  And the shell reports "Session reset."
+
+Scenario: Reset working memory only
+  Given the session has definitions and facts
+  When I type "/reset --facts"
+  Then all facts are retracted and fact handle ids restart at $1
+  And every definition remains in force
+----
+
+== Implementation notes
+
+=== What shipped
+
+`/reset` and `/reset --facts`. Both are built on `Shell.replaceRuleBase()`, which existed as a
+package-private test seam before this story and was promoted to a production primitive by it.
+
+A full `/reset` preserves the session classpath by *replaying* it, not by keeping the old
+classloader: a classloader cannot be handed to a second rule base. `replaceRuleBase()` reads
+the current entries, builds a fresh rule base, and appends each entry onto the new classloader.
+
+Swapping the rule base is not the whole job. It leaves the fact-handle registry and the snippet
+store describing the session that was just discarded, which is fatal — a handle from a discarded
+session reads as null, and deleting one throws out of `drools-core`. `Shell.resetSession()` is
+what closes that: it resets both stores immediately after the swap. Neither store reuses its
+`releaseAll()`/`drop()` path, because those deliberately keep their id sequences monotonic and
+this story needs ids to restart at 1.
+
+`/reset --facts` never touches the rule base at all. It snapshots the live fact handles into a
+plain list (deleting while iterating the session's own live collection is not safe), deletes
+each, and resets only the fact-handle registry. It is cheaper than a full reset, and it cannot
+disturb a declared type's class identity, because nothing is resubmitted.
+
+=== What was measured
+
+Run against Drools 10.2.0 on Java 21, through this project's own `RuleBase` and
+`SessionClassLoader` rather than a bare `KieContainer`.
+
+[cols="3,2",options="header"]
+|===
+| Question | Answer
+
+| Replaying a classloader's entries by path onto a fresh classloader.
+| Works, and is cheap: 8 ms for one entry, against a 4-5 ms warm cost for a fresh rule base. A
+  full `/reset` costs low tens of milliseconds.
+
+| A recompiled class on disk, reloaded through the same classloader versus a fresh one over the
+  same entries.
+| The same loader keeps the old bytecode; that is JVM class identity, not anything this project
+  does. A fresh loader over the same paths picks up the new bytecode. `/reset` therefore fixes
+  a stale class as a side effect. That was incidental, not designed, and should not be relied
+  on as a feature.
+
+| A poisoning classpath entry — a rival `shell.Person` breaking a declared `Person` — replayed
+  into a fresh rule base that keeps the classpath.
+| Still poisoned, and that is correct. Preserving the classpath is a deliberate choice, and a
+  rival class on a preserved path is still there to collide with. What `/reset` recovers is a
+  poisoned *build queue*: with every snippet discarded, there is nothing left to collide with.
+
+| The same entry, replayed into a fresh rule base that drops the classpath. (Control.)
+| Clean. Confirms the poisoning is carried by the entry, not by anything else the old rule base
+  held.
+
+| Deleting every live handle from a session holding a rule that inserts on match, then firing
+  again.
+| Fact count reaches zero and the next fire returns zero. No reinsertion loop, no stale
+  activation, so `/reset --facts` can retract in place against the live session.
+
+| The import-rebinding refusal, replayed into a fresh rule base with the snippet store cleared.
+| The rival import installs cleanly and a rule using the simple name builds. A fresh rule base
+  has no memory of the first binding, and a reset snippet store means the up-front rebinding
+  check finds no history either. This is what makes `/reset` a genuine escape hatch for a name
+  that has been bound once already.
+|===
+
+These ran in a throwaway probe deleted once the answers were recorded. None of them is a new
+engine constraint: each is an already-known constraint confirmed to compose the way `/reset`
+needs it to.
+
+=== Wording this story was owed
+
+The classpath and import-rebinding refusals used to tell the author to restart the shell,
+because `/reset` did not exist when they were written. Both now name `/reset`. The tests that
+pinned the old wording were updated rather than left contradicting the code.
+
+=== Defects found since
+
+A classpath entry deleted from disk mid-session made `/reset` throw
+`IllegalArgumentException` out of `SessionClassLoader.append`, which ended the shell and leaked
+the half-built rule base. The leak is fixed: the replay is wrapped, and the orphaned rule base
+is closed before the exception is rethrown. The throw no longer ends the process either,
+because `Shell.execute` now has a backstop that reports an internal error instead.
+
+=== Open question
+
+What `/reset` *should* do about a classpath entry that has left the disk is still undecided:
+refuse the reset, or drop the entry and report it. Both change observable behavior that no
+accepted scenario describes, so this story has to be amended before either is built. Until
+then the author sees an internal-error line, which is honest but not helpful.

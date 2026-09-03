@@ -1,0 +1,85 @@
+= US-11b Distinguish assignment from comparison
+:icons: font
+:source-highlighter: rouge
+
+Epic B: Defining the Rule Base | Priority: Must
+
+
+[quote]
+____
+*As a* rule author, *I want* the shell to tell me when I have written `=` for `==` or the
+reverse, *so that* it never quietly does the opposite of what I asked.
+____
+
+[source,gherkin]
+----
+Scenario: Constraint slot given an assignment
+  When I type "/delete Person(name = "Ann")"
+  Then a located error states that `=` assigns and `==` matches
+  And it names /delete's argument as a constraint pattern
+  And nothing is deleted
+
+Scenario: Value slot given a comparison
+  When I type "/insert Person(name == "Ann")"
+  Then a located error states that a value position takes `=`
+  And nothing is inserted
+
+Scenario: Both operators in one command
+  Given "/update <target> <value>" takes a constraint then a value
+  When I type "/update Person(name == "Ann") Person(name = "Ann", age = 31)"
+  Then both are accepted, each in its own position
+
+Scenario: The shell never guesses
+  Then no command reads `=` as `==` or `==` as `=`, with or without a warning
+----
+
+NOTE: The distinction is real in DRL and will matter to the author inside a rule long
+before it matters here, so the shell teaches it rather than absorbing it. Which slot is
+which: `/insert` and `/update`'s value take `=`; `/facts`, `/delete` and `/update`'s target
+take `==`.
+
+== Implementation notes
+
+=== What shipped
+
+Value slots and constraint slots are told apart by the same technique in opposite directions, and
+both live in the fact codec rather than in the commands that use them: one scan finds a
+comparison in a value slot (`/insert`'s and `/update`'s value), the other finds a bare `=` in a
+constraint slot (`/delete`'s and `/update`'s pattern, and `/facts`'s argument). Each is quote-aware
+and returns the offending segment and, where the fix is unambiguous, the corrected text.
+
+`/insert Person(name == "Ann")` used to suggest `new Person(name == "Ann")`, which is not valid
+Java either. It now states the actual rule and suggests `name = "Ann"`.
+
+=== The constraint-slot guard closes a diagnostic leak by never reaching the compiler
+
+`/delete Person(name = "Ann")` used to reach a real synthetic query build and let the compiler
+refuse it, leaking a line, a column and the word `query` — none of which the author typed or can
+see. The guard runs before pattern resolution, and the resolver takes a label naming the actual
+command so the located message says whose argument was malformed.
+
+=== `/facts <pattern>` reuses pattern addressing, not the ad-hoc query path
+
+The earlier deferred note predicted the latter. Measured while building this, the former is the
+better fit: `/facts <pattern>` is exactly the single-addressable-pattern shape `/delete` and
+`/update` already resolve, and reusing it gives `/facts` the constraint-slot guard for free. It
+passes "act on all matches" unconditionally, so the ambiguous resolution is unreachable through
+this call and is asserted to be.
+
+=== A trap in the acceptance test syntax, worth knowing before writing the next one
+
+A bare `/` inside a Cucumber Expression string is reserved syntax, not literal text.
+`@Then("it names /delete's argument as a constraint pattern")` throws at glue-preparation time,
+because `/` marks a `word1/word2` alternative and `/delete's` has an empty left alternative. The
+fix is to escape it.
+
+The failure mode is worth naming because it is not confined to the one broken scenario: a single
+malformed expression anywhere in the glue path can throw while an *unrelated* scenario's steps
+are being prepared, which reads exactly like a wide regression across the whole acceptance suite —
+dozens of scenarios in unrelated files reporting undefined steps, none of them actually missing.
+Isolating the true cause needs stashing untracked files too, not just tracked ones, since that is
+exactly where a new unescaped `/` would be.
+
+=== Defects found since
+
+The shared value-slot diagnostic named `/insert` on the `/update` path.

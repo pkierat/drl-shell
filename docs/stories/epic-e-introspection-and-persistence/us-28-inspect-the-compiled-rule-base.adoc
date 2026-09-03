@@ -1,0 +1,83 @@
+= US-28 Inspect the compiled rule base
+:icons: font
+:source-highlighter: rouge
+
+Epic E: Introspection and Persistence | Priority: Should
+
+
+[quote]
+____
+*As a* rule author, *I want* a summary of what the engine currently holds, *so that* I
+can confirm the rule base matches my mental model.
+____
+
+[source,gherkin]
+----
+Scenario: Overview
+  When I type "/rules"
+  Then rules are listed with their name, agenda group, salience and snippet id
+  And declared types, queries, functions, globals and imports are summarised by count
+
+Scenario: Detail for one rule
+  When I type "/rules adult"
+  Then that rule's attributes and source are shown
+
+Scenario: List types
+  When I type "/types"
+  Then declared and imported types are listed with their fields and their origin
+  (declared in session, or resolved from the classpath)
+----
+
+NOTE: *Salience and agenda group* are read from the compiled rule's own internal
+representation, not `kie-api`'s public `Rule` (which exposes neither) - measured identical
+under both engine profiles this project ships (`solution-design.adoc` `C-15`), and falls back
+to reporting nothing for either rather than throwing if a future engine upgrade ever changes
+that internal shape. An agenda group a rule's author never wrote (the engine's own default)
+renders as `(default)`, never the literal internal marker, so a rule is never shown as though
+someone assigned it a group they did not. *Snippet id* is `SnippetStore`'s own concept, not
+the engine's, exactly as `US-26` already established for `/list` - `/rules` and `/rules
+<name>` each join the two. *Attributes* for `/rules <name>` are salience, agenda group,
+`no-loop` and `lock-on-active` - the ones most likely to be forgotten once set, since they
+change behaviour silently - plus the dialect; *source* is the snippet's own verbatim text,
+the same one `/list <id>` already shows. *Imports* are summarised by count from
+`SnippetStore`, since `kie-api`'s `KiePackage` has no concept of an import at all; until
+`US-06` ships, that count is always zero - the same "zero until the story ships" `US-26`
+already accepted for a kind with no installable snippet yet. Until `US-06` ships, every
+listed type's origin in `/types` is `declared`; there is nothing yet for `imported` to mean.
+
+== Implementation notes
+
+=== What shipped
+
+`/rules`, `/rules <name>` and `/types`.
+
+=== The platform unknown this story carried
+
+The public `Rule` interface exposes *none* of salience, agenda group or snippet id. That was this
+milestone's one genuine unknown, which is why the story was scheduled before the easier ones:
+discovering the answer with the milestone otherwise done would have been the worst time to find
+out.
+
+The measurement resolved in favor of reading the implementation class. `RuleBaseInspector` is the
+one place this project casts to it, guarded by `instanceof`, never unchecked, and confirmed
+identical under both engine profiles.
+
+The engine's rule listing silently includes queries, so they are filtered out by asking each rule
+for its own knowledge type rather than by an `instanceof` check, which is not reliable here.
+
+An unset agenda group is reported as `(default)`, never the engine's own literal.
+
+Neither command ever mutates the session.
+
+=== Defects found since
+
+*`/rules` counted a global that `/globals` said was gone*, three lines apart in the same session.
+A global's registration is sticky in the engine's own listing: removing the one resource that ever
+declared it leaves it reported there, even after a fresh whole-project build. Unlike the import
+binding this has no functional effect — a rule submitted afterward still fails to resolve the name,
+since it only ever sees its own resource's preamble — so the fix is narrow: cross-check the snippet
+store first.
+
+Stated once and missed twice. Every caller reading a global's name from the engine needs this
+filter, not only the one a story happened to be building at the time, and nothing but discipline
+enforces that.

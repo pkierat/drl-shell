@@ -1,0 +1,113 @@
+= US-30 Load definitions from a file
+:icons: font
+:source-highlighter: rouge
+
+Epic E: Introspection and Persistence | Priority: Must
+
+
+[quote]
+____
+*As a* rule author, *I want* to pull definitions in from a file, *so that* I can start
+from my project's existing rules instead of retyping them.
+____
+
+[source,gherkin]
+----
+Scenario: Load a DRL file
+  When I type "/open rules.drl"
+  Then each definition becomes a snippet, as if I had typed it
+  And existing definitions with the same name are replaced under US-14's rules
+  And working memory is preserved
+  And a summary reports how many definitions were loaded
+
+Scenario: Load a shell script
+  Given a file of shell commands and DRL snippets
+  When I type "/open setup.dsh"
+  Then its lines are executed in order, as if typed
+
+Scenario: A definition in the file fails
+  Then the failure is reported with the file name and line number
+  And the remaining definitions still load
+  And a summary states how many succeeded and how many failed
+
+Scenario: Missing or unreadable file
+  Then an error names the path and the session is unchanged
+----
+
+NOTE: *A file's own `package` declaration is read and skipped, never installed.* Every
+resource this shell builds carries the fixed internal package `shell`
+(`solution-design.adoc` `D-1`), which `/set package` (`US-29`, M7) never reaches - that
+setting only ever names what `/save` writes into an exported file's own `package` line, and
+has no effect on this project's own internal resources. A leading `package <name>;` line -
+whatever name it carries, `rules` or a `/set package` override - is therefore recognized and
+skipped exactly like a comment, not rejected and not installed. This is what makes the
+`/save` → `/open` round trip possible at all: without it, a file this shell itself wrote
+could not be read back.
+
+NOTE: *Blank lines, and lines whose first non-blank content is `//` or `#` or `/*`, are
+skipped - at the top level only, never inside a pending multi-line snippet, where a DRL
+comment is part of the definition's own text and must reach the buffer unchanged.* This
+rule is stated once, in `Shell`'s own classification step, so it applies identically
+whether the line came from `/open`, from `US-35`'s `-f`/piped-script path, or was typed
+directly at the interactive prompt - a line consisting only of `// a note to self`, typed
+at `drl> `, is now silently accepted as a no-op, the same behaviour it would have inside
+a loaded file. This was, until this story, also a live defect with no file involved at
+all: a `//` comment typed as part of a pending `rule`/`declare`/`query` block was refused
+with a message about a pending snippet and never appended to the buffer, so the definition
+compiled successfully *without* the line the author typed - silently, under `--quiet`, with
+no message at all. Fixed as part of this story, ahead of `/open` reading its first file,
+since `/open`ing a commented `.drl` file with that defect still in place would delete the
+author's comments from every multi-line definition in it and report success.
+
+NOTE: *"The failure is reported with the file name and line number"* - the line number is
+where the failing definition *began* in the file, not a merged coordinate combining the
+file's own line numbering with the definition's internal one. The definition's own
+compile diagnostic is reported exactly as `US-15` already specifies (located in the
+definition's own text, offset by `C-4`'s preamble arithmetic as always); the file line is
+reported alongside it, not folded into it - inventing one combined number would misreport
+whichever half it did not come from (`P-10`).
+
+NOTE: *"A summary states how many succeeded and how many failed"* counts DRL *definitions*
+- a `declare`, `rule`, `query`, `function`, `global` or `import` that reached the compiler
+- exactly as this scenario's own wording ("a definition in the file fails") specifies. A
+`/command` line inside a loaded shell script runs exactly as it would if typed (the
+"Load a shell script" scenario above), and any error it produces is exactly the error that
+command would produce interactively; it is not additionally tallied into this summary,
+since no `Outcome` this shell returns marks a command's own result as pass/fail in general
+- only a rejected DRL submission has that shape today.
+
+== Implementation notes
+
+=== What shipped
+
+`/open <path>`, and with it the replay primitive that `-f` and a piped standard input reuse
+unchanged. Building it here, once, is what kept that later story from rebuilding it.
+
+=== Two input-classification defects this story fixed
+
+* *A DRL comment inside a pending multi-line snippet was silently deleted*, and this had nothing to
+  do with `/open`. The "a line starting with `/` is a command" guard refused any such line while a
+  snippet was pending, on the theory that it was an attempted command. A `//` or `/*` line is
+  neither, and is legitimate DRL the author typed as part of the definition. The rule then compiled
+  *successfully*, just without the line the author wrote — and under `--quiet` the refusal that
+  used to at least hint at this was itself suppressed, so the deletion left no message at all.
+  Fixed by narrowing the guard, not removing it.
+* *A blank line, a top-level comment and a `package` declaration are now silently accepted*
+  wherever a fresh line is classified — one rule, stated once, reached identically by `/open`, the
+  prompt and script mode. Before this, each was reported as not a definition, which blocked the most
+  obvious end-to-end property this shell has: `/save`'s output always opens with `package rules;`,
+  so the shell could not read back a file it had just written.
+
+=== Judging a command from a definition
+
+The replay primitive decides by whether the unit's own first line starts with `/`, never by
+inspecting the outcome it produced. Enumerating command-shaped outcomes instead would silently go
+stale the next time one is added — the same class of defect two review rounds have found in prose
+that stopped tracking shipped code.
+
+`/open`'s summary counts DRL definitions only. A `/command` line inside a loaded script still runs
+and reports exactly as it would if typed, just uncounted.
+
+=== Defects found since
+
+*`/open` counted a line that is not a definition as a definition loaded, and swallowed its error.*

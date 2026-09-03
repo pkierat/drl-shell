@@ -1,0 +1,111 @@
+= US-29 Export the definitions as DRL
+:icons: font
+:source-highlighter: rouge
+
+Epic E: Introspection and Persistence | Priority: Must
+
+
+[quote]
+____
+*As a* rule author, *I want* to write the session's definitions to a `.drl` file,
+*so that* work that started as an experiment can go straight into my project.
+____
+
+[source,gherkin]
+----
+Scenario: Save to a file
+  When I type "/save rules.drl"
+  Then a valid DRL file is written containing every active definition
+  And it is ordered package, imports, globals, declares, functions, queries, rules
+  And the shell confirms the path and the number of definitions written
+  And the file compiles as a standalone DRL resource
+
+Scenario: Package declaration
+  Then the file carries a package declaration, taken from "/set package" if set,
+  and a documented default otherwise
+
+Scenario: Working memory is not persisted
+  Then facts, globals' values and fact handle ids are not written to the file
+  And the shell states that only definitions were saved
+
+Scenario: Save a subset
+  When I type "/save rules.drl 4 5 7"
+  Then only those snippets, plus the imports and types they need, are written
+
+Scenario: Do not clobber silently
+  Given the target file exists
+  When I save without "--force"
+  Then the shell asks for confirmation before overwriting
+
+Scenario: Unwritable target
+  Then the failure is reported with the path and the reason, and no partial file is left
+----
+
+NOTE: *The documented default package* is `rules` - distinct from `shell`, the internal
+package name every `KieFileSystem` resource carries (`ResourceNamer.PACKAGE`), so an exported
+file never leaks this project's own implementation detail into whatever the user's project
+calls its own rules. *"The imports and types they need"* is resolved the same way this
+project already decides whether a fact's type is still referenced elsewhere (`Shell`'s own
+`mentionsTypeName`, a word-boundary text scan, not a DRL-AST dependency graph): each
+explicitly named snippet's own verbatim source is scanned for every other active snippet's
+defined name; a direct mention pulls that snippet in, one level only - not transitively (a
+pulled-in type's own `extends` clause, say, is not itself followed). Cheaper than parsing,
+and consistent with this project's own `D-6` choice to scan for completeness and reach for a
+real parser only where scanning cannot answer the question. *`/set package` is built (M7).*
+`Settings` (`D-18`) grew a string-typed `package` entry alongside `table.max-width`, defaulting
+to `rules`; `SaveCommand` reads it through a `Supplier` at the moment of writing (`D-22`'s
+"read through, never capture" discipline), so a `/set package <name>` typed mid-session reaches
+the very next `/save`, and the documented default above is exactly what an unchanged session
+still writes. The story's own wording survives unamended; only these three specifics needed
+writing down.
+
+== Implementation notes
+
+=== What shipped
+
+`/save <file>`, `/save <file> <ids…>` and `--force`, reusing the snippet enumeration and the
+pending-confirmation mechanism the two preceding stories built rather than reinventing either.
+
+=== What is proven rather than inspected
+
+The written file actually compiles as a standalone DRL resource, proven by feeding it to a fresh
+builder in the test, never by inspecting its text.
+
+Working memory — facts, globals' values, fact-handle ids — never reaches the file, proven by a test
+rather than by the writer's signature merely not accepting them.
+
+An existing target is never overwritten without confirmation or `--force`, and a cancelled attempt
+provably leaves the original bytes untouched. An unwritable target leaves no partial file at that
+path, checked on the filesystem rather than only in the returned outcome.
+
+=== The package name
+
+`/set package` reaches the very next `/save` because the writer reads it through a supplier rather
+than capturing it.
+
+=== Defects found since
+
+* *`/save` to a path with no parent directory ended the shell.*
+* *`/save --force <path>` silently did nothing.*
+* *`/save <path> <id>` wrote definitions in an order `/open` rejects.* Selected snippets were laid
+  out in the caller's list order within each kind, and the caller returns the explicitly named
+  snippet first and whatever dependency it pulled in second — so a subtype could be written before
+  its supertype. Fixed in the writer rather than in its caller: that class's own contract already
+  promises a fixed file order, so it, not its one caller, is responsible for not trusting an
+  unordered input.
+* *And then reached the same place by a second path.* Sorting by snippet id is only a *proxy* for
+  dependency order: redefining a base type after its subtype gives the active base a higher id, so
+  a plain `/save` wrote the subtype first. Declared types are now ordered by any whole-word mention,
+  which covers both an extends clause and a forward field type with one mechanism; a cycle degrades
+  to id order.
++
+Worth stating precisely: the file itself is *valid DRL* — measured, since DRL is order-independent
+within one resource. What refuses it is this shell's own extends-clause pre-check, because `/open`
+submits one definition per resource.
+
+=== A limitation left in place deliberately
+
+`/save <path> <id>` writes an unreadable file for a dependency chain deeper than one level. The
+story's own note sanctions exactly that — one level only, not transitively — so changing it is new
+behavior needing a story amendment first. It was excluded rather than folded into the fix above,
+which it superficially resembles.

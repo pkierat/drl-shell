@@ -1,0 +1,70 @@
+= US-31 Browse the command history
+:icons: font
+:source-highlighter: rouge
+
+Epic E: Introspection and Persistence | Priority: Should
+
+
+[quote]
+____
+*As a* rule author, *I want* to recall and re-run what I typed, *so that* I can repeat
+a scenario without retyping it.
+____
+
+[source,gherkin]
+----
+Scenario: Show history
+  When I type "/history"
+  Then every input line of the session is listed with a sequence number,
+  including rejected snippets and commands
+
+Scenario: Re-run an entry
+  When I type "/! 12" (or "/history --rerun 12")
+  Then line 12 is re-submitted as if typed
+
+Scenario: Recall with the arrow keys
+  When I press Up and Down at the prompt
+  Then previous inputs are recalled, a multi-line snippet as a single editable unit
+
+Scenario: Reverse search
+  When I press Ctrl-R and type a fragment
+  Then matching history entries are offered
+----
+
+== Implementation notes
+
+=== What shipped
+
+`/history`, `/history --rerun <n>` and `/! <n>`, plus arrow-key and reverse-search recall.
+
+=== The obvious mechanism looked right and was not
+
+JLine has a variable that appears to disable its automatic history recording. A first probe — one
+manual add, made *before* any read — showed it suppressing only the automatic per-line recording,
+and it was nearly trusted as the answer. A second probe, with manual adds both before *and after* a
+real read cycle, against a dumb terminal (the shape every unit test here actually uses, not the real
+pty the first probe happened to use), found the opposite: once the variable is set and at least one
+line has been read, the add call silently does nothing for *any* caller, this project's own explicit
+calls included.
+
+What shipped instead is a history subclass that discards JLine's automatic add outright and exposes
+a second, non-interface method reaching the real implementation. Navigation reads entries and never
+adds them, so overriding only the write path leaves recall exactly as JLine already implements it.
+
+The general lesson: a plausible-looking first measurement is not the same claim as a measurement
+made under the conditions the real caller will actually use. The pty-versus-dumb-terminal
+difference is the whole reason the wrong answer looked right the first time.
+
+=== One recording point, not three
+
+`Shell.execute` already knows exactly when a unit completes, so history is recorded there, once per
+complete unit, never per physical line. Every caller — interactive, script, `/open` — reaches it.
+The interactive driver then mirrors whatever grew into JLine's own history, reusing that decision
+rather than re-deriving it from raw keystrokes.
+
+`/cancel`, typed or via Ctrl-C, records nothing on either path: nothing was built, so there is
+nothing to replay.
+
+Replaying an entry is "as if typed" in the fullest sense — the replayed text is recorded as its own
+new entry too, exactly as retyping it would be, with no special-casing. That is a side effect of
+there being exactly one recording point, not a second decision made for replay.

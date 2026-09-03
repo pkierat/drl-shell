@@ -1,0 +1,107 @@
+= DRLShell: User Stories
+:icons: font
+:source-highlighter: rouge
+:toc: left
+:toclevels: 2
+
+One file per story, grouped by epic. Each holds the story, its acceptance criteria and
+the implementation notes for the behavior it describes - what was measured, what was
+tried and rejected, and which defects it has already produced.
+
+== Purpose and Context
+
+`drlshell` is an interactive, stateful read-eval-print loop (REPL) for the Drools
+rule engine, in the spirit of `jshell` for Java.
+
+A rule author launches the shell, types DRL fragments (imports, fact type
+declarations, rules, queries, functions, globals) one at a time, populates working
+memory with `/insert`, fires the engine with `/fire`, and inspects the outcome with
+`/facts` and `/query`. Every fragment is compiled into a live in-memory
+`KieBase`; working memory survives across fragments, so the session behaves as one
+continuously evolving rule application rather than a series of one-shot runs.
+
+.Target platform
+[cols="1,3"]
+|===
+| Rule engine | Drools 10.x (`drools-engine`, `kie-api`)
+| Java        | 17 or newer
+| Rule base   | Built programmatically in memory; no `kmodule.xml`, no Maven module required
+| Session     | A single stateful `KieSession`, `RealtimeClock`
+| Terminal    | JLine-based line editing, completion and history
+|===
+
+== Persona
+
+All stories are written from one point of view.
+
+[.lead]
+*The rule author* - a developer or business-rules analyst who is comfortable with DRL
+and works on a real Drools-based project. They reach for the shell to try out a
+pattern, reproduce a misbehaving rule against a handful of facts, or check what a
+query actually returns, without the round-trip of editing a `.drl` file, rebuilding a
+module and running a test harness.
+
+== Story Index
+
+[cols="1,4,1",options="header"]
+|===
+| ID | Story | Priority
+
+3+^s| Epic A: Session Lifecycle and Environment
+
+| US-01 | xref:epic-a-session-lifecycle-and-environment/us-01-start-an-interactive-session.adoc[Start an interactive session] | Must
+| US-02 | xref:epic-a-session-lifecycle-and-environment/us-02-end-the-session.adoc[End the session] | Must
+| US-03 | xref:epic-a-session-lifecycle-and-environment/us-03-reset-the-session.adoc[Reset the session] | Must
+| US-04 | xref:epic-a-session-lifecycle-and-environment/us-04-extend-the-session-classpath.adoc[Extend the session classpath] | Must
+| US-05 | xref:epic-a-session-lifecycle-and-environment/us-05-discover-the-available-commands.adoc[Discover the available commands] | Must
+3+^s| Epic B: Defining the Rule Base
+
+| US-06 | xref:epic-b-defining-the-rule-base/us-06-add-imports.adoc[Add imports] | Must
+| US-07 | xref:epic-b-defining-the-rule-base/us-07-declare-fact-types.adoc[Declare fact types] | Must
+| US-08 | xref:epic-b-defining-the-rule-base/us-08-define-rules.adoc[Define rules] | Must
+| US-09 | xref:epic-b-defining-the-rule-base/us-09-define-functions.adoc[Define functions] | Must
+| US-10 | xref:epic-b-defining-the-rule-base/us-10-define-named-queries.adoc[Define named queries] | Must
+| US-11 | xref:epic-b-defining-the-rule-base/us-11-declare-and-assign-globals.adoc[Declare and assign globals] | Should
+| US-11a | xref:epic-b-defining-the-rule-base/us-11a-configure-the-shell.adoc[Configure the shell] | Should
+| US-11b | xref:epic-b-defining-the-rule-base/us-11b-distinguish-assignment-from-comparison.adoc[Distinguish assignment from comparison] | Must
+| US-12 | xref:epic-b-defining-the-rule-base/us-12-type-multi-line-snippets.adoc[Type multi-line snippets] | Must
+| US-13 | xref:epic-b-defining-the-rule-base/us-13-edit-a-snippet-in-an-external-editor.adoc[Edit a snippet in an external editor] | Should
+| US-14 | xref:epic-b-defining-the-rule-base/us-14-redefine-an-existing-snippet.adoc[Redefine an existing snippet] | Must
+| US-15 | xref:epic-b-defining-the-rule-base/us-15-recover-from-a-compilation-error.adoc[Recover from a compilation error] | Must
+3+^s| Epic C: Working Memory
+
+| US-16 | xref:epic-c-working-memory/us-16-insert-a-fact.adoc[Insert a fact] | Must
+| US-17 | xref:epic-c-working-memory/us-17-update-a-fact.adoc[Update a fact] | Must
+| US-18 | xref:epic-c-working-memory/us-18-delete-a-fact.adoc[Delete a fact] | Must
+| US-19 | xref:epic-c-working-memory/us-19-address-facts-by-pattern-instead-of-by-id.adoc[Address facts by pattern instead of by id] | Should
+| US-20 | xref:epic-c-working-memory/us-20-list-working-memory.adoc[List working memory] | Must
+| US-21 | xref:epic-c-working-memory/us-21-fire-the-rules.adoc[Fire the rules] | Must
+| US-22 | xref:epic-c-working-memory/us-22-fire-a-single-agenda-group.adoc[Fire a single agenda group] | Should
+3+^s| Epic D: Querying
+
+| US-23 | xref:epic-d-querying/us-23-run-a-named-query.adoc[Run a named query] | Must
+| US-24 | xref:epic-d-querying/us-24-run-an-ad-hoc-query.adoc[Run an ad-hoc query] | Must
+| US-25 | xref:epic-d-querying/us-25-read-results-as-a-table.adoc[Read results as a table] | Must
+3+^s| Epic E: Introspection and Persistence
+
+| US-26 | xref:epic-e-introspection-and-persistence/us-26-list-the-session-s-snippets.adoc[List the session's snippets] | Must
+| US-27 | xref:epic-e-introspection-and-persistence/us-27-drop-a-snippet.adoc[Drop a snippet] | Must
+| US-28 | xref:epic-e-introspection-and-persistence/us-28-inspect-the-compiled-rule-base.adoc[Inspect the compiled rule base] | Should
+| US-29 | xref:epic-e-introspection-and-persistence/us-29-export-the-definitions-as-drl.adoc[Export the definitions as DRL] | Must
+| US-30 | xref:epic-e-introspection-and-persistence/us-30-load-definitions-from-a-file.adoc[Load definitions from a file] | Must
+| US-31 | xref:epic-e-introspection-and-persistence/us-31-browse-the-command-history.adoc[Browse the command history] | Should
+3+^s| Epic F: Ergonomics and Delivery
+
+| US-32 | xref:epic-f-ergonomics-and-delivery/us-32-launch-the-shell-with-one-command.adoc[Launch the shell with one command] | Must
+| US-33 | xref:epic-f-ergonomics-and-delivery/us-33-complete-names-with-tab.adoc[Complete names with Tab] | Should
+| US-34 | xref:epic-f-ergonomics-and-delivery/us-34-keep-history-between-sessions.adoc[Keep history between sessions] | Should
+| US-35 | xref:epic-f-ergonomics-and-delivery/us-35-run-a-script-non-interactively.adoc[Run a script non-interactively] | Should
+| US-35a | xref:epic-f-ergonomics-and-delivery/us-35a-emit-machine-readable-output.adoc[Emit machine-readable output] | Could
+| US-36 | xref:epic-f-ergonomics-and-delivery/us-36-get-concise-feedback-for-every-command.adoc[Get concise feedback for every command] | Must
+|===
+
+== Appendices
+
+* xref:appendix-a-command-summary.adoc[Appendix A: Command Summary]
+* xref:appendix-b-out-of-scope.adoc[Appendix B: Out of Scope for v1]
+* xref:appendix-c-open-questions.adoc[Appendix C: Open Technical Questions]

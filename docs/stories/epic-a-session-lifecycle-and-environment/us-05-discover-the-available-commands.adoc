@@ -1,0 +1,74 @@
+= US-05 Discover the available commands
+:icons: font
+:source-highlighter: rouge
+
+Epic A: Session Lifecycle and Environment | Priority: Must
+
+
+[quote]
+____
+*As a* rule author, *I want* built-in help, *so that* I can learn the command set
+without leaving the terminal.
+____
+
+[source,gherkin]
+----
+Scenario: Command overview
+  When I type "/help"
+  Then all commands are listed, grouped by topic, each with a one-line summary
+
+Scenario: Help for one command
+  When I type "/help insert"
+  Then the full syntax of /insert is shown with at least one example
+
+Scenario: Unknown command
+  When I type "/nonsense"
+  Then an error states that the command is unknown
+  And up to three similarly-spelled commands are suggested
+  And the session is otherwise unaffected
+----
+
+NOTE: *Topic* is this shell's own Epic grouping (Session Lifecycle, Defining the Rule Base,
+Working Memory, Querying, Introspection and Persistence, Ergonomics and Delivery) - the same
+one this document's Story Index already uses, so a command's help entry and its story live
+under the same name. A topic with no shipped command simply does not appear; `/help` lists
+what exists, not the whole roadmap. *"Up to three"* bounds how many suggestions are shown,
+not how different a name may be from a real command - a name with no sufficiently close match
+suggests nothing, which is itself within "up to three." *The unknown-command error is an
+error*, not a confirmation: `US-11a`/`P-7`'s "`--quiet` suppresses confirmations; it MUST NOT
+suppress errors" applies to it exactly as it does to a rejected snippet.
+
+== Implementation notes
+
+=== What shipped
+
+`/help` and `/help <command>`, reading `CommandRegistry`. Commands are grouped by topic, and the
+grouping is registration order rather than a second, separately maintained ordering table — so
+registering a command in the wrong place splits its topic in `/help`'s output, and the registry
+constructor says so.
+
+An unrecognized `/word` states plainly that the command is unknown and suggests up to three
+similarly spelled real commands, within an edit distance of three. Before this story it claimed
+to be "not implemented", which the banner had already contradicted by advertising `/help`.
+
+One owner per responsibility: no class outside `TextRenderer` builds the unknown-command
+message, and no class outside `CommandRegistry` computes edit distance.
+
+=== Why this story came first in its milestone
+
+It is the cheapest story of the group, it closes a defect the milestone plan had reproduced (the
+banner promises `/help`; `/help` answered "not implemented"), and every command added after it
+writes its own registry entry as part of its own definition of done rather than as a retrofit,
+because `/help` already renders whatever it finds there.
+
+=== The story text needed amending first
+
+"Grouped by topic" and "up to three similarly-spelled" are both real requirements with no worked
+transcript to fix their exact shape, so the story was amended before any production code.
+
+=== Defects found since
+
+`/help`'s `/query` line advertised only the ad-hoc pattern form and said nothing about the named
+invocation form, which had shipped a milestone earlier. The command surface was disagreeing with
+itself. No story needed amending — the command summary already had the correct text and only
+`/help`'s rendering was out of step.

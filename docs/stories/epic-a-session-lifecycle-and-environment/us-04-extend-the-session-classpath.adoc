@@ -1,0 +1,163 @@
+= US-04 Extend the session classpath
+:icons: font
+:source-highlighter: rouge
+
+Epic A: Session Lifecycle and Environment | Priority: Must
+
+
+[quote]
+____
+*As a* rule author, *I want* to add my project's classes and JARs to the session,
+*so that* I can write rules against my real domain model instead of retyping it as
+`declare` blocks.
+____
+
+[source,gherkin]
+----
+Scenario: Add a directory of compiled classes
+  When I type "/classpath add ./target/classes"
+  Then the entry is appended to the session classpath
+  And the entry is confirmed with its resolved absolute path
+  And types on that path become importable
+
+Scenario: Add a JAR after definitions already exist
+  Given the session has definitions and facts
+  When I add a classpath entry
+  Then the existing snippets are rebuilt against the new classpath before it is accepted
+  And working memory is preserved
+  And the entry is appended only because every existing snippet still compiles
+
+Scenario: Reject an entry that breaks existing definitions
+  Given the session has definitions and facts
+  When I add a classpath entry that stops an existing snippet compiling
+  Then every snippet that no longer compiles is named, with its id and the reason
+  And the entry is not added and the session classpath is unchanged
+  And the session is still usable: working memory is intact and the next snippet still builds
+  And the shell says that starting a fresh session is the way to take the entry anyway
+
+Scenario: Reject a missing entry
+  When I add a path that does not exist
+  Then an error names the path
+  And the session classpath is unchanged
+
+Scenario: Show the classpath
+  When I type "/classpath"
+  Then every entry is listed in resolution order
+----
+
+[source,text]
+----
+drl> /classpath add ./target/classes
+Added: /home/ann/projects/pricing/target/classes
+Rebuilt rule base: 3 rule(s), 1 query(-ies). 4 fact(s) preserved.
+
+drl> import com.acme.pricing.Order
+Imported com.acme.pricing.Order
+----
+
+.An amended scenario, and the measurement that forced it - read both halves
+[NOTE]
+====
+*What this story originally asked for.* "Add a JAR after definitions already exist" ended
+with *"And any snippet that no longer compiles is reported and marked in `/list`"* - a
+classpath entry is appended, whatever it costs, and the casualties are labelled afterwards.
+That was written on the assumption that an append is an ordinary, additive operation whose
+worst case is some snippets going quiet.
+
+*Correction, M4.* It is not additive and its worst case is worse. `solution-design.adoc`'s
+`C-18`, measured: a rival class on the appended path stops the author's own `declare` - and
+the rules over it - from compiling, and because `D-11`'s classloader is append-only, *the
+entry cannot be withdrawn*. Every later submission then fails, blaming resources nobody
+touched. Marking the casualties in `/list` would be reporting an irreversible loss accurately
+rather than preventing it. The live session survives the append itself intact, so `P-6` holds
+at that instant; what breaks is the *next* command, and every one after it.
+
+*What replaced it.* The entry is proved harmless first - the existing snippets are rebuilt
+against a candidate classloader carrying it, off to the side - and appended only if that
+build is clean. A breaking entry is named, refused, and nothing changes. The author who wants
+it regardless starts a fresh session, which is the escape hatch `D-11` already documents. The
+danger the original clause was reaching for is not dropped; it is now the subject of the
+second scenario rather than a trailing `And` on the first.
+====
+
+NOTE: *"Types on that path become importable" is proved here without `import`.* `import` is
+`US-06`, the next story. What this story actually fixes is `C-17` - the classloader handed to
+`newKieContainer` was never handed to the builder, so a type on the session classpath could
+not be named in DRL *at all*, by any spelling. That is demonstrated by naming the type by its
+fully-qualified name and watching the snippet compile; `US-06` then makes the simple name
+work, and inherits this story's fix rather than rediscovering it.
+
+== Implementation notes
+
+=== What shipped
+
+`/classpath` and `/classpath add <path>`, and `SessionClassLoader`, which had been named in the
+design three milestones earlier and never written.
+
+An append is irreversible, so `/classpath add` never appends first. It builds the whole current
+snippet set against a throwaway classloader carrying the candidate entry, and appends only if
+that build is clean. A breaking entry is named, by snippet id, and refused. That ordering is the
+only one that leaves a failed append with nothing to undo.
+
+=== A build fix this story carried
+
+The classloader handed to the container was not the one handed to the build. Before this story
+the session classloader reached `newKieContainer` and nothing else, so a type reachable only
+through the session classpath could not be named in DRL at all — and the diagnostic said the
+opposite of what was true: `Only a type can be imported. com.acme.Order resolves to a package`.
+Fixed by passing the classloader to `newKieBuilder` in all three places the rule base builds.
+
+=== Designs considered and rejected
+
+[cols="1,3",options="header"]
+|===
+| Design | Verdict
+
+| Trial first, append second
+| *Chosen.* Build a candidate rule base off to the side against a classloader carrying the new
+  entry. Clean, and it is appended for real; broken, and every snippet that broke is named while
+  the live classloader is untouched.
+
+| Append, then quarantine what broke
+| Rejected. A fourth snippet status reaches `/list`, `/save`, `/drop` and the redefinition
+  chain, and a quarantined declared type takes its own consequences with it: its facts survive
+  but their fields become unreadable. That is a large, permanent widening of the snippet model,
+  bought only to make an irreversible mistake slightly more legible.
+
+| Swap the whole session
+| Rejected here. It inherits the full cost of a session replacement — re-activation and
+  renumbered handles — for an operation the author thinks of as purely additive. `/reset` gives
+  the author that power explicitly when they want it.
+|===
+
+The chosen design costs one extra full build per `/classpath add`, measured at 481 ms with 21
+rules. That is paid once per command, by a command nobody types in a loop.
+
+Its real cost is different and worth stating plainly: an entry that would break existing
+snippets is refused even if the author wanted it anyway. The escape hatch is `/reset`, and the
+rejection message says so.
+
+=== The story text needed amending first
+
+The original second scenario ended with `And any snippet that no longer compiles is reported and
+marked in /list`. That last clause is the quarantine design's answer, and quarantine is not what
+was built: under trial-first nothing is ever marked, because a breaking entry is never appended.
+The scenario was amended before any code, into two scenarios — the harmless entry that is proved
+harmless and appended, and the breaking entry that is named and refused. The danger the original
+clause was reaching for is preserved; it is now the subject of the second scenario rather than a
+trailing clause on the first.
+
+=== Deviations from the constitution
+
+Two, neither silent.
+
+* *A failing test precedes production code, partially.* The acceptance feature was written
+  first and all five scenarios were watched failing before any production code existed. The unit
+  tests were written after their subjects. Each was still run and seen to pass against the real
+  implementation, and the engine characterization test was written and run before the rule base
+  changed, so the platform claims the design rests on were established first. Full compliance
+  would have meant watching each unit test red ahead of its class.
+* *The command surface is a contract, inverted for one sentence.* The rejection pointed the
+  author at restarting the shell rather than at `/reset`, because `/reset` did not exist yet.
+  That was the principle being honored rather than bent, but it left the shell giving clumsier
+  advice than it should. `/reset` sharpened the wording when it shipped.

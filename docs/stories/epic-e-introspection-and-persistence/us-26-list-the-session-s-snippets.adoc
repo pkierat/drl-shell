@@ -1,0 +1,75 @@
+= US-26 List the session's snippets
+:icons: font
+:source-highlighter: rouge
+
+Epic E: Introspection and Persistence | Priority: Must
+
+
+[quote]
+____
+*As a* rule author, *I want* to see everything I have defined, *so that* I can find the
+snippet I need to drop or edit.
+____
+
+[source,gherkin]
+----
+Scenario: List active snippets
+  When I type "/list"
+  Then every active snippet is listed with its id, kind and source text
+  And superseded and rejected snippets are omitted
+
+Scenario: List everything
+  When I type "/list --all"
+  Then superseded snippets are also shown, marked as overwritten or dropped
+
+Scenario: Filter by kind
+  When I type "/list rules" or "/list types"
+  Then only snippets of that kind are listed
+
+Scenario: Show one snippet
+  When I type "/list 4"
+  Then the full source of snippet 4 is printed verbatim, ready to copy
+
+Scenario: Empty session
+  Then "/list" reports that nothing is defined
+----
+
+NOTE: *Kind* filters on the plural noun a rule author would use for what a snippet defines,
+not the DRL keyword - `types` for `declare` (a `declare` block defines a *type*), `rules` for
+`rule`, and the same pattern for `query`/`function`/`global`/`import` once each has an
+installable snippet (`US-09`/`US-10`/`US-11`); filtering on a kind with nothing installed yet
+reports the same "nothing is defined" the empty scenario does, not an error naming the kind
+unsupported. *Source text* in the default listing is the snippet's own first line (e.g.
+`declare Person`, `rule "adult"`) - enough to recognize which snippet is which - and the
+complete, verbatim, multi-line text is what `/list <id>` alone shows in full; this mirrors
+`US-20`'s existing `/facts` (one-line-per-fact table) versus `/facts $N` (one fact's full
+detail) split rather than inventing a new one. *"Rejected"* in "superseded and rejected
+snippets are omitted" names `US-27`'s own `DROPPED` status, not a third kind of failure: a
+submission that is actually rejected (fails to compile) never reaches the snippet store at
+all, so there is nothing of that kind for any `/list` invocation to ever show or omit.
+
+== Implementation notes
+
+=== What shipped
+
+`/list`, `/list --all`, `/list <kind>` and `/list <id>`. This was the first reader of the snippet
+store, which had described itself as "the model behind `/list`, `/drop` and `/save`" since the
+declared-type story while only redefinition ever called it.
+
+`/list <id>` reproduces the exact, unaltered source the author typed. An empty result reports
+"nothing is defined" for all four argument shapes, never an empty table and never a message that
+varies by which filter produced it.
+
+The session is unaffected by any invocation: no snippet status changed, no fact touched, no id
+consumed.
+
+=== The story text needed amending first
+
+Nothing here contradicted the platform. What the criteria left open was wording — three details
+with no worked transcript to fix their shape, closed with notes before any code.
+
+=== The engine's own listing is not the source of truth
+
+What is currently active is the snippet store's own status, not anything read back from the
+compiled rule base. That lesson later turned out to hold for a second, unrelated reason, when a
+dropped global was found to linger in the engine's listing forever.

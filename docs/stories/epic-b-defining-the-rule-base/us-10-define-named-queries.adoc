@@ -1,0 +1,95 @@
+= US-10 Define named queries
+:icons: font
+:source-highlighter: rouge
+
+Epic B: Defining the Rule Base | Priority: Must
+
+
+[quote]
+____
+*As a* rule author, *I want* to define named queries, *so that* I can re-run the same
+interrogation of working memory as facts change.
+____
+
+[source,gherkin]
+----
+Scenario: Define a query
+  When I enter a complete "query ... end" block
+  Then the query is compiled and confirmed with its name and parameter list
+  And it appears in /rules
+
+Scenario: A parameterless query compiles just as a parameterized one does
+  When the query declares no parameters
+  Then it is compiled and confirmed with its name and an empty parameter list
+----
+
+[source,text]
+----
+drl> query "adults"(int minAge)
+...>     $p : Person(age >= minAge)
+...> end
+Defined query "adults"(int minAge)  [snippet 5]
+----
+
+NOTE: *"It appears in ... Tab completion after `/query`"* moved to `US-33` - no completion
+mechanism exists yet, and this story only supplies the metadata (a defined query's name)
+that story would consume, exactly as `US-05`'s own `ShellCommand` metadata predates `/help`
+consuming it. **Landed**: `ShellCompleter`'s definition-name arm offers every active query's
+own name after `/query` (`docs/tasks/M7/us-33.adoc` task T5).
+
+NOTE: *"It is invocable as `/query name` and as `/query name()`"* moves to `US-23` - running a
+named query by name is that story's own subject, not this one's. This story is done once a
+query *compiles*; a compiled-but-unreachable query is still exactly what `US-14`'s own
+redefinition rules and `/rules`/`/list`/`/save`/`/drop` already know how to show, drop and
+export, the same "the surface arrives before the dedicated consumer" shape `US-09`'s own
+function work established for `/eval`.
+
+== Implementation notes
+
+=== What shipped
+
+`query "name"(args) … end` — compiles, confirms, redefines, and is visible to `/rules`, `/list`,
+`/save` and `/drop`. Those four came free from kind-agnostic infrastructure, which was confirmed
+by driving the built jar rather than assumed.
+
+=== What was measured
+
+*A fact inserted but never fired over is reported twice by a newly installed named query.* Worse
+than the ad-hoc case: it is visible on the very first read, before any rule is involved, and a
+rule added afterward matching the same fact then double-fires too. The fix is to force
+propagation before the install.
+
+The general lesson, stated plainly because two stories in a row turned on it: whether a new
+construct needs that flush is not inferable from a neighboring construct's answer. A function
+needed none; a query needed it unconditionally. Both were confirmed by installing a real caller
+and reading the fired and row counts, never by reasoning from the DRL construct's category — both
+are "things you can add to a KieBase", and that similarity predicted nothing.
+
+=== A query needs the rule preamble, not the package-line-only one
+
+Measured with a control: a query referencing a global compiles only with the active-globals copy
+in its own resource. The split that matters is `declare`/`function`, which can never see a global,
+versus `rule`/`query`, which need their own copy. It is not "constructs with a left-hand side"
+versus "constructs without one", which is a different and only coincidentally overlapping split.
+
+=== The confirmation is not a function's shape
+
+The story's own transcript is `Defined query "adults"(int minAge)  [snippet 5]` — quoted name,
+raw `type name` parameter order, no colons. It carries the same field data a function's
+confirmation does, rendered by a second helper that reverses the pairing. Two constructs sharing
+a data shape do not have to share a rendering, and the story's own literal transcript is the
+authority to check against, not a sibling's convention.
+
+=== Defects found since
+
+*A query resource installed while the session holds un-propagated inserts can never be removed
+again.* Removing one throws a raw `NullPointerException` out of `drools-core`, past every guard
+this shell has. Two things about it are actively misleading in the stack trace, and both were
+measured: the damage is done at *add* time, not removal time — the same flush that prevents it
+entirely when run before the add repairs nothing at all when run before the remove — and it is
+specific to a query. A rule resource in the byte-for-byte identical position removes cleanly,
+which is why five milestones of installing and removing rules never met it.
+
+Six commands reached it, including an ordinary `global` declaration, which reaches it only
+because declaring a global rewrites every active query resource. All are closed by one
+unconditional zero-bound fire at the top of every install.

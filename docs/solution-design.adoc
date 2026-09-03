@@ -14,7 +14,7 @@
 How DRLShell is put together: its components, the decisions that shape them, and
 the constraints the Drools engine imposes on those decisions.
 
-This document decides *structure*. `docs/user-stories.adoc` decides *behaviour* and
+This document decides *structure*. `docs/stories/index.adoc` decides *behaviour* and
 `docs/constitution.adoc` decides *method*; where this document and one of those disagree,
 this one loses.
 
@@ -29,7 +29,7 @@ running it - see <<constraints>>. Nothing in that section is inference.
 | Version | Date | Change
 
 | 1.38 | 2026-09-02
-| **`docs/tasks/M14/post-M13-code-review.adoc`'s own seventh whole-tree scan closes all five of
+| **the M13 code review's own seventh whole-tree scan closes all five of
   its findings.** A seventh shape, and the one with the sharpest consequence the series has
   produced: *an engine call this shell makes for a mechanical reason still runs the author's own
   code, and every one of those calls had been reasoned about as plumbing.* Recorded as `<<c25>>`,
@@ -58,12 +58,12 @@ running it - see <<constraints>>. Nothing in that section is inference.
   wrote - now removed at every exit, and by `DiagnosticMapper` for a real snippet's own path
   (`<<d10>>` carries the widened obligation). `mvn clean verify` green **under both engine
   profiles** (935 unit tests, 168 Cucumber scenarios, 193 failsafe tests including `ShadedJarIT`).
-  No `docs/user-stories.adoc` amendment: `P-6`, `P-8`, `P-10` and `US-24` already describe every
+  No `docs/stories/index.adoc` amendment: `P-6`, `P-8`, `P-10` and `US-24` already describe every
   behaviour restored. `:revnumber:` corrected in the same commit - it had read 1.32 since M12
   while this table had reached 1.37.
 
 | 1.37 | 2026-09-02
-| **`docs/tasks/M13/post-M12-code-review.adoc`'s own sixth whole-tree scan closes both of its
+| **the M12 code review's own sixth whole-tree scan closes both of its
   findings** - the smallest round of the series, and deliberately so: its first act was to drive
   the state space `V1` had just widened (a declared type and a rule may now share a name) through
   `/drop`, `/drop --force`, `/save`, `/open`, `/list` and `/types`, looking for the second-order
@@ -89,11 +89,11 @@ running it - see <<constraints>>. Nothing in that section is inference.
   parse failure still surfaces the engine's own `[ERR 101] Line 3:65 ... in query` coordinates,
   which reach `/query` and `/facts` identically and are not `/eval`'s to fix. `mvn clean verify`
   green **under both engine profiles** (919 unit tests, 168 Cucumber scenarios, 193 failsafe
-  tests including `ShadedJarIT`). No `docs/user-stories.adoc` amendment: both restore behaviour
+  tests including `ShadedJarIT`). No `docs/stories/index.adoc` amendment: both restore behaviour
   accepted scenarios already describe.
 
 | 1.36 | 2026-09-02
-| **`docs/tasks/M12/post-M11-code-review.adoc`'s own fifth whole-tree scan closes all three of
+| **the M11 code review's own fifth whole-tree scan closes all three of
   its findings.** A fifth shape: *a lookup that answers a broader question than its callers are
   asking, with a caller set that had silently arranged itself around the wrong answer.* `V1`:
   `SnippetStore.activeByName` was kind-agnostic - "the currently active snippet by this name,
@@ -126,12 +126,12 @@ running it - see <<constraints>>. Nothing in that section is inference.
   resource. `V3`: `FactCodec`'s null rejection said "nothing to insert" on the `/update` path
   too; reworded to name no operation. `mvn clean verify` green **under both engine profiles**
   (914 unit tests, 168 Cucumber scenarios, 193 failsafe tests including `ShadedJarIT`). No
-  `docs/user-stories.adoc` amendment: the one candidate that would have needed one - `/save
+  `docs/stories/index.adoc` amendment: the one candidate that would have needed one - `/save
   <path> <id>`'s one-level-only dependency inclusion, which `US-29`'s own NOTE sanctions
   explicitly - was reproduced and deliberately excluded rather than fixed under cover of `V2`.
 
 | 1.35 | 2026-09-02
-| **`docs/tasks/M11/post-M10-code-review.adoc`'s own fourth whole-tree scan closes all three of
+| **the M10 code review's own fourth whole-tree scan closes all three of
   its findings, and with them `T10`'s own open half.** A fourth shape, and the inverse of the one
   M5/M8/M9/M10 each found: not a guard written for one path and a second path reaching the same
   place, but **one guard, present and correctly ordered at every call site, that declined to run.**
@@ -163,12 +163,12 @@ running it - see <<constraints>>. Nothing in that section is inference.
   to `--quiet`), on the render path where `R3`'s backstop cannot reach - degraded to `orElse("")`,
   `T14`'s precedent. `mvn clean verify` green under the default engine profile (896 unit tests,
   168 Cucumber scenarios, 193 failsafe tests including `ShadedJarIT`), against the jar. `C-10`
-  carries an M11 amendment; `CLAUDE.md` and `docs/tasks/M10/post-M9-code-review.adoc`'s own `T10`
-  note updated. No `docs/user-stories.adoc` amendment: `U1` restores behaviour `US-17`, `US-18`,
+  carries an M11 amendment; `CLAUDE.md` and the M9 code review's own `T10`
+  note updated. No `docs/stories/index.adoc` amendment: `U1` restores behaviour `US-17`, `US-18`,
   `US-20` and `US-11` already promise.
 
 | 1.34 | 2026-09-02
-| **`docs/tasks/M10/post-M9-code-review.adoc`'s own third whole-tree scan closes all fourteen of
+| **the M9 code review's own third whole-tree scan closes all fourteen of
   its findings.** A third shape, sharper than the first two: a pre-check that decides *which
   engine path a resource takes* had never masked comments and string literals before scanning,
   even though `InputClassifier` - one package away, and what had already classified the same text
@@ -216,12 +216,12 @@ running it - see <<constraints>>. Nothing in that section is inference.
   (`SegmentMemory$SegmentPrototype.getNodesInSegment()`) whenever a sibling rule has a live match
   that has never had Phreak's own lazy propagation forced - reproduced independently against the
   pre-session jar, `C-10`-adjacent, out of this scan's own scope. `CLAUDE.md`,
-  `docs/user-stories.adoc` (Appendix A's own `/fire` row) and
-  `docs/tasks/M10/post-M9-code-review.adoc` (findings marked closed in place) all updated; this
+  `docs/stories/index.adoc` (Appendix A's own `/fire` row) and
+  the M9 code review (findings marked closed in place) all updated; this
   section (`C-11`) and `C-22`'s own section both carry the correction.
 
 | 1.33 | 2026-09-02
-| **`docs/tasks/M9/post-M8-code-review.adoc`'s own second whole-tree scan closes all twelve of
+| **the M8 code review's own second whole-tree scan closes all twelve of
   its findings.** Where M8's own scan found the last of the raw-throwable-escapes-`Shell.execute`
   class of defect, this one found a different and sharper shape: the shell *reporting something
   that did not happen*. `S1` was the worst - declaring a global while a rule carrying
@@ -248,7 +248,7 @@ running it - see <<constraints>>. Nothing in that section is inference.
   unfiltered listing had just printed. `S10`: the pending-work marker's `switch` fell through
   `Outcome.SessionRefreshed` to its `default` arm, leaving the prompt's own `*` marker off after a
   session replacement re-armed the agenda (`C-19`). `S12`: `/set table.max-width` accepted `0` and
-  negative values, silently disabling truncation. Two findings needed a `docs/user-stories.adoc`
+  negative values, silently disabling truncation. Two findings needed a `docs/stories/index.adoc`
   amendment first (`P-1`): `S5` - dropping a global was never specified, and the general `/drop`
   mechanism cannot reach it (a rule depends on a global's own *embedded preamble copy*, `D-3`, not
   its resource) - `Shell.dropGlobal` now mirrors `submitGlobal`'s own invalidation batch in
@@ -261,11 +261,10 @@ running it - see <<constraints>>. Nothing in that section is inference.
   belonging to the group, an `AgendaFilter` deliberately avoided per `IncrementalRuleBaseTest`'s
   own pinned finding that a filtered-out match is discarded, not deferred. `mvn clean verify`
   green under both engine profiles throughout, against the jar. `CLAUDE.md` and
-  `docs/tasks/M9/post-M8-code-review.adoc` (findings marked closed in place) both updated.
+  the M8 code review (findings marked closed in place) both updated.
 
 | 1.32 | 2026-09-02
-| **`docs/tasks/M8/post-M7-code-review.adoc`'s milestone (`docs/tasks/M8/
-  milestone-post-m7-hardening.adoc`) closes fifteen of its seventeen findings** - the polish
+| **the M7 code review's milestone (the "post m7 hardening" milestone plan) closes fifteen of its seventeen findings** - the polish
   release `CLAUDE.md` said M7 was holding `1.0.0` for. Three shipped-code crashes closed:
   `R1`'s `/save`-to-a-filesystem-root `NullPointerException`; `R2`'s `/reset`
   classpath-entry-deleted-from-disk leak (the crash half is closed only by `R3`, since a full
@@ -282,14 +281,13 @@ running it - see <<constraints>>. Nothing in that section is inference.
   is documentation, not an enforced contract). `R17` (the editor's discarded exit code) and
   `R2`'s own behavioural half (refuse vs. drop-and-report for a vanished classpath entry) are
   explicitly excluded - both change observable behaviour no accepted scenario describes, `P-1`'s
-  exact trigger, and need a `docs/user-stories.adoc` amendment first. `mvn clean verify` is
+  exact trigger, and need a `docs/stories/index.adoc` amendment first. `mvn clean verify` is
   green under both engine profiles.
 
 | 1.31 | 2026-08-31
-| **M7 (`docs/tasks/M7/milestone-a-shell-you-can-live-in.adoc`) concludes; project version moves
+| **M7 (the "a shell you can live in" milestone plan) concludes; project version moves
   to `0.9.0`, not `1.0.0` - one more release is planned first, to polish a few things the
-  maintainer wants addressed before the major version closes.** `docs/tasks/M7/
-  milestone-review.adoc` checked every item in that plan's own fixed inventory (eight stories,
+  maintainer wants addressed before the major version closes.** the M7 milestone review checked every item in that plan's own fixed inventory (eight stories,
   nine fragments, ten defects) individually against the shipped repository; all are built and
   tested, or - `US-32`'s "Launch via JBang" alone - explicitly moved to Appendix B with a stated
   reason. Three documentation findings, none a code defect: Open Questions 8, 9 and 10 below now
@@ -300,11 +298,11 @@ running it - see <<constraints>>. Nothing in that section is inference.
   under both engine profiles, unchanged by any of the three fixes.
 
 | 1.30 | 2026-08-31
-| **Backfilled at the M7 milestone review**: `US-33` (`docs/tasks/M7/us-33.adoc`) shipped between
+| **Backfilled at the M7 milestone review**: `US-33` (US-33's task plan) shipped between
   `US-34` (1.24) and `US-13` (1.25) without a row of its own - found checking this table against
-  `docs/tasks/M7/milestone-a-shell-you-can-live-in.adoc`'s own Definition of Done line "Revision
-  History has a row per shipped story," the same class of gap `docs/tasks/M4/milestone-review
-  .adoc`'s finding 2 and `docs/tasks/M5/milestone-review.adoc`'s finding `f6` each already found
+  the "a shell you can live in" milestone plan's own Definition of Done line "Revision
+  History has a row per shipped story," the same class of gap the milestone task plansmilestone-review
+  .adoc`'s finding 2 and the M5 milestone review's finding `f6` each already found
   once. Recorded here, dated at discovery rather than backdated, per this project's own
   discipline of stating a correction rather than silently rewriting history. `Tab` completes
   command names (`CommandRegistry.all()`, already used by `/help`), declared and imported type
@@ -364,7 +362,7 @@ running it - see <<constraints>>. Nothing in that section is inference.
   `Shell.execute` (D-7), the same reasoning `US-13`/`US-31` already gave.
 
 | 1.27 | 2026-08-31
-| `US-35a` (`docs/tasks/M7/us-35a.adoc`) ships - "Emit machine-readable output," the `Could`-
+| `US-35a` (US-35A's task plan) ships - "Emit machine-readable output," the `Could`-
   priority item the milestone plan itself said might honestly end the milestone unbuilt.
   `--format json` and `JsonRenderer` (new, `render` package): a small, versioned envelope
   (`{"v":1,"ok":…,"kind":…,"message":…}`, `message` the identical text `TextRenderer` would
@@ -384,7 +382,7 @@ running it - see <<constraints>>. Nothing in that section is inference.
   acceptance layer, the same one those two already use.
 
 | 1.26 | 2026-08-31
-| `US-22` (`docs/tasks/M7/us-22.adoc`) ships - "Fire a single agenda group," third of Wave 3
+| `US-22` (US-22's task plan) ships - "Fire a single agenda group," third of Wave 3
   and the item the milestone plan itself called out as the only one left that could still cost
   more than it looked. `agenda-group`/`ruleflow-group` now *work*: `RuleBase
   .installCarryingAgendaGroup` replaces `checkAgendaGroupAttribute`'s outright refusal with the
@@ -411,7 +409,7 @@ running it - see <<constraints>>. Nothing in that section is inference.
   attributes are respected" scenario is amended to prove the attribute for real.
 
 | 1.25 | 2026-08-31
-| `US-13` (`docs/tasks/M7/us-13.adoc`) ships, fourth of Wave 2 and the last item the milestone
+| `US-13` (US-13's task plan) ships, fourth of Wave 2 and the last item the milestone
   plan named as needing genuinely new mechanism - "the only story in the document that hands
   the terminal to another process and takes it back." `/edit`/`/edit <id>` ship: `EditCommand`
   is an ordinary `ShellCommand`, and `EditorInvoker` (`String -> EditResult`) is a plain,
@@ -426,7 +424,7 @@ running it - see <<constraints>>. Nothing in that section is inference.
   `/edit <id>`'s redefinition behaviour (`US-14`) is inherited for free.
 
 | 1.24 | 2026-08-31
-| `US-34` (`docs/tasks/M7/us-34.adoc`) ships, second of Wave 2 - "`US-31`'s store, persisted...
+| `US-34` (US-34's task plan) ships, second of Wave 2 - "`US-31`'s store, persisted...
   cheap once `US-31` exists." `HistoryPersistence` (new, `Shell` package) resolves a location
   from two environment variables, each with exactly one job (`DRLSHELL_HISTORY_FILE`,
   `DRLSHELL_NO_HISTORY`'s mere presence - the `NO_COLOR` shape this project already uses,
@@ -454,8 +452,8 @@ running it - see <<constraints>>. Nothing in that section is inference.
   shares data with any `Shell`-level command a `ShellFixture` step could assert against.
 
 | 1.23 | 2026-08-31
-| `US-31` (`docs/tasks/M7/us-31.adoc`) ships, first of Wave 2 in
-  `docs/tasks/M7/milestone-a-shell-you-can-live-in.adoc`, "because it owns the data the other
+| `US-31` (US-31's task plan) ships, first of Wave 2 in
+  the "a shell you can live in" milestone plan, "because it owns the data the other
   three [`US-33`, `US-34`, `US-13`] read." `/history [--rerun <n>]` and `/! <n>` both reach
   `HistoryReplay`, one implementation neither spelling can drift from. `HistoryStore` (`Shell`
   package, no JLine dependency - `D-7`'s layering) records one entry per *complete* unit, for
@@ -471,13 +469,13 @@ running it - see <<constraints>>. Nothing in that section is inference.
   `readLine()`/`record()` interleavings, unaffected by whatever internal state the abandoned
   variable touches. Up/Down/Ctrl-R are untouched by any of this, since they read history entries
   and never add them. Arrow-key recall and reverse search are not re-verified through a
-  simulated keypress - the identical pty-harness limitation `docs/tasks/M7/milestone-a-shell-
+  simulated keypress - the identical pty-harness limitation the milestone task plansmilestone-a-shell-
   you-can-live-in.adoc`'s own `<<m-ergonomics>>` already recorded - proven instead at the data
   layer both mechanisms actually read from (`InteractiveDriverTest`'s own regression: a
   three-line snippet mirrors into the bound `SessionHistory` as exactly one entry).
 
 | 1.22 | 2026-08-31
-| `US-36` (`docs/tasks/M7/us-36.adoc`) ships: every one of `Outcome`'s 14 `isFailure()`-true
+| `US-36` (US-36's task plan) ships: every one of `Outcome`'s 14 `isFailure()`-true
   variants now renders with a uniform `Error: ` marker (nine of them carried none before this -
   plain, unstyled text, measured in the milestone plan's own `<<m-channels>>`), every `NoOp`
   carries `Warning: `, and rule consequence output is captured - `AgendaInspector.fire` now
@@ -495,7 +493,7 @@ running it - see <<constraints>>. Nothing in that section is inference.
   without one, its behaviour having accreted across six milestones by other stories' own tests.
 
 | 1.21 | 2026-08-31
-| **`C-11` corrected in place** (`docs/tasks/M7/milestone-a-shell-you-can-live-in.adoc`'s own
+| **`C-11` corrected in place** (the "a shell you can live in" milestone plan's own
   `<<m-agenda-group>>`, the milestone's first commit): the `agenda-group`/`ruleflow-group` crash
   was misdiagnosed as caused by the attribute or by "added after the session exists"; the real
   trigger is a *live session attached at update time*, and a workaround exists (dispose, update,
@@ -509,8 +507,8 @@ running it - see <<constraints>>. Nothing in that section is inference.
   primitive this section's own measurement names, left to that story.
 
 | 1.20 | 2026-08-31
-| `US-11b` (`docs/tasks/M7/us-11b.adoc`) ships, the first story of
-  `docs/tasks/M7/milestone-a-shell-you-can-live-in.adoc`, together with `/facts <pattern>` -
+| `US-11b` (US-11B's task plan) ships, the first story of
+  the "a shell you can live in" milestone plan, together with `/facts <pattern>` -
   `US-20`'s own long-deferred handoff to `US-24`, built here instead as a third caller of
   `PatternAddress` rather than a second caller of the ad-hoc `/query` path. Two new
   `FactCodec` primitives, `firstRelationalSegment`/`firstAssignmentSegment`, each a quote-aware
@@ -534,8 +532,8 @@ running it - see <<constraints>>. Nothing in that section is inference.
   (`"is/are"` in `DeleteFactsSteps`) shows both the correct and incorrect use one file apart.
 
 | 1.19 | 2026-08-31
-| `US-32` (`docs/tasks/M6/us-32.adoc`) ships `--drl <file>` and `--classpath <path>` at
-  startup, closing `docs/tasks/M6/milestone-a-reproducible-session.adoc` - the last of its
+| `US-32` (US-32's task plan) ships `--drl <file>` and `--classpath <path>` at
+  startup, closing the "a reproducible session" milestone plan - the last of its
   three stories, and the last option `DrlShell` still refused as "not implemented".
   Neither option gained new machinery: `--classpath` composes onto the one `Shell` the
   process builds via `/classpath add` (`US-04`), `--drl` via `/open` (`US-30`), applied in
@@ -553,13 +551,13 @@ running it - see <<constraints>>. Nothing in that section is inference.
   story, needed no change.
 
 | 1.18 | 2026-08-31
-| `US-35` (`docs/tasks/M6/us-35.adoc`) ships `-f <script>` and a piped standard input, the
+| `US-35` (US-35's task plan) ships `-f <script>` and a piped standard input, the
   milestone's own `P-9` fix: `drlshell -f scenario.dsh` used to hang forever
   (`TerminalBuilder.system(false)` with nothing attached), and a piped session used to run
   through `InteractiveDriver` regardless, printing a banner and a prompt nobody asked for.
   Non-interactive mode is now detected once, at startup, via `Terminal.TYPE_DUMB` - the same
   signal `resolveTableWidth`/`colorEnabled` already trusted, confirmed by direct measurement
-  against `jline-terminal`/`jline-native` before this shipped (`docs/tasks/M6/us-35.adoc`'s
+  against `jline-terminal`/`jline-native` before this shipped (US-35's task plan's
   own measurement table) - never a second detection mechanism. `ScriptDriver` is
   `InteractiveDriver`'s non-interactive sibling: no `Terminal`, no `LineReader`, driving
   `ScriptRunner.replay(...)` (additive to `US-30`'s own `run()`, which is untouched) and
@@ -580,8 +578,8 @@ running it - see <<constraints>>. Nothing in that section is inference.
   `DrlShell`/`ScriptDriver` row, already anticipating this story, needed no change.
 
 | 1.17 | 2026-08-31
-| `US-30` (`docs/tasks/M6/us-30.adoc`) ships `/open <path>`, the first story of
-  `docs/tasks/M6/milestone-a-reproducible-session.adoc`. `ScriptRunner` is the new replay
+| `US-30` (US-30's task plan) ships `/open <path>`, the first story of
+  the "a reproducible session" milestone plan. `ScriptRunner` is the new replay
   primitive: it feeds a source's lines through `Shell.execute` one at a time and tallies DRL
   definitions - never `/command` lines, which run and report exactly as they would
   interactively - as succeeded or failed, judging which is which by whether the unit's own
@@ -599,7 +597,7 @@ running it - see <<constraints>>. Nothing in that section is inference.
   The `Component to Story Map` gains `OpenCommand`/`ScriptRunner` against `US-30`.
 
 | 1.16 | 2026-08-30
-| `US-11a` (`docs/tasks/M5/us-11a.adoc`) ships `/set` and `/set <name> <value>`: `D-18`'s
+| `US-11a` (US-11A's task plan) ships `/set` and `/set <name> <value>`: `D-18`'s
   shell-side settings, materialised at last as `Settings`, a name→value map with a fixed
   default per name, owned by `Shell` and never reached by `replaceRuleBase()`/
   `resetSession()` - the omission alone is what makes a setting survive `/reset` while a
@@ -609,11 +607,11 @@ running it - see <<constraints>>. Nothing in that section is inference.
   startup, so a changed setting reaches the very next line, per the story's own "takes
   effect immediately". The `=== shell` component description gains a `Settings` paragraph,
   and the Component to Story Map gains its row. Closes Milestone 5
-  (`docs/tasks/M5/milestone-a-complete-rule-language.adoc`) in full - see 1.15's entry below
+  (the "a complete rule language" milestone plan) in full - see 1.15's entry below
   for the milestone-wide document amendments this entry completes.
 
 | 1.15 | 2026-08-30
-| `US-11` (`docs/tasks/M5/us-11.adoc`) ships `global <type> <name>`, `/global name = expr`
+| `US-11` (US-11's task plan) ships `global <type> <name>`, `/global name = expr`
   and `/globals` - the milestone's hard story, and the only one of the four construct stories
   that builds preamble invalidation (`D-3`), rewriting every active rule and query resource
   under a changed global set. `Shell.submit`'s `default -> "... is not supported yet"` branch
@@ -630,7 +628,7 @@ running it - see <<constraints>>. Nothing in that section is inference.
   `Globals` class.
 
 | 1.14 | 2026-08-30
-| `US-23` (`docs/tasks/M5/us-23.adoc`) ships `/query name(args)`, `/query name`, and output
+| `US-23` (US-23's task plan) ships `/query name(args)`, `/query name`, and output
   holes (`?out`, `_`) - the named-query invocation path `QueryRunner.runNamed` calls directly
   against a query's own already-installed resource, no `KieFileSystem` write and therefore
   neither `C-10`'s priming nor a rollback path. The `QueryRunner` component description gains
@@ -641,7 +639,7 @@ running it - see <<constraints>>. Nothing in that section is inference.
   Signature.parseParameterList` for a query's own confirmation).
 
 | 1.13 | 2026-08-30
-| `US-10` (`docs/tasks/M5/us-10.adoc`) ships `query "name"(args) ... end` - the fifth
+| `US-10` (US-10's task plan) ships `query "name"(args) ... end` - the fifth
   `Snippet` subtype, free of `/list`, `/drop`, `/save` and `/rules`' own query count the
   moment it exists, confirming those four are genuinely kind-agnostic. Unlike `US-09`'s
   function, a query needs the *rule* preamble (`rulePreamble()`), not the package-line-only
@@ -652,7 +650,7 @@ running it - see <<constraints>>. Nothing in that section is inference.
   construct sharing the same DRL-resource category.
 
 | 1.12 | 2026-08-30
-| `US-09` (`docs/tasks/M5/us-09.adoc`) ships `function ... { }` and `/eval <expression>` -
+| `US-09` (US-09's task plan) ships `function ... { }` and `/eval <expression>` -
   Epic B's cheapest construct, and the milestone's first, chosen to de-risk the rest: a
   function needs no preamble and no invalidation. *`C-1` is corrected a third time:* a
   function crosses resources exactly as an import does, measured with the identical
@@ -670,7 +668,7 @@ running it - see <<constraints>>. Nothing in that section is inference.
   recorded against `C-9` rather than corrected, since there is nothing sharper to map it to.
 
 | 1.11 | 2026-08-30
-| Milestone 4 (`docs/tasks/M4/milestone-a-replaceable-session.adoc`) ships in full: `US-04`
+| Milestone 4 (the "a replaceable session" milestone plan) ships in full: `US-04`
   `/classpath`, `US-06` import, the session-supplier indirection (D-22), `US-03` `/reset`, and
   Open Question 12's bounded retirement. *C-1 is corrected:* an import declared in any
   resource is visible to every resource - measured in all four positions an import can
@@ -917,7 +915,7 @@ three angles, rather than three separate code paths.
 
 | `ShellCompleter`
 | A plain `org.jline.reader.Completer`, not `picocli-shell-jline3` - considered and rejected
-  (`docs/tasks/M7/us-33.adoc`'s own measurement): this project's REPL commands are dispatched
+  (US-33's task plan's own measurement): this project's REPL commands are dispatched
   through `CommandRegistry`/`ShellCommand` with no argument-parsing framework at all (`D-8`),
   the opposite of what `picocli-shell-jline3` assumes, and it would not reach most of what
   this class needs anyway - a declared type's current fields, a session's live rule/query
@@ -1211,7 +1209,7 @@ arrangement, so there is nothing a preamble could ever enable for it. See <<d13>
 every rebuilt rule re-matches the facts already in working memory and its consequence runs
 again on the next fire. That bill now belongs entirely to the story that builds global
 invalidation (`US-11`), not to `US-06`. See <<c18>>'s neighbour finding in
-`docs/tasks/M4/milestone-a-replaceable-session.adoc`.
+the "a replaceable session" milestone plan.
 
 Where the correction was measured: the M4 planning spike, run against `target/classes` at
 commit `6e66a52` on Drools 10.2.0 / Java 21. `BuildErrorPhaseTest` pins the global half
@@ -1557,7 +1555,7 @@ asks," this project chooses the second, unconditionally - the first is given up 
 narrow, documented overlap. Where pinned: `ShellTest`'s
 `FactNeverFiredBeforeAMatchingRuleIsAdded` (both the core fix and the accepted overlap gap).
 
-*Confirmed again, `US-33`.* "Pending work is visible" (`docs/user-stories.adoc`'s `US-21`
+*Confirmed again, `US-33`.* "Pending work is visible" (`docs/stories/index.adoc`'s `US-21`
 scenario, built by `US-33`) needed the identical question answered a second time - is
 *anything* eligible to fire, for a prompt marker rather than a priming decision - and the
 identical `kie-internal` cast was tried again, independently, before this paragraph was found:
@@ -1685,7 +1683,7 @@ java.lang.NullPointerException: Cannot invoke
 added - not merely late, but at every point checked, before and after insert, before and
 after an intervening no-op fire. The group is never registered.
 
-*Correction, M7 (`docs/tasks/M7/milestone-a-shell-you-can-live-in.adoc`'s own
+*Correction, M7 (the "a shell you can live in" milestone plan's own
 `<<m-agenda-group>>`).* The paragraph above, as originally written, blamed "added to a `KieBase`
 after the `KieSession` that will fire it already exists" and concluded no workaround exists.
 Both are wrong, measured directly against `kie-api`:
@@ -2009,7 +2007,7 @@ Where enforced: `RuleBaseTest`'s removal-with-live-facts cases, alongside `<<c13
 [#c17]
 === C-17 The classloader the container gets is not the classloader the build gets
 
-Found in the M4 planning spike (`docs/tasks/M4/milestone-a-replaceable-session.adoc`),
+Found in the M4 planning spike (the "a replaceable session" milestone plan),
 preparing `US-04`. Not yet covered by a test - `US-04` owes one, in the same `engine` package
 and under both profiles, as `<<c15>>`'s own precedent.
 
@@ -2092,7 +2090,7 @@ through the candidate classloader, with no `KieContainer` and nothing promoted, 
 nothing for it to compensate. `ClasspathCommand` appends only on a clean result and otherwise
 names every snippet that broke, by id and with every message the engine gave for it. The
 three designs weighed - trial-first, append-then-quarantine, swap-the-whole-session - and why
-the first was chosen are in `docs/tasks/M4/us-04.adoc`. One consequence stated plainly rather
+the first was chosen are in US-04's task plan. One consequence stated plainly rather
 than hidden: an entry the author *wants* despite the breakage cannot be taken, and the
 refusal says so - naming `/reset`, now that `US-03` has shipped it; before then, the same
 refusal named "restart the shell" instead, since `P-11` forbids naming a command that does
@@ -2204,7 +2202,7 @@ separately, at the `Shell` level, by `ShellTest`'s own `Globals` class, the same
 `ImportContractTest`/`ShellTest` already keep for `C-20`.
 Do not reason about an import's stickiness and a global's redefinability as one thing merely
 because both are silent at the engine level; the milestone plan's own measurement
-(`docs/tasks/M5/milestone-a-complete-rule-language.adoc`'s `<<globals-hazards>>`) is what found
+(the "a complete rule language" milestone plan's `<<globals-hazards>>`) is what found
 the contrast, not an inference from this section.
 
 An unassigned global dereferenced at fire time is a second, independent hazard, and it does not
@@ -2328,7 +2326,7 @@ and this constraint has no compiler or test to catch a third instance automatica
 [#c23]
 === C-23 A query resource installed while inserts are un-propagated can never be removed again
 
-Found closing `docs/tasks/M10/post-M9-code-review.adoc`'s own `T10` closing note, which
+Found closing the M9 code review's own `T10` closing note, which
 reproduced this crash in ordinary `/delete --all <pattern>` usage, could not explain it, and left
 it open by name (post-M10 review `U1`). Measured against the raw engine with a probe modelling
 `RuleBase`'s own protocol - a fresh `KieBuilder`'s `buildAll()` per change, promoted into one live
@@ -2844,7 +2842,7 @@ candidate type is never read by anything and `<<c6>>` has nothing to destroy. `S
 .submitDeclaration` now calls it before `<<c13>>`'s retraction, not after, so a redefinition that
 cannot compile costs nothing (`US-14`, as amended) - the deviation below survives only for the
 single path where the candidate and the live build disagree, narrowed rather than removed
-(`docs/tasks/M4/open-question-12.adoc`). Measured there, not merely argued: three representative
+(the M4 task plan for open question 12). Measured there, not merely argued: three representative
 redeclarations - a clean one, a broken `extends` clause, an ordinary unresolvable field type -
 were run through both the candidate probe and the live build, and every one agreed.
 ====
@@ -3020,7 +3018,7 @@ discipline where the *what* is enough to design against.
 
 *Therefore:* `QueryRunner` never reads column order from `getIdentifiers()`. It records each
 binding's own declaration order itself, from the same pattern-text scan `<<d10>>`'s implicit
--binding rewrite already performs (`docs/tasks/M1/us-24.adoc` task `T2`), and looks each
+-binding rewrite already performs (US-24's task plan task `T2`), and looks each
 value up from a `QueryResultsRow` by name via that self-tracked order - `getIdentifiers()` is
 used only to confirm a name resolves, never to order the columns.
 
@@ -3129,14 +3127,14 @@ the append-only design itself is sound. See <<c17>> for the argument that must b
 
 *Written when `Outcome` had roughly a dozen variants; corrected building `US-35a` (M7), at
 fifty-nine.* The paragraph below assumed a JSON shape for every variant, switched over
-exhaustively - the milestone plan's own `<<json>>` decision (`docs/tasks/M7/milestone-a-shell-
+exhaustively - the milestone plan's own `<<json>>` decision (the milestone task plansmilestone-a-shell-
 you-can-live-in.adoc`) found that assumption itself was the cost: `P-11` would freeze fifty-nine
 public shapes the moment this shipped, most of them never asked for by any caller. What ships
 instead is a small, versioned envelope - every `Outcome` gets `{"v":1,"ok":…,"kind":…,
 "message":…}`, `message` the identical text `TextRenderer` would print - with a stated,
 documented subset carrying real structured fields on top (`QueryResult`, every `/fire`-shaped
 outcome, `Rejected`); everything else gets the envelope alone, named as such rather than
-silently (`docs/tasks/M7/us-35a.adoc`).
+silently (US-35A's task plan).
 
 *The reasoning below still holds regardless of which shape won, and is why `JsonRenderer`
 remains hand-written rather than adopting Jackson now that the shape changed:* the value tree
@@ -3551,7 +3549,7 @@ project drives it under).
 
 === D-24 `@Nullable` is documentation, not an enforced contract
 
-*Built resolving R13, `docs/tasks/M8/post-M7-code-review.adoc`.* `org.jspecify:jspecify` has
+*Built resolving R13, the M7 code review.* `org.jspecify:jspecify` has
 been a declared dependency since early in the project and `@Nullable` appears across more than a
 dozen files, but JSpecify's own semantics apply only inside code marked `@NullMarked` - absent
 anywhere in this codebase - and no null-checking processor (Error Prone + NullAway, say) is
@@ -3613,7 +3611,7 @@ Named because they are load-bearing, not for decoration.
 | `Outcome`, `Snippet`, `Diagnostic`
 | The compiler enforces that a new outcome is handled everywhere it must be - including by
   both renderers. (P-12) +
-  Until the post-M7 code review's `R8` (`docs/tasks/M8/post-M7-code-review.adoc`), this was
+  Until the post-M7 code review's `R8` (the M7 code review), this was
   true of `Outcome` itself but not of `SnippetKind` - an enum, not a sealed type, switched with
   a throwing `default` in two `TextRenderer` cases and once in `SnippetStore.install`. All
   three are exhaustive now: `TextRenderer`'s two degrade to an honest, incomplete rendering for
@@ -3866,7 +3864,7 @@ declare Person … end   (Person facts already in working memory)
 [#open]
 == Open Questions
 
-Carried forward from `docs/user-stories.adoc` Appendix C, updated by this design and by the
+Carried forward from `docs/stories/index.adoc` Appendix C, updated by this design and by the
 spike.
 
 [cols="1,4",options="header"]
@@ -3917,7 +3915,7 @@ spike.
 
 | 8
 | *Narrowed by `US-03`, carried into v2 (M7).* `/reset` is confirmed as the recovery path for a
-  bad append: measured (`docs/tasks/M4/us-03.adoc`), a classpath entry that poisons a build queue
+  bad append: measured (US-03's task plan), a classpath entry that poisons a build queue
   does so because it collides with *definitions* the session already has, not with the entry
   itself, so `/reset` - which discards every definition but preserves the classpath - leaves
   nothing left to collide with, and a retried `/classpath add` of the same entry then succeeds.
@@ -3938,7 +3936,7 @@ spike.
 | *Carried into v2 (M7).* Whether a rule that uses a global should be required to declare it in
   its own source, or whether the preamble should keep hiding that requirement. Hiding it matches
   DRL-file semantics and is friendlier; surfacing it would make <<c1>> impossible to reintroduce.
-  Explicitly not built for `1.0.0`: no scenario in `docs/user-stories.adoc` has ever asked for
+  Explicitly not built for `1.0.0`: no scenario in `docs/stories/index.adoc` has ever asked for
   visible global declarations, and the hidden-preamble behaviour is exactly what `US-11`'s own
   acceptance criteria describe. Revisit only if a story explicitly requests the visible form.
 
@@ -3961,7 +3959,7 @@ spike.
   case otherwise, measured); if the probe compiles, `Shell.submitDeclaration` runs `<<d5>>`'s
   existing retract-then-replace path against the live session, whose success is now known in
   advance; if it does not, the redefinition is an ordinary `Rejected` and nothing is ever
-  retracted. Measured (`docs/tasks/M4/open-question-12.adoc`): the candidate and the live build
+  retracted. Measured (the M4 task plan for open question 12): the candidate and the live build
   agree for a clean redefinition, a broken `extends` clause, and an ordinary unresolvable field
   type - the story's own stated honesty requirement, met by a test rather than an assumption. No
   disagreement was reproduced for a plain `declare`; the one confirmed phase-1-vs-phase-2 gap
@@ -3995,7 +3993,7 @@ construction time (`Shell`'s own constructor). Swapping the live session would l
 of them silently talking to the discarded original. This is the identical gap `US-03`
 (`/reset`) and `US-04` (`/classpath add`) are already blocked on - both also need to replace
 the live session out from under already-built commands, and
-`docs/tasks/M2/milestone-correcting-a-scenario.adoc` already names the missing piece: *"a
+the "correcting a scenario" milestone plan already names the missing piece: *"a
 session-supplier indirection has to be built first."* Building a `US-14`-only version now
 would either be redone when that indirection lands for `US-03`/`US-04`, or done twice.
 
@@ -4039,12 +4037,74 @@ built too, for `US-03`; the swap itself is not, and stays its own story.
 | `OpenCommand`, `ScriptRunner` | US-30
 |===
 
+[#recurring-shapes]
+== Recurring Defect Shapes
+
+Seven whole-tree code reviews found fifty-six defects between them. Five shapes account for
+most, and each was found more than once - so each is worth looking for first when reading this
+code with fresh eyes.
+
+[cols="1,3,2",options="header"]
+|===
+| Shape | What it looks like | Found
+
+| A guard written for one path, and a second path that reaches the same place
+| Two callers reach one engine operation. The first one built gets the guard; the second is
+  written by copying the surrounding pattern, which does not include the guard. Nothing throws
+  and no test fails, because the second path was never the one the guard's test drove.
+| Five rounds running. The two global-invalidation methods drifted apart three separate times
+  this way; a type guard checked only the first match of a pattern; a dependency check was
+  structurally blind for one construct kind.
+
+| An enumeration that stopped tracking the type it enumerates
+| A `switch` or a hand-written list over a growing sealed hierarchy or enum. A new variant is
+  added, the enumeration is not, and the `default` arm quietly gives the wrong answer.
+| Four rounds. A general failure signal existed while two hardcoded outcome names were used
+  instead; a completer spelled a kind one way while its command parsed another; a pending-work
+  marker predated three wrapper outcomes.
+
+| A lookup that answers a broader question than its callers ask
+| One accessor serves several callers. Narrowing it for the caller that needs it narrow breaks
+  the ones that were relying on it being wide - including callers the finding did not name.
+| Once, and expensively: scoping name supersession by construct kind would have introduced
+  three new defects in callers that were correct only *because* the original defect made
+  cross-kind coexistence impossible.
+
+| A guard present and correctly ordered at every call site, that declines to run
+| The inverse of the first shape, and invisible to a scan looking for missing call sites. A
+  gate exists because the guarded operation was expensive or unsafe; the gate's own condition
+  is wrong, and the residual gap was priced once and never re-priced.
+| Once. A propagation flush was gated behind a text scan whose skip case was exactly where an
+  unremovable resource got installed. The gap had been documented and accepted; the price was
+  wrong.
+
+| The shell handing the author back something they did not type
+| Nothing throws, nothing is corrupted, no test fails. The shell quotes its own generated
+  scaffolding in a diagnostic, or silently offers an empty completion list that reads as
+  "nothing matches".
+| Twice in one round, and only by *using* the shell rather than reading it.
+|===
+
+Two general lessons cut across all five.
+
+*The instrument decides the answer.* A cold whole-project build is not a measurement of
+anything the live, incremental path does. It has produced a confidently wrong answer at least
+three times here - about sibling globals, about cross-kind name collisions, and about an import
+binding - and in each case the cheap probe looked entirely reasonable. Every claim about engine
+behavior in this document was measured through a live container for that reason.
+
+*A workaround in a test is a finding nobody wrote down.* One test carried an eleven-line comment
+explaining that the engine crashes without an extra call. That was an unreported engine
+constraint, sitting in the suite for three milestones.
+
+
 [appendix]
 = References
 
 * `docs/constitution.adoc` - binding principles. P-2, P-3, P-4, P-5, P-6, P-7, P-8, P-9,
   P-10, P-12 and P-14 are cited above.
-* `docs/user-stories.adoc` - behaviour, `US-01` … `US-36`.
+* `docs/stories/` - one file per story, grouped by epic, with the implementation
+  notes for each. `docs/stories/index.adoc` is the index.
 * Engine contract tests, in `src/test/java/dev/kierat/drlshell/engine/`. Every
   constraint and measured claim in this document is asserted there; see the table in
   <<constraints>> for the mapping. The exploratory spikes they came from - run 2026-08-27

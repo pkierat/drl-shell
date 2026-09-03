@@ -1,0 +1,122 @@
+= US-36 Get concise feedback for every command
+:icons: font
+:source-highlighter: rouge
+
+Epic F: Ergonomics and Delivery | Priority: Must
+
+
+[quote]
+____
+*As a* rule author, *I want* each command to tell me plainly what it did, *so that* I
+always know the session's state without having to interrogate it.
+____
+
+[source,gherkin]
+----
+Scenario: Confirm every mutation
+  When any command changes definitions or working memory
+  Then a single line states what changed, in the past tense, with the affected
+  names, ids or counts
+
+Scenario: Distinguish channels
+  Then shell messages, rule consequence output, warnings and errors are visually
+  distinct, and colour is disabled when the output is not a terminal or NO_COLOR is set
+
+Scenario: Report a no-op as such
+  When a command matches nothing or changes nothing
+  Then that is reported as a no-op, not as a success and not as an error
+
+Scenario: Never claim more than happened
+  Given a command partially succeeded
+  Then the report states exactly what succeeded and what did not
+
+Scenario: Quiet mode
+  When "--quiet" is passed
+  Then confirmations are suppressed and only query results, consequence output
+  and errors are printed
+----
+
+[NOTE]
+====
+*"Channel," defined - amended before implementation began, per `P-1`.* The four channels this
+story names are not choices of colour, they are four different *kinds* of output, distinguished
+by a stable, plain-ASCII marker that survives colour being disabled, coloured as an enhancement
+when it is not:
+
+* *Shell messages* - an ordinary confirmation, a listing, a query result: the shell's own
+  successful report of what it did. Unmarked; this is the baseline every other channel is
+  distinguished *from*.
+* *Warnings* - every `NoOp` this shell returns, uniformly: the same shape US-19's own "a
+  pattern matching nothing is a warning, not an error" already establishes for one case,
+  generalised to all of them. Marked `Warning: `, coloured yellow when colour is enabled. Still
+  suppressed by `--quiet`, exactly as an ordinary confirmation is - a `NoOp` is not an error,
+  and this story's own "Quiet mode" scenario does not name warnings among what survives it.
+* *Errors* - every outcome that reports a genuine failure (`Rejected`, an unknown command, a
+  refused `/drop`/`/save`/`/classpath`, and every other shape this document already calls an
+  error). Marked `Error: `, coloured red when colour is enabled - the marker `Rejected`'s own
+  diagnostic already uses, now applied uniformly rather than to some error shapes and not
+  others.
+* *Rule consequence output* - whatever a rule's own consequence writes (typically
+  `System.out.println`) while `/fire` runs. The one channel this shell does not author and
+  therefore cannot colour from the inside; it can only be *framed*: `/fire` captures the
+  process's own standard output for the duration of `fireAllRules()` - the identical technique
+  `solution-design.adoc` `C-5` already uses around a *build*, a second window on the same
+  mechanism - and each captured line is marked `> `, coloured cyan when colour is enabled, and
+  shown *before* the "N rule(s) fired" summary, matching this story's own worked transcript
+  order. A consequence that writes nothing produces no frame at all - not an empty one - the
+  same "nothing is truncated or capped, and nothing is invented, silently" discipline `P-8`
+  already requires elsewhere.
+
+*Interactive mode keeps its one stream* (`P-9`'s own reasoning: JLine owns the terminal, and a
+raw `System.err` write beside it cannot be sequenced against the prompt). The marker is what
+carries the distinction there; script mode's own stdout/stderr split (`US-35`) is unaffected -
+`Outcome.isFailure()` still routes an error to stderr, and its text there carries the identical
+`Error: ` marker, so the two modes agree on what an error *looks like*, not only on which
+channel it exits through.
+====
+
+== Implementation notes
+
+=== What shipped
+
+Every failure-shaped outcome renders with a uniform `Error: ` marker, every warning-shaped one with
+`Warning: `, and rule consequence output is captured and framed before the fired-count summary.
+
+Before this, distinguishing channels held only in script mode, and nine of fourteen error-shaped
+outcomes carried no marker at all.
+
+=== Nine outcomes had no visual treatment whatsoever
+
+Found by reading every render case rather than assumed from the story's claim. One was deliberately
+left untouched: it was already colored and already begins with "Error", so rewriting it would be
+churn with no defect behind it.
+
+Two shared wrappers now handle every case, so a future error-shaped outcome gets its marker for
+free by being failure-shaped.
+
+=== Consequence output used to leak straight to the terminal, uncaptured
+
+Since the rule story's first commit. Firing now wraps in the same swap-buffer-restore technique the
+rule base already used around a *build* — a second, independent copy of a ten-line pattern rather
+than a forced shared utility across a package boundary the design deliberately keeps decoupled.
+
+A silent consequence produces the empty string, never an empty frame: the renderer checks for blank
+rather than merely non-null before emitting anything.
+
+Two tests assert the real standard output is untouched around a fire. The architecture change here
+is not "also capture it", it is "only capture it", and a test that merely checked the outcome
+carried the text would have missed a regression back to double-printing.
+
+=== One existing scenario was checking the wrong layer
+
+The fire feature's "output appears in the terminal" step asserted on a raw capture around the whole
+call, which is now empty by design. It was fixed to assert on what actually reaches the terminal
+once the renderer and a real driver render it, rather than loosening the scenario's claim.
+
+=== Defects found since
+
+*Outcome's collections crossed an API boundary mutable.* Roughly two dozen records carried a list
+with no defensive copy. Most construction sites already passed an unmodifiable result and a few
+passed a live list the caller still held. Fixed mechanically, every record, in one commit — the kind
+of gap that costs nothing until the day a caller relies on the assumption every neighbor's code
+already earned.

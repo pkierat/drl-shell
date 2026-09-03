@@ -1,0 +1,134 @@
+= US-08 Define rules
+:icons: font
+:source-highlighter: rouge
+
+Epic B: Defining the Rule Base | Priority: Must
+
+
+[quote]
+____
+*As a* rule author, *I want* to add a rule to the live rule base, *so that* I can see
+what it does against the facts already in working memory.
+____
+
+[source,gherkin]
+----
+Scenario: Add a rule
+  When I enter a complete "rule ... end" block
+  Then the rule is compiled into the KieBase and confirmed by name
+  And it becomes eligible to fire on the next /fire
+  And it is evaluated against facts already in working memory
+
+Scenario: Rule attributes are respected
+  When the rule declares salience, no-loop or lock-on-active
+  Then the attribute is applied as it would be in a compiled DRL file
+
+Scenario: A consequence executes when the rule fires
+  Given a rule whose consequence has an observable effect
+  When the engine fires all rules
+  Then the effect has occurred
+
+Scenario: Anonymous rule
+  When I enter a rule with no name
+  Then the shell assigns a name of a stable, documented shape that the user could never
+      type by hand, and reports it
+----
+
+[source,text]
+----
+drl> rule "adult"
+...> when
+...>     $p : Person(age >= 18)
+...> then
+...>     System.out.println($p.getName() + " is an adult");
+...> end
+Defined rule "adult"  [snippet 4]
+----
+
+NOTE: *"Consequence output reaches the terminal, distinguishable from shell messages"* is
+`US-21`'s and `US-36`'s criterion to meet, not this story's: `/fire` (`US-21`) and channel
+distinction (`US-36`) do not exist yet. What this story proves is narrower and testable now -
+that the consequence *executes* - independently of `/fire`, exactly as `US-07`'s own criteria
+were proved independent of `/insert`.
+
+NOTE: A rule's name is written as a quoted string, `rule "adult"`, as in every example above.
+An unquoted bare name, if the DRL grammar even permits one, is exercised by no scenario here.
+
+NOTE: Redefining a rule follows `US-14`'s *non-destructive* path - the old rule is replaced
+and working memory is left exactly as it was. This is deliberately the opposite of
+redeclaring a fact type (`US-07`), which retracts every fact of the changed type; see
+`US-14`'s "Redefine a rule" scenario for the full behaviour.
+
+NOTE: *"Rule attributes are respected"* originally listed `agenda-group` alongside the other
+three. Found empirically (task T7, `solution-design.adoc` `C-11`): a rule carrying a
+non-default `agenda-group` - or its replacement, `ruleflow-group` - crashes the engine with a
+raw exception, at submission or at the next `fireAllRules()`, whenever a live session is
+attached with a matching fact already in working memory. `agenda-group` is dropped from this
+story's scope until whichever story first needs a working agenda group - `US-22`, "fire a
+single agenda group" - resolves it for real.
+
+*Correction, M7.* "No workaround was found" and "because it is necessarily added ... after this
+shell's one long-lived session already exists" were both wrong, corrected in place in
+`solution-design.adoc`'s own `C-11` - a workaround exists (dispose every live session, update,
+take a new one from the same container), and the trigger is a live session attached *at update
+time*, not merely a session that predates the rule. `US-22` is unblocked by that correction, at
+the cost of a session replacement it must own; until it ships, the crash itself is closed a
+different way (`docs/tasks/M7/milestone-a-shell-you-can-live-in.adoc`'s own Design 1, the
+milestone's first commit): submitting a rule that carries either attribute is now *refused*, with
+a located error naming the attribute, before the resource ever reaches the engine -
+`RuleBase.checkAgendaGroupAttribute`, the same narrow pre-check discipline `C-7`'s own
+`checkExtendsClause` already established. A rule author sees a stated refusal, never a crash.
+
+*Second correction, `US-22`.* `agenda-group`/`ruleflow-group` now work - `RuleBase
+.installCarryingAgendaGroup` replaced the refusal above with the session-replacement primitive
+this section's first correction named. This scenario's own listed attributes stay "salience,
+no-loop or lock-on-active": `agenda-group` is proven by `US-22`'s own four scenarios instead of
+being folded back in here, the same "the surface arrives before the dedicated consumer" split
+this document already uses elsewhere (e.g. `US-10`'s own note on `/query name`) - a rule
+carrying `agenda-group` needs a session replacement and a re-armed-agenda consequence (`US-22`'s
+own amendment note, `C-19`) neither of which any *other* attribute in this scenario has, so
+proving it here would understate what it actually costs.
+
+== Implementation notes
+
+=== What shipped
+
+`rule "name" when … then … end`, and anonymous rules, which get a generated name.
+
+This was the second real caller for everything the declared-type story had built with exactly
+one caller — the snippet model, the store's install path, the defined and replaced outcomes. It
+is where "no abstraction before a second caller" either paid off or showed the shortcut was
+premature.
+
+=== The story text needed amending first
+
+The third scenario ended `Then the printed text appears in the terminal, distinguishable from
+shell messages`. Nothing in this story's scope could verify that: there was no `/fire` to trigger
+a consequence outside a test, and no console capture around firing — only around a build. The
+engine-level claim, that the consequence executes and is provable by its side effect, stayed
+here. The terminal-level claim moved to the fire and feedback stories.
+
+A smaller discrepancy was recorded rather than resolved by accident: the illustrative transcripts
+render a fresh confirmation inconsistently, with a snippet id for a rule and without one for a
+type. Both are illustrative prose rather than binding Gherkin, so each story's own transcript is
+followed literally.
+
+=== What was verified rather than assumed
+
+Whether DRL requires a rule name at all was checked empirically before the anonymous-rule naming
+scheme was built on top of an assumption.
+
+=== Defects found since
+
+* *A rejected rule could stay live, fired, and be neither listed, droppable nor saveable.* Phase
+  two of an install propagates every live fact into whatever the candidate added, which runs the
+  author's own constraint code — and a promotion that throws still promotes. Phase one had been
+  wrapped from the beginning; phase two was left bare because promotion reads as a mechanical
+  step. The throw escaped, so the restore-and-compensate mechanism never ran while the promotion
+  it was meant to undo already had. The author saw an internal error, then "rule base and working
+  memory unchanged", over a rule that `/rules` listed with `?` for an id, that `/fire` fired, and
+  that only `/reset` removed. Phase two is caught now, and reported as an ordinary build failure
+  so the existing rejection path runs. The compensating path is guarded too, since it promotes as
+  well.
+* *A rule named `"notify when late"` defeated the agenda-group pre-check.* See the agenda-group
+  story for the full account; the cause was scanning raw rather than masked text.

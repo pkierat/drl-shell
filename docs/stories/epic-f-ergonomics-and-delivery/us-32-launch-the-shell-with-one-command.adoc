@@ -1,0 +1,80 @@
+= US-32 Launch the shell with one command
+:icons: font
+:source-highlighter: rouge
+
+Epic F: Ergonomics and Delivery | Priority: Must
+
+
+[quote]
+____
+*As a* rule author, *I want* to install and start the shell in one step, *so that*
+trying it out costs me nothing.
+____
+
+[source,gherkin]
+----
+Scenario: Self-contained artifact
+  Given a JDK 17+ is installed
+  When I run "java -jar drlshell.jar"
+  Then the shell starts with the Drools engine bundled
+  And no other installation step is required
+
+Scenario: Startup options
+  Then "--drl <file>", "--classpath <path>", "-f/--file <script>", "--version"
+  and "--help" are all accepted, and unknown options are rejected with usage text
+
+Scenario: Fast enough to be disposable
+  Then the prompt appears in about a second on a warm machine
+  And "--version" and "--help" do not start an engine
+----
+
+NOTE: *"Launch via JBang" is discarded, moved to Appendix B (M7).* Every other scenario in
+this story is code this project builds and tests; this one's own blocker was never code -
+`jbang drlshell@<org>` resolves against a published JBang catalog entry, a distribution
+action outside this project's own repository, no different in kind from publishing to Maven
+Central. `docs/tasks/M7/milestone-a-shell-you-can-live-in.adoc`'s own framing named it "the
+one remaining item whose blocker is publication, not code" before this decision, and nothing
+built since has changed that. See Appendix B for the explicit exclusion.
+
+== Implementation notes
+
+=== What shipped
+
+`--drl <file>` and `--classpath <path>`, the last two startup options that had been accepted and
+refused as not implemented.
+
+Neither is new machinery. Both compose onto the one shell the process builds, through the commands
+that already existed for them: each classpath entry is appended, then the DRL file is opened, in
+that order, before either driver is built.
+
+The order is not optional. A `--drl` file naming a type from a `--classpath` entry compiles only
+because the entry went on first, and that is measured both ways. A failing step — a rejected entry,
+a missing or broken file — reports and exits before any driver starts: no prompt and no script over
+a half-loaded session.
+
+=== An invariant that had to survive this story's own refactor
+
+A missing `-f` script file is reported before any shell is constructed. Building the shell earlier,
+so that the startup composition could run ahead of that check, would have been simpler code and a
+silent regression — worth naming because it is the kind of reordering a later refactor could
+reintroduce without a test noticing, since no story's acceptance criteria mention `-f` and `--drl`
+interacting.
+
+=== Defects found since
+
+*A confirmation in a `--drl` file was reported as an unterminated definition and failed startup
+outright*, for a script that had no unterminated definition in it. Script mode disabled
+confirmations before its own first line, but the startup composition runs before either driver
+exists and was not covered by that. Confirmations are now disabled unconditionally before startup
+composition, in either mode, and re-enabled immediately before an interactive session begins.
+
+A second, independent half of the same finding: the end-of-input check could not tell a pending
+snippet from a pending confirmation, and reported the fixed "unexpected end of file" wording for
+both, naming the wrong problem whenever the lingering state was a confirmation nobody could answer.
+
+=== Out of scope, with the reason stated
+
+Launching via JBang is not a code gap. Every other scenario here is code this project builds and
+tests; this one's blocker was always publication. It needs a published JBang catalog entry, a
+distribution action outside this repository. Moved to the out-of-scope appendix with the reason
+inline rather than deleted silently; nothing in the startup composition precludes building it later.

@@ -1,0 +1,145 @@
+= US-17 Update a fact
+:icons: font
+:source-highlighter: rouge
+
+Epic C: Working Memory | Priority: Must
+
+
+[quote]
+____
+*As a* rule author, *I want* to replace a fact already in working memory, *so that* I can
+watch how the rules react to the change - including when the fact's type is immutable.
+____
+
+An update states the fact's *new value in full*, in the same notation `/insert` accepts.
+The shell replaces the object behind the existing handle, so the engine sees a genuine
+modification rather than a retraction and a re-insertion, and the fact keeps its id.
+
+[source,gherkin]
+----
+Scenario: Update by fact handle id
+  Given fact $1 is a Person
+  When I type "/update $1 Person(name = "Ann", age = 31)"
+  Then the object behind handle $1 is replaced by the new one
+  And $1 continues to refer to that fact
+  And the engine is notified so that dependent rules are re-evaluated
+  And the shell echoes the fact's new value in full
+
+Scenario: Update an immutable fact
+  Given fact $1 is a record or another type with no setters
+  When I update it with a new value
+  Then the replacement succeeds exactly as it does for a mutable type
+
+Scenario: A field I forget to restate is visible in the echo
+  Given fact $1 is Person(name = "Ann", age = 30)
+  When I type "/update $1 Person(age = 31)"
+  Then the echo shows Person(name = null, age = 31)
+  And I can see the field I dropped without being told about it separately
+
+Scenario: An update that changes nothing is a no-op
+  When the new value equals the current one
+  Then the shell reports a no-op
+  And the engine is not notified
+
+Scenario: Refuse to change a fact's type
+  Given fact $1 is a Person
+  When I supply a value of any other type
+  Then an error states that an update may not change a fact's type
+  And suggests /delete followed by /insert
+  And nothing changes
+
+Scenario: Reject an unknown handle
+  When I reference an id that is not in working memory
+  Then an error states that the handle is unknown or has been retracted
+  And nothing changes
+
+Scenario: Reject a value that cannot be constructed
+  When the type, a field or a value is invalid
+  Then a located error is reported
+  And the existing fact is left untouched
+----
+
+[source,text]
+----
+drl> /facts $1
+$1  Person(name = "Ann", age = 30)
+
+drl> /update $1 Person(name = "Ann", age = 31)
+$1  Person(name = "Ann", age = 31)
+
+drl> /update $1 Person(age = 31)
+$1  Person(name = null, age = 31)
+----
+
+NOTE: Stating the whole value is more typing than naming one field, and that is a
+deliberate v1 trade. It is what makes immutable types - records, builder-built values - work
+through the same path as mutable ones. The echo is what makes it safe: because the shell
+prints the fact's complete new value, a field dropped by mistake is visible on the next
+line. `/update` therefore reports exactly what `/insert` reports, and US-20's re-insertable
+rendering exists so a value can be copied, edited and pasted back. A field-assignment
+shorthand may be added later as sugar over this same path.
+
+NOTE: The transcript above renders a fact's fields with spaces around `=`
+(`Person(name = "Ann", age = 31)`); the notation `/insert` and `/facts` actually print, and
+that this story's own `/update` echo reuses unchanged, has none
+(`Person(name="Ann", age=31)`) - established by `US-16` and pinned by its own tests. Prefer
+the established rendering to this transcript's own spacing, per the constitution's own "prefer
+the tests to the prose" discipline; the transcript is illustrative of the *values*, not a
+second, competing notation.
+
+NOTE: *"Update an immutable fact"* is testable today without waiting on `US-06` (imports):
+the story's own value notation includes any Java expression (`D-16`), so a record fixture can
+be constructed by its fully-qualified name - `/update $1 new
+dev.kierat.drlshell.fixtures.PersonRecord("Ann", 31)` - the identical
+fully-qualified-name workaround `insert-facts.feature` already uses for
+`java.util.List.of(...)`. Its fields, like any non-`declare`d type's, render as an empty list
+in the echo - `US-16`'s own already-accepted, already-tested limitation for a fact `FactCodec`
+has no declared type to read fields from, not a new gap this story opens.
+
+NOTE: *"An update that changes nothing is a no-op"* compares field-by-field for a `declare`d
+type - reading through `FactCodec.fieldsOf`, since a declared type's generated class has no
+meaningful `equals` of its own - but by `Object.equals` for anything else, a record's own
+generated one included. `FactCodec` has no field-by-field access to an arbitrary Java
+expression's result (`P-14`'s reflection boundary stops at declared types), so a record must
+be compared the way it already compares itself correctly, rather than left permanently unable
+to report "unchanged" at all.
+
+== Implementation notes
+
+=== What shipped
+
+`/update <$id> <value>`, `/update <pattern> <value>` and `/update --all <pattern> <value>`.
+
+A single-target update never touches the fact-handle registry, because the engine's update
+preserves handle identity.
+
+=== Two mandatory guards
+
+A type-changing update is refused outright — the engine itself does not refuse one, so this shell
+must. And for a single target, an update equal to the current value, compared field by field, is a
+no-op that never notifies the engine.
+
+Every read — resolving the target, constructing the new value, both guards — happens before any
+mutation, so a rejection at any point leaves the session exactly as it was.
+
+Under `--all`, a fresh instance is constructed per entry rather than one shared across every
+update call: the engine ties exactly one live object to one handle, so reusing an instance across
+handles would let two handles reference the same object.
+
+=== A fact id can outlive its fact
+
+The registry only ever adds, and a rule's own consequence can retract a fact without going through
+this shell, so an id can map to a handle the session answers null for. `/update` did not check,
+and threw a raw `NullPointerException` that escaped `Shell.execute` and terminated the shell,
+taking every definition and surviving fact with it.
+
+No story needed amending: "unknown *or has been retracted*" had specified this all along, and only
+the never-assigned half had ever been tested.
+
+=== Defects found since
+
+*The `--all` type guard checked only the first match.* The pattern is not guaranteed to name one
+declared type — `Object()` matches every type, and a pattern with no equality constraint on a
+discriminating field can match a mix — so the first match's class is not necessarily every match's
+class. Checking only the first let a heterogeneous `--all` silently coerce a later match into the
+new value's type. The guard now runs against every entry's current class, before any mutation.

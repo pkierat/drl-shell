@@ -1,0 +1,121 @@
+= US-24 Run an ad-hoc query
+:icons: font
+:source-highlighter: rouge
+
+Epic D: Querying | Priority: Must
+
+
+[quote]
+____
+*As a* rule author, *I want* to type bare left-hand-side patterns and see what they
+match, *so that* I can debug a condition without wrapping it in a rule first.
+____
+
+[source,gherkin]
+----
+Scenario: Ad-hoc query over one pattern
+  When I type "/query Person($n : name, age > 25)"
+  Then the patterns are compiled into a temporary, unnamed query
+  And matches are shown as a table with a column per bound variable
+  And the temporary query is discarded, leaving no snippet behind
+
+Scenario: Joins and conjunctions
+  When I type "/query Person($n : name) and Order(buyer == $n, $t : total)"
+  Then the join is evaluated and both bound variables become columns
+
+Scenario: Full conditional-element support
+  When the patterns use or, not, exists, forall, accumulate or from
+  Then they are evaluated exactly as they would be inside a rule
+
+Scenario: No bound variables
+  When the patterns bind nothing
+  Then the shell binds each pattern's fact implicitly and shows those columns
+
+Scenario: Malformed patterns
+  When the patterns do not compile
+  Then the error is reported as in US-15
+  And the session and its snippets are unchanged
+
+Scenario: Named and ad-hoc forms are distinguished
+  When the argument to /query is a defined query name with an argument list
+  Then it is treated as a named-query invocation
+  Otherwise it is treated as ad-hoc patterns
+----
+
+[source,text]
+----
+drl> /query Person($n : name, $a : age) and Order(buyer == $n, $t : total)
+ $n       $a   $t
+ "Anna"   31   120.00
+1 row(s)
+----
+
+NOTE: *"Named and ad-hoc forms are distinguished"* has no named form to distinguish from
+until `US-10` (define named queries) exists - no query can be defined by name yet, so the
+"defined query name" branch of this scenario is currently unreachable, not merely untested.
+`/query`'s entire argument is read as ad-hoc patterns for as long as that remains true;
+`US-23` picks the dispatch back up once a named query can actually be typed.
+
+NOTE: *"Matches are shown as a table with a column per bound variable"* is built here only
+to the depth this story's own transcript needs: an aligned table with a `"N row(s)"` footer.
+Wide-value truncation, `--wrap`/`--vertical`, the exact wording for an empty result, and a
+test proving row order is stable across two runs of the same query are `US-25`'s own scope -
+see that story's "Wide values" and "Empty result" scenarios.
+
+NOTE: *"The shell binds each pattern's fact implicitly"* reaches an unbound base pattern
+anywhere in the LHS except inside `not`, `exists` or `forall` - verified that a binding there,
+explicit or synthetic, compiles but cannot be read back at all (`QueryResultsRow.get` throws),
+because `not`/`exists`/`forall` semantically have nothing to bind, not because
+`drools-drl-parser` cannot reach that far. See `solution-design.adoc` `D-10` and
+`docs/tasks/M1/us-24.adoc` task `T2`.
+
+NOTE: *"The error is reported as in US-15"* still means a located `Outcome.Diagnostic`, but
+an ad-hoc query is never a `Snippet` (`solution-design.adoc` `D-10`) - it has no snippet id
+for the diagnostic to carry, unlike every other rejection this shell reports.
+
+== Implementation notes
+
+=== What shipped
+
+`/query <patterns>` — a transient, unnamed query resource, added to the rule base, run once, and
+removed. It is never a snippet, and never visible to `/list` or `/save`.
+
+The design spike had already measured the pattern end to end and its cost — 13.5 ms per query over
+200 facts. This story is where that became production code.
+
+=== What was pinned rather than assumed
+
+The engine's binding contract — explicit whole-fact and field-level bindings, unbound patterns, and
+`not`/`exists` — is pinned by a characterization test.
+
+A malformed pattern leaves the rule base, working memory and every existing snippet unchanged,
+proven by a test with a following unrelated call still succeeding. The synthetic resource never
+survives a call, successful or rejected, proven by a rule and query count check rather than only
+cited from the spike.
+
+=== A finding that went the other way from the plan
+
+The plan assumed the double-match problem could not reach a query. It does, and this story closes
+it for a query too.
+
+=== What this story deliberately left to its sibling
+
+An aligned table was built here, because this story's own acceptance criteria need one to pass.
+Wide-value truncation, `--wrap`/`--vertical`, the exact empty-result wording, and a test proving
+row order is deterministic all belong to the results-table story, named as an explicit exclusion
+rather than left to drift.
+
+=== Defects found since
+
+*A transient query survived its own `finally`, and poisoned the session.* The removal happens in a
+`finally` whose comment promised it was removed always, including when reading the results somehow
+fails. But the removal reaches the install path, whose first act is a propagation flush — and a
+zero-bound fire propagates, so it evaluated the same throwing constraint and threw again. The
+synthetic resource then stayed in the rule base for the session's life, was counted by `/rules`,
+and re-threw on every later pattern-addressed command, leaking another each time.
+
+Two independent causes, both fixed. The flush now swallows and logs: it is a call this shell makes
+on its own initiative, for two engine constraints, and it must never be why an unrelated install or
+removal fails. Nothing is lost, because the next real fire propagates the same thing and does tell
+the author. And the results read now has a `catch`, which its two siblings in the same file always
+had.

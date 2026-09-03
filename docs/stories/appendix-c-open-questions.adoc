@@ -1,0 +1,26 @@
+= Appendix C: Open Technical Questions
+:icons: font
+:source-highlighter: rouge
+
+
+. *Fact handle sigil.* Handle ids are written `$1`, `$2`. DRL already uses `$` for
+  variable bindings. The two never occupy the same syntactic position - handles appear
+  only as arguments to `/update`, `/delete` and `/facts` - but if the lexer proves
+  ambiguous in practice, switch to `#1` before the syntax is documented publicly.
+. *Compilation strategy.* Executable model versus the DRL parser at runtime. The
+  executable-model path is faster to fire but needs a code-generation step per
+  redefinition; the parser path is simpler for a REPL. Affects US-14 latency.
+. *Incremental rule base updates.* Whether a redefinition patches the existing
+  `KieBase` (`KieBaseUpdater`) or rebuilds it and reinserts the facts. Both satisfy
+  US-14; the choice determines how fact identity behaves for facts that rules hold
+  references to.
+. *Resolved.* Any redeclaration of a type retracts every fact of that type and lists them
+  for re-insertion (US-14). Field-by-field migration was rejected: it would have the shell
+  invent values the author never wrote, which is the opposite of the whole-value discipline
+  `/insert` and `/update` follow.
+. *Resolved.* `/insert` and `/update` accept either an assignment list,
+  `Person(name = "Ann", age = 30)`, or any Java expression yielding an object -
+  `new Person("Ann", 30)`, `Invoice.builder()…build()`, `Coord.of(7, 8)`. Immutable types,
+  records and builder-built values therefore need no special support. See US-16, US-17.
+. *Expression evaluation for `/eval` and `/global`.* MVEL (consistent with DRL
+  consequences) versus the JDK's `jshell` evaluator (fuller Java, heavier).

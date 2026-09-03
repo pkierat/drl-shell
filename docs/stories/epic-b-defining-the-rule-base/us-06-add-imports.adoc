@@ -1,0 +1,191 @@
+= US-06 Add imports
+:icons: font
+:source-highlighter: rouge
+
+Epic B: Defining the Rule Base | Priority: Must
+
+
+[quote]
+____
+*As a* rule author, *I want* to import types the way I would at the top of a `.drl`
+file, *so that* I can refer to them by simple name in patterns.
+____
+
+[source,gherkin]
+----
+Scenario: Import a type
+  Given "com.acme.pricing.Order" is on the session classpath
+  When I type "import com.acme.pricing.Order"
+  Then the import is confirmed
+  And "Order" resolves in subsequent patterns
+
+Scenario: Import a static method
+  When I type "import static java.lang.Math.max"
+  Then "max(...)" is usable in constraints and consequences
+
+Scenario: Import an unresolvable type
+  When I import a type that is not on the classpath
+  Then an error states that the type cannot be resolved
+  And suggests "/classpath add <path>"
+  And no snippet is recorded
+
+Scenario: Java and Drools defaults are pre-imported
+  Given a fresh session
+  Then "java.lang.*" and the Drools built-ins are already available without an import
+----
+
+NOTE: *The trailing `;` is optional, and both forms must be accepted.* The scenarios above
+write an import the way DRL itself permits - `import com.acme.pricing.Order`, no semicolon -
+and that form was measured to compile and resolve exactly like the terminated one. The shell,
+not the language, is what requires the semicolon today: `InputClassifier` completes an
+`IMPORT` only on a top-level `;`, so the unterminated form is swallowed into the multi-line
+buffer and waits forever. Completing an `import` at end of line is part of this story, and
+`US-11`'s `global` - a single-line construct with the same terminator rule - inherits the fix.
+
+NOTE: *Order with `US-04`.* "Suggests `/classpath add <path>`" is honest only once `US-04`
+ships that command; the two are planned into the same milestone in that order (`P-11` - the
+command surface is a contract, and a suggestion naming a command that does not exist is a
+false statement about it).
+
+== Implementation notes
+
+=== What shipped
+
+`import com.acme.Order` and `import static java.lang.Math.max`, with or without the trailing
+semicolon.
+
+An import is the cheapest snippet this shell installs: one line, its own resource, nothing to
+invalidate. An import declared in any resource is visible to every resource, so no rule, query
+or function is rebuilt when one arrives.
+
+=== What was measured
+
+Run against Drools 10.2.0. The two marked rows changed the design.
+
+[cols="3,2",options="header"]
+|===
+| Question | Answer
+
+| Does a resource holding only `package` and `import` build?
+| Yes, clean.
+
+| Is the trailing semicolon required?
+| No. The shell, not the language, is what demands it.
+
+| Is an unresolvable import reported, or accepted silently?
+| Reported, at line 1. A static import reports the same message at line -1. The engine is the
+  authority for detection; the shell only translates the wording.
+
+| Is a wildcard import of a non-existent package reported?
+| No. `import com.nope.*` is silently clean. Out of scope, recorded so nobody assumes otherwise.
+
+| Does a sibling import resolve, in all four positions?
+| Yes — pattern type, Java consequence, static import in a constraint, declared-type field type,
+  each with its control failing.
+
+| *Can a simple name be rebound to a different type?*
+| *No, by any route, for the life of the session.* This is the finding that reshaped the story.
+  See below.
+
+| Does removing an import at least stop the name resolving?
+| Yes. Removal works for resolution and not for rebinding, which is what makes this a constraint
+  rather than a bug report.
+
+| Is re-importing the same type idempotent?
+| Yes, by addition or by replacement.
+
+| Do two static imports of the same member name collide?
+| No. Recorded, and deliberately not exploited.
+
+| Does `declare Date` beside `import java.util.Date` collide?
+| Yes, with the engine's ordinary redeclaration diagnostic. The shell needs no cross-kind rule
+  of its own here; the compiler is the authority.
+
+| Does `declare X extends Y` work for an imported `Y` in a sibling resource?
+| At the engine level, yes. The shell's own extends-clause pre-check runs first and had to be
+  taught to resolve an imported supertype.
+
+| *Where does the sibling-global failure actually bite?*
+| *Only when a rule is added to a live container.* See below.
+|===
+
+=== The instrument decides the answer
+
+A cold `buildAll()` with a global in a sibling resource compiles *and fires*. Through a live
+container the same rule is rejected with `Rule Compilation error auditLog cannot be resolved`.
+
+That matters because the obvious test — one file system, one cold build — shows both the import
+case and the global case green, which reads as a refutation of the constraint and is not one.
+The failure belongs to adding a rule to a container that already exists, which is what this
+shell does on every submission and what a REPL is. The characterization test keeps the cold-build
+control beside the real pair so that nobody deletes the live-container setup on the strength of
+it.
+
+Worth recording while here: under the full-rebuild strategy the sibling-global failure is now
+build-visible, a rejection with a diagnostic, where it was originally described as silent —
+installed but never firing. That is a strict improvement.
+
+=== The constraint this story discovered
+
+*A simple name can be bound by an import only once per session, and the binding outlives the
+resource.*
+
+`import java.util.List` then `import java.awt.List`: both install cleanly, nothing warns, and the
+*rule* that later uses `List` is rejected with `The import java.awt.List collides with another
+import statement`. Replacing the first import's resource does not rebind. Removing it does not
+rebind. Putting the import in the rule's own resource does not rebind. Removing it *does* stop
+the name resolving, so resolution and collision detection are separate records and only the first
+is cleared. A cold build of the same final content is clean: this is promotion state.
+
+*This falsified the first draft of the plan.* That draft read a cold-build probe, where the
+collision does appear on the first build, and concluded that supersession was the mechanism the
+redefinition story needed. Measured through the real code path, supersession rebinds nothing. The
+scenario could not be implemented as written, so it was amended before any code existed.
+
+What the shell does instead: a second import binding an already-bound simple name to a different
+type is refused before the engine sees it, naming both types and the snippet that holds the
+binding. Re-importing the same type stays ordinary supersession.
+
+=== Deviation from the constitution
+
+*The shell does not second-guess the compiler* — and this pre-check does. It is justified
+narrowly: the compiler's behavior here is not wrong, it is deferred and misattributed. The engine
+accepts the import, stays silent, and later blames a rule the author has just written. Everywhere
+the engine reports accurately, including the unresolvable-import case, the shell still defers and
+only improves the wording. This is one of two places in the whole shell that pre-empts the
+compiler.
+
+=== What an import's name is, and why
+
+Redefinition keys on the name a snippet defines. For an import that is the name it introduces
+into scope — the last dot-separated segment.
+
+[cols="2,1,3",options="header"]
+|===
+| Import | Name | Why
+
+| `import com.acme.pricing.Order`
+| `Order`
+| It is what the author types in a pattern, and what may be bound only once per session.
+
+| `import static java.lang.Math.max`
+| `max`
+| The same rule for naming, but *not* for supersession. The plan first proposed superseding
+  static imports on the member name too, "stricter than the platform requires". Building it
+  showed why that was wrong: `import static java.lang.Integer.max` after `java.lang.Math.max`
+  silently evicted a working import and reported that nothing had changed. Supersession keys on
+  the fully-qualified name instead.
+
+| `import java.util.*`
+| `*`
+| Degenerate, and left that way rather than special-cased. Two wildcard imports of different
+  packages would supersede each other, which is wrong. Recorded as a known limitation with no
+  scenario behind it rather than pretended away.
+|===
+
+=== Defects found since
+
+Listing an imported type's fields read the wrong classloader. With no declared type in the
+session, the fallback classloader cannot see the session classpath, so every imported type
+listed no fields. An imported type resolves through the *session* classloader, never the
+declared-type one.
