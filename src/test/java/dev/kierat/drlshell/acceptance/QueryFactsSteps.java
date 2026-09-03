@@ -7,18 +7,18 @@ import io.cucumber.java.en.Then;
 import dev.kierat.drlshell.Outcome;
 
 /**
- * Steps for {@code features/query-facts.feature} (US-24, task T7).
+ * Steps for {@code features/query-facts.feature}.
  *
  * <p>Reuses {@code InsertFactsSteps}' {@code "I type {string}"} step and
  * {@code DeclareFactTypesSteps}' {@code "a type {string} has already been declared:"} step -
  * neither is this story's own concern to re-implement.
  *
- * <p>Written after {@code Shell} already dispatches {@code /query} for real (US-24 tasks
- * T2–T6): the same deviation from P-2's own "written first" discipline that {@code
- * InsertFactsSteps}, {@code FactsSteps} and {@code FireRulesSteps} already name, and for the
- * same reason. What still holds is that every scenario here was watched failing - undefined,
- * for every step this class defines - before this class existed, and run and seen to pass
- * against the real implementation afterwards, not merely written and assumed correct.
+ * <p>Written after {@code Shell} already dispatches {@code /query} for real: the same deviation
+ * from the "written first" discipline that {@code InsertFactsSteps}, {@code FactsSteps} and {@code
+ * FireRulesSteps} already name, and for the same reason. What still holds is that every scenario
+ * here was watched failing - undefined, for every step this class defines - before this class
+ * existed, and run and seen to pass against the real implementation afterward, not merely written
+ * and assumed correct.
  */
 public class QueryFactsSteps {
 
@@ -42,7 +42,7 @@ public class QueryFactsSteps {
     public void theTemporaryQueryIsDiscardedLeavingNoSnippetBehind() {
         assertThat(fixture.shell().session().getKieBase().getKiePackage("shell").getRules())
                 .as("this scenario never defines a rule or a named query - the only way this "
-                        + "can be non-empty is a synthetic $adhoc$n query left behind (D-10)")
+                        + "can be non-empty is a synthetic $adhoc$n query left behind")
                 .isEmpty();
     }
 
@@ -61,7 +61,7 @@ public class QueryFactsSteps {
     public void theyAreEvaluatedExactlyAsTheyWouldBeInsideARule() {
         assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.QueryResult.class, result -> {
             assertThat(result.columns())
-                    .as("the not-pattern contributes no column of its own (solution-design.adoc D-10)")
+                    .as("the not-pattern contributes no column of its own")
                     .containsExactly("$n");
             assertThat(result.rows())
                     .as("Anna has no Order, so \"not Order(buyer == $n)\" succeeds for her")
@@ -76,17 +76,17 @@ public class QueryFactsSteps {
             assertThat(result.rows()).hasSize(1);
             assertThat(result.rows().get(0).cells().get(0).value())
                     .as("the implicitly-bound column resolves to the whole fact, rendered in "
-                            + "the assignment notation D-16 makes canonical")
+                            + "the canonical assignment notation")
                     .isEqualTo("Person(name=\"Anna\", age=31)");
         });
     }
 
-    @Then("the error is reported as in US-15")
+    @Then("the error is reported as an ordinary compilation error")
     public void theErrorIsReportedAsInUs15() {
         assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.Rejected.class, rejected -> {
             assertThat(rejected.diagnostics()).singleElement().satisfies(d -> {
                 assertThat(d.message()).contains("Persn");
-                assertThat(d.snippetId()).as("an ad-hoc query is never a Snippet (D-10)").isNull();
+                assertThat(d.snippetId()).as("an ad-hoc query is never a Snippet").isNull();
             });
         });
     }
@@ -99,7 +99,7 @@ public class QueryFactsSteps {
 
         fixture.submit("/query Person(age > 25)");
         assertThat(fixture.lastOutcome())
-                .as("the rejected query did not poison a later, unrelated one (P-6)")
+                .as("the rejected query did not poison a later, unrelated one")
                 .isInstanceOf(Outcome.QueryResult.class);
     }
 }

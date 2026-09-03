@@ -22,7 +22,7 @@ import org.junit.jupiter.api.io.TempDir;
 import dev.kierat.drlshell.fixtures.CompiledClasses;
 
 /**
- * Guards the distributable artifact (US-32).
+ * Guards the distributable artifact.
  *
  * <p>Unit tests run against the plain Maven classpath and so cannot see shading mistakes.
  * Two such mistakes are easy to make and silent: losing the merge of
@@ -35,7 +35,7 @@ class ShadedJarIT {
     private static final Path JAR = Path.of("target", "drlshell.jar");
     private static final String JAVA = Path.of(System.getProperty("java.home"), "bin", "java").toString();
 
-    /** US-32's own composition fixture - a class the shaded jar's own classpath cannot see. */
+    /** The startup-composition fixture - a class the shaded jar's own classpath cannot see. */
     private static final String ORDER_SOURCE = """
             package com.acme.pricing;
 
@@ -66,7 +66,7 @@ class ShadedJarIT {
     }
 
     @Test
-    @DisplayName("US-32: an unknown option is rejected with usage text, before any Shell is "
+    @DisplayName("an unknown option is rejected with usage text, before any Shell is "
             + "even constructed - picocli's own contract for mixinStandardHelpOptions, pinned "
             + "here rather than left an untested assumption")
     void anUnknownOptionIsRejectedWithUsageText() throws Exception {
@@ -77,12 +77,10 @@ class ShadedJarIT {
     }
 
     @Test
-    @DisplayName("empty piped input exits cleanly, 0, with nothing to run - US-35: "
-            + "ProcessBuilder's own stdin is always a pipe, never a real tty, so every launch "
-            + "in this class runs non-interactively since that story shipped; testing the "
-            + "banner/prompt that only a genuine interactive terminal prints is therefore out "
-            + "of this class's reach (P-9: tests must not depend on a real TTY) - DrlShell"
-            + "Test.bannerNamesShellEngineAndJava() still pins the banner's own text")
+    @DisplayName("empty piped input exits cleanly, 0, with nothing to run - a subprocess's stdin is always a pipe, never a "
+            + "real tty, so every launch in this class runs non-interactively. Testing the banner and prompt that only "
+            + "a genuine interactive terminal prints is therefore out of this class's reach - a test must not depend on "
+            + "a real TTY - and DrlShellTest.bannerNamesShellEngineAndJava() pins the banner's own text instead")
     void emptyPipedInputExitsCleanly() throws Exception {
         Result result = launch("");
 
@@ -91,7 +89,7 @@ class ShadedJarIT {
     }
 
     @Test
-    @DisplayName("US-35 milestone plan callout 3: nothing precedes the shell's own output on "
+    @DisplayName("nothing precedes the shell's own output on "
             + "any start, including the engine's own 'WARN KieProject - No files found for "
             + "KieBase defaultKieBase' line - asserted on the whole captured stream, not by "
             + "searching it for an expected string, since a search would miss the line landing "
@@ -103,9 +101,8 @@ class ShadedJarIT {
     }
 
     @Test
-    @DisplayName("T9's first failing test, re-pointed at US-35's own non-interactive path: "
-            + "declaring a type through the packaged jar prints the US-07 confirmation and "
-            + "exits 0 - no prompt, since piped input never reaches InteractiveDriver anymore")
+    @DisplayName("declaring a type through the packaged jar prints the confirmation and exits 0 - no prompt, since piped "
+            + "input never reaches InteractiveDriver anymore")
     void declaringATypePrintsTheUs07ConfirmationThroughTheJar() throws Exception {
         Result result = launch("declare Person\n    name : String\n    age  : int\nend\n");
 
@@ -116,9 +113,8 @@ class ShadedJarIT {
     }
 
     @Test
-    @DisplayName("a rejected snippet reports the error and the session is still usable "
-            + "afterwards - P-6, exercised against the jar, not only the classpath. "
-            + "--keep-going, since US-35's own default now stops at the first failure and "
+    @DisplayName("a rejected snippet reports the error and the session is still usable afterward, exercised against the "
+            + "jar, not only the classpath. --keep-going, since a script now stops at the first failure by default and "
             + "this test's point is what happens on the far side of one, not whether it stops")
     void aRejectedSnippetReportsTheErrorAndTheJarKeepsRunning() throws Exception {
         Result result = launch("""
@@ -137,7 +133,7 @@ class ShadedJarIT {
     }
 
     @Test
-    @DisplayName("US-32: --drl loads every definition in the file before the piped scenario "
+    @DisplayName("--drl loads every definition in the file before the piped scenario "
             + "runs, and reports how many were loaded")
     void drlLoadsDefinitionsBeforeTheScriptRuns() throws Exception {
         Path drl = tempDir.resolve("rules.drl");
@@ -166,7 +162,7 @@ class ShadedJarIT {
     }
 
     @Test
-    @DisplayName("US-32: a --drl file with a broken definition is reported, the process exits "
+    @DisplayName("a --drl file with a broken definition is reported, the process exits "
             + "non-zero, and the piped scenario after it never runs - no prompt over a "
             + "half-loaded session")
     void aBrokenDrlFileFailsAndNothingAfterItRuns() throws Exception {
@@ -183,7 +179,7 @@ class ShadedJarIT {
     }
 
     @Test
-    @DisplayName("US-32: a missing --drl file fails cleanly, naming the path, with no hang")
+    @DisplayName("a missing --drl file fails cleanly, naming the path, with no hang")
     void aMissingDrlFileFailsCleanly() throws Exception {
         SplitResult result = launchSplit("", "--drl", tempDir.resolve("no-such.drl").toString());
 
@@ -192,7 +188,7 @@ class ShadedJarIT {
     }
 
     @Test
-    @DisplayName("US-32: --classpath adds an entry before the prompt or script, reported the "
+    @DisplayName("--classpath adds an entry before the prompt or script, reported the "
             + "same way /classpath add reports it interactively")
     void classpathEntryIsAddedBeforeTheScriptRuns() throws Exception {
         Path entry = CompiledClasses.intoDirectory(tempDir, "com.acme.pricing.Order", ORDER_SOURCE);
@@ -204,7 +200,7 @@ class ShadedJarIT {
     }
 
     @Test
-    @DisplayName("US-32: a --classpath entry that does not exist fails cleanly, before any "
+    @DisplayName("a --classpath entry that does not exist fails cleanly, before any "
             + "driver runs")
     void aBadClasspathEntryFailsCleanly() throws Exception {
         SplitResult result = launchSplit("", "--classpath", tempDir.resolve("no-such-dir").toString());
@@ -214,7 +210,7 @@ class ShadedJarIT {
     }
 
     @Test
-    @DisplayName("US-32: --classpath and --drl compose in the required order - a --drl file "
+    @DisplayName("--classpath and --drl compose in the required order - a --drl file "
             + "naming a type from a --classpath entry compiles only because the entry was "
             + "added first")
     void classpathAndDrlComposeInTheRequiredOrder() throws Exception {
@@ -242,7 +238,7 @@ class ShadedJarIT {
     }
 
     @Test
-    @DisplayName("US-35: -f runs a script file to completion, no hang, exit 0 - the "
+    @DisplayName("-f runs a script file to completion, no hang, exit 0 - the "
             + "milestone plan's own reproduced defect, run with a real timeout so a "
             + "regression cannot pass by hanging silently")
     void scriptFileRunsToCompletionWithoutHanging() throws Exception {
@@ -264,7 +260,7 @@ class ShadedJarIT {
     }
 
     @Test
-    @DisplayName("US-35: a piped stdin with no -f runs in the same non-interactive mode - "
+    @DisplayName("a piped stdin with no -f runs in the same non-interactive mode - "
             + "no banner, no prompt")
     void pipedStdinRunsNonInteractively() throws Exception {
         SplitResult result = launchSplit("""
@@ -279,7 +275,7 @@ class ShadedJarIT {
     }
 
     @Test
-    @DisplayName("US-35: a failing line's error reaches standard error, naming the file and "
+    @DisplayName("a failing line's error reaches standard error, naming the file and "
             + "line, execution stops at the first failure, and the process exits non-zero")
     void failureIsSignalledOnStderrAndStopsExecution() throws Exception {
         Path script = tempDir.resolve("fail.dsh");
@@ -301,7 +297,7 @@ class ShadedJarIT {
     }
 
     @Test
-    @DisplayName("US-35: --keep-going continues past a failure; the process still exits "
+    @DisplayName("--keep-going continues past a failure; the process still exits "
             + "non-zero")
     void keepGoingContinuesPastAFailure() throws Exception {
         Path script = tempDir.resolve("fail.dsh");
@@ -319,7 +315,7 @@ class ShadedJarIT {
     }
 
     @Test
-    @DisplayName("US-35: comments and blank lines are ignored in a script")
+    @DisplayName("comments and blank lines are ignored in a script")
     void commentsAndBlankLinesAreIgnored() throws Exception {
         Path script = tempDir.resolve("comments.dsh");
         Files.writeString(script, """
@@ -339,7 +335,7 @@ class ShadedJarIT {
     }
 
     @Test
-    @DisplayName("US-35: a missing -f file fails cleanly with no hang, before any Shell "
+    @DisplayName("a missing -f file fails cleanly with no hang, before any Shell "
             + "is even constructed")
     void aMissingScriptFileFailsCleanly() throws Exception {
         SplitResult result = launchSplit("", "-f", tempDir.resolve("no-such.dsh").toString());
@@ -364,8 +360,8 @@ class ShadedJarIT {
     }
 
     @Test
-    @DisplayName("US-35a: --format json emits one JSON object per line on stdout, never the "
-            + "coloured/table text a text-format run would")
+    @DisplayName("--format json emits one JSON object per line on stdout, never the "
+            + "colored/table text a text-format run would")
     void formatJsonEmitsOneObjectPerLine() throws Exception {
         Path script = tempDir.resolve("scenario.dsh");
         Files.writeString(script, """
@@ -377,13 +373,13 @@ class ShadedJarIT {
 
         assertThat(result.exitCode()).isZero();
         assertThat(result.stdout())
-                .as("one compact JSON object per line, not the coloured/table text a text-format run would print")
+                .as("one compact JSON object per line, not the colored/table text a text-format run would print")
                 .contains("\"kind\":\"Defined\"").contains("\"kind\":\"Inserted\"")
                 .doesNotContain(DrlShell.PROMPT.strip());
     }
 
     @Test
-    @DisplayName("US-35a: a failing line's JSON reaches stderr with source/line as structured "
+    @DisplayName("a failing line's JSON reaches stderr with source/line as structured "
             + "fields, ok:false - never a text-style \"file:line:\" prefix, which would not be "
             + "valid JSON")
     void formatJsonFailureReachesStderrWithStructuredLocation() throws Exception {
@@ -402,7 +398,7 @@ class ShadedJarIT {
     }
 
     @Test
-    @DisplayName("US-35a: --quiet has no effect on --format json - every outcome still gets "
+    @DisplayName("--quiet has no effect on --format json - every outcome still gets "
             + "its own JSON object, since a downstream consumer needs one per line")
     void formatJsonIgnoresQuiet() throws Exception {
         Path script = tempDir.resolve("scenario.dsh");
@@ -416,7 +412,7 @@ class ShadedJarIT {
     }
 
     @Test
-    @DisplayName("US-35a: an invalid --format value is rejected before any Shell is "
+    @DisplayName("an invalid --format value is rejected before any Shell is "
             + "constructed, exit 2, naming the bad value")
     void invalidFormatValueIsRejectedCleanly() throws Exception {
         Result result = launch("", "--format", "xml");
@@ -479,11 +475,11 @@ class ShadedJarIT {
     }
 
     /**
-     * {@link #launch}'s sibling for US-35's own stdout-versus-stderr scenarios, which need
-     * the two streams told apart - {@link #launch} deliberately merges them, correct for
-     * every story before this one, wrong for this one. Both streams are drained on their own
-     * thread concurrently with writing stdin, the standard {@code ProcessBuilder} precaution
-     * against a full pipe buffer deadlocking the child process.
+     * {@link #launch}'s sibling for the stdout-versus-stderr scenarios, which need the two streams
+     * told apart - {@link #launch} deliberately merges them, correct for every story before this
+     * one, wrong for this one. Both streams are drained on their own thread concurrently with
+     * writing stdin, the standard {@code ProcessBuilder} precaution against a full pipe buffer
+     * deadlocking the child process.
      */
     private static SplitResult launchSplit(String stdin, String... args) throws Exception {
         List<String> command = new ArrayList<>(List.of(JAVA, "-jar", JAR.toString()));

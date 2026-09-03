@@ -17,41 +17,41 @@ import org.kie.api.runtime.KieSession;
 import dev.kierat.drlshell.Shell;
 
 /**
- * Proves US-08's "eligible to fire," "evaluated against facts already in working memory," and
- * "rule attributes are respected" scenarios directly against the engine (task T7) - the same
- * way US-07's own fact-construction criteria were proved independent of {@code /insert}. There
- * is no {@code /insert} or {@code /fire} yet, so every test here submits through
- * {@link Shell#execute} (D-7) and reaches into {@link Shell#session} only for the parts those
- * future commands would otherwise do.
+ * Proves "eligible to fire," "evaluated against facts already in working memory," and "rule
+ * attributes are respected" scenarios directly against the engine - the same way the
+ * fact-construction criteria were proved independent of {@code /insert}. There is no {@code
+ * /insert} or {@code /fire} yet, so every test here submits through
+ * {@link Shell#execute} and reaches into {@link Shell#session} only for the parts those future
+ * commands would otherwise do.
  *
- * <p>A consequence's side effect is observed through {@link #fired}, a plain static list,
- * rather than a DRL {@code global} - {@code Shell} does not wire globals into a rule's
- * preamble yet (US-11), so a consequence instead calls this class back through its own fully
- * qualified name, which needs no {@code import} either (D-6 leaves that policy to later
- * stories; a fully qualified reference sidesteps it entirely).
+ * <p>A consequence's side effect is observed through {@link #fired}, a plain static list, rather
+ * than a DRL {@code global} - {@code Shell} does not wire globals into a rule's preamble yet, so a
+ * consequence instead calls this class back through its own fully qualified name, which needs no
+ * {@code import} either (that policy is left to later stories; a fully qualified reference
+ * sidesteps it entirely).
  *
- * <p><b>Both this class and {@link #fired} must be {@code public}</b> - found empirically:
- * a package-private class is rejected by the rule's own consequence compiler with "the type
- * ... is not visible", even though the reference is fully qualified and the class is loaded
- * through the same classloader hierarchy (D-11).
+ * <p><b>Both this class and {@link #fired} must be {@code public}</b> - found empirically: a
+ * package-private class is rejected by the rule's own consequence compiler with "the type ... is
+ * not visible", even though the reference is fully qualified and the class is loaded through the
+ * same classloader hierarchy.
  *
- * <p><b>C-10:</b> every test that inserts a fact <em>before</em> the first rule able to match
- * it is submitted calls {@code fireAllRules()} once, as a no-op, before that submission - the
- * workaround this project's own spike found for a real double-firing defect (pinned precisely
- * in {@code IncrementalRuleBaseTest}). Skipping that no-op fire here would make these tests
- * about C-10, not about the attribute each is named for.
+ * <p><b>The double match:</b> every test that inserts a fact <em>before</em> the first rule able to
+ * match it is submitted calls {@code fireAllRules()} once, as a no-op, before that submission - the
+ * workaround this project's own spike found for a real double-firing defect (pinned precisely in
+ * {@code IncrementalRuleBaseTest}). Skipping that no-op fire here would make these tests about the
+ * double match, not about the attribute each is named for.
  *
- * <p><b>C-11 (corrected, M7):</b> {@code agenda-group} (and its replacement,
+ * <p><b>The agenda-group crash:</b> {@code agenda-group} (and its replacement,
  * {@code ruleflow-group}) crash the raw engine outright when a matching fact fires for a rule
- * carrying one, added to a {@code KieBase} that already has a live session attached - not
- * because of the attribute itself or because the rule was "added after the session exists"
- * (both wrong, corrected in `solution-design.adoc`'s own {@code C-11}), but because a session
- * live at update time is what the crash actually needs. {@code lock-on-active} is therefore
- * proved here against the default {@code MAIN} group, which every session already has focus on
- * and never needs {@code getAgendaGroup} called for. The {@code agenda-group} test below is the
- * one test in this class that deliberately does <em>not</em> go through {@link Shell} any more
- * - {@code RuleBase.checkAgendaGroupAttribute} now refuses the attribute at submission, so only
- * a raw {@link SessionFixture} still reaches the engine's own crash this class exists to pin.
+ * carrying one, added to a {@code KieBase} that already has a live session attached - not because
+ * of the attribute itself or because the rule was "added after the session exists" (both wrong,
+ * corrected in the design document), but because a session live at update time is what the crash
+ * actually needs. {@code lock-on-active} is therefore proved here against the default {@code MAIN}
+ * group, which every session already has focus on and never needs {@code getAgendaGroup} called
+ * for. The {@code agenda-group} test below is the one test in this class that deliberately does
+ * <em>not</em> go through {@link Shell} any more - {@code RuleBase.checkAgendaGroupAttribute} now
+ * refuses the attribute at submission, so only a raw {@link SessionFixture} still reaches the
+ * engine's own crash this class exists to pin.
  */
 public class RuleAttributeContractTest {
 
@@ -83,7 +83,7 @@ public class RuleAttributeContractTest {
         try (Shell shell = new Shell()) {
             shell.execute(DECLARE_PERSON);
             shell.session().insert(person(shell.factType("Person"), "Ann", 30));
-            shell.session().fireAllRules(); // C-10 workaround: a no-op here, no rule matches yet
+            shell.session().fireAllRules(); // a no-op here: no rule matches yet
 
             shell.execute("""
                     rule "adult"
@@ -106,7 +106,7 @@ public class RuleAttributeContractTest {
     class Salience {
 
         @Test
-        @DisplayName("T7's own first failing test: two eligible rules fire in salience order, "
+        @DisplayName("two eligible rules fire in salience order, "
                 + "highest first, from a single fireAllRules() call")
         void higherSalienceFiresFirst() throws Exception {
             try (Shell shell = new Shell()) {
@@ -212,12 +212,12 @@ public class RuleAttributeContractTest {
     }
 
     @Nested
-    @DisplayName("agenda-group (C-11: the raw engine's own crash, corrected M7)")
+    @DisplayName("agenda-group: the raw engine's own crash")
     class AgendaGroup {
 
         /**
          * Drives {@link SessionFixture} directly, deliberately never {@link Shell} -
-         * {@code RuleBase.checkAgendaGroupAttribute} (M7) now refuses this exact rule at
+         * {@code RuleBase.checkAgendaGroupAttribute} now refuses this exact rule at
          * submission, before the engine ever sees it, so a {@code Shell}-routed version of
          * this test would prove nothing about the engine any more; it would only prove the
          * pre-check works, which {@code RuleBaseTest.AgendaGroupAttribute} already does. This
@@ -225,7 +225,7 @@ public class RuleAttributeContractTest {
          * does, independent of anything this project's code decides to do about it.
          */
         @Test
-        @DisplayName("C-11: fireAllRules() itself crashes - not merely leaves the rule inert "
+        @DisplayName("fireAllRules() itself crashes - not merely leaves the rule inert "
                 + "- the moment a fact matches a rule whose non-default agenda group was "
                 + "added after the live session already existed")
         void firingAFactThatMatchesACrossResourceAgendaGroupCrashes() throws Exception {
@@ -271,16 +271,15 @@ public class RuleAttributeContractTest {
                 """;
 
         /**
-         * No {@code agenda-group}: proved against the default {@code MAIN} group instead
-         * (C-11 - a named group cannot be used at all). {@code MAIN} always has focus, so
-         * nothing here ever calls {@code getAgendaGroup}.
+         * No {@code agenda-group}: proved against the default {@code MAIN} group instead - a named
+         * group cannot be used at all. {@code MAIN} always has focus, so nothing here ever calls
+         * {@code getAgendaGroup}.
          *
-         * <p>{@code count >= 0} rather than an unconstrained {@code Counter()} - found
-         * empirically to matter: an unconstrained pattern's property reactivity toward a
-         * field no constraint of its own names was inconsistent from run to run, whereas a
-         * pattern that explicitly references the field {@code modifier} changes reactivates
-         * reliably every time. Needed for the contrast test below to be deterministic, not
-         * for {@code lock-on-active} itself.
+         * <p>{@code count >= 0} rather than an unconstrained {@code Counter()} - found empirically
+         * to matter: an unconstrained pattern's property reactivity toward a field no constraint of
+         * its own names was inconsistent from run to run, whereas a pattern that explicitly
+         * references the field {@code modifier} changes reactivates reliably every time. Needed for
+         * the contrast test below to be deterministic, not for {@code lock-on-active} itself.
          */
         private static String watcherRule(boolean lockOnActive) {
             return """

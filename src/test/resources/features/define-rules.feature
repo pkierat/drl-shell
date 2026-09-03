@@ -1,11 +1,5 @@
-# Acceptance criteria transcribed from docs/user-stories.adoc, US-08 (as amended by task T1)
-# plus the "Redefine a rule" scenario from US-14, which US-08 itself cross-references.
-#
-# "Consequence output reaches the terminal, distinguishable from shell messages" is US-21's
-# and US-36's criterion, not this one's (see US-08's own note) - every scenario here proves a
-# rule's effect through working memory, never through captured console output. "/insert" and
-# "/fire" do not exist yet either, so scenarios reach the engine through ShellFixture's
-# insertFact/fireAllRules helpers, the same seam Shell.factType already provides for US-07.
+# Acceptance criteria for US-08, transcribed from its story file under docs/stories/.
+
 Feature: Define rules
   As a rule author I want to add a rule to the live rule base, so that I can see what it
   does against the facts already in working memory.

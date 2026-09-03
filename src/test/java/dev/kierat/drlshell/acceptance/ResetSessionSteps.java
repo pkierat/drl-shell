@@ -9,16 +9,15 @@ import dev.kierat.drlshell.definitions.SnippetStatus;
 import dev.kierat.drlshell.render.TextRenderer;
 
 /**
- * Steps for {@code features/session-lifecycle.feature}'s two {@code US-03} scenarios
- * (docs/tasks/M4/us-03.adoc, task T5).
+ * Steps for {@code features/session-lifecycle.feature}'s two reset scenarios.
  *
  * <p>Reuses {@code InsertFactsSteps}' {@code "I type {string}"}, {@code ExtendClasspathSteps}'
  * {@code "the session has definitions and facts"}, its classpath-entry {@code Given}s, and
  * {@code DropSnippetSteps}'/{@code UpdateFactsSteps}' own step vocabulary where a scenario needs
  * exactly what they already assert - none of that is this story's own concern to reimplement.
  *
- * <p>Written and watched failing - {@code Outcome.UnknownCommand}, no {@code /reset} registered
- * yet - before {@code ResetCommand} existed (P-2).
+ * <p>Written and watched failing - {@code Outcome.UnknownCommand}, no {@code /reset} registered yet
+ * - before {@code ResetCommand} existed.
  */
 public class ResetSessionSteps {
 
@@ -58,9 +57,9 @@ public class ResetSessionSteps {
 
     @Then("the command history and the session classpath are preserved")
     public void theCommandHistoryAndTheSessionClasspathArePreserved() {
-        // History: US-31/US-34 are deferred, so there is no store to preserve yet - vacuously
-        // true, per milestone-a-replaceable-session.adoc's own note. What is real is the
-        // classpath: the entry added by this scenario's own Given must still be listed.
+        // History is deferred, so there is no store to preserve yet - vacuously true, per
+        // milestone-a-replaceable-session.adoc's own note. What is real is the classpath: the entry
+        // added by this scenario's own Given must still be listed.
         fixture.submit("/classpath");
         assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.ClasspathListed.class,
                 listed -> assertThat(listed.entries()).isNotEmpty());

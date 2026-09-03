@@ -14,8 +14,8 @@ import dev.kierat.drlshell.render.TextRenderer;
 class DrlShellTest {
 
     @Test
-    @DisplayName("a dumb terminal (width 0) falls back to TextRenderer.DEFAULT_TABLE_WIDTH "
-            + "(US-25 task T5) - verified against a real dumb terminal, not assumed (P-3)")
+    @DisplayName("a dumb terminal (width 0) falls back to TextRenderer.DEFAULT_TABLE_WIDTH - verified against a real dumb "
+            + "terminal, not assumed")
     void aDumbTerminalFallsBackToTheDefaultTableWidth() throws IOException {
         try (Terminal dumb = TerminalBuilder.builder().dumb(true).build()) {
             assertThat(dumb.getWidth()).as("this project's own real-terminal check").isZero();
@@ -24,7 +24,7 @@ class DrlShellTest {
     }
 
     @Test
-    @DisplayName("the banner names the shell, the engine and the running Java release (US-01)")
+    @DisplayName("the banner names the shell, the engine and the running Java release")
     void bannerNamesShellEngineAndJava() {
         assertThat(DrlShell.banner())
                 .contains("DRLShell")
@@ -43,7 +43,7 @@ class DrlShellTest {
     }
 
     @Test
-    @DisplayName("US-05: the banner's own promise is kept - /help, the one command-registry "
+    @DisplayName("the banner's own promise is kept - /help, the one command-registry "
             + "entry it names, actually resolves in the real Shell() registry. /exit is named "
             + "in the same banner line but is deliberately excluded: InteractiveDriver "
             + "intercepts it before Shell.execute ever runs, so it is not, and is not meant to "

@@ -1,7 +1,5 @@
-# Acceptance criteria transcribed from docs/user-stories.adoc, Epic A. US-03's own scenarios
-# add one Given the story's literal Gherkin does not spell out: a classpath entry, reused from
-# ExtendClasspathSteps, because "the session classpath is preserved" cannot be tested without
-# one (docs/tasks/M4/us-03.adoc, task T5).
+# Acceptance criteria for US-03, transcribed from its story file under docs/stories/.
+
 Feature: Session lifecycle
   As a rule author I want to start a shell that gives me a prompt with an empty rule base
   and empty working memory, so that I can begin experimenting without creating a project.

@@ -16,8 +16,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * {@link TerminalEditorInvoker} (US-13) against a real {@link Terminal} and a real {@code
- * Process} - never a mock of either, per P-3: the whole point of this class is the sequence
+ * {@link TerminalEditorInvoker} against a real {@link Terminal} and a real {@code
+ * Process} - never a mock of either: the whole point of this class is the sequence
  * {@code Terminal.pause()}, {@code ProcessBuilder(...).inheritIO().start()}, {@code
  * process.waitFor()}, {@code Terminal.resume()}, and a mocked collaborator would only prove
  * this class calls a mock correctly, not that a real subprocess and a real (if dumb, streams-
@@ -101,7 +101,7 @@ class TerminalEditorInvokerTest {
     }
 
     @Test
-    @DisplayName("R15: $EDITOR names a real, existing file with no execute permission - "
+    @DisplayName("$EDITOR names a real, existing file with no execute permission - "
             + "reported as Unavailable naming the actual launch failure, not the generic "
             + "'no editor could be launched' message that blames nothing")
     void editorThatExistsButCannotBeLaunchedIsReportedDirectly() throws Exception {

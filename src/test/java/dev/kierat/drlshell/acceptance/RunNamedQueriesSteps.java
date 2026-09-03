@@ -7,20 +7,19 @@ import io.cucumber.java.en.Then;
 import dev.kierat.drlshell.Outcome;
 
 /**
- * Steps for {@code features/run-named-queries.feature} (US-23).
+ * Steps for {@code features/run-named-queries.feature}.
  *
- * <p>Reuses {@code DeclareFactTypesSteps}' {@code "a type {string} has already been declared:"}
- * and {@code "I enter a complete {string} block:"} steps, and {@code InsertFactsSteps}'
+ * <p>Reuses {@code DeclareFactTypesSteps}' {@code "a type {string} has already been declared:"} and
+ * {@code "I enter a complete {string} block:"} steps, and {@code InsertFactsSteps}'
  * {@code "I type {string}"} step - none is this story's own concern to redefine.
  *
- * <p>Written after {@code QueryCommand} already dispatches a named invocation for real: the
- * same deviation from {@code P-2}'s own "written first" discipline {@code QueryFactsSteps} and
- * {@code DefineNamedQueriesSteps} already name, and for the same reason. What still holds is
- * that every scenario here was watched failing - undefined, for every step this class defines -
- * before this class existed (confirmed directly: 8 scenarios, all failing with
- * {@code UndefinedStepException}, every other feature in the suite unaffected), and run and
- * seen to pass against the real implementation afterwards, not merely written and assumed
- * correct.
+ * <p>Written after {@code QueryCommand} already dispatches a named invocation for real: the same
+ * deviation from the "written first" discipline {@code QueryFactsSteps} and
+ * {@code DefineNamedQueriesSteps} already name, and for the same reason. What still holds is that
+ * every scenario here was watched failing - undefined, for every step this class defines - before
+ * this class existed (confirmed directly: 8 scenarios, all failing with
+ * {@code UndefinedStepException}, every other feature in the suite unaffected), and run and seen to
+ * pass against the real implementation afterward, not merely written and assumed correct.
  */
 public class RunNamedQueriesSteps {
 
@@ -80,7 +79,7 @@ public class RunNamedQueriesSteps {
 
     @Then("no query is run")
     public void noQueryIsRun() {
-        // P-6: nothing here could touch working memory regardless (the "Queries never mutate"
+        // nothing here could touch working memory regardless (the "Queries never mutate"
         // scenario already proves that for a query that *does* run) - this step's own job is
         // only the shape of the rejection.
         assertThat(fixture.lastOutcome()).isInstanceOf(Outcome.Rejected.class);

@@ -14,14 +14,15 @@ import org.kie.api.definition.type.FactType;
 import org.kie.api.runtime.KieSession;
 
 /**
- * Pins which build phase reports which error (C-1, C-5), and that a snippet promoted with a
- * phase-two error can be compensated for (D-2).
+ * Pins which build phase reports which error, and that a snippet promoted with a phase-two error
+ * can be compensated for.
  *
- * <p>This is the test that stands behind P-6. A clean {@code IncrementalResults} does not
- * mean a snippet compiled: one class of failure is reported only by
+ * <p>This is the test that stands behind "failure never corrupts session state". A clean {@code
+ * IncrementalResults} does not mean a snippet compiled: one class of failure is reported only by
  * {@code updateToVersion}, after the version has already been promoted. If the compensating
- * rollback below ever stops working, the shell will install rules that silently never fire
- * and report them as defined - breaching P-6 and P-7 together.
+ * rollback below ever stops working, the shell will install rules that silently never fire and
+ * report them as defined - breaching both the no-corruption and the honest-reporting rules
+ * together.
  */
 class BuildErrorPhaseTest {
 
@@ -147,7 +148,7 @@ class BuildErrorPhaseTest {
         }
 
         @Test
-        @DisplayName("and a rejected snippet leaves the session exactly as it was (P-6)")
+        @DisplayName("and a rejected snippet leaves the session exactly as it was")
         void rejectionLeavesTheSessionAlone() {
             Ready state = ready();
             try (SessionFixture fixture = state.fixture()) {
@@ -178,18 +179,17 @@ class BuildErrorPhaseTest {
                 """;
 
         @Test
-        @DisplayName("C-1/C-5: a consequence using a global from a sibling resource builds "
-                + "clean, installs, and never fires")
+        @DisplayName("a consequence using a global from a sibling resource builds clean, installs, and never fires")
         void consequenceCannotSeeSiblingGlobal() {
             Ready state = ready();
             try (SessionFixture fixture = state.fixture()) {
                 Phases phases = install(fixture, "sibling", RULE_USING_SIBLING_GLOBAL);
 
                 assertThat(phases.phaseOne())
-                        .as("C-5: the incremental build reports success")
+                        .as("the incremental build reports success")
                         .isFalse();
                 assertThat(phases.phaseTwo())
-                        .as("C-5: only updateToVersion reveals it, after promoting")
+                        .as("only updateToVersion reveals it, after promoting")
                         .isTrue();
                 assertThat(phases.firstMessage()).contains("fired");
 
@@ -205,7 +205,7 @@ class BuildErrorPhaseTest {
         }
 
         @Test
-        @DisplayName("C-1: the same rule carrying the global in its own resource works")
+        @DisplayName("the same rule carrying the global in its own resource works")
         void preambleFixesIt() {
             Ready state = ready();
             try (SessionFixture fixture = state.fixture()) {
@@ -215,7 +215,7 @@ class BuildErrorPhaseTest {
 
                 assertThat(phases.phaseOne()).isFalse();
                 assertThat(phases.phaseTwo())
-                        .as("D-3: this is what the generated preamble is for")
+                        .as("this is what the generated preamble is for")
                         .isFalse();
 
                 fixture.session().fireAllRules();
@@ -224,7 +224,7 @@ class BuildErrorPhaseTest {
         }
 
         @Test
-        @DisplayName("D-2: a snippet promoted with a phase-two error can be rolled back")
+        @DisplayName("a snippet promoted with a phase-two error can be rolled back")
         void compensatingRollback() {
             Ready state = ready();
             try (SessionFixture fixture = state.fixture()) {
@@ -245,7 +245,7 @@ class BuildErrorPhaseTest {
                 assertThat(fixture.session().getFactCount()).as("facts intact").isEqualTo(1);
                 assertThat(fixture.hasRule("adult")).as("earlier definitions intact").isTrue();
 
-                // and the session is still usable afterwards
+                // and the session is still usable afterward
                 Phases good = install(fixture, "later", PREAMBLE + """
                         rule "later"
                         when $p : Person(age >= 18)
@@ -265,7 +265,7 @@ class BuildErrorPhaseTest {
     class ConsoleOutput {
 
         @Test
-        @DisplayName("C-5: compilation errors are printed by the engine itself")
+        @DisplayName("compilation errors are printed by the engine itself")
         void engineWritesCompilationErrorsToTheConsole() {
             Ready state = ready();
             try (SessionFixture fixture = state.fixture()) {
@@ -302,8 +302,8 @@ class BuildErrorPhaseTest {
                 });
 
                 assertThat(console)
-                        .as("the engine knows the facts are orphaned (C-3) and says so as a log "
-                                + "line rather than through any API. D-5 does not depend on this "
+                        .as("the engine knows the facts are orphaned and says so as a log "
+                                + "line rather than through any API. the design does not depend on this "
                                 + "message, but it is worth knowing the signal exists")
                         .containsIgnoringCase("shell.Person")
                         .containsIgnoringCase("no longer match");

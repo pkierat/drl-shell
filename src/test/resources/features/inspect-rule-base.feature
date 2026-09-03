@@ -1,5 +1,5 @@
-# Acceptance criteria transcribed from docs/user-stories.adoc, US-28 (as amended by task T1,
-# docs/tasks/M3/us-28.adoc).
+# Acceptance criteria for US-28, transcribed from its story file under docs/stories/.
+
 Feature: Inspect the compiled rule base
   As a rule author I want a summary of what the engine currently holds, so that I can confirm
   the rule base matches my mental model.

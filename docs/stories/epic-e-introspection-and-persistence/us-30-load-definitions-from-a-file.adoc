@@ -16,7 +16,7 @@ ____
 Scenario: Load a DRL file
   When I type "/open rules.drl"
   Then each definition becomes a snippet, as if I had typed it
-  And existing definitions with the same name are replaced under US-14's rules
+  And existing definitions with the same name are replaced under the redefinition rules
   And working memory is preserved
   And a summary reports how many definitions were loaded
 
@@ -111,3 +111,11 @@ and reports exactly as it would if typed, just uncounted.
 === Defects found since
 
 *`/open` counted a line that is not a definition as a definition loaded, and swallowed its error.*
+
+=== Acceptance coverage
+
+Notes from `load-definitions-from-a-file.feature` on what that feature file does and does not transcribe. "Here" and "below"
+refer to the feature file.
+
+* Every file this suite writes lives in a scenario-scoped temporary directory (LoadDefinitionsSteps' own concern), never this project's own source tree - the same isolation ExportAsDrlSteps already established for /save, reused here for /open's own reads.
+

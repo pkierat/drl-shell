@@ -16,16 +16,15 @@ import dev.kierat.drlshell.engine.RuleBase;
 import dev.kierat.drlshell.memory.QueryRunner.QueryOutcome;
 
 /**
- * US-24 task T3. Drives {@link QueryRunner} end to end (solution-design.adoc D-10) - synthesize,
- * add, run, remove - against a real {@link RuleBase}, the same seam {@link AgendaInspectorTest}
- * already established for a {@code memory}-package component.
+ * Drives {@link QueryRunner} end to end - synthesize, add, run, remove - against a real {@link
+ * RuleBase}, the same seam {@link AgendaInspectorTest} already established for a {@code
+ * memory}-package component.
  *
  * <p><b>No {@code primeIfSafe} {@code Runnable} anywhere here any more.</b> Every test in this
- * class used to thread one through, because closing the query-shaped extension of {@code C-10}
+ * class used to thread one through, because closing the query-shaped extension of the double match
  * (found in {@code AdHocQueryContractTest}) was the caller's job and this class's own job was to
- * prove {@link QueryRunner} called it and did not second-guess it. The post-M10 review's own
- * {@code U1} moved that responsibility into {@code RuleBase.flushPropagation}, run before every
- * install - so there is no longer a caller obligation for this class to prove, and
+ * prove {@link QueryRunner} called it and did not second-guess it. Making the flush unconditional
+ * moved that responsibility into {@code RuleBase.flushPropagation}, run before every install - so there is no longer a caller obligation for this class to prove, and
  * {@link C10Priming} below asserts the closure directly instead.
  */
 class QueryRunnerTest {
@@ -65,7 +64,7 @@ class QueryRunnerTest {
     }
 
     @Nested
-    @DisplayName("T3's own first failing test: one explicitly bound pattern")
+    @DisplayName("one explicitly bound pattern")
     class ExplicitBinding {
 
         @Test
@@ -159,9 +158,8 @@ class QueryRunnerTest {
     }
 
     @Nested
-    @DisplayName("full conditional-element support (US-24's own \"or, not, exists, forall, "
-            + "accumulate, from\" scenario) - one case per named construct not already "
-            + "covered by ImplicitBinding's own not/exists case")
+    @DisplayName("full conditional-element support - or, not, exists, forall, accumulate, from - one case per named "
+            + "construct not already covered by ImplicitBinding's own not/exists case")
     class FullConditionalElementSupport {
 
         @Test
@@ -287,7 +285,7 @@ class QueryRunnerTest {
                 QueryOutcome.Rejected rejected = (QueryOutcome.Rejected) result;
                 assertThat(rejected.failures()).isNotEmpty();
                 assertThat(ruleCount(ruleBase))
-                        .as("the malformed query left no lingering resource behind (D-10, P-6)")
+                        .as("the malformed query left no lingering resource behind")
                         .isEqualTo(rulesBefore);
 
                 KieSession session = ruleBase.session();
@@ -296,7 +294,7 @@ class QueryRunnerTest {
                 QueryOutcome laterResult = QueryRunner.run(ruleBase, PREAMBLE, "Person(age > 25)");
 
                 assertThat(laterResult)
-                        .as("a rejected query does not poison a later, unrelated one (P-6)")
+                        .as("a rejected query does not poison a later, unrelated one")
                         .isInstanceOf(QueryOutcome.Matched.class);
             }
         }
@@ -307,7 +305,7 @@ class QueryRunnerTest {
     }
 
     @Nested
-    @DisplayName("Deterministic ordering (US-25 task T2)")
+    @DisplayName("Deterministic ordering")
     class DeterministicOrdering {
 
         @Test
@@ -342,7 +340,7 @@ class QueryRunnerTest {
     }
 
     @Nested
-    @DisplayName("C-10 also affects the first query added for a type (found in AdHocQueryContractTest)")
+    @DisplayName("the double match also affects the first query added for a type (see AdHocQueryContractTest)")
     class C10Priming {
 
         @Test
@@ -354,9 +352,9 @@ class QueryRunnerTest {
                 FactType personType = ruleBase.factType("Person").orElseThrow();
                 session.insert(person(personType, "Ann", 30));
                 session.insert(person(personType, "Bob", 40));
-                // Deliberately no fireAllRules() here, and - since the post-M10 review's own
-                // U1 - no priming Runnable to pass either: the exact C-10 trigger sequence,
-                // with nothing but RuleBase's own flush standing between it and four rows.
+                // Deliberately no fireAllRules() here, and - since the flush became unconditional -
+                // no priming Runnable to pass either: the exact double-match trigger sequence, with
+                // nothing but RuleBase's own flush standing between it and four rows.
 
                 QueryOutcome result = QueryRunner.run(ruleBase, PREAMBLE, "Person(age > 25)");
 
@@ -369,11 +367,11 @@ class QueryRunnerTest {
     }
 
     @Nested
-    @DisplayName("matchFacts (US-19 task T3): pattern addressing's own whole-fact rewrite")
+    @DisplayName("matchFacts: pattern addressing's own whole-fact rewrite")
     class MatchFacts {
 
         @Test
-        @DisplayName("T3's own first failing test: an unbound pattern's whole fact is returned, "
+        @DisplayName("an unbound pattern's whole fact is returned, "
                 + "not a column of field values")
         void unboundPatternReturnsTheWholeFact() throws Exception {
             try (RuleBase ruleBase = declaredTypesRuleBase()) {
@@ -479,7 +477,7 @@ class QueryRunnerTest {
         }
 
         @Test
-        @DisplayName("a rejected or refused match leaves no lingering resource behind (D-10, P-6)")
+        @DisplayName("a rejected or refused match leaves no lingering resource behind")
         void rejectedMatchLeavesNoResidue() throws Exception {
             try (RuleBase ruleBase = declaredTypesRuleBase()) {
                 int rulesBefore = ruleBase.session().getKieBase().getKiePackage("shell").getRules().size();
@@ -493,9 +491,8 @@ class QueryRunnerTest {
     }
 
     @Nested
-    @DisplayName("evaluate (US-09 task T5): /eval's transient-query mechanism - D-10's own "
-            + "machinery, a second real caller, never MVEL (measured unreachable for a DRL "
-            + "function: docs/tasks/M5/milestone-a-complete-rule-language.adoc's own <<eval>>)")
+    @DisplayName("evaluate: /eval's transient-query mechanism, a second real caller, never MVEL - which is measurably "
+            + "unreachable for a DRL function")
     class Evaluate {
 
         private static final String FUNCTIONS_AND_TYPES = """
@@ -518,7 +515,7 @@ class QueryRunnerTest {
         }
 
         @Test
-        @DisplayName("T5's own first failing test: a scalar expression evaluates to its boxed value")
+        @DisplayName("a scalar expression evaluates to its boxed value")
         void aScalarExpressionEvaluates() {
             try (RuleBase ruleBase = functionsRuleBase()) {
                 QueryRunner.EvalOutcome result = QueryRunner.evaluate(ruleBase, "2 + 2");
@@ -600,7 +597,7 @@ class QueryRunnerTest {
         }
 
         @Test
-        @DisplayName("post-M12 review W2: a rejection never quotes this shell's own singletonList "
+        @DisplayName("a rejection never quotes this shell's own singletonList "
                 + "wrapper back at the author - they typed an expression, not a query")
         void aRejectionDoesNotLeakTheSyntheticWrapper() {
             try (RuleBase ruleBase = functionsRuleBase()) {
@@ -610,7 +607,7 @@ class QueryRunnerTest {
                         rejected -> assertThat(rejected.failures())
                                 .extracting(RuleBase.BuildFailure::message)
                                 .allSatisfy(message -> assertThat(message)
-                                        .as("D-10's transient-query wrapper is this shell's own "
+                                        .as("the transient-query wrapper is this shell's own "
                                                 + "scaffolding, injected by evaluate() - the "
                                                 + "compiler's judgement stays, the scaffolding goes")
                                         .doesNotContain("singletonList")
@@ -619,7 +616,7 @@ class QueryRunnerTest {
         }
 
         @Test
-        @DisplayName("post-M12 review W2: the author's own expression still appears in the message")
+        @DisplayName("the author's own expression still appears in the message")
         void aRejectionStillNamesTheAuthorsOwnExpression() {
             try (RuleBase ruleBase = functionsRuleBase()) {
                 QueryRunner.EvalOutcome result = QueryRunner.evaluate(ruleBase, "nosuchthing");
@@ -644,8 +641,8 @@ class QueryRunnerTest {
         }
 
         @Test
-        @DisplayName("post-M13 review X5: a runtime failure does not leak the wrapper either - "
-                + "W2 scrubbed the rejection exit only, and this is the other one")
+        @DisplayName("a runtime failure does not leak the wrapper either - the first fix scrubbed the rejection exit only, "
+                + "and this is the other one")
         void aRuntimeFailureDoesNotLeakTheSyntheticWrapper() {
             try (RuleBase ruleBase = functionsRuleBase()) {
                 QueryRunner.EvalOutcome result = QueryRunner.evaluate(ruleBase, "boom()");
@@ -668,7 +665,7 @@ class QueryRunnerTest {
         }
 
         @Test
-        @DisplayName("every call removes its transient resource, success or failure (D-10)")
+        @DisplayName("every call removes its transient resource, success or failure")
         void everyCallRemovesItsTransientResource() {
             try (RuleBase ruleBase = functionsRuleBase()) {
                 int before = ruleBase.session().getKieBase().getKiePackage("shell").getRules().size();
@@ -685,8 +682,7 @@ class QueryRunnerTest {
         }
 
         @Test
-        @DisplayName("evaluating never inserts a fact or fires a rule (US-09's own \"the "
-                + "session is not modified\")")
+        @DisplayName("evaluating never inserts a fact or fires a rule - the session is not modified")
         void evaluatingDoesNotModifyTheSession() {
             try (RuleBase ruleBase = functionsRuleBase()) {
                 long factsBefore = ruleBase.session().getFactCount();

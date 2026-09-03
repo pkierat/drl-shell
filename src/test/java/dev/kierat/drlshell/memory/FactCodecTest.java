@@ -15,12 +15,12 @@ import org.kie.api.definition.type.FactType;
 import dev.kierat.drlshell.Shell;
 
 /**
- * T4/T5 (US-16): {@link FactCodec#constructFromAssignments} - {@code Person(name = "Ann", age =
- * 30)} realized against a declared type, per D-9 - and {@link FactCodec#constructFromExpression}
- * / {@link FactCodec#construct} - {@code new Person("Ann", 30)}, and the shape dispatch between
- * the two notations (D-16). Every target here is a {@code declare}d type; a POJO built through
- * a no-arg constructor and setters is US-06's own scenario (docs/user-stories.adoc US-16 T1),
- * out of scope until an import can resolve one.
+ * {@link FactCodec#constructFromAssignments} - {@code Person(name = "Ann", age = 30)} realized
+ * against a declared type - and {@link FactCodec#constructFromExpression} / {@link
+ * FactCodec#construct} - {@code new Person("Ann", 30)}, and the shape dispatch between the two
+ * notations. Every target here is a {@code declare}d type; a POJO built through a no-arg
+ * constructor and setters belongs to the imports story, and is out of scope until an import can
+ * resolve one.
  */
 class FactCodecTest {
 
@@ -35,7 +35,7 @@ class FactCodecTest {
     }
 
     @Test
-    @DisplayName("T4's own first failing test: named fields construct a Person with both "
+    @DisplayName("named fields construct a Person with both "
             + "fields set")
     void constructsADeclaredTypeFromNamedFields() {
         declarePerson();
@@ -97,8 +97,7 @@ class FactCodecTest {
     }
 
     @Test
-    @DisplayName("a value of the wrong type is rejected naming the field, not thrown as a "
-            + "ClassCastException (US-16's third rejection trigger)")
+    @DisplayName("a value of the wrong type is rejected naming the field, not thrown as a ClassCastException")
     void aWrongTypedValueIsRejectedNamingTheField() {
         declarePerson();
 
@@ -110,7 +109,7 @@ class FactCodecTest {
     }
 
     @Test
-    @DisplayName("T5's own first failing test: a Java expression constructs a declared type, "
+    @DisplayName("a Java expression constructs a declared type, "
             + "proving the classloader wiring reaches FactCodec, not just raw MVEL")
     void constructsADeclaredTypeFromAJavaExpression() {
         declarePerson();
@@ -136,7 +135,7 @@ class FactCodecTest {
 
     @Test
     @DisplayName("an expression evaluating to null is rejected, not inserted as a null fact "
-            + "(P-6: a null fact would consume a handle id and poison FactHandleRegistry)")
+            + "- a null fact would consume a handle id and poison the registry")
     void anExpressionEvaluatingToNullIsRejected() {
         declarePerson();
 
@@ -147,7 +146,7 @@ class FactCodecTest {
     }
 
     @Test
-    @DisplayName("post-M11 review V3: the null rejection names no command - this method serves "
+    @DisplayName("the null rejection names no command - this method serves "
             + "/insert and /update alike, and /update reached a message saying 'to insert'")
     void theNullRejectionNamesNoCommand() {
         declarePerson();
@@ -172,7 +171,7 @@ class FactCodecTest {
     }
 
     @Nested
-    @DisplayName("the two notations are told apart by shape (D-16, US-16 task T5)")
+    @DisplayName("the two notations are told apart by shape")
     class ShapeDispatch {
 
         @Test
@@ -234,11 +233,11 @@ class FactCodecTest {
     }
 
     @Nested
-    @DisplayName("US-11b T2: a value slot given a comparison (D3)")
+    @DisplayName("a value slot given a comparison")
     class ComparisonInValueSlot {
 
         @Test
-        @DisplayName("T2's own first failing test: '==' in a value position states that a "
+        @DisplayName("'==' in a value position states that a "
                 + "value position takes '=', and suggests the '=' correction")
         void doubleEqualsInValueSlotIsRejectedNamingTheRule() {
             declarePerson();
@@ -283,7 +282,7 @@ class FactCodecTest {
     }
 
     @Test
-    @DisplayName("C-6: FactCodec resolves the classloader afresh on every call, so a redeclared "
+    @DisplayName("FactCodec resolves the classloader afresh on every call, so a redeclared "
             + "type's new generation is reachable through a Java expression right away")
     void classLoaderIsResolvedAfreshAfterARedeclaration() {
         declarePerson();
@@ -297,7 +296,7 @@ class FactCodecTest {
                 end
                 """);
         Class<?> after = shell.factType("Person").getFactClass();
-        assertThat(after).as("redeclaring regenerates the class (C-6)").isNotSameAs(before);
+        assertThat(after).as("redeclaring regenerates the class").isNotSameAs(before);
 
         FactConstructionResult result = codec.constructFromExpression("new Person(\"Ann\", 30, \"a@x.com\")");
 
@@ -306,11 +305,11 @@ class FactCodecTest {
     }
 
     @Nested
-    @DisplayName("reading a fact back for rendering (D-16, US-16 task T6)")
+    @DisplayName("reading a fact back for rendering")
     class FieldsOf {
 
         @Test
-        @DisplayName("T6's own first failing test: fieldsOf reads name and age back, in "
+        @DisplayName("fieldsOf reads name and age back, in "
                 + "declaration order, in the notation /insert accepts")
         void readsFieldsBackInDeclarationOrderAndInsertNotation() {
             declarePerson();
@@ -338,9 +337,8 @@ class FactCodecTest {
         }
 
         @Test
-        @DisplayName("a fact with no matching declared type reports no fields, rather than "
-                + "throwing - /insert accepts any Java expression's result (task T5), declared "
-                + "type or not, and Shell.execute must never throw for it")
+        @DisplayName("a fact with no matching declared type reports no fields, rather than throwing - /insert accepts any "
+                + "Java expression's result, declared type or not, and Shell.execute must never throw for it")
         void aFactWithNoMatchingDeclaredTypeReportsNoFieldsRatherThanThrowing() {
             Object notADeclaredType = java.util.List.of("A1", "A2");
 
@@ -350,8 +348,7 @@ class FactCodecTest {
         }
 
         @Test
-        @DisplayName("a string value's embedded quote is escaped, so the rendering can still "
-                + "be pasted back into /insert (D-16's round-trip)")
+        @DisplayName("a string value's embedded quote is escaped, so the rendering can still be pasted back into /insert")
         void anEmbeddedQuoteIsEscapedInTheRendering() {
             declarePerson();
             Object ann = constructedFact("Person", Map.of("name", "\"She said \\\"hi\\\"\""));
@@ -362,7 +359,7 @@ class FactCodecTest {
         }
 
         @Test
-        @DisplayName("US-20 T3: a fact left behind by a declare redefinition (C-3, C-6) "
+        @DisplayName("a fact left behind by a declare redefinition "
                 + "reports no fields rather than throwing ClassCastException")
         void aStaleGenerationFactReportsNoFieldsRatherThanThrowing() {
             declarePerson();
@@ -382,7 +379,7 @@ class FactCodecTest {
         }
 
         @Test
-        @DisplayName("R4: a string field's embedded newline, carriage return and tab are "
+        @DisplayName("a string field's embedded newline, carriage return and tab are "
                 + "escaped, not printed literally - unescaped, they break both /facts' table "
                 + "layout and the rendering's own pasteable-into-/insert promise")
         void controlCharactersInAStringFieldAreEscaped() {
@@ -401,12 +398,11 @@ class FactCodecTest {
     }
 
     @Nested
-    @DisplayName("renderAny: the D-16 rendering rule shared by /query's bound cells and "
-            + "/eval's result (US-09 task T5)")
+    @DisplayName("renderAny: the rendering rule shared by /query's bound cells and /eval's result")
     class RenderAny {
 
         @Test
-        @DisplayName("T5's own first failing test: a declared-type instance renders as its "
+        @DisplayName("a declared-type instance renders as its "
                 + "full assignment-notation literal")
         void aDeclaredTypeInstanceRendersAsItsLiteral() {
             declarePerson();
@@ -435,11 +431,11 @@ class FactCodecTest {
     }
 
     @Nested
-    @DisplayName("reading a fact's fields with their declared types (US-20 task T3)")
+    @DisplayName("reading a fact's fields with their declared types")
     class FieldDetailsOf {
 
         @Test
-        @DisplayName("T3's own first failing test: fieldDetailsOf reads name and age back, in "
+        @DisplayName("fieldDetailsOf reads name and age back, in "
                 + "declaration order, each paired with its declared type")
         void readsFieldsBackWithDeclaredTypes() {
             declarePerson();
@@ -462,7 +458,7 @@ class FactCodecTest {
         }
 
         @Test
-        @DisplayName("US-20 T3: a fact left behind by a declare redefinition (C-3, C-6) "
+        @DisplayName("a fact left behind by a declare redefinition "
                 + "reports no fields rather than throwing ClassCastException")
         void aStaleGenerationFactReportsNoFieldDetailsRatherThanThrowing() {
             declarePerson();
@@ -486,11 +482,11 @@ class FactCodecTest {
     }
 
     @Nested
-    @DisplayName("fieldsEqual (US-17 task T2): D-14's no-op comparison")
+    @DisplayName("fieldsEqual: the no-op comparison")
     class FieldsEqual {
 
         @Test
-        @DisplayName("T2's own first failing test: two separately constructed declared-type "
+        @DisplayName("two separately constructed declared-type "
                 + "instances with the same fields compare equal, proving the generated "
                 + "class's absent equals() does not leak through")
         void twoDeclaredTypeInstancesWithTheSameFieldsCompareEqual() {
@@ -525,9 +521,8 @@ class FactCodecTest {
         }
 
         @Test
-        @DisplayName("two records with different values compare unequal - the regression "
-                + "that would otherwise defeat US-17's own \"update an immutable fact\" "
-                + "scenario by making fieldsOf's empty list compare every record equal")
+        @DisplayName("two records with different values compare unequal - the regression that would otherwise defeat the "
+                + "\"update an immutable fact\" scenario by making fieldsOf's empty list compare every record equal")
         void twoRecordsWithDifferentValuesCompareUnequal() {
             declarePerson();
             FactConstructionResult first = codec.constructFromExpression(
@@ -549,11 +544,11 @@ class FactCodecTest {
     }
 
     @Nested
-    @DisplayName("leadingCallShapeEnd (US-19 task T5): the pattern/value boundary scanner")
+    @DisplayName("leadingCallShapeEnd: the pattern/value boundary scanner")
     class LeadingCallShapeEnd {
 
         @Test
-        @DisplayName("T5's own first failing test: finds the boundary between two adjacent "
+        @DisplayName("finds the boundary between two adjacent "
                 + "Ident(...) shapes, the story's own worked example")
         void findsTheBoundaryBetweenTwoAdjacentCallShapes() {
             String text = "Person(name == \"Ann\") Person(name = \"Ann\", age = 31)";
@@ -600,11 +595,11 @@ class FactCodecTest {
     }
 
     @Nested
-    @DisplayName("US-11b T3: firstAssignmentSegment - the constraint-slot primitive")
+    @DisplayName("firstAssignmentSegment - the constraint-slot primitive")
     class FirstAssignmentSegment {
 
         @Test
-        @DisplayName("T3's own first failing test: a bare '=' is found, with a clean '==' correction")
+        @DisplayName("a bare '=' is found, with a clean '==' correction")
         void bareEqualsIsFoundWithCorrection() {
             Optional<FactCodec.OperatorMismatch> found = FactCodec.firstAssignmentSegment("name = \"Ann\"");
 

@@ -23,17 +23,16 @@ import org.kie.api.runtime.rule.FactHandle;
 import dev.kierat.drlshell.fixtures.CompiledClasses;
 
 /**
- * Tests {@link RuleBase} - this project's own code, built on top of the Drools behaviour the
- * characterization tests in this package already pin (C-1 through C-8). Where those tests
- * assert what the engine does, these assert what {@code RuleBase} does about it.
+ * Tests {@link RuleBase} - this project's own code, built on top of the Drools behavior the
+ * characterization tests in this package already pin. Where those tests assert what the engine
+ * does, these assert what {@code RuleBase} does about it.
  *
- * <p>The most important property tested here was not in the original plan: a phase-one
- * failure - whether a thrown exception (C-7) or ordinary compile errors (C-1/C-5) - leaves
- * stale content sitting in the {@code KieFileSystem} unless it is explicitly compensated.
- * Left alone, that stale content is silently reprocessed by the very next unrelated build
- * and poisons it (verified against raw Drools before writing this class). Every rejection
- * path here is therefore followed by a second, unrelated install, to prove recovery rather
- * than assume it.
+ * <p>The most important property tested here was not in the original plan: a phase-one failure -
+ * whether a thrown exception or ordinary compile errors - leaves stale content sitting in the
+ * {@code KieFileSystem} unless it is explicitly compensated. Left alone, that stale content is
+ * silently reprocessed by the very next unrelated build and poisons it (verified against raw Drools
+ * before writing this class). Every rejection path here is therefore followed by a second,
+ * unrelated install, to prove recovery rather than assume it.
  */
 class RuleBaseTest {
 
@@ -74,7 +73,7 @@ class RuleBaseTest {
     }
 
     @Test
-    @DisplayName("T3 (US-28): kiePackage() is empty for a fresh session, present and named "
+    @DisplayName("kiePackage() is empty for a fresh session, present and named "
             + "'shell' once a declaration exists")
     void kiePackageIsEmptyThenPresentOnceADeclarationExists() {
         ruleBase = new RuleBase();
@@ -88,11 +87,11 @@ class RuleBaseTest {
     }
 
     @Nested
-    @DisplayName("T5's first failing test: a consequence using a sibling resource's global")
+    @DisplayName("a consequence using a sibling resource's global")
     class SiblingGlobalRejection {
 
         @Test
-        @DisplayName("is rejected, and the rule is absent from the KieBase afterward (C-1, C-5)")
+        @DisplayName("is rejected, and the rule is absent from the KieBase afterward")
         void isRejectedAndTheRuleIsAbsentAfterward() {
             ruleBase = new RuleBase();
             ruleBase.add("src/main/resources/shell/snippet-1.drl", DECLARE_PERSON);
@@ -109,7 +108,7 @@ class RuleBaseTest {
 
             assertThat(result).isInstanceOfSatisfying(RuleBase.BuildResult.Rejected.class,
                     rejected -> assertThat(rejected.failures())
-                            .as("the incremental build reports success (C-5) - only updateToVersion "
+                            .as("the incremental build reports success - only updateToVersion "
                                     + "catches this, so RuleBase must check both channels")
                             .isNotEmpty());
             assertThat(ruleBase.hasRule("sibling"))
@@ -210,7 +209,7 @@ class RuleBaseTest {
     }
 
     @Nested
-    @DisplayName("C-7: an unresolvable supertype")
+    @DisplayName("an unresolvable supertype")
     class UnresolvableSupertype {
 
         @Test
@@ -264,7 +263,7 @@ class RuleBaseTest {
         }
 
         @Test
-        @DisplayName("US-06: a supertype named by simple name resolves through an import in "
+        @DisplayName("a supertype named by simple name resolves through an import in "
                 + "force - measured, the engine compiles this fine, so the pre-check rejecting "
                 + "it would be a false negative on valid DRL")
         void anImportedSupertypeResolves() {
@@ -319,7 +318,7 @@ class RuleBaseTest {
 
         @Test
         @DisplayName("a supertype resolvable only via java.lang's default visibility resolves, "
-                + "with no /import command exercised (US-06 is out of scope here)")
+                + "with no /import command exercised - no import is involved here")
         void aJavaLangSupertypeResolvesWithoutAnyImport() {
             ruleBase = new RuleBase();
 
@@ -366,7 +365,7 @@ class RuleBaseTest {
         }
 
         @Test
-        @DisplayName("post-M9 review T3: a '//' comment merely mentioning 'declare X extends Y' "
+        @DisplayName("a '//' comment merely mentioning 'declare X extends Y' "
                 + "is not mistaken for a genuine extends clause")
         void aCommentMentioningExtendsIsNotMistakenForAGenuineClause() {
             ruleBase = new RuleBase();
@@ -388,7 +387,7 @@ class RuleBaseTest {
         }
 
         @Test
-        @DisplayName("post-M9 review T3: a string literal mentioning 'declare X extends Y' in a "
+        @DisplayName("a string literal mentioning 'declare X extends Y' in a "
                 + "rule's own consequence is not mistaken for a genuine extends clause either")
         void aStringLiteralMentioningExtendsIsNotMistakenForAGenuineClause() {
             ruleBase = new RuleBase();
@@ -409,8 +408,7 @@ class RuleBaseTest {
     }
 
     @Nested
-    @DisplayName("C-11 (corrected, M7): agenda-group/ruleflow-group is refused before it ever "
-            + "reaches the engine")
+    @DisplayName("agenda-group/ruleflow-group is refused before it ever reaches the engine")
     class AgendaGroupAttribute {
 
         private static final String GROUPED_RULE = """
@@ -434,7 +432,7 @@ class RuleBaseTest {
                 """;
 
         @Test
-        @DisplayName("US-22: installed successfully, inert until focused - the session behind "
+        @DisplayName("installed successfully, inert until focused - the session behind "
                 + "it is silently replaced, reported via a non-empty HandleRemap list")
         void agendaGroupInstallsAndStaysInertUntilFocused() throws Exception {
             ruleBase = new RuleBase();
@@ -476,11 +474,10 @@ class RuleBaseTest {
         }
 
         @Test
-        @DisplayName("post-M9 review T1: a rule named with the word 'when' still takes the "
-                + "session-replacement path - unmasked, the scan for the real 'when' keyword "
-                + "stopped at the quoted one inside the rule's own name, missed the attribute "
-                + "entirely, and let the rule take the ordinary live path, reproducing C-11's "
-                + "crash on the very next fire")
+        @DisplayName("a rule named with the word 'when' still takes the session-replacement path - unmasked, the scan for "
+                + "the real 'when' keyword stopped at the quoted one inside the rule's own name, missed the attribute "
+                + "entirely, and let the rule take the ordinary live path, reproducing the engine crash on the very "
+                + "next fire")
         void aRuleNamedWithTheWordWhenStillInstallsCarryingTheAttribute() {
             ruleBase = new RuleBase();
             ruleBase.add("src/main/resources/shell/snippet-1.drl", DECLARE_PERSON);
@@ -509,7 +506,7 @@ class RuleBaseTest {
         }
 
         @Test
-        @DisplayName("post-M9 review T1: a '//' comment mentioning 'when' above the attribute "
+        @DisplayName("a '//' comment mentioning 'when' above the attribute "
                 + "line has the identical effect as the rule name")
         void aCommentMentioningWhenAboveTheAttributeStillInstallsCarryingIt() {
             ruleBase = new RuleBase();
@@ -532,7 +529,7 @@ class RuleBaseTest {
         }
 
         @Test
-        @DisplayName("post-M9 review T2: a rule that only mentions 'agenda-group' in its own "
+        @DisplayName("a rule that only mentions 'agenda-group' in its own "
                 + "name or a comment - never carrying it - is not routed into a session "
                 + "replacement at all")
         void aRuleMerelyMentioningAgendaGroupIsUnaffected() {
@@ -601,8 +598,8 @@ class RuleBaseTest {
         }
 
         @Test
-        @DisplayName("a broken agenda-group rule is rejected before anything live is touched "
-                + "(P-6) - the probe-before-swap discipline, not the ordinary compensating one")
+        @DisplayName("a broken agenda-group rule is rejected before anything live is touched - the probe-before-swap "
+                + "discipline, not the ordinary compensating one")
         void aBrokenAgendaGroupRuleIsRejectedTouchingNothingLive() {
             ruleBase = new RuleBase();
             ruleBase.add("src/main/resources/shell/snippet-1.drl", DECLARE_PERSON);
@@ -636,9 +633,9 @@ class RuleBaseTest {
         }
 
         @Test
-        @DisplayName("post-M9 review T12: lastRejectionRecoveryRemap() is empty by default and "
+        @DisplayName("lastRejectionRecoveryRemap() is empty by default and "
                 + "stays empty across an ordinary, successful install - it is set only by "
-                + "installCarryingAgendaGroup's own unreproduced failure-path recovery (R9), "
+                + "installCarryingAgendaGroup's own unreproduced failure-path recovery, "
                 + "never left over from an unrelated call")
         void lastRejectionRecoveryRemapIsEmptyOutsideTheRecoveryPathItExistsFor() {
             ruleBase = new RuleBase();
@@ -682,7 +679,7 @@ class RuleBaseTest {
     }
 
     @Nested
-    @DisplayName("D-13: declare resources are never rewritten by an unrelated install")
+    @DisplayName("declare resources are never rewritten by an unrelated install")
     class DeclareResourceStability {
 
         @Test
@@ -702,7 +699,7 @@ class RuleBaseTest {
                     """);
 
             assertThat(ruleBase.factType("Person").orElseThrow().getFactClass())
-                    .as("C-6: rebuilding a declare resource - even unrelated changes must not "
+                    .as("rebuilding a declare resource - even unrelated changes must not "
                             + "touch it - silently invalidates every fact of that type")
                     .isSameAs(before);
         }
@@ -756,10 +753,9 @@ class RuleBaseTest {
         }
 
         @Test
-        @DisplayName("C-8: redeclaring a type with a different field count succeeds, even "
-                + "through a fresh path exactly as D-1/D-13 prescribe - a same-instance "
-                + "incremental KieBuilder was found to cache the old field shape by name and "
-                + "reject this; a fresh KieBuilder per attempt does not")
+        @DisplayName("redeclaring a type with a different field count succeeds, even through a fresh path - a "
+                + "same-instance incremental KieBuilder was found to cache the old field shape by name and reject this; "
+                + "a fresh KieBuilder per attempt does not")
         void redeclaringWithADifferentFieldCountSucceeds() {
             ruleBase = new RuleBase();
             ruleBase.add("src/main/resources/shell/snippet-1.drl", """
@@ -810,7 +806,7 @@ class RuleBaseTest {
     }
 
     @Nested
-    @DisplayName("D-11: the session classloader")
+    @DisplayName("the session classloader")
     class SessionClassLoaderStability {
 
         @Test
@@ -831,7 +827,7 @@ class RuleBaseTest {
     }
 
     @Nested
-    @DisplayName("D-15: declaredTypeClassLoader (US-16 task T7)")
+    @DisplayName("declaredTypeClassLoader")
     class DeclaredTypeClassLoader {
 
         @Test
@@ -844,8 +840,8 @@ class RuleBaseTest {
         }
 
         @Test
-        @DisplayName("once a type is declared, this is the classloader that can actually load "
-                + "it - unlike classLoader() (D-11), which cannot (C-11's own correction)")
+        @DisplayName("once a type is declared, this is the classloader that can actually load it - unlike classLoader(), "
+                + "which cannot")
         void resolvesTheDeclaredTypeItself() throws ClassNotFoundException {
             ruleBase = new RuleBase();
             ruleBase.add("src/main/resources/shell/snippet-1.drl", DECLARE_PERSON);
@@ -855,7 +851,7 @@ class RuleBaseTest {
 
             assertThat(declaredTypeLoader.loadClass(personClass.getName())).isSameAs(personClass);
             assertThat(declaredTypeLoader)
-                    .as("D-11's SessionClassLoader is documented as unable to see declared "
+                    .as("the session classloader is documented as unable to see declared "
                             + "types at all - using it here would silently reproduce that")
                     .isNotSameAs(ruleBase.classLoader());
         }
@@ -870,7 +866,7 @@ class RuleBaseTest {
     }
 
     @Nested
-    @DisplayName("console capture (C-5): the engine prints straight to the console, bypassing "
+    @DisplayName("console capture: the engine prints straight to the console, bypassing "
             + "any API, on exactly the failure this class already handles through Messages")
     class ConsoleCapture {
 
@@ -896,7 +892,7 @@ class RuleBaseTest {
             }
 
             assertThat(result)
-                    .as("precondition: this is genuinely the C-1/C-5 case that prints to the console")
+                    .as("precondition: this is genuinely the case that prints to the console")
                     .isInstanceOf(RuleBase.BuildResult.Rejected.class);
             assertThat(captured.toString(StandardCharsets.UTF_8))
                     .as("RuleBase must capture the engine's own console output around every "
@@ -908,13 +904,13 @@ class RuleBaseTest {
     }
 
     @Nested
-    @DisplayName("C-16 (US-27): removing a declare is not the destructive operation "
+    @DisplayName("removing a declare is not the destructive operation "
             + "replacing one is")
     class RemovalWithLiveFacts {
 
         @Test
         @DisplayName("a live fact of the removed type stays counted, readable through its "
-                + "handle, and retractable - none of C-13's symptoms")
+                + "handle, and retractable - none of the symptoms a replacement has")
         void aLiveFactOfTheRemovedTypeStaysCountedReadableAndRetractable() throws Exception {
             ruleBase = new RuleBase();
             ruleBase.add("src/main/resources/shell/snippet-1.drl", DECLARE_PERSON);
@@ -954,7 +950,7 @@ class RuleBaseTest {
     }
 
     @Nested
-    @DisplayName("US-04: the session classpath, and the candidate build that guards it")
+    @DisplayName("the session classpath, and the candidate build that guards it")
     class SessionClasspath {
 
         private static final String RIVAL_PERSON_SOURCE = """
@@ -1008,7 +1004,7 @@ class RuleBaseTest {
         }
 
         @Test
-        @DisplayName("C-17: a type reachable only through the session classpath is nameable in "
+        @DisplayName("a type reachable only through the session classpath is nameable in "
                 + "DRL once appended - which is the whole of what the builder's classloader buys")
         void anAppendedEntryMakesItsTypesNameable(@TempDir Path temp) {
             ruleBase = new RuleBase();
@@ -1040,8 +1036,8 @@ class RuleBaseTest {
         }
 
         @Test
-        @DisplayName("C-18: a probe against a poisoning classloader is rejected and names the "
-                + "resource, and the live rule base still builds the very next snippet (P-6)")
+        @DisplayName("a probe against a poisoning classloader is rejected and names the "
+                + "resource, and the live rule base still builds the very next snippet")
         void probingAPoisoningEntryIsRejectedAndCostsNothing(@TempDir Path temp) {
             ruleBase = new RuleBase();
             ruleBase.add("src/main/resources/shell/snippet-1.drl", DECLARE_PERSON);
@@ -1068,7 +1064,7 @@ class RuleBaseTest {
                 throw new AssertionError(e);
             }
 
-            // P-6: the probe touched nothing. The classpath is unchanged, the fact is still
+            // the probe touched nothing. The classpath is unchanged, the fact is still
             // there, and the next install still succeeds against the unpoisoned classloader.
             assertThat(ruleBase.classLoader().entries()).isEmpty();
             assertThat(session.getFactCount()).isEqualTo(1);
@@ -1079,8 +1075,8 @@ class RuleBaseTest {
     }
 
     /**
-     * Open Question 12, bounded retirement of D-5's P-6 deviation
-     * (docs/tasks/M4/open-question-12.adoc). {@code probeReplacement} is the primitive
+     * The bounded retirement of the redefinition deviation. {@code probeReplacement} is the
+     * primitive
      * {@code Shell.submitDeclaration} builds on: prove a redefinition compiles before ever
      * retracting a fact for it. The honesty requirement the story itself states - "a test must
      * prove the two builds agree" - is what every test here actually proves, by calling
@@ -1133,8 +1129,8 @@ class RuleBaseTest {
         }
 
         @Test
-        @DisplayName("probe and live agree: a broken extends clause - C-7's own shape, guarded "
-                + "by checkExtendsClause in both, never a raw NullPointerException")
+        @DisplayName("probe and live agree: a broken extends clause, guarded by checkExtendsClause in both, never a raw "
+                + "NullPointerException")
         void probeAndLiveAgreeOnABrokenExtendsClause() {
             ruleBase = new RuleBase();
             ruleBase.add("src/main/resources/shell/p1.drl", DECLARE_PERSON);
@@ -1198,10 +1194,10 @@ class RuleBaseTest {
     }
 
     /**
-     * US-11's own primitive: probing several resources replaced at once, before any of it
-     * touches the live session - {@code probeReplacement}'s own shape generalized to more than
-     * one changed resource (a global's own redefinition plus every dependent rule/query rewrite
-     * under its new preamble).
+     * The globals primitive: probing several resources replaced at once, before any of it touches
+     * the live session - {@code probeReplacement}'s own shape generalized to more than one changed
+     * resource (a global's own redefinition plus every dependent rule/query rewrite under its new
+     * preamble).
      */
     @Nested
     @DisplayName("probeMultiReplacement: several resources replaced at once")

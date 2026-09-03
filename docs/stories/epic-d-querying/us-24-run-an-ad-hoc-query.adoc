@@ -33,7 +33,7 @@ Scenario: No bound variables
 
 Scenario: Malformed patterns
   When the patterns do not compile
-  Then the error is reported as in US-15
+  Then the error is reported as an ordinary compilation error
   And the session and its snippets are unchanged
 
 Scenario: Named and ad-hoc forms are distinguished
@@ -69,7 +69,7 @@ because `not`/`exists`/`forall` semantically have nothing to bind, not because
 `drools-drl-parser` cannot reach that far. See `solution-design.adoc` `D-10` and
 `docs/tasks/M1/us-24.adoc` task `T2`.
 
-NOTE: *"The error is reported as in US-15"* still means a located `Outcome.Diagnostic`, but
+NOTE: *"The error is reported as an ordinary compilation error"* still means a located `Outcome.Diagnostic`, but
 an ad-hoc query is never a `Snippet` (`solution-design.adoc` `D-10`) - it has no snippet id
 for the diagnostic to carry, unlike every other rejection this shell reports.
 
@@ -119,3 +119,12 @@ on its own initiative, for two engine constraints, and it must never be why an u
 removal fails. Nothing is lost, because the next real fire propagates the same thing and does tell
 the author. And the results read now has a `catch`, which its two siblings in the same file always
 had.
+
+=== Acceptance coverage
+
+Notes from `query-facts.feature` on what that feature file does and does not transcribe. "Here" and "below"
+refer to the feature file.
+
+* "Named and ad-hoc forms are distinguished" is not transcribed here: no named query can exist until US-10 (define named queries) lands, so there is nothing yet for /query's argument to be distinguished from. /query's entire argument is read as ad-hoc patterns for the life of this story; see US-24's own NOTE in user-stories.adoc.
+* "Full conditional-element support" is exercised through "not" below, rather than every construct the story names (or, forall, accumulate, from) - QueryRunnerTest's own component tests already exercise the raw pattern text surviving this class's rewriting unchanged for a representative case; this suite's own job is proving the real /query command reaches that component, not re-proving every construct a second time at this level.
+

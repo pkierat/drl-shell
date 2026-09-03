@@ -20,7 +20,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * Unit-level completion tests (US-33, docs/tasks/M7/us-33.adoc task T2) - the edge cases the
+ * Unit-level completion tests - the edge cases the
  * acceptance feature's own happy-path scenarios do not cover: an empty registry, zero declared
  * types, and the cross-command negatives that keep the type/field arm from silently starting to
  * answer for {@code /rules}/{@code /drop} or vice versa.
@@ -87,8 +87,8 @@ class ShellCompleterTest {
     @DisplayName("/rules never reaches the type/field completion arm")
     void rulesNeverReachesTypeOrFieldCompletion() {
         shell.execute("declare Person\n    name : String\nend");
-        // A field-shaped argument to /rules must not be mistaken for a pattern - /rules takes
-        // only a bare name, T4's own dispatch arm is /insert|/facts|/delete|/update, not /rules.
+        // A field-shaped argument to /rules must not be mistaken for a pattern - /rules takes only
+        // a bare name, and the dispatch arm is /insert|/facts|/delete|/update, not /rules.
         assertThat(complete("/rules Person(")).isEmpty();
     }
 
@@ -100,7 +100,7 @@ class ShellCompleterTest {
     }
 
     @Test
-    @DisplayName("post-M8 review S8: /drop offers 'type <Name>' for a declared type, the "
+    @DisplayName("/drop offers 'type <Name>' for a declared type, the "
             + "spelling /drop's own SnippetKind.fromLabel actually parses - not 'declare "
             + "<Name>', DECLARE's own enum constant name lowercased, which /drop refuses")
     void dropOffersTheSpellingDropActuallyAccepts() {
@@ -142,7 +142,7 @@ class ShellCompleterTest {
     }
 
     @Test
-    @DisplayName("post-M12 review W1: /update's value slot follows a $id, and the id must not be "
+    @DisplayName("/update's value slot follows a $id, and the id must not be "
             + "read as part of the type name - the type position")
     void updateOffersTypeNamesAfterTheHandleId() {
         shell.execute("declare Person\n    name : String\n    age : int\nend");
@@ -152,13 +152,13 @@ class ShellCompleterTest {
 
         assertThat(values)
                 .as("/update <$id> <value> states the new value in /insert's own notation "
-                        + "(US-17), and ShellCompleter dispatches \"update\" to the type/field "
+                        + ", and ShellCompleter dispatches \"update\" to the type/field "
                         + "arm on purpose - but the leading \"$1 \" was never stripped")
                 .contains("Person");
     }
 
     @Test
-    @DisplayName("post-M12 review W1: /update's value slot offers field names once the type is typed")
+    @DisplayName("/update's value slot offers field names once the type is typed")
     void updateOffersFieldNamesAfterTheHandleId() {
         shell.execute("declare Person\n    name : String\n    age : int\nend");
         shell.execute("/insert Person(name = \"Ann\", age = 30)");
@@ -169,7 +169,7 @@ class ShellCompleterTest {
     }
 
     @Test
-    @DisplayName("post-M12 review W1: a leading --all flag is not part of the pattern either")
+    @DisplayName("a leading --all flag is not part of the pattern either")
     void deleteAllOffersTypeNamesAfterTheFlag() {
         shell.execute("declare Person\n    name : String\n    age : int\nend");
 
@@ -180,7 +180,7 @@ class ShellCompleterTest {
     }
 
     @Test
-    @DisplayName("US-22: /fire --agenda-group offers every distinct group some active rule declares")
+    @DisplayName("/fire --agenda-group offers every distinct group some active rule declares")
     void fireAgendaGroupOffersDeclaredGroupNames() {
         shell.execute("declare Person\n    age : int\nend");
         shell.execute("rule \"validate\"\n    agenda-group \"validate\"\nwhen $p : Person(age >= 18)\nthen end");

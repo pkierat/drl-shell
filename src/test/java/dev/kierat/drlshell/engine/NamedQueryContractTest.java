@@ -11,14 +11,14 @@ import org.kie.api.runtime.rule.QueryResults;
 import org.kie.api.runtime.rule.Variable;
 
 /**
- * Pins the platform fact `US-10` rests on: `C-10` reaches a *named* query's own installation,
- * not only the ad-hoc synthetic query the shell builds for `/query`. A fact inserted but never
- * fired over, then a named query installed with nothing flushed in between, double-counts - in
- * the query's own results, and in a rule added after it that matches the same fact.
+ * Pins the platform fact a named query rests on: the double match reaches a *named* query's own
+ * installation, not only the ad-hoc synthetic query the shell builds for `/query`. A fact inserted
+ * but never fired over, then a named query installed with nothing flushed in between, double-counts
+ * - in the query's own results, and in a rule added after it that matches the same fact.
  *
- * <p>Asserts Drools' behaviour, not this project's - the regression suite for the next engine
- * upgrade. When one of these fails, the engine has changed and `RuleBase.flushPropagation`
- * needs revisiting; do not adjust the assertion to make it pass.
+ * <p>Asserts Drools' behavior, not this project's - the regression suite for the next engine
+ * upgrade. When one of these fails, the engine has changed and `RuleBase.flushPropagation` needs
+ * revisiting; do not adjust the assertion to make it pass.
  */
 class NamedQueryContractTest {
 
@@ -29,19 +29,19 @@ class NamedQueryContractTest {
             "package shell;\nrule \"r\" when $n : Num() then System.out.println(\"FIRED\"); end\n";
 
     @Nested
-    @DisplayName("C-10 reaches a named query's own installation")
+    @DisplayName("the double match reaches a named query's own installation")
     class ReachesNamedQueryInstallation {
 
         /**
-         * <b>Driven through {@link SessionFixture}, not {@link RuleBase}, since the post-M10
-         * review's own {@code U1}.</b> These two assert what the <em>engine</em> does when
-         * nothing flushes propagation, and {@code RuleBase.install} now always does - so
-         * reproducing the constraint through {@code RuleBase} is no longer possible, exactly as
-         * intended. Re-pointing them at the raw rig keeps the constraint pinned (a Drools
-         * upgrade that fixes it is still noticed) rather than deleting the evidence because the
-         * shell stopped being able to trigger it; {@code GlobalContractTest} and
-         * {@code QueryResourceRemovalContractTest} keep their own raw hazards for the same
-         * reason. That the shell no longer triggers it is proven separately, below and at the
+         * <b>Driven through {@link SessionFixture}, not {@link RuleBase}, since the flush moved
+         * there.</b> These two assert what the <em>engine</em> does when nothing flushes
+         * propagation, and {@code RuleBase.install} now always does - so reproducing the constraint
+         * through {@code RuleBase} is no longer possible, exactly as intended. Re-pointing them at
+         * the raw rig keeps the constraint pinned (a Drools upgrade that fixes it is still noticed)
+         * rather than deleting the evidence because the shell stopped being able to trigger it;
+         * {@code GlobalContractTest} and
+         * {@code QueryResourceRemovalContractTest} keep their own raw hazards for the same reason.
+         * That the shell no longer triggers it is proven separately, below and at the
          * {@code Shell} level.
          */
         @Test
@@ -54,7 +54,7 @@ class NamedQueryContractTest {
 
                 QueryResults results = fixture.session().getQueryResults("adults");
                 assertThat(results.size())
-                        .as("C-10's own shape: one fact, reported twice, with nothing flushed")
+                        .as("one fact, reported twice, with nothing flushed")
                         .isEqualTo(2);
             }
         }
@@ -75,7 +75,7 @@ class NamedQueryContractTest {
 
         @Test
         @DisplayName("RuleBase flushes on every install, so both report correctly with no "
-                + "explicit fire anywhere - the closure U1 replaced Shell.primeAgendaIfSafe with")
+                + "explicit fire anywhere - the unconditional flush that replaced the old gated priming with")
         void ruleBaseFlushesSoBothReportCorrectly() {
             try (RuleBase ruleBase = new RuleBase()) {
                 ruleBase.add(path(1), DECLARE_NUM);
@@ -136,7 +136,7 @@ class NamedQueryContractTest {
 
         @Test
         @DisplayName("redefining a query does not disturb an unrelated, already-fired rule "
-                + "(C-8's full rebuild does not retroactively re-match an untouched rule)")
+                + "- a full rebuild does not retroactively re-match an untouched rule")
         void redefinitionDoesNotDisturbAnUnrelatedAlreadyFiredRule() {
             try (RuleBase ruleBase = new RuleBase()) {
                 ruleBase.add(path(1), DECLARE_NUM);
@@ -161,7 +161,7 @@ class NamedQueryContractTest {
     }
 
     @Nested
-    @DisplayName("US-23: invoking a named query directly through getQueryResults")
+    @DisplayName("invoking a named query directly through getQueryResults")
     class RunningANamedQuery {
 
         private static final String DECLARE_PERSON =
@@ -205,7 +205,7 @@ class NamedQueryContractTest {
 
                 assertThat(results.size()).isEqualTo(1);
                 assertThat(results.iterator().next().get("lo"))
-                        .as("readable even though US-23's own column selection excludes it")
+                        .as("readable even though the column selection excludes it")
                         .isEqualTo(40);
             }
         }

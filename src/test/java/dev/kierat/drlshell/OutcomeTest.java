@@ -10,15 +10,14 @@ import org.junit.jupiter.api.Test;
 import dev.kierat.drlshell.definitions.SnippetKind;
 
 /**
- * {@code Outcome.isFailure()} (US-35, `docs/tasks/M6/us-35.adoc` task T2) - the general
- * signal `ScriptDriver` needs to decide the process exit status and whether to stop a
- * script, deliberately not built until this story had a caller for it (`US-30`'s own task
- * plan named and deferred it, `P-4`).
+ * {@code Outcome.isFailure()} - the general signal `ScriptDriver` needs to decide the process exit
+ * status and whether to stop a script, deliberately not built until this story had a caller for it
+ * - it was named and deferred once already.
  */
 class OutcomeTest {
 
     @Test
-    @DisplayName("T2's own first failing test: Rejected is a failure, Defined is not")
+    @DisplayName("Rejected is a failure, Defined is not")
     void rejectedIsAFailureDefinedIsNot() {
         assertThat(new Outcome.Rejected(List.of()).isFailure()).isTrue();
         assertThat(new Outcome.Defined(1, SnippetKind.RULE, "x", List.of()).isFailure()).isFalse();

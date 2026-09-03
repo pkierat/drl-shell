@@ -9,10 +9,9 @@ import org.junit.jupiter.api.Test;
 import org.kie.api.builder.Message;
 
 /**
- * Pins C-4: an engine diagnostic's line number counts from the top of the generated
- * resource, so it is offset from the user's own text by however many lines the preamble
- * occupies. `DiagnosticMapper` subtracts that; this test is what stops the offset silently
- * becoming a constant.
+ * Pins an engine diagnostic's line number counts from the top of the generated resource, so it is
+ * offset from the user's own text by however many lines the preamble occupies. `DiagnosticMapper`
+ * subtracts that; this test is what stops the offset silently becoming a constant.
  */
 class DiagnosticOffsetTest {
 
@@ -42,7 +41,7 @@ class DiagnosticOffsetTest {
         int withFour = reportedLineFor(preambleOf(4));
 
         assertThat(withFour - withNothing)
-                .as("C-4: DiagnosticMapper must subtract the preamble it actually generated, "
+                .as("DiagnosticMapper must subtract the preamble it actually generated, "
                         + "not a fixed number")
                 .isEqualTo(4);
     }

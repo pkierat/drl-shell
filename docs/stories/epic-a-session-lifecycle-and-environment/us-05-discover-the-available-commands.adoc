@@ -72,3 +72,11 @@ transcript to fix their exact shape, so the story was amended before any product
 invocation form, which had shipped a milestone earlier. The command surface was disagreeing with
 itself. No story needed amending — the command summary already had the correct text and only
 `/help`'s rendering was out of step.
+
+=== Acceptance coverage
+
+Notes from `discover-commands.feature` on what that feature file does and does not transcribe. "Here" and "below"
+refer to the feature file.
+
+* One scenario below is not in the story's own Gherkin: "--quiet does not suppress the unknown command error". It is's own regression coverage, proving P-7's "--quiet suppresses confirmations; it MUST NOT suppress errors" for the one Outcome this story adds that is an error, not a confirmation.
+

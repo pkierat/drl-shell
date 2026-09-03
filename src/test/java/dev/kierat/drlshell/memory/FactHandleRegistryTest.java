@@ -15,7 +15,7 @@ import dev.kierat.drlshell.Shell;
 import dev.kierat.drlshell.engine.RuleBase;
 
 /**
- * T3 (US-16): {@link FactHandleRegistry} in isolation - the bidirectional map between a shell
+ * {@link FactHandleRegistry} in isolation - the bidirectional map between a shell
  * id ({@code $1}, {@code $2}, …) and a Drools {@link FactHandle}. Real {@link FactHandle}
  * instances are sourced from a live {@link Shell}'s session (no mocking library is on this
  * project's classpath, and a hand-rolled fake would not be a genuine {@code FactHandle}
@@ -31,7 +31,7 @@ class FactHandleRegistryTest {
     }
 
     @Test
-    @DisplayName("T3's own first failing test: three assign calls hand out 1, 2, 3 in order; "
+    @DisplayName("three assign calls hand out 1, 2, 3 in order; "
             + "resolve(\"$2\") returns the second handle; resolve(\"$99\") is empty")
     void assignHandsOutMonotonicIdsAndResolveFindsThem() {
         FactHandleRegistry registry = new FactHandleRegistry();
@@ -76,7 +76,7 @@ class FactHandleRegistryTest {
     }
 
     @Test
-    @DisplayName("T2's own first failing test: entries() returns three (id, handle) pairs "
+    @DisplayName("entries() returns three (id, handle) pairs "
             + "in assignment order, each pairing the id assign() returned with the exact "
             + "handle passed to it")
     void entriesReflectsAssignmentOrder() {
@@ -119,7 +119,7 @@ class FactHandleRegistryTest {
     }
 
     @Test
-    @DisplayName("US-20 amendment: reconcile() assigns an id to a handle the registry never "
+    @DisplayName("reconcile() assigns an id to a handle the registry never "
             + "saw through assign() - the shape a rule's own consequence leaves behind, "
             + "insertLogical included, since the engine hands that handle to the consequence "
             + "rather than to the shell")
@@ -157,7 +157,7 @@ class FactHandleRegistryTest {
     }
 
     @Test
-    @DisplayName("T2's (US-18) own first failing test: release($2) removes only that "
+    @DisplayName("release($2) removes only that "
             + "mapping and returns the handle that was there")
     void releaseRemovesOnlyTheNamedMappingAndReturnsItsHandle() {
         FactHandleRegistry registry = new FactHandleRegistry();
@@ -257,7 +257,7 @@ class FactHandleRegistryTest {
     }
 
     @Test
-    @DisplayName("US-03 task T1: reset() clears every mapping and restarts nextId at 1, unlike "
+    @DisplayName("reset() clears every mapping and restarts nextId at 1, unlike "
             + "releaseAll() which leaves it monotonic")
     void resetClearsEveryMappingAndRestartsIdsAtOne() {
         FactHandleRegistry registry = new FactHandleRegistry();
@@ -290,7 +290,7 @@ class FactHandleRegistryTest {
     }
 
     @Test
-    @DisplayName("T2's own (US-19) first failing test: idOf(handle) returns the id it was "
+    @DisplayName("idOf(handle) returns the id it was "
             + "assigned under")
     void idOfReturnsTheAssignedId() {
         FactHandleRegistry registry = new FactHandleRegistry();
@@ -333,7 +333,7 @@ class FactHandleRegistryTest {
     }
 
     @Test
-    @DisplayName("post-M9 review T13: idOf() compares by identity, not equality - two "
+    @DisplayName("idOf() compares by identity, not equality - two "
             + "genuinely different sessions' own first FactHandle can be equal to each other "
             + "(the same measurement remapAfterSessionReplacement's own test above already "
             + "relies on), and this method must not confuse the two")
@@ -358,11 +358,10 @@ class FactHandleRegistryTest {
     }
 
     @Test
-    @DisplayName("US-22: remapAfterSessionReplacement points $N at the new handle, using two "
-            + "genuinely different sessions' own real FactHandles - never a handle from the "
-            + "same session twice, which would not exercise the identity-keyed lookup this "
-            + "method depends on (two FactHandles from different sessions can be equal to "
-            + "each other, measured while building this - see RuleBase's own C-11 section)")
+    @DisplayName("remapAfterSessionReplacement points $N at the new handle, using two genuinely different sessions' own "
+            + "real FactHandles - never a handle from the same session twice, which would not exercise the "
+            + "identity-keyed lookup this method depends on - two handles from different sessions can be equal to each "
+            + "other, measured")
     void remapAfterSessionReplacementPointsIdsAtTheNewHandle() {
         try (Shell otherShell = new Shell()) {
             FactHandleRegistry registry = new FactHandleRegistry();

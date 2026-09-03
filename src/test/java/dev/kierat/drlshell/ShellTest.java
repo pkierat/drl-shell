@@ -25,13 +25,13 @@ import dev.kierat.drlshell.definitions.SnippetStatus;
 import dev.kierat.drlshell.render.TextRenderer;
 
 /**
- * T8: {@code Shell.execute} is the single seam (D-7) - every assertion here is on the
- * {@code Outcome} it returns or on {@link Shell#factType}, the one other public method, never
- * on internals {@code Shell} does not expose. That is deliberate: it is the same discipline
- * the Cucumber steps in {@code acceptance/DeclareFactTypesSteps} already follow, and P-6 is
- * provable this way without a test-only backdoor into {@code SnippetStore} or {@code RuleBase}
- * - a failed redefinition leaving {@code factType(name)}'s identity untouched is exactly what
- * "the session is unchanged" means from a caller's point of view.
+ * {@code Shell.execute} is the single seam - every assertion here is on the
+ * {@code Outcome} it returns or on {@link Shell#factType}, the one other public method, never on
+ * internals {@code Shell} does not expose. That is deliberate: it is the same discipline the
+ * Cucumber steps in {@code acceptance/DeclareFactTypesSteps} already follow, and the no-corruption
+ * guarantee is provable this way without a test-only backdoor into {@code SnippetStore} or {@code
+ * RuleBase} - a failed redefinition leaving {@code factType(name)}'s identity untouched is exactly
+ * what "the session is unchanged" means from a caller's point of view.
  */
 class ShellTest {
 
@@ -43,7 +43,7 @@ class ShellTest {
     }
 
     @Test
-    @DisplayName("T8's own first failing test: three execute calls - declare, a field line, "
+    @DisplayName("three execute calls - declare, a field line, "
             + "end - return two continuation signals and then a Defined")
     void threeCallsBufferThenDefine() {
         assertThat(shell.execute("declare Person")).as("still buffering").isEmpty();
@@ -78,7 +78,7 @@ class ShellTest {
     }
 
     @Test
-    @DisplayName("redefining a type returns TypeRedefined (US-14), naming both the new and "
+    @DisplayName("redefining a type returns TypeRedefined, naming both the new and "
             + "previous snippet ids, and factType still resolves under the fields just declared")
     void redefiningReturnsTypeRedefinedNamingBothIds() {
         Outcome.Defined first = (Outcome.Defined) shell.execute("""
@@ -108,7 +108,7 @@ class ShellTest {
     }
 
     @Nested
-    @DisplayName("P-6: a rejected snippet leaves the session exactly as it was")
+    @DisplayName("a rejected snippet leaves the session exactly as it was")
     class Pristine {
 
         @Test
@@ -143,13 +143,13 @@ class ShellTest {
 
             assertThat(result.orElseThrow()).isInstanceOf(Outcome.Rejected.class);
             assertThat(shell.factType("Cat").getFactClass())
-                    .as("C-6/D-13: the old generation must still be the one live, not a "
+                    .as("the old generation must still be the one live, not a "
                             + "same-shaped rebuild of it")
                     .isSameAs(before);
         }
 
         @Test
-        @DisplayName("post-M8 review S6: a declare redefinition that breaks a different, "
+        @DisplayName("a declare redefinition that breaks a different, "
                 + "already-active rule's own compile is located in the RULE's own text and "
                 + "line numbers, not quoted against the declare block the author just typed - "
                 + "RuleBase's own full buildAll() (class Javadoc) can report a failure against "
@@ -197,11 +197,11 @@ class ShellTest {
     }
 
     @Nested
-    @DisplayName("redefining a fact type retracts its facts (US-14 task T4)")
+    @DisplayName("redefining a fact type retracts its facts")
     class RedefineFactType {
 
         @Test
-        @DisplayName("T4's own first failing test: closes the milestone plan's own reproduced "
+        @DisplayName("closes the milestone plan's own reproduced "
                 + "defect - redeclaring with facts present no longer leaves silent zombies")
         void redeclaringWithFactsPresentRetractsThemInsteadOfOrphaningThem() {
             declarePerson();
@@ -232,11 +232,10 @@ class ShellTest {
         @Test
         @DisplayName("facts of an unrelated type are never touched by a Person redefinition")
         void redeclaringPersonAlsoRetractsAnUnrelatedTypesFacts() {
-            // C-14 (solution-design.adoc): a genuine declare change regenerates every
-            // declared type's class, Order's included, so this is not a defect this story
-            // could fix by retracting Person alone - the sweep must cover every declared
-            // type, or Order's facts would become permanently unretractable zombies (C-13)
-            // the moment Person's redefinition regenerates Order's class too.
+            // A genuine declare change regenerates every declared type's class, Order's included,
+            // so this is not a defect this story could fix by retracting Person alone - the sweep
+            // must cover every declared type, or Order's facts would become permanently
+            // unretractable zombies the moment Person's redefinition regenerates Order's class too.
             declarePerson();
             shell.execute("declare Order\n    total : double\nend");
             shell.execute("/insert Person(name = \"Ann\", age = 30)");
@@ -260,8 +259,8 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("a broken redefinition with no facts present is still a plain Rejected "
-                + "- P-6 fully intact when there is nothing to lose")
+        @DisplayName("a broken redefinition with no facts present is still a plain Rejected - nothing is lost when there "
+                + "is nothing to lose")
         void brokenRedefinitionWithNoFactsPresentIsAnOrdinaryRejected() {
             declarePerson();
 
@@ -275,17 +274,17 @@ class ShellTest {
         }
 
         @Nested
-        @DisplayName("Open Question 12, bounded retirement of D-5's P-6 deviation: a broken "
-                + "redefinition with facts present costs nothing (US-14, as amended)")
+        @DisplayName("a broken redefinition with facts present costs nothing, as the amended story requires")
         class BrokenRedefinitionWithFactsPresent {
 
             /**
              * Was {@code reportsFailureAndListsWhatWasRetractedWhilePreviousTypeStaysInForce},
              * asserting the exact opposite: through {@code 0.3.0} a broken redefinition still
-             * retracted every declared type's facts, because C-13 forced the shell to commit to
-             * the retraction before knowing whether the redefinition would compile. Watched
-             * failing against that code - {@code Outcome.Rejected} was not the type it returned
-             * - before {@code RuleBase.probeReplacement} existed to make this true.
+             * retracted every declared type's facts, because a stale handle cannot be retracted,
+             * forcing the shell to commit to the retraction before knowing whether the redefinition
+             * would compile. Watched failing against that code - {@code Outcome.Rejected} was not
+             * the type it returned - before {@code RuleBase.probeReplacement} existed to make this
+             * true.
              */
             @Test
             @DisplayName("an ordinary Rejected, not TypeRedefinitionFailed: nothing is "
@@ -369,11 +368,11 @@ class ShellTest {
     }
 
     @Nested
-    @DisplayName("rules (US-08 task T5)")
+    @DisplayName("rules")
     class Rules {
 
         @Test
-        @DisplayName("T5's own first failing test: a rule submitted against an "
+        @DisplayName("a rule submitted against an "
                 + "already-declared type returns Defined naming it")
         void submittingARuleReturnsDefinedNamingIt() {
             declarePerson();
@@ -395,9 +394,8 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("redefining a rule returns Replaced, never a second Defined - "
-                + "SnippetStore's redefinition bookkeeping (task T2) is exercised, not "
-                + "bypassed")
+        @DisplayName("redefining a rule returns Replaced, never a second Defined - the store's redefinition bookkeeping is "
+                + "exercised, not bypassed")
         void redefiningARuleReturnsReplaced() {
             declarePerson();
             Outcome.Defined first = (Outcome.Defined) shell.execute("""
@@ -425,7 +423,7 @@ class ShellTest {
 
         @Test
         @DisplayName("a rule referencing an undeclared type is Rejected with a located "
-                + "diagnostic, exactly as an unresolvable 'declare ... extends' is (US-15)")
+                + "diagnostic, exactly as an unresolvable 'declare ... extends' is")
         void aRuleReferencingAnUndeclaredTypeIsRejected() {
             Optional<Outcome> result = shell.execute("""
                     rule "bad"
@@ -440,7 +438,7 @@ class ShellTest {
 
         @Test
         @DisplayName("an anonymous rule is assigned a generated name it reports, never left "
-                + "for the engine to default (C-9)")
+                + "for the engine to default")
         void anAnonymousRuleGetsAGeneratedName() {
             declarePerson();
 
@@ -457,7 +455,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("US-22: a rule carrying agenda-group installs as an ordinary Defined when "
+        @DisplayName("a rule carrying agenda-group installs as an ordinary Defined when "
                 + "no fact is live to carry over - the milestone plan's own D1: this used to be "
                 + "accepted and confirmed by name, then crash the process at the next /fire; "
                 + "now it is accepted and actually works")
@@ -473,10 +471,9 @@ class ShellTest {
                     end
                     """);
 
-            // No SessionRefreshed wrapper: a session replacement did happen (C-11), but with
-            // no fact live there is nothing for the author to be warned about (P-8's "nothing
-            // truncated silently" protects information that exists; zero facts carried over is
-            // not information worth a second line).
+            // No SessionRefreshed wrapper: a session replacement did happen, but with no fact live
+            // there is nothing for the author to be warned about (protecting information that
+            // exists; zero facts carried over is not information worth a second line).
             assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.Defined.class,
                     defined -> assertThat(defined.name()).isEqualTo("grouped"));
             assertThat(shell.factType("Person")).isNotNull();
@@ -502,9 +499,9 @@ class ShellTest {
 
             assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.SessionRefreshed.class,
                     refreshed -> assertThat(refreshed.refiredEligibleCount()).isEqualTo(1));
-            // The fact survives the session replacement, still addressable as $1 (P-6's own
-            // "failure never corrupts state" extended here to "a session swap never loses a
-            // fact's own shell-level identity").
+            // The fact survives the session replacement, still addressable as $1 ("failure never
+            // corrupts state", extended here to "a session swap never loses a fact's own
+            // shell-level identity").
             assertThat(shell.session().getFactCount()).isEqualTo(1);
             assertThat(shell.execute("/fire").orElseThrow()).isInstanceOf(Outcome.RulesFired.class);
         }
@@ -520,11 +517,11 @@ class ShellTest {
     }
 
     @Nested
-    @DisplayName("rule redefinition regression at the Shell level (US-08 task T8)")
+    @DisplayName("rule redefinition regression at the Shell level")
     class RuleRedefinitionRegression {
 
         @Test
-        @DisplayName("T8's own first failing test: redefining a rule with a different "
+        @DisplayName("redefining a rule with a different "
                 + "consequence, then firing, runs the new consequence, not the old one's - "
                 + "end to end through Shell.execute, not through RuleBase directly")
         void redefiningARuleRunsTheNewConsequenceNotTheOld() throws Exception {
@@ -542,7 +539,7 @@ class ShellTest {
             personType.set(ann, "name", "Ann");
             personType.set(ann, "age", 30);
             var annHandle = shell.session().insert(ann);
-            // C-10 workaround: a no-op fire, before any rule exists yet to match Ann.
+            // A no-op fire, before any rule exists yet to match Ann.
             shell.session().fireAllRules();
 
             Outcome first = shell.execute("""
@@ -568,7 +565,7 @@ class ShellTest {
             shell.session().fireAllRules();
 
             assertThat(shell.factType("Person").getFactClass())
-                    .as("C-2: redefining a rule must never regenerate the declared type")
+                    .as("redefining a rule must never regenerate the declared type")
                     .isSameAs(personClassBeforeAnyRule);
             assertThat(shell.session().getFactHandle(ann))
                     .as("the fact inserted before either rule existed must still be present, "
@@ -582,24 +579,23 @@ class ShellTest {
     }
 
     @Nested
-    @DisplayName("C-10: a fact inserted before any matching rule exists fires exactly once "
-            + "(US-21 task T2)")
+    @DisplayName("a fact inserted before any matching rule exists fires exactly once")
     class FactNeverFiredBeforeAMatchingRuleIsAdded {
 
         /**
-         * Observes a firing by having the consequence {@code insert} a fresh marker fact,
-         * counted afterward - not by {@code modify}-ing the matched fact itself. Found
-         * empirically (a scratch spike, not committed) that {@code modify} is unsafe as an
-         * observation mechanism for this exact defect: it invalidates every other pending
-         * tuple referencing the same fact as a side effect, which silently cancels C-10's own
-         * second, duplicate activation before it can fire - masking the very bug this test
-         * exists to catch. A rule name FQN-callback list (the pattern
-         * {@code RuleAttributeContractTest} uses) is not available here either: that pattern
-         * needs the holding class to be {@code public} for the consequence compiler to see it,
-         * and this class is package-private.
+         * Observes a firing by having the consequence {@code insert} a fresh marker fact, counted
+         * afterward - not by {@code modify}-ing the matched fact itself. Found empirically (a
+         * scratch spike, not committed) that {@code modify} is unsafe as an observation mechanism
+         * for this exact defect: it invalidates every other pending tuple referencing the same fact
+         * as a side effect, which silently cancels the second, duplicate activation before it can
+         * fire - masking the very bug this test exists to catch. A rule name FQN-callback list (the
+         * pattern
+         * {@code RuleAttributeContractTest} uses) is not available here either: that pattern needs
+         * the holding class to be {@code public} for the consequence compiler to see it, and this
+         * class is package-private.
          */
         @Test
-        @DisplayName("T2's own first failing test: /insert, then define the first rule able "
+        @DisplayName("/insert, then define the first rule able "
                 + "to match it, then fire - exactly one match, not two")
         void insertThenMatchingRuleThenFireMatchesExactlyOnce() {
             declarePerson();
@@ -624,9 +620,9 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("installing an unrelated rule neither fires an already-pending activation "
-                + "nor double-counts its own first match - post-M10 review U1 closed the "
-                + "second half, which US-21 had accepted as a permanent residual cost")
+        @DisplayName("installing an unrelated rule neither fires an already-pending activation nor double-counts its own "
+                + "first match - the unconditional flush closed the second half, which had been accepted as a permanent "
+                + "residual cost")
         void installingAnUnrelatedRuleDoesNotFireAnAlreadyPendingActivation() {
             shell.execute("""
                     declare Order
@@ -673,15 +669,15 @@ class ShellTest {
 
             assertThat(countFactsOfType("OrderFired")).isEqualTo(1);
             assertThat(countFactsOfType("Fired"))
-                    .as("US-21 accepted 2 here as a permanent residual gap: a live Order fact "
+                    .as("2 used to be accepted here as a permanent residual gap: a live Order fact "
                             + "already matched an existing rule, so Shell.safeToPrimeUnconditionally "
                             + "skipped priming for safety and 'adult' - an entirely unrelated "
                             + "rule - double-counted its own first match. The gap existed only "
                             + "because priming used an unbounded fireAllRules(), which genuinely "
                             + "can fire what nobody asked for and so had to be gated. A bound-0 "
-                            + "flush cannot fire anything, needs no gate, and closes C-10 here "
+                            + "flush cannot fire anything, needs no gate, and closes the double match here "
                             + "too - both invariants hold at once now, not one at the other's "
-                            + "expense (post-M10 review U1)")
+                            + "expense")
                     .isEqualTo(1);
         }
 
@@ -702,7 +698,7 @@ class ShellTest {
     }
 
     @Nested
-    @DisplayName("buffering (the US-12 subset T8 needs)")
+    @DisplayName("buffering")
     class Buffering {
 
         @Test
@@ -732,7 +728,7 @@ class ShellTest {
 
         @Test
         @DisplayName("a command other than /cancel while a snippet is pending is refused, and "
-                + "the buffer survives to complete normally afterwards")
+                + "the buffer survives to complete normally afterward")
         void anUnrelatedCommandIsRefusedAndTheBufferSurvives() {
             assertThat(shell.execute("declare Person")).isEmpty();
 
@@ -745,7 +741,7 @@ class ShellTest {
     }
 
     @Nested
-    @DisplayName("comments, blank lines and package declarations (US-30)")
+    @DisplayName("comments, blank lines and package declarations")
     class CommentsAndBlankLines {
 
         @Test
@@ -794,7 +790,7 @@ class ShellTest {
 
         @Test
         @DisplayName("a top-level // or # comment, a blank line, and a package declaration "
-                + "are all silently skipped - not NotADefinition, the prior behaviour")
+                + "are all silently skipped - not NotADefinition, the prior behavior")
         void topLevelSkippableLinesProduceNoOutcome() {
             assertThat(shell.execute("// a note to self")).isEmpty();
             assertThat(shell.execute("# also a note")).isEmpty();
@@ -830,11 +826,11 @@ class ShellTest {
     }
 
     @Nested
-    @DisplayName("command dispatch through CommandRegistry (US-16 task T2)")
+    @DisplayName("command dispatch through CommandRegistry")
     class CommandDispatch {
 
         @Test
-        @DisplayName("T2's own first failing test: a registered command's execute is reached, "
+        @DisplayName("a registered command's execute is reached, "
                 + "not the 'not implemented' fallback")
         void aRegisteredCommandIsReached() {
             RecordingCommand insert = new RecordingCommand("insert");
@@ -851,10 +847,9 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("a command with no registry entry returns UnknownCommand naming it, never "
-                + "throws (US-05: stale since US-24 shipped /query for real - this probe used "
-                + "to name /query itself, which now exercises QueryCommand's own argument "
-                + "validation, not this path at all)")
+        @DisplayName("a command with no registry entry returns UnknownCommand naming it, never throws (stale since /query "
+                + "shipped for real - this probe used to name /query itself, which now exercises QueryCommand's own "
+                + "argument validation, not this path at all)")
         void anUnregisteredCommandIsANamedUnknownCommand() {
             Optional<Outcome> result = shell.execute("/frobnicate");
 
@@ -892,11 +887,11 @@ class ShellTest {
     }
 
     @Nested
-    @DisplayName("/help end to end (US-05 task T5)")
+    @DisplayName("/help end to end")
     class Help {
 
         @Test
-        @DisplayName("T5's own first failing test: /help lists every registered command, help among them")
+        @DisplayName("/help lists every registered command, help among them")
         void helpListsEveryRegisteredCommand() {
             Optional<Outcome> result = shell.execute("/help");
 
@@ -908,7 +903,7 @@ class ShellTest {
         @Test
         @DisplayName("milestone DoD: every command the real registry holds appears in /help's "
                 + "own output - generated from CommandRegistry, never a hand-maintained "
-                + "subset that could ship a future command undocumented (P-11)")
+                + "subset that could ship a future command undocumented")
         void everyRegisteredCommandAppearsInHelpsOutput() {
             Optional<Outcome> result = shell.execute("/help");
 
@@ -952,7 +947,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("P-6: /help and an unknown command never touch the session")
+        @DisplayName("/help and an unknown command never touch the session")
         void helpAndUnknownCommandLeaveTheSessionUntouched() {
             shell.execute("/help");
             shell.execute("/nonsense");
@@ -961,17 +956,16 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("/help lists commands grouped by topic in the Epic order the story index "
-                + "uses: Session Lifecycle, then Working Memory, then Querying, then "
-                + "Introspection and Persistence (US-26's /list opens this fourth section)")
+        @DisplayName("/help lists commands grouped by topic in the epic order the story index uses: Session Lifecycle, "
+                + "then Working Memory, then Querying, then Introspection and Persistence, which /list opens")
         void helpGroupsCommandsInEpicOrder() {
             Optional<Outcome> result = shell.execute("/help");
 
             List<String> topicsInOrder = ((Outcome.CommandsListed) result.orElseThrow()).commands().stream()
                     .map(Outcome.CommandSummary::topic).distinct().toList();
 
-            // US-09 inserts /eval's own topic, "Defining the Rule Base" (Epic B), right after
-            // Session Lifecycle (Epic A) and ahead of Working Memory (Epic C) - Epic order.
+            // /eval's own topic is inserted, "Defining the Rule Base" (Epic B), right after Session
+            // Lifecycle (Epic A) and ahead of Working Memory (Epic C) - Epic order.
             assertThat(topicsInOrder).containsExactly(
                     "Session Lifecycle", "Defining the Rule Base", "Working Memory", "Querying",
                     "Introspection and Persistence");
@@ -979,11 +973,11 @@ class ShellTest {
     }
 
     @Nested
-    @DisplayName("/list end to end (US-26 task T5)")
+    @DisplayName("/list end to end")
     class ListSnippets {
 
         @Test
-        @DisplayName("T5's own first failing test: /list after one declare and one rule "
+        @DisplayName("/list after one declare and one rule "
                 + "returns both, active, in id order")
         void listReturnsBothSnippetsActiveInIdOrder() {
             shell.execute("declare Person\n    name : String\nend");
@@ -1022,7 +1016,7 @@ class ShellTest {
 
         @Test
         @DisplayName("/list rules returns only the rule; /list types returns only the "
-                + "declaration - pinning US-26's own types-not-declares amendment end to end")
+                + "declaration - pinning the types-not-declares amendment end to end")
         void listFiltersByKindIncludingTypesNotDeclares() {
             shell.execute("declare Person\n    name : String\nend");
             shell.execute("rule \"adult\"\nwhen\n    Person()\nthen\nend");
@@ -1063,7 +1057,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("P-6: no /list invocation ever mutates the session")
+        @DisplayName("no /list invocation ever mutates the session")
         void listNeverMutatesTheSession() {
             shell.execute("declare Person\n    name : String\nend");
             shell.execute("/list");
@@ -1078,13 +1072,12 @@ class ShellTest {
     }
 
     @Nested
-    @DisplayName("/rules, /types end to end (US-28 task T6)")
+    @DisplayName("/rules, /types end to end")
     class InspectRuleBase {
 
         @Test
-        @DisplayName("milestone DoD: /rules reports zero queries/functions/globals/imports "
-                + "through the same counting path that will report them once US-09/US-10/"
-                + "US-11 ship, never a hardcoded DECLARE/RULE pair, and /list types finds "
+        @DisplayName("/rules reports zero queries, functions, globals and imports through the same counting path that will "
+                + "report them once those constructs ship, never a hardcoded DECLARE/RULE pair, and /list types finds "
                 + "nothing for a kind that has never been installed")
         void rulesAndListAreKindAgnostic() {
             shell.execute("declare Person\n    age : int\nend");
@@ -1101,7 +1094,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("T6's own first failing test: /rules after one salient rule and one "
+        @DisplayName("/rules after one salient rule and one "
                 + "plain rule returns both, each naming its own snippet id")
         void rulesReturnsBothNamingSnippetId() {
             shell.execute("declare Person\n    age : int\nend");
@@ -1120,12 +1113,12 @@ class ShellTest {
         }
 
         /**
-         * "An explicit agenda group shows correctly" was this test's other half before M7:
-         * unreachable through {@code Shell} any more, since {@code RuleBase
-         * .checkAgendaGroupAttribute} (C-11) now refuses such a rule at submission - there is
-         * no rule for {@code /rules} to ever show one for. {@code RuleBaseInspectorTest}'s own
-         * equivalent case still proves {@code RuleBaseInspector} reads the field correctly,
-         * one layer below the guard, through a raw {@code SessionFixture}.
+         * "An explicit agenda group shows correctly" was this test's other half once: unreachable
+         * through {@code Shell} any more, since {@code RuleBase .checkAgendaGroupAttribute} now
+         * refuses such a rule at submission - there is no rule for {@code /rules} to ever show one
+         * for. {@code RuleBaseInspectorTest}'s own equivalent case still proves {@code
+         * RuleBaseInspector} reads the field correctly, one layer below the guard, through a raw
+         * {@code SessionFixture}.
          */
         @Test
         @DisplayName("/rules plain reports empty for its agenda group, never the engine's own "
@@ -1181,7 +1174,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("P-6: neither /rules nor /types ever mutates the session")
+        @DisplayName("neither /rules nor /types ever mutates the session")
         void neitherCommandMutatesTheSession() {
             shell.execute("declare Person\n    age : int\nend");
             shell.execute("rule \"adult\"\nwhen\n    Person(age >= 18)\nthen\nend");
@@ -1197,11 +1190,11 @@ class ShellTest {
     }
 
     @Nested
-    @DisplayName("factsOfType/retractByIds split (US-27 task T2)")
+    @DisplayName("factsOfType/retractByIds split")
     class FactsOfTypeAndRetractByIds {
 
         @Test
-        @DisplayName("T2's own first failing test: factsOfType reads and renders without "
+        @DisplayName("factsOfType reads and renders without "
                 + "retracting anything")
         void factsOfTypeReadsWithoutRetracting() {
             shell.execute("declare Person\n    name : String\n    age : int\nend");
@@ -1236,7 +1229,7 @@ class ShellTest {
 
         @Test
         @DisplayName("the refactor changes nothing observable: redeclaring a type with facts "
-                + "present still retracts them exactly as before (US-14 regression)")
+                + "present still retracts them exactly as before")
         void redeclarationStillRetractsFactsAfterTheRefactor() {
             shell.execute("declare Person\n    name : String\nend");
             shell.execute("/insert Person(name = \"Ann\")");
@@ -1250,11 +1243,11 @@ class ShellTest {
     }
 
     @Nested
-    @DisplayName("/drop end to end (US-27 task T5)")
+    @DisplayName("/drop end to end")
     class DropSnippet {
 
         @Test
-        @DisplayName("T5's own first failing test: /drop <id> for a rule reports Dropped, "
+        @DisplayName("/drop <id> for a rule reports Dropped, "
                 + "and it no longer appears in /rules")
         void dropByIdForARuleReportsDroppedAndItNoLongerAppearsInRules() {
             shell.execute("declare Person\n    age : int\nend");
@@ -1415,9 +1408,9 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("post-M8 review S5: dropping a global no active rule or query "
+        @DisplayName("dropping a global no active rule or query "
                 + "references is genuinely removed - not merely marked dropped while every "
-                + "dependent's own embedded copy (D-3) keeps it working")
+                + "dependent's own embedded copy keeps it working")
         void dropOfAnUnreferencedGlobalRemovesItGenuinely() {
             shell.execute("global java.util.List auditLog");
 
@@ -1439,8 +1432,8 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("post-M9 review T4: /rules' own summary line agrees with /globals about a "
-                + "dropped global (C-22) - both must say it is gone, not just one of the two")
+        @DisplayName("/rules' own summary line agrees with /globals about a "
+                + "dropped global - both must say it is gone, not just one of the two")
         void rulesOverviewAgreesWithGlobalsAboutADroppedGlobal() {
             shell.execute("global java.util.List auditLog");
             shell.execute("declare Person\n    name : String\nend");
@@ -1453,13 +1446,13 @@ class ShellTest {
             assertThat(overview).isInstanceOfSatisfying(Outcome.RulesOverview.class,
                     o -> assertThat(o.globalCount())
                             .as("KiePackage.getGlobalVariables() still lists the dropped "
-                                    + "name (C-22's own stickiness) - this count must not "
+                                    + "name, which is sticky - this count must not "
                                     + "trust it directly")
                             .isZero());
         }
 
         @Test
-        @DisplayName("post-M9 review T5: /global <name> = <expr> against a dropped global is "
+        @DisplayName("/global <name> = <expr> against a dropped global is "
                 + "refused exactly as an undeclared one is, never a clean assignment that "
                 + "reaches nothing")
         void globalAssignmentAgainstADroppedGlobalIsRefused() {
@@ -1470,7 +1463,7 @@ class ShellTest {
 
             assertThat(result.orElseThrow())
                     .as("setGlobal alone cannot tell this apart from a live global - "
-                            + "KiePackage still lists the name (C-22) - so a clean "
+                            + "KiePackage still lists the name - so a clean "
                             + "GlobalAssigned would silently reach nothing")
                     .isInstanceOf(Outcome.Rejected.class);
             assertThat(shell.execute("/globals").orElseThrow())
@@ -1478,7 +1471,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("post-M8 review S5: dropping a global a rule still references is "
+        @DisplayName("dropping a global a rule still references is "
                 + "refused, naming the rule and its snippet id, and nothing changes")
         void dropOfAGlobalARuleStillReferencesIsRefused() {
             shell.execute("declare Person\n    name : String\nend");
@@ -1526,14 +1519,14 @@ class ShellTest {
     }
 
     @Nested
-    @DisplayName("/save end to end (US-29 task T5)")
+    @DisplayName("/save end to end")
     class SaveDefinitions {
 
         @TempDir
         Path tempDir;
 
         @Test
-        @DisplayName("T5's own first failing test: /save writes a file that compiles as a "
+        @DisplayName("/save writes a file that compiles as a "
                 + "standalone DRL resource, and reports Saved with the right count")
         void saveWritesAFileThatCompilesStandaloneAndReportsSaved() throws Exception {
             shell.execute("declare Person\n    age : int\nend");
@@ -1565,7 +1558,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("post-M9 review T6: /save <path> <id> writes a file a fresh Shell can "
+        @DisplayName("/save <path> <id> writes a file a fresh Shell can "
                 + "read back with /open - a dependency pulled in after the id named must not "
                 + "be written after its own dependent")
         void saveByIdWritesAFileAFreshShellCanOpen() throws Exception {
@@ -1649,7 +1642,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("R6: --force written before the path, as Appendix A's own advertised "
+        @DisplayName("--force written before the path, as Appendix A's own advertised "
                 + "syntax allows for every other flag-bearing command, still saves - not "
                 + "misread as the path itself with the real path read as a snippet id")
         void forceBeforeThePathStillSaves() throws Exception {
@@ -1676,7 +1669,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("R1: /save to a filesystem root - a path with no parent - reports "
+        @DisplayName("/save to a filesystem root - a path with no parent - reports "
                 + "SaveFailed rather than throwing a NullPointerException out of Shell.execute")
         void saveToAPathWithNoParentReportsSaveFailedRatherThanThrowing() {
             shell.execute("declare Person\n    age : int\nend");
@@ -1689,7 +1682,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("R1: the same NullPointerException is reachable interactively too - "
+        @DisplayName("the same NullPointerException is reachable interactively too - "
                 + "answering \"yes\" to overwrite a filesystem root reports SaveFailed")
         void answeringYesToOverwriteAFilesystemRootReportsSaveFailedRatherThanThrowing() {
             Path root = tempDir.getRoot();
@@ -1701,7 +1694,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("R14: a path with an embedded NUL byte - unusable on any filesystem - "
+        @DisplayName("a path with an embedded NUL byte - unusable on any filesystem - "
                 + "reports SaveFailed rather than an uncaught InvalidPathException, the same "
                 + "guard /classpath add already has")
         void anUnparsablePathReportsSaveFailedRatherThanThrowing() {
@@ -1715,7 +1708,7 @@ class ShellTest {
     }
 
     @Nested
-    @DisplayName("R14: /open guards Path.of the same way /classpath add already does")
+    @DisplayName("/open guards Path.of the same way /classpath add already does")
     class OpenInvalidPath {
 
         @Test
@@ -1733,11 +1726,11 @@ class ShellTest {
     }
 
     @Nested
-    @DisplayName("/insert end to end (US-16 task T7)")
+    @DisplayName("/insert end to end")
     class Insert {
 
         @Test
-        @DisplayName("T7's own first failing test: named fields insert a Person as $1; a "
+        @DisplayName("named fields insert a Person as $1; a "
                 + "second insert of the same shape gets $2")
         void namedFieldInsertReturnsIncrementingHandles() {
             declarePerson();
@@ -1796,7 +1789,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("no rules fire on insert - fireAllRules is never called (US-21's job)")
+        @DisplayName("no rules fire on insert - fireAllRules is never called - firing is /fire's job")
         void noRulesFireOnInsert() {
             declarePerson();
             shell.execute("""
@@ -1834,7 +1827,7 @@ class ShellTest {
         }
 
         @Nested
-        @DisplayName("P-6: a rejected insert leaves the session exactly as it was")
+        @DisplayName("a rejected insert leaves the session exactly as it was")
         class Pristine {
 
             @Test
@@ -1880,7 +1873,7 @@ class ShellTest {
 
             @Test
             @DisplayName("a value of the wrong type is rejected naming the field, not thrown, "
-                    + "and consumes no fact handle id (US-16's third rejection trigger)")
+                    + "and consumes no fact handle id")
             void wrongTypedValueRejectsAndConsumesNoHandleId() {
                 declarePerson();
 
@@ -1953,11 +1946,11 @@ class ShellTest {
     }
 
     @Nested
-    @DisplayName("/update end to end (US-17 task T5)")
+    @DisplayName("/update end to end")
     class Update {
 
         @Test
-        @DisplayName("T5's own first failing test: replaces the object behind the handle, "
+        @DisplayName("replaces the object behind the handle, "
                 + "keeps the same id, and notifies the engine")
         void updateReplacesTheObjectBehindTheHandle() {
             declarePerson();
@@ -1976,7 +1969,7 @@ class ShellTest {
             assertThat(shell.session().getFactCount()).isEqualTo(1);
             FactHandle after = shell.session().getFactHandles().iterator().next();
             assertThat(after)
-                    .as("D-14: session.update preserves handle identity")
+                    .as("session.update preserves handle identity")
                     .isEqualTo(before);
         }
 
@@ -2029,14 +2022,13 @@ class ShellTest {
         }
 
         @Nested
-        @DisplayName("P-6: a rejected /update leaves the session exactly as it was")
+        @DisplayName("a rejected /update leaves the session exactly as it was")
         class Pristine {
 
             @Test
-            @DisplayName("a type-changing update is rejected, naming both types and stating "
-                    + "the story's own exact wording - 'may not change a fact's type', "
-                    + "suggesting /delete then /insert (US-17's own two separate scenario "
-                    + "lines, both load-bearing) - and changes nothing")
+            @DisplayName("a type-changing update is rejected, naming both types and stating the story's own exact wording "
+                    + "- 'may not change a fact's type', suggesting /delete then /insert - two separate scenario lines, "
+                    + "both load-bearing - and changes nothing")
             void aTypeChangingUpdateIsRejected() {
                 declarePerson();
                 shell.execute("declare Order\n    total : double\nend");
@@ -2048,10 +2040,10 @@ class ShellTest {
                         rejected -> assertThat(rejected.diagnostics()).singleElement().satisfies(d -> {
                             assertThat(d.message()).contains("Person").contains("Order");
                             assertThat(d.message())
-                                    .as("US-17: 'an error states that an update may not change a fact's type'")
+                                    .as("'an error states that an update may not change a fact's type'")
                                     .contains("may not change a fact's type");
                             assertThat(d.message())
-                                    .as("US-17: 'and suggests /delete followed by /insert'")
+                                    .as("'and suggests /delete followed by /insert'")
                                     .contains("/delete").contains("/insert");
                         }));
                 assertThat(shell.execute("/facts $1").orElseThrow()).isInstanceOfSatisfying(
@@ -2070,7 +2062,7 @@ class ShellTest {
                         rejected -> assertThat(rejected.diagnostics()).singleElement().satisfies(d -> {
                             assertThat(d.message()).contains("$99");
                             assertThat(d.message())
-                                    .as("US-17: 'the handle is unknown or has been retracted'")
+                                    .as("'the handle is unknown or has been retracted'")
                                     .contains("unknown or has been retracted");
                         }));
                 assertThat(shell.session().getFactCount()).isZero();
@@ -2099,7 +2091,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("US-19: /update <pattern> <value> with exactly one match updates it, "
+        @DisplayName("/update <pattern> <value> with exactly one match updates it, "
                 + "the story's own worked example")
         void updateByPatternWithOneMatchUpdatesIt() {
             declarePerson();
@@ -2115,7 +2107,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("US-19: /update <pattern> <value> matching nothing is a NoOp")
+        @DisplayName("/update <pattern> <value> matching nothing is a NoOp")
         void updateByPatternMatchingNothingIsANoOp() {
             declarePerson();
 
@@ -2126,8 +2118,8 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("US-19: /update <pattern> <value> matching several facts without --all "
-                + "refuses the whole command and changes nothing (P-6), the same as /delete")
+        @DisplayName("/update <pattern> <value> matching several facts without --all "
+                + "refuses the whole command and changes nothing, the same as /delete")
         void updateByAmbiguousPatternRefusesAndChangesNothing() {
             declarePerson();
             shell.execute("/insert Person(name = \"Ann\", age = 12)");
@@ -2145,7 +2137,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("US-19: /update --all <pattern> <value> updates every match, unconditionally")
+        @DisplayName("/update --all <pattern> <value> updates every match, unconditionally")
         void updateAllByPatternUpdatesEveryMatch() {
             declarePerson();
             shell.execute("/insert Person(name = \"Ann\", age = 12)");
@@ -2162,7 +2154,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("US-19: a type-changing bulk update is Rejected, naming both types, "
+        @DisplayName("a type-changing bulk update is Rejected, naming both types, "
                 + "exactly as the single-fact case already refuses one")
         void updateAllByPatternWithATypeChangeIsRejected() {
             declarePerson();
@@ -2178,7 +2170,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("post-M8 review S3: a type-changing bulk update is Rejected even when only "
+        @DisplayName("a type-changing bulk update is Rejected even when only "
                 + "a LATER match, not the first, is the one whose type would actually change - "
                 + "the type guard's own class Javadoc calls this check mandatory, and the "
                 + "single-fact ($N) path already refuses it; only --all's own guard, checked "
@@ -2195,9 +2187,9 @@ class ShellTest {
                     rejected -> assertThat(rejected.diagnostics()).singleElement()
                             .satisfies(d -> assertThat(d.message())
                                     .contains("ArrayList").contains("Person")));
-            // Nothing changed - not even the entry whose type genuinely matched (P-6's
-            // all-or-nothing discipline, the same this command already applies to a single
-            // rejected value in a multi-fact /insert).
+            // Nothing changed - not even the entry whose type genuinely matched (the all-or-nothing
+            // discipline, the same this command already applies to a single rejected value in a
+            // multi-fact /insert).
             assertThat(shell.execute("/facts $1").orElseThrow()).isInstanceOfSatisfying(
                     Outcome.FactInspected.class, inspected -> assertThat(inspected.fields())
                             .contains(new Outcome.FactField("name", "String", "\"Ann\"")));
@@ -2214,11 +2206,11 @@ class ShellTest {
     }
 
     @Nested
-    @DisplayName("/delete end to end (US-18 task T5)")
+    @DisplayName("/delete end to end")
     class Delete {
 
         @Test
-        @DisplayName("T5's own first failing test: /delete $1 retracts the fact, working "
+        @DisplayName("/delete $1 retracts the fact, working "
                 + "memory drops to zero, and a following /facts reports \"no facts\"")
         void deleteByIdRetractsTheFact() {
             declarePerson();
@@ -2284,7 +2276,7 @@ class ShellTest {
         }
 
         @Nested
-        @DisplayName("P-6: a rejected /delete leaves the session exactly as it was")
+        @DisplayName("a rejected /delete leaves the session exactly as it was")
         class Pristine {
 
             @Test
@@ -2339,7 +2331,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("US-19: /delete <pattern> with exactly one match retracts it, exactly "
+        @DisplayName("/delete <pattern> with exactly one match retracts it, exactly "
                 + "as /delete $N would")
         void deleteByPatternWithOneMatchRetractsIt() {
             declarePerson();
@@ -2353,7 +2345,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("US-19: /delete <pattern> matching nothing is a NoOp, a warning not an "
+        @DisplayName("/delete <pattern> matching nothing is a NoOp, a warning not an "
                 + "error, per the story's own wording")
         void deleteByPatternMatchingNothingIsANoOp() {
             declarePerson();
@@ -2364,8 +2356,8 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("US-19: /delete <pattern> matching several facts without --all refuses "
-                + "the whole command, lists the matching ids, and changes nothing (P-6)")
+        @DisplayName("/delete <pattern> matching several facts without --all refuses "
+                + "the whole command, lists the matching ids, and changes nothing")
         void deleteByAmbiguousPatternRefusesAndListsIds() {
             declarePerson();
             shell.execute("/insert Person(name = \"Ann\", age = 12)");
@@ -2385,7 +2377,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("US-19: /delete --all <pattern> retracts every match and reports the count")
+        @DisplayName("/delete --all <pattern> retracts every match and reports the count")
         void deleteAllByPatternRetractsEveryMatch() {
             declarePerson();
             shell.execute("/insert Person(name = \"Ann\", age = 12)");
@@ -2395,7 +2387,7 @@ class ShellTest {
             Outcome outcome = shell.execute("/delete --all Person(age < 18)").orElseThrow();
 
             assertThat(outcome)
-                    .as("post-M9 review T10: workingMemoryFullyCleared is false - this is a "
+                    .as("workingMemoryFullyCleared is false - this is a "
                             + "scoped retraction, not a claim that working memory is empty")
                     .isEqualTo(new Outcome.AllRetracted(2, false));
             assertThat(shell.session().getFactCount())
@@ -2404,7 +2396,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("US-19: an unresolvable type inside a pattern is Rejected by the real "
+        @DisplayName("an unresolvable type inside a pattern is Rejected by the real "
                 + "compiler, not silently swallowed")
         void deleteByPatternWithUnresolvableTypeIsRejected() {
             Outcome outcome = shell.execute("/delete Ghost(x == 1)").orElseThrow();
@@ -2435,11 +2427,11 @@ class ShellTest {
     }
 
     @Nested
-    @DisplayName("/facts end to end (US-20 task T5)")
+    @DisplayName("/facts end to end")
     class Facts {
 
         @Test
-        @DisplayName("T5's own first failing test: /facts with no argument lists every live "
+        @DisplayName("/facts with no argument lists every live "
                 + "fact, in insertion order")
         void listsAllFactsInInsertionOrder() {
             declarePerson();
@@ -2486,7 +2478,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("post-M8 review S9: filtering by a non-declared runtime type (a plain "
+        @DisplayName("filtering by a non-declared runtime type (a plain "
                 + "Java expression's own value, not a declared type FactType could ever "
                 + "resolve) lists it - the same type name /facts's own listing just printed")
         void filterByANonDeclaredRuntimeTypeListsIt() {
@@ -2537,7 +2529,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("T5's own first failing test (US-11b/US-20 handoff): filtering by a "
+        @DisplayName("filtering by a "
                 + "pattern lists exactly the matching facts, not a 'not supported yet' NoOp")
         void patternFilterListsMatchingFacts() {
             declarePerson();
@@ -2563,7 +2555,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("US-11b, D4: /facts's own constraint-slot guard refuses an assignment "
+        @DisplayName("/facts's own constraint-slot guard refuses an assignment "
                 + "in a pattern, naming /facts's argument, before it ever reaches the compiler")
         void patternFilterRefusesAnAssignment() {
             declarePerson();
@@ -2579,7 +2571,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("no /facts variant changes working memory or the rule base (P-6)")
+        @DisplayName("no /facts variant changes working memory or the rule base")
         void factsNeverMutatesTheSession() {
             declarePerson();
             shell.execute("/insert Person(name = \"Ann\", age = 30)");
@@ -2595,11 +2587,10 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("US-14 closes the gap the test above once documented: a declare "
-                + "redefinition now retracts facts of that type before the rebuild, so "
-                + "/facts and getFactCount() agree - no stale generation is ever reachable "
-                + "through the real command surface any more (ShellTest.RedefineFactType "
-                + "carries the full regression coverage for this)")
+        @DisplayName("the gap the test above once documented is closed: a declare redefinition now retracts facts of that "
+                + "type before the rebuild, so /facts and getFactCount() agree - no stale generation is ever reachable "
+                + "through the real command surface any more (ShellTest.RedefineFactType carries the full regression "
+                + "coverage for this)")
         void redeclaringNoLongerLeavesAStaleGenerationBehind() {
             declarePerson();
             shell.execute("/insert Person(name = \"Ann\", age = 30)");
@@ -2621,7 +2612,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("US-20 amendment: a fact a rule's own consequence inserts logically is "
+        @DisplayName("a fact a rule's own consequence inserts logically is "
                 + "listed too, not only facts the shell itself inserted - reproduces the bug "
                 + "reported live: getObjects() counts it, /facts used to silently omit it "
                 + "because FactHandleRegistry never saw a handle it did not create itself")
@@ -2692,7 +2683,7 @@ class ShellTest {
     }
 
     @Nested
-    @DisplayName("/fire end to end (US-21 task T5) - milestone review F5: argument parsing had "
+    @DisplayName("/fire end to end - milestone review F5: argument parsing had "
             + "no test at any level before this class")
     class Fire {
 
@@ -2744,7 +2735,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("US-36 T4: a consequence's own println is captured into the Outcome, and "
+        @DisplayName("a consequence's own println is captured into the Outcome, and "
                 + "never reaches the real System.out directly any more")
         void consequenceOutputIsCapturedNotLeaked() throws Exception {
             shell.execute("""
@@ -2796,7 +2787,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("US-22: /fire --agenda-group focuses only that group - a rule in a "
+        @DisplayName("/fire --agenda-group focuses only that group - a rule in a "
                 + "different group, matching the same fact, does not fire")
         void agendaGroupFocusesOnlyThatGroup() {
             declarePerson();
@@ -2832,7 +2823,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("US-22: focusing a group no rule declares is a warning, and nothing fires")
+        @DisplayName("focusing a group no rule declares is a warning, and nothing fires")
         void unknownAgendaGroupIsAWarningAndNothingFires() {
             declarePersonAndAdultRule();
             shell.execute("/insert Person(name = \"Ann\", age = 30)");
@@ -2858,7 +2849,7 @@ class ShellTest {
     }
 
     @Nested
-    @DisplayName("/agenda end to end (US-22)")
+    @DisplayName("/agenda end to end")
     class Agenda {
 
         @Test
@@ -2957,11 +2948,11 @@ class ShellTest {
     }
 
     @Nested
-    @DisplayName("/query end to end (US-24 task T5)")
+    @DisplayName("/query end to end")
     class Query {
 
         @Test
-        @DisplayName("T5's own first failing test: one bound field, through the real command")
+        @DisplayName("one bound field, through the real command")
         void oneBoundFieldThroughTheRealCommand() {
             declarePerson();
             shell.execute("/insert Person(name = \"Ann\", age = 30)");
@@ -3027,7 +3018,7 @@ class ShellTest {
 
             assertThat(result).isInstanceOfSatisfying(Outcome.Rejected.class, rejected -> {
                 assertThat(rejected.diagnostics()).singleElement().satisfies(d -> {
-                    assertThat(d.snippetId()).as("an ad-hoc query is never a Snippet (D-10)").isNull();
+                    assertThat(d.snippetId()).as("an ad-hoc query is never a Snippet").isNull();
                     assertThat(d.line()).isEqualTo(1);
                     assertThat(d.sourceLine()).isEqualTo("Persn(age > 25)");
                 });
@@ -3035,7 +3026,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("no /query variant changes working memory, the rule base, or a following query (P-6, D-10)")
+        @DisplayName("no /query variant changes working memory, the rule base, or a following query")
         void queryNeverMutatesTheSessionOrLeavesResidue() {
             declarePerson();
             shell.execute("/insert Person(name = \"Ann\", age = 30)");
@@ -3060,11 +3051,11 @@ class ShellTest {
     }
 
     @Nested
-    @DisplayName("/query [--wrap|--vertical] <patterns> (US-25 task T4)")
+    @DisplayName("/query [--wrap|--vertical] <patterns>")
     class QueryLayoutFlags {
 
         @Test
-        @DisplayName("no flag selects Layout.TABLE, today's own behaviour, byte for byte")
+        @DisplayName("no flag selects Layout.TABLE, today's own behavior, byte for byte")
         void noFlagSelectsTable() {
             declarePerson();
             shell.execute("/insert Person(name = \"Ann\", age = 30)");
@@ -3121,7 +3112,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("a malformed pattern under --vertical is still rejected, and the session is unchanged (P-6)")
+        @DisplayName("a malformed pattern under --vertical is still rejected, and the session is unchanged")
         void aMalformedPatternUnderVerticalIsStillRejected() {
             declarePerson();
 
@@ -3130,7 +3121,7 @@ class ShellTest {
             assertThat(result).isInstanceOf(Outcome.Rejected.class);
             Outcome laterResult = shell.execute("/query Person(age > 25)").orElseThrow();
             assertThat(laterResult)
-                    .as("the rejected, flagged query did not poison a later, unrelated one (P-6)")
+                    .as("the rejected, flagged query did not poison a later, unrelated one")
                     .isInstanceOf(Outcome.QueryResult.class);
         }
 
@@ -3150,7 +3141,7 @@ class ShellTest {
     void executeNeverThrowsForUnrecognizedInput() {
         assertThatCode(() -> {
             Optional<Outcome> result = shell.execute("banana");
-            // US-09: bare, unrecognized input now reports Outcome.NotADefinition (naming
+            // bare, unrecognized input now reports Outcome.NotADefinition (naming
             // /eval as the escape hatch) rather than a generic, suppressible NoOp.
             assertThat(result.orElseThrow()).isInstanceOf(Outcome.NotADefinition.class);
         }).doesNotThrowAnyException();
@@ -3177,8 +3168,8 @@ class ShellTest {
     @DisplayName("--quiet is Shell's caller's concern, not execute's: Defined always carries "
             + "the full Outcome, unsuppressed")
     void executeItselfNeverSuppressesConfirmations() {
-        // TextRenderer (T7) owns --quiet suppression at render time; Shell.execute's job is
-        // only to report what happened, which is always the full Outcome (P-7).
+        // TextRenderer owns --quiet suppression at render time; Shell.execute's job is
+        // only to report what happened, which is always the full Outcome.
         List<Outcome> outcomes = List.of(shell.execute("""
                 declare Person
                     name : String
@@ -3260,7 +3251,7 @@ class ShellTest {
 
         assertThat(shell.execute("/fire").orElseThrow()).isInstanceOfSatisfying(
                 Outcome.RulesFired.class, fired -> assertThat(fired.total())
-                        .as("the rule reacts to the corrected value - US-17")
+                        .as("the rule reacts to the corrected value")
                         .isEqualTo(1));
 
         Outcome deleteOutcome = shell.execute("/delete Person(name == \"Ann\")").orElseThrow();
@@ -3268,13 +3259,12 @@ class ShellTest {
 
         assertThat(shell.execute("/fire").orElseThrow()).isInstanceOfSatisfying(
                 Outcome.RulesFired.class, fired -> assertThat(fired.total())
-                        .as("addressed by pattern (US-19) and gone - the rule stops matching")
+                        .as("addressed by pattern and gone - the rule stops matching")
                         .isZero());
     }
 
     @Nested
-    @DisplayName("milestone review: docs/tasks/M3/milestone-knowing-the-session.adoc's own "
-            + "reproduced defect, all six commands in one place")
+    @DisplayName("the reproduced defect, all six commands in one place")
     class MilestoneDefectRegression {
 
         @TempDir
@@ -3310,7 +3300,7 @@ class ShellTest {
     }
 
     @Nested
-    @DisplayName("US-06: imports")
+    @DisplayName("imports")
     class Imports {
 
         @Test
@@ -3337,7 +3327,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("C-20: rebinding a simple name is refused, nothing is recorded, and the "
+        @DisplayName("rebinding a simple name is refused, nothing is recorded, and the "
                 + "session is unchanged")
         void rebindingASimpleNameIsRefused() {
             shell.execute("import java.util.Date");
@@ -3352,8 +3342,8 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("the refusal reads every import ever installed, so a DROPPED import still "
-                + "holds its binding - C-20: removing the resource never releases it")
+        @DisplayName("the refusal reads every import ever installed, so a DROPPED import still holds its binding - "
+                + "removing the resource never releases it")
         void aDroppedImportStillHoldsItsBinding() {
             shell.execute("import java.util.Date");
             assertThat(shell.execute("/drop import Date").orElseThrow()).isInstanceOf(Outcome.Dropped.class);
@@ -3381,8 +3371,8 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("two static imports of the same member name both install - the C-20 "
-                + "binding is about types, and a static import names a member")
+        @DisplayName("two static imports of the same member name both install - the binding is about types, and a static "
+                + "import names a member")
         void staticImportsAreExemptFromTheBinding() {
             assertThat(shell.execute("import static java.lang.Math.max").orElseThrow())
                     .isInstanceOf(Outcome.Imported.class);
@@ -3403,9 +3393,9 @@ class ShellTest {
                             .satisfies(type -> {
                                 assertThat(type.name()).isEqualTo("GregorianCalendar");
                                 assertThat(type.origin()).isEqualTo(Outcome.TypeOrigin.IMPORTED);
-                                // D-15's declared-type classloader falls back to this project's
-                                // own when nothing is declared, and cannot see the session
-                                // classpath; that fallback used to leave this list empty.
+                                // The declared-type classloader falls back to this project's own
+                                // when nothing is declared, and cannot see the session classpath;
+                                // that fallback used to leave this list empty.
                                 assertThat(type.fields()).isNotEmpty();
                             }));
         }
@@ -3421,24 +3411,24 @@ class ShellTest {
     }
 
     @Nested
-    @DisplayName("D-22: every command reaches the rule base that is live now")
+    @DisplayName("every command reaches the rule base that is live now")
     class SessionSupplierIndirection {
 
         /**
-         * D-22's own check, and the only one worth running: <em>drive</em> every command after a
-         * swap. Reading the constructor proves nothing - a supplier dereferenced once at
-         * construction is indistinguishable from a value at the call site.
+         * The only check worth running: <em>drive</em> every command after a swap. Reading the
+         * constructor proves nothing - a supplier dereferenced once at construction is
+         * indistinguishable from a value at the call site.
          *
-         * <p>This is a hostile test by construction. {@code replaceRuleBase} <em>disposes</em>
-         * what it discards, so a command still holding the old {@code KieSession} does not
-         * quietly address a session nobody reads (which is what actually happens if the old rule
-         * base is merely dropped - C-21): it throws
-         * {@code IllegalStateException: This session was previously disposed}. Every command
-         * below that held a value fails loudly, one at a time, until it is converted.
+         * <p>This is a hostile test by construction. {@code replaceRuleBase} <em>disposes</em> what
+         * it discards, so a command still holding the old {@code KieSession} does not quietly
+         * address a session nobody reads (which is what actually happens if the old rule base is
+         * merely dropped): it throws
+         * {@code IllegalStateException: This session was previously disposed}. Every command below
+         * that held a value fails loudly, one at a time, until it is converted.
          *
          * <p>The session is rebuilt from scratch after the swap rather than replayed: the swap
-         * deliberately repairs neither {@code SnippetStore} nor {@code FactHandleRegistry}
-         * (C-21, US-03), so this test addresses only facts it inserts <em>after</em> the swap.
+         * deliberately repairs neither {@code SnippetStore} nor {@code FactHandleRegistry} , so
+         * this test addresses only facts it inserts <em>after</em> the swap.
          */
         @Test
         @DisplayName("the indirection's own first failing test: every command that held a "
@@ -3462,7 +3452,7 @@ class ShellTest {
             // Rebuild a session's worth of work through the ordinary path - Shell's own submit
             // route, which reads the field rather than a captured reference, and so has never
             // been part of the defect. A *new* type name, deliberately: SnippetStore is not
-            // repaired by the swap (C-21, US-03), so redeclaring Person would report
+            // repaired by the swap, so redeclaring Person would report
             // TypeRedefined against a snippet the live rule base has never heard of, and
             // asserting on that would pin down incoherent state this refactor does not own.
             assertThat(shell.execute("""
@@ -3499,9 +3489,9 @@ class ShellTest {
             assertThat(shell.execute("/query Customer($n : name)").orElseThrow())
                     .isInstanceOf(Outcome.QueryResult.class);
 
-            // UpdateCommand. $2, not $1: FactHandleRegistry survives the swap unrepaired, so
-            // Ann's pre-swap handle still holds $1 and still resolves to nothing (C-21). US-03
-            // owns that; addressing $2 keeps this test about the indirection.
+            // UpdateCommand. $2, not $1: FactHandleRegistry survives the swap unrepaired, so Ann's
+            // pre-swap handle still holds $1 and still resolves to nothing. /reset owns that;
+            // addressing $2 keeps this test about the indirection.
             assertThat(shell.execute("/update $2 Customer(name = \"Bea\", age = 42)").orElseThrow())
                     .isInstanceOf(Outcome.FactReplaced.class);
 
@@ -3523,7 +3513,7 @@ class ShellTest {
                     .isInstanceOf(Outcome.Retracted.class);
 
             // DropCommand - by name, against the rule base that is live now. No confirmation:
-            // dropping a rule retracts no facts, so D-21's prompt never arises.
+            // dropping a rule retracts no facts, so the confirmation prompt never arises.
             assertThat(shell.execute("/drop rule \"adult\"").orElseThrow())
                     .isInstanceOf(Outcome.Dropped.class);
         }
@@ -3533,17 +3523,17 @@ class ShellTest {
     class HandleOutlivingItsFact {
 
         /**
-         * The state neither {@code US-17}'s nor {@code US-18}'s "reject an unknown handle"
-         * scenario had ever been written for, though both their wordings cover it - "unknown
-         * <em>or has been retracted</em>", "an id that is not live". A rule's own consequence
-         * calls {@code delete($p)}; the fact goes; {@code FactHandleRegistry} keeps mapping
+         * The state neither /update's nor /delete's "reject an unknown handle" scenario had ever
+         * been written for, though both their wordings cover it - "unknown <em>or has been
+         * retracted</em>", "an id that is not live". A rule's own consequence calls {@code
+         * delete($p)}; the fact goes; {@code FactHandleRegistry} keeps mapping
          * {@code $1} to a handle {@code getObject} now answers {@code null} for, because
          * {@code reconcile} only ever adds.
          *
          * <p>Before the fix, {@code /update $1} and {@code /delete $1} both threw a raw
-         * {@code NullPointerException} that escaped {@code Shell.execute} and killed the shell
-         * - every definition and every surviving fact with it. These tests assert the rejection;
-         * that they reach an assertion at all is what asserts the survival.
+         * {@code NullPointerException} that escaped {@code Shell.execute} and killed the shell -
+         * every definition and every surviving fact with it. These tests assert the rejection; that
+         * they reach an assertion at all is what asserts the survival.
          */
         private void reapAnnLeavingBob() {
             shell.execute("""
@@ -3600,8 +3590,8 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("/delete $1 $2 rejects the whole batch, retracting neither (US-18's "
-                + "all-or-nothing discipline, now reached by a dead id rather than an unknown one)")
+        @DisplayName("/delete $1 $2 rejects the whole batch, retracting neither - the all-or-nothing discipline, reached "
+                + "by a dead id rather than an unknown one")
         void aDeadHandleAmongSeveralRejectsTheWholeBatch() {
             reapAnnLeavingBob();
 
@@ -3647,11 +3637,11 @@ class ShellTest {
     }
 
     @Nested
-    @DisplayName("/reset (US-03)")
+    @DisplayName("/reset")
     class Reset {
 
         @Test
-        @DisplayName("US-03's own first failing test: /reset discards every snippet, empties "
+        @DisplayName("/reset discards every snippet, empties "
                 + "working memory, restarts fact-handle ids at $1, and reports 'Session reset.'")
         void fullResetWipesTheSessionBackToItsStartingState() {
             shell.execute("""
@@ -3687,9 +3677,8 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("the session classpath survives a full reset (US-03's own 'preserved' "
-                + "clause) - a type on it still resolves in DRL afterward, not merely still "
-                + "listed")
+        @DisplayName("the session classpath survives a full reset - a type on it still resolves in DRL afterward, not "
+                + "merely still listed")
         void fullResetPreservesTheClasspath(@TempDir Path dir) {
             Path entry = dev.kierat.drlshell.fixtures.CompiledClasses.intoDirectory(
                     dir, "com.acme.reset.Order", """
@@ -3715,12 +3704,12 @@ class ShellTest {
                     then
                     end
                     """).orElseThrow())
-                    .as("C-17's fix must survive the swap: the type is still nameable in DRL")
+                    .as("the classloader fix must survive the swap: the type is still nameable in DRL")
                     .isInstanceOf(Outcome.Defined.class);
         }
 
         @Test
-        @DisplayName("C-21 closed: a fact id from before a full reset resolves as unknown, "
+        @DisplayName("a fact id from before a full reset resolves as unknown, "
                 + "never as a raw NullPointerException out of drools-core")
         void aPreResetHandleIsRejectedCleanlyAfterAFullReset() {
             shell.execute("""
@@ -3738,7 +3727,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("R2: a classpath entry deleted from disk mid-session does not end the "
+        @DisplayName("a classpath entry deleted from disk mid-session does not end the "
                 + "shell when /reset tries to replay it - the replacement rule base is closed "
                 + "rather than leaked, and the live session survives to report the failure")
         void resetSurvivesAClasspathEntryDeletedFromDisk(@TempDir Path parent) throws Exception {
@@ -3750,16 +3739,15 @@ class ShellTest {
 
             assertThatNoException().isThrownBy(() -> shell.execute("/reset"));
 
-            // The live session must still be the one from before the failed reset attempt -
-            // never a disposed one left behind by a half-completed swap (C-21's own shape).
+            // The live session must still be the one from before the failed reset attempt - never a
+            // disposed one left behind by a half-completed swap.
             shell.execute("declare Person\n    name : String\nend");
             assertThat(shell.execute("/insert Person(name = \"Ann\")").orElseThrow())
                     .isInstanceOf(Outcome.Inserted.class);
         }
 
         @Test
-        @DisplayName("--quiet suppresses the confirmation, per D-16's own treatment of every "
-                + "other confirmation of a mutation")
+        @DisplayName("--quiet suppresses the confirmation, like every other confirmation of a mutation")
         void quietSuppressesTheConfirmation() {
             TextRenderer.Options quiet = new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH);
 
@@ -3796,7 +3784,7 @@ class ShellTest {
                     Outcome.SnippetsListed.class, listed -> assertThat(listed.snippets()).hasSize(2));
             assertThat(shell.factType("Person"))
                     .as("nothing was rebuilt - the exact same generated Class, not merely an "
-                            + "equal-looking one (C-14's own concern, deliberately not paid here)")
+                            + "equal-looking one - deliberately not paid here")
                     .isSameAs(personBeforeReset);
             assertThat(shell.execute("/insert Person(name = \"Bob\")").orElseThrow())
                     .isInstanceOfSatisfying(
@@ -3839,11 +3827,11 @@ class ShellTest {
     }
 
     @Nested
-    @DisplayName("US-09: define functions")
+    @DisplayName("define functions")
     class Functions {
 
         @Test
-        @DisplayName("T3's own first failing test: a complete function defines immediately, "
+        @DisplayName("a complete function defines immediately, "
                 + "reporting its name and parameter list as the signature")
         void definingAFunctionReportsItsSignature() {
             Outcome result = shell.execute("function int twice(int n) { return n * 2; }").orElseThrow();
@@ -3921,7 +3909,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("US-09's amended scenario: a fact already fired over does not re-fire "
+        @DisplayName("a fact already fired over does not re-fire "
                 + "when the function it calls is redefined, through Shell end to end")
         void redefiningDoesNotRefireAnAlreadyMatchedFact() {
             shell.execute("function int twice(int n) { return n * 2; }");
@@ -3956,7 +3944,7 @@ class ShellTest {
                 + "never an uncaught exception")
         void aMalformedFunctionHeaderIsRejected() {
             assertThatCode(() -> shell.execute("function () { }"))
-                    .as("execute never throws for user input (P-6)")
+                    .as("execute never throws for user input")
                     .doesNotThrowAnyException();
 
             Outcome result = shell.execute("function () { }").orElseThrow();
@@ -3965,11 +3953,11 @@ class ShellTest {
     }
 
     @Nested
-    @DisplayName("US-10: define named queries")
+    @DisplayName("define named queries")
     class NamedQueries {
 
         @Test
-        @DisplayName("T3's own first failing test: a complete query defines immediately, "
+        @DisplayName("a complete query defines immediately, "
                 + "reporting its name and parameter list")
         void definingAQueryReportsItsSignature() {
             shell.execute("""
@@ -4057,7 +4045,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("C-10, closed for the real caller: a fact inserted but never fired over, "
+        @DisplayName("closed for the real caller: a fact inserted but never fired over, "
                 + "then a query defined over it, does not double-count")
         void doesNotDoubleCountAnUnfiredFact() {
             shell.execute("""
@@ -4069,9 +4057,9 @@ class ShellTest {
 
             shell.execute("query \"all\"() $n : Num() end");
 
-            // No public API returns raw QueryResults through Shell - the /query US-24 path
-            // already asserts this at the outcome level. Here the observable proxy is that a
-            // rule added afterward, matching the same fact, fires exactly once.
+            // No public API returns raw QueryResults through Shell - the /query path already
+            // asserts this at the outcome level. Here the observable proxy is that a rule added
+            // afterward, matching the same fact, fires exactly once.
             Outcome ruleResult = shell.execute("""
                     rule "r"
                     when
@@ -4092,7 +4080,7 @@ class ShellTest {
                 + "an uncaught exception")
         void aMalformedQueryHeaderIsRejected() {
             assertThatCode(() -> shell.execute("query () $p : Object() end"))
-                    .as("execute never throws for user input (P-6)")
+                    .as("execute never throws for user input")
                     .doesNotThrowAnyException();
 
             Outcome result = shell.execute("query () $p : Object() end").orElseThrow();
@@ -4101,11 +4089,11 @@ class ShellTest {
     }
 
     @Nested
-    @DisplayName("US-09: /eval")
+    @DisplayName("/eval")
     class Eval {
 
         @Test
-        @DisplayName("T6's own first failing test: /eval 2 + 2 evaluates to 4, and the "
+        @DisplayName("/eval 2 + 2 evaluates to 4, and the "
                 + "session is not modified")
         void evalArithmeticEvaluatesAndDoesNotModifyTheSession() {
             Outcome result = shell.execute("/eval 2 + 2").orElseThrow();
@@ -4152,7 +4140,7 @@ class ShellTest {
         @DisplayName("a syntax error is a located Rejected, not an uncaught exception")
         void evalSyntaxErrorIsRejected() {
             assertThatCode(() -> shell.execute("/eval 2 +"))
-                    .as("execute never throws for user input (P-6)")
+                    .as("execute never throws for user input")
                     .doesNotThrowAnyException();
 
             Outcome result = shell.execute("/eval 2 +").orElseThrow();
@@ -4181,11 +4169,11 @@ class ShellTest {
     }
 
     @Nested
-    @DisplayName("US-11: globals")
+    @DisplayName("globals")
     class Globals {
 
         @Test
-        @DisplayName("T6's own first failing test: a first declaration in an empty session "
+        @DisplayName("a first declaration in an empty session "
                 + "reports GlobalDeclared with no invalidation")
         void firstDeclarationInAnEmptySessionInvalidatesNothing() {
             Outcome result = shell.execute("global java.util.List auditLog").orElseThrow();
@@ -4221,7 +4209,7 @@ class ShellTest {
             assertThat(result).isInstanceOfSatisfying(Outcome.GlobalDeclared.class,
                     declared -> assertThat(declared.rulesInvalidated()).isEqualTo(1));
 
-            // The rewritten rule survives under a fresh snippet id (D-1), still active by name,
+            // The rewritten rule survives under a fresh snippet id, still active by name,
             // and there is still exactly one active RULE snippet, not two.
             assertThat(shell.execute("/list rules").orElseThrow())
                     .isInstanceOfSatisfying(Outcome.SnippetsListed.class, listed -> {
@@ -4231,7 +4219,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("a global declared before a sibling rule genuinely crosses to it (C-1)")
+        @DisplayName("a global declared before a sibling rule genuinely crosses to it")
         void aGlobalCrossesToASiblingRuleDeclaredAfterwards() {
             shell.execute("""
                     declare Person
@@ -4286,7 +4274,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("C-20's own contrast: unlike an import, a global can be redefined to a "
+        @DisplayName("unlike an import, a global can be redefined to a "
                 + "genuinely different type, with nothing depending on it")
         void aGlobalWithNothingDependingOnItCanChangeType() {
             shell.execute("global java.util.List auditLog");
@@ -4299,7 +4287,7 @@ class ShellTest {
 
         @Test
         @DisplayName("redefining a global to a type that breaks a dependent rule is Rejected, "
-                + "and nothing changed - not the global, not the rule, not working memory (P-6)")
+                + "and nothing changed - not the global, not the rule, not working memory")
         void redefiningToAnIncompatibleTypeIsRejectedAndNothingChanges() {
             shell.execute("""
                     declare Person
@@ -4322,7 +4310,7 @@ class ShellTest {
 
             assertThat(result).isInstanceOfSatisfying(Outcome.Rejected.class,
                     rejected -> assertThat(rejected.diagnostics()).singleElement().satisfies(d ->
-                            // Attributable via the engine's own mapped diagnostic (D-6), not by
+                            // Attributable via the engine's own mapped diagnostic, not by
                             // naming "auditLog" literally: the probe rejects because the
                             // REWRITTEN "audit" resource fails to compile under the new type,
                             // and the engine's own message for that names the incompatible
@@ -4342,7 +4330,7 @@ class ShellTest {
 
         @Test
         @DisplayName("a malformed global statement is rejected with a located diagnostic, "
-                + "never an uncaught exception (P-6)")
+                + "never an uncaught exception")
         void aMalformedGlobalIsRejected() {
             Outcome result = shell.execute("global auditLog").orElseThrow();
 
@@ -4350,7 +4338,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("T7's own first failing test: /global assigns and confirms with the "
+        @DisplayName("/global assigns and confirms with the "
                 + "value's own rendering")
         void assigningAGlobalReportsGlobalAssigned() {
             shell.execute("global java.util.List auditLog");
@@ -4383,7 +4371,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("T8's own first failing test: /globals shows a declared-but-unassigned "
+        @DisplayName("/globals shows a declared-but-unassigned "
                 + "global's null value")
         void globalsShowsAnUnassignedGlobalAsNull() {
             shell.execute("global java.util.List auditLog");
@@ -4407,13 +4395,11 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("post-M8 review S1: declaring a global rewrites an active agenda-group "
-                + "rule's own resource, which routes through RuleBase.installCarryingAgendaGroup "
-                + "and replaces the live session (C-11) exactly as US-22's own submitRule path "
-                + "does - submitGlobal must remap FactHandleRegistry the same way, or every live "
-                + "handle goes stale silently (C-21: null to every read, and /delete --all's own "
-                + "session-truth reconcile reports zero retracted) while the fact itself is still "
-                + "live under a new handle and fires normally")
+        @DisplayName("declaring a global rewrites an active agenda-group rule's own resource, which routes through "
+                + "RuleBase.installCarryingAgendaGroup and replaces the live session exactly as a fresh rule submission "
+                + "does. It must remap the fact-handle registry the same way, or every live handle goes stale silently "
+                + "- null to every read, and /delete --all reports zero retracted - while the fact itself is still live "
+                + "under a new handle and fires normally")
         void declaringAGlobalBesideAnAgendaGroupRuleRemapsLiveHandles() {
             shell.execute("""
                     declare Person
@@ -4433,10 +4419,10 @@ class ShellTest {
             int handleId = inserted.handleId();
 
             Outcome declared = shell.execute("global java.util.List auditLog").orElseThrow();
-            // The rewrite carries the identical cost US-22's own rule-submission path reports -
-            // a session replacement re-arms the agenda (C-19) - so it must be visible here too,
-            // wrapped in the same Outcome.SessionRefreshed submitRule already uses, not silently
-            // absorbed into a plain GlobalDeclared.
+            // The rewrite carries the identical cost the rule-submission path reports - a session
+            // replacement re-arms the agenda - so it must be visible here too, wrapped in the same
+            // Outcome.SessionRefreshed submitRule already uses, not silently absorbed into a plain
+            // GlobalDeclared.
             assertThat(declared).isInstanceOfSatisfying(Outcome.SessionRefreshed.class, refreshed -> {
                 assertThat(refreshed.refiredEligibleCount()).isEqualTo(1);
                 assertThat(refreshed.inner()).isInstanceOfSatisfying(Outcome.GlobalDeclared.class,
@@ -4465,10 +4451,9 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("post-M9 review T11: dropping a global rewrites an active agenda-group "
-                + "rule's own resource exactly as declaring one does (S1's own remap machinery) "
-                + "- but until now dropGlobal never reported the cost, so C-19's re-armed "
-                + "agenda was incurred silently instead of through Outcome.SessionRefreshed")
+        @DisplayName("dropping a global rewrites an active agenda-group rule's own resource exactly as declaring one does "
+                + "using the same remap machinery - but until now dropGlobal never reported the cost, so the re-armed "
+                + "agenda was incurred silently instead of reported through Outcome.SessionRefreshed")
         void droppingAGlobalBesideAnAgendaGroupRuleReportsTheRefresh() {
             shell.execute("""
                     declare Person
@@ -4509,11 +4494,11 @@ class ShellTest {
     }
 
     @Nested
-    @DisplayName("US-11a: /set")
+    @DisplayName("/set")
     class Settings {
 
         @Test
-        @DisplayName("T3's own first failing test: a fresh session's /set lists table.max-width "
+        @DisplayName("a fresh session's /set lists table.max-width "
                 + "at its default")
         void freshSessionListsTheDefault() {
             Outcome result = shell.execute("/set").orElseThrow();
@@ -4566,7 +4551,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("a non-numeric table.max-width is refused with nothing changed (P-6), "
+        @DisplayName("a non-numeric table.max-width is refused with nothing changed, "
                 + "the same NoOp shape ResetCommand/ClasspathCommand use for a malformed argument")
         void nonNumericValueIsRefusedAndNothingChanges() {
             Outcome result = shell.execute("/set table.max-width notanumber").orElseThrow();
@@ -4579,7 +4564,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("post-M8 review S12: table.max-width below a usable minimum is refused, "
+        @DisplayName("table.max-width below a usable minimum is refused, "
                 + "the same NoOp shape a non-numeric value already gets - zero and negative "
                 + "values used to be accepted and silently disabled truncation entirely")
         void tooSmallTableMaxWidthIsRefusedAndNothingChanges() {
@@ -4604,7 +4589,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("US-29: /set package changes what Shell.packageName() reads through, "
+        @DisplayName("/set package changes what Shell.packageName() reads through, "
                 + "reachable by SaveCommand on the very next /save")
         void setPackageChangesThePackageNameReadThrough() {
             assertThat(shell.packageName()).isEqualTo("rules");
@@ -4616,7 +4601,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("US-21: /set fire.stack-trace true/false changes what "
+        @DisplayName("/set fire.stack-trace true/false changes what "
                 + "Shell.stackTraceOnRequest() reads through")
         void setFireStackTraceChangesTheFlagReadThrough() {
             assertThat(shell.stackTraceOnRequest()).isFalse();
@@ -4631,8 +4616,8 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("US-21: a fire.stack-trace value that is not 'true'/'false' is refused, "
-                + "nothing changed (P-6), the same NoOp shape a bad table.max-width uses")
+        @DisplayName("a fire.stack-trace value that is not 'true'/'false' is refused, "
+                + "nothing changed, the same NoOp shape a bad table.max-width uses")
         void nonBooleanStackTraceValueIsRefusedAndNothingChanges() {
             Outcome result = shell.execute("/set fire.stack-trace maybe").orElseThrow();
 
@@ -4642,11 +4627,11 @@ class ShellTest {
     }
 
     @Nested
-    @DisplayName("US-09: the bare-expression suggestion")
+    @DisplayName("the bare-expression suggestion")
     class BareExpression {
 
         @Test
-        @DisplayName("T7's own first failing test: bare input reports NotADefinition, "
+        @DisplayName("bare input reports NotADefinition, "
                 + "suggesting /eval with the exact same text")
         void bareInputSuggestsEval() {
             Outcome result = shell.execute("2 + 2").orElseThrow();
@@ -4665,11 +4650,11 @@ class ShellTest {
     }
 
     @Nested
-    @DisplayName("disableConfirmations() (US-35, task T4) - the non-interactive answer to D-21")
+    @DisplayName("disableConfirmations() - the non-interactive answer to a pending confirmation")
     class DisableConfirmations {
 
         @Test
-        @DisplayName("T4's own first failing test: a /save that would ask to overwrite is "
+        @DisplayName("a /save that would ask to overwrite is "
                 + "refused outright, and the file on disk is untouched")
         void saveConfirmationIsRefusedOutright(@TempDir Path tempDir) throws IOException {
             Path target = tempDir.resolve("existing.drl");
@@ -4701,9 +4686,9 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("without disableConfirmations(), interactive behaviour is unchanged: "
+        @DisplayName("without disableConfirmations(), interactive behavior is unchanged: "
                 + "the confirmation still resolves on the next typed line")
-        void interactiveBehaviourIsUnchanged(@TempDir Path tempDir) throws IOException {
+        void interactiveBehaviorIsUnchanged(@TempDir Path tempDir) throws IOException {
             Path target = tempDir.resolve("existing.drl");
             Files.writeString(target, "original content");
 
@@ -4716,11 +4701,11 @@ class ShellTest {
     }
 
     @Nested
-    @DisplayName("US-31 task T3: Shell.execute records one history entry per complete unit")
+    @DisplayName("Shell.execute records one history entry per complete unit")
     class HistoryRecording {
 
         @Test
-        @DisplayName("T3's own first failing test: a three-line snippet fed as three separate "
+        @DisplayName("a three-line snippet fed as three separate "
                 + "execute calls records exactly one entry, the whole joined text")
         void multiLineSnippetRecordsAsOneEntry() {
             shell.execute("declare Person");
@@ -4754,7 +4739,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("bare, non-definition input (US-09's NotADefinition) is recorded too")
+        @DisplayName("bare, non-definition input is recorded too")
         void bareInputIsRecorded() {
             shell.execute("2 + 2");
 
@@ -4795,11 +4780,11 @@ class ShellTest {
     }
 
     @Nested
-    @DisplayName("US-31 task T4: /history and /!")
+    @DisplayName("/history and /!")
     class HistoryAndBang {
 
         @Test
-        @DisplayName("T4's own first failing test: /history lists a recorded entry with its "
+        @DisplayName("/history lists a recorded entry with its "
                 + "sequence number and headline")
         void historyListsARecordedEntry() {
             shell.execute("declare Person\n    age : int\nend");
@@ -4868,7 +4853,7 @@ class ShellTest {
     }
 
     @Nested
-    @DisplayName("US-33: \"pending work is visible\" (US-21's own deferred fragment)")
+    @DisplayName("\"pending work is visible\"")
     class PendingWork {
 
         @Test
@@ -4906,7 +4891,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("post-M9 review T10: /delete --all <pattern> never clears the flag - it "
+        @DisplayName("/delete --all <pattern> never clears the flag - it "
                 + "retracts only what matched, so an unrelated fact's own still-pending "
                 + "activation must not be reported as settled")
         void deleteAllByPatternNeverClearsTheFlag() {
@@ -4916,11 +4901,11 @@ class ShellTest {
             shell.execute("/insert Person(age = 30)");
             shell.execute("/insert Order(id = 7)");
             assertThat(shell.hasPendingWork()).isTrue();
-            // The /agenda call that used to stand here was a workaround, not a step this
-            // scenario needs: without it, /delete --all <pattern> crashed with a raw
-            // NullPointerException out of drools-core, which T10 named and left open. That is
-            // C-23, closed by RuleBase.flushPropagation (post-M10 review U1) - so the workaround
-            // is gone and this test asserts T10's own subject directly, as it always meant to.
+            // The /agenda call that used to stand here was a workaround, not a step this scenario
+            // needs: without it, /delete --all <pattern> crashed with a raw NullPointerException
+            // out of drools-core, which was named and left open once. It is the unremovable-query
+            // constraint, closed by RuleBase.flushPropagation - so the workaround is gone and this
+            // test asserts that subject directly, as it always meant to.
             Outcome deleted = shell.execute("/delete --all Person()").orElseThrow();
 
             assertThat(deleted).isEqualTo(new Outcome.AllRetracted(1, false));
@@ -4930,7 +4915,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("post-M9 review T10: bare /delete --all still clears the flag - working "
+        @DisplayName("bare /delete --all still clears the flag - working "
                 + "memory really is empty afterward")
         void bareDeleteAllStillClearsTheFlag() {
             shell.execute("declare Person\n    age : int\nend");
@@ -4962,8 +4947,8 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("post-M8 review S10: a session replacement that re-arms the agenda "
-                + "(Outcome.SessionRefreshed, US-22/C-19) makes the flag true again, even "
+        @DisplayName("a session replacement that re-arms the agenda "
+                + "(Outcome.SessionRefreshed) makes the flag true again, even "
                 + "though the fact that triggered it was fully fired over before the swap")
         void sessionRefreshedMakesTheFlagTrueAgain() {
             shell.execute("declare Person\n    age : int\nend");
@@ -4972,8 +4957,8 @@ class ShellTest {
             assertThat(shell.hasPendingWork()).as("fully fired, nothing pending").isFalse();
 
             // A brand-new agenda-group rule, installed with the fact already live, swaps the
-            // session (C-11/US-22) and carries the fact over, eligible to match and fire again
-            // (C-19) - Outcome.SessionRefreshed wraps the ordinary Defined this reports.
+            // session and carries the fact over, eligible to match and fire again
+            // - Outcome.SessionRefreshed wraps the ordinary Defined this reports.
             Optional<Outcome> result = shell.execute("""
                     rule "grouped"
                         agenda-group "phase1"
@@ -4990,7 +4975,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("post-M10 review U2: a grouped fire leaves the flag alone - it never drains "
+        @DisplayName("a grouped fire leaves the flag alone - it never drains "
                 + "the whole agenda, so it can never conclude that nothing is pending")
         void aGroupedFireLeavesTheFlagAlone() {
             shell.execute("declare Person\n    age : int\nend");
@@ -5002,7 +4987,7 @@ class ShellTest {
 
             assertThat(fired).isInstanceOf(Outcome.AgendaGroupFired.class);
             assertThat(shell.hasPendingWork())
-                    .as("over-reporting a hint is the safe direction, and the opposite of T10's "
+                    .as("over-reporting a hint is the safe direction, and the opposite of the earlier "
                             + "own under-reporting defect - stated in updatePendingFlag, not "
                             + "left to default")
                     .isTrue();
@@ -5020,15 +5005,15 @@ class ShellTest {
     }
 
     @Nested
-    @DisplayName("post-M11 review V1: a name is scoped to its own DRL namespace, so one kind "
+    @DisplayName("a name is scoped to its own DRL namespace, so one kind "
             + "never supersedes another that merely shares its name")
     class CrossKindNames {
 
         /**
          * The engine's own namespace partition, measured across all ten kind pairs, is pinned by
          * {@code CrossKindNameContractTest}: only {@code RULE}/{@code QUERY} genuinely collide.
-         * These four cases are the shell-level consequence - before V1 every pair collided,
-         * because {@code SnippetStore.activeByName} was kind-agnostic.
+         * These four cases are the shell-level consequence - every pair used to collide, because
+         * {@code SnippetStore.activeByName} was kind-agnostic.
          */
         @Test
         @DisplayName("a rule named like a declared type leaves the type alone - and its facts readable")
@@ -5049,7 +5034,7 @@ class ShellTest {
                     .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories
                             .type(Outcome.FactInspected.class))
                     .satisfies(inspected -> assertThat(inspected.fields())
-                            .as("C-16: destroying the type would leave its live fact's fields unreadable")
+                            .as("destroying the type would leave its live fact's fields unreadable")
                             .isNotEmpty());
         }
 
@@ -5095,7 +5080,7 @@ class ShellTest {
 
         @Test
         @DisplayName("a query still supersedes a rule of the same name - the one pair the engine "
-                + "itself refuses to let coexist (C-15)")
+                + "itself refuses to let coexist")
         void aQueryStillSupersedesARuleOfTheSameName() {
             shell.execute("declare Order\n    id : int\nend");
             shell.execute("rule \"both\" when $o : Order() then end");
@@ -5128,8 +5113,7 @@ class ShellTest {
     }
 
     @Nested
-    @DisplayName("post-M10 review U1 / C-23: a query resource is never installed while inserts "
-            + "are un-propagated, so it can always be removed again")
+    @DisplayName("a query resource is never installed while inserts are un-propagated, so it can always be removed again")
     class PropagationFlush {
 
         /**
@@ -5140,8 +5124,8 @@ class ShellTest {
          * before {@code RuleBase.flushPropagation} existed.
          */
         @Test
-        @DisplayName("/delete --all <pattern> with an un-propagated sibling match - post-M9 "
-                + "review T10's own closing-note transcript, without its /agenda workaround")
+        @DisplayName("/delete --all <pattern> with an un-propagated sibling match - the reported transcript, without its "
+                + "/agenda workaround")
         void deleteAllByPatternWithAnUnpropagatedSiblingMatch() {
             unpropagatedSessionWithASiblingRule();
 
@@ -5151,8 +5135,8 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("/query <pattern> with an un-propagated sibling match - the ad-hoc query "
-                + "path, which post-M9 review T10's own note never named")
+        @DisplayName("/query <pattern> with an un-propagated sibling match - the ad-hoc query path, which the original "
+                + "report never named")
         void adHocQueryWithAnUnpropagatedSiblingMatch() {
             unpropagatedSessionWithASiblingRule();
 
@@ -5162,8 +5146,8 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("/drop query - a permanent named query added after an insert, reached by a "
-                + "completely different command from every path T10's own note named")
+        @DisplayName("/drop query - a permanent named query added after an insert, reached by a completely different "
+                + "command from every path originally named")
         void droppingANamedQueryAddedAfterAnInsert() {
             unpropagatedSessionWithASiblingRule();
             shell.execute("query \"q\" $p : Person() end");
@@ -5187,9 +5171,9 @@ class ShellTest {
 
         /**
          * One live {@code Person} that has never had Phreak's own lazy propagation forced, and
-         * a sibling rule naming {@code Person} - which is what made the pre-U1
-         * {@code safeToPrimeUnconditionally} gate judge priming unsafe and skip it, leaving the
-         * session in exactly the state {@code C-23} needs.
+         * a sibling rule naming {@code Person} - which is what made the old priming
+         * gate judge priming unsafe and skip it, leaving the session in exactly the state the
+         * unremovable-query constraint needs.
          */
         private void unpropagatedSessionWithASiblingRule() {
             shell.execute("declare Person\n    age : int\nend");
@@ -5200,16 +5184,15 @@ class ShellTest {
 
 
     @Nested
-    @DisplayName("post-M13 review X1-X4: the engine throws while evaluating the author's own "
-            + "rule code")
+    @DisplayName("the engine throws while evaluating the author's own rule code")
     class RuntimeEvaluationFailures {
 
         /** A function every rule below calls: fine for any argument but 1, which divides by zero. */
         private static final String BOOM = "function int boom(int n) { return 1 / (n - 1); }";
 
         @Test
-        @DisplayName("X1: a rule whose constraint throws while it is promoted is rejected, and "
-                + "never goes live - P-6, and the rule base is what proves it, not the Outcome")
+        @DisplayName("a rule whose constraint throws while it is promoted is rejected, and never goes live - and the rule "
+                + "base is what proves it, not the Outcome")
         void aRuleWhoseConstraintThrowsIsRejectedAndNeverGoesLive() {
             sessionWithAThrowingFunctionAndAMatchingFact();
 
@@ -5226,15 +5209,15 @@ class ShellTest {
                     .as("the author's own rule failing to evaluate is not an internal error")
                     .isInstanceOf(Outcome.Rejected.class);
             assertThat(rulesOverview().rules())
-                    .as("P-6: a rejected snippet leaves the rule base exactly as it was - "
+                    .as("a rejected snippet leaves the rule base exactly as it was - "
                             + "before this fix the rule was live, fired, and could be neither "
                             + "listed by /list, inspected by /rules <name>, dropped nor saved")
                     .isEmpty();
         }
 
         @Test
-        @DisplayName("X2: an ad-hoc /query whose constraint throws is reported, and leaves no "
-                + "transient query behind (US-24: the temporary query is discarded)")
+        @DisplayName("an ad-hoc /query whose constraint throws is reported, and leaves no transient query behind - the "
+                + "temporary query is discarded")
         void anAdHocQueryWhoseConstraintThrowsLeavesNothingBehind() {
             sessionWithAThrowingFunctionAndAMatchingFact();
 
@@ -5252,7 +5235,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("X5: and the rejection names neither the transient query nor the file this "
+        @DisplayName("and the rejection names neither the transient query nor the file this "
                 + "shell wrote for it - only the constraint the author typed")
         void anAdHocQueryFailureNamesNoScaffolding() {
             sessionWithAThrowingFunctionAndAMatchingFact();
@@ -5264,7 +5247,7 @@ class ShellTest {
                             .extracting(Outcome.Diagnostic::message)
                             .allSatisfy(message -> assertThat(message)
                                     .as("$adhoc$3 and shell/adhoc-3.drl are this shell's own "
-                                            + "scaffolding - W2's boundary, applied to a second "
+                                            + "scaffolding - the same boundary, applied to a second "
                                             + "kind of failure")
                                     .doesNotContain("$adhoc$")
                                     .doesNotContain(".drl")
@@ -5272,7 +5255,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("X2: a pattern-addressed command whose constraint throws is reported the "
+        @DisplayName("a pattern-addressed command whose constraint throws is reported the "
                 + "same way - /facts is the second caller of the same transient-query path")
         void aPatternAddressedCommandWhoseConstraintThrowsIsReported() {
             sessionWithAThrowingFunctionAndAMatchingFact();
@@ -5284,7 +5267,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("X3: an eval() that throws at fire time is reported as a fire failure, "
+        @DisplayName("an eval() that throws at fire time is reported as a fire failure, "
                 + "and everything that did fire before it is still reported")
         void anEvalThatThrowsIsReportedAsAFireFailure() {
             sessionWithAThrowingFunctionAndAMatchingFact();
@@ -5309,7 +5292,7 @@ class ShellTest {
 
             assertThat(result).isInstanceOfSatisfying(Outcome.FireFailed.class, failed -> {
                 assertThat(failed.byRule())
-                        .as("P-8: what did fire is not thrown away with the exception")
+                        .as("what did fire is not thrown away with the exception")
                         .extracting(Outcome.RuleFiring::ruleName)
                         .contains("prints");
                 assertThat(failed.consequenceOutput())
@@ -5319,7 +5302,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("X4: a consequence that overflows the stack fails the /fire, and the "
+        @DisplayName("a consequence that overflows the stack fails the /fire, and the "
                 + "session survives - a StackOverflowError is not a RuntimeException")
         void aStackOverflowInAConsequenceDoesNotEndTheSession() {
             shell.execute("declare Person\n    age : int\nend");
@@ -5338,7 +5321,7 @@ class ShellTest {
 
             assertThat(result.isFailure()).isTrue();
             assertThat(shell.execute("/facts").orElseThrow())
-                    .as("the session is still usable afterwards")
+                    .as("the session is still usable afterward")
                     .isInstanceOf(Outcome.FactsListed.class);
         }
 

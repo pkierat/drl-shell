@@ -10,14 +10,14 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 /**
- * {@code label()}/{@code filterKeyword()}/{@code fromFilterKeyword()} (US-26 task T2): the
+ * {@code label()}/{@code filterKeyword()}/{@code fromFilterKeyword()}: the
  * singular display noun, the plural {@code /list <kind>} filter keyword, and the reverse
  * lookup {@code ListCommand} parses user input through.
  */
 class SnippetKindTest {
 
     @Test
-    @DisplayName("T2's own first failing test: DECLARE's filter keyword is 'types', not "
+    @DisplayName("DECLARE's filter keyword is 'types', not "
             + "'declares' - the one mapping that breaks the otherwise-regular 'add an s' pattern")
     void declareFiltersOnTypesNotDeclares() {
         assertThat(SnippetKind.DECLARE.filterKeyword()).isEqualTo("types");
@@ -47,7 +47,7 @@ class SnippetKindTest {
     }
 
     @Test
-    @DisplayName("T3 (US-27) fromLabel: 'type' resolves to DECLARE, not 'declare'")
+    @DisplayName("fromLabel: 'type' resolves to DECLARE, not 'declare'")
     void fromLabelResolvesTypeToDeclare() {
         assertThat(SnippetKind.fromLabel("type")).contains(SnippetKind.DECLARE);
         assertThat(SnippetKind.fromLabel("declare")).isEmpty();

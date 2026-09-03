@@ -7,8 +7,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * {@link RuleBaseInspector} (US-28 task T4): the engine-layer reader `/rules`/`/types` are
- * built on. Knows nothing of {@code SnippetStore} (D-19) - every assertion here is about what
+ * {@link RuleBaseInspector}: the engine-layer reader `/rules`/`/types` are
+ * built on. Knows nothing of {@code SnippetStore} - every assertion here is about what
  * the compiled {@code KieBase} itself reports, joined with nothing.
  */
 class RuleBaseInspectorTest {
@@ -33,7 +33,7 @@ class RuleBaseInspectorTest {
     }
 
     @Test
-    @DisplayName("T4's own first failing test: rules() returns the rule, never the query")
+    @DisplayName("rules() returns the rule, never the query")
     void rulesReturnsTheRuleNeverTheQuery() {
         freshRuleBase();
         ruleBase.add(p(1), "package shell;\ndeclare Person\n age : int\nend\n");
@@ -46,7 +46,7 @@ class RuleBaseInspectorTest {
 
     /**
      * Drives {@link SessionFixture} directly rather than {@link #freshRuleBase()} - {@code
-     * RuleBase.checkAgendaGroupAttribute} (M7, C-11) now refuses a rule carrying {@code
+     * RuleBase.checkAgendaGroupAttribute} now refuses a rule carrying {@code
      * agenda-group} at submission, so this is the one case in this class that must reach the
      * engine a layer below that guard: what {@link RuleBaseInspector} reports is a property of
      * a compiled {@code KiePackage}, independent of whether {@code RuleBase} would accept the
@@ -147,7 +147,7 @@ class RuleBaseInspectorTest {
     }
 
     @Test
-    @DisplayName("rules()/types()/counts() reflect a genuine declare redefinition (C-14), "
+    @DisplayName("rules()/types()/counts() reflect a genuine declare redefinition, "
             + "proving the KiePackage supplier is re-invoked, not cached at construction")
     void reflectsAGenuineRedefinitionNotACachedPackage() {
         freshRuleBase();

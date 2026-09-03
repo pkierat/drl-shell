@@ -6,14 +6,14 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * US-31 task T2. Pure bookkeeping: {@link HistoryStore} never decides what is worth recording
- * (that is {@code Shell.execute}'s own job, task T3) - every test here just proves the ordering
- * and lookup contract a caller that has already decided can rely on.
+ * Pure bookkeeping: {@link HistoryStore} never decides what is worth recording (that is {@code
+ * Shell.execute}'s own job) - every test here just proves the ordering and lookup contract a caller
+ * that has already decided can rely on.
  */
 class HistoryStoreTest {
 
     @Test
-    @DisplayName("T2's own first failing test: entries are 1-based, monotonic, and in "
+    @DisplayName("entries are 1-based, monotonic, and in "
             + "recording order")
     void entriesAreOneBasedMonotonicAndInOrder() {
         HistoryStore store = new HistoryStore();

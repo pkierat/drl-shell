@@ -10,19 +10,18 @@ import dev.kierat.drlshell.Outcome;
 import dev.kierat.drlshell.render.TextRenderer;
 
 /**
- * Steps for {@code features/declare-and-assign-globals.feature} (US-11).
+ * Steps for {@code features/declare-and-assign-globals.feature}.
  *
- * <p>Reuses {@code DeclareFactTypesSteps}' {@code "a type {string} has already been
- * declared:"}, {@code DefineRulesSteps}' {@code "a rule {string} already exists:"}, {@code
- * InsertFactsSteps}' {@code "I type {string}"} and {@code FireRulesSteps}' {@code "the session
- * remains usable"} - none is this story's own concern to redefine.
+ * <p>Reuses {@code DeclareFactTypesSteps}' {@code "a type {string} has already been declared:"},
+ * {@code DefineRulesSteps}' {@code "a rule {string} already exists:"}, {@code InsertFactsSteps}'
+ * {@code "I type {string}"} and {@code FireRulesSteps}' {@code "the session remains usable"} - none
+ * is this story's own concern to redefine.
  *
- * <p>Written after {@code Shell.submitGlobal}/{@code GlobalCommand}/{@code GlobalsCommand}
- * already dispatch for real: the same deviation from {@code P-2}'s own "written first"
- * discipline every recent story's own acceptance suite has already named. What still holds is
- * that every scenario here was watched failing - undefined, for every step this class defines -
- * before this class existed, and run and seen to pass against the real implementation
- * afterwards, not merely written and assumed correct.
+ * <p>Written after {@code Shell.submitGlobal}/{@code GlobalCommand}/{@code GlobalsCommand} already
+ * dispatch for real: the same deviation from the "written first" discipline every recent story's
+ * own acceptance suite has already named. What still holds is that every scenario here was watched
+ * failing - undefined, for every step this class defines - before this class existed, and run and
+ * seen to pass against the real implementation afterward, not merely written and assumed correct.
  */
 public class DeclareAndAssignGlobalsSteps {
 
@@ -108,8 +107,8 @@ public class DeclareAndAssignGlobalsSteps {
         // FireRulesSteps) already issued its own follow-up /fire, overwriting it with a
         // RulesFired. The FireFailed this step needs is still the most recent one of its kind.
         Outcome.FireFailed failed = fixture.lastOutcomeOfType(Outcome.FireFailed.class);
-        // TextRenderer, not Outcome, carries this wording (D-16: text is assembled at render
-        // time) - the same layering QueryCommand's own rendering already respects.
+        // TextRenderer, not Outcome, carries this wording (text is assembled at render time) - the
+        // same layering QueryCommand's own rendering already respects.
         String rendered = TextRenderer.render(failed,
                 new TextRenderer.Options(false, false, TextRenderer.DEFAULT_TABLE_WIDTH)).orElseThrow();
         assertThat(rendered).contains("re-insert").contains("/update");

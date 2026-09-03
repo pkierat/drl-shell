@@ -9,10 +9,10 @@ import org.junit.jupiter.api.Test;
 import org.kie.api.definition.rule.Rule;
 
 /**
- * Pins C-9: whether a rule with no name compiles, and what a generated name may safely
- * contain (US-08 task T3). A characterization test of Drools, not of this project's code,
- * for the same reason the rest of {@code engine/} is: {@code T3}'s anonymous-rule scheme
- * depends on both findings and must be revisited if a Drools upgrade changes either.
+ * Pins whether a rule with no name compiles, and what a generated name may safely contain. A
+ * characterization test of Drools, not of this project's code, for the same reason the rest of
+ * {@code engine/} is: the anonymous-rule scheme depends on both findings and must be revisited if a
+ * Drools upgrade changes either.
  */
 class AnonymousRuleNameContractTest {
 
@@ -98,7 +98,7 @@ class AnonymousRuleNameContractTest {
                             + "pattern binding everywhere else in DRL. An earlier draft of "
                             + "solution-design.adoc assumed '$' could not start a bare "
                             + "identifier; it can. The anonymous-name scheme therefore rests "
-                            + "on the same convention D-10 already accepts for ad-hoc "
+                            + "on the same convention already accepted for ad-hoc "
                             + "queries, not on a grammar guarantee")
                     .isEmpty();
             assertThat(ruleNames(bare)).containsExactly("$anon$1");

@@ -93,3 +93,12 @@ which is why five milestones of installing and removing rules never met it.
 Six commands reached it, including an ordinary `global` declaration, which reaches it only
 because declaring a global rewrites every active query resource. All are closed by one
 unconditional zero-bound fire at the top of every install.
+
+=== Acceptance coverage
+
+Notes from `define-named-queries.feature` on what that feature file does and does not transcribe. "Here" and "below"
+refer to the feature file.
+
+* 2026-08-30 (see that file's own two NOTEs splitting off Tab completion, US-33 (not built), and named-query invocation, US-23 (built - see features/run-named-queries.feature)).
+* The abstract "I enter a complete \"query ... end\" block" step carries a concrete docstring, the same shape DefineFunctionsSteps' own "I enter a complete DRL function declaration:" already established for US-09.
+

@@ -8,15 +8,13 @@ import org.junit.jupiter.api.Test;
 import org.kie.api.definition.type.FactType;
 
 /**
- * Pins the two platform facts `US-09` (and the M5 milestone plan) rest on: a DRL function
- * crosses resources exactly like an import - `C-1` does not reach it - and, unlike an import,
- * it cannot see a global under any arrangement, which is why `D-3`'s preamble narrows to
- * exclude function resources entirely (`docs/tasks/M5/milestone-a-complete-rule-language.adoc`
- * `<<d3-correction>>`).
+ * Pins the two platform facts a function rests on: a DRL function crosses resources exactly like an
+ * import - and, unlike an import, it cannot see a global under any arrangement, which is why the
+ * preamble narrows to exclude function resources entirely.
  *
- * <p>Asserts Drools' behaviour, not this project's - the regression suite for the next engine
- * upgrade. When one of these fails, the engine has changed and `D-3`/`US-09`'s own task plan
- * need revisiting; do not adjust the assertion to make it pass.
+ * <p>Asserts Drools' behavior, not this project's - the regression suite for the next engine
+ * upgrade. When one of these fails, the engine has changed and the preamble design needs
+ * revisiting; do not adjust the assertion to make it pass.
  */
 class FunctionContractTest {
 
@@ -25,7 +23,7 @@ class FunctionContractTest {
             "package shell;\nfunction int twice(int n) { return n * 2; }\n";
 
     @Nested
-    @DisplayName("a function crosses resources like an import - C-1 does not reach it")
+    @DisplayName("a function crosses resources like an import - the sibling-global limit does not reach it")
     class CrossesResources {
 
         @Test
@@ -111,7 +109,7 @@ class FunctionContractTest {
     }
 
     @Nested
-    @DisplayName("D-3's correction: a function body cannot reference a global, preamble or not")
+    @DisplayName("a function body cannot reference a global, preamble or not")
     class CannotSeeAGlobal {
 
         @Test
@@ -147,8 +145,7 @@ class FunctionContractTest {
     }
 
     @Nested
-    @DisplayName("redefining a function: safe, but not quiet in the way US-09's amended "
-            + "scenario now states precisely")
+    @DisplayName("redefining a function: safe, but not quiet in the way the amended scenario now states precisely")
     class Redefinition {
 
         @Test
@@ -177,8 +174,8 @@ class FunctionContractTest {
         }
 
         @Test
-        @DisplayName("a fact matched for the first time AFTER the redefinition uses the new behaviour")
-        void newlyMatchedFactUsesNewBehaviour() {
+        @DisplayName("a fact matched for the first time AFTER the redefinition uses the new behavior")
+        void newlyMatchedFactUsesNewBehavior() {
             try (RuleBase ruleBase = new RuleBase()) {
                 ruleBase.add(path(1), FUNCTION_TWICE);
                 ruleBase.add(path(2), DECLARE_NUM);
@@ -191,11 +188,11 @@ class FunctionContractTest {
                 insertNum(ruleBase, 7);
                 ruleBase.session().fireAllRules();
 
-                boolean sawNewBehaviour = ruleBase.session().getObjects().stream()
+                boolean sawNewBehavior = ruleBase.session().getObjects().stream()
                         .filter(java.util.concurrent.atomic.AtomicInteger.class::isInstance)
                         .map(java.util.concurrent.atomic.AtomicInteger.class::cast)
                         .anyMatch(value -> value.get() == 700);
-                assertThat(sawNewBehaviour)
+                assertThat(sawNewBehavior)
                         .as("a fact matched for the first time after redefinition sees twice(7) == 700")
                         .isTrue();
             }

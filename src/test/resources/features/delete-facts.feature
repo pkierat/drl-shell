@@ -1,29 +1,5 @@
-# Acceptance criteria transcribed from docs/user-stories.adoc, US-18 (as amended by task T1,
-# docs/tasks/M2/us-18.adoc).
-#
-# The story's own "Delete by fact handle id" scenario asks that "the id is not reused" - proven
-# below not by inspecting FactHandleRegistry directly (this suite drives Shell.execute only,
-# D-7) but by inserting again after the delete and confirming the new fact gets a fresh id
-# rather than the one just freed.
-#
-# Two scenarios below are not in the story's own Gherkin: "one bad id among several rejects the
-# whole batch" and "--all preserves every definition". Both are task T5's own regression
-# coverage (docs/tasks/M2/us-18.adoc), the direct US-18 analogue of insert-facts.feature's own
-# "one bad value in a multi-insert rejects all of them".
-#
-# "Reject a handle whose fact a rule's consequence retracted" is the story's own "Reject an
-# unknown handle" scenario applied to the case its wording covers and its only instance did not:
-# an id "that is not live" because a rule deleted the fact, rather than one never assigned. That
-# path threw a raw NullPointerException out of FactCodec and terminated the shell. Found driving
-# the shaded jar while building D-22; fixed as its own change.
-#
-# The two "Deleting everything ..." scenarios below sharpen the story's own "Delete everything"
-# scenario - "working memory is emptied and the number of retracted facts is reported" - against
-# the two states in which /delete --all got both halves wrong, because it treated
-# FactHandleRegistry rather than the session as the authority on what is in working memory: a
-# registry entry whose fact a consequence retracted was counted as retracted, and a fact a
-# consequence inserted was neither counted nor deleted. Same change as the two rejection
-# scenarios above, same root cause.
+# Acceptance criteria for US-18, transcribed from its story file under docs/stories/.
+
 Feature: Delete a fact
   As a rule author I want to retract a fact, so that I can check that rules stop matching once
   the fact is gone.

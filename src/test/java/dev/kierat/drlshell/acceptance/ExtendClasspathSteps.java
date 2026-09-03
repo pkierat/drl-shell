@@ -17,22 +17,22 @@ import dev.kierat.drlshell.fixtures.CompiledClasses;
 import dev.kierat.drlshell.render.TextRenderer;
 
 /**
- * Steps for {@code features/extend-classpath.feature} (US-04, task T7).
+ * Steps for {@code features/extend-classpath.feature}.
  *
  * <p>Reuses {@code InsertFactsSteps}' {@code "I type {string}"} step. Everything else is this
- * story's own, for one reason: every class these scenarios resolve must be compiled at test
- * time into a scenario-scoped temporary directory. A fixture class under {@code
- * src/test/java} is already visible to the parent classloader every {@code SessionClassLoader}
- * delegates to, so it would resolve whether or not this story's {@code C-17} fix exists - the
- * scenarios would pass against no implementation at all. See {@link CompiledClasses}.
+ * story's own, for one reason: every class these scenarios resolve must be compiled at test time
+ * into a scenario-scoped temporary directory. A fixture class under {@code src/test/java} is
+ * already visible to the parent classloader every {@code SessionClassLoader} delegates to, so it
+ * would resolve whether or not the classloader fix exists - the scenarios would pass against no
+ * implementation at all. See {@link CompiledClasses}.
  *
- * <p>Written and watched failing - undefined, for every step this class defines - before any
- * of US-04's production tasks existed (P-2).
+ * <p>Written and watched failing - undefined, for every step this class defines - before any of the
+ * production code existed.
  *
  * <p>{@code "working memory is preserved"} is deliberately <em>not</em> defined here:
  * {@code DropSnippetSteps} already owns it, asserting exactly what this story means by it, and
- * cucumber's glue is one flat namespace - a second definition of the same text does not
- * shadow, it breaks the whole suite's glue loading.
+ * cucumber's glue is one flat namespace - a second definition of the same text does not shadow, it
+ * breaks the whole suite's glue loading.
  */
 public class ExtendClasspathSteps {
 
@@ -161,8 +161,8 @@ public class ExtendClasspathSteps {
 
     @Then("types on that path become importable")
     public void typesOnThatPathBecomeImportable() {
-        // US-06 owns `import`; what US-04 fixes is that the type is resolvable in DRL at all
-        // (C-17). Proved here by its fully-qualified name - see US-04's own NOTE.
+        // The `import` command belongs to another story; what extending the classpath fixes is that
+        // the type is resolvable in DRL at all . Proved here by its fully-qualified name.
         fixture.submit("""
                 rule "big order"
                 when
@@ -227,14 +227,14 @@ public class ExtendClasspathSteps {
                 end
                 """);
         assertThat(fixture.lastOutcome())
-                .as("C-18: the poisoned entry must never have reached the live rule base")
+                .as("the poisoned entry must never have reached the live rule base")
                 .isInstanceOf(Outcome.Defined.class);
     }
 
     @Then("the shell says that starting a fresh session is the way to take the entry anyway")
     public void theShellNamesTheEscapeHatch() {
         Outcome.ClasspathRejected rejected = fixture.lastOutcomeOfType(Outcome.ClasspathRejected.class);
-        // US-03: /reset is the escape hatch now that it exists - see TextRenderer.
+        // /reset is the escape hatch now that it exists - see TextRenderer.
         assertThat(TextRenderer.render(rejected, PLAIN).orElseThrow())
                 .contains("/reset");
     }

@@ -12,7 +12,7 @@ import dev.kierat.drlshell.Outcome;
 import dev.kierat.drlshell.render.TextRenderer;
 
 /**
- * Steps for {@code features/configure-the-shell.feature} (US-11a).
+ * Steps for {@code features/configure-the-shell.feature}.
  *
  * <p>Reuses {@code InsertFactsSteps}' {@code "I type {string}"} step - none of this story's own
  * four scenarios needs a step of its own to submit a line.
@@ -84,7 +84,7 @@ public class ConfigureTheShellSteps {
         assertThat(fixture.lastOutcome()).isEqualTo(new Outcome.UnknownSetting("bogus",
                 List.of("table.max-width", "package", "fire.stack-trace")));
 
-        // The story's own "an error", never suppressed by --quiet (P-7) - UnknownCommand's own
+        // The story's own "an error", never suppressed by --quiet - UnknownCommand's own
         // treatment, checked directly against TextRenderer since ShellFixture never renders.
         String rendered = TextRenderer.render(fixture.lastOutcome(),
                 new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH)).orElseThrow();

@@ -1,8 +1,5 @@
-# Acceptance criteria transcribed from docs/user-stories.adoc, US-11.
-#
-# "Unassigned global at fire time" also proves the milestone plan's own <<unassigned>> finding
-# (docs/tasks/M5/milestone-a-complete-rule-language.adoc): the failed activation is consumed, so
-# assigning the global afterwards and firing again does not silently report 0 without saying why.
+# Acceptance criteria for US-11, transcribed from its story file under docs/stories/.
+
 Feature: Declare and assign globals
   As a rule author I want to declare globals and give them values from the shell, so that I can
   exercise rules that collect results or call out to a collaborator.

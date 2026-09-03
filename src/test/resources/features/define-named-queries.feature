@@ -1,10 +1,5 @@
-# Acceptance criteria transcribed verbatim from docs/user-stories.adoc, US-10, as amended
-# 2026-08-30 (see that file's own two NOTEs splitting off Tab completion, US-33 (not built), and
-# named-query invocation, US-23 (built - see features/run-named-queries.feature)).
-#
-# The abstract "I enter a complete \"query ... end\" block" step carries a concrete docstring,
-# the same shape DefineFunctionsSteps' own "I enter a complete DRL function declaration:"
-# already established for US-09.
+# Acceptance criteria for US-10, transcribed from its story file under docs/stories/.
+
 Feature: Define named queries
   As a rule author I want to define named queries, so that I can re-run the same
   interrogation of working memory as facts change.

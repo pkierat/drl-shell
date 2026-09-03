@@ -21,8 +21,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * {@code US-34}: {@link HistoryPersistence}'s own resolution logic (task T1, no filesystem, no
- * JLine) and its real file behaviour (task T2, a real temp file and a real, dumb-terminal
+ * {@link HistoryPersistence}'s own resolution logic (no filesystem, no JLine) and its real file
+ * behavior (a real temp file and a real, dumb-terminal
  * {@link LineReader} - the same rig {@code InteractiveDriverTest} already uses).
  */
 class HistoryPersistenceTest {
@@ -80,7 +80,7 @@ class HistoryPersistenceTest {
     }
 
     @Nested
-    @DisplayName("File behaviour: a real temp file, a real dumb-terminal LineReader")
+    @DisplayName("File behavior: a real temp file, a real dumb-terminal LineReader")
     class Persistence {
 
         @TempDir

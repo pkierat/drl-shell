@@ -11,11 +11,10 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 /**
- * {@code ScriptRunner} is the replay primitive US-30 builds ahead of US-35 reusing it
- * (`docs/tasks/M6/us-30.adoc` task T4). Driven against a real {@link Shell}, the same
- * discipline {@code ShellTest} already follows for {@code Shell.execute} itself - assertions
- * are on {@link ScriptRunner.Result} and on {@code Shell.factType}, never on internals
- * neither class exposes.
+ * {@code ScriptRunner} is the replay primitive /open builds ahead of script mode reusing it .
+ * Driven against a real {@link Shell}, the same discipline {@code ShellTest} already follows for
+ * {@code Shell.execute} itself - assertions are on {@link ScriptRunner.Result} and on {@code
+ * Shell.factType}, never on internals neither class exposes.
  */
 class ScriptRunnerTest {
 
@@ -27,7 +26,7 @@ class ScriptRunnerTest {
     }
 
     @Test
-    @DisplayName("T4's own first failing test: a three-line declare block counts as one "
+    @DisplayName("a three-line declare block counts as one "
             + "succeeded definition, and the type is actually registered")
     void aMultiLineDefinitionCountsAsOneSuccess() {
         ScriptRunner.Result result = ScriptRunner.run(
@@ -107,7 +106,7 @@ class ScriptRunnerTest {
     }
 
     @Test
-    @DisplayName("post-M9 review T7: a confirmation left pending by the last /command at end "
+    @DisplayName("a confirmation left pending by the last /command at end "
             + "of input is cancelled, never reported as an unterminated definition - the "
             + "/command's own outcome already ran, correctly, and is left uncounted like any "
             + "other command line")
@@ -128,9 +127,9 @@ class ScriptRunnerTest {
     }
 
     @Test
-    @DisplayName("post-M8 review S4: a line that is neither a command nor a recognized DRL "
+    @DisplayName("a line that is neither a command nor a recognized DRL "
             + "construct is tallied a failure, not a success - run()'s own two-case check "
-            + "(Rejected/TypeRedefinitionFailed) predates Outcome.isFailure() (M6) and never "
+            + "(Rejected/TypeRedefinitionFailed) predates Outcome.isFailure() and never "
             + "took it on, so every other isFailure()-true outcome, including NotADefinition, "
             + "fell through to succeeded++")
     void aLineThatIsNeitherACommandNorADefinitionIsTalliedAsFailed() {
@@ -150,11 +149,11 @@ class ScriptRunnerTest {
     }
 
     @Nested
-    @DisplayName("replay (US-35, task T3) - additive to run(), never changes it")
+    @DisplayName("replay - additive to run(), never changes it")
     class Replay {
 
         @Test
-        @DisplayName("T3's own first failing test: a handler that always stops sees exactly "
+        @DisplayName("a handler that always stops sees exactly "
                 + "one unit, and nothing after it ran")
         void aHandlerThatStopsSeesExactlyOneUnit() {
             List<Outcome> seen = new ArrayList<>();
@@ -222,7 +221,7 @@ class ScriptRunnerTest {
         }
 
         @Test
-        @DisplayName("post-M9 review T7: replay's own end-of-input check has the identical "
+        @DisplayName("replay's own end-of-input check has the identical "
                 + "fix - a trailing confirmation is cancelled, not reported as an unterminated "
                 + "definition")
         void replayDoesNotReportATrailingConfirmationAsAnUnterminatedDefinition() {
@@ -245,7 +244,7 @@ class ScriptRunnerTest {
         }
 
         @Test
-        @DisplayName("run() itself is unchanged by this task - US-30's own suite still passes")
+        @DisplayName("run() itself is unchanged - its own suite still passes")
         void runItselfStillWorksUnchanged() {
             ScriptRunner.Result result = ScriptRunner.run(
                     List.of("declare Person", "    age : int", "end"), shell::execute, shell::isPending);

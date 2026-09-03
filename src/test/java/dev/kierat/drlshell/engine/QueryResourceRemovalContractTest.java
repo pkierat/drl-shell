@@ -9,26 +9,25 @@ import org.junit.jupiter.api.Test;
 import org.kie.api.definition.type.FactType;
 
 /**
- * Pins {@code C-23}: <b>a query resource added to a {@code KieBase} while the live session
- * holds un-propagated inserts can never be removed again.</b> Removing it throws a raw
+ * Pins <b>a query resource added to a {@code KieBase} while the live session holds un-propagated
+ * inserts can never be removed again.</b> Removing it throws a raw
  * {@code NullPointerException} out of {@code drools-core} -
  * {@code EagerPhreakBuilder$Remove.removeExistingPaths}, on
  * {@code SegmentMemory$SegmentPrototype.getNodesInSegment()} returning {@code null} - past every
  * guard this shell has.
  *
- * <p>Asserts Drools' behaviour, not this project's - {@link ImportContractTest}'s and
- * {@link GlobalContractTest}'s own discipline. The shell closes this by flushing propagation
- * before every resource install ({@code RuleBase.flushPropagation}); that closure is proven
- * separately, at the {@code Shell} level, by {@code ShellTest}'s own {@code PropagationFlush}
- * class. This file exists only to pin what the engine does when nothing stops it, so that a
- * Drools upgrade which fixes it is noticed rather than silently relied on.
+ * <p>Asserts Drools' behavior, not this project's - {@link ImportContractTest}'s and
+ * {@link GlobalContractTest}'s own discipline. The shell closes this by flushing propagation before
+ * every resource install ({@code RuleBase.flushPropagation}); that closure is proven separately, at
+ * the {@code Shell} level, by {@code ShellTest}'s own {@code PropagationFlush} class. This file
+ * exists only to pin what the engine does when nothing stops it, so that a Drools upgrade which
+ * fixes it is noticed rather than silently relied on.
  *
- * <p><b>Three things here are the whole finding, and each is a separate test below.</b> The
- * damage is done at <em>add</em> time, not removal time: the identical bound-0 flush that
- * prevents it entirely when run before the add repairs nothing at all when run before the
- * remove. And a <em>rule</em> resource in the byte-for-byte identical position removes cleanly -
- * this is specific to a query, which is why five milestones of installing and removing rules
- * never met it.
+ * <p><b>Three things here are the whole finding, and each is a separate test below.</b> The damage
+ * is done at <em>add</em> time, not removal time: the identical bound-0 flush that prevents it
+ * entirely when run before the add repairs nothing at all when run before the remove. And a
+ * <em>rule</em> resource in the byte-for-byte identical position removes cleanly - this is specific
+ * to a query, which is why five milestones of installing and removing rules never met it.
  */
 class QueryResourceRemovalContractTest {
 

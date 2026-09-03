@@ -1,6 +1,5 @@
-# Acceptance criteria transcribed from docs/user-stories.adoc, US-27 (as amended by task T1,
-# docs/tasks/M3/us-27.adoc - the original "Drop a type still in use" scenario is now two:
-# "Drop a type with live facts" and "Drop a definition another definition depends on").
+# Acceptance criteria for US-27, transcribed from its story file under docs/stories/.
+
 Feature: Drop a snippet
   As a rule author I want to remove a definition, so that I can eliminate a rule from the
   scenario without resetting the whole session.

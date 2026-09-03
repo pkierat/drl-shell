@@ -18,17 +18,17 @@ import dev.kierat.drlshell.fixtures.CompiledClasses;
 import dev.kierat.drlshell.render.TextRenderer;
 
 /**
- * Steps for {@code features/add-imports.feature} (US-06, task T9), and for
- * {@code redefine-fact-type.feature}'s two amended import scenarios (US-14).
+ * Steps for {@code features/add-imports.feature}, and for
+ * {@code redefine-fact-type.feature}'s two amended import scenarios.
  *
- * <p>Reuses {@code InsertFactsSteps}' {@code "I type {string}"} step. The classes these
- * scenarios import are compiled at test time into a scenario-scoped temporary directory and
- * added with a real {@code /classpath add} - a fixture class under {@code src/test/java} is
- * already visible to the parent classloader, so importing one would prove nothing about
- * resolution. Same discipline, and the same reason, as {@code ExtendClasspathSteps}.
+ * <p>Reuses {@code InsertFactsSteps}' {@code "I type {string}"} step. The classes these scenarios
+ * import are compiled at test time into a scenario-scoped temporary directory and added with a real
+ * {@code /classpath add} - a fixture class under {@code src/test/java} is already visible to the
+ * parent classloader, so importing one would prove nothing about resolution. Same discipline, and
+ * the same reason, as {@code ExtendClasspathSteps}.
  *
- * <p>Written and watched failing - undefined, for every step this class defines - before any
- * of US-06's production tasks existed (P-2).
+ * <p>Written and watched failing - undefined, for every step this class defines - before any of the
+ * production code existed.
  */
 public class AddImportsSteps {
 
@@ -116,7 +116,8 @@ public class AddImportsSteps {
 
     @Then("{string} resolves in subsequent patterns")
     public void resolvesInSubsequentPatterns(String simpleName) {
-        // The point of the story, and what distinguishes it from US-04: the SIMPLE name.
+        // The point of the story, and what distinguishes it from extending the classpath: the
+        // SIMPLE name.
         fixture.submit("""
                 rule "big order"
                 when
@@ -198,7 +199,7 @@ public class AddImportsSteps {
                 .isInstanceOf(Outcome.Defined.class);
     }
 
-    // ------------------------------------------------------------- US-06's "ordinary snippet"
+    // ------------------------------------------------------------- an ordinary snippet
 
     @Then("the import is listed as a snippet of kind import")
     public void theImportIsListedAsASnippetOfKindImport() {
@@ -232,7 +233,7 @@ public class AddImportsSteps {
                 dropped -> assertThat(dropped.kind()).isEqualTo(SnippetKind.IMPORT));
     }
 
-    // ------------------------------------------------------------------ US-14, as amended (C-20)
+    // ------------------------------------------------------------------ redefinition, as amended
 
     @Then("the import is recorded again, superseding the earlier snippet")
     public void theImportIsRecordedAgainSupersedingTheEarlier() {

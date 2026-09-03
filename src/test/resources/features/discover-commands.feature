@@ -1,10 +1,5 @@
-# Acceptance criteria transcribed from docs/user-stories.adoc, US-05 (as amended by task T1,
-# docs/tasks/M3/us-05.adoc).
-#
-# One scenario below is not in the story's own Gherkin: "--quiet does not suppress the unknown
-# command error". It is task T6's own regression coverage (docs/tasks/M3/us-05.adoc), proving
-# P-7's "--quiet suppresses confirmations; it MUST NOT suppress errors" for the one Outcome
-# this story adds that is an error, not a confirmation.
+# Acceptance criteria for US-05, transcribed from its story file under docs/stories/.
+
 Feature: Discover the available commands
   As a rule author I want built-in help, so that I can learn the command set without leaving
   the terminal.

@@ -284,3 +284,13 @@ suspicious; the wrong answer was caught only because a shell-level test built on
 build is not a measurement of anything the live path does, and the characterization test now pins
 the discrepancy in the same file as the live measurements so the cheap probe cannot be repeated
 without contradiction.
+
+=== Acceptance coverage
+
+Notes from `redefine-fact-type.feature` on what that feature file does and does not transcribe. "Here" and "below"
+refer to the feature file.
+
+* story's own NOTEs, and for the retirement that replaced "A broken redefinition still costs the facts of that type" with "A broken redefinition costs nothing").
+* Only US-14's *type* half is transcribed here, plus "Redefine an import", which US-06 made implementable. "Redefine a rule" already shipped with US-08 (define-rules.feature); "History is retained" is SnippetStore's own existing bookkeeping, unrelated to working memory.
+* "The two builds disagree" is deliberately not transcribed here. It is still in user-stories.adoc, on purpose - solution-design.adoc's D-5 keeps the narrowed deviation coded and reachable in principle, not deleted on the strength of an assumption. But's own spike could not reproduce a disagreement between the candidate probe and the live build for a plain `declare` with no globals involved (the one confirmed phase-1-vs-phase-2 gap, C-5's own, needs two resources added to a live container at different times - a single content-overlay redefinition never does that). The story's own stated honesty requirement - "a test must prove the two builds agree" - is met instead by RuleBaseTest's RedefinitionProbe suite.
+

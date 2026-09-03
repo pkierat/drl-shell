@@ -10,17 +10,17 @@ import dev.kierat.drlshell.Outcome;
 import dev.kierat.drlshell.engine.RuleBase;
 
 /**
- * T6: turns {@code RuleBase.BuildFailure} - raw engine coordinates, by that class's own
- * design - into an {@code Outcome.Diagnostic} located in the text the user actually typed.
- * The fixture values below are not invented: they mirror the exact line/column pairs
- * {@code RuleBaseTest} independently verified the engine (and {@code RuleBase}'s own C-7
- * pre-check) actually produce, so this test is pinned to observed behaviour, not a guess.
+ * turns {@code RuleBase.BuildFailure} - raw engine coordinates, by that class's own design - into
+ * an {@code Outcome.Diagnostic} located in the text the user actually typed. The fixture values
+ * below are not invented: they mirror the exact line/column pairs
+ * {@code RuleBaseTest} independently verified the engine (and {@code RuleBase}'s own extends-clause
+ * pre-check) actually produce, so this test is pinned to observed behavior, not a guess.
  */
 class DiagnosticMapperTest {
 
     @Test
     @DisplayName("a Message-based failure's line is translated by subtracting the preamble's "
-            + "line count (C-4); its path resolves through ResourceNamer's short form, since "
+            + "line count; its path resolves through ResourceNamer's short form, since "
             + "that is what Message.getPath() actually reports")
     void translatesAMessageBasedFailureByThePreambleCount() {
         // Mirrors RuleBaseTest's "Persn" fixture: package (1 line) + this text, engine
@@ -41,7 +41,7 @@ class DiagnosticMapperTest {
     }
 
     @Test
-    @DisplayName("RuleBase's manufactured C-7 diagnostic reports line 1 when the user typed "
+    @DisplayName("the manufactured extends-clause diagnostic reports line 1 when the user typed "
             + "the bad text on line 1, with a two-line preamble in the resource - and its "
             + "column, unlike a Message-based failure's, survives the translation intact")
     void translatesTheManufacturedSupertypeDiagnostic() {
@@ -90,7 +90,7 @@ class DiagnosticMapperTest {
     }
 
     @Test
-    @DisplayName("post-M9 review T14: an empty path - RuleBase.probeContent's own "
+    @DisplayName("an empty path - RuleBase.probeContent's own "
             + "internal-error fallback, which blames no one resource when the whole candidate "
             + "build itself threw - degrades to an unlocated diagnostic instead of throwing, "
             + "unlike a genuinely unrecognized non-empty path above")
@@ -108,7 +108,7 @@ class DiagnosticMapperTest {
     }
 
     @Test
-    @DisplayName("mapAgainstSnippet (US-11): a failure against a candidate rewrite reads the "
+    @DisplayName("mapAgainstSnippet: a failure against a candidate rewrite reads the "
             + "currently active snippet's own text and reports its real, already-installed id - "
             + "never a phantom candidate id nobody could look up")
     void mapAgainstSnippetReadsTheGivenSnippetsOwnTextAndRealId() {

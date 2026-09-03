@@ -18,19 +18,19 @@ import javax.tools.StandardJavaFileManager;
 import javax.tools.ToolProvider;
 
 /**
- * Compiles a Java source into a directory - or a jar - that the test JVM's own classpath does
- * not contain.
+ * Compiles a Java source into a directory - or a jar - that the test JVM's own classpath does not
+ * contain.
  *
- * <p>This exists because every US-04 assertion is otherwise vacuous. The story is that a type
- * reachable only through the <em>session</em> classpath becomes nameable in DRL (C-17); a
- * fixture class living in {@code src/test/java} is already visible to the parent classloader
- * every {@code SessionClassLoader} delegates to, so it would resolve identically whether or
- * not C-17's fix is present. Only a class compiled somewhere the test JVM has never looked
- * can tell the two apart.
+ * <p>This exists because every classpath assertion is otherwise vacuous. The story is that a type
+ * reachable only through the <em>session</em> classpath becomes nameable in DRL; a fixture class
+ * living in {@code src/test/java} is already visible to the parent classloader every {@code
+ * SessionClassLoader} delegates to, so it would resolve identically whether or not the classloader
+ * fix is present. Only a class compiled somewhere the test JVM has never looked can tell the two
+ * apart.
  *
  * <p>Uses {@code javax.tools} rather than shipping pre-compiled bytes: the class files stay
- * readable as source, and they are compiled by the same JDK that runs the test, so they can
- * never be stale against the {@code maven.compiler.release} the project targets.
+ * readable as source, and they are compiled by the same JDK that runs the test, so they can never
+ * be stale against the {@code maven.compiler.release} the project targets.
  */
 public final class CompiledClasses {
 

@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * {@code ScriptDriver} (US-35, `docs/tasks/M6/us-35.adoc` task T5) - driven against a real
+ * {@code ScriptDriver} - driven against a real
  * {@link Shell}, streams captured through in-memory {@link StringWriter}s rather than the
  * real process streams `ShadedJarIT`'s own subprocess-level tests exercise; this class
  * proves the driver's own logic (stop/continue, stream routing, confirmation refusal),
@@ -36,7 +36,7 @@ class ScriptDriverTest {
     }
 
     @Test
-    @DisplayName("T5's own first failing test: a failing line's message reaches stderr, "
+    @DisplayName("a failing line's message reaches stderr, "
             + "nothing from a later line reaches either stream, and run() returns non-zero")
     void aFailureStopsExecutionAndReachesStderrOnly() {
         ScriptDriver driver = new ScriptDriver(shell, "scenario.dsh", List.of(
@@ -77,9 +77,8 @@ class ScriptDriverTest {
     }
 
     @Test
-    @DisplayName("US-35's own \"Interactive-only commands degrade cleanly\": a script using "
-            + "/edit is skipped with a warning, not treated as a failure, and the rest of the "
-            + "script keeps running with no --keep-going needed")
+    @DisplayName("interactive-only commands degrade cleanly: a script using /edit is skipped with a warning, not treated "
+            + "as a failure, and the rest of the script keeps running with no --keep-going needed")
     void interactiveOnlyCommandDegradesCleanlyInAScript() {
         ScriptDriver driver = new ScriptDriver(shell, "scenario.dsh", List.of(
                 "/edit",
@@ -113,8 +112,8 @@ class ScriptDriverTest {
     }
 
     @Test
-    @DisplayName("R5: /set table.max-width takes effect immediately in script mode, not only "
-            + "interactively - the very next rendered line honours it")
+    @DisplayName("/set table.max-width takes effect immediately in script mode, not only "
+            + "interactively - the very next rendered line honors it")
     void setTableMaxWidthTakesEffectImmediatelyInScriptMode() {
         String wideValue = "A".repeat(120);
         ScriptDriver driver = new ScriptDriver(shell, "scenario.dsh", List.of(

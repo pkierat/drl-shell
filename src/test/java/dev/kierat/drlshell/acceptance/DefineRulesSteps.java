@@ -10,16 +10,16 @@ import io.cucumber.java.en.When;
 import org.kie.api.definition.type.FactType;
 
 /**
- * Steps for {@code features/define-rules.feature} (US-08, task T9).
+ * Steps for {@code features/define-rules.feature}.
  *
- * <p>Reuses {@link DeclareFactTypesSteps}' {@code "a type {string} has already been
- * declared:"} and {@code "I enter a complete {string} block:"} steps (US-07, task T10) -
- * both are generic over the construct they submit, so declaring "rule" a second time here
- * would be a duplicate step definition, not a new one.
+ * <p>Reuses {@link DeclareFactTypesSteps}' {@code "a type {string} has already been declared:"} and
+ * {@code "I enter a complete {string} block:"} steps - both are generic over the construct they
+ * submit, so declaring "rule" a second time here would be a duplicate step definition, not a new
+ * one.
  *
  * <p>Written before {@code Shell} dispatches {@code RULE} snippets anywhere past
- * {@code Outcome.NoOp} (task T5) - every scenario here is expected to fail for that reason
- * until T2 through T8 land, per P-2.
+ * {@code Outcome.NoOp} - every scenario here is expected to fail for that reason until the
+ * production code lands.
  */
 public class DefineRulesSteps {
 
@@ -105,14 +105,14 @@ public class DefineRulesSteps {
     @Then("all facts remain in working memory")
     public void allFactsRemainInWorkingMemory() {
         assertThat(fixture.factCount())
-                .as("redefining a rule must not disturb working memory (US-14)")
+                .as("redefining a rule must not disturb working memory")
                 .isEqualTo(1);
     }
 
     @Then("the declared type is unchanged")
     public void theDeclaredTypeIsUnchanged() {
         assertThat(fixture.shell().factType("Person").getFactClass().isInstance(fixture.lastInsertedFact()))
-                .as("the fact inserted under the old rule must still be a Person (C-2): "
+                .as("the fact inserted under the old rule must still be a Person: "
                         + "redefining a rule must never regenerate the declared type")
                 .isTrue();
     }
@@ -132,7 +132,7 @@ public class DefineRulesSteps {
     @Then("the previously declared type is unaffected")
     public void thePreviouslyDeclaredTypeIsUnaffected() {
         assertThat(fixture.shell().factType("Person"))
-                .as("a rejected rule must not disturb an earlier, unrelated declaration (P-6)")
+                .as("a rejected rule must not disturb an earlier, unrelated declaration")
                 .isNotNull();
     }
 }

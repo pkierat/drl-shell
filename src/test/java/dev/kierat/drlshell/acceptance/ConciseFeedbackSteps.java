@@ -11,7 +11,7 @@ import dev.kierat.drlshell.Outcome;
 import dev.kierat.drlshell.render.TextRenderer;
 
 /**
- * Steps for {@code features/concise-feedback.feature} (US-36, task T5).
+ * Steps for {@code features/concise-feedback.feature}.
  *
  * <p>Reuses {@code DeclareFactTypesSteps}' {@code "I enter a complete {string} block:"} and
  * {@code "a type {string} has already been declared:"} steps, {@code DefineRulesSteps}' own
@@ -22,7 +22,7 @@ import dev.kierat.drlshell.render.TextRenderer;
  *
  * <p>The channel assertions render {@link #fixture}'s own {@link ShellFixture#lastOutcome()}
  * directly through {@link TextRenderer}, the same seam {@code DiscoverCommandsSteps}' own
- * {@code --quiet} test already uses - {@code Shell.execute} never writes a stream (D-7), so a
+ * {@code --quiet} test already uses - {@code Shell.execute} never writes a stream, so a
  * channel's marker can only be observed by rendering the returned {@code Outcome} explicitly.
  */
 public class ConciseFeedbackSteps {
@@ -91,7 +91,7 @@ public class ConciseFeedbackSteps {
     }
 
     @And("every marker survives with colour disabled")
-    public void everyMarkerSurvivesWithColourDisabled() {
+    public void everyMarkerSurvivesWithColorDisabled() {
         String rendered = TextRenderer.render(fixture.lastOutcome(), PLAIN).orElseThrow();
         assertThat(rendered).as("no ANSI escape sequence").doesNotContain("\u001B[");
     }

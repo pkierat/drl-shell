@@ -13,18 +13,18 @@ import dev.kierat.drlshell.memory.AgendaInspector.FireResult;
 import dev.kierat.drlshell.memory.AgendaInspector.RuleFiring;
 
 /**
- * US-21 task T3. Pins the two {@code kie-api} behaviours {@link AgendaInspector} is built on -
+ * Pins the two {@code kie-api} behaviors {@link AgendaInspector} is built on -
  * {@code fireAllRules(int)}'s returned count, and the {@link
  * org.kie.api.runtime.rule.ConsequenceException} a thrown consequence surfaces as (see {@link
  * AgendaInspector}'s own class Javadoc for the spike that found both) - through the component
  * itself, rather than as a second, separate characterization.
  *
- * <p>Drives {@link RuleBase} directly rather than the {@code engine} package's own
- * package-private {@code SessionFixture} rig - {@code AgendaInspector} lives in {@code memory}
+ * <p>Drives {@link RuleBase} directly rather than the {@code engine} package's own package-private
+ * {@code SessionFixture} rig - {@code AgendaInspector} lives in {@code memory}
  * (solution-design.adoc's own architecture diagram), so its test cannot reach into a
- * package-private test double of a sibling package. {@link RuleBase} is {@code public} exactly
- * so a caller in a different package can drive a real, incrementally-built rule base - the
- * same seam {@code Shell} itself uses.
+ * package-private test double of a sibling package. {@link RuleBase} is {@code public} exactly so a
+ * caller in a different package can drive a real, incrementally-built rule base - the same seam
+ * {@code Shell} itself uses.
  */
 class AgendaInspectorTest {
 
@@ -50,11 +50,11 @@ class AgendaInspectorTest {
     }
 
     @Nested
-    @DisplayName("T3's own first failing test: two eligible rules of different salience")
+    @DisplayName("two eligible rules of different salience")
     class FiringOrder {
 
         @Test
-        @DisplayName("byRule is in firing order, not insertion or definition order (D-2)")
+        @DisplayName("byRule is in firing order, not insertion or definition order")
         void byRuleIsInFiringOrder() throws Exception {
             try (RuleBase ruleBase = new RuleBase()) {
                 addClean(ruleBase, "src/main/resources/shell/declare-person.drl", DECLARE_PERSON);
@@ -109,7 +109,7 @@ class AgendaInspectorTest {
     }
 
     @Nested
-    @DisplayName("bounded firing (P-8)")
+    @DisplayName("bounded firing")
     class BoundedFiring {
 
         @Test
@@ -259,12 +259,12 @@ class AgendaInspectorTest {
     }
 
     @Nested
-    @DisplayName("US-36 T4: rule consequence output is captured, never leaked straight to the "
+    @DisplayName("rule consequence output is captured, never leaked straight to the "
             + "real terminal")
     class ConsequenceOutputCapture {
 
         @Test
-        @DisplayName("T4's own first failing test: a consequence's own println is captured, "
+        @DisplayName("a consequence's own println is captured, "
                 + "not written to the real System.out")
         void printlnIsCapturedNotLeaked() throws Exception {
             try (RuleBase ruleBase = new RuleBase()) {
@@ -301,7 +301,7 @@ class AgendaInspectorTest {
 
         @Test
         @DisplayName("a consequence that writes nothing produces an empty string, not a frame "
-                + "with nothing in it (P-8)")
+                + "with nothing in it")
         void silentConsequenceProducesEmptyOutput() throws Exception {
             try (RuleBase ruleBase = new RuleBase()) {
                 addClean(ruleBase, "src/main/resources/shell/declare-person.drl", DECLARE_PERSON);
@@ -351,8 +351,7 @@ class AgendaInspectorTest {
     }
 
     @Nested
-    @DisplayName("post-M13 review X3/X4: a fire-time failure that is neither a "
-            + "ConsequenceException nor a ConstraintEvaluationException")
+    @DisplayName("a fire-time failure that is neither a ConsequenceException nor a ConstraintEvaluationException")
     class OtherFireTimeFailures {
 
         private static final String THROWING_FUNCTION = """
@@ -366,7 +365,7 @@ class AgendaInspectorTest {
 
         @Test
         @DisplayName("an eval() that throws is Threw, not propagated - and everything that "
-                + "fired first, and everything it printed, is still reported (P-8)")
+                + "fired first, and everything it printed, is still reported")
         void anEvalThatThrowsIsReportedWithWhatAlreadyFired() throws Exception {
             try (RuleBase ruleBase = new RuleBase()) {
                 addClean(ruleBase, "src/main/resources/shell/declare-person.drl", DECLARE_PERSON);

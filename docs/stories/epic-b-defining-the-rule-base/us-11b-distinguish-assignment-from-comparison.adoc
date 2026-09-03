@@ -83,3 +83,13 @@ exactly where a new unescaped `/` would be.
 === Defects found since
 
 The shared value-slot diagnostic named `/insert` on the `/update` path.
+
+=== Acceptance coverage
+
+Notes from `distinguish-assignment-from-comparison.feature` on what that feature file does and does not transcribe. "Here" and "below"
+refer to the feature file.
+
+* , which found the story needed no amendment: its own NOTE already named /facts, /delete and /update's target as the constraint-slot commands, and /insert and /update's value as the value-slot ones).
+* "Both operators in one command" is US-19's own worked example, reused verbatim here rather than re-derived, since this story's own scenario names it as its own regression proof: neither slot's guard may fire on the other's correctly-used operator.
+* "The shell never guesses" is a whole-document invariant, not a single input - proven here as one closing scenario across /insert, /delete and /update rather than as three near-duplicate ones, since duplicating it three times would prove the same thing three times over.
+

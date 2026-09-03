@@ -8,21 +8,21 @@ import io.cucumber.java.en.When;
 import dev.kierat.drlshell.Outcome;
 
 /**
- * Steps for {@code features/drop-a-snippet.feature} (US-27, task T6).
+ * Steps for {@code features/drop-a-snippet.feature}.
  *
  * <p>Reuses {@code InsertFactsSteps}' {@code "I type {string}"} step and {@code
- * DeclareFactTypesSteps}'/{@code DefineRulesSteps}' declaration steps - none of those are
- * this story's own concern to re-implement, the same reuse discipline every prior story's
- * steps in this milestone already document. {@code "I answer {string}"} is a thin wrapper
- * over the same {@code "I type {string}"} step, named for readability at a confirmation
- * scenario's own call site - {@code Shell.execute} treats an answer exactly like any other
- * line, so there is nothing else for this step to do.
+ * DeclareFactTypesSteps}'/{@code DefineRulesSteps}' declaration steps - none of those are this
+ * story's own concern to re-implement, the same reuse discipline every prior story's steps in this
+ * milestone already document. {@code "I answer {string}"} is a thin wrapper over the same {@code "I
+ * type {string}"} step, named for readability at a confirmation scenario's own call site - {@code
+ * Shell.execute} treats an answer exactly like any other line, so there is nothing else for this
+ * step to do.
  *
- * <p>Written after {@code Shell} already dispatches {@code /drop} for real (US-27 tasks
- * T2–T5) - the same deviation from P-2's "written first" discipline every prior acceptance
- * suite already names. What still holds: every scenario below was watched failing -
- * undefined, for every step this class defines - before this class existed, and run and seen
- * to pass against the real implementation afterwards, under both engine profiles.
+ * <p>Written after {@code Shell} already dispatches {@code /drop} for real - the same deviation
+ * from the "written first" discipline every prior acceptance suite already names. What still holds:
+ * every scenario below was watched failing - undefined, for every step this class defines - before
+ * this class existed, and run and seen to pass against the real implementation afterward, under
+ * both engine profiles.
  */
 public class DropSnippetSteps {
 

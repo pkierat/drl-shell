@@ -19,10 +19,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * {@code InteractiveDriver} (US-01, US-02), driven against a real {@link Shell} through an
- * in-memory {@link Terminal} rather than a real one - {@code ShadedJarIT} cannot exercise this
- * class at all, since every subprocess launch there runs non-interactively (US-35's own
- * finding: {@code ProcessBuilder}'s stdin is always a pipe).
+ * {@code InteractiveDriver}, driven against a real {@link Shell} through an in-memory {@link
+ * Terminal} rather than a real one - {@code ShadedJarIT} cannot exercise this class at all, since
+ * every subprocess launch there runs non-interactively - a subprocess's stdin is always a pipe.
  */
 class InteractiveDriverTest {
 
@@ -30,7 +29,7 @@ class InteractiveDriverTest {
     Path tempDir;
 
     @Test
-    @DisplayName("M6 milestone review: a line's own leading indentation reaches Shell.execute "
+    @DisplayName("a line's own leading indentation reaches Shell.execute "
             + "unchanged, and so survives into the stored snippet - seen failing first against "
             + "the pre-fix InteractiveDriver, which called String.strip() before ever calling "
             + "Shell.execute, the milestone plan's own <<m-content>> finding "
@@ -63,11 +62,10 @@ class InteractiveDriverTest {
     }
 
     @Test
-    @DisplayName("US-33 task T6: the prompt gains a pending-work marker after a fact changes, "
-            + "and loses it again once /fire consumes everything - InteractiveDriverTest is "
-            + "this scenario's acceptance proof instead of a Cucumber feature, since the "
-            + "prompt string is InteractiveDriver's own and Shell.execute never returns it "
-            + "(D-7), the same substitution US-34's own persistence scenarios already made")
+    @DisplayName("the prompt gains a pending-work marker after a fact changes, and loses it again once /fire consumes "
+            + "everything - InteractiveDriverTest is this scenario's acceptance proof instead of a Cucumber feature, "
+            + "since the prompt string is InteractiveDriver's own and Shell.execute never returns it - the same "
+            + "substitution the history-persistence scenarios already made")
     void promptGainsAndLosesThePendingWorkMarker() throws Exception {
         // Asserts directly against InteractiveDriver.promptFor(shell) rather than a captured
         // terminal stream: measured while writing this test that a dumb Terminal does not echo
@@ -97,7 +95,7 @@ class InteractiveDriverTest {
     }
 
     @Test
-    @DisplayName("US-31 task T5's own first failing test: a multi-line snippet fed one line at "
+    @DisplayName("a multi-line snippet fed one line at "
             + "a time - the driver's own actual call pattern - mirrors into the bound JLine "
             + "History as exactly one entry, not one per physical line")
     void multiLineSnippetMirrorsAsOneJLineHistoryEntry() throws Exception {
@@ -132,12 +130,11 @@ class InteractiveDriverTest {
     }
 
     @Test
-    @DisplayName("US-34: two independent sessions sharing a persisted history file - "
-            + "the second session's Up-arrow-reachable history holds the first session's own "
-            + "input, verbatim, while the second session's own Shell starts with nothing: no "
-            + "definitions, no facts, only the text of what was typed survives (docs/tasks/M7/"
-            + "us-34.adoc), the acceptance proof this story has instead of a Cucumber feature "
-            + "(nothing about a persisted file surfaces through Shell.execute, D-7)")
+    @DisplayName("two independent sessions sharing a persisted history file - the second session's Up-arrow-reachable "
+            + "history holds the first session's own input, verbatim, while the second session's own Shell starts with "
+            + "nothing: no definitions, no facts, only the text of what was typed survives. This is the acceptance "
+            + "proof for that story instead of a Cucumber feature, since nothing about a persisted file surfaces "
+            + "through Shell.execute")
     void aSecondSessionRecallsTheFirstSessionsInputButNotItsState() throws Exception {
         Path historyFile = tempDir.resolve("history");
         HistoryPersistence persistence = HistoryPersistence.withCap(historyFile, 1000);
@@ -176,7 +173,7 @@ class InteractiveDriverTest {
     }
 
     @Test
-    @DisplayName("US-13 end to end: /edit through a real InteractiveDriver, a real (dumb) "
+    @DisplayName("/edit through a real InteractiveDriver, a real (dumb) "
             + "Terminal and a real subprocess wired in as $EDITOR - no mock of any of the "
             + "three, only the editor command itself is a stand-in for a real one")
     void editThroughTheRealDriverAndARealSubprocessDefinesTheType() throws Exception {
@@ -208,7 +205,7 @@ class InteractiveDriverTest {
     }
 
     @Test
-    @DisplayName("US-21: Ctrl-C during a runaway /fire halts the engine, reports the "
+    @DisplayName("Ctrl-C during a runaway /fire halts the engine, reports the "
             + "interruption and the partial count, and leaves the session usable - a real "
             + "KieSession.halt() from another thread unblocks a real, genuinely looping "
             + "fireAllRules(), no mock of either")

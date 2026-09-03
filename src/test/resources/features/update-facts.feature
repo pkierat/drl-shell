@@ -1,18 +1,5 @@
-# Acceptance criteria transcribed from docs/user-stories.adoc, US-17 (as amended by task T1).
-#
-# The story's own transcript prints a fact's fields with spaces around "=" (a leftover from an
-# earlier draft, per T1's own amendment); the actual, already-tested notation has none. Every
-# assertion below is against the real rendering, not the transcript's own spacing.
-#
-# "Update an immutable fact" uses a fully-qualified record fixture, the same workaround
-# insert-facts.feature already uses for a non-declared type - no import support exists yet
-# (US-06).
-#
-# "Reject a handle whose fact a rule's consequence retracted" is the second half of the story's
-# own "Reject an unknown handle" scenario - the "or has been retracted" half, which had never
-# been exercised. Only the first half ($99, never assigned) was, and the retracted half threw a
-# raw NullPointerException that killed the shell outright. Found driving the shaded jar while
-# building D-22; fixed as its own change.
+# Acceptance criteria for US-17, transcribed from its story file under docs/stories/.
+
 Feature: Update a fact
   As a rule author I want to replace a fact already in working memory, so that I can watch
   how the rules react to the change - including when the fact's type is immutable.

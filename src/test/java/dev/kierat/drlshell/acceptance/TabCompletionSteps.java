@@ -26,7 +26,7 @@ import dev.kierat.drlshell.Outcome;
 import dev.kierat.drlshell.ShellCompleter;
 
 /**
- * Steps for {@code features/tab-completion.feature} (US-33, docs/tasks/M7/us-33.adoc task T7).
+ * Steps for {@code features/tab-completion.feature}.
  *
  * <p>Every "press Tab" step calls {@link ShellCompleter#complete} directly rather than
  * simulating a keypress, for the reason the feature file's own header comment states - a

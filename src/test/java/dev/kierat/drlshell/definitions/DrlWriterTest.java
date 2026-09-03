@@ -12,10 +12,9 @@ import org.kie.api.builder.KieFileSystem;
 import org.kie.api.builder.Message;
 
 /**
- * {@code DrlWriter} (US-29 task T2): {@code PreambleBuilder}'s inverse (solution-design.adoc
- * D-3's own amendment) - one package line, then each selected snippet's own verbatim body, in
- * the story's own file order (package, imports, globals, declares, functions, queries,
- * rules), never {@code PreambleBuilder}'s per-resource repetition.
+ * {@code DrlWriter}: {@code PreambleBuilder}'s inverse - one package line, then each selected
+ * snippet's own verbatim body, in the story's own file order (package, imports, globals, declares,
+ * functions, queries, rules), never {@code PreambleBuilder}'s per-resource repetition.
  */
 class DrlWriterTest {
 
@@ -29,7 +28,7 @@ class DrlWriterTest {
             "src/main/resources/shell/snippet-2.drl", SnippetStatus.ACTIVE);
 
     @Test
-    @DisplayName("T2's own first failing test: an empty snippet list produces just the "
+    @DisplayName("an empty snippet list produces just the "
             + "package line")
     void emptySnippetListProducesJustThePackageLine() {
         assertThat(DrlWriter.write("rules", List.of())).isEqualTo("package rules;\n");
@@ -53,7 +52,7 @@ class DrlWriterTest {
     }
 
     @Test
-    @DisplayName("post-M9 review T6: within one kind, snippets are written in SnippetId order, "
+    @DisplayName("within one kind, snippets are written in SnippetId order, "
             + "never the caller's own list order - SaveCommand's own subset path "
             + "(withMentionedSnippets) hands a dependency to this class after the snippet that "
             + "named it, which /open then refuses to read back if this class trusted that order")
@@ -74,16 +73,16 @@ class DrlWriterTest {
     }
 
     @Test
-    @DisplayName("post-M11 review V2: a base type REDEFINED after its subtype still precedes it "
+    @DisplayName("a base type REDEFINED after its subtype still precedes it "
             + "- SnippetId order is only a proxy for dependency order, and redefinition breaks it")
     void aRedefinedBaseTypeStillPrecedesItsSubtype() {
         Snippet declareChild = new Snippet.Declaration(
                 new SnippetId(2), "Child", "declare Child extends Parent\n    age : int\nend",
                 "src/main/resources/shell/snippet-2.drl", SnippetStatus.ACTIVE);
         // Parent redefined after Child was declared, so the currently ACTIVE Parent carries a
-        // HIGHER id than the Child that extends it - an ordinary edit, and one plain
-        // "/save out.drl" (no ids at all) reproduces. T6's id sort writes Child first here, and
-        // /open then refuses the file this shell just wrote.
+        // HIGHER id than the Child that extends it - an ordinary edit, and one plain "/save
+        // out.drl" (no ids at all) reproduces. The id sort writes Child first here, and /open then
+        // refuses the file this shell just wrote.
         Snippet redefinedParent = new Snippet.Declaration(
                 new SnippetId(3), "Parent", "declare Parent\n    name : String\n    note : String\nend",
                 "src/main/resources/shell/snippet-3.drl", SnippetStatus.ACTIVE);
@@ -94,7 +93,7 @@ class DrlWriterTest {
     }
 
     @Test
-    @DisplayName("post-M11 review V2: a declared type used as another's FIELD type also precedes "
+    @DisplayName("a declared type used as another's FIELD type also precedes "
             + "it - /open refuses a forward field reference exactly as it refuses an extends one")
     void aFieldsTypeStillPrecedesTheTypeThatUsesIt() {
         Snippet usesB = new Snippet.Declaration(
@@ -110,7 +109,7 @@ class DrlWriterTest {
     }
 
     @Test
-    @DisplayName("post-M11 review V2: two declares that reference each other cannot be ordered, "
+    @DisplayName("two declares that reference each other cannot be ordered, "
             + "and fall back to id order rather than looping or dropping one")
     void aMutualReferenceFallsBackToIdOrder() {
         Snippet a = new Snippet.Declaration(
@@ -130,7 +129,7 @@ class DrlWriterTest {
 
     @Test
     @DisplayName("the output compiles as a standalone DRL resource, fed to a fresh "
-            + "KieBuilder - not merely inspected as text (P-3)")
+            + "KieBuilder - not merely inspected as text")
     void theOutputCompilesAsAStandaloneDrlResource() {
         String written = DrlWriter.write("rules", List.of(DECLARE_PERSON, RULE_ADULT));
 

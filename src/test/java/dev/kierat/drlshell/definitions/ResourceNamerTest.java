@@ -8,9 +8,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * Pins the resource-path convention solution-design.adoc D-1 depends on: the path must
- * mirror the DRL package, or {@code KieBuilder} warns on every single build (established
- * while landing the engine contract tests - see {@code SessionFixture.pathOf} in the
+ * Pins the resource-path convention the design depends on: the path must mirror the DRL package, or
+ * {@code KieBuilder} warns on every single build (established while landing the engine contract
+ * tests - see {@code SessionFixture.pathOf} in the
  * {@code engine} test package, which follows the same convention this class now owns).
  */
 class ResourceNamerTest {
@@ -23,7 +23,7 @@ class ResourceNamerTest {
     }
 
     @Test
-    @DisplayName("a declare resource round-trips id -> path -> id (T4's done-when)")
+    @DisplayName("a declare resource round-trips id -> path -> id")
     void roundTripsIdThroughPath() {
         SnippetId id = new SnippetId(42);
 

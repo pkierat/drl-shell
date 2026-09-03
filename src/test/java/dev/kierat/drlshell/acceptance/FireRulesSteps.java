@@ -9,19 +9,18 @@ import org.kie.api.definition.type.FactType;
 import dev.kierat.drlshell.Outcome;
 
 /**
- * Steps for {@code features/fire-rules.feature} (US-21, task T7).
+ * Steps for {@code features/fire-rules.feature}.
  *
  * <p>Reuses {@code InsertFactsSteps}' {@code "I type {string}"} and {@code "the shell prints
  * {string}"} steps, {@code DeclareFactTypesSteps}' {@code "a type {string} has already been
- * declared:"} step, and {@code DefineRulesSteps}' {@code "a rule {string} already exists:"}
- * step - none of those are this story's own concern to re-implement.
+ * declared:"} step, and {@code DefineRulesSteps}' {@code "a rule {string} already exists:"} step -
+ * none of those are this story's own concern to re-implement.
  *
- * <p>Written after {@code Shell} already dispatches {@code /fire} for real (US-21 tasks
- * T2–T6): the same deviation from P-2's own "written first" discipline that {@code
- * InsertFactsSteps} and {@code FactsSteps} already name, and for the same reason. What still
- * holds is that every scenario here was watched failing - undefined, for every step this class
- * defines - before this class existed, and run and seen to pass against the real
- * implementation afterwards, not merely written and assumed correct.
+ * <p>Written after {@code Shell} already dispatches {@code /fire} for real: the same deviation from
+ * the "written first" discipline that {@code InsertFactsSteps} and {@code FactsSteps} already name,
+ * and for the same reason. What still holds is that every scenario here was watched failing -
+ * undefined, for every step this class defines - before this class existed, and run and seen to
+ * pass against the real implementation afterward, not merely written and assumed correct.
  */
 public class FireRulesSteps {
 
@@ -53,7 +52,7 @@ public class FireRulesSteps {
     }
 
     /**
-     * US-36 (M7): a consequence's own output no longer leaks straight to the real terminal
+     * a consequence's own output no longer leaks straight to the real terminal
      * outside this shell's own control (found building that story) - it is captured into the
      * {@code Outcome} itself and reaches the terminal only through {@code TextRenderer}'s own
      * rendering, framed and marked as its own channel. This asserts the same claim the

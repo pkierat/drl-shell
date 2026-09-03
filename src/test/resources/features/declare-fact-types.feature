@@ -1,15 +1,5 @@
-# Acceptance criteria transcribed from docs/user-stories.adoc, US-07.
-#
-# The story's "Extend a declared or imported type" scenario is split here into three
-# independently executable scenarios (declared supertype, classpath supertype,
-# unresolvable supertype), since one Gherkin scenario cannot hold three distinct "When"
-# cases. Each keeps the story's own "Then" wording for the case it covers, rather than
-# inventing new assertions.
-#
-# "RuntimeException" is used as the classpath-supertype example because java.lang types
-# resolve without an explicit import (US-06's "pre-imported defaults" scenario) - so this
-# exercises "resolved from ... imports" without reaching into US-06's /import command,
-# which is out of scope for this feature.
+# Acceptance criteria for US-07, transcribed from its story file under docs/stories/.
+
 Feature: Declare fact types
   As a rule author I want to declare fact types inline, so that I can prototype rules
   before any Java classes exist.

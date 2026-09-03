@@ -8,7 +8,7 @@ import io.cucumber.java.en.Then;
 import dev.kierat.drlshell.Outcome;
 
 /**
- * Steps for {@code features/distinguish-assignment-from-comparison.feature} (US-11b, task T6).
+ * Steps for {@code features/distinguish-assignment-from-comparison.feature}.
  *
  * <p>Reuses {@code InsertFactsSteps}' {@code "I type {string}"} step, {@code
  * DeclareFactTypesSteps}' {@code "a type {string} has already been declared:"} step, and
@@ -77,7 +77,7 @@ public class DistinguishAssignmentFromComparisonSteps {
         assertThat(fixture.lastOutcome()).isInstanceOf(Outcome.Rejected.class);
         assertThat(fixture.factCount()).isEqualTo(1);
 
-        // /facts's constraint slot (US-11b/D5): the same guard, the third command it protects.
+        // /facts's constraint slot: the same guard, the third command it protects.
         fixture.submit("/facts Person(name = \"Ann\")");
         assertThat(fixture.lastOutcome()).isInstanceOf(Outcome.Rejected.class);
     }

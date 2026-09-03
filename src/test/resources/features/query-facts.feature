@@ -1,16 +1,5 @@
-# Acceptance criteria transcribed from docs/user-stories.adoc, US-24 (as amended by task T1,
-# docs/tasks/M1/us-24.adoc).
-#
-# "Named and ad-hoc forms are distinguished" is not transcribed here: no named query can exist
-# until US-10 (define named queries) lands, so there is nothing yet for /query's argument to be
-# distinguished from. /query's entire argument is read as ad-hoc patterns for the life of this
-# story; see US-24's own NOTE in user-stories.adoc.
-#
-# "Full conditional-element support" is exercised through "not" below, rather than every
-# construct the story names (or, forall, accumulate, from) - QueryRunnerTest's own component
-# tests already exercise the raw pattern text surviving this class's rewriting unchanged for a
-# representative case; this suite's own job is proving the real /query command reaches that
-# component, not re-proving every construct a second time at this level.
+# Acceptance criteria for US-24, transcribed from its story file under docs/stories/.
+
 Feature: Run an ad-hoc query
   As a rule author I want to type bare left-hand-side patterns and see what they match, so
   that I can debug a condition without wrapping it in a rule first.
@@ -88,5 +77,5 @@ Feature: Run an ad-hoc query
       end
       """
     When I type "/query Persn(age > 25)"
-    Then the error is reported as in US-15
+    Then the error is reported as an ordinary compilation error
     And the session and its snippets are unchanged

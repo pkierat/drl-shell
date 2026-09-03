@@ -1,15 +1,5 @@
-# Acceptance criteria transcribed from docs/user-stories.adoc, US-11b (as amended by
-# docs/tasks/M7/us-11b.adoc, which found the story needed no amendment: its own NOTE already
-# named /facts, /delete and /update's target as the constraint-slot commands, and /insert and
-# /update's value as the value-slot ones).
-#
-# "Both operators in one command" is US-19's own worked example, reused verbatim here rather
-# than re-derived, since this story's own scenario names it as its own regression proof: neither
-# slot's guard may fire on the other's correctly-used operator.
-#
-# "The shell never guesses" is a whole-document invariant, not a single input - proven here as
-# one closing scenario across /insert, /delete and /update rather than as three near-duplicate
-# ones, since duplicating it three times would prove the same thing three times over.
+# Acceptance criteria for US-11b, transcribed from its story file under docs/stories/.
+
 Feature: Distinguish assignment from comparison
   As a rule author I want the shell to tell me when I have written = for == or the reverse, so
   that it never quietly does the opposite of what I asked.

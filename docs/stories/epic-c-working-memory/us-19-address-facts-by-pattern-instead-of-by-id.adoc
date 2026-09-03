@@ -21,7 +21,7 @@ Scenario: Unique pattern match
 Scenario: Pattern update
   Given exactly one fact matches
   When I type "/update Person(name == "Ann") Person(name = "Ann", age = 31)"
-  Then the matched fact is replaced by the new value, as in US-17
+  Then the matched fact is replaced by the new value, as an update does
   And the changed fields are reported
   And the engine is notified
 
@@ -72,3 +72,12 @@ them. The boundary is found by a quote-aware, nesting-aware scan for the end of 
 genuine working-memory fact, so there is no handle and no id to resolve it to. An earlier version
 threw here, arguing the case unreachable for a match that came from working memory, which this one
 deliberately does not. It is an ordinary refusal now, naming the reason.
+
+=== Acceptance coverage
+
+Notes from `address-facts-by-pattern.feature` on what that feature file does and does not transcribe. "Here" and "below"
+refer to the feature file.
+
+* The story's own "Ambiguous pattern is refused" scenario covers both /delete and /update under one "When I use that pattern in /delete or /update" - split into two concrete scenarios here, the same reason insert-facts.feature's own header already gives for a comparable case: one Gherkin scenario cannot hold two distinct commands.
+* "Pattern matches nothing" is elliptical in the story's own text (no explicit Given/When) - transcribed here against /delete, the simpler of the two commands the story names.
+

@@ -22,18 +22,18 @@ import org.kie.api.runtime.KieSession;
 import dev.kierat.drlshell.fixtures.CompiledClasses;
 
 /**
- * Pins C-17 and C-18: what a classloader handed to the <em>builder</em> buys, and what an
- * appended classpath entry can cost.
+ * Pins what a classloader handed to the <em>builder</em> buys, and what an appended classpath entry
+ * can cost.
  *
- * <p>Asserts Drools' behaviour, not this project's - like every other test in this package, it
- * is written against raw {@code KieServices} and is the regression suite for the next engine
- * upgrade. When one of these fails, the engine has changed and {@code D-11}/{@code RuleBase}
- * need revisiting; do not adjust the assertion to make it pass.
+ * <p>Asserts Drools' behavior, not this project's - like every other test in this package, it is
+ * written against raw {@code KieServices} and is the regression suite for the next engine upgrade.
+ * When one of these fails, the engine has changed and the classloader design needs revisiting; do
+ * not adjust the assertion to make it pass.
  *
- * <p>Every class these tests resolve is compiled at test time into a temporary directory
- * ({@link CompiledClasses}). A fixture class under {@code src/test/java} would already be
- * visible to the parent classloader, and would resolve identically with or without the
- * argument C-17 is about - the test would assert nothing.
+ * <p>Every class these tests resolve is compiled at test time into a temporary directory ({@link
+ * CompiledClasses}). A fixture class under {@code src/test/java} would already be visible to the
+ * parent classloader, and would resolve identically with or without the classloader argument - the
+ * test would assert nothing.
  */
 class SessionClasspathContractTest {
 
@@ -96,7 +96,7 @@ class SessionClasspathContractTest {
             """;
 
     @Nested
-    @DisplayName("C-17: the classloader the container gets is not the classloader the build gets")
+    @DisplayName("the classloader the container gets is not the classloader the build gets")
     class BuildClassLoader {
 
         @Test
@@ -108,8 +108,8 @@ class SessionClasspathContractTest {
                     .buildWithoutClassLoader();
 
             assertThat(errors).isNotEmpty();
-            // The diagnostic is backwards: the package is what does not exist, the class is
-            // what does. This is the misleading message C-17 records.
+            // The diagnostic is backwards: the package is what does not exist, the class is what
+            // does. This is the misleading message the constraint records.
             assertThat(text(errors)).contains("com.acme.pricing.Order").contains("resolves to a package");
         }
 
@@ -142,7 +142,7 @@ class SessionClasspathContractTest {
     }
 
     @Nested
-    @DisplayName("C-18: an appended entry can invalidate what already built")
+    @DisplayName("an appended entry can invalidate what already built")
     class PoisoningAppend {
 
         @Test
@@ -164,7 +164,8 @@ class SessionClasspathContractTest {
             assertThat(errors).isNotEmpty();
             assertThat(text(errors)).contains("Person");
 
-            // P-6 holds at the moment of the append: the running session is untouched.
+            // The no-corruption guarantee holds at the moment of the append: the running session is
+            // untouched.
             assertThat(session.getFactCount()).isEqualTo(1);
             assertThat(session.getKieBase().getFactType("shell", "Person")).isNotNull();
             session.dispose();

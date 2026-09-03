@@ -1,11 +1,5 @@
-# Acceptance criteria transcribed from docs/user-stories.adoc, US-06, plus the both-forms claim
-# that story's own NOTE makes ("the trailing ';' is optional, and both forms must be accepted").
-#
-# One deliberate paraphrase, for the same reason extend-classpath.feature makes it: a class the
-# scenario imports must genuinely be absent from the test JVM's own classpath, or the scenario
-# proves nothing about resolution. ImportSteps compiles it into a scenario-scoped temporary
-# directory and adds that directory with a real "/classpath add <path>" first - US-04, which
-# this story is deliberately sequenced behind.
+# Acceptance criteria for US-06, transcribed from its story file under docs/stories/.
+
 Feature: Add imports
   As a rule author I want to import types the way I would at the top of a .drl file, so that
   I can refer to them by simple name in patterns.

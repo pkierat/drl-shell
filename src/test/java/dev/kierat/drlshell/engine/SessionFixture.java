@@ -20,7 +20,7 @@ import org.kie.internal.builder.InternalKieBuilder;
 
 /**
  * Minimal rig for the engine-contract tests: one resource per snippet in an in-memory
- * {@code KieFileSystem}, incremental rebuilds, and one live session (D-1, D-2).
+ * {@code KieFileSystem}, incremental rebuilds, and one live session.
  *
  * <p>Deliberately primitive. It exposes the two build phases separately rather than
  * implementing the two-phase commit, because the commit protocol is what
@@ -49,7 +49,7 @@ final class SessionFixture implements AutoCloseable {
         this.fileSystem.generateAndWritePomXML(releaseId);
     }
 
-    /** Writes a snippet resource. One definition per resource, per C-2. */
+    /** Writes a snippet resource. One definition per resource. */
     SessionFixture write(String snippet, String drl) {
         fileSystem.write(pathOf(snippet), drl);
         return this;
@@ -80,16 +80,16 @@ final class SessionFixture implements AutoCloseable {
     }
 
     /**
-     * The rebuild protocol {@link RuleBase} itself uses (C-8's own fix): a brand new
+     * The rebuild protocol {@link RuleBase} itself uses: a brand new
      * {@code KieBuilder}'s {@code buildAll()} over the whole file system, promoted into the one
      * live {@code KieContainer} - never {@link #incrementalBuild}'s single-resource phase-one
-     * build, and never a second {@code KieContainer}, which would leave {@link #session}
-     * belonging to the one just discarded.
+     * build, and never a second {@code KieContainer}, which would leave {@link #session} belonging
+     * to the one just discarded.
      *
      * <p>A test whose subject is what a <em>live</em> session sees after a resource is added or
      * removed has to use this rather than {@link #buildAll}: the two phases are separate here
      * precisely so {@link BuildErrorPhaseTest} can assert on them separately, but a test about
-     * live-session behaviour wants the whole protocol in one call, exactly as the shell runs it.
+     * live-session behavior wants the whole protocol in one call, exactly as the shell runs it.
      */
     Results rebuildAndPromote() {
         builder = kieServices.newKieBuilder(fileSystem).buildAll();
@@ -130,7 +130,7 @@ final class SessionFixture implements AutoCloseable {
      * Runs {@code action} with the process streams captured, returning whatever it wrote.
      *
      * <p>The engine reports some compilation failures by printing them itself rather than
-     * through any API (C-5), so a test that means to assert on that has to look here. It is
+     * through any API, so a test that means to assert on that has to look here. It is
      * also what keeps the surefire log readable.
      */
     static String capturingConsole(Runnable action) {
@@ -150,7 +150,7 @@ final class SessionFixture implements AutoCloseable {
 
     /**
      * {@link #capturingConsole}'s variant for an action that produces a value - the engine
-     * prints on its own initiative during a build (C-5), so a test that wants the build's
+     * prints on its own initiative during a build, so a test that wants the build's
      * {@code Message}s still has to keep that print off the surefire log.
      */
     static <T> T capturingConsoleReturning(java.util.function.Supplier<T> action) {

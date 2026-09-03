@@ -1,27 +1,5 @@
-# Acceptance criteria transcribed from docs/user-stories.adoc, US-16 (as amended by task T1).
-#
-# "Insert an imported POJO" is not transcribed here: T1 split it off to US-06/US-04, neither of
-# which exists yet. Every scenario below concerns a `declare`d type, which needs no import.
-#
-# The story's own "Reject an unknown type or field" scenario names three triggers - an unknown
-# type, an unknown field, or a value of the wrong type - under one "When". Split into three
-# scenarios here, exactly as declare-fact-types.feature's own header explains for a comparable
-# case: one Gherkin scenario cannot hold three distinct "When" cases. Each keeps the story's own
-# "Then" wording for the case it covers, except the third: "an error names the type or field"
-# would collide with the second scenario's own step wording (bound, in InsertFactsSteps, to an
-# assertion naming a specific unknown field), so the third scenario's own step is worded
-# distinctly rather than reusing text that would invoke the wrong assertion.
-#
-# Cucumber expressions treat a bare "(" outside a quoted {string} as the start of an optional
-# section, so a few "Then" lines below paraphrase the story's own "Type(field = value, ...)"
-# shape in prose rather than transcribing the parentheses literally; the concrete commands
-# themselves, inside quotes (with embedded quotes backslash-escaped, as Cucumber's {string}
-# requires), keep every parenthesis verbatim.
-#
-# "Invoice.builder()....build()" and "Coord.of(7, 8)", the story's own builder/factory
-# examples, need an import to resolve a simple name - US-06, which does not exist yet. A
-# fully-qualified JDK factory call proves the same claim ("any expression yielding an object")
-# without waiting on that story.
+# Acceptance criteria for US-16, transcribed from its story file under docs/stories/.
+
 Feature: Insert a fact
   As a rule author I want to insert a fact by writing it the way I write a pattern, so that I
   can set up a scenario quickly.

@@ -24,7 +24,7 @@ import org.mvel2.ParserConfiguration;
 import org.mvel2.ParserContext;
 
 /**
- * Pins what a fact value may be (D-14, D-16) and how it is constructed (D-9, D-15).
+ * Pins what a fact value may be and how it is constructed.
  *
  * <p>The two claims worth guarding are that Drools matches records with no configuration at
  * all, and that MVEL resolves declared types only when it is given the engine's own
@@ -126,7 +126,7 @@ class FactValueContractTest {
             Object built = fromAssignments(PersonRecord.class, Map.of("name", "Cyd"));
 
             assertThat(built)
-                    .as("US-17: the omission is not corrected, it is made visible by the echo")
+                    .as("the omission is not corrected, it is made visible by the echo")
                     .isEqualTo(new PersonRecord("Cyd", 0));
         }
 
@@ -175,7 +175,7 @@ class FactValueContractTest {
     class JavaExpression {
 
         @Test
-        @DisplayName("D-15: declared types resolve only through the engine's classloader")
+        @DisplayName("declared types resolve only through the engine's classloader")
         void declaredTypeNeedsTheEngineClassLoader() {
             try (SessionFixture fixture = built()) {
                 fixture.newSession();
@@ -201,7 +201,7 @@ class FactValueContractTest {
                 ClassLoader engineLoader = fixture.factType("Person").getFactClass().getClassLoader();
 
                 assertThat(engineLoader.loadClass(Invoice.class.getName()))
-                        .as("D-15: so FactCodec needs one ParserContext, not two")
+                        .as("so FactCodec needs one ParserContext, not two")
                         .isNotNull();
             }
         }
@@ -216,7 +216,7 @@ class FactValueContractTest {
 
                 assertThat(evaluate("Invoice.builder().ref(\"A1\").cents(500).build()", context))
                         .as("a builder chain: the shape reflective builder detection was "
-                                + "rejected in favour of")
+                                + "rejected in favor of")
                         .isInstanceOf(Invoice.class)
                         .extracting("ref", "cents")
                         .containsExactly("A1", 500L);
@@ -234,14 +234,14 @@ class FactValueContractTest {
         }
 
         @Test
-        @DisplayName("D-16: `with` on an immutable type fails, and names the wrong type doing so")
+        @DisplayName("`with` on an immutable type fails, and names the wrong type doing so")
         void withOnAnImmutableTypeMisreports() {
             ParserContext context = context(null, null);
 
             assertThatThrownBy(() -> evaluate(
                     "with (new PersonRecord(\"Eve\", 30)) { name = \"Nope\" }", context))
                     .as("the diagnostic names java.lang.String, the value's type, not the "
-                            + "target's - which is why D-9 evaluates values individually")
+                            + "target's - which is why values are evaluated individually")
                     .isInstanceOf(RuntimeException.class);
         }
 

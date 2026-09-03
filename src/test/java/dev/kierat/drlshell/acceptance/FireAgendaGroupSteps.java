@@ -7,7 +7,7 @@ import io.cucumber.java.en.Then;
 import dev.kierat.drlshell.Outcome;
 
 /**
- * Steps for {@code features/fire-a-single-agenda-group.feature} (US-22).
+ * Steps for {@code features/fire-a-single-agenda-group.feature}.
  *
  * <p>Reuses {@code DeclareFactTypesSteps}' {@code "a type {string} has already been declared:"}
  * step, {@code DefineRulesSteps}' {@code "a rule {string} already exists:"} step, and {@code
@@ -38,7 +38,7 @@ public class FireAgendaGroupSteps {
 
     @Then("the ungrouped rule {string} is left unfired")
     public void theUngroupedRuleIsLeftUnfired(String ruleName) {
-        // post-M8 review S2: proven the same way "nothing fires" proves a refusal touched
+        // proven the same way "nothing fires" proves a refusal touched
         // nothing - a follow-up, unbounded /fire still finds the ungrouped rule's own
         // activation genuinely pending, never silently fired alongside the focused group and
         // never silently destroyed by whatever mechanism kept it from firing above.

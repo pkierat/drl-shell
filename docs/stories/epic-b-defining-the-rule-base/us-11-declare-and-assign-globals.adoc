@@ -148,3 +148,11 @@ to fix and fires again does not see a bare, unexplained zero.
   compiles is only as good as capturing what happens when that trust turns out to be wrong. Each
   commit's result is captured now. This has never been reproduced; the fix is justified by what is
   already known to be possible on a different path.
+
+=== Acceptance coverage
+
+Notes from `declare-and-assign-globals.feature` on what that feature file does and does not transcribe. "Here" and "below"
+refer to the feature file.
+
+* "Unassigned global at fire time" also proves the milestone plan's own <<unassigned>> finding: the failed activation is consumed, so assigning the global afterwards and firing again does not silently report 0 without saying why.
+

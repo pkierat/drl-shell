@@ -10,22 +10,22 @@ import org.junit.jupiter.api.Test;
 import org.kie.api.builder.Message;
 
 /**
- * Pins which DRL construct kinds actually share a name space, and which merely look as though
- * they might. Asserts Drools' behaviour, not this project's - {@link ImportContractTest}'s and
+ * Pins which DRL construct kinds actually share a name space, and which merely look as though they
+ * might. Asserts Drools' behavior, not this project's - {@link ImportContractTest}'s and
  * {@link GlobalContractTest}'s own discipline.
  *
  * <p>Measured across every pair of {@code declare}/{@code rule}/{@code query}/{@code function}/
- * {@code global}, in both orders (post-M11 review {@code V1}). <b>Exactly two pairs collide:</b>
- * {@code rule}/{@code query} ({@code C-15}'s own consequence - {@code KiePackage.getRules()}
- * silently includes queries) and {@code declare}/{@code function} (a DRL function compiles to a
- * holder class named after the function, colliding with a declared type's generated class). The
- * other eight coexist.
+ * {@code global}, in both orders. <b>Exactly two pairs collide:</b>
+ * {@code rule}/{@code query} (a consequence of the engine's own listing - {@code
+ * KiePackage.getRules()} silently includes queries) and {@code declare}/{@code function} (a DRL
+ * function compiles to a holder class named after the function, colliding with a declared type's
+ * generated class). The other eight coexist.
  *
- * <p>This is the authority behind {@code SnippetKind.namespace()}, which encodes exactly one
- * rule: <em>the shell supersedes a name when the engine refuses to let two definitions of it
- * coexist, and never otherwise.</em> Before {@code V1} the shell treated all ten pairs as
- * colliding, so defining a rule named {@code Person} silently destroyed a declared type of that
- * name - a supersession the engine never asked for.
+ * <p>This is the authority behind {@code SnippetKind.namespace()}, which encodes exactly one rule:
+ * <em>the shell supersedes a name when the engine refuses to let two definitions of it coexist, and
+ * never otherwise.</em> The shell used to treat all ten pairs as colliding, so defining a rule
+ * named {@code Person} silently destroyed a declared type of that name - a supersession the engine
+ * never asked for.
  *
  * <p><b>Every case here drives {@link RuleBase}, never a bare {@code buildAll()}, and that is
  * load-bearing rather than incidental</b> - see {@link ColdBuildDisagrees}.
@@ -51,7 +51,7 @@ class CrossKindNameContractTest {
     class Collide {
 
         @Test
-        @DisplayName("rule and query - C-15's own consequence, in both orders")
+        @DisplayName("rule and query collide, because the engine's rule listing includes queries - in both orders")
         void ruleAndQueryCollide() {
             assertThat(install("rule", "query")).contains("Duplicate rule name");
             assertThat(install("query", "rule")).contains("Duplicate rule name");
@@ -98,12 +98,12 @@ class CrossKindNameContractTest {
     class ColdBuildDisagrees {
 
         /**
-         * The reason every other case in this file drives {@link RuleBase}. This is {@code C-1}'s
-         * own already-recorded trap - "a cold {@code buildAll()} shows every half green and
-         * proves nothing" - reaching a second, unrelated question, and it produced a wrong
-         * answer once already: the first measurement taken for {@code SnippetKind.namespace()}
-         * was a cold one, concluded that {@code declare} and {@code function} coexist, and was
-         * only caught because the shell-level test built on it failed.
+         * The reason every other case in this file drives {@link RuleBase}. This is the
+         * already-recorded trap - "a cold {@code buildAll()} shows every half green and proves
+         * nothing" - reaching a second, unrelated question, and it produced a wrong answer once
+         * already: the first measurement taken for {@code SnippetKind.namespace()} was a cold one,
+         * concluded that {@code declare} and {@code function} coexist, and was only caught because
+         * the shell-level test built on it failed.
          */
         @Test
         @DisplayName("declare + function compiles clean cold, and is refused through a live container")

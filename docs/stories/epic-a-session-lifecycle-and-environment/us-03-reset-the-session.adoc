@@ -119,3 +119,11 @@ What `/reset` *should* do about a classpath entry that has left the disk is stil
 refuse the reset, or drop the entry and report it. Both change observable behavior that no
 accepted scenario describes, so this story has to be amended before either is built. Until
 then the author sees an internal-error line, which is honest but not helpful.
+
+=== Acceptance coverage
+
+Notes from `session-lifecycle.feature` on what that feature file does and does not transcribe. "Here" and "below"
+refer to the feature file.
+
+* add one Given the story's literal Gherkin does not spell out: a classpath entry, reused from ExtendClasspathSteps, because "the session classpath is preserved" cannot be tested without one,.
+

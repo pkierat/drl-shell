@@ -13,7 +13,7 @@ import org.kie.api.runtime.KieSession;
 import org.kie.api.runtime.rule.FactHandle;
 
 /**
- * Pins the semantics whole-value replacement depends on (D-14).
+ * Pins the semantics whole-value replacement depends on.
  *
  * <p>`/update` states a fact's new value in full and the shell swaps the object behind the
  * existing handle. That is only defensible because the engine treats it as a modification
@@ -57,7 +57,7 @@ class SessionUpdateContractTest {
     }
 
     @Test
-    @DisplayName("D-14: updating with a different instance keeps the handle and re-evaluates")
+    @DisplayName("updating with a different instance keeps the handle and re-evaluates")
     void updateWithADifferentInstanceIsAModification() {
         Ready state = ready();
         try (SessionFixture fixture = state.fixture()) {
@@ -105,7 +105,7 @@ class SessionUpdateContractTest {
     }
 
     @Test
-    @DisplayName("D-14 guard 1: the engine permits a type change, so the shell must refuse it")
+    @DisplayName("the engine permits a type change, so the shell must refuse it")
     void engineDoesNotGuardAgainstATypeChange() throws Exception {
         Ready state = ready();
         try (SessionFixture fixture = state.fixture()) {
@@ -127,7 +127,7 @@ class SessionUpdateContractTest {
                     .isSameAs(impostor);
             assertThat(state.out())
                     .as("and a rule for the new type now fires on it. Nothing in the engine "
-                            + "objects, which is exactly why US-17 specifies the refusal")
+                            + "objects, which is exactly why the story specifies the refusal")
                     .containsExactly("declared:Ann");
         }
     }
@@ -147,7 +147,7 @@ class SessionUpdateContractTest {
             Object declaredA = newDeclaredPerson(fixture, "Ann", 31);
             Object declaredB = newDeclaredPerson(fixture, "Ann", 31);
             assertThat(declaredA)
-                    .as("D-14: but a generated declared type compares by identity, so an "
+                    .as("but a generated declared type compares by identity, so an "
                             + "equals-based no-op check would report every update as a change")
                     .isNotEqualTo(declaredB);
         }

@@ -13,15 +13,14 @@ import org.kie.api.runtime.rule.QueryResults;
 import org.kie.api.runtime.rule.QueryResultsRow;
 
 /**
- * Pins what {@code KieSession.getQueryResults} actually returns for a transient, ad-hoc
- * query (solution-design.adoc D-10) - verified against this project's own {@code kie-api}
- * version (US-24 task T2, P-3), not assumed from `IncrementalRuleBaseTest`'s own
- * {@code transientQueryRoundTrip}, which only ever exercised one bound field and never
- * checked row count, identifier order, or a query added before a matching fact was ever
- * fired over.
+ * Pins what {@code KieSession.getQueryResults} actually returns for a transient, ad-hoc query -
+ * verified against this project's own {@code kie-api} version, not assumed from
+ * `IncrementalRuleBaseTest`'s own
+ * {@code transientQueryRoundTrip}, which only ever exercised one bound field and never checked row
+ * count, identifier order, or a query added before a matching fact was ever fired over.
  *
- * <p>These are characterization tests of Drools, not of this project's code, the same
- * standing {@code IncrementalRuleBaseTest} already has.
+ * <p>These are characterization tests of Drools, not of this project's code, the same standing
+ * {@code IncrementalRuleBaseTest} already has.
  */
 class AdHocQueryContractTest {
 
@@ -66,7 +65,7 @@ class AdHocQueryContractTest {
             FactType type = fixture.factType("Person");
             Object ann = person(type, "Ann", 30);
             session.insert(ann);
-            session.fireAllRules(); // C-10: prime before the first query for this type is added
+            session.fireAllRules(); // prime before the first query for this type is added
 
             fixture.write("adhoc", """
                     package shell;
@@ -113,7 +112,7 @@ class AdHocQueryContractTest {
                     .as("found empirically: NOT [$p, $n, $a] (declaration order) - $p, the "
                             + "whole-fact binding declared first, does not sort first. A caller "
                             + "must not treat this array's order as the pattern's own "
-                            + "declaration order (solution-design.adoc D-10's own warning)")
+                            + "declaration order")
                     .containsExactlyInAnyOrder("$p", "$n", "$a")
                     .isNotEqualTo(List.of("$p", "$n", "$a"));
 
@@ -156,14 +155,14 @@ class AdHocQueryContractTest {
     }
 
     /**
-     * Found spiking `US-24` task `T2`: `C-10` (a fact inserted but never fired over is matched
+     * Found while spiking the ad-hoc query path: a fact inserted but never fired over is matched
      * twice by the first construct later added for it) is not specific to a rule. It reproduces
      * identically for a query - the first ad-hoc query added incrementally for a type double
-     * -counts every fact of that type still waiting on its first fire, whether or not the
-     * query's own pattern carries a binding.
+     * -counts every fact of that type still waiting on its first fire, whether or not the query's
+     * own pattern carries a binding.
      */
     @Nested
-    @DisplayName("C-10 also affects the first query added for a type, not only the first rule")
+    @DisplayName("the double match affects the first query added for a type, not only the first rule")
     class C10AppliesToQueriesToo {
 
         @Test
@@ -176,7 +175,7 @@ class AdHocQueryContractTest {
             FactType type = fixture.factType("Person");
             session.insert(person(type, "Ann", 30));
             session.insert(person(type, "Bob", 40));
-            // Deliberately no fireAllRules() here - the exact C-10 trigger sequence.
+            // Deliberately no fireAllRules() here - the exact double-match trigger sequence.
 
             fixture.write("adhoc", """
                     package shell;
@@ -188,7 +187,7 @@ class AdHocQueryContractTest {
             fixture.promote();
 
             assertThat(rowCount(fixture.session().getQueryResults("$adhoc$4")))
-                    .as("C-10, reproduced for a query: both facts are still double-counted")
+                    .as("the double match, reproduced for a query: both facts are still double-counted")
                     .isEqualTo(4);
 
             fixture.close();
@@ -215,7 +214,7 @@ class AdHocQueryContractTest {
             fixture.promote();
 
             assertThat(rowCount(fixture.session().getQueryResults("$adhoc$5")))
-                    .as("this rules out 'no binding' as C-10's own trigger for a query - it is "
+                    .as("this rules out 'no binding' as the trigger for a query - it is "
                             + "the same defect as the rule case, about a new terminal node "
                             + "meeting facts no prior construct has propagated through, not "
                             + "about whether the pattern happens to bind anything")
@@ -225,7 +224,7 @@ class AdHocQueryContractTest {
         }
 
         @Test
-        @DisplayName("priming with fireAllRules() once, before the query is added, closes it - C-10's own fix")
+        @DisplayName("flushing propagation once, before the query is added, closes it")
         void primingBeforeTheQueryIsAddedClosesIt() {
             SessionFixture fixture = new SessionFixture();
             fixture.write("declare-person", DECLARE_PERSON);
@@ -235,7 +234,7 @@ class AdHocQueryContractTest {
             session.insert(person(type, "Ann", 30));
             session.insert(person(type, "Bob", 40));
 
-            session.fireAllRules(); // C-10's own workaround, applied here for a query
+            session.fireAllRules(); // the same workaround, applied here for a query
 
             fixture.write("adhoc", """
                     package shell;
@@ -247,8 +246,7 @@ class AdHocQueryContractTest {
             fixture.promote();
 
             assertThat(rowCount(fixture.session().getQueryResults("$adhoc$6")))
-                    .as("the same priming Shell.submitRule already applies for a rule (US-21 "
-                            + "task T2) closes the identical defect for a query")
+                    .as("the same priming Shell.submitRule already applies for a rule closes the identical defect for a query")
                     .isEqualTo(2);
 
             fixture.close();

@@ -12,24 +12,24 @@ import org.kie.api.definition.type.FactType;
 import org.kie.api.runtime.rule.ConsequenceException;
 
 /**
- * Pins {@code C-25}: <b>the author's own rule code runs during a promotion and during a
- * bound-zero fire, not only during {@code fireAllRules()} - and when it throws there, it throws
- * out of the engine call this shell made for an entirely different reason.</b>
+ * Pins <b>the author's own rule code runs during a promotion and during a bound-zero fire, not only
+ * during {@code fireAllRules()} - and when it throws there, it throws out of the engine call this
+ * shell made for an entirely different reason.</b>
  *
- * <p>Asserts Drools' behaviour, not this project's - {@link ImportContractTest}'s,
- * {@link GlobalContractTest}'s and {@link QueryResourceRemovalContractTest}'s own discipline.
- * What the shell does about it is proven separately, at the {@code Shell} level, by
- * {@code ShellTest.RuntimeEvaluationFailures}. This file exists to pin what the engine does
- * when nothing catches it, so that a Drools upgrade which changes any of it is noticed rather
- * than silently relied on.
+ * <p>Asserts Drools' behavior, not this project's - {@link ImportContractTest}'s,
+ * {@link GlobalContractTest}'s and {@link QueryResourceRemovalContractTest}'s own discipline. What
+ * the shell does about it is proven separately, at the {@code Shell} level, by
+ * {@code ShellTest.RuntimeEvaluationFailures}. This file exists to pin what the engine does when
+ * nothing catches it, so that a Drools upgrade which changes any of it is noticed rather than
+ * silently relied on.
  *
- * <p><b>Seven measurements in two groups, and the first two are the whole of the post-M13
- * review's {@code X1} and {@code X2}.</b> A promotion evaluates every live fact against whatever the candidate
- * added, so a constraint that throws throws out of {@code KieContainer.updateToVersion} - and
- * the resource stays promoted regardless, which is how a snippet this shell reported as
- * rejected stayed live. A bound-zero fire - the shell's own propagation flush, made before
- * every install - throws for the same rule, which is how a {@code finally} that removes a
- * transient resource was defeated by the very call it makes to remove it.
+ * <p><b>Seven measurements in two groups, and the first two are the whole of two separate
+ * defects.</b> A promotion evaluates every live fact against whatever the candidate added, so a
+ * constraint that throws throws out of {@code KieContainer.updateToVersion} - and the resource
+ * stays promoted regardless, which is how a snippet this shell reported as rejected stayed live. A
+ * bound-zero fire - the shell's own propagation flush, made before every install - throws for the
+ * same rule, which is how a {@code finally} that removes a transient resource was defeated by the
+ * very call it makes to remove it.
  *
  * <p>The other two are the shapes {@code AgendaInspector} has to recognize. Not every fire-time
  * failure is a {@link ConsequenceException} or a {@link ConstraintEvaluationException}: an

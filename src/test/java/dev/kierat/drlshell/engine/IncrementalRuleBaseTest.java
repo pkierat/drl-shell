@@ -15,8 +15,8 @@ import org.kie.api.runtime.rule.FactHandle;
 import org.kie.api.runtime.rule.QueryResultsRow;
 
 /**
- * Pins the incremental rule-base strategy the whole design rests on (D-1, D-2), and the
- * engine constraints that shaped it (C-2, C-3, C-6).
+ * Pins the incremental rule-base strategy the whole design rests on, and the
+ * engine constraints that shaped it.
  *
  * <p>These are characterization tests of Drools, not of this project's code. They exist
  * because the strategy leans on {@code kie-internal}, which carries no compatibility
@@ -110,7 +110,7 @@ class IncrementalRuleBaseTest {
         }
 
         @Test
-        @DisplayName("C-10: a fact inserted but never fired over is matched twice by the "
+        @DisplayName("a fact inserted but never fired over is matched twice by the "
                 + "first rule that can match it, once that rule is added incrementally")
         void factNeverFiredOverIsMatchedTwiceByTheFirstRuleAddedForIt() {
             SessionFixture fixture = new SessionFixture();
@@ -163,7 +163,7 @@ class IncrementalRuleBaseTest {
                         .isTrue();
                 assertThat(session.getFactHandle(state.ann())).isEqualTo(state.annHandle());
                 assertThat(fixture.factType("Person").getFactClass())
-                        .as("C-2: one definition per resource, so a rule change must not "
+                        .as("one definition per resource, so a rule change must not "
                                 + "regenerate the declared type")
                         .isSameAs(state.personClass());
 
@@ -197,7 +197,7 @@ class IncrementalRuleBaseTest {
         }
 
         @Test
-        @DisplayName("a transient query is added, run and removed without residue (D-10)")
+        @DisplayName("a transient query is added, run and removed without residue")
         void transientQueryRoundTrip() {
             Populated state = populated();
             try (SessionFixture fixture = state.fixture()) {
@@ -227,11 +227,11 @@ class IncrementalRuleBaseTest {
     }
 
     /**
-     * Found spiking `US-21` task T2 while looking for a side-effect-free way to check whether
-     * anything is currently eligible to fire, as a precondition for safely closing C-10
-     * without ever firing something the user has not asked for. An {@code AgendaFilter} that
-     * rejects every {@code Match} looked like exactly that: a call structurally incapable of
-     * executing a consequence must surely be a harmless probe. It is not - see below.
+     * Found while spiking /fire, looking for a side-effect-free way to check whether anything is
+     * currently eligible to fire, as a precondition for safely closing the double match without
+     * ever firing something the user has not asked for. An {@code AgendaFilter} that rejects every
+     * {@code Match} looked like exactly that: a call structurally incapable of executing a
+     * consequence must surely be a harmless probe. It is not - see below.
      */
     @Nested
     @DisplayName("an AgendaFilter that rejects every match discards it, rather than "
@@ -252,8 +252,8 @@ class IncrementalRuleBaseTest {
             session.setGlobal("fired", fired);
 
             session.insert(person(fixture.factType("Person"), "Ann", 30));
-            // "adult" already exists and already matches Ann - a genuine pending activation,
-            // not C-10's own "first rule added after the fact" shape.
+            // "adult" already exists and already matches Ann - a genuine pending activation, not
+            // the "first rule added after the fact" shape.
 
             int rejectedCount = session.fireAllRules(match -> false);
             assertThat(rejectedCount)
@@ -300,7 +300,7 @@ class IncrementalRuleBaseTest {
     class DeclaredTypeRegeneration {
 
         @Test
-        @DisplayName("C-6: an identical rewrite is destructive, and getFactClass() conceals it")
+        @DisplayName("an identical rewrite is destructive, and getFactClass() conceals it")
         void identicalRewriteIsDestructive() {
             Populated state = populated();
             try (SessionFixture fixture = state.fixture()) {
@@ -314,14 +314,14 @@ class IncrementalRuleBaseTest {
                         .isSameAs(state.personClass());
 
                 assertThat(stillMatches(fixture.session(), state.fired()))
-                        .as("C-6: the facts are nonetheless no longer matched, so D-13 must "
+                        .as("the facts are nonetheless no longer matched, so the design must "
                                 + "keep declare resources from being rewritten at all")
                         .isFalse();
             }
         }
 
         @Test
-        @DisplayName("C-3: changing a declaration leaves facts present, unmatched and un-erroring")
+        @DisplayName("changing a declaration leaves facts present, unmatched and un-erroring")
         void changingADeclarationSilentlyOrphansFacts() {
             Populated state = populated();
             try (SessionFixture fixture = state.fixture()) {
@@ -339,16 +339,15 @@ class IncrementalRuleBaseTest {
                         .as("yet the session still counts it - nothing was cleaned up")
                         .isEqualTo(2);
                 assertThat(stillMatches(session, state.fired()))
-                        .as("C-3: and no rule matches it, with no error raised. This is why "
-                                + "D-5 retracts rather than leaving the session as the engine "
+                        .as("and no rule matches it, with no error raised. This is why "
+                                + "the shell retracts rather than leaving the session as the engine "
                                 + "left it")
                         .isFalse();
             }
         }
 
         @Test
-        @DisplayName("C-13: a stale handle's delete() is a silent no-op - found preparing "
-                + "US-14, milestone-correcting-a-scenario.adoc")
+        @DisplayName("a stale handle's delete() is a silent no-op")
         void deletingAStaleHandleIsASilentNoOp() {
             Populated state = populated();
             try (SessionFixture fixture = state.fixture()) {
@@ -363,21 +362,21 @@ class IncrementalRuleBaseTest {
                 assertThatCode(() -> session.delete(state.annHandle())).doesNotThrowAnyException();
 
                 assertThat(session.getFactCount())
-                        .as("C-13: the stale handle's delete() returns normally and changes nothing")
+                        .as("the stale handle's delete() returns normally and changes nothing")
                         .isEqualTo(before);
             }
         }
 
         @Test
-        @DisplayName("C-13: retracting before the redeclaration, by contrast, works cleanly")
+        @DisplayName("retracting before the redeclaration, by contrast, works cleanly")
         void retractingBeforeTheRedeclarationWorksCleanly() {
-            // Reuses populated() rather than a hand-rolled SessionFixture: found running the
-            // suite that a bare declare-only package (no rule alongside it) trips an
-            // unrelated, order-dependent Drools artifact ("field accessor" errors on a field
-            // that was, moments earlier, added successfully by an unrelated test's own
-            // fixture) that populated()'s declare-plus-rule package does not. Not chased
-            // further, per the constitution's own "verify what, not why" discipline - the
-            // shape that works is used, the same shape C-3/C-6's own tests already rely on.
+            // Reuses populated() rather than a hand-rolled SessionFixture: found running the suite
+            // that a bare declare-only package (no rule alongside it) trips an unrelated,
+            // order-dependent Drools artifact ("field accessor" errors on a field that was, moments
+            // earlier, added successfully by an unrelated test's own fixture) that populated()'s
+            // declare-plus-rule package does not. Not chased further, per the constitution's own
+            // "verify what, not why" discipline - the shape that works is used, the same shape the
+            // neighboring tests already rely on.
             Populated state = populated();
             try (SessionFixture fixture = state.fixture()) {
                 KieSession session = fixture.session();
@@ -391,13 +390,13 @@ class IncrementalRuleBaseTest {
 
                 assertThat(session.getFactCount())
                         .as("the redeclaration proceeds cleanly; only the un-retracted fact "
-                                + "(Eve) is left stale, exactly as C-3 already describes")
+                                + "(Eve) is left stale, exactly as already described")
                         .isEqualTo(1);
             }
         }
 
         @Test
-        @DisplayName("C-14: a genuine redeclaration of Person regenerates Order's class too, "
+        @DisplayName("a genuine redeclaration of Person regenerates Order's class too, "
                 + "even though Order's own resource is never written or mentioned")
         void genuineRedeclarationRegeneratesAnUnrelatedDeclaredTypeToo() {
             try (SessionFixture fixture = new SessionFixture()) {
@@ -416,11 +415,11 @@ class IncrementalRuleBaseTest {
                 fixture.promote();
 
                 assertThat(fixture.factType("Order").getFactClass())
-                        .as("C-14: Order's own resource was never touched, yet its class changed anyway")
+                        .as("Order's own resource was never touched, yet its class changed anyway")
                         .isNotSameAs(orderClassBefore);
                 assertThat(session.getObject(orderHandle))
                         .as("the pre-existing Order fact is now unreadable through its own "
-                                + "handle - the same C-3 symptom, for a type nothing in the "
+                                + "handle - the same symptom, for a type nothing in the "
                                 + "resubmitted snippet named")
                         .isNull();
             }
@@ -428,15 +427,15 @@ class IncrementalRuleBaseTest {
 
         // The byte-identical companion case ("Order's class survives a byte-identical Person
         // redeclare") is deliberately not pinned here as a permanent test: reproduced directly
-        // against the real Shell/RuleBase path (recorded in C-14's own comparison table), but
-        // reproducing it through this class's own SessionFixture - which reuses one
-        // incremental KieBuilder across calls, exactly the pattern C-8 already documents as
-        // an unreliable, order-dependent internal cache - was found flaky under the full test
-        // class (passes alone, fails alongside unrelated tests earlier in the same run,
-        // Class identity differing despite identical simple names). Not chased further, per
-        // the constitution's own "verify what, not why": the shell's own code path (RuleBase,
-        // a fresh KieBuilder every time, never reused) does not share this harness's specific
-        // fragility, and is what solution-design.adoc's own C-14 table already reports on.
+        // against the real Shell/RuleBase path (recorded in the comparison table), but reproducing
+        // it through this class's own SessionFixture - which reuses one incremental KieBuilder
+        // across calls, exactly the pattern already documented as an unreliable, order-dependent
+        // internal cache - was found flaky under the full test class (passes alone, fails alongside
+        // unrelated tests earlier in the same run, Class identity differing despite identical
+        // simple names). Not chased further, per the constitution's own "verify what, not why": the
+        // shell's own code path (RuleBase, a fresh KieBuilder every time, never reused) does not
+        // share this harness's specific fragility, and is what the recorded comparison table
+        // already reports on.
 
         private static Object newOrder(FactType type, double total) {
             try {

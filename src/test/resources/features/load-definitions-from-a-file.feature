@@ -1,10 +1,5 @@
-# Acceptance criteria transcribed from docs/user-stories.adoc, US-30 (as amended by task T1,
-# docs/tasks/M6/us-30.adoc).
-#
-# Every file this suite writes lives in a scenario-scoped temporary directory
-# (LoadDefinitionsSteps' own concern), never this project's own source tree - the same
-# isolation ExportAsDrlSteps already established for /save, reused here for /open's own
-# reads.
+# Acceptance criteria for US-30, transcribed from its story file under docs/stories/.
+
 Feature: Load definitions from a file
   As a rule author I want to pull definitions in from a file, so that I can start from my
   project's existing rules instead of retyping them.
@@ -67,7 +62,7 @@ Feature: Load definitions from a file
     And the remaining definitions still load
     And a summary states how many succeeded and how many failed
 
-  Scenario: Existing definitions with the same name are replaced under US-14's rules
+  Scenario: Existing definitions with the same name are replaced under the redefinition rules
     Given a type "Person" has already been declared:
       """
       declare Person

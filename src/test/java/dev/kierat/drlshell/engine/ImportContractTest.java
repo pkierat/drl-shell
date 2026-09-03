@@ -17,24 +17,25 @@ import org.kie.api.definition.type.FactType;
 import org.kie.api.runtime.KieSession;
 
 /**
- * Pins C-1's import/global split and C-20, the two platform facts US-06 rests on.
+ * Pins the import/global split and the once-per-session import binding - the two platform facts
+ * imports rest on.
  *
- * <p>Asserts Drools' behaviour, not this project's - the regression suite for the next engine
- * upgrade. When one of these fails, the engine has changed and D-3/D-13 need revisiting; do
- * not adjust the assertion to make it pass.
+ * <p>Asserts Drools' behavior, not this project's - the regression suite for the next engine
+ * upgrade. When one of these fails, the engine has changed and the preamble design needs
+ * revisiting; do not adjust the assertion to make it pass.
  *
  * <h2>The instrument matters</h2>
  *
- * C-1's global half is <em>invisible to a cold build</em>. One {@code KieFileSystem} holding
- * the global resource, the declare and the rule, built once with {@code buildAll()}, compiles
- * and fires - see {@link ColdBuildControl}, which asserts exactly that. C-1 says so itself:
- * the initial {@code buildAll()} resolves sibling globals perfectly well. The constraint
- * belongs to <em>adding a rule to a container that already exists</em>, which is what
+ * The global half is <em>invisible to a cold build</em>. One {@code KieFileSystem} holding the
+ * global resource, the declare and the rule, built once with {@code buildAll()}, compiles and fires
+ * - see {@link ColdBuildControl}, which asserts exactly that. The constraint says so itself: the
+ * initial {@code buildAll()} resolves sibling globals perfectly well. The constraint belongs to
+ * <em>adding a rule to a container that already exists</em>, which is what
  * {@link RuleBase} does on every submission and what a REPL does by definition.
  *
  * <p>So the pair that actually distinguishes an import from a global is measured through
- * {@code RuleBase} ({@link ThroughALiveContainer}), and the cold control is kept beside it so
- * a later reader does not mistake "both green" for a refutation of C-1 and delete the preamble.
+ * {@code RuleBase} ({@link ThroughALiveContainer}), and the cold control is kept beside it so a
+ * later reader does not mistake "both green" for a refutation and delete the preamble.
  */
 class ImportContractTest {
 
@@ -49,7 +50,7 @@ class ImportContractTest {
             "package shell;\nrule \"i\" when Ping() then new ArrayList<>().size(); end\n";
 
     @Nested
-    @DisplayName("C-1, through a live container - the instrument that can see it")
+    @DisplayName("through a live container - the instrument that can see it")
     class ThroughALiveContainer {
 
         @Test
@@ -78,7 +79,7 @@ class ImportContractTest {
 
         @Test
         @DisplayName("the same rule using an import declared in a sibling resource SUCCEEDS "
-                + "and fires - the whole of C-1's correction")
+                + "and fires - the whole of the correction")
         void aSiblingImportSucceedsAndFires() throws Exception {
             try (RuleBase ruleBase = new RuleBase()) {
                 assertThat(ruleBase.add(path(1), IMPORT_ONLY)).isInstanceOf(RuleBase.BuildResult.Success.class);
@@ -94,8 +95,7 @@ class ImportContractTest {
         }
 
         @Test
-        @DisplayName("an import resource on its own builds, with or without the trailing ';' - "
-                + "US-06's NOTE, at the engine level")
+        @DisplayName("an import resource on its own builds, with or without the trailing ';' - at the engine level")
         void anImportOnlyResourceBuildsEitherWay() {
             try (RuleBase terminated = new RuleBase()) {
                 assertThat(terminated.add(path(1), "package shell;\nimport java.util.Date;\n"))
@@ -139,7 +139,7 @@ class ImportContractTest {
     }
 
     @Nested
-    @DisplayName("C-20: a simple name, once bound by an import, is bound for the life of the session")
+    @DisplayName("a simple name, once bound by an import, is bound for the life of the session")
     class SimpleNameBinding {
 
         private static final String IMPORT_UTIL_LIST = "package shell;\nimport java.util.List;\n";
@@ -258,12 +258,12 @@ class ImportContractTest {
     }
 
     @Nested
-    @DisplayName("the control: a cold buildAll() cannot see C-1 at all")
+    @DisplayName("the control: a cold buildAll() cannot see the difference at all")
     class ColdBuildControl {
 
         @Test
-        @DisplayName("built cold and all at once, the sibling global compiles AND fires - which "
-                + "is why C-1 must never be tested this way")
+        @DisplayName("built cold and all at once, the sibling global compiles AND fires - which is why this must never be "
+                + "tested that way")
         void aColdBuildResolvesTheSiblingGlobal() throws Exception {
             KieServices kieServices = KieServices.get();
             ReleaseId releaseId = kieServices.newReleaseId(
@@ -278,7 +278,7 @@ class ImportContractTest {
                     () -> kieServices.newKieBuilder(fileSystem).buildAll()
                             .getResults().getMessages(Message.Level.ERROR));
             assertThat(errors)
-                    .as("a cold build resolves the sibling global - C-1 says so itself")
+                    .as("a cold build resolves the sibling global, as recorded")
                     .isEmpty();
 
             KieSession session = kieServices.newKieContainer(releaseId).newKieSession();

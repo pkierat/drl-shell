@@ -8,20 +8,19 @@ import dev.kierat.drlshell.Outcome;
 import dev.kierat.drlshell.render.TextRenderer;
 
 /**
- * Steps for {@code features/list-working-memory.feature} (US-20, task T7).
+ * Steps for {@code features/list-working-memory.feature}.
  *
  * <p>Reuses {@code InsertFactsSteps}' {@code "I type {string}"} and {@code "the shell prints
- * {string}"} steps, {@code DeclareFactTypesSteps}' {@code "a type {string} has already
- * been declared:"} step, and - for the logical-insert amendment below - {@code
- * DefineRulesSteps}' {@code "a rule {string} already exists:"} step - none of those are this
- * story's own concern to re-implement.
+ * {string}"} steps, {@code DeclareFactTypesSteps}' {@code "a type {string} has already been
+ * declared:"} step, and - for the logical-insert amendment below - {@code DefineRulesSteps}' {@code
+ * "a rule {string} already exists:"} step - none of those are this story's own concern to
+ * re-implement.
  *
- * <p>Written after {@code Shell} already dispatches {@code /facts} for real (US-20 tasks
- * T2–T6): the same deviation from P-2's own "written first" discipline that {@code
- * InsertFactsSteps} already names for {@code /insert}, and for the same reason. What still
- * holds is that every scenario below was watched failing - undefined, for every step this
- * class defines - before this class existed, and run and seen to pass against the real
- * implementation afterwards, not merely written and assumed correct.
+ * <p>Written after {@code Shell} already dispatches {@code /facts} for real: the same deviation
+ * from the "written first" discipline that {@code InsertFactsSteps} already names for {@code
+ * /insert}, and for the same reason. What still holds is that every scenario below was watched
+ * failing - undefined, for every step this class defines - before this class existed, and run and
+ * seen to pass against the real implementation afterward, not merely written and assumed correct.
  */
 public class FactsSteps {
 
@@ -86,10 +85,10 @@ public class FactsSteps {
     }
 
     /**
-     * {@code /update $1 <value>} being a no-op cannot be driven yet ({@code /update} does not
-     * exist until US-17). Verified instead, per US-20 task T6's own note, by pasting the same
-     * pasteable text into a second {@code /insert} and confirming it constructs an equivalent
-     * fact - the {@code /update} half is left as a forward reference, not tested here.
+     * {@code /update $1 <value>} being a no-op cannot be driven yet ({@code /update} does not exist
+     * yet). Verified instead by pasting the same pasteable text into a second {@code /insert} and
+     * confirming it constructs an equivalent fact - the {@code /update} half is left as a forward
+     * reference, not tested here.
      */
     @Then("that text fed back into \\/insert adds an equivalent fact")
     public void thatTextFedBackIntoInsertAddsAnEquivalentFact() {

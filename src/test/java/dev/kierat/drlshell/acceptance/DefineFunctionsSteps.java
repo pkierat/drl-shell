@@ -11,12 +11,12 @@ import dev.kierat.drlshell.definitions.SnippetKind;
 import dev.kierat.drlshell.render.TextRenderer;
 
 /**
- * Steps for {@code features/define-functions.feature} (US-09, task T9).
+ * Steps for {@code features/define-functions.feature}.
  *
  * <p>Reuses {@code InsertFactsSteps}' {@code "I type {string}"} step and {@code
  * AddImportsSteps}' {@code rendered()}-shaped assertions. Written and watched failing -
  * undefined, for every step this class defines - before {@code EvalCommand} or {@code
- * Shell.submitFunction} existed (P-2).
+ * Shell.submitFunction} existed.
  */
 public class DefineFunctionsSteps {
 
@@ -116,9 +116,9 @@ public class DefineFunctionsSteps {
                 .as("callable from a rule's consequence")
                 .isInstanceOf(Outcome.Defined.class);
 
-        // US-10's named "query ... end" definition does not exist yet - the ad-hoc /query
-        // command (US-24) is a genuine Drools query under the hood (D-10), and proves the
-        // same claim honestly: a function is callable from a query's constraint.
+        // The named "query ... end" definition does not exist yet - the ad-hoc /query command is a
+        // genuine Drools query under the hood, and proves the same claim honestly: a function is
+        // callable from a query's constraint.
         fixture.submit("/query $n : Num(twice(v) > 8)");
         assertThat(fixture.lastOutcome())
                 .as("callable from a query's constraint")
@@ -137,7 +137,7 @@ public class DefineFunctionsSteps {
     }
 
     @Then("a fact matched for the first time after the redefinition uses the new behaviour")
-    public void aFactMatchedForTheFirstTimeAfterTheRedefinitionUsesTheNewBehaviour() {
+    public void aFactMatchedForTheFirstTimeAfterTheRedefinitionUsesTheNewBehavior() {
         fixture.submit("""
                 declare Num
                     v : int
@@ -154,11 +154,11 @@ public class DefineFunctionsSteps {
         fixture.submit("/insert Num(v = 7)");
         fixture.submit("/fire");
 
-        boolean sawNewBehaviour = fixture.shell().session().getObjects().stream()
+        boolean sawNewBehavior = fixture.shell().session().getObjects().stream()
                 .filter(java.util.concurrent.atomic.AtomicInteger.class::isInstance)
                 .map(java.util.concurrent.atomic.AtomicInteger.class::cast)
                 .anyMatch(value -> value.get() == 700);
-        assertThat(sawNewBehaviour)
+        assertThat(sawNewBehavior)
                 .as("a fact matched for the first time after redefinition sees twice(7) == 700")
                 .isTrue();
     }
@@ -171,7 +171,7 @@ public class DefineFunctionsSteps {
     }
 
     @Then("only a fact matched for the first time afterwards sees the new behaviour")
-    public void onlyAFactMatchedForTheFirstTimeAfterwardsSeesTheNewBehaviour() {
+    public void onlyAFactMatchedForTheFirstTimeAfterwardsSeesTheNewBehavior() {
         fixture.submit("/insert Num(v = 9)");
         fixture.submit("/fire");
         assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.RulesFired.class,

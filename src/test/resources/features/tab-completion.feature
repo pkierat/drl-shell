@@ -1,16 +1,5 @@
-# Acceptance criteria transcribed from docs/user-stories.adoc, US-33.
-#
-# Every "When I press Tab..." step below calls ShellCompleter.complete(...) directly rather than
-# simulating a keypress - the same substitution US-31's own browse-command-history.feature
-# already made for its two JLine-terminal-only scenarios, and for the identical reason: a dumb,
-# streams-backed Terminal reads an escape sequence as literal characters, not a key event
-# (docs/tasks/M7/us-31.adoc's own <<m-ergonomics>>).
-#
-# "Pending work is visible" (the story's sixth scenario) has no scenario here at all - it is
-# InteractiveDriver's own prompt string, which Shell.execute never returns and this suite's own
-# ShellFixture (Shell.execute only, D-7) therefore cannot observe. InteractiveDriverTest is this
-# scenario's acceptance proof instead, the same substitution US-34's own persistence scenarios
-# already made for the identical structural reason (docs/tasks/M7/us-33.adoc task T6).
+# Acceptance criteria for US-33, transcribed from its story file under docs/stories/.
+
 Feature: Complete names with Tab
   As a rule author I want Tab completion, so that I do not have to remember exact names or
   command spellings.
@@ -62,7 +51,7 @@ Feature: Complete names with Tab
     When I press Tab after typing "/rules adu"
     Then "adult" is offered
 
-  Scenario: Complete an agenda group name (US-22)
+  Scenario: Complete an agenda group name
     Given a type "Person" has already been declared:
       """
       declare Person

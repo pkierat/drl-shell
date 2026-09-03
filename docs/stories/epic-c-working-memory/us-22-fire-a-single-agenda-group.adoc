@@ -176,3 +176,11 @@ against masked text.
   reasoning rather than changed behavior: a grouped fire never drains the whole agenda, so it
   cannot conclude nothing is pending. Reading the engine for an exact answer is deliberately not
   done, since that field's own comment rejects engine queries and reversing that is a story's call.
+
+=== Acceptance coverage
+
+Notes from `fire-a-single-agenda-group.feature` on what that feature file does and does not transcribe. "Here" and "below"
+refer to the feature file.
+
+* "Runaway rules can be interrupted" is not this story's own scope (US-21's own deferred fragment, still unbuilt) - nothing here touches interrupting a blocking /fire.
+

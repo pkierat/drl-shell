@@ -9,12 +9,11 @@ import io.cucumber.java.en.When;
 import org.kie.api.definition.type.FactType;
 
 /**
- * Steps for {@code features/declare-fact-types.feature} (US-07, task T10).
+ * Steps for {@code features/declare-fact-types.feature}.
  *
- * <p>Drives {@link dev.kierat.drlshell.Shell#execute} directly rather than a
- * terminal, per D-7's "test seam" - exactly the seam {@code T9}'s {@code InteractiveDriver}
- * will also call, so these scenarios exercise the real path a terminal session takes, minus
- * the terminal itself.
+ * <p>Drives {@link dev.kierat.drlshell.Shell#execute} directly rather than a terminal,
+ * through the designated test seam - exactly the seam {@code InteractiveDriver} also call, so these
+ * scenarios exercise the real path a terminal session takes, minus the terminal itself.
  */
 public class DeclareFactTypesSteps {
 
@@ -118,7 +117,7 @@ public class DeclareFactTypesSteps {
     @Then("an unresolvable supertype is reported as an error")
     public void anUnresolvableSupertypeIsReportedAsAnError() {
         assertThat(fixture.lastOutcome())
-                .as("C-7: the engine itself throws an uncaught exception here rather than "
+                .as("the engine itself throws an uncaught exception here rather than "
                         + "returning a Message naming the missing type; RuleBase must catch "
                         + "that and report it as an ordinary Rejected outcome")
                 .isInstanceOf(Outcome.Rejected.class);
@@ -127,7 +126,7 @@ public class DeclareFactTypesSteps {
     @Then("the session is unchanged")
     public void theSessionIsUnchanged() {
         assertThat(fixture.shell().factType("Dog"))
-                .as("a rejected declaration must not have been registered (P-6)")
+                .as("a rejected declaration must not have been registered")
                 .isNull();
     }
 

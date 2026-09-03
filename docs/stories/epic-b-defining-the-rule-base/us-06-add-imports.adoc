@@ -189,3 +189,12 @@ Listing an imported type's fields read the wrong classloader. With no declared t
 session, the fallback classloader cannot see the session classpath, so every imported type
 listed no fields. An imported type resolves through the *session* classloader, never the
 declared-type one.
+
+=== Acceptance coverage
+
+Notes from `add-imports.feature` on what that feature file does and does not transcribe. "Here" and "below"
+refer to the feature file.
+
+* that story's own NOTE makes ("the trailing ';' is optional, and both forms must be accepted").
+* One deliberate paraphrase, for the same reason extend-classpath.feature makes it: a class the scenario imports must genuinely be absent from the test JVM's own classpath, or the scenario proves nothing about resolution. ImportSteps compiles it into a scenario-scoped temporary directory and adds that directory with a real "/classpath add <path>" first - US-04, which this story is deliberately sequenced behind.
+

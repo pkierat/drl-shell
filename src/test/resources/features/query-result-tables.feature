@@ -1,10 +1,5 @@
-# Acceptance criteria transcribed from docs/user-stories.adoc, US-25 (as amended by task T1,
-# docs/tasks/M1/us-25.adoc): the exact wording of each Then step below is the story's own.
-#
-# Exact rendered text - column alignment, the ellipsis, "column: value" spacing - is
-# TextRendererTest's own job (US-25 task T6), the same split US-24 task T7 already established:
-# this suite's job is proving the real /query command reaches the right layout and data, not
-# re-proving character-for-character formatting a second time at this level.
+# Acceptance criteria for US-25, transcribed from its story file under docs/stories/.
+
 Feature: Read query results as a table
   As a rule author I want query output that is easy to read in a terminal, so that I can scan
   many rows without reformatting anything by hand.

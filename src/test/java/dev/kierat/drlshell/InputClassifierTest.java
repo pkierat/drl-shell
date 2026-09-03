@@ -13,14 +13,14 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /**
- * Pins {@link InputClassifier}'s contract (solution-design.adoc D-6): kind and completeness
+ * Pins {@link InputClassifier}'s contract : kind and completeness
  * only, never validity. Every case here is something the compiler would also accept or
  * reject on its own terms - the classifier's job is only to know when to stop buffering.
  */
 class InputClassifierTest {
 
     @Test
-    @DisplayName("T3's first failing test: 'declare Person' alone is DRL/DECLARE and "
+    @DisplayName("'declare Person' alone is DRL/DECLARE and "
             + "incomplete; adding a field and 'end' completes it")
     void declarePersonAloneIsIncompleteUntilEndIsSeen() {
         assertThat(InputClassifier.classify("declare Person"))
@@ -64,12 +64,11 @@ class InputClassifierTest {
                 Arguments.of("a near-miss keyword", "declar Person", unknown),
                 Arguments.of("empty input", "", unknown),
 
-                // ---- import / global: single-line, terminated by end of line (US-06) ----
-                // The semicolon is optional in DRL - measured, both forms compile and resolve
-                // identically - so both must classify Complete. Requiring it was this
-                // classifier's own rule, and it left the unterminated form buffering forever.
-                // US-11 inherits the global half of this fix; it is pinned here so that story
-                // does not have to rediscover it.
+                // ---- import / global: single-line, terminated by end of line ---- The semicolon
+                // is optional in DRL - measured, both forms compile and resolve identically - so
+                // both must classify Complete. Requiring it was this classifier's own rule, and it
+                // left the unterminated form buffering forever. The global half of this fix is
+                // pinned here so it does not have to be rediscovered.
                 Arguments.of("a complete import", "import java.util.List;", importComplete),
                 Arguments.of("an import with no semicolon", "import java.util.List", importComplete),
                 Arguments.of("a static import with no semicolon",
@@ -111,7 +110,7 @@ class InputClassifierTest {
                         end
                         """, ruleComplete),
                 Arguments.of("an anonymous rule with no name at all classifies as RULE just "
-                        + "like a named one (US-08 task T3) - naming it is Shell's job, not "
+                        + "like a named one - naming it is Shell's job, not "
                         + "the classifier's", """
                         rule
                         when

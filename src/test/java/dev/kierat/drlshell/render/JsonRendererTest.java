@@ -12,12 +12,12 @@ import dev.kierat.drlshell.Outcome;
 import dev.kierat.drlshell.definitions.SnippetKind;
 
 /**
- * {@code JsonRenderer} (US-35a) - the envelope every {@code Outcome} gets, and the documented,
- * stated subset that gets real structured fields on top. Every assertion here is on the
- * returned {@code String}; no JSON parser is on this project's classpath (`D-12`'s own "hand
- * written, not Jackson" reasoning), so a hand-rolled parser to verify a hand-rolled writer
- * would only prove the two agree with each other, not that either produces valid JSON - the
- * escaping/structure tests below assert on the literal characters this class must produce.
+ * {@code JsonRenderer} - the envelope every {@code Outcome} gets, and the documented, stated subset
+ * that gets real structured fields on top. Every assertion here is on the returned {@code String};
+ * no JSON parser is on this project's classpath (the "hand written, not Jackson" reasoning), so a
+ * hand-rolled parser to verify a hand-rolled writer would only prove the two agree with each other,
+ * not that either produces valid JSON - the escaping/structure tests below assert on the literal
+ * characters this class must produce.
  */
 class JsonRendererTest {
 
@@ -51,7 +51,7 @@ class JsonRendererTest {
 
         @Test
         @DisplayName("message is present even for an outcome TextRenderer would suppress "
-                + "under --quiet - JSON is never suppressed (US-35a's own stated boundary)")
+                + "under --quiet - JSON is never suppressed - the stated boundary")
         void messageIsNeverSuppressed() {
             Outcome.NoOp noOp = new Outcome.NoOp("nothing matched");
 
@@ -61,14 +61,14 @@ class JsonRendererTest {
         }
 
         @Test
-        @DisplayName("post-M10 review U3: an outcome TextRenderer renders as empty for a reason "
+        @DisplayName("an outcome TextRenderer renders as empty for a reason "
                 + "unrelated to --quiet still produces a complete envelope, never a throw")
         void anOutcomeRenderingEmptyStillProducesAnEnvelope() {
-            // TextRenderer.render returns Optional.empty() for an EditSubmitted whose inner
-            // results all render empty - a second empty path, with nothing to do with the
-            // --quiet suppression JsonRenderer's own Javadoc used to cite as the only one.
-            // EditCommand never builds this shape today; JsonRenderer must not depend on that,
-            // since it runs after Shell.execute has returned, past R3's own backstop.
+            // TextRenderer.render returns Optional.empty() for an EditSubmitted whose inner results
+            // all render empty - a second empty path, with nothing to do with the --quiet
+            // suppression JsonRenderer's own Javadoc used to cite as the only one. EditCommand
+            // never builds this shape today; JsonRenderer must not depend on that, since it runs
+            // after Shell.execute has returned, past the execute-path backstop.
             Outcome.EditSubmitted empty = new Outcome.EditSubmitted(List.of());
 
             String json = JsonRenderer.render(empty);
@@ -88,7 +88,7 @@ class JsonRendererTest {
         }
 
         @Test
-        @DisplayName("US-21: FireInterrupted is a deliberate generic-tail case, not structured "
+        @DisplayName("FireInterrupted is a deliberate generic-tail case, not structured "
                 + "- message still carries the interruption and the wrapped fired count in full")
         void fireInterruptedIsGenericTail() {
             Outcome.RulesFired inner = new Outcome.RulesFired(

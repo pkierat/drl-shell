@@ -12,15 +12,14 @@ import dev.kierat.drlshell.Outcome;
 import dev.kierat.drlshell.Shell;
 
 /**
- * T2 (US-16): {@link CommandRegistry} in isolation, with a stub {@link ShellCommand} - the
- * real one, {@code InsertCommand}, is task T7's job and does not exist yet. This is exactly
- * the shape {@code InputClassifierTest} and {@code SnippetStoreTest} already use: test the
- * component directly, not through {@link Shell}.
+ * {@link CommandRegistry} in isolation, with a stub {@link ShellCommand} - the real one, {@code
+ * InsertCommand}, does not exist yet. This is exactly the shape {@code InputClassifierTest} and
+ * {@code SnippetStoreTest} already use: test the component directly, not through {@link Shell}.
  */
 class CommandRegistryTest {
 
     @Test
-    @DisplayName("T2's own first failing test: a registered command is found by its name")
+    @DisplayName("a registered command is found by its name")
     void aRegisteredCommandIsFoundByName() {
         RecordingCommand insert = new RecordingCommand("insert");
         CommandRegistry registry = new CommandRegistry(List.of(insert));
@@ -39,7 +38,7 @@ class CommandRegistryTest {
     }
 
     @Test
-    @DisplayName("D-8's trade-off bought back: every registered command carries a non-blank "
+    @DisplayName("the trade-off of a plain map bought back: every registered command carries a non-blank "
             + "name, syntax and help text")
     void everyRegisteredCommandHasNonBlankMetadata() {
         CommandRegistry registry = new CommandRegistry(
@@ -74,7 +73,7 @@ class CommandRegistryTest {
     }
 
     @Test
-    @DisplayName("T2 (US-05): registration order is preserved as iteration order, not "
+    @DisplayName("registration order is preserved as iteration order, not "
             + "scrambled by the backing map")
     void registrationOrderIsPreservedAsIterationOrder() {
         CommandRegistry registry = new CommandRegistry(
@@ -86,7 +85,7 @@ class CommandRegistryTest {
     }
 
     @Test
-    @DisplayName("T2 (US-05): suggest finds a one-edit typo, capped at three, and finds "
+    @DisplayName("suggest finds a one-edit typo, capped at three, and finds "
             + "nothing for an unrelated name")
     void suggestFindsCloseNamesOnly() {
         CommandRegistry registry = new CommandRegistry(
@@ -100,7 +99,7 @@ class CommandRegistryTest {
     }
 
     @Test
-    @DisplayName("T2 (US-05): suggest never returns more than three names")
+    @DisplayName("suggest never returns more than three names")
     void suggestIsCappedAtThree() {
         CommandRegistry registry = new CommandRegistry(
                 List.of(new RecordingCommand("aaaa"), new RecordingCommand("aaab"),
@@ -111,7 +110,7 @@ class CommandRegistryTest {
     }
 
     @Test
-    @DisplayName("T2 (US-05): suggest on an empty registry returns an empty list, never throws")
+    @DisplayName("suggest on an empty registry returns an empty list, never throws")
     void suggestOnEmptyRegistryIsEmpty() {
         CommandRegistry registry = new CommandRegistry(List.of());
 

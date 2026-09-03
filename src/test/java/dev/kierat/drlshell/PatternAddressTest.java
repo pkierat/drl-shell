@@ -16,7 +16,7 @@ import dev.kierat.drlshell.engine.RuleBase;
 import dev.kierat.drlshell.memory.FactHandleRegistry;
 
 /**
- * T4 (US-19): {@link PatternAddress} in isolation - a real {@link RuleBase}, no {@code Shell},
+ * {@link PatternAddress} in isolation - a real {@link RuleBase}, no {@code Shell},
  * the same seam {@code QueryRunnerTest} already established for a component one layer below
  * the command surface.
  */
@@ -58,7 +58,7 @@ class PatternAddressTest {
     }
 
     @Test
-    @DisplayName("T4's own first failing test: exactly one match, all=false, resolves to that one entry")
+    @DisplayName("exactly one match, all=false, resolves to that one entry")
     void oneMatchResolves() throws Exception {
         Object ann = person("Ann", 30);
         FactHandle handle = ruleBase.session().insert(ann);
@@ -113,9 +113,9 @@ class PatternAddressTest {
     @DisplayName("a fact inserted by a rule's own consequence, never through assign(), is "
             + "still addressable by pattern")
     void aConsequenceInsertedFactIsAddressable() throws Exception {
-        // Simulates a rule's own consequence: the engine hands back a real, live handle
-        // that never passes through FactHandleRegistry.assign - reconcile is what US-16/20
-        // already use to close this gap for /facts; PatternAddress must do the same.
+        // Simulates a rule's own consequence: the engine hands back a real, live handle that never
+        // passes through FactHandleRegistry.assign - reconcile is what /insert and /facts already
+        // use to close this gap for /facts; PatternAddress must do the same.
         ruleBase.session().insert(person("Ann", 30));
         ruleBase.session().fireAllRules();
 
@@ -145,7 +145,7 @@ class PatternAddressTest {
     }
 
     @Test
-    @DisplayName("T4's own first failing test (US-11b, D4): a constraint slot given an "
+    @DisplayName("a constraint slot given an "
             + "assignment is refused before it ever reaches the compiler, naming the argument "
             + "as a constraint pattern, with no leaked synthetic-query text")
     void assignmentInConstraintSlotIsInvalidBeforeReachingTheCompiler() {
@@ -168,7 +168,7 @@ class PatternAddressTest {
     }
 
     @Test
-    @DisplayName("post-M8 review S7: a from-sourced pattern is Invalid, not an internal error - "
+    @DisplayName("a from-sourced pattern is Invalid, not an internal error - "
             + "addressRewrite accepts it as one base pattern, but its match is never a fact in "
             + "working memory, so session.getFactHandle(fact) answers null and there is no "
             + "FactHandleRegistry id to resolve it to")

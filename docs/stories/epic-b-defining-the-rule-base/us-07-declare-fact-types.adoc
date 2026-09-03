@@ -84,3 +84,12 @@ and the cost was measured rather than assumed.
 A valid rule was refused because a comment or a string literal in its consequence happened to
 contain `declare X extends Y`. The extends-clause pre-check scanned raw text. It now scans a
 view with comments and literals masked out.
+
+=== Acceptance coverage
+
+Notes from `declare-fact-types.feature` on what that feature file does and does not transcribe. "Here" and "below"
+refer to the feature file.
+
+* The story's "Extend a declared or imported type" scenario is split here into three independently executable scenarios (declared supertype, classpath supertype, unresolvable supertype), since one Gherkin scenario cannot hold three distinct "When" cases. Each keeps the story's own "Then" wording for the case it covers, rather than inventing new assertions.
+* "RuntimeException" is used as the classpath-supertype example because java.lang types resolve without an explicit import (US-06's "pre-imported defaults" scenario) - so this exercises "resolved from ... imports" without reaching into US-06's /import command, which is out of scope for this feature.
+

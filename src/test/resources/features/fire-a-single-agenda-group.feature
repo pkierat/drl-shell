@@ -1,7 +1,5 @@
-# Acceptance criteria transcribed from docs/user-stories.adoc, US-22.
-#
-# "Runaway rules can be interrupted" is not this story's own scope (US-21's own deferred
-# fragment, still unbuilt) - nothing here touches interrupting a blocking /fire.
+# Acceptance criteria for US-22, transcribed from its story file under docs/stories/.
+
 Feature: Fire a single agenda group
   As a rule author I want to fire one agenda group at a time, so that I can step through a
   multi-phase rule flow and see the effect of each phase.

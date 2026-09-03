@@ -10,25 +10,23 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 /**
- * The definitions layer's repository (solution-design.adoc D-1, "shell" architecture
- * overview). Pure domain code: no engine, no I/O - every test here runs in well under a
- * millisecond, which is the point of keeping this layer free of {@code kie-*}.
+ * The definitions layer's repository. Pure domain code: no engine, no I/O - every test here runs in
+ * well under a millisecond, which is the point of keeping this layer free of {@code kie-*}.
  *
  * <p>What this store deliberately does <em>not</em> cover: whether a submitted declaration
- * compiles. That decision belongs to {@code RuleBase} (task T5) and {@code Shell} (task T8),
- * which call {@link SnippetStore#installDeclaration} only once the engine has already
- * accepted the snippet. A rejected snippet therefore never reaches this class at all - P-6's
- * "leaves the session unchanged" is satisfied by never calling in, not by this store having
- * a rollback path of its own. Every method here either succeeds outright or throws before
- * touching any state; there is no partial-failure code path to test.
+ * compiles. That decision belongs to {@code RuleBase} and {@code Shell}, which call {@link
+ * SnippetStore#installDeclaration} only once the engine has already accepted the snippet. A
+ * rejected snippet therefore never reaches this class at all - "leaves the session unchanged" is
+ * satisfied by never calling in, not by this store having a rollback path of its own. Every method
+ * here either succeeds outright or throws before touching any state; there is no partial-failure
+ * code path to test.
  */
 class SnippetStoreTest {
 
     @ParameterizedTest
     @EnumSource(value = SnippetKind.class, names = {"DECLARE", "RULE", "FUNCTION", "QUERY", "GLOBAL"})
-    @DisplayName("redefining a name marks the previous snippet overwritten, leaving exactly "
-            + "one active snippet for that name, for every installable kind (US-08 task T2, "
-            + "US-14, US-09, US-10, US-11)")
+    @DisplayName("redefining a name marks the previous snippet overwritten, leaving exactly one active snippet for that "
+            + "name, for every installable kind")
     void redefiningMarksThePreviousSnippetOverwritten(SnippetKind kind) {
         SnippetStore store = new SnippetStore();
 
@@ -107,9 +105,8 @@ class SnippetStoreTest {
         }
 
         @Test
-        @DisplayName("previewNextId names the id the next install will actually get, without "
-                + "reserving it (task T8: a caller needs the id before it knows a build "
-                + "will succeed)")
+        @DisplayName("previewNextId names the id the next install will actually get, without reserving it (a caller needs "
+                + "the id before it knows a build will succeed)")
         void previewNextIdMatchesTheNextInstall() {
             SnippetStore store = new SnippetStore();
 
@@ -127,7 +124,7 @@ class SnippetStoreTest {
     }
 
     @Test
-    @DisplayName("US-03 task T1: reset() clears every snippet and restarts ids at 1, unlike "
+    @DisplayName("reset() clears every snippet and restarts ids at 1, unlike "
             + "drop() which leaves an id addressable forever")
     void resetClearsEverySnippetAndRestartsIdsAtOne() {
         SnippetStore store = new SnippetStore();
@@ -158,8 +155,7 @@ class SnippetStoreTest {
     }
 
     @Test
-    @DisplayName("verbatim source is preserved byte for byte, unusual whitespace included "
-            + "(US-26 /list, US-29 /save depend on this)")
+    @DisplayName("verbatim source is preserved byte for byte, unusual whitespace included - /list and /save depend on it")
     void verbatimSourceIsPreservedByteForByte() {
         SnippetStore store = new SnippetStore();
         String source = "declare  Person\n\tname : String   \n    age  :   int\nend\n\n";
@@ -168,7 +164,7 @@ class SnippetStoreTest {
                 store.installDeclaration("Person", source, "shell/snippet-1.drl");
 
         assertThat(result.installed().verbatimSource())
-                .as("not reformatted, not trimmed, not normalised")
+                .as("not reformatted, not trimmed, not normalized")
                 .isEqualTo(source);
         assertThat(store.byId(result.installed().id()))
                 .get()
@@ -207,7 +203,7 @@ class SnippetStoreTest {
     }
 
     @Test
-    @DisplayName("T2 (US-26): all() enumerates every snippet ever installed, in id order, "
+    @DisplayName("all() enumerates every snippet ever installed, in id order, "
             + "regardless of status")
     void allEnumeratesEverySnippetInIdOrderRegardlessOfStatus() {
         SnippetStore store = new SnippetStore();
@@ -222,7 +218,7 @@ class SnippetStoreTest {
     }
 
     @Test
-    @DisplayName("T2 (US-26): all() on an empty store returns an empty list, never null")
+    @DisplayName("all() on an empty store returns an empty list, never null")
     void allOnAnEmptyStoreIsEmpty() {
         assertThat(new SnippetStore().all()).isEmpty();
     }
@@ -232,7 +228,7 @@ class SnippetStoreTest {
     class Dropping {
 
         @Test
-        @DisplayName("removes it from active lookups but keeps it retrievable by id (US-27)")
+        @DisplayName("removes it from active lookups but keeps it retrievable by id")
         void dropRemovesFromActiveLookupsButKeepsItRetrievableById() {
             SnippetStore store = new SnippetStore();
             var person = store.installDeclaration("Person", "v1", "shell/snippet-1.drl").installed();
@@ -256,7 +252,7 @@ class SnippetStoreTest {
     }
 
     @Nested
-    @DisplayName("installImport (US-06)")
+    @DisplayName("installImport")
     class ImportInstallation {
 
         @Test
@@ -328,8 +324,8 @@ class SnippetStoreTest {
         }
 
         @Test
-        @DisplayName("everByKind reports a dropped import too - C-20's pre-check is a question "
-                + "about history, since a dropped import still holds its binding")
+        @DisplayName("everByKind reports a dropped import too - the rebinding pre-check is a question about history, since "
+                + "a dropped import still holds its binding")
         void everByKindIncludesDroppedImports() {
             SnippetStore store = new SnippetStore();
             SnippetId id = store.installImport(

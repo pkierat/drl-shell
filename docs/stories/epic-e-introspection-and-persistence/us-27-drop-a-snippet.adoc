@@ -140,3 +140,11 @@ probe, and the compiler's refusal is the dependency check — never a second, ha
 
 That path also replaced the session without reporting it, so the re-armed agenda was incurred
 silently. It reports the cost now, exactly as declaring a global already did.
+
+=== Acceptance coverage
+
+Notes from `drop-a-snippet.feature` on what that feature file does and does not transcribe. "Here" and "below"
+refer to the feature file.
+
+* - the original "Drop a type still in use" scenario is now two: "Drop a type with live facts" and "Drop a definition another definition depends on").
+

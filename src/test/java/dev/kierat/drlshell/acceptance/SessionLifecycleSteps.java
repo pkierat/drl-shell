@@ -8,7 +8,7 @@ import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
 
 /**
- * Steps for {@code features/session-lifecycle.feature} (US-01).
+ * Steps for {@code features/session-lifecycle.feature}.
  */
 public class SessionLifecycleSteps {
 

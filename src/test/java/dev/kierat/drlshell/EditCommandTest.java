@@ -9,13 +9,12 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * US-13's four scenarios, driven directly against {@link Shell#execute} with a stand-in
- * {@link EditorInvoker} substituted for a real {@code Terminal}/subprocess (US-13's own
- * "why no Cucumber feature" - this class is the acceptance proof instead, {@code
- * InteractiveDriverTest}'s the other half, exercising the real {@code TerminalEditorInvoker}).
- * Substituting the gateway rather than mocking a process lets every scenario assert on the
- * real {@link Outcome} {@code Shell.execute} returns, exactly as {@code ShellTest}'s own class
- * Javadoc requires.
+ * The four editor scenarios, driven directly against {@link Shell#execute} with a stand-in
+ * {@link EditorInvoker} substituted for a real {@code Terminal}/subprocess (this class is the
+ * acceptance proof instead, {@code InteractiveDriverTest}'s the other half, exercising the real
+ * {@code TerminalEditorInvoker}). Substituting the gateway rather than mocking a process lets every
+ * scenario assert on the real {@link Outcome} {@code Shell.execute} returns, exactly as {@code
+ * ShellTest}'s own class Javadoc requires.
  */
 class EditCommandTest {
 
@@ -66,7 +65,7 @@ class EditCommandTest {
 
     @Test
     @DisplayName("Edit a recorded snippet: /edit <id> opens that snippet's own verbatim text, "
-            + "and saving replaces it under the redefinition rules of US-14")
+            + "and saving replaces it under the ordinary redefinition rules")
     void editRecordedSnippetReplacesUnderRedefinitionRules() {
         Outcome defined = shell.execute("declare Person age : int end").orElseThrow();
         int id = ((Outcome.Defined) defined).snippetId();
@@ -78,7 +77,7 @@ class EditCommandTest {
 
         Outcome outcome = shell.execute("/edit " + id).orElseThrow();
 
-        // A declared type's own redefinition outcome (US-14), not Replaced - Replaced is a
+        // A declared type's own redefinition outcome, not Replaced - Replaced is a
         // rule/function/query's own shape; this test's redefinition is a declare, so this is
         // the correct variant, not a substitute for it.
         assertThat(outcome).isInstanceOfSatisfying(Outcome.TypeRedefined.class,
@@ -126,11 +125,11 @@ class EditCommandTest {
 
         assertThat(outcome).isInstanceOfSatisfying(Outcome.EditorUnavailable.class,
                 unavailable -> assertThat(unavailable.reason()).contains("EDITOR"));
-        assertThat(shell.isPending()).as("nothing was ever handed to Shell.execute (P-6)").isTrue();
+        assertThat(shell.isPending()).as("nothing was ever handed to Shell.execute").isTrue();
     }
 
     @Test
-    @DisplayName("US-35: before any Terminal is wired in (a script, a pipe, a startup option), "
+    @DisplayName("before any Terminal is wired in (a script, a pipe, a startup option), "
             + "/edit is skipped with a warning rather than treated as a failure that halts a script")
     void withNoTerminalWiredInEditIsSkippedAsAWarningNotAnError() {
         Outcome outcome = shell.execute("/edit").orElseThrow();
@@ -138,14 +137,14 @@ class EditCommandTest {
         assertThat(outcome).isInstanceOfSatisfying(Outcome.NoOp.class,
                 noOp -> assertThat(noOp.explanation()).contains("interactive"));
         assertThat(outcome.isFailure())
-                .as("must not stop a script with no --keep-going (US-35's own \"skipped ... "
+                .as("must not stop a script with no --keep-going (\"skipped ... "
                         + "rather than hanging\", not \"skipped ... and halted\")")
                 .isFalse();
     }
 
     @Test
     @DisplayName("An editor session producing more than one complete unit reports every one of "
-            + "them, not only the last (P-8)")
+            + "them, not only the last")
     void multipleUnitsInOneEditAreAllReported() {
         shell.enableInteractiveEditing(initialText -> new EditResult.Edited(
                 "declare Widget code : String end\ndeclare Gadget code : String end"));

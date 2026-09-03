@@ -7,17 +7,17 @@ import io.cucumber.java.en.Then;
 import dev.kierat.drlshell.Outcome;
 
 /**
- * Steps for {@code features/address-facts-by-pattern.feature} (US-19, task T6).
+ * Steps for {@code features/address-facts-by-pattern.feature}.
  *
  * <p>Reuses {@code InsertFactsSteps}' {@code "I type {string}"} step and {@code
- * DeclareFactTypesSteps}'s declaration step - the same reuse discipline every prior story's
- * steps class in this milestone already documents.
+ * DeclareFactTypesSteps}'s declaration step - the same reuse discipline every prior story's steps
+ * class in this milestone already documents.
  *
- * <p>Written after {@code Shell} already dispatches pattern addressing for real (US-19 tasks
- * T2–T5) - the same deviation from P-2's "written first" discipline every prior acceptance
- * suite in this milestone already names. What still holds: every scenario below was watched
- * failing - undefined, for every step this class defines - before this class existed, and run
- * and seen to pass against the real implementation afterwards.
+ * <p>Written after {@code Shell} already dispatches pattern addressing for real - the same
+ * deviation from the "written first" discipline every prior acceptance suite in this milestone
+ * already names. What still holds: every scenario below was watched failing - undefined, for every
+ * step this class defines - before this class existed, and run and seen to pass against the real
+ * implementation afterward.
  */
 public class AddressFactsByPatternSteps {
 
@@ -34,7 +34,7 @@ public class AddressFactsByPatternSteps {
         assertThat(fixture.factCount()).isZero();
     }
 
-    @Then("the matched fact is replaced by the new value, as in US-17")
+    @Then("the matched fact is replaced by the new value, as an update does")
     public void theMatchedFactIsReplacedByTheNewValueAsInUs17() {
         assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.FactReplaced.class,
                 replaced -> assertThat(replaced.handleId()).isEqualTo(1));
@@ -50,9 +50,9 @@ public class AddressFactsByPatternSteps {
 
     @Then("the engine is notified")
     public void theEngineIsNotified() {
-        // The object behind the handle genuinely changed - session.update was called, not
-        // skipped as a no-op; already proven by the previous step's own field assertion
-        // (age is 31, not 30), the same evidence US-17's own equivalent step uses.
+        // The object behind the handle genuinely changed - session.update was called, not skipped
+        // as a no-op; already proven by the previous step's own field assertion (age is 31, not
+        // 30), the same evidence the equivalent update step uses.
         assertThat(fixture.lastOutcome()).isInstanceOf(Outcome.FactReplaced.class);
     }
 
@@ -77,7 +77,7 @@ public class AddressFactsByPatternSteps {
 
     @Then("every matching fact is retracted and the count is reported")
     public void everyMatchingFactIsRetractedAndTheCountIsReported() {
-        // post-M9 review T10: workingMemoryFullyCleared is false - a scoped /delete --all
+        // workingMemoryFullyCleared is false - a scoped /delete --all
         // <pattern> retraction, not a claim that working memory is empty.
         assertThat(fixture.lastOutcome()).isEqualTo(new Outcome.AllRetracted(2, false));
         assertThat(fixture.factCount())

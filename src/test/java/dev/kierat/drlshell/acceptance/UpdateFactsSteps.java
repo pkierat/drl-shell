@@ -7,18 +7,18 @@ import io.cucumber.java.en.Then;
 import dev.kierat.drlshell.Outcome;
 
 /**
- * Steps for {@code features/update-facts.feature} (US-17, task T6).
+ * Steps for {@code features/update-facts.feature}.
  *
  * <p>Reuses {@code InsertFactsSteps}' {@code "I type {string}"} and {@code "the shell prints
- * {string}"} steps, and {@code DeclareFactTypesSteps}' {@code "a type {string} has already
- * been declared:"} step - none of those are this story's own concern to re-implement, the
- * same reuse discipline {@code DeleteFactsSteps}'s own header already documents.
+ * {string}"} steps, and {@code DeclareFactTypesSteps}' {@code "a type {string} has already been
+ * declared:"} step - none of those are this story's own concern to re-implement, the same reuse
+ * discipline {@code DeleteFactsSteps}'s own header already documents.
  *
- * <p>Written after {@code Shell} already dispatches {@code /update} for real (US-17 tasks
- * T2–T5) - the same deviation from P-2's "written first" discipline {@code InsertFactsSteps}
- * already names, and for the same reason. What still holds: every scenario below was watched
- * failing - undefined, for every step this class defines - before this class existed, and run
- * and seen to pass against the real implementation afterwards.
+ * <p>Written after {@code Shell} already dispatches {@code /update} for real - the same deviation
+ * from the "written first" discipline {@code InsertFactsSteps} already names, and for the same
+ * reason. What still holds: every scenario below was watched failing - undefined, for every step
+ * this class defines - before this class existed, and run and seen to pass against the real
+ * implementation afterward.
  */
 public class UpdateFactsSteps {
 
@@ -83,11 +83,11 @@ public class UpdateFactsSteps {
     }
 
     /**
-     * The "or has been retracted" half of US-17's own "Reject an unknown handle" scenario, which
-     * the parameterless step below could not express: it pins {@code $99} literally, and this
-     * case is about {@code $1} - an id that <em>was</em> assigned, whose fact a rule's own
-     * consequence then deleted. Same message, different cause; a separate step rather than a
-     * loosened one, so the original scenario keeps asserting exactly what it always did.
+     * The "or has been retracted" half of the "Reject an unknown handle" scenario, which the
+     * parameterless step below could not express: it pins {@code $99} literally, and this case is
+     * about {@code $1} - an id that <em>was</em> assigned, whose fact a rule's own consequence then
+     * deleted. Same message, different cause; a separate step rather than a loosened one, so the
+     * original scenario keeps asserting exactly what it always did.
      */
     @Then("an error states that handle {string} is unknown or has been retracted")
     public void anErrorStatesThatHandleIsUnknownOrHasBeenRetracted(String token) {

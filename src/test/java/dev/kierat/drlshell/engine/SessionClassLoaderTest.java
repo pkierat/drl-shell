@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * Tests {@link SessionClassLoader} (US-04, D-11) - the bookkeeping around
+ * Tests {@link SessionClassLoader} - the bookkeeping around
  * {@code URLClassLoader}, not classloading itself, which {@code RuleBaseTest} and
  * {@code SessionClasspathContractTest} exercise for real.
  */
@@ -65,7 +65,7 @@ class SessionClassLoaderTest {
 
     @Test
     @DisplayName("an entry that does not exist is refused outright - an append cannot be "
-            + "taken back, so it must not happen by accident (C-18)")
+            + "taken back, so it must not happen by accident")
     void aMissingEntryIsRefused(@TempDir Path temp) throws Exception {
         try (SessionClassLoader loader = new SessionClassLoader(getClass().getClassLoader())) {
             assertThatThrownBy(() -> loader.append(temp.resolve("nope")))

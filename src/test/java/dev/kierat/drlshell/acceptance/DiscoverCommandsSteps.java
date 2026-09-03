@@ -8,18 +8,18 @@ import dev.kierat.drlshell.Outcome;
 import dev.kierat.drlshell.render.TextRenderer;
 
 /**
- * Steps for {@code features/discover-commands.feature} (US-05, task T6).
+ * Steps for {@code features/discover-commands.feature}.
  *
  * <p>Reuses {@code InsertFactsSteps}' {@code "I type {string}"} step and {@code
- * DeclareFactTypesSteps}' {@code "a type {string} has already been declared:"} step - neither
- * is this story's own concern to re-implement, the same reuse discipline {@code
- * DeleteFactsSteps}' own header already documents.
+ * DeclareFactTypesSteps}' {@code "a type {string} has already been declared:"} step - neither is
+ * this story's own concern to re-implement, the same reuse discipline {@code DeleteFactsSteps}' own
+ * header already documents.
  *
- * <p>Written after {@code Shell} already dispatches {@code /help} for real (US-05 tasks
- * T2–T5) - the same deviation from P-2's "written first" discipline {@code InsertFactsSteps}
- * already names, and for the same reason. What still holds: every scenario below was watched
- * failing - undefined, for every step this class defines - before this class existed, and run
- * and seen to pass against the real implementation afterwards.
+ * <p>Written after {@code Shell} already dispatches {@code /help} for real - the same deviation
+ * from the "written first" discipline {@code InsertFactsSteps} already names, and for the same
+ * reason. What still holds: every scenario below was watched failing - undefined, for every step
+ * this class defines - before this class existed, and run and seen to pass against the real
+ * implementation afterward.
  */
 public class DiscoverCommandsSteps {
 

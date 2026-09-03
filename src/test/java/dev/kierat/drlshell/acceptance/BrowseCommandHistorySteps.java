@@ -7,7 +7,7 @@ import io.cucumber.java.en.Then;
 import dev.kierat.drlshell.Outcome;
 
 /**
- * Steps for {@code features/browse-command-history.feature} (US-31, task T6).
+ * Steps for {@code features/browse-command-history.feature}.
  *
  * <p>Reuses {@code DeclareFactTypesSteps}' {@code "a type {string} has already been declared:"}
  * step and {@code InsertFactsSteps}' {@code "I type {string}"} step - none of those are this
@@ -24,9 +24,9 @@ public class BrowseCommandHistorySteps {
     @Then("every input line of the session is listed with a sequence number")
     public void everyInputLineIsListedWithASequenceNumber() {
         assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.HistoryListed.class, listed -> {
-            // Both the declare and the /insert are entries; /history itself, which triggered
-            // this very listing, is recorded too - the third row, present by construction
-            // (US-31 task T4's own finding, not an oversight).
+            // Both the declare and the /insert are entries; /history itself, which triggered this
+            // very listing, is recorded too - the third row, present by construction - a known
+            // consequence, not an oversight.
             assertThat(listed.entries()).hasSizeGreaterThanOrEqualTo(2);
             assertThat(listed.entries().get(0).sequenceNumber()).isEqualTo(1);
             assertThat(listed.entries().get(0).headline()).isEqualTo("declare Person");

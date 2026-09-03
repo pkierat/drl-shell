@@ -15,7 +15,7 @@ import dev.kierat.drlshell.Outcome;
 import dev.kierat.drlshell.Shell;
 
 /**
- * Steps for {@code features/load-definitions-from-a-file.feature} (US-30, task T7).
+ * Steps for {@code features/load-definitions-from-a-file.feature}.
  *
  * <p>Follows {@code ExportAsDrlSteps}' own shape: every file this suite reads or writes
  * lives in a scenario-scoped temporary directory, never this project's own source tree.
@@ -96,9 +96,9 @@ public class LoadDefinitionsSteps {
     public void itsLinesAreExecutedInOrderAsIfTyped() {
         assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.FileLoaded.class,
                 loaded -> {
-                    // Only the rule counts as a "definition" (US-30's own amendment): the
-                    // /insert line still ran - proven by the fact count below - but is not
-                    // tallied into this summary.
+                    // Only the rule counts as a "definition", per the amended rule: the /insert
+                    // line still ran - proven by the fact count below - but is not tallied into
+                    // this summary.
                     assertThat(loaded.succeeded()).isEqualTo(1);
                     assertThat(loaded.failed()).isZero();
                 });

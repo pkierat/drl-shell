@@ -13,26 +13,25 @@ import org.junit.jupiter.api.Test;
 import org.kie.api.definition.rule.Global;
 
 /**
- * Pins the milestone plan's own {@code <<globals-hazards>>} table
- * (`docs/tasks/M5/milestone-a-complete-rule-language.adoc`), the raw platform behaviour `US-11`
- * measured before choosing to redefine a global by name rather than pre-empt the compiler the
- * way `Shell.submitImport` does for `C-20`.
+ * Pins the milestone plan's own {@code <<globals-hazards>>} table, the raw platform behavior
+ * measured before choosing to redefine a global by name rather than pre-empt the compiler the way
+ * {@code Shell.submitImport} does for an import binding.
  *
- * <p>Asserts Drools' behaviour, not this project's - {@link ImportContractTest}'s own
- * discipline, applied to globals. `Shell.submitGlobal` always redefines by name, so the raw
- * hazard below is never reachable through the real shell; that closure is proven separately, at
- * the {@code Shell} level, by {@code ShellTest}'s own {@code Globals} class - this file exists
- * only to pin what the engine does when nothing stops it.
+ * <p>Asserts Drools' behavior, not this project's - {@link ImportContractTest}'s own discipline,
+ * applied to globals. `Shell.submitGlobal` always redefines by name, so the raw hazard below is
+ * never reachable through the real shell; that closure is proven separately, at the {@code Shell}
+ * level, by {@code ShellTest}'s own {@code Globals} class - this file exists only to pin what the
+ * engine does when nothing stops it.
  */
 class GlobalContractTest {
 
     private static final String DECLARE_PING = "package shell;\ndeclare Ping n : int end\n";
     private static final String GLOBAL_LIST = "package shell;\nglobal java.util.List auditLog;\n";
     private static final String GLOBAL_STRING = "package shell;\nglobal java.lang.String auditLog;\n";
-    // Carries its own preamble copy of the global declaration (D-3's own mechanism, the shape
-    // Shell.submitRule actually generates) - C-1 already established a rule cannot see a global
-    // declared in a sibling resource at all, so a rule that means to test what happens once a
-    // global's own declaration changes must not also be testing C-1's own unrelated rejection.
+    // Carries its own preamble copy of the global declaration (the shape Shell.submitRule actually
+    // generates) - it is already established that a rule cannot see a global declared in a sibling
+    // resource at all, so a rule that means to test what happens once a global's own declaration
+    // changes must not also be testing that unrelated rejection.
     private static final String RULE_USING_GLOBAL =
             "package shell;\nglobal java.util.List auditLog;\n"
                     + "rule \"g\" when Ping() then auditLog.add(\"fired\"); end\n";
@@ -66,7 +65,7 @@ class GlobalContractTest {
             try (RuleBase ruleBase = new RuleBase()) {
                 ruleBase.add(path(1), DECLARE_PING);
                 assertThat(ruleBase.add(path(2), RULE_USING_GLOBAL))
-                        .as("the rule carries its own preamble copy of the global (D-3), so it "
+                        .as("the rule carries its own preamble copy of the global, so it "
                                 + "compiles under the List declaration on its own")
                         .isInstanceOf(RuleBase.BuildResult.Success.class);
 
@@ -85,7 +84,7 @@ class GlobalContractTest {
     }
 
     @Nested
-    @DisplayName("A global's binding is not sticky - C-20's own contrast")
+    @DisplayName("A global's binding is not sticky, unlike an import's")
     class NotSticky {
 
         @Test
@@ -127,10 +126,9 @@ class GlobalContractTest {
         }
 
         @Test
-        @DisplayName("Hazard 3: referenced in a constraint via a method call - throws "
-                + "ConstraintEvaluationException, a type distinct from Hazard 2's "
-                + "ConsequenceException, and NOT the silent no-match the milestone plan's own "
-                + "measurement first assumed (corrected here, empirically, P-3)")
+        @DisplayName("Hazard 3: referenced in a constraint via a method call - throws ConstraintEvaluationException, a "
+                + "type distinct from Hazard 2's ConsequenceException, and NOT the silent no-match the first "
+                + "measurement assumed - corrected here, empirically")
         void referencedInAConstraintViaAMethodCallThrows() throws Exception {
             String ruleUsingGlobalInConstraint = "package shell;\nglobal java.util.List auditLog;\n"
                     + "rule \"c\" when Ping(n == auditLog.size()) then end\n";
@@ -168,7 +166,7 @@ class GlobalContractTest {
     }
 
     @Nested
-    @DisplayName("C-22 (post-M8 review S5): a global registration is sticky, like C-20's import binding")
+    @DisplayName("a global registration is sticky, like an import's simple-name binding")
     class StickyRegistration {
 
         @Test
@@ -189,9 +187,9 @@ class GlobalContractTest {
         }
 
         @Test
-        @DisplayName("unlike C-20, the stickiness has no functional effect - a rule submitted "
+        @DisplayName("unlike an import binding, the stickiness has no functional effect - a rule submitted "
                 + "afterward, naming the global, is genuinely rejected, because it sees only "
-                + "its own resource's preamble (C-1), which no longer declares it")
+                + "its own resource's preamble, which no longer declares it")
         void theStickinessDoesNotMakeTheNameResolvableAgain() {
             try (RuleBase ruleBase = new RuleBase()) {
                 ruleBase.add(path(1), DECLARE_PING);

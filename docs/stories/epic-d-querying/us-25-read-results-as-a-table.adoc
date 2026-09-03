@@ -92,3 +92,12 @@ against a real dumb terminal rather than assumed from documentation.
 The rendering stays `/query`'s own rather than being generalized to `/facts` ahead of a second
 caller. No pre-existing `/query` output changed meaning for a case no story before this one
 exercised.
+
+=== Acceptance coverage
+
+Notes from `query-result-tables.feature` on what that feature file does and does not transcribe. "Here" and "below"
+refer to the feature file.
+
+* : the exact wording of each Then step below is the story's own.
+* Exact rendered text - column alignment, the ellipsis, "column: value" spacing - is TextRendererTest's own job (US-25, the same split US-24already established: this suite's job is proving the real /query command reaches the right layout and data, not re-proving character-for-character formatting a second time at this level.
+

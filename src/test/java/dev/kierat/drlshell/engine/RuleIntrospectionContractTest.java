@@ -12,14 +12,14 @@ import org.kie.api.definition.KiePackage;
 import org.kie.api.definition.rule.Rule;
 
 /**
- * Pins C-15: {@code kie-api}'s own {@code Rule} exposes neither salience nor agenda group,
+ * Pins {@code kie-api}'s own {@code Rule} exposes neither salience nor agenda group,
  * {@code getRules()} includes queries, and {@code RuleImpl} - the internal class {@code
- * RuleBaseInspector} casts to instead - behaves identically under whichever engine profile
- * built this test run ({@code classic-engine} by default, {@code drools-engine} under
- * {@code -Pexecutable-model}; {@code mvn verify}/{@code mvn -Pexecutable-model verify} both
- * run this class). Asserts Drools' own behaviour, not this project's code - the same standing
- * as every other characterization test in this package (`C-1`–`C-14`), and the same rule when
- * it fails: the engine changed, do not adjust the assertion.
+ * RuleBaseInspector} casts to instead - behaves identically under whichever engine profile built
+ * this test run ({@code classic-engine} by default, {@code drools-engine} under
+ * {@code -Pexecutable-model}; {@code mvn verify}/{@code mvn -Pexecutable-model verify} both run
+ * this class). Asserts Drools' own behavior, not this project's code - the same standing as every
+ * other characterization test in this package, and the same rule when it fails: the engine changed,
+ * do not adjust the assertion.
  */
 class RuleIntrospectionContractTest {
 
@@ -63,14 +63,14 @@ class RuleIntrospectionContractTest {
 
     /**
      * Drives {@link SessionFixture} directly, never {@link RuleBase} - {@code
-     * RuleBase.checkAgendaGroupAttribute} (M7, C-11) now refuses this exact rule at submission,
-     * so a {@code RuleBase}-routed version of this test would prove nothing about {@code
-     * RuleImpl} any more. This class's own header already states the discipline that matters
-     * here: assert Drools' own behaviour, not this project's code.
+     * RuleBase.checkAgendaGroupAttribute} now refuses this exact rule at submission, so a {@code
+     * RuleBase}-routed version of this test would prove nothing about {@code RuleImpl} any more.
+     * This class's own header already states the discipline that matters here: assert Drools' own
+     * behavior, not this project's code.
      */
     @Test
     @DisplayName("an explicit agenda-group is readable through RuleImpl without ever firing "
-            + "(C-11 is about fireAllRules(), not introspection)")
+            + "- the crash is about firing, not introspection")
     void anExplicitAgendaGroupIsReadableWithoutFiring() {
         try (SessionFixture fixture = new SessionFixture()) {
             fixture.write("declare-person", "package shell;\ndeclare Person\n age : int\nend\n")

@@ -1,5 +1,5 @@
-# Acceptance criteria transcribed from docs/user-stories.adoc, US-26 (as amended by task T1,
-# docs/tasks/M3/us-26.adoc).
+# Acceptance criteria for US-26, transcribed from its story file under docs/stories/.
+
 Feature: List the session's snippets
   As a rule author I want to see everything I have defined, so that I can find the snippet I
   need to drop or edit.
