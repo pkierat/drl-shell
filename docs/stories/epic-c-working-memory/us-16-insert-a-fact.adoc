@@ -150,9 +150,18 @@ refer to the feature file.
   distinctly rather than reusing text that would invoke the wrong assertion.
 * Cucumber expressions treat a bare "(" outside a quoted {string} as the start of an optional
   section, so a few "Then" lines below paraphrase the story's own "Type(field = value, ...)" shape
-  in prose rather than transcribing the parentheses literally; the concrete commands themselves,
-  inside quotes (with embedded quotes backslash-escaped, as Cucumber's {string} requires), keep
-  every parenthesis verbatim.
+  in prose rather than transcribing the parentheses literally. The concrete commands themselves are
+  carried as docstrings rather than as quoted {string} arguments, so they keep every parenthesis
+  *and every quote* verbatim, with no backslash escaping to read past - which is what lets a line
+  below be copied straight into a running shell. This replaced the escaped-{string} form the
+  feature file used originally.
+* The story's own "a bare "Person("Ann", 30)" is an error suggesting ..." line echoes the offending
+  input back inside the "Then". The feature file does not transcribe that echo, and the reason is a
+  defect it was measured to permit: bound as a second {string}, the echoed value was accepted by the
+  step and then never asserted on, so it could contradict the "When" above it and the scenario still
+  passed - confirmed by replacing it with "TOTAL NONSENSE THAT WAS NEVER TYPED" and watching the
+  scenario go green. The "When" docstring is the single statement of what was typed; the "Then"
+  below asserts only the suggestion, which is the half the shell actually produces.
 * "Invoice.builder()....build()" and "Coord.of(7, 8)", the story's own builder/factory examples,
   need an import to resolve a simple name - US-06, which does not exist yet. A fully-qualified JDK
   factory call proves the same claim ("any expression yielding an object") without waiting on that

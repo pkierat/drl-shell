@@ -13,7 +13,10 @@ Feature: Read query results as a table
       end
       """
     And I type "/insert Person(age = 30)"
-    And I type "/insert Person(name = \"Ann\", age = 31)"
+    And I type:
+      """
+      /insert Person(name = "Ann", age = 31)
+      """
     When I type "/query Person($n : name, $a : age)"
     Then columns are aligned, headed by the bound variable names, in declaration order
     And values are rendered compactly, strings quoted and nulls shown as "null"
@@ -37,7 +40,10 @@ Feature: Read query results as a table
           age  : int
       end
       """
-    And I type "/insert Person(name = \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\", age = 30)"
+    And I type:
+      """
+      /insert Person(name = "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", age = 30)
+      """
     When I type "/query Person($n : name)"
     Then it is truncated with an ellipsis
     And "/query --wrap" or "/query --vertical" shows it in full
@@ -50,7 +56,10 @@ Feature: Read query results as a table
           age  : int
       end
       """
-    And I type "/insert Person(name = \"Ann\", age = 31)"
+    And I type:
+      """
+      /insert Person(name = "Ann", age = 31)
+      """
     When I pass "--vertical"
     Then each row is printed as "column: value" lines separated by a blank line
 
@@ -62,8 +71,17 @@ Feature: Read query results as a table
           age  : int
       end
       """
-    And I type "/insert Person(name = \"Zed\", age = 30)"
-    And I type "/insert Person(name = \"Ann\", age = 30)"
-    And I type "/insert Person(name = \"Mia\", age = 30)"
+    And I type:
+      """
+      /insert Person(name = "Zed", age = 30)
+      """
+    And I type:
+      """
+      /insert Person(name = "Ann", age = 30)
+      """
+    And I type:
+      """
+      /insert Person(name = "Mia", age = 30)
+      """
     When I run the same query twice against unchanged working memory
     Then the rows appear in the same order both times

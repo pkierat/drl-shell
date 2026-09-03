@@ -40,7 +40,10 @@ Feature: Fire a single agenda group
       then
       end
       """
-    And I type "/insert Person(name = \"Ann\", age = 30)"
+    And I type:
+      """
+      /insert Person(name = "Ann", age = 30)
+      """
     When I type "/fire --agenda-group validate"
     Then only rules in agenda group "validate" fire
     And the shell reports which group was focused and what fired
@@ -55,7 +58,10 @@ Feature: Fire a single agenda group
       then
       end
       """
-    And I type "/insert Person(name = \"Ann\", age = 30)"
+    And I type:
+      """
+      /insert Person(name = "Ann", age = 30)
+      """
     When I type "/agenda"
     Then pending activations are listed, grouped by agenda group, in firing order
     And each entry shows the rule name and the facts it matched
@@ -69,7 +75,10 @@ Feature: Fire a single agenda group
       then
       end
       """
-    And I type "/insert Person(name = \"Ann\", age = 30)"
+    And I type:
+      """
+      /insert Person(name = "Ann", age = 30)
+      """
     When I type "/fire --agenda-group nosuchgroup"
     Then a warning states that the group has no rules
     And nothing fires
@@ -95,6 +104,9 @@ Feature: Fire a single agenda group
           System.out.println("high");
       end
       """
-    And I type "/insert Person(name = \"Ann\", age = 30)"
+    And I type:
+      """
+      /insert Person(name = "Ann", age = 30)
+      """
     When I type "/fire"
     Then the per-rule report lists them in the order they actually fired

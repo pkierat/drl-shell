@@ -12,8 +12,14 @@ Feature: Address facts by pattern instead of by id
           age  : int
       end
       """
-    And I type "/insert Person(name = \"Ann\", age = 30)"
-    When I type "/delete Person(name == \"Ann\")"
+    And I type:
+      """
+      /insert Person(name = "Ann", age = 30)
+      """
+    When I type:
+      """
+      /delete Person(name == "Ann")
+      """
     Then that fact is retracted and its id is reported
 
   Scenario: Pattern update
@@ -24,8 +30,14 @@ Feature: Address facts by pattern instead of by id
           age  : int
       end
       """
-    And I type "/insert Person(name = \"Ann\", age = 30)"
-    When I type "/update Person(name == \"Ann\") Person(name = \"Ann\", age = 31)"
+    And I type:
+      """
+      /insert Person(name = "Ann", age = 30)
+      """
+    When I type:
+      """
+      /update Person(name == "Ann") Person(name = "Ann", age = 31)
+      """
     Then the matched fact is replaced by the new value, as an update does
     And the changed fields are reported
     And the engine is notified
@@ -38,9 +50,18 @@ Feature: Address facts by pattern instead of by id
           age  : int
       end
       """
-    And I type "/insert Person(name = \"Ann\", age = 12)"
-    And I type "/insert Person(name = \"Bob\", age = 15)"
-    And I type "/insert Person(name = \"Cid\", age = 16)"
+    And I type:
+      """
+      /insert Person(name = "Ann", age = 12)
+      """
+    And I type:
+      """
+      /insert Person(name = "Bob", age = 15)
+      """
+    And I type:
+      """
+      /insert Person(name = "Cid", age = 16)
+      """
     When I type "/delete Person(age < 18)"
     Then the shell refuses to act
     And it lists the matching ids and suggests --all
@@ -54,10 +75,22 @@ Feature: Address facts by pattern instead of by id
           age  : int
       end
       """
-    And I type "/insert Person(name = \"Ann\", age = 12)"
-    And I type "/insert Person(name = \"Bob\", age = 15)"
-    And I type "/insert Person(name = \"Cid\", age = 16)"
-    When I type "/update Person(age < 18) Person(name = \"?\", age = 0)"
+    And I type:
+      """
+      /insert Person(name = "Ann", age = 12)
+      """
+    And I type:
+      """
+      /insert Person(name = "Bob", age = 15)
+      """
+    And I type:
+      """
+      /insert Person(name = "Cid", age = 16)
+      """
+    When I type:
+      """
+      /update Person(age < 18) Person(name = "?", age = 0)
+      """
     Then the shell refuses to act
     And it lists the matching ids and suggests --all
     And working memory is unchanged
@@ -70,9 +103,18 @@ Feature: Address facts by pattern instead of by id
           age  : int
       end
       """
-    And I type "/insert Person(name = \"Ann\", age = 12)"
-    And I type "/insert Person(name = \"Bob\", age = 15)"
-    And I type "/insert Person(name = \"Cid\", age = 20)"
+    And I type:
+      """
+      /insert Person(name = "Ann", age = 12)
+      """
+    And I type:
+      """
+      /insert Person(name = "Bob", age = 15)
+      """
+    And I type:
+      """
+      /insert Person(name = "Cid", age = 20)
+      """
     When I type "/delete --all Person(age < 18)"
     Then every matching fact is retracted and the count is reported
 

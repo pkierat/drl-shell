@@ -12,15 +12,24 @@ Feature: List working memory
           age  : int
       end
       """
-    And I type "/insert Person(name = \"Ann\", age = 30)"
-    And I type "/insert Person(name = \"Bob\", age = 12)"
+    And I type:
+      """
+      /insert Person(name = "Ann", age = 30)
+      """
+    And I type:
+      """
+      /insert Person(name = "Bob", age = 12)
+      """
     When I type "/facts"
     Then every live fact is listed with its handle id, type and field values
     And the total count is printed
 
   Scenario: An empty working memory is reported as "no facts"
     When I type "/facts"
-    Then the shell prints "no facts"
+    Then the shell prints:
+      """
+      no facts
+      """
 
   Scenario: Filter by type
     Given a type "Person" has already been declared:
@@ -36,8 +45,14 @@ Feature: List working memory
           buyer : String
       end
       """
-    And I type "/insert Person(name = \"Ann\", age = 30)"
-    And I type "/insert Order(buyer = \"Ann\")"
+    And I type:
+      """
+      /insert Person(name = "Ann", age = 30)
+      """
+    And I type:
+      """
+      /insert Order(buyer = "Ann")
+      """
     When I type "/facts Person"
     Then only Person facts are listed
 
@@ -53,8 +68,14 @@ Feature: List working memory
           age  : int
       end
       """
-    And I type "/insert Person(name = \"Ann\", age = 12)"
-    And I type "/insert Person(name = \"Bob\", age = 30)"
+    And I type:
+      """
+      /insert Person(name = "Ann", age = 12)
+      """
+    And I type:
+      """
+      /insert Person(name = "Bob", age = 30)
+      """
     When I type "/facts Person(age < 18)"
     Then only the matching fact is listed
 
@@ -66,7 +87,10 @@ Feature: List working memory
           age  : int
       end
       """
-    And I type "/insert Person(name = \"Ann\", age = 30)"
+    And I type:
+      """
+      /insert Person(name = "Ann", age = 30)
+      """
     When I type "/facts $1"
     Then every field of that fact is shown, one per line, with declared types
 
@@ -78,7 +102,10 @@ Feature: List working memory
           age  : int
       end
       """
-    And I type "/insert Person(name = \"Ann\", age = 30)"
+    And I type:
+      """
+      /insert Person(name = "Ann", age = 30)
+      """
     When I type "/facts $1"
     Then the fact is also shown in the notation /insert and /update accept
     And that text fed back into /insert adds an equivalent fact
@@ -109,7 +136,10 @@ Feature: List working memory
           insertLogical(new Adult());
       end
       """
-    And I type "/insert Person(name = \"Ann\", age = 30)"
+    And I type:
+      """
+      /insert Person(name = "Ann", age = 30)
+      """
     And I type "/fire"
     When I type "/facts"
     Then the logically-inserted fact is listed, with a handle id of its own

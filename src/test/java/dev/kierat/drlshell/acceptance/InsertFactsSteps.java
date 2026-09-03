@@ -29,7 +29,12 @@ public class InsertFactsSteps {
     }
 
     @When("I type {string}")
-    public void iType(String command) {
+    public void iTypeInline(String command) {
+        fixture.submit(command);
+    }
+
+    @When("I type:")
+    public void iTypeLong(String command) {
         fixture.submit(command);
     }
 
@@ -81,14 +86,14 @@ public class InsertFactsSteps {
         assertThat(fixture.lastOutcome()).isInstanceOf(Outcome.Inserted.class);
     }
 
-    @Then("a bare {string} is an error suggesting {string}")
-    public void aBareValueIsAnErrorSuggesting(String bareValue, String suggestion) {
+    @Then("a bare constructor call is an error suggesting:")
+    public void aBareConstructorCallIsAnErrorSuggesting(String suggestion) {
         assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.Rejected.class,
                 rejected -> assertThat(rejected.diagnostics()).singleElement()
                         .satisfies(d -> assertThat(d.message()).contains(suggestion)));
     }
 
-    @Then("the shell prints {string}")
+    @Then("the shell prints:")
     public void theShellPrints(String expected) {
         String rendered = TextRenderer.render(fixture.lastOutcome(), new TextRenderer.Options(false, false, TextRenderer.DEFAULT_TABLE_WIDTH))
                 .orElseThrow();

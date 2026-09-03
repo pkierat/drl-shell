@@ -21,7 +21,10 @@ Feature: Fire the rules
           System.out.println($p.getName() + " is an adult");
       end
       """
-    And I type "/insert Person(name = \"Anna\", age = 30)"
+    And I type:
+      """
+      /insert Person(name = "Anna", age = 30)
+      """
     When I type "/fire"
     Then fireAllRules is called on the session
     And the number of activations fired is reported, with a per-rule breakdown
@@ -29,11 +32,17 @@ Feature: Fire the rules
 
   Scenario: Nothing to fire
     When I type "/fire" with no eligible activations
-    Then the shell prints "0 rule(s) fired"
+    Then the shell prints:
+      """
+      0 rule(s) fired
+      """
 
   Scenario: An invalid bound is rejected, never silently treated as unbounded
     When I type "/fire abc"
-    Then the shell prints "Warning: 'abc' is not a valid activation bound - expected a non-negative integer"
+    Then the shell prints:
+      """
+      Warning: 'abc' is not a valid activation bound - expected a non-negative integer
+      """
 
   Scenario: Bound the number of activations
     Given a type "Person" has already been declared:
@@ -52,8 +61,14 @@ Feature: Fire the rules
           // observed through the fired count alone; no consequence output needed here
       end
       """
-    And I type "/insert Person(name = \"Ann\", age = 30)"
-    And I type "/insert Person(name = \"Bob\", age = 40)"
+    And I type:
+      """
+      /insert Person(name = "Ann", age = 30)
+      """
+    And I type:
+      """
+      /insert Person(name = "Bob", age = 40)
+      """
     When I type "/fire 1"
     Then at most 1 activations fire
     And the shell states whether the limit was reached and activations remain
@@ -101,7 +116,10 @@ Feature: Fire the rules
           age  : int
       end
       """
-    And I type "/insert Person(name = \"Ann\", age = 30)"
+    And I type:
+      """
+      /insert Person(name = "Ann", age = 30)
+      """
     And a rule "adult" already exists:
       """
       rule "adult"

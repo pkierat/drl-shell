@@ -18,7 +18,10 @@ Feature: Run a named query
           $p : Person(age >= minAge)
       end
       """
-    And I type "/insert Person(name = \"Anna\", age = 31)"
+    And I type:
+      """
+      /insert Person(name = "Anna", age = 31)
+      """
     When I type "/query adults(18)"
     Then the query runs against current working memory
     And results are shown as a table with one column per bound declaration
@@ -37,7 +40,10 @@ Feature: Run a named query
           $p : Person()
       end
       """
-    And I type "/insert Person(name = \"Anna\")"
+    And I type:
+      """
+      /insert Person(name = "Anna")
+      """
     When I type "/query everyone"
     Then the query runs
 
@@ -54,7 +60,10 @@ Feature: Run a named query
           $p : Person()
       end
       """
-    And I type "/insert Person(name = \"Anna\")"
+    And I type:
+      """
+      /insert Person(name = "Anna")
+      """
     When I type "/query everyone()"
     Then the query runs
 
@@ -72,8 +81,14 @@ Feature: Run a named query
           $p : Person(age == lo, name == label)
       end
       """
-    And I type "/insert Person(name = \"Bob\", age = 40)"
-    When I type "/query between(?out, \"Bob\")"
+    And I type:
+      """
+      /insert Person(name = "Bob", age = 40)
+      """
+    When I type:
+      """
+      /query between(?out, "Bob")
+      """
     Then it is treated as an output position and appears as a result column
 
   Scenario: Output holes are accepted, written as "_"
@@ -90,8 +105,14 @@ Feature: Run a named query
           $p : Person(age == lo, name == label)
       end
       """
-    And I type "/insert Person(name = \"Bob\", age = 40)"
-    When I type "/query between(_, \"Bob\")"
+    And I type:
+      """
+      /insert Person(name = "Bob", age = 40)
+      """
+    When I type:
+      """
+      /query between(_, "Bob")
+      """
     Then it is treated as an output position and appears as a result column
 
   Scenario: Wrong arity
@@ -126,8 +147,14 @@ Feature: Run a named query
           $p : Person(age >= minAge)
       end
       """
-    And I type "/insert Person(name = \"Anna\", age = 31)"
-    When I type "/query adults(\"eighteen\")"
+    And I type:
+      """
+      /insert Person(name = "Anna", age = 31)
+      """
+    When I type:
+      """
+      /query adults("eighteen")
+      """
     Then an error states the expected signature
     And no query is run
 
@@ -145,6 +172,9 @@ Feature: Run a named query
           $p : Person(age >= minAge)
       end
       """
-    And I type "/insert Person(name = \"Anna\", age = 31)"
+    And I type:
+      """
+      /insert Person(name = "Anna", age = 31)
+      """
     When I type "/query adults(18)"
     Then working memory is unchanged and no rule fires

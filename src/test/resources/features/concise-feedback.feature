@@ -31,11 +31,17 @@ Feature: Get concise feedback for every command
           System.out.println("hello, " + $p.getName());
       end
       """
-    And I type "/insert Person(name = \"Ann\", age = 30)"
+    And I type:
+      """
+      /insert Person(name = "Ann", age = 30)
+      """
     Then a shell message carries none of the Warning:, Error: or > markers
     When I type "/delete Person(age > 999)"
     Then a warning carries the Warning: marker
-    When I type "rule \"bad\" when Ghost() then end"
+    When I type:
+      """
+      rule "bad" when Ghost() then end
+      """
     Then an error carries the Error: marker
     When I type "/fire"
     Then consequence output carries the > marker, before the fired-count summary
@@ -75,5 +81,8 @@ Feature: Get concise feedback for every command
       end
       """
     Then the confirmation is suppressed under --quiet
-    When I type "rule \"bad\" when Ghost() then end"
+    When I type:
+      """
+      rule "bad" when Ghost() then end
+      """
     Then the error is not suppressed under --quiet

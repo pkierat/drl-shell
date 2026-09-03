@@ -12,14 +12,29 @@ Feature: Update a fact
           age  : int
       end
       """
-    And I type "/insert Person(name = \"Ann\", age = 30)"
-    When I type "/update $1 Person(name = \"Ann\", age = 31)"
+    And I type:
+      """
+      /insert Person(name = "Ann", age = 30)
+      """
+    When I type:
+      """
+      /update $1 Person(name = "Ann", age = 31)
+      """
     Then the object behind handle $1 is replaced and the engine is notified
-    And the shell prints "$1  Person(name=\"Ann\", age=31)"
+    And the shell prints:
+      """
+      $1  Person(name="Ann", age=31)
+      """
 
   Scenario: Update an immutable fact
-    Given I type "/insert new dev.kierat.drlshell.fixtures.PersonRecord(\"Ann\", 30)"
-    When I type "/update $1 new dev.kierat.drlshell.fixtures.PersonRecord(\"Ann\", 31)"
+    Given I type:
+      """
+      /insert new dev.kierat.drlshell.fixtures.PersonRecord("Ann", 30)
+      """
+    When I type:
+      """
+      /update $1 new dev.kierat.drlshell.fixtures.PersonRecord("Ann", 31)
+      """
     Then the replacement succeeds exactly as it does for a mutable type
 
   Scenario: A field I forget to restate is visible in the echo
@@ -30,7 +45,10 @@ Feature: Update a fact
           age  : int
       end
       """
-    And I type "/insert Person(name = \"Ann\", age = 30)"
+    And I type:
+      """
+      /insert Person(name = "Ann", age = 30)
+      """
     When I type "/update $1 Person(age = 31)"
     Then the echo shows the dropped field as null
 
@@ -42,8 +60,14 @@ Feature: Update a fact
           age  : int
       end
       """
-    And I type "/insert Person(name = \"Ann\", age = 30)"
-    When I type "/update $1 Person(name = \"Ann\", age = 30)"
+    And I type:
+      """
+      /insert Person(name = "Ann", age = 30)
+      """
+    When I type:
+      """
+      /update $1 Person(name = "Ann", age = 30)
+      """
     Then the shell reports a no-op
     And the engine is not notified
 
@@ -61,7 +85,10 @@ Feature: Update a fact
           total : double
       end
       """
-    And I type "/insert Person(name = \"Ann\", age = 30)"
+    And I type:
+      """
+      /insert Person(name = "Ann", age = 30)
+      """
     When I type "/update $1 Order(total = 9.99)"
     Then an error states that an update may not change a fact's type
     And suggests /delete followed by /insert
@@ -75,7 +102,10 @@ Feature: Update a fact
           age  : int
       end
       """
-    When I type "/update $99 Person(name = \"Ann\", age = 30)"
+    When I type:
+      """
+      /update $99 Person(name = "Ann", age = 30)
+      """
     Then an error states that the handle is unknown or has been retracted
     And nothing changes
 
@@ -87,7 +117,10 @@ Feature: Update a fact
           age  : int
       end
       """
-    And I type "/insert Person(name = \"Ann\", age = 30)"
+    And I type:
+      """
+      /insert Person(name = "Ann", age = 30)
+      """
     And a rule "reap" already exists:
       """
       rule "reap"
@@ -98,7 +131,10 @@ Feature: Update a fact
       end
       """
     And I type "/fire"
-    When I type "/update $1 Person(name = \"Zed\", age = 5)"
+    When I type:
+      """
+      /update $1 Person(name = "Zed", age = 5)
+      """
     Then an error states that handle "$1" is unknown or has been retracted
     And nothing changes
 
@@ -110,7 +146,13 @@ Feature: Update a fact
           age  : int
       end
       """
-    And I type "/insert Person(name = \"Ann\", age = 30)"
-    When I type "/update $1 Person(nickname = \"Ann\")"
+    And I type:
+      """
+      /insert Person(name = "Ann", age = 30)
+      """
+    When I type:
+      """
+      /update $1 Person(nickname = "Ann")
+      """
     Then a located error is reported
     And the existing fact is left untouched

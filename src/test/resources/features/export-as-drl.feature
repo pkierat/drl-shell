@@ -53,7 +53,10 @@ Feature: Export the definitions as DRL
           name : String
       end
       """
-    And I type "/insert Person(name = \"TopSecretValue\")"
+    And I type:
+      """
+      /insert Person(name = "TopSecretValue")
+      """
     When I save "rules.drl"
     Then facts, globals' values and fact handle ids are not written to the file
     And the shell states that only definitions were saved

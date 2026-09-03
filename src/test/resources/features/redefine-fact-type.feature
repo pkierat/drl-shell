@@ -13,8 +13,14 @@ Feature: Redefine a fact type
           age  : int
       end
       """
-    And I type "/insert Person(name = \"Ann\", age = 30)"
-    And I type "/insert Person(name = \"Bob\", age = 12)"
+    And I type:
+      """
+      /insert Person(name = "Ann", age = 30)
+      """
+    And I type:
+      """
+      /insert Person(name = "Bob", age = 12)
+      """
     When I declare "Person" again:
       """
       declare Person
@@ -41,7 +47,10 @@ Feature: Redefine a fact type
           total : double
       end
       """
-    And I type "/insert Person(name = \"Ann\", age = 30)"
+    And I type:
+      """
+      /insert Person(name = "Ann", age = 30)
+      """
     And I type "/insert Order(total = 9.99)"
     When I declare "Person" again:
       """
@@ -62,7 +71,10 @@ Feature: Redefine a fact type
           age  : int
       end
       """
-    And I type "/insert Person(name = \"Ann\", age = 30)"
+    And I type:
+      """
+      /insert Person(name = "Ann", age = 30)
+      """
     When I declare "Person" again:
       """
       declare Person
@@ -95,7 +107,10 @@ Feature: Redefine a fact type
       then
       end
       """
-    And I type "/insert Person(name = \"Ann\", age = 30)"
+    And I type:
+      """
+      /insert Person(name = "Ann", age = 30)
+      """
     And I type "/insert Order(total = 9.99)"
     When I declare "Person" again:
       """

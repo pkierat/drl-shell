@@ -12,7 +12,10 @@ Feature: Insert a fact
           age  : int
       end
       """
-    When I type "/insert Person(name = \"Ann\", age = 30)"
+    When I type:
+      """
+      /insert Person(name = "Ann", age = 30)
+      """
     Then the fact is constructed and inserted into working memory
     And the shell prints the assigned fact handle id and a summary of the fact
     And no rules fire yet
@@ -25,9 +28,15 @@ Feature: Insert a fact
           age  : int
       end
       """
-    When I type "/insert new Person(\"Ann\", 30)"
+    When I type:
+      """
+      /insert new Person("Ann", 30)
+      """
     Then the expression is evaluated and the resulting object is inserted
-    When I type "/insert java.util.List.of(\"A1\", \"A2\")"
+    When I type:
+      """
+      /insert java.util.List.of("A1", "A2")
+      """
     Then the same holds for any expression yielding an object, so that builder-built and factory-built values work without special support
 
   Scenario: The two notations are told apart by shape
@@ -38,12 +47,24 @@ Feature: Insert a fact
           age  : int
       end
       """
-    When I type "/insert Person(name = \"Ann\", age = 30)"
+    When I type:
+      """
+      /insert Person(name = "Ann", age = 30)
+      """
     Then a value written as named fields is read as an assignment list
-    When I type "/insert new Person(\"Bob\", 12)"
+    When I type:
+      """
+      /insert new Person("Bob", 12)
+      """
     Then anything else in a value position is read as a Java expression
-    When I type "/insert Person(\"Cyd\", 18)"
-    Then a bare "Person(\"Cyd\", 18)" is an error suggesting "new Person(\"Cyd\", 18)"
+    When I type:
+      """
+      /insert Person("Cyd", 18)
+      """
+    Then a bare constructor call is an error suggesting:
+      """
+      new Person("Cyd", 18)
+      """
 
   Scenario: Assignment is the notation the shell prints
     Given a type "Person" has already been declared:
@@ -53,8 +74,14 @@ Feature: Insert a fact
           age  : int
       end
       """
-    When I type "/insert Person(name = \"Ann\", age = 30)"
-    Then the shell prints "$1  Person(name=\"Ann\", age=30)"
+    When I type:
+      """
+      /insert Person(name = "Ann", age = 30)
+      """
+    Then the shell prints:
+      """
+      $1  Person(name="Ann", age=30)
+      """
 
   Scenario: Insert several facts at once
     Given a type "Person" has already been declared:
@@ -64,7 +91,10 @@ Feature: Insert a fact
           age  : int
       end
       """
-    When I type "/insert Person(name = \"Ann\", age = 30); Person(name = \"Bob\", age = 12)"
+    When I type:
+      """
+      /insert Person(name = "Ann", age = 30); Person(name = "Bob", age = 12)
+      """
     Then both facts are inserted and both ids are printed
 
   Scenario: Reject an unknown type
@@ -81,7 +111,10 @@ Feature: Insert a fact
           age  : int
       end
       """
-    When I type "/insert Person(nickname = \"Ann\")"
+    When I type:
+      """
+      /insert Person(nickname = "Ann")
+      """
     Then an error names the field
     And nothing is inserted
     And no fact handle id is consumed
@@ -94,7 +127,10 @@ Feature: Insert a fact
           age  : int
       end
       """
-    When I type "/insert Person(name = \"Ann\", age = \"thirty\")"
+    When I type:
+      """
+      /insert Person(name = "Ann", age = "thirty")
+      """
     Then an error names the field whose value is invalid
     And nothing is inserted
     And no fact handle id is consumed

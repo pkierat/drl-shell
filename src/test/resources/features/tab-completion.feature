@@ -84,7 +84,10 @@ Feature: Complete names with Tab
           age  : int
       end
       """
-    And I type "/insert Person(name = \"Ann\", age = 30)"
+    And I type:
+      """
+      /insert Person(name = "Ann", age = 30)
+      """
     When I press Tab after typing "/insert Pers"
     Then the completion call returns promptly
     And the session is unchanged by completion

@@ -39,7 +39,10 @@ Feature: Declare and assign globals
       end
       """
     And I type "/global auditLog = new java.util.ArrayList()"
-    And I type "/insert Person(name = \"Ann\")"
+    And I type:
+      """
+      /insert Person(name = "Ann")
+      """
     When the rule fires and I inspect the global again
     Then the added element is visible
 
@@ -60,7 +63,10 @@ Feature: Declare and assign globals
           auditLog.add($p);
       end
       """
-    And I type "/insert Person(name = \"Ann\")"
+    And I type:
+      """
+      /insert Person(name = "Ann")
+      """
     When I type "/fire"
     Then the failure is reported as a rule-execution error naming the global
     And the session remains usable
@@ -87,7 +93,10 @@ Feature: Declare and assign globals
       then
       end
       """
-    And I type "/insert Person(name = \"A\")"
+    And I type:
+      """
+      /insert Person(name = "A")
+      """
     When I type "/fire"
     Then the failure is reported as a rule-execution error naming the global
     And the session remains usable

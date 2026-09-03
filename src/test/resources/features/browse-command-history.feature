@@ -12,7 +12,10 @@ Feature: Browse the command history
           age  : int
       end
       """
-    And I type "/insert Person(name = \"Ann\", age = 30)"
+    And I type:
+      """
+      /insert Person(name = "Ann", age = 30)
+      """
     When I type "/history"
     Then every input line of the session is listed with a sequence number
 
@@ -46,6 +49,9 @@ Feature: Browse the command history
           age  : int
       end
       """
-    And I type "/insert Person(name = \"Ann\", age = 30)"
+    And I type:
+      """
+      /insert Person(name = "Ann", age = 30)
+      """
     When I type "/history"
     Then matching history entries are offered for a typed fragment

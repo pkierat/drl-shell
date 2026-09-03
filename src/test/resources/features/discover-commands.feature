@@ -20,7 +20,10 @@ Feature: Discover the available commands
           age  : int
       end
       """
-    And I type "/insert Person(name = \"Ann\", age = 30)"
+    And I type:
+      """
+      /insert Person(name = "Ann", age = 30)
+      """
     When I type "/nonsense"
     Then an error states that the command is unknown
     And up to three similarly-spelled commands are suggested

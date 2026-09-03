@@ -12,7 +12,10 @@ Feature: Run an ad-hoc query
           age  : int
       end
       """
-    And I type "/insert Person(name = \"Anna\", age = 31)"
+    And I type:
+      """
+      /insert Person(name = "Anna", age = 31)
+      """
     When I type "/query Person($n : name, age > 25)"
     Then matches are shown as a table with a column per bound variable
     And the temporary query is discarded, leaving no snippet behind
@@ -32,8 +35,14 @@ Feature: Run an ad-hoc query
           total : double
       end
       """
-    And I type "/insert Person(name = \"Anna\", age = 31)"
-    And I type "/insert Order(buyer = \"Anna\", total = 120.00)"
+    And I type:
+      """
+      /insert Person(name = "Anna", age = 31)
+      """
+    And I type:
+      """
+      /insert Order(buyer = "Anna", total = 120.00)
+      """
     When I type "/query Person($n : name) and Order(buyer == $n, $t : total)"
     Then the join is evaluated and both bound variables become columns
 
@@ -52,7 +61,10 @@ Feature: Run an ad-hoc query
           total : double
       end
       """
-    And I type "/insert Person(name = \"Anna\", age = 31)"
+    And I type:
+      """
+      /insert Person(name = "Anna", age = 31)
+      """
     When I type "/query Person($n : name) and not Order(buyer == $n)"
     Then they are evaluated exactly as they would be inside a rule
 
@@ -64,7 +76,10 @@ Feature: Run an ad-hoc query
           age  : int
       end
       """
-    And I type "/insert Person(name = \"Anna\", age = 31)"
+    And I type:
+      """
+      /insert Person(name = "Anna", age = 31)
+      """
     When I type "/query Person(age > 25)"
     Then the shell binds each pattern's fact implicitly and shows those columns
 

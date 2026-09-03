@@ -12,7 +12,10 @@ Feature: Delete a fact
           age  : int
       end
       """
-    And I type "/insert Person(name = \"Ann\", age = 30)"
+    And I type:
+      """
+      /insert Person(name = "Ann", age = 30)
+      """
     When I type "/delete $1"
     Then the fact is retracted and the deletion is confirmed with the fact's summary
     And the id is not reused
@@ -25,9 +28,18 @@ Feature: Delete a fact
           age  : int
       end
       """
-    And I type "/insert Person(name = \"Ann\", age = 30)"
-    And I type "/insert Person(name = \"Bob\", age = 12)"
-    And I type "/insert Person(name = \"Cid\", age = 40)"
+    And I type:
+      """
+      /insert Person(name = "Ann", age = 30)
+      """
+    And I type:
+      """
+      /insert Person(name = "Bob", age = 12)
+      """
+    And I type:
+      """
+      /insert Person(name = "Cid", age = 40)
+      """
     When I type "/delete $1 $3"
     Then both facts are retracted and each is confirmed
     And the fact named by neither id is still live
@@ -40,8 +52,14 @@ Feature: Delete a fact
           age  : int
       end
       """
-    And I type "/insert Person(name = \"Ann\", age = 30)"
-    And I type "/insert Person(name = \"Bob\", age = 12)"
+    And I type:
+      """
+      /insert Person(name = "Ann", age = 30)
+      """
+    And I type:
+      """
+      /insert Person(name = "Bob", age = 12)
+      """
     When I type "/delete --all"
     Then working memory is emptied and the number of retracted facts is reported
     And all definitions remain in force
@@ -54,7 +72,10 @@ Feature: Delete a fact
           age  : int
       end
       """
-    And I type "/insert Person(name = \"Ann\", age = 30)"
+    And I type:
+      """
+      /insert Person(name = "Ann", age = 30)
+      """
     When I type "/delete $99"
     Then an error is reported and no other fact is affected
 
@@ -66,8 +87,14 @@ Feature: Delete a fact
           age  : int
       end
       """
-    And I type "/insert Person(name = \"Ann\", age = 30)"
-    And I type "/insert Person(name = \"Bob\", age = 12)"
+    And I type:
+      """
+      /insert Person(name = "Ann", age = 30)
+      """
+    And I type:
+      """
+      /insert Person(name = "Bob", age = 12)
+      """
     And a rule "reap" already exists:
       """
       rule "reap"
@@ -89,8 +116,14 @@ Feature: Delete a fact
           age  : int
       end
       """
-    And I type "/insert Person(name = \"Ann\", age = 30)"
-    And I type "/insert Person(name = \"Bob\", age = 12)"
+    And I type:
+      """
+      /insert Person(name = "Ann", age = 30)
+      """
+    And I type:
+      """
+      /insert Person(name = "Bob", age = 12)
+      """
     And a rule "reap" already exists:
       """
       rule "reap"
@@ -112,7 +145,10 @@ Feature: Delete a fact
           age  : int
       end
       """
-    And I type "/insert Person(name = \"Ann\", age = 30)"
+    And I type:
+      """
+      /insert Person(name = "Ann", age = 30)
+      """
     And a rule "spawn" already exists:
       """
       rule "spawn"
@@ -134,7 +170,10 @@ Feature: Delete a fact
           age  : int
       end
       """
-    And I type "/insert Person(name = \"Ann\", age = 30)"
+    And I type:
+      """
+      /insert Person(name = "Ann", age = 30)
+      """
     When I type "/delete $1 $99"
     Then an error is reported and no other fact is affected
     And the fact named by the good id is still live
@@ -155,8 +194,14 @@ Feature: Delete a fact
       then
       end
       """
-    And I type "/insert Person(name = \"Ann\", age = 30)"
+    And I type:
+      """
+      /insert Person(name = "Ann", age = 30)
+      """
     When I type "/delete --all"
-    And I type "/insert Person(name = \"Cid\", age = 40)"
+    And I type:
+      """
+      /insert Person(name = "Cid", age = 40)
+      """
     And I type "/fire"
     Then the rule "adult" still fires against the newly inserted fact

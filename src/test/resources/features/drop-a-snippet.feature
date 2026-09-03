@@ -40,7 +40,10 @@ Feature: Drop a snippet
       then
       end
       """
-    When I type "/drop rule \"adult\""
+    When I type:
+      """
+      /drop rule "adult"
+      """
     Then the named definition is dropped
 
   Scenario: Drop a type with live facts
@@ -51,7 +54,10 @@ Feature: Drop a snippet
           age  : int
       end
       """
-    And I type "/insert Person(name = \"Ann\", age = 30)"
+    And I type:
+      """
+      /insert Person(name = "Ann", age = 30)
+      """
     When I type "/drop 1"
     Then the shell warns which facts will be retracted
     And requires confirmation, or "--force", before proceeding
@@ -64,7 +70,10 @@ Feature: Drop a snippet
           age  : int
       end
       """
-    And I type "/insert Person(name = \"Ann\", age = 30)"
+    And I type:
+      """
+      /insert Person(name = "Ann", age = 30)
+      """
     And I type "/drop 1"
     When I answer "yes"
     Then the type is dropped and the fact is retracted
