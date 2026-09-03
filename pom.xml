@@ -43,6 +43,14 @@
     <maven-failsafe-plugin.version>3.5.6</maven-failsafe-plugin.version>
     <maven-jar-plugin.version>3.5.1</maven-jar-plugin.version>
     <maven-shade-plugin.version>3.6.2</maven-shade-plugin.version>
+    <maven-checkstyle-plugin.version>3.6.0</maven-checkstyle-plugin.version>
+
+    <!--
+      Checkstyle itself, pinned separately from the plugin that runs it: the plugin ships with
+      a much older checkstyle by default, and config/checkstyle/checkstyle.xml is a copy of
+      *this* version's google_checks.xml. Bump the two together or the copy goes stale.
+    -->
+    <checkstyle.version>14.1.0</checkstyle.version>
   </properties>
 
   <dependencyManagement>
@@ -247,6 +255,54 @@
             </configuration>
           </execution>
         </executions>
+      </plugin>
+
+      <!--
+        Style: Google Java Style with four-space indentation (config/checkstyle/checkstyle.xml).
+
+            mvn checkstyle:check        report every finding, console + target/checkstyle-result.xml
+            mvn checkstyle:checkstyle   the same, as a browsable report under target/site
+
+        On demand only — deliberately not bound to a lifecycle phase. The existing tree has
+        thousands of findings against this configuration and none of them have been addressed,
+        so neither available binding is honest yet: failing the build would stop it outright,
+        and a non-failing binding would have to log all of them on every `mvn verify` to say
+        anything at all, burying the test output. Running it when asked reports the truth
+        without either cost.
+
+        `failOnViolation` is false and `violationSeverity` is warning (matching the severity the
+        configuration file itself sets), so `checkstyle:check` prints everything it finds and
+        still exits zero. `failsOnError` keeps its default, so a configuration file that does not
+        parse is still a build failure — that is a broken setup, not a style opinion.
+
+        To make this a gate once the tree is clean: set failOnViolation to true and add an
+        execution binding `check` to the validate phase.
+      -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-checkstyle-plugin</artifactId>
+        <version>${maven-checkstyle-plugin.version}</version>
+        <dependencies>
+          <!--
+            The plugin bundles a far older checkstyle than the one this project's configuration
+            was copied from; overriding it here is what makes ${checkstyle.version} the version
+            that actually runs.
+          -->
+          <dependency>
+            <groupId>com.puppycrawl.tools</groupId>
+            <artifactId>checkstyle</artifactId>
+            <version>${checkstyle.version}</version>
+          </dependency>
+        </dependencies>
+        <configuration>
+          <configLocation>config/checkstyle/checkstyle.xml</configLocation>
+          <includeTestSourceDirectory>true</includeTestSourceDirectory>
+          <!-- .feature files and DRL fixtures are not Java and have conventions of their own -->
+          <includeResources>false</includeResources>
+          <includeTestResources>false</includeTestResources>
+          <violationSeverity>warning</violationSeverity>
+          <failOnViolation>false</failOnViolation>
+        </configuration>
       </plugin>
 
       <plugin>

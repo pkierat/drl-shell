@@ -273,8 +273,16 @@ revisiting — do not adjust the assertion to make it pass.
 mvn verify                          # unit tests, package, acceptance + shaded-jar tests
 mvn test                            # unit tests only
 mvn -Pexecutable-model verify       # swap in the executable-model engine
+mvn checkstyle:check                # style report; on demand, never fails, not part of verify
 java -jar target/drlshell.jar
 ```
+
+`config/checkstyle/checkstyle.xml` is stock `google_checks.xml` from the checkstyle version the
+pom pins, with the `Indentation` module's widths doubled for this project's four spaces and
+nothing else changed. The existing tree has thousands of findings against it, none of them
+addressed, which is why nothing is bound to a lifecycle phase; the pom's own comment records
+what to change to make it a gate. Upgrading checkstyle means re-extracting `google_checks.xml`
+from the new jar and re-applying that one block.
 
 `*Test` runs under surefire, `*IT` under failsafe after packaging. `ShadedJarIT` guards the
 distributable artifact and must not be weakened (P-3).
