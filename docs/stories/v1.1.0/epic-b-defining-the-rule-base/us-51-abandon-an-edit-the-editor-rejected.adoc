@@ -101,28 +101,31 @@ cheapest wrong implementation collapses them.
 
 == How it gets built
 
-A task breakdown written before implementation. It is not itself binding - the acceptance
-criteria above are - but the dispositions it proposes are decisions this story forces and are
-recorded here so they are made once rather than improvised at the keyboard.
+A task breakdown written before implementation. The acceptance criteria above still govern - a
+task list is not a contract - but the decisions below are *taken*, not offered: they are this
+story's answers to the questions it forces, and every task assumes them. It refines
+`docs/tasks/M15/milestone-nothing-left-undecided.adoc`'s own `T-51.1`-`T-51.6` sketch; where
+the two disagree, this is the later one.
 
-=== Three dispositions
+=== Three decisions
 
-*The `Outcome` for an abandoned edit: a distinct `Outcome.EditAbandoned(int status)`, not a
-`NoOp` carrying the status in its text.* Both satisfy the criteria above. The distinct record
-makes `TextRenderer`'s sealed `switch` force a conscious rendering decision - the `P-12` gap
-`R8` closed - and keeps `--format json`'s own `kind` able to tell an abandoned edit from an
-unchanged one. `isFailure()` stays false, which is the first bullet above. Against it: `P-4`,
-since no caller today needs the distinction. Recorded because the cheapest wrong implementation
-collapses exactly this.
+*Decided: a distinct `Outcome.EditAbandoned(int exitStatus)`,* not a `NoOp` carrying the status
+in its text. Both satisfy the criteria above; the distinct record makes `TextRenderer`'s sealed
+`switch` force a conscious rendering decision - the `P-12` gap `R8` closed - and keeps
+`--format json`'s own `kind` able to tell an abandoned edit from an unchanged one.
+`isFailure()` stays false, which is the first bullet above. The cost is `P-4`: no caller needs
+the distinction today, and this is a shape added for a reader rather than for a caller.
+Recorded because the cheapest wrong implementation collapses exactly this.
 
-*`--quiet`: suppressible, exactly as `Unchanged` is.* An abandoned edit changed nothing, so it
-renders through `confirmation(...)` like every other no-op, not through the never-suppressed
-warning path `US-50`'s dropped classpath entry uses - that one is irreversible and this is not.
+*Decided: suppressible by `--quiet`, exactly as `Unchanged` is.* An abandoned edit changed
+nothing, so it renders through `confirmation(...)` like every other no-op, not through the
+never-suppressed warning path `US-50`'s dropped classpath entry uses - that one is irreversible
+and this is not.
 
-*No feature file.* `ShellFixture`'s `Shell.execute`-only seam cannot wire an `EditorInvoker`,
-which is why `US-13` has none, and growing a fixture seam for one story is the abstraction
-`P-4` rules out. Acceptance stays in `EditCommandTest`, as the Status section below already
-says.
+*Decided: no feature file.* `ShellFixture`'s `Shell.execute`-only seam cannot wire an
+`EditorInvoker`, which is why `US-13` has none, and growing a fixture seam for one story is the
+abstraction `P-4` rules out. Acceptance stays in `EditCommandTest`, as the Status section below
+already says.
 
 === The tasks, in order
 
@@ -131,11 +134,12 @@ says.
   today answers `Unchanged`; and `$EDITOR` set to `sh -c 'cp <saved> "$0"; exit 3'`, which
   writes the file and exits non-zero, and today answers `Edited`. The second is what proves the
   `Unchanged` comparison is not consulted. Both assert the status value, not only the shape.
-. *Add `EditResult.Abandoned(int status)`* - no content component, so a caller that must not
-  resubmit cannot reach the text. The class Javadoc's "three shapes, not a boolean" paragraph
-  becomes four.
+. *Add `EditResult.Abandoned(int exitStatus)`* - no content component, so a caller that must
+  not resubmit cannot reach the text. The class Javadoc's "three shapes, not a boolean"
+  paragraph becomes four.
 . *Read `waitFor()`'s return value in `TerminalEditorInvoker.tryLaunch`.* Capture the status
-  inside the existing `try`, branch after the `finally` that resumes the terminal and before
+  inside the existing `try` - `terminal.resume()` still runs on every path, since an
+  abandonment must not change the handback - branch after that `finally` and before
   `Files.readString`, so a crashed editor's half-written file is never read back. A candidate
   that launched and exited non-zero must return, never fall through to the next candidate - the
   first test above is what catches that, since the fallback would otherwise answer `Unchanged`.
@@ -148,7 +152,7 @@ says.
   working memory, a recorded snippet: after an abandoned `/edit <id>`, the snippet's
   `verbatimSource()` is byte-for-byte what it was, the fact count is unchanged, and the rule
   base still holds what it held.
-. *Add `Outcome.EditAbandoned(int status)` and the `EditCommand` branch.* One `case` in the
+. *Add `Outcome.EditAbandoned(int exitStatus)` and the `EditCommand` branch.* One `case` in the
   existing `switch`; the `/cancel` stays confined to the `Edited` arm, which is what makes the
   previous two tasks pass. `Shell`'s own fact-tracking `switch` and `ScriptRunner`'s diagnostic
   `switch` both have defaults, so the new variant is correctly inert in both.
