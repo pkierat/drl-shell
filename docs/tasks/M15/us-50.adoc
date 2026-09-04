@@ -1,0 +1,320 @@
+= Task Plan: US-50 Reset With a Vanished Classpath Entry
+
+:doctype: book
+:toc: left
+:toclevels: 2
+:sectnums:
+:sectnumlevels: 2
+:icons: font
+:source-highlighter: rouge
+:revnumber: 1.0
+:revdate: 2026-09-04
+
+[abstract]
+--
+The work needed to deliver `US-50 Reset with a vanished classpath entry` - Wave 1 of
+`docs/tasks/M15/milestone-nothing-left-undecided.adoc`, and the only item in that milestone
+that closes a *live* defect rather than an absence: `/reset` currently reports an internal
+error for a classpath entry deleted from disk, in the command this project documents as the
+recovery path for a broken classpath.
+
+This refines the milestone plan's six-task sketch for this story into nine. Where the two
+disagree, this document is the later one and the milestone plan's `T-50.1`-`T-50.6` sketch is
+superseded; the mapping is in <<mapping>> so neither is silently stale.
+
+This is working material, not authority. `docs/constitution.adoc` governs *how*,
+`docs/stories/` governs *what*, and `docs/solution-design.adoc` governs *how it is built*;
+where this plan disagrees with any of them, this plan is wrong. It may be deleted once the
+story is delivered and its lasting content folded into `US-50`'s own implementation notes.
+
+*Nothing here is implemented.*
+--
+
+[#read]
+== What was read before any code, per `P-3`
+
+*These are reads of the shipped source at `1.0.0`, not runtime measurements.* Unlike `US-52`
+and `US-53`, this story needs no experiment before it can be built - every fact it turns on is
+visible in the code - but the distinction is stated because `P-3` is about not confusing the
+two, and because the first task's whole purpose is to convert the first bullet below into an
+observed failure.
+
+* *The failure path.* `Shell.replaceRuleBase` (`Shell.java:455`) reads
+  `ruleBase.classLoader().entries()` from the live loader, builds a fresh `RuleBase`, and
+  replays each entry into the fresh one with `fresh.classLoader().append(Path.of(entry))`.
+  `SessionClassLoader.append` throws `IllegalArgumentException("no such classpath entry: …")`
+  when the path is gone. The `catch (RuntimeException e)` around the loop closes `fresh` and
+  rethrows; `Shell.execute`'s backstop (`Shell.java:263`) turns the escaping throw into
+  `Outcome.InternalError`.
+* *Only classpath entries are replayed.* `/reset` discards every definition
+  (`snippetStore.reset()`), so the loop above is the entire replay. This story does not touch
+  definition replay, which is `US-52`'s.
+* *`replaceRuleBase` has exactly one production caller* - `Shell.resetSession`
+  (`Shell.java:486`) - and one test caller, `ShellTest.java:3445`, which calls it directly.
+* *`append` resolves before it checks:* `entry.toAbsolutePath().normalize()`, then
+  `Files.exists`. `entries()` hands back resolved absolute path strings, so the replay's input
+  is already in `append`'s own resolved form and a check placed before the call resolves the
+  same way.
+* *`append` throws for a second, unrelated reason:* `toUrl` raises
+  `IllegalArgumentException("cannot use as a classpath entry: …")` for a malformed URL. This
+  is why <<d-check>> matters.
+* *The `--quiet` shape.* `TextRenderer` renders `SessionReset` through
+  `confirmation(options, "Session reset.")`, which returns `Optional.empty()` when quiet. A
+  precedent for the conditional form this story needs is already in the same switch:
+  `FileLoaded` is "suppressible by `--quiet` only when nothing failed".
+* *`JsonRenderer` never suppresses and never renders quiet* - it builds its message with
+  `quiet = false`. `--quiet` has nothing to say about JSON, so this story's suppression
+  question is a `TextRenderer` question only.
+
+[#not]
+== What this story is not
+
+* *Not a replay redesign.* Generalising `replaceRuleBase` to replay *definitions* into a
+  narrower rule base is `US-52`, and the milestone plan orders this story first precisely so
+  that the simple shape exists before the general one is written over it.
+* *Not a change to `/classpath add`.* An entry is still proved harmless before it is appended
+  (`C-18`); nothing about acquisition changes.
+* *Not a removal of the backstop.* `Outcome.InternalError` stays exactly where it is. What
+  changes is that this particular, foreseeable case stops reaching it.
+
+== The four decisions this story turns on
+
+[#d-check]
+=== A check, not a `catch` - and the `catch` stays
+
+The cheap implementation wraps the `append` call in a `try` and treats
+`IllegalArgumentException` as "entry vanished". It is wrong twice over: `append` throws the
+same exception type for a malformed URL, which is *not* this story's case and must not be
+silently swallowed as a drop; and a `catch` cannot distinguish a decision from an accident,
+which is exactly what `append`'s own Javadoc asks callers to do ("Callers check first and
+report it properly; this is the backstop").
+
+So: an existence check before each `append`, collecting what it skips. The existing
+`catch (RuntimeException e) { fresh.close(); throw e; }` stays, unchanged in behaviour, as the
+backstop for everything the check does not cover - and its comment, which currently explains
+the vanished-entry case as *the* reason it exists, must be rewritten to say the check owns
+that case now and this covers the rest. A stale comment in the first place a reader looks is a
+defect this project has already recorded once, in `US-13`.
+
+[#d-outcome]
+=== The outcome carries the drops - and the compiler will not make you do it
+
+`Outcome.SessionReset` is an empty record and gains the dropped entries. Not a wrapper:
+`SessionRefreshed`/`FireInterrupted` wrap *another command's* outcome to state an extra cost,
+whereas a dropped entry is the reset's own cost, and `SessionReset` is the reset's own outcome.
+
+*The trap, and the reason this is a decision rather than a detail:* adding a component to the
+record breaks every construction site at compile time but **not** the pattern sites, because
+all three match by type, not by deconstruction. So the renderer would go on saying
+`Session reset.` and nothing would fail to compile.
+
+[cols="3,1,3",options="header"]
+|===
+| Site | Breaks? | Note
+
+| `Shell.java:489` `new Outcome.SessionReset()`
+| yes
+| the one production construction
+
+| `ShellTest.java:3656`, `:3695`
+| yes
+| equality assertions against a zero-arg construction
+
+| `TextRendererTest.java:1868`, `:1877`
+| yes
+| the plain and the `--quiet` rendering tests
+
+| `JsonRendererTest.java:85`
+| yes
+| the generic-envelope test
+
+| `Shell.java:311` `case Outcome.SessionReset ignored`
+| *no*
+| the pending-work marker; correct as-is, but review it
+
+| `TextRenderer.java:169` `case Outcome.SessionReset ignored`
+| *no*
+| **the one that matters** - would keep rendering the old text
+
+| `ResetSessionSteps.java:70` `lastOutcomeOfType(...)`
+| *no*
+| existing acceptance step, unaffected
+
+| `ShellTest.java:3445` `shell.replaceRuleBase()`
+| yes, if the signature changes
+| see <<d-signature>>
+|===
+
+`T-50.1` existing to be *seen to fail* is what covers the two "no" rows. This is the
+justification for writing the test first stated concretely, rather than as a ritual.
+
+[#d-signature]
+=== How the dropped list reaches `resetSession`
+
+`replaceRuleBase` is `void` today and package-private, with one production caller and one test
+caller. It returns the dropped entries; `resetSession` puts them on the outcome. The
+alternative - a field on `Shell` written by one method and read by the other - is rejected:
+`replaceRuleBase`'s own Javadoc already carries a careful account of exactly which state it
+does and does not repair, and adding a side-channel it writes into makes that account a second
+thing to keep true.
+
+Its Javadoc must gain the new return value in that same account.
+
+[#d-json]
+=== JSON stays generic - stated, not silent
+
+`JsonRenderer` gives a documented subset of outcomes real structured fields - `QueryResult`,
+the four `/fire` shapes, and `Rejected` - and its class Javadoc says everything else is
+"deliberately, not silently, left to the generic envelope", *naming* the notable exclusions.
+
+*Recommended: `SessionReset` stays generic,* with the dropped entries carried in `message`. A
+CI pipeline consuming `--format json` is the only party this would serve, and no story asks
+for it; expanding a deliberately enumerated subset because a variant is new is how that subset
+stops meaning anything. What is *not* optional is saying so: the Javadoc's exclusion list gains
+`SessionReset` and the reason, so the next reader finds a decision rather than an oversight.
+
+Revisit if a story asks - the same standing this project gives its other deferred items.
+
+[#unreadable]
+== "Exists but unreadable" is the same case
+
+The story's own text decides this: a directory that has become unreadable, or a file the loader
+cannot use, reaches the author identically from where they sit. `Files.exists` alone does not
+cover it, and the `toUrl` failure that would is thrown from *inside* `append`, past the check.
+
+*Recommended scope for this story:* the check answers "can this entry still be replayed?" -
+existence first, and readability where the JDK will tell us cheaply
+(`Files.isReadable`) - and the `catch` continues to backstop anything that still gets through
+to `toUrl`. Do not build a second URL-construction attempt in the check merely to pre-empt
+`toUrl`; that duplicates the thing being guarded, which is `C-7`'s own lesson in a smaller key.
+
+== Sub-tasks
+
+Ordered. Each names the test that comes first and must be *seen to fail for the intended
+reason* (`P-2`), and what "done" means for that task alone.
+
+[cols="1,3,3,2",options="header"]
+|===
+| # | Task | Test first | Done when
+
+| T-50.1
+| *Reproduce the defect as a failing acceptance scenario.* Add the story's first scenario to
+  `session-lifecycle.feature`, next to `US-03`'s existing "Full reset". It reuses that
+  scenario's own two `Given`s verbatim - the compiled directory and adding it to the classpath.
+| The scenario itself. It must fail **with `Outcome.InternalError`** - not with a generic
+  assertion mismatch. If it fails any other way it is not reproducing this defect and the step
+  wiring is wrong.
+| The failure is observed and its message recorded in the commit description.
+
+| T-50.2
+| *The fixture step that deletes the entry.* `ExtendClasspathSteps` owns `entry` and `tempDir`,
+  so the new `Given`/`When` ("that directory is deleted from disk") belongs there, not in
+  `ResetSessionSteps`; the two already share state in the existing scenario. A directory entry
+  needs a recursive delete.
+| Covered by `T-50.1` - this is what makes it run at all.
+| The step deletes the entry and the scenario reaches `/reset`.
+
+| T-50.3
+| *`Outcome.SessionReset` carries the dropped entries.* Add the component; fix the six
+  construction sites (<<d-outcome>>). Apply `Outcome`'s own defensive-copy convention for a
+  record with a list component - its header comment requires it.
+| The existing `TextRendererTest`/`JsonRendererTest`/`ShellTest` constructions, which stop
+  compiling. Compilation failure is the signal here, and it is expected.
+| All six sites construct with an explicit empty list, and the suite is green again with no
+  behaviour changed.
+
+| T-50.4
+| *The check in the replay loop.* An existence-and-readability check before each `append` in
+  `Shell.replaceRuleBase`, collecting the skipped entries. Keep the `catch`; rewrite its
+  comment so it no longer claims the vanished-entry case as its reason (<<d-check>>).
+| A `ShellTest` unit test at `replaceRuleBase` level: two entries, one deleted, asserting the
+  fresh classloader carries exactly the surviving one. Seen to fail as a throw.
+| The throw is gone from this path; the fresh rule base is live and carries the survivors.
+
+| T-50.5
+| *Thread the list to the outcome.* `replaceRuleBase` returns the dropped entries;
+  `resetSession` puts them on `SessionReset` (<<d-signature>>). Update the Javadoc account of
+  what this method touches, and `ShellTest.java:3445`'s direct call.
+| A `ShellTest` assertion that `/reset` returns a `SessionReset` naming the dropped entry.
+  Seen to fail against an outcome that carries nothing.
+| `/reset` returns the drops as data; no renderer involved yet.
+
+| T-50.6
+| *Render it, and get `--quiet` right.* `TextRenderer`'s `SessionReset` arm becomes
+  conditional: no drops → `confirmation(...)` exactly as today, so the existing "Full reset"
+  scenario's `equals("Session reset.")` step is untouched; drops → always rendered, never
+  suppressed, naming each entry.
+| `TextRendererTest`: plain-with-drops, quiet-with-drops (must **not** be empty), and
+  quiet-without-drops (must still be empty). The second is the one that fails against a naive
+  implementation.
+| All three render as specified, and `T-50.1`'s scenario passes.
+
+| T-50.7
+| *Record the JSON decision.* No structured fields; `JsonRenderer`'s class Javadoc exclusion
+  list gains `SessionReset` and why (<<d-json>>).
+| `JsonRendererTest`: the envelope still carries `kind: "SessionReset"` and the drops appear in
+  `message`.
+| The decision is written down where the next reader will look.
+
+| T-50.8
+| *The three scenarios that guard the edges.* Story scenarios 2 (survivors kept), 3 (nothing
+  reported when nothing vanished), 4 (every entry vanished) and 5 (`/reset --facts` untouched).
+| Each as its own scenario. Scenario 3 is the regression guard for `T-50.6`'s conditional;
+  scenario 5 asserts `resetFacts` rebuilds nothing.
+| All five story scenarios pass; every `Then`/`And` line has a matching assertion, checked line
+  by line.
+
+| T-50.9
+| *The record.* `US-03`'s Open question section becomes what shipped, not "answered by
+  `US-50`". `US-50` gains implementation notes in the house shape - what shipped, what was
+  rejected, what was read, defects found since - and its Status section stops saying
+  "specified, not implemented".
+| n/a - documentation.
+| A reader of either story file learns the decision and its reason without opening the other.
+|===
+
+[#mapping]
+=== How this maps to the milestone plan's sketch
+
+`T-50.1`→`T-50.1`+`T-50.2`; `T-50.2`→`T-50.3`; `T-50.3`→`T-50.4`; `T-50.4`→`T-50.6`+`T-50.7`;
+`T-50.5`→`T-50.8`; `T-50.6`→`T-50.9`. The new task is `T-50.5`, the signature change, which the
+milestone sketch folded into the check and which <<d-outcome>>'s blast radius shows is worth its
+own step.
+
+== Traps
+
+* *The renderer will not fail to compile.* Stated once in <<d-outcome>> and repeated here
+  because it is the single most likely way this story ships half-done and green.
+* *`ResetSessionSteps.theShellReports` asserts exact string equality* against
+  `"Session reset."`. The new scenario needs its own `Then`, not a reuse of that one.
+* *Deleting an entry a live `URLClassLoader` still holds open* is fine on this project's
+  platform and is not fine everywhere. If the fixture ever fails on another OS, that is the
+  reason, and the answer is a fixture-level skip, not a production change - nothing about the
+  shell's behaviour depends on the deletion succeeding while the loader is open.
+* *Do not "fix" the second `IllegalArgumentException` here.* A malformed-URL entry reaching
+  `toUrl` during a replay is a different, unreported case. If it turns out to be reachable,
+  it is a finding for a review, not scope for this story.
+
+== Definition of Done for `US-50`
+
+[cols="1,6",options="header"]
+|===
+| ✓ | Check
+
+| ☐ | All five story scenarios are in `session-lifecycle.feature`, and every `Then`/`And` line
+      has a matching assertion, checked line by line
+| ☐ | `T-50.1` was seen to fail with `Outcome.InternalError` before any production code changed
+      (`P-2`), and the observed message is in the change description
+| ☐ | `/reset` never reaches `Shell.execute`'s backstop for a vanished entry, and the backstop
+      itself is unchanged
+| ☐ | `--quiet` suppresses a reset that dropped nothing and never suppresses one that dropped
+      something
+| ☐ | `P-6`: the live session is untouched on every path through `replaceRuleBase`, including
+      the one where every entry has vanished
+| ☐ | `replaceRuleBase`'s Javadoc account of what it touches and repairs includes the return
+      value; its `catch` comment no longer claims a case the check now owns
+| ☐ | `JsonRenderer`'s exclusion list names `SessionReset` and says why
+| ☐ | `US-03`'s Open question section and `US-50`'s Status section both describe what shipped
+| ☐ | `mvn clean verify` passes, `ShadedJarIT` included and unweakened
+| ☐ | The constitution's Part II checklist is satisfied; any deviation is named with its reason
+|===

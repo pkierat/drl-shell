@@ -10,7 +10,7 @@
 | `/help [command]`                         | Command overview or detail                | US-05
 | `/exit`                                   | Dispose the session and quit              | US-02
 | `/reset [--facts]`                        | Clear everything, or only working memory  | US-03
-| `/classpath [add <path>]`                 | Show or extend the session classpath      | US-04
+| `/classpath [add <path>\|remove <path>]`   | Show, extend or narrow the session classpath | US-04, US-52
 | `/cancel`                                 | Discard the pending snippet               | US-12
 | `/edit [id]`                              | Open a snippet in `$EDITOR`               | US-13
 | `/eval <expression>`                      | Evaluate an expression; session untouched | US-09

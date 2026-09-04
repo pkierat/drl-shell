@@ -6,7 +6,7 @@
 :sectnumlevels: 3
 :icons: font
 :source-highlighter: rouge
-:revnumber: 1.1.0
+:revnumber: 1.1.1
 :revdate: 2026-08-27
 
 [abstract]
@@ -66,7 +66,9 @@ the specification follows, the specification stops being true, and once it stops
 true nobody reads it - which is how a project loses the ability to say what it does.
 
 .In practice
-* New behaviour: amend the story's own file under `docs/stories/`, then implement.
+* New behaviour: amend the story's own file under `docs/stories/`, then implement. A story
+  amended for a release moves into that release's own directory as the work starts, so the
+  tree says what is being worked on and the index's Release column says what has been.
 * A story's acceptance criteria are the definition of done for that behaviour, not a
   starting suggestion.
 * Traceability lives in `docs/stories/`, not in source comments. A story file records what
@@ -432,6 +434,7 @@ that a later reader can tell a considered retreat from an eroded one.
 | Version | Date | Change
 
 | 1.0.0 | 2026-08-27 | Ratified. Seventeen principles across development discipline, product invariants and code craft. P-3 (verification is empirical) and P-16 (comments carry the why) were written in response to two silent defects found in the initial project setup.
+| 1.1.1 | 2026-09-04 | `docs/stories/` gained a release level above the epic level (`docs/stories/<release>/<epic>/`), with a story filed under the release working on it rather than the one that first accepted it, and a Release column on the index recording every release that has touched a story. Wording only: no principle changed, and P-1's practice list gained one line saying where an amended story moves to. Made when 1.1.0's first four stories were accepted (US-50–US-53), because a single flat epic tree could no longer say which release was touching what.
 | 1.1.0 | 2026-09-03 | `docs/user-stories.adoc` split into `docs/stories/`, one file per story grouped by epic, each carrying its own implementation notes; the milestone task plans folded in and deleted. P-1's practice guidance amended: source and tests no longer cite story ids, because traceability now lives in the story files and a comment that cites one has to be maintained in two places to stay true. A `.feature` file keeps its story tag, which is the one place the pairing is load-bearing.
 |===
 
@@ -443,7 +446,7 @@ that a later reader can tell a considered retreat from an eroded one.
 | Document | Authority
 
 | `docs/constitution.adoc` | How work is done. This document.
-| `docs/stories/` | What the shell does. One file per story, grouped by epic: behaviour, acceptance criteria, implementation notes, scope and open questions. `index.adoc` is the index.
+| `docs/stories/` | What the shell does. One file per story, grouped by release and then by epic (`v1.1.0/epic-b-defining-the-rule-base/us-51-….adoc`): behaviour, acceptance criteria, implementation notes, scope and open questions. A story lives under the release working on it, not the one that first accepted it. `index.adoc` and the appendices are not versioned; `index.adoc` is the index and its Release column records every release that has touched a story.
 | `docs/solution-design.adoc` | How it is built. Components, design decisions, and engine constraints established by experiment.
 | `CLAUDE.md`              | Entry point directing AI agents to the documents above, plus the cross-cutting knowledge that belongs to no single story.
 | `README.md`              | How to build and run. Explains, never decides.

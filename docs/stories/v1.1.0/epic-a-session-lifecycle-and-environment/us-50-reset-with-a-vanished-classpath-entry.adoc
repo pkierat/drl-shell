@@ -1,0 +1,110 @@
+= US-50 Reset with a vanished classpath entry
+:icons: font
+:source-highlighter: rouge
+
+Epic A: Session Lifecycle and Environment | Priority: Must | Release: 1.1.0
+
+
+[quote]
+____
+*As a* rule author, *I want* `/reset` to work when a jar I added has since been deleted from
+disk, *so that* the command I reach for when the session is already broken is not the one
+that fails.
+____
+
+[source,gherkin]
+----
+Scenario: Reset with a classpath entry that no longer exists
+  Given a classpath entry was added and has since been deleted from disk
+  When I type "/reset"
+  Then the entry is dropped from the session classpath
+  And the drop is reported, naming the entry and why it was dropped
+  And the reset completes - every definition is discarded and working memory is empty
+
+Scenario: The entries that still exist are kept
+  Given two classpath entries, one of which has been deleted from disk
+  When I type "/reset"
+  Then the surviving entry is still on the session classpath afterward
+  And "/classpath" lists it, and no longer lists the dropped one
+
+Scenario: Nothing is reported when every entry is still there
+  Given every classpath entry still exists on disk
+  When I type "/reset"
+  Then the reset reports exactly what it reports today, and no drop is mentioned
+
+Scenario: Every entry has vanished
+  Given every classpath entry has been deleted from disk
+  When I type "/reset"
+  Then all of them are dropped and named, and the reset still completes
+
+Scenario: Only a full reset is affected
+  Given a classpath entry has been deleted from disk
+  When I type "/reset --facts"
+  Then working memory is cleared, and nothing about the classpath is touched or reported
+----
+
+== The decision this story records
+
+`US-03` shipped with this question open: refuse the reset, or drop the entry and report it.
+Both change observable behaviour that no accepted scenario described, so `1.0.0` shipped
+neither and the author saw an internal-error line instead - honest, and useless.
+
+*Decided: drop the entry, name it, and complete the reset.*
+
+The reason is what `/reset` is *for*. Open question 8's own measurement established `/reset`
+as the recovery path for a classpath entry that poisons a build: it discards every definition
+while preserving the classpath, so the definitions an entry collided with are gone and a
+retried `/classpath add` of the same entry then succeeds. A `/reset` that refuses when an
+entry has vanished leaves the author no route back at all except killing the shell - which
+makes the recovery command useless in precisely the state it was kept for. `P-7` covers the
+other half: the drop is never silent, and names what was dropped.
+
+*Rejected: refusing, and asking.* Refusing is the strictest reading of `P-6`, and it is what
+this project would do if `/reset` were an ordinary command - but `P-6` protects the session
+from a *failed* operation, and here the session the author is trying to leave behind is the
+broken one. Asking - reusing `D-21`'s pending confirmation, as `/drop` and `/save` do - was
+rejected for two reasons: it puts a prompt in the middle of the command people reach for when
+things are already wrong, and `US-35`'s scripts have no one to answer it.
+
+== What already exists
+
+`Shell.replaceRuleBase` (`Shell.java`) is the whole surface this story touches. It reads the
+current entries, builds a fresh `RuleBase`, and replays each entry into the fresh one's
+classloader:
+
+* `SessionClassLoader.append` throws `IllegalArgumentException` when the path does not exist -
+  deliberately a backstop, with its own Javadoc saying callers check first. Nothing checks
+  first on the replay path.
+* The leak that failure used to cause is already fixed: the replay is wrapped, `fresh.close()`
+  runs before the rethrow, and the live `ruleBase` is untouched, so the session that was
+  already working stays working.
+* `Shell.execute`'s backstop turns the escaping exception into a reported internal error
+  rather than the end of the process.
+
+So the mechanism is in place and only the *decision* was missing. What this story adds is a
+check before each `append`, a collected list of what was skipped, and a way to say so.
+
+== What it has to get right
+
+* *The report is data, not text* (`D-7`). `Outcome.SessionReset` carries nothing today; the
+  dropped entries belong on it - or on a variant of it - so `--format json` and `--quiet`
+  inherit the behaviour rather than needing their own path. A dropped entry is a *warning*, not
+  a rejection: `--quiet` suppresses confirmations but must not suppress this.
+* *Check, do not catch.* `SessionClassLoader.append`'s throw stays the backstop it says it is.
+  Skipping an entry is a decision the replay makes deliberately, on an existence check, not a
+  `catch` that infers it - the two are indistinguishable in code and completely different in
+  intent, and a `catch` would also swallow the second thing `append` throws for
+  (`cannot use as a classpath entry`, a malformed URL), which is not this story's case.
+* *An entry that exists but is no longer readable is the same case.* A directory that has
+  become unreadable, or a jar replaced by a file the loader rejects, reaches the author the
+  same way from where they sit. Decide it once in the check rather than discovering it in the
+  second `IllegalArgumentException`.
+* *`/reset --facts` must not touch this path at all.* It retracts facts and rebuilds nothing
+  (`Shell.resetFacts`), which is why the fifth scenario exists: the cheap reset stays cheap.
+
+== Status
+
+Specified, not implemented. Acceptance coverage is transcribed into
+`session-lifecycle.feature` when it ships, alongside `US-03`'s existing scenarios - that file
+already carries a classpath-entry `Given` reused from `ExtendClasspathSteps`, which is the
+fixture this story needs to be able to delete.

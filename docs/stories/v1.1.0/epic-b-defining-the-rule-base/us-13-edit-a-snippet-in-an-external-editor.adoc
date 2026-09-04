@@ -100,8 +100,14 @@ actually describes.
 `null` was used as a control-flow sentinel in the editor invoker, and a stale comment sat in the
 first place a reader would look. Both fixed.
 
-=== Open question
+=== Open question - answered by US-51 (1.1.0)
 
 The editor's exit code is discarded. Whether a non-zero exit should abandon the edit is
 observable behavior no accepted scenario describes, so this story has to be amended before it is
 decided in code.
+
+*Decided, and specified elsewhere.* A non-zero exit abandons the edit and says so, adding a
+fourth `EditResult` shape rather than a flag on `Edited`; the reasoning, the two rejected
+alternatives and the acceptance criteria are
+xref:../../v1.1.0/epic-b-defining-the-rule-base/us-51-abandon-an-edit-the-editor-rejected.adoc[US-51]'s.
+Nothing is implemented yet: until `US-51` ships, the exit code is still discarded.

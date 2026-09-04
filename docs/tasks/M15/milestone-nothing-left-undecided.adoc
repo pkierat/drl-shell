@@ -1,0 +1,523 @@
+= Milestone Plan: Nothing Left Undecided (the four questions `1.0.0` shipped open)
+:doctype: book
+:toc: left
+:toclevels: 2
+:sectnums:
+:sectnumlevels: 2
+:icons: font
+:source-highlighter: rouge
+:revnumber: 1.0
+:revdate: 2026-09-04
+
+[abstract]
+--
+M1 made a session *buildable*, M2 *correctable*, M3 *legible*, M4 *replaceable*, M5 gave it a
+*complete rule language*, M6 made it *reproducible*, M7 made it one an author could live in.
+M8-M14 hardened what those seven built. `1.0.0` shipped.
+
+It shipped with four questions open - two written into their own story files as open questions
+rather than guessed at in code, two carried in `docs/solution-design.adoc`'s Open Questions table
+with "revisit if a story asks, not before". A story asks now. This milestone answers all four and
+leaves the version with no undecided behaviour behind it, which is what its name means and the
+only reason it is worth being a milestone at all: it is small, and every item in it is something
+this project already promised itself it would come back to.
+
+*This is not a feature milestone.* Two of its four stories close questions whose *decisions* were
+the missing part, not the mechanism - the code for both is nearly in place and was left
+deliberately unfinished. The other two are new surface, both `Could`, and either may be
+explicitly deferred to Appendix B rather than built, provided it is deferred *by a recorded
+reason* (<<dod>>).
+
+This is working material, not authority. `docs/constitution.adoc` governs *how*,
+`docs/stories/` governs *what*, and `docs/solution-design.adoc` governs *how it is built*; where
+this plan disagrees with any of them, this plan is wrong. Each story gets its own task-plan
+document under `docs/tasks/M15/` once its turn comes, following `us-13.adoc`'s own shape; this
+document is the map across all of them, not a replacement for any one of them.
+
+*Nothing in this milestone is implemented. No production file has been touched.*
+--
+
+[#why-this-milestone]
+== Why This Milestone
+
+There is no competing candidate, and for once that is not a judgement call. Everything else on
+the table is in `docs/next-release-proposal.adoc`, which is a proposal and binds nothing; these
+four are the only items the project has *already committed to revisiting in writing*:
+
+[cols="1,3",options="header"]
+|===
+| Where the commitment is recorded | What it says
+
+| `US-03`, its own Open question section
+| What `/reset` should do about a classpath entry that has left the disk "is still undecided...
+  this story has to be amended before either is built."
+
+| `US-13`, its own Open question section
+| "Whether a non-zero exit should abandon the edit is observable behavior no accepted scenario
+  describes, so this story has to be amended before it is decided in code."
+
+| `docs/solution-design.adoc` Open question 8
+| A targeted `/classpath` removal: "Revisit if a story does ask, not before."
+
+| `docs/solution-design.adoc` Open question 11
+| A diagnostic caret: "Revisit if a caret becomes load-bearing for UX, not before."
+|===
+
+*One of the four is a live defect, not merely an absence.* A classpath entry deleted from disk
+mid-session makes `/reset` - the command this project documents as the recovery path for a
+poisoned classpath (Open question 8's own measurement) - report an internal error. The leak it
+used to cause is fixed and the process no longer dies, so what is left is honest and useless: the
+author is told something went wrong inside the shell, in the command they reached for *because*
+something had already gone wrong. That is the one item here with a real cost to leaving alone.
+
+The other three are not defects and should not be described as any. `US-51` closes a trap
+(`:cq` means "save this" in this one tool); `US-52` and `US-53` are new surface.
+
+[#scope]
+== Scope
+
+*In scope.* `US-50` (Must), `US-51` (Should), `US-52` (Could), `US-53` (Could) - all four already
+written, accepted and indexed under `docs/stories/v1.1.0/`, so `P-1` is satisfied before any code
+for the first time in this project's history rather than as the first task of the milestone.
+
+*In scope, and not optional:* the three design decisions in <<decisions>>. Two of the four
+stories cannot be built correctly without them, and one of the three amends an existing decision
+rather than adding one.
+
+*Explicitly not in scope.* Everything else in `docs/next-release-proposal.adoc` - the completion
+work, the highlighting, the engine gateway and its remote client, the trace and coverage stories,
+the working-memory snapshot, and `US-49`'s shadow-session swap. `US-49` is named here only
+because <<decisions>> touches a primitive it will also want, and designing that primitive with
+`US-49` in view costs nothing now and saves rebuilding it later.
+
+*The version this delivers is `1.1.0`* - additive behaviour, no break. Two of the four are
+`Could`; a `1.1.0` that ships only `US-50` and `US-51` is a complete milestone provided the other
+two are deferred by a recorded reason and not by running out of time quietly.
+
+[#decisions]
+== The decisions this milestone must take before code
+
+Found by reading the shipped source against the four stories, after the stories were written.
+Each is a decision, not a discovery: nothing here needs an experiment to *settle*, though
+<<measured-unrun>> lists what still needs one to be *safe*.
+
+[#d-11-amendment]
+=== The first decision: `D-11` is amended by `US-52`, not merely cited
+
+`D-11` ("A single append-only session classloader") states as its own *Cost*: "an entry cannot be
+removed and a recompiled class on disk is not picked up. `/reset` is the documented escape hatch.
+If that proves too blunt, the reload variant is in Open Questions." Shipping `/classpath remove`
+while that paragraph stands leaves the design contradicting the code, which is the failure `P-1`
+exists to prevent, arriving from the other direction.
+
+*The amendment is a correction in place, in the discipline `C-1`, `C-3`, `C-11` and Open question
+12 were each already given* - not an appended note - and the reconciling statement is that the
+classloader stays append-only *within a rule-base generation*, and a removal replaces the
+generation. `C-18` survives it intact: an entry appended to the *live* loader still cannot be
+withdrawn from it, which is exactly why removal cannot be a subtraction.
+
+`D-11`'s "reload variant is in Open Questions" sentence also becomes stale and must go with it.
+
+[#d-replay]
+=== The second decision: whether a replayed definition keeps its snippet id
+
+*This one is not mine to take.* It is a product decision about identity the author has already
+written down, and it is the milestone's one open item.
+
+`SnippetStore.reinstall` exists but delegates straight to `install`, which does `nextId++` and
+marks the previous snippet `OVERWRITTEN`. Its only caller is the preamble-invalidation batch
+(`Shell.java:1328`, the `global` rewrite). So *declaring a global today renumbers every active
+rule and query*, which is defensible there - the resource genuinely moved - and is the precedent
+pointing away from what `US-52` needs, where nothing the author wrote changes and no resource
+content changes at all, only the classloader.
+
+*Recommended:* the replay reinstalls *resources* into the fresh rule base without re-recording
+snippets, so an id the author noted still addresses the same snippet afterward. Otherwise
+`/list`, `/drop`, `/edit`, `/save` and `/! n` all shift under them as a side effect of a
+classpath operation.
+
+*What changes if it is decided the other way:* `US-52` loses its "snippet id unchanged" clause
+and gains one saying ids are reassigned and how; `T-52.4` below shrinks to a call to the existing
+store methods; and `US-49` inherits the same answer, since the shadow swap wants the same
+primitive.
+
+*A separate observation, not a task here.* Read from the code path above, an id noted before a
+`/global` declaration now points at an `OVERWRITTEN` snippet. That is shipped `1.0.0` behaviour;
+it was read, not run, and it is out of scope for this milestone. If it is a defect it belongs to
+a review, not to `US-52`.
+
+[#d-diagnostic-kind]
+=== The third decision: a found column and a known column are different claims
+
+`RuleBase.checkExtendsClause` computes a column its own regex matched, and its comment draws the
+line explicitly - "the exact position of the offending name is known here... so the diagnostic
+can carry a real column, not a heuristic one." `US-53`'s column is *inferred* by taking an
+identifier out of an engine message and searching for it. Whether `Outcome.Diagnostic`
+distinguishes the two - and therefore whether a renderer or a JSON consumer is told which kind it
+holds - is forced by `US-53` and is not answered by `D-7`.
+
+`docs/solution-design.adoc` Open question 11 claimed these were the same technique. That claim is
+already corrected in place, in this milestone's preparation.
+
+=== What needed no decision, and must not acquire one
+
+Three things looked like decisions and are already decided. A task plan that re-opens any of them
+has gone wrong:
+
+* *Reporting a cost alongside a success* (`US-50`'s dropped entry, `US-52`'s lost global values).
+  `SessionRefreshed(Outcome inner, …)` and `FireInterrupted(Outcome inner)` are the shipped
+  pattern, with `isFailure()` deferring to `inner` - "this wrapper states an additional fact about
+  a success". No warning channel is to be invented. For `US-50` specifically the recommended shape
+  is simpler still: the dropped entries belong *on `SessionReset` itself*, since they are the
+  reset's own cost and not an unrelated command's.
+* *`US-52`'s confirmation.* `D-21` already generalises: `Shell` holds
+  `Optional<Supplier<Outcome>>`, set by the asking command, resolved by the next `execute`.
+* *`US-51`'s fourth `EditResult` shape.* The rationale for three shapes rather than a boolean is
+  in that file's own Javadoc; a fourth is that decision applied, not a new one.
+
+[#measured]
+== What was read before this plan was written, per `P-3`
+
+*These are reads of the shipped source, not runtime measurements,* and the distinction is
+`P-3`'s: each is stated here so the tasks below can be sized honestly, and <<measured-unrun>>
+names the ones that still have to be *run* before they can be relied on.
+
+* *`Shell.replaceRuleBase` replays only classpath entries.* `/reset` discards every definition,
+  so the replay loop is `for (String entry : classpath) fresh.classLoader().append(...)` and
+  nothing else. `US-50` is therefore an existence check and a report, not a replay redesign.
+* *`SessionClassLoader.append` throws `IllegalArgumentException` for two different reasons* - the
+  path does not exist, and the path cannot be used as a classpath entry (a malformed URL). Its
+  own Javadoc calls itself a backstop and says callers check first. Nothing checks first on the
+  replay path. This is why `US-50`'s task is a check and not a `catch`: a `catch` cannot tell the
+  two apart, and only one of them is this story's case.
+* *`TerminalEditorInvoker` line 99 is a bare `process.waitFor();`* - the return value discarded.
+  That single line is the whole of what `1.0.0` does about editor exit codes.
+* *`RuleBase.probeWith(ClassLoader)` rebuilds all of `currentContent` against a candidate
+  classloader,* creates no `KieContainer`, promotes nothing, and has nothing to compensate. It
+  was written for `US-04`'s *wider* loader, but nothing in its body assumes the candidate is
+  wider. `US-52`'s probe is very likely this method unchanged - subject to <<measured-unrun>>.
+* *`SnippetStore.reinstall` → `install` → `nextId++`,* and its only caller is the global-preamble
+  rewrite. This is <<d-replay>>'s whole evidence.
+* *`Outcome` has no warning-carrying shape,* but it has two wrappers that state an extra fact
+  about a success. See above.
+* *`checkExtendsClause` computes an exact column from its own regex match over masked text,* and
+  says in a comment that this is "a real column, not a heuristic one".
+
+[#measured-unrun]
+== What must be measured before the code that depends on it
+
+Three of these gate tasks below. None has been run.
+
+[cols="1,3,1",options="header"]
+|===
+| # | Measurement | Gates
+
+| M1
+| *Does `probeWith` behave with a **narrower** loader?* Build a session whose rule references a
+  type only the entry provides, then probe with a loader that lacks it. Expected: `Rejected`,
+  naming the resource. If instead it succeeds - because the type was already resolved into a
+  generation the probe reuses - `US-52`'s refusal path needs a different mechanism and the story
+  is a size larger.
+| `US-52`
+
+| M2
+| *Does a fresh rule base actually regenerate declared-type classes such that a carried-over fact
+  stops matching?* `C-14` and `C-3` say yes and `C-3` says it happens *silently*. `US-52`'s whole
+  confirm-and-retract design rests on it, so it is asserted rather than assumed - and if it is
+  ever measured false, the cheaper "carry the facts" design becomes available and the story
+  should be rewritten to use it.
+| `US-52`
+
+| M3
+| *What do the three message shapes actually look like?* Capture real `Message` text from Drools
+  10.2.0 for an unresolved type, an unresolved field and a syntax error, and record for each
+  whether a quoted identifier is present, whether it occurs in the author's own line, and whether
+  it occurs there exactly once. This *is* `US-53`'s deliverable - the caret is the smaller half -
+  and it is what actually closes Open question 11.
+| `US-53`
+|===
+
+`P-2` still applies on top of all three: a measurement is not a test, and none of these
+substitutes for a failing test seen to fail for the intended reason.
+
+== Order and Dependencies
+
+[source,text]
+----
+Wave 0  the three decisions ─────────────────────────────────────┐
+        ├─ D-11 amended in place            (<<d-11-amendment>>) │
+        ├─ snippet ids on replay   ── AUTHOR'S CALL (<<d-replay>>)│
+        └─ diagnostic position kind    (<<d-diagnostic-kind>>)   │
+                                                                 │
+Wave 1  US-50  /reset drops a vanished entry ────────────────────┤
+        │   the replay loop in Shell.replaceRuleBase             │
+        └─ US-51  /edit abandons on a non-zero exit              │
+            independent of everything else in this milestone     │
+                                                                 │
+Wave 2  US-52  /classpath remove ────────────────────────────────┘
+        │   gated on M1, M2 and the id decision
+        │   rewrites the same replay path US-50 touched
+        └─ US-53  the diagnostic caret
+            gated on M3; independent of the rest
+----
+
+Three orderings are load-bearing and the rest is convenience:
+
+* *`US-50` precedes `US-52`.* Both live in the classpath-replay path, and `US-52` generalises it
+  from "replay entries into a fresh rule base" to "replay entries *and definitions* into a fresh
+  rule base minus one entry". Building them in the other order means writing the general version
+  first and then discovering `US-50`'s much simpler shape inside it; building them together means
+  one commit that changes recovery behaviour and adds a command.
+* *The decisions precede the code they govern, and `<<d-replay>>` precedes `US-52` absolutely.*
+  It changes what `US-52`'s story text promises, so under `P-1` it changes the story before it
+  changes the code.
+* *`M3` precedes `US-53`'s production code, not merely its tests.* The story is written to
+  degrade - no caret where the token cannot be located unambiguously - and that fallback can only
+  be sized once the message shapes are known. Writing the locator first and measuring afterward
+  is how the fallback ends up being whatever the first shape happened to need.
+
+`US-51` has no dependency in either direction and can be taken at any point; it is in Wave 1
+because it is small, and because shipping the two "questions `1.0.0` left open" together is what
+makes the milestone's own claim true.
+
+[#tasks]
+== Task breakdown
+
+Each task names the failing test that comes first (`P-2`) - and it must be *seen* to fail for the
+intended reason, not merely be red. Tasks are numbered per story so a later reference reads
+unambiguously.
+
+=== US-50 - reset with a vanished classpath entry
+
+[cols="1,4",options="header"]
+|===
+| # | Task
+
+| T-50.1
+| *The failing acceptance test first.* Transcribe the story's five scenarios into
+  `session-lifecycle.feature`, alongside `US-03`'s existing ones. The first must be seen to fail
+  against today's build *with the internal-error outcome*, not with a generic assertion mismatch -
+  that is what proves it is reproducing the real defect. `ExtendClasspathSteps` already builds a
+  real entry; the new `Given` deletes it.
+
+| T-50.2
+| *Decide the outcome shape and extend it.* Recommended: `Outcome.SessionReset` gains the dropped
+  entries. `Outcome`'s own list-copy convention applies (its header comment: a new record with a
+  list component needs the same defensive copy).
+
+| T-50.3
+| *The check in the replay loop.* An existence check before each `append` in
+  `Shell.replaceRuleBase`, collecting what it skips. `SessionClassLoader.append`'s throw stays the
+  backstop its Javadoc says it is - not a control-flow path. Decide once, here, whether "exists
+  but is unreadable" is the same case as "gone" (the story says it is).
+
+| T-50.4
+| *Render it, on both renderers.* `TextRenderer` names the dropped entries; `JsonRenderer` carries
+  them. `--quiet` suppresses confirmations but must not suppress this - a dropped entry is a
+  warning, and `US-36`'s own rule is that `--quiet` never suppresses what the author needs.
+
+| T-50.5
+| *Prove `/reset --facts` is untouched.* The fifth scenario. `Shell.resetFacts` rebuilds nothing,
+  and the test exists so that stays true.
+
+| T-50.6
+| *Rewrite `US-03`'s Open question section* from "answered by `US-50`" to what it actually does,
+  and move `US-03` to... nowhere: it is already under `v1.1.0/`. Update its implementation notes
+  with what shipped.
+|===
+
+=== US-51 - abandon an edit the editor rejected
+
+[cols="1,4",options="header"]
+|===
+| # | Task
+
+| T-51.1
+| *The failing test first,* at two levels: a `TerminalEditorInvoker` unit test asserting a
+  non-zero exit produces the new result, and a `Shell.execute`-level test driving a stub
+  `EditorInvoker`. Both seen to fail - the first against a discarded exit code, the second against
+  a submission that should not have happened.
+
+| T-51.2
+| *Add `EditResult.Abandoned(int exitStatus)`.* A fourth record on the sealed interface, not a
+  flag on `Edited`, for the reason that file's Javadoc already gives. The exhaustive `switch` in
+  `EditCommand` stops compiling, which is the intended safety net.
+
+| T-51.3
+| *Read `waitFor()`'s value* in `TerminalEditorInvoker` and map it. `terminal.resume()` still runs
+  on every path - the abandonment must not change the handback.
+
+| T-51.4
+| *A new `Outcome` for an abandoned edit, which is not a failure.* `isFailure()` false, so a
+  script is never halted by it; distinct from `EditorUnavailable`, which is a genuine error, and
+  from the empty-gateway `NoOp` a script gets. The story's fourth and fifth scenarios exist to
+  keep those three apart.
+
+| T-51.5
+| *Render it on both renderers,* naming the exit status - that is what distinguishes it from an
+  unchanged file at the prompt.
+
+| T-51.6
+| *Update `US-13`'s Open question section and implementation notes.*
+|===
+
+=== US-52 - remove a classpath entry
+
+Gated on `M1`, `M2` and <<d-replay>>. If `M1` fails, stop and re-plan: the story is a size larger
+than it is written.
+
+[cols="1,4",options="header"]
+|===
+| # | Task
+
+| T-52.1
+| *Run `M1` and `M2` and write them down* - in `RuleBaseTest`'s characterization suite where they
+  assert engine behaviour, and in the story where they explain a design. A constraint discovered
+  here becomes `C-26`-onward with a test, never a paragraph.
+
+| T-52.2
+| *The failing acceptance test first.* The story's six scenarios into
+  `extend-classpath.feature`, which already holds `US-04`'s and the fixture that adds a real
+  entry.
+
+| T-52.3
+| *The command surface.* `/classpath remove <path>` parsed in `ClasspathCommand` alongside `add`,
+  with `D-8`'s no-framework convention; `/help`'s syntax line; and `ShellCompleter`'s `classpath`
+  arm, which today completes paths for `add` only. Appendix A is already updated - re-check the
+  row against what actually ships (`P-11`).
+
+| T-52.4
+| *The rebuild primitive,* per <<d-replay>>: a fresh `SessionClassLoader` minus the entry, a fresh
+  `RuleBase`, every active resource replayed, the old rule base closed rather than dropped
+  (`C-21`: a merely-dropped session keeps answering, silently). Design it for `US-49` as well -
+  the shadow swap wants the same primitive - without building `US-49`'s half.
+
+| T-52.5
+| *Probe before mutating.* `probeWith` with the narrower loader; on rejection, name the dependent
+  definition and its snippet id and touch nothing live. The compiler's refusal *is* the dependency
+  check (`D-20`) - no second graph.
+
+| T-52.6
+| *Render the facts before the rebuild, never after* (`C-16`'s lesson, learned by `US-27`), and
+  hold them in the `D-21` pending action so the confirmation shows what will actually be lost.
+
+| T-52.7
+| *Confirmation, `--force`, and cancellation,* through `D-21` unchanged. `--force` skips the
+  confirmation, never the dependency check.
+
+| T-52.8
+| *Report the cost:* facts retracted, and assigned global values lost (`/global` sets them through
+  `KieSession.setGlobal`; the declaration replays, the value does not).
+
+| T-52.9
+| *Amend `D-11`* (<<d-11-amendment>>) and close Open question 8.
+|===
+
+=== US-53 - point at the column
+
+Gated on `M3`.
+
+[cols="1,4",options="header"]
+|===
+| # | Task
+
+| T-53.1
+| *Run `M3` and write it down.* Three message shapes, captured from the shipped engine. This is
+  the story's real deliverable and what closes Open question 11.
+
+| T-53.2
+| *The failing test first,* including the second and third scenarios - no caret when the token
+  cannot be located, and none when it occurs twice. Those are the ones that keep this safe while
+  `M3`'s answer is partial, so they are written first, not last.
+
+| T-53.3
+| *Decide and carry the position kind* (<<d-diagnostic-kind>>) on `Outcome.Diagnostic`.
+
+| T-53.4
+| *Locate the token over masked text, not raw text.* The same trap `M10`'s `T1`/`T2` found twice:
+  an identifier that also appears in a comment or a string literal on the same line defeats an
+  unmasked search. `checkExtendsClause` already works over
+  `RuleBase.maskCommentsAndLiterals`'s view for exactly this reason.
+
+| T-53.5
+| *Map the column through `DiagnosticMapper`,* which already maps a reported line back to the
+  author's own text. `C-4`: the preamble offset varies, and the column must be located in the
+  author's line, not the generated one.
+
+| T-53.6
+| *Draw the caret, and reconcile it with truncation* (`P-8`): a caret under a line the renderer
+  had to truncate must still point at the right character, or the line is not truncated.
+  `JsonRenderer` carries the column rather than drawing anything.
+|===
+
+== Documents this milestone must amend
+
+[cols="1,3",options="header"]
+|===
+| Document | Amendment
+
+| `docs/stories/`
+| *Before any code:* none - `P-1` is already satisfied, uniquely for this milestone. *Before each
+  story is reported done:* its own implementation notes, written the way every shipped story's
+  are (what shipped, what was rejected, what was measured, defects found since); `US-03`'s and
+  `US-13`'s Open question sections rewritten from "answered by" to what shipped; and the index's
+  Release column checked. If <<d-replay>> is decided against the recommendation, `US-52`'s text
+  changes *before* its code does.
+
+| `docs/solution-design.adoc`
+| `D-11` corrected in place, not appended to (<<d-11-amendment>>), its "reload variant is in Open
+  Questions" sentence removed with it. A new decision for the replay primitive and snippet-id
+  identity (<<d-replay>>), stated against `D-22`'s existing accounting of what
+  `replaceRuleBase()`/`resetSession()` each touch - this is another member of that family. A new
+  decision for the diagnostic position kind (<<d-diagnostic-kind>>). Open questions 8 and 11
+  closed - genuinely closed, with what shipped, not re-deferred. `C-26`-onward for anything `M1`
+  or `M2` turns up, each with a characterization test.
+
+| `CLAUDE.md`
+| An M15 paragraph. If `US-52` ships, the "Before touching the rule-base layer" section gains the
+  rule that a classpath *removal* is a generation replacement rather than a subtraction - the
+  single most likely thing for a later reader to get wrong about it.
+
+| `docs/stories/appendix-a-command-summary.adoc`
+| Already carries `/classpath remove`. Re-check the row against what ships rather than trusting
+  it - `M7` found five of twenty-three rows false by doing exactly this check late.
+
+| `docs/next-release-proposal.adoc`
+| Theme 5's status line updated when the four land, or when any is deferred.
+
+| `docs/tasks/M15/`
+| One task plan per story as its turn comes, following `us-13.adoc`'s shape.
+|===
+
+[#dod]
+== Definition of Done for the Milestone
+
+[cols="1,6",options="header"]
+|===
+| ✓ | Check
+
+| ☐ | `US-50` and `US-51` are implemented - both are commitments this project made to itself in
+      writing, and neither may be deferred again
+| ☐ | `US-52` and `US-53` are each implemented, or moved to Appendix B *with a recorded reason* -
+      a stated deferral, never a silent absence (`P-11`)
+| ☐ | Every implemented story's Gherkin appears as an assertion, checked line by line - the check
+      every milestone review since M2 has re-run
+| ☐ | Each of the three decisions in <<decisions>> is written into `docs/solution-design.adoc`
+      before the code it governs, and `D-11` is *corrected*, not appended to
+| ☐ | `M1`, `M2` and `M3` are run and recorded before the code that depends on them; anything they
+      turn up about the engine is a `C-26`-onward constraint with a characterization test, never
+      a paragraph (`P-3`)
+| ☐ | `/reset` never reports an internal error for a classpath entry that has left the disk, with
+      a test seen to fail against `1.0.0`'s behaviour first (`P-2`)
+| ☐ | No raw `Throwable` from `drools-core` reaches a user or escapes `Shell.execute` on any path
+      this milestone touches - asserted as a general property at `Shell.execute`, the form this
+      check has taken since M7
+| ☐ | `P-6` holds on every refusal path added here: a refused `/classpath remove`, a cancelled
+      one, and an abandoned `/edit` each leave the rule base and working memory exactly as they
+      were, proven by a test rather than by inspection
+| ☐ | Open questions 8 and 11 are closed in `docs/solution-design.adoc`, or explicitly re-carried
+      with a reason that is not "we ran out of time"
+| ☐ | `mvn clean verify` passes, including `ShadedJarIT`, which is not weakened (`P-3`)
+| ☐ | The constitution's Part II compliance checklist is satisfied for each change, and any
+      deviation is named with its reason in the change description
+|===

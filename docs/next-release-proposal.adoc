@@ -1,0 +1,911 @@
+= DRLShell: Candidate Stories for the Next Release
+:icons: font
+:source-highlighter: rouge
+:toc: left
+:toclevels: 3
+
+
+[IMPORTANT]
+====
+*Status: proposal. Theme 5 has been accepted; nothing else here has.*
+
+*Accepted, 2026-09-04 - Theme 5, as `1.1.0`'s first four stories.* `US-50`–`US-53` now exist
+under `docs/stories/v1.1.0/`, with their decisions taken (`/reset` drops a vanished entry and
+names it; a non-zero editor exit abandons the edit; `/classpath remove` warns, confirms or
+`--force`s, then rebuilds and retracts) and the two open questions in `US-03` and `US-13`
+rewritten to point at them. Specified only - no code has been written. The ids below are the
+ids that were used; the Gherkin in the story files supersedes the sketches here.
+
+No story below exists yet in `docs/stories/`, and by `P-1` none of it may be implemented
+until it does. This document is the material for that decision, not the decision: it
+proposes ids, priorities and acceptance criteria in the shape the story files use so that
+accepting an item is a copy, an index row and an Appendix A row rather than a fresh draft.
+
+Sketch Gherkin below is *illustrative*. The accepted version belongs in the story file, and
+is what the acceptance suite transcribes.
+====
+
+== Where this list comes from
+
+Three sources, deliberately kept separate, because they carry very different amounts of
+evidence:
+
+. *Asked for directly* - richer Tab completion, an engine facade the shell could drive over a
+  wire, and syntax highlighting. Themes 1 and 2 and `US-40`/`US-41`.
+. *What `1.0.0` shipped open* - two behavioural questions recorded in their own story files
+  rather than guessed at in code (`US-03`, `US-13`), four open questions in
+  `solution-design.adoc` explicitly carried into v2 (8, 9, 10, 11), and one named half of a
+  resolved question that was told to become its own story (12). Theme 5, and `US-49`.
+  These are the cheapest items here and the only ones with a standing commitment behind them.
+. *What Appendix B excluded on purpose* - "recorded here so that the design does not
+  accidentally preclude them". Remote attach, working-memory persistence and truth-maintenance
+  inspection are all on that list, and all three are now reachable. Themes 2, 3 and 4.
+
+== Recommended shape for one release
+
+[cols="1,3,1,1",options="header"]
+|===
+| Theme | Stories | Size | Recommendation
+
+| 5. Close what `1.0.0` shipped open
+| `US-50`, `US-51`, `US-52`, `US-53`
+| S each
+| *Take all four.* Two are amendments the code is already waiting on.
+
+| 1. The prompt knows the language
+| `US-37`, `US-38`, `US-40` (+ `US-39`, `US-41`)
+| M, M, S
+| *Take the first three.* `US-39`/`US-41` are follow-ons, not prerequisites.
+
+| 3. Seeing what the engine did
+| `US-45`, `US-47` (+ `US-46`)
+| M, S
+| *Take `US-45` and `US-47`.* Both ride a listener `RuleBase` already installs.
+  `US-46`'s second half needs a spike first.
+
+| 4. State that outlives the process
+| `US-49` (+ `US-48`)
+| L, M
+| *Take `US-49`.* It retires a declared `P-6` deviation, which nothing else here does.
+
+| 2. An engine the shell does not own
+| `US-42`, `US-43`, `US-44`
+| XL
+| *Take the extraction, defer the client.* Reasons in the theme's own preamble - the
+  gateway is a refactoring that needs no story; the remote client is a milestone.
+|===
+
+That is roughly nine stories plus one refactoring, which is a milestone and a half by this
+project's own history, not one. If it has to be cut further, Theme 5 and `US-49` are the two
+that carry standing commitments; everything else is new appetite.
+
+== Theme 1: The prompt knows the language
+
+`ShellCompleter` (`US-33`) completes command names, declared and imported type names, a type's
+field names, active rule/query/snippet names, agenda groups and filesystem paths. It offers
+*no DRL keyword at all*, knows nothing about the classpath's contents, and its argument
+completion reaches eleven commands - `/set`, `/global`, `/list`, `/edit`, `/help`, `/history`
+and `/!` reach `dispatchArgumentCompletion` and fall straight through it.
+
+Two properties must survive everything in this theme, both of them structural today rather
+than tested-for:
+
+* *Completion never mutates the session* - the completer reads `Shell` through dedicated
+  non-JLine accessors and never calls `Shell.execute`. Any new source of candidates must
+  arrive as another such accessor.
+* *Completion never blocks.* Today that is free, because every lookup is an in-memory map
+  read. `US-38` is the first candidate source where it is not free, and it is called on
+  every Tab.
+
+=== US-37 Complete DRL keywords where they are legal
+
+Epic F | Proposed priority: Should | Size: M
+
+[quote]
+____
+*As a* rule author, *I want* Tab to offer the DRL keyword that can legally come next, *so
+that* I can write a rule without keeping the grammar in my head.
+____
+
+[source,gherkin]
+----
+Scenario: Complete an opening keyword at a fresh prompt
+  When I type "de" and press Tab at a fresh prompt
+  Then "declare" is offered, alongside any other construct that may open a snippet
+
+Scenario: Complete inside a rule's left-hand side
+  Given a pending snippet whose "when" has been typed
+  When I press Tab at the start of a line
+  Then the pattern keywords legal there are offered - exists, not, forall, accumulate,
+       collect, eval - and "then"
+
+Scenario: Complete inside a rule's consequence
+  Given a pending snippet whose "then" has been typed
+  When I press Tab at the start of a line
+  Then the working-memory actions are offered - insert, update, modify, delete - and "end"
+
+Scenario: A keyword is never offered inside a literal or a comment
+  When I press Tab inside a string literal, or on a line that is a comment
+  Then no keyword is offered
+----
+
+*Why now.* It is the one completion category whose absence is felt at every prompt, and the
+only one a new author notices before they know what a "snippet" is.
+
+*What already exists.* `InputClassifier` already tracks exactly the state this needs - the
+opening keyword, `end`, and brace, paren and quote nesting - because it must answer "is this
+buffer complete?" after every line. The position a completion needs is that state, read.
+
+*What it has to get right.*
+
+* *Position comes from the pending buffer, not from the line.* `ShellCompleter` is a plain
+  JLine `Completer` over one line today and cannot see the buffer at all. That accessor is the
+  story's real work; the candidate lists are trivial.
+* *Read `InputClassifier`'s state; do not re-derive it.* This project already runs two
+  deliberately independent comment/literal masking algorithms
+  (`RuleBase.maskCommentsAndLiterals` and `InputClassifier`'s own). A third scanner written for
+  completion is how the fourth scenario above fails - and `M10`'s `T1`/`T2` are the precedent
+  for what an unmasked scan costs.
+* *`//` inside a pending snippet is snippet text* (see `CLAUDE.md`, and `US-30`'s reproduced
+  defect). The completer must not treat it the way `classifyFresh` does.
+
+=== US-38 Complete types the session classpath already carries
+
+Epic F | Proposed priority: Should | Size: M
+
+[quote]
+____
+*As a* rule author, *I want* Tab after `import` to offer the types on my session classpath,
+*so that* I can name a type from a jar I just added without leaving the shell to look it up.
+____
+
+[source,gherkin]
+----
+Scenario: Complete a package prefix
+  Given a jar has been added with "/classpath add"
+  When I type "import com.acme." and press Tab
+  Then the packages and types that jar carries under that prefix are offered
+
+Scenario: Completion does not load the class
+  When a type name is offered
+  Then no class has been loaded, no static initializer has run, and no import binding
+       has been taken
+
+Scenario: The offer follows the classpath
+  When "/classpath add" appends an entry
+  Then types from that entry become available to completion, and nothing else changes
+----
+
+*Why now.* `/classpath add` completes the *path* to a jar and then leaves the author staring
+at a prompt with no way to find out what is inside it. `/types` shows declared types only.
+
+*What already exists.* `SessionClassLoader` is append-only by design, which makes the cache
+invalidation for this trivially correct: an index is stale only when an entry was appended.
+
+*What it has to get right.*
+
+* *Scan entry names; never load a class.* Loading runs static initializers, and a resolved
+  simple name is a session-lifetime commitment (`C-20`: a simple name, once bound by an
+  import, is bound for the life of the session, and dropping the import does not release it).
+  A jar's entry listing and a directory walk are enough to offer a name.
+* *"Completion never blocks" stops being free here.* A large classpath indexed synchronously
+  on the first Tab is exactly the stall `US-33`'s sixth scenario forbids. Index at append time
+  (where the author is already waiting on `probeWith`, `C-18`), or bound the work and report
+  what was skipped rather than pausing (`P-8`).
+
+=== US-39 Complete the arguments of every command that has any
+
+Epic F | Proposed priority: Could | Size: S
+
+[quote]
+____
+*As a* rule author, *I want* Tab to work after every command that takes a name, *so that* I
+do not have to remember which commands completion happens to know about.
+____
+
+[source,gherkin]
+----
+Scenario: Complete a setting name
+  When I press Tab after "/set"
+  Then the setting names are offered, with their current values
+
+Scenario: Complete a global name
+  When I press Tab after "/global"
+  Then the declared global names are offered
+
+Scenario: Complete a query's arguments
+  When I press Tab inside a "/query name(" argument list
+  Then the query's declared parameters are offered, with their types
+
+Scenario: Complete a nested field path
+  When I press Tab after a field that is itself a declared or imported type
+  Then that type's own fields are offered
+
+Scenario: Complete a snippet id
+  When I press Tab after "/edit", "/list" or "/!"
+  Then the ids that exist are offered, with enough of the snippet to tell them apart
+----
+
+*Why now.* `P-11` makes the command surface a contract, and completion is generated from the
+`CommandRegistry` precisely so a command cannot ship without it - but argument completion is
+still hand-written per command, and seven commands never got one.
+
+*What already exists.* Every source needed is already reachable from the completer:
+`Settings`, `SnippetStore`, `QuerySignature`, `FactCodec`. Nothing new has to be measured.
+
+*What it has to get right.* The two defects `US-33` already found were both positional -
+a token before the pattern slot, and a spelling the command itself refuses. Both recur here
+per command. The registry is the place to declare a completion source, not each arm of a
+`switch` - which is the difference between this story and five more special cases.
+
+=== US-40 Read a snippet in colour
+
+Epic F | Proposed priority: Should | Size: S
+
+[quote]
+____
+*As a* rule author, *I want* DRL shown to me to be coloured, *so that* I can read a rule
+back at a glance and see immediately where a literal or a keyword ends.
+____
+
+[source,gherkin]
+----
+Scenario: A listed snippet is coloured
+  When I type "/list 4"
+  Then the snippet is shown with keywords, literals and comments distinguished
+
+Scenario: Colour follows the existing colour decision
+  Given colour is disabled - NO_COLOR, a pipe, or a dumb terminal
+  Then the same snippet is shown with no escape sequence at all
+
+Scenario: What is written to a file is never coloured
+  When I type "/save out.drl"
+  Then the file contains exactly the source the author typed, byte for byte
+
+Scenario: Machine-readable output is never coloured
+  When "--format json" is in force
+  Then no rendered string carries an escape sequence
+
+Scenario: Colour does not disturb a table
+  When a coloured value appears in a "/facts" or query table
+  Then the columns line up exactly as they do without colour
+----
+
+*Why now.* `US-26` promises `/list <id>` is "verbatim, ready to copy", and it is - but a
+twelve-line rule read back as one undifferentiated block is the thing an author reaches for
+most and reads worst.
+
+*What already exists.* `TextRenderer.Options.colorEnabled` is decided in the `io` layer
+(is-a-tty, `NO_COLOR`) and passed in, and colour is already applied to channel markers. This
+story is a highlighter behind that same flag, not a new one.
+
+*What it has to get right.* The third, fourth and fifth scenarios are the whole risk, and each
+is a real defect shape, not a hypothetical:
+
+* `/save` writing escape sequences produces a `.drl` that will not compile and a file that is
+  no longer the author's own text.
+* `JsonRenderer` must not inherit the highlighter; `--format json` and colour are decided at
+  different layers and only one of them is a terminal concern (`D-7`).
+* `TextRenderer` pads columns to the widest value; an ANSI sequence is characters that
+  `String.length()` counts and the terminal does not draw. Column padding must measure the
+  *visible* width. This is the defect this story is most likely to ship.
+
+=== US-41 See DRL coloured as it is typed
+
+Epic F | Proposed priority: Could | Size: S
+
+[quote]
+____
+*As a* rule author, *I want* the line I am typing coloured as I type it, *so that* an
+unterminated literal or a misspelled keyword is visible before I press Enter.
+____
+
+[source,gherkin]
+----
+Scenario: The typed line is coloured
+  When I type a rule at the prompt
+  Then keywords, literals and comments are distinguished as they are typed
+
+Scenario: Highlighting changes nothing the shell receives
+  Then the line reaching Shell.execute is exactly the line the author typed - indentation,
+       spacing and all
+----
+
+*Why now.* It is the display half of `US-40` at the one place the author is actually looking.
+It is listed separately because it is a different mechanism with a different risk, and either
+can ship without the other.
+
+*What it has to get right.*
+
+* One more collaborator on the single `LineReaderBuilder` call site in
+  `DrlShell.runInteractive`, wired the same way the completer and history already are.
+* *A line reaching `Shell.execute` must be the line the author wrote.* JLine's `Highlighter`
+  returns an `AttributedString` for display only, which makes this structural - but
+  `InteractiveDriver` has violated this rule once already (it stripped every line from `US-01`
+  until `M6` found it), so the scenario is worth keeping.
+* The fake-terminal harness cannot observe rendering. Assert the `Highlighter` directly - the
+  substitution `US-31`, `US-33` and `US-34` have each already made for the same reason.
+
+== Theme 2: An engine the shell does not own
+
+Appendix B lists "*Remote attach* - inspecting a running application's session over the
+network" as out of scope for v1, recorded so the design would not preclude it. It does not
+preclude it. But the honest reading of what it costs is:
+
+*The interface is the small half.* `RuleBase` is already a coherent boundary
+(`add`/`replace`/`remove` returning a `BuildResult`, `factType`, `hasRule`/`hasQuery`,
+`session()`, the three `probe*` methods) and `D-22` already reaches the live one through a
+supplier rather than holding it. But the engine boundary is wider than that class:
+`Shell` constructs its own `RuleBase` at field initialisation (`Shell.java:107`),
+`AgendaInspector.fire` takes a `KieSession` directly, and `QueryRunner` and
+`FactHandleRegistry` are built on `FactHandle` identity and `KieSession.getObject`. The
+extraction has to cover the boundary, not the class. `FactCodec` is the model to copy - it
+already takes a type resolver `Function` and a classloader `Supplier` rather than a session.
+
+*That extraction needs no story* (`P-1`: refactoring and build work need no story; behaviour
+does), changes no observable behaviour, and is provable by the existing acceptance suite
+running unchanged. It is worth doing in this release on its own merits, whether or not a
+remote client is ever built - it is the difference between "we could" and "we did not have
+to find out".
+
+*The client is the large half*, and most of it is not transport. The three stories below are
+what a `--connect` flag actually obliges.
+
+=== US-42 Point the shell at a rule base it does not own
+
+Epic G (new): Engines the shell does not own | Proposed priority: Should | Size: XL
+
+[quote]
+____
+*As a* rule author, *I want* to attach the shell to a rule engine running in another
+process, *so that* I can inspect and exercise a live service's session with the same
+commands I use locally.
+____
+
+[source,gherkin]
+----
+Scenario: Attach at startup
+  When I launch with "--connect <endpoint>"
+  Then the shell reports what it attached to, and the prompt behaves as it always does
+
+Scenario: The session is read-only unless asked otherwise
+  Given an attached session
+  When I type a command that would change the remote rule base or its working memory
+  Then it is refused, naming the flag that would permit it
+
+Scenario: A dropped connection is reported, not swallowed
+  When the endpoint becomes unreachable mid-session
+  Then the command reports the failure, and no local state claims a change that did not
+       happen
+
+Scenario: A restarted server invalidates fact ids
+  Given fact handles "$1".."$3" from before the server restarted
+  When I use one afterward
+  Then it is reported as belonging to a session that no longer exists - never silently
+       treated as a retracted fact
+----
+
+*Why now.* It is the largest single extension of what the shell is for: today it is a
+scratchpad, attached it is a diagnostic tool for a running application. Nothing else on this
+list changes the product's reach that much.
+
+*What already exists, and genuinely helps.*
+
+* `D-7` - `Shell.execute` returns data, never text - means the wire representation problem
+  was already solved once. `JsonRenderer` and `--format json` (`US-35a`) are a tested
+  serialisation of every `Outcome`.
+* `D-22`'s supplier indirection means the live engine is already replaceable at runtime.
+* The acceptance suite drives `Shell.execute` only, which is what makes `US-44` cheap.
+
+*What it has to get right - and these are the story, not the transport.*
+
+* *Fact identity across a process boundary.* `$1` is a local registry entry pointing at a
+  `FactHandle`. `C-21` already says a handle from a discarded session is `null` to one
+  session and fatal to another; over a wire, "the server restarted" is routine rather than
+  exceptional. The registry needs a session generation, and a stale id must be *reported*
+  stale - the fourth scenario - because the failure mode `C-21` documents is that it reads
+  as an ordinary retracted fact.
+* *Where the author's expression is evaluated.* `/insert` and `/update` evaluate a value
+  expression through MVEL against classes on the *session* classloader (`P-14`, `C-17`).
+  Remotely those classes are the server's. Either the server evaluates the author's
+  expression - which makes the shell an arbitrary-code channel into somebody's running
+  service, and makes authentication and the read-only default part of this story rather than
+  a follow-up - or the shell needs the type metadata shipped to it and can only construct
+  what it can name. Decide this before any protocol is drawn.
+* *`P-6` cannot be promised unilaterally.* "A rejected snippet leaves the rule base and
+  working memory exactly as they were" is the server's guarantee once the rule base is the
+  server's. The shell can only report honestly (`P-7`) what the server told it. Say so in
+  the story rather than discovering it in a test.
+* *`/classpath add` has no remote meaning*, or means the server's classpath - and `C-18` says
+  an appended entry cannot be withdrawn. Refusing it remotely is the defensible default.
+* *Latency invalidates a measurement the design relies on.* Open question 7 closed ad-hoc
+  query caching with "13.5 ms with 200 facts; no caching is warranted". That does not survive
+  a network hop, and Tab completion reads type and field metadata on every keypress.
+  Completion must read a cached snapshot refreshed on outcome - never a synchronous round
+  trip - or `US-33`'s "completion never blocks" quietly stops being true.
+
+*Open before this can be written.*
+
+. *Does this project ship the server half, or only the client?* If the service already exists
+  elsewhere and already speaks a protocol, that decision is made and this is a client story.
+  If not, "attach to an existing service" has no service to attach to, and the server is a
+  second product with its own security surface.
+. *Transport.* `P-5` - dependencies are liabilities - against six runtime dependencies today.
+  gRPC plus protobuf brings a codegen step and a substantial tree; JSON over HTTP reuses
+  `JsonRenderer`, which is already tested end to end as an `Outcome` serialisation. If the
+  answer to (1) is "the server exists and speaks gRPC", this is settled from outside and
+  `P-5` is simply paid.
+
+=== US-43 Know what an attached session will not do
+
+Epic G | Proposed priority: Must (if `US-42` is taken) | Size: S
+
+[quote]
+____
+*As a* rule author, *I want* every command that cannot work against an attached session to
+say so when I use it and when I ask for help, *so that* I am never guessing which half of
+the shell I am holding.
+____
+
+[source,gherkin]
+----
+Scenario: An unavailable command explains itself
+  Given an attached session
+  When I use a command that only a locally owned engine can serve
+  Then it reports why, names what is available instead, and changes nothing
+
+Scenario: Help tells the truth about the current session
+  When I type "/help" against an attached session
+  Then the commands that are unavailable are marked as such
+----
+
+*Why now.* `P-11` makes the command surface a contract and `P-7` makes honest reporting an
+invariant. An attached mode that silently no-ops half of Appendix A breaks both. The shape
+already exists: `US-35`'s "interactive-only commands degrade cleanly" is the same problem
+solved for scripts, reported as a non-failing `NoOp`.
+
+=== US-44 Hold both engines to the same tests
+
+Epic G | Proposed priority: Must (if `US-42` is taken) | Size: M
+
+[quote]
+____
+*As a* maintainer, *I want* one acceptance suite that runs against both the in-process
+engine and an attached one, *so that* a difference between them is a test failure rather
+than a support call.
+____
+
+[source,gherkin]
+----
+Scenario: The suite runs twice
+  When the acceptance suite runs against an attached engine
+  Then every scenario that does not require a locally owned engine passes unchanged
+
+Scenario: Engine characterization stays local
+  Then the tests that assert Drools' own behaviour run only against the local engine
+----
+
+*Why now.* `P-3` - test what ships, against the thing that ships. Two implementations of one
+boundary with one suite is the only cheap way this stays true; the suite already drives
+`Shell.execute` alone (`D-7`), so it is a fixture change rather than a second suite.
+
+*What it has to get right.* The characterization tests in
+`src/test/java/.../shell/engine/` assert *Drools'* behaviour, not this project's, and are the
+regression suite for an engine upgrade. They do not become remote tests. The split between
+"what the shell promises" and "what the engine does" is exactly the split this story has to
+draw.
+
+== Theme 3: Seeing what the engine did
+
+Appendix B excluded truth-maintenance inspection and rule-level debugging from v1. Between
+those two lies the thing an author actually asks for after a `/fire` reports "3 rules fired":
+*which, in what order, and what did they do?*
+
+`RuleBase` already installs a `DefaultAgendaEventListener` on every session it hands out -
+`matchCreated`, `matchCancelled`, `afterMatchFired` - because `Agenda` exposes neither a
+listing nor a count and `/agenda` needs one. Two of the three stories here are that listener,
+kept rather than only counted.
+
+=== US-45 Trace what happened during a fire
+
+Epic H (new): Diagnosis | Proposed priority: Should | Size: M
+
+[quote]
+____
+*As a* rule author, *I want* to see the ordered sequence of what the engine did during a
+fire, *so that* I can tell why a rule fired twice, or why one I expected never fired at all.
+____
+
+[source,gherkin]
+----
+Scenario: Trace a fire
+  Given tracing is on
+  When I type "/fire"
+  Then each activation fired is shown in order, with the facts it matched
+  And each insert, update and delete made by a consequence is shown at the point it happened
+
+Scenario: Tracing is off by default and survives nothing
+  Then an untraced fire reports exactly what it reports today
+
+Scenario: A long trace is capped, and says so
+  When a fire produces more trace than the cap allows
+  Then the output is truncated and the truncation is reported
+
+Scenario: The shell's own housekeeping is never attributed to the author
+  Then no event caused by the shell's own propagation flush appears in the trace
+----
+
+*Why now.* It is the highest-value thing this shell does not do, and the listener that would
+supply four fifths of it is already installed and already trusted.
+
+*What it has to get right.*
+
+* *A `RuleRuntimeEventListener` is the missing half* - the agenda listener sees activations,
+  not the inserts and updates a consequence makes.
+* *The trace is data* (`D-7`): a new `Outcome` variant carrying an ordered list, rendered by
+  `TextRenderer` and serialisable by `JsonRenderer` for free.
+* *`P-8` - nothing is truncated silently.* A runaway rule produces unbounded trace. `US-21`'s
+  interrupt is the precedent for the shape of the answer.
+* *`C-25` is the trap.* The author's own rule code runs during a promotion and during the
+  bound-zero flush `RuleBase.install` performs unconditionally, not only during a `/fire`. A
+  listener installed for tracing observes those too. Attributing the shell's own
+  `flushPropagation` to the author's `/fire` would make this feature actively misleading - the
+  fourth scenario is not a nicety.
+
+=== US-46 Explain why an activation exists
+
+Epic H | Proposed priority: Could | Size: M, plus a spike
+
+[quote]
+____
+*As a* rule author, *I want* to ask why a pending activation exists, *so that* I can see
+which facts bound to which patterns without re-reading the rule.
+____
+
+[source,gherkin]
+----
+Scenario: Explain a pending activation
+  When I type "/why" against a pending activation
+  Then the rule, and each pattern with the fact bound to it, are shown
+
+Scenario: Explain a logically inserted fact
+  When I type "/why" against a fact the engine inserted logically
+  Then the activation that justifies it is named
+----
+
+*Why now.* The first scenario is nearly free: `RuleBase.pendingActivations()` already returns
+`List<Match>`, and a `Match` exposes its declarations and the objects bound to them.
+
+*What it has to get right.* The second scenario is a different cost entirely - truth
+maintenance justification is not on the public API. This project has debated an internal-API
+cast twice (`US-33`'s "pending work is visible" tried it, confirmed it worked, and rejected it
+anyway in favour of a bound-zero fire), and `C-15` accepted one for `RuleImpl` where there was
+no alternative. So: *split the story, or spike the second half first.* Deciding it a third way
+in a third place is how this project ends up with contradictory answers a few hundred lines
+apart - which is exactly the reasoning `US-33`'s own note records.
+
+=== US-47 Report the rules that never fired
+
+Epic H | Proposed priority: Should | Size: S
+
+[quote]
+____
+*As a* rule author, *I want* to see which rules have never fired in this session, *so that*
+I can tell an untested rule from a working one after exercising a rule set.
+____
+
+[source,gherkin]
+----
+Scenario: Show firing counts
+  When I ask for the firing report
+  Then every active rule is listed with the number of times it has fired this session
+
+Scenario: A script ends with a report
+  When a script runs to completion
+  Then the report is available in machine-readable form for a build to consume
+
+Scenario: The count survives what does not reset it
+  Then a "/reset --facts" leaves the definitions, and the story says plainly what happens
+       to the counts
+----
+
+*Why now.* `P-9` makes non-interactive use first class and `US-35a` already emits
+machine-readable output. Together they make "run this script, tell me which rules never
+fired" a CI check that costs one flag. The count itself is a `Map` beside the pending-
+activation list the agenda listener already maintains.
+
+*What it has to get right.* `C-10` - a fact inserted but never fired over is matched twice by
+the first rule later added for it - means a naive count can exceed what the author believes
+happened. The bound-zero flush fires nothing, so it contributes no counts; say so in the
+story, since the reader's first question will be whether it does.
+
+== Theme 4: State that outlives the process
+
+=== US-48 Snapshot working memory, not only the definitions
+
+Epic E | Proposed priority: Could | Size: M
+
+[quote]
+____
+*As a* rule author, *I want* to save a populated session and get it back, *so that* I can
+put down a half-built scenario and resume it tomorrow.
+____
+
+[source,gherkin]
+----
+Scenario: Save a populated session
+  When I save a session snapshot
+  Then the file holds the definitions and the commands that recreate working memory
+  And reopening it in a fresh shell reproduces the same facts
+
+Scenario: A fact that cannot be rendered is named, never dropped
+  Given a fact whose value cannot be expressed as an expression the shell could replay
+  Then the snapshot names it and says it was not captured
+----
+
+*Why now.* Appendix B excluded this for v1 with a specific reason: "`/save` writes DRL only.
+Restoring a populated session is done by re-running a shell script (`US-35`)." That is still
+the right mechanism - this story is the shell *writing* that script rather than the author.
+
+*What already exists.* Nearly all of it. `FactCodec` already renders a fact's fields as values
+(that is `US-14`'s paste-back list), `ScriptRunner` already replays a mixed file of commands
+and definitions, and `/open` already accepts both - the "one primitive wearing three surfaces"
+this project has reused four times.
+
+*What it has to get right.* Its limits, honestly (`P-7`, `P-8`): aliasing between two handles
+onto one object is not recoverable from a value expression, an imported type may have no
+expression that reconstructs it, and a global's value may be a live object. A snapshot that
+silently restores less than it saved is worse than one that refuses to capture a fact and
+says which.
+
+=== US-49 Redefine a declared type without losing its facts
+
+Epic B | Proposed priority: Should | Size: L
+
+[quote]
+____
+*As a* rule author, *I want* a `declare` I change to keep the facts I have already inserted,
+*so that* refining a type mid-scenario does not cost me the working memory I built up.
+____
+
+[source,gherkin]
+----
+Scenario: A successful redefinition keeps its facts
+  Given facts of a declared type exist
+  When I redefine the type compatibly
+  Then the facts are still there afterward, with their values, and no paste-back is needed
+
+Scenario: A rejected redefinition touches nothing
+  When the redefinition does not compile, or a fact no longer fits the new shape
+  Then the live session is exactly as it was - the facts included
+
+Scenario: The cost of a session replacement is reported
+  When the session is replaced to carry the redefinition
+  Then the re-armed agenda is reported, as it already is elsewhere
+----
+
+*Why now.* This is open question 12's remaining half, and the design document already says in
+so many words that it "needs its own story". It is the only item on this list that *retires* a
+declared deviation: `D-5`'s narrow, documented `P-6` exception exists because retraction must
+happen before a `declare` redefinition is attempted (`C-13`) and a failed attempt cannot undo
+it. The shadow-session swap closes that outright instead of scoping it.
+
+*What already exists - the blockers named in the design are gone.*
+
+* `D-22`'s session-supplier indirection, the prerequisite the design explicitly named
+  ("revisit once the session-supplier indirection exists"), was built for `US-03`.
+* `RuleBase.probeReplacement` (M4) already proves a candidate off to the side.
+* `RuleBase.installCarryingAgendaGroup` (`US-22`) is a *working precedent for the whole
+  dance*: prove the candidate clean, dispose the live session, promote, take a fresh session
+  from the same container, re-insert every fact by the same object reference and pair old and
+  new handles *by list position, never by `equals()`* - because two handles from different
+  sessions can be equal to each other, measured.
+
+*What it has to get right.*
+
+* *`US-14` must be amended first* (`P-1`). The design is explicit that this contradicts four of
+  `US-14`'s scenarios and re-opens Appendix C question 4. The amendment is the first task, not
+  a tidy-up afterward.
+* *`C-19`'s re-armed agenda is the unavoidable cost*, already shipped and accepted elsewhere as
+  `Outcome.SessionRefreshed`. Reuse it; do not invent a second report.
+* *`C-14`* - a genuine `declare` change regenerates *every* declared type's class, not only the
+  one changed - so the reconstruction sweeps every declared type, exactly as `US-14`'s
+  retraction already does.
+* *`C-6`* - never compare `Class` identity to decide whether facts need migrating.
+
+== Theme 5: Closing what `1.0.0` shipped open
+
+The four cheapest items here. Two are amendments the code is already waiting on, written as
+open questions in their own story files rather than guessed at - which is why the code
+currently reports an internal error at one of them.
+
+=== US-50 Reset when a classpath entry has left the disk
+
+Epic A | Proposed priority: Must | Size: S | *Amends `US-03`*
+
+[quote]
+____
+*As a* rule author, *I want* `/reset` to work when a jar I added has since been deleted,
+*so that* the recovery command is not the one that fails.
+____
+
+[source,gherkin]
+----
+Scenario: Reset with a classpath entry that no longer exists
+  Given a classpath entry that has been deleted from disk
+  When I type "/reset"
+  Then the entry is dropped, the drop is reported by name, and the reset completes
+----
+
+*The decision this story exists to record.* `US-03`'s own open question: refuse the reset, or
+drop the entry and report it. *Recommend dropping and reporting.* `/reset` is the documented
+recovery path for a poisoned classpath (open question 8's own measurement); a `/reset` that
+refuses leaves the author with no route back except exiting the shell, which makes the
+recovery command useless in exactly the case it was kept for. `P-7` covers the reporting half.
+
+*What already exists.* The leak is already fixed - the replay is wrapped and the orphaned rule
+base closed - and the throw no longer ends the process. What the author sees today is an
+internal-error line: honest, and useless. Only the decision is missing.
+
+=== US-51 Abandon an edit the editor rejected
+
+Epic B | Proposed priority: Should | Size: S | *Amends `US-13`*
+
+[quote]
+____
+*As a* rule author, *I want* an editor that exits non-zero to abandon the edit, *so that*
+`:cq` means what it means everywhere else.
+____
+
+[source,gherkin]
+----
+Scenario: The editor exits non-zero
+  When the editor exits with a non-zero status
+  Then the edit is abandoned, nothing is submitted, and the abandonment is reported
+----
+
+*The decision this story exists to record.* `US-13`'s own open question - the exit code is
+currently discarded. *Recommend abandoning.* It is what every editor-driven tool does, it is
+the direction that cannot lose work (nothing reaches the rule base on an ambiguous signal),
+and both readings of a non-zero exit - a deliberate `:cq`, or a crashed editor - argue for the
+same answer. The counter-argument, that the buffer may still hold good text, is answered by
+reporting the abandonment rather than by submitting it.
+
+=== US-52 Remove a single classpath entry
+
+Epic A | Proposed priority: Could | Size: M | *Closes open question 8*
+
+[quote]
+____
+*As a* rule author, *I want* to remove one classpath entry, *so that* I can take back a bad
+jar without discarding every definition in the session.
+____
+
+[source,gherkin]
+----
+Scenario: Remove an entry
+  When I remove a classpath entry
+  Then it is gone from "/classpath", and the definitions that do not depend on it survive
+
+Scenario: Removing an entry something depends on
+  Then the shell refuses, names the dependent, and changes nothing
+----
+
+*Why it was not built.* Open question 8, carried into v2: no story across seven milestones
+asked for it, and `/reset` covers the one case measured to need it.
+
+*What it has to get right - and why it is `M`, not `S`.* `SessionClassLoader` is append-only
+*by design*, and `C-18` says an appended entry cannot be withdrawn at the engine level. A
+removal is therefore not a subtraction: it is a rebuild against a narrower classloader with
+every definition replayed - a `/reset`-shaped operation wearing a narrower name. That is
+buildable (the replay machinery exists, and `US-50` touches the same path) but it should be
+accepted with the cost visible, not as "the opposite of add".
+
+=== US-53 Point at the column, not just the line
+
+Epic B | Proposed priority: Could | Size: S | *Closes open question 11*
+
+[quote]
+____
+*As a* rule author, *I want* a compile error to point at the token, *so that* I can see what
+the engine objected to in a long constraint.
+____
+
+[source,gherkin]
+----
+Scenario: A caret under the offending token
+  When a snippet is rejected for an unresolved type or field
+  Then the diagnostic shows a caret under that token in the line
+
+Scenario: No invented position
+  When the token cannot be located in the source line
+  Then the line is reported without a caret, exactly as it is today
+----
+
+*Why it was not built.* Open question 11: `Message.getColumn()` is verified always `0` for an
+ordinary compile error, and `US-15` does not require a caret where the engine gives no
+position.
+
+*What already exists.* The technique is in the tree: `RuleBase.checkExtendsClause` already
+recovers a position by locating a quoted identifier from the message text in the source line,
+for `C-7`'s manufactured diagnostic. What is unverified is reliability across message shapes -
+unresolved type versus unresolved field versus syntax error - which is what the second
+scenario above makes safe to be wrong about. `C-4` still applies: line numbers are offset by
+the generated preamble, and the offset varies.
+
+== Questions that could be closed without writing code
+
+Free, and they shrink the open surface honestly rather than by attrition:
+
+[cols="1,4",options="header"]
+|===
+| Item | Proposal
+
+| Open question 10 - visible global declarations
+| *Close as "no change".* The design has carried it since M7 with the standing answer "revisit
+  only if a story explicitly requests the visible form". None has, `US-11`'s accepted criteria
+  describe the hidden preamble, and `D-3` plus `C-1` are what make it necessary. Record the
+  decision instead of the question.
+
+| Open question 9 - a second phase-2 error case
+| *Close as "revisit on engine upgrade".* Nothing about correctness depends on the answer
+  (both channels are checked). `RuleBaseTest`'s characterization suite is already the thing
+  that would surface a second case, and it runs on every build.
+
+| `docs/stories/` Appendix C, items 1, 2, 3 and 6
+| *Doc drift.* `solution-design.adoc`'s own Open Questions table records all four as resolved
+  or superseded - the sigil, the compilation strategy, incremental updates, and `/eval`'s
+  evaluator (M5: MVEL cannot reach a DRL function; `/eval` uses the transient-query
+  mechanism). Appendix C still presents them as open. Mark them the way items 4 and 5 already
+  are, so the two documents stop disagreeing about what is decided.
+|===
+
+== Considered, and recommended against for this release
+
+[cols="1,4",options="header"]
+|===
+| Candidate | Why not now
+
+| CEP and temporal reasoning (Appendix B)
+| The largest genuinely new capability available - `@role(event)`, entry points, sliding
+  windows, a pseudo-clock and `/advance`. It is an epic, not a story: the clock is fixed at
+  session construction, which is the same construction path `US-49`'s swap rewrites. Sequence
+  it *after* `US-49`, in a milestone of its own, or it will be built twice.
+
+| Decision tables and DMN (Appendix B)
+| A different product surface and a substantial dependency tree (`P-5`), serving an author who
+  is not the persona every story here is written for.
+
+| Multiple concurrent sessions (Appendix B)
+| Touches the prompt, history, completion and every command's session reference at once, and no
+  story has asked. Revisit if `US-42` lands - an attached session and a local one in one shell
+  is the first thing that would make it concrete.
+
+| Rule-level debugging, breakpoints, stepping (Appendix B)
+| Needs engine internals far beyond the two internal-API casts this project has debated.
+  `US-45`'s trace is the ninety-per-cent answer at a fraction of the cost; build that and see
+  what is still missing.
+
+| Launch via JBang (Appendix B)
+| Unchanged: the blocker is publication of a catalog entry outside this repository, not code.
+|===
+
+== If any of this is accepted
+
+The `P-1` sequence, in order, per accepted item:
+
+. A story file under the right `docs/stories/<release>/epic-*/` directory, with its acceptance
+  criteria - and an existing story an item amends moves into that release's tree as the work
+  starts (constitution 1.1.1).
+. A row in `docs/stories/index.adoc`.
+. A row in Appendix A for each new command or flag - this proposal would add `/trace`, `/why`,
+  a firing report, `/classpath remove`, a session snapshot flag on `/save`, and `--connect`.
+. An amendment note on any story whose accepted behaviour changes - `US-14` for `US-49`,
+  `US-03` for `US-50`, `US-13` for `US-51`, `US-33` for anything in Theme 1.
+. A `D-25`-onward decision in `docs/solution-design.adoc` for the engine gateway, the trace
+  outcome, and the highlighting boundary.
+. Any new engine behaviour measured on the way becomes a `C-26`-onward constraint *with a
+  characterization test* (`P-3`), not a paragraph.
+
+The engine gateway extraction (Theme 2's preamble) is the exception: it is refactoring, needs
+no story, and is provable by the existing suite running unchanged.

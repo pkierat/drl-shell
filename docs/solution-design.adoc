@@ -3923,6 +3923,13 @@ spike.
   the author who wants everything else about the session kept. Explicitly not built for `1.0.0`:
   no story across seven milestones has asked for a targeted removal, and `/reset` already covers
   the one case measured to need it. Revisit if a story does ask, not before.
++
+*A story asks now (1.1.0).* `US-52` specifies `/classpath remove`, and answers the question this
+  entry left open in the only way the engine permits: a removal is a rebuild against a narrower
+  classloader with every definition replayed - `<<c18>>`'s append-only classloader means there is
+  no subtraction to perform - and `<<c14>>`'s regenerated declared-type classes mean live facts
+  cannot cross it by reference, so the facts are named, confirmed or `--force`d, and retracted.
+  Not yet implemented; the entry closes when it ships.
 
 | 9
 | *Carried into v2 (M7).* Whether the phase-2 error channel has cases beyond the single one in
@@ -3950,6 +3957,23 @@ spike.
   message shapes (unresolved type vs. unresolved field vs. syntax error) is unverified, and
   US-15's acceptance criteria do not require a caret when the engine gives no position.
   Revisit if a caret becomes load-bearing for UX, not before.
++
+*A story asks now (1.1.0).* `US-53` specifies the caret, and is written so that the unverified
+  half stays unverified safely: a caret appears only where the message's quoted identifier occurs
+  exactly once in the author's own line, and every other case - no identifier, no match, two
+  matches - falls back to today's line-only diagnostic rather than guessing. The measurement
+  across the three message shapes is the story's own deliverable, and is what actually closes this
+  entry. Not yet implemented.
++
+*Correction to this entry's own claim, made while writing that story.* "The same technique
+  `RuleBase.checkExtendsClause` already uses" overstates the precedent. That method knows the
+  position because *its own regex matched it* in text it masked itself, and its comment says so:
+  "the exact position of the offending name is known here - it is what the regex just matched -
+  so the diagnostic can carry a real column, not a heuristic one." Locating an offset in masked
+  text is shared; taking an identifier from an *engine message* and searching for it is not, and
+  nothing in `1.0.0` does it. The consequence is a decision, not just a caveat: a found column and
+  a known column are different claims, and whether `Outcome.Diagnostic` distinguishes them is
+  open.
 
 | 12
 | [[open-12-shadow-session]] *Resolved (M4), for its bounded half.* `RuleBase.probeReplacement`

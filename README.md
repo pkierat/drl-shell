@@ -7,7 +7,7 @@ Two documents govern the project:
 | Document | Authority |
 | --- | --- |
 | [`docs/constitution.adoc`](docs/constitution.adoc) | How work is done — binding principles, compliance checklist, amendment procedure. |
-| [`docs/stories/index.adoc`](docs/stories/index.adoc) | What the shell does — stories `US-01` … `US-36` with acceptance criteria. Source and tests cite these ids. |
+| [`docs/stories/index.adoc`](docs/stories/index.adoc) | What the shell does — stories `US-01` … `US-53` with acceptance criteria. Source and tests cite these ids. |
 | [`docs/solution-design.adoc`](docs/solution-design.adoc) | How it is built — components, key decisions, and the Drools constraints established by experiment. |
 
 [`CLAUDE.md`](CLAUDE.md) points AI coding agents at both. This README explains how to
@@ -38,7 +38,7 @@ java -jar target/drlshell.jar
 
 ```
 docs/constitution.adoc                  binding development principles
-docs/stories/                           one file per story: specification and
+docs/stories/<release>/<epic>/          one file per story: specification and
                                         implementation notes, grouped by epic
 docs/solution-design.adoc               architecture and design decisions
 CLAUDE.md                               agent entry point

@@ -8,7 +8,7 @@ authority, not this file.
 | Document | Authority |
 | --- | --- |
 | [`docs/constitution.adoc`](docs/constitution.adoc) | **How** work is done. 17 binding principles, a compliance checklist, and the amendment procedure. |
-| [`docs/stories/index.adoc`](docs/stories/index.adoc) | **What** the shell does. Stories `US-01`–`US-36` with Gherkin acceptance criteria, plus open technical questions in Appendix C. |
+| [`docs/stories/index.adoc`](docs/stories/index.adoc) | **What** the shell does. Stories `US-01`–`US-53` with Gherkin acceptance criteria, plus open technical questions in Appendix C. |
 | [`docs/solution-design.adoc`](docs/solution-design.adoc) | **How** it is built. Components, decisions `D-1`–`D-22`, and — most importantly — the constraints `C-1`–`C-21` that the Drools engine imposes and that were established by running it. |
 
 The constitution binds human and AI authors equally. Reporting a change as done asserts
@@ -30,10 +30,14 @@ The full set is in the constitution. These are the ones that fail silently:
 
 ## Where the record lives
 
-`docs/stories/` holds one file per story, grouped by epic, and each file carries the story, its
-acceptance criteria, and the implementation notes for the behavior it describes — what was
-measured, what was tried and rejected, which defects it has already produced, and any question
-still open. `docs/stories/index.adoc` is the index.
+`docs/stories/` holds one file per story, grouped by **release and then epic** —
+`docs/stories/v1.1.0/epic-b-defining-the-rule-base/us-51-….adoc`. A story lives under the release
+*working on it*, not the one that first accepted it, so a story an amendment touches moves into
+the new release's tree when that work starts; the index's Release column is what records every
+release that has touched it. The index and the appendices are not versioned. Each file carries
+the story, its acceptance criteria, and the implementation notes for the behavior it describes —
+what was measured, what was tried and rejected, which defects it has already produced, and any
+question still open. `docs/stories/index.adoc` is the index.
 
 That is the first place to look before changing behavior, and the place to write down whatever
 the change teaches. The sections below are the exceptions: knowledge that belongs to no single
@@ -44,10 +48,13 @@ is done. `docs/solution-design.adoc` governs how the shell is built — its comp
 decisions `D-1`–`D-22`, the engine constraints `C-1`–`C-25` established by experiment, and a
 summary of the recurring defect shapes seven whole-tree code reviews have found.
 
-Milestones M1–M14 are complete and the project is at `1.0.0`. Two behavioral questions remain
-recorded as open in their own story files rather than decided in code, and `1.0.0` ships with
-them open rather than guessing: what `/reset` should do about a classpath entry deleted from
-disk mid-session, and whether the editor's exit code should abandon an edit.
+Milestones M1–M14 are complete and the shipped code is at `1.0.0`. The two behavioral questions
+`1.0.0` shipped open — what `/reset` should do about a classpath entry deleted from disk
+mid-session, and whether the editor's exit code should abandon an edit — are now **decided and
+specified, but not implemented**: `US-50` and `US-51` under `docs/stories/v1.1.0/`, alongside
+`US-52` (`/classpath remove`) and `US-53` (a diagnostic caret). Until those ship, the code still
+does what `US-03` and `US-13` describe, and their own Open question sections say so. Candidate
+work beyond them is in `docs/next-release-proposal.adoc`, which is a proposal and binds nothing.
 
 
 ## Before touching the input layer

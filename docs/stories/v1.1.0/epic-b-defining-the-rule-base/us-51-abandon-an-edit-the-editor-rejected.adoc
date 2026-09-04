@@ -1,0 +1,109 @@
+= US-51 Abandon an edit the editor rejected
+:icons: font
+:source-highlighter: rouge
+
+Epic B: Defining the Rule Base | Priority: Should | Release: 1.1.0
+
+
+[quote]
+____
+*As a* rule author, *I want* an editor that exits non-zero to abandon the edit, *so that*
+`:cq` means in this shell what it means in every other tool that hands me an editor.
+____
+
+[source,gherkin]
+----
+Scenario: The editor exits non-zero
+  Given "/edit" has opened a snippet in the editor
+  When the editor exits with a non-zero status
+  Then the edit is abandoned - nothing is submitted, and no snippet is defined or redefined
+  And the abandonment is reported, naming the status the editor exited with
+
+Scenario: An abandoned edit leaves the session exactly as it was
+  Given a snippet exists, and facts of a declared type are in working memory
+  When I edit it, change the text, and the editor exits non-zero
+  Then the snippet is byte-for-byte what it was
+  And working memory is unchanged
+  And the rule base is unchanged
+
+Scenario: A zero exit still submits
+  When the editor exits with status zero and the text has changed
+  Then the edited text is submitted, exactly as it is today
+
+Scenario: An unchanged file is still not an abandoned edit
+  When the editor exits with status zero and the text is byte-for-byte what it was given
+  Then nothing is submitted, and it is reported as an unchanged edit, not an abandoned one
+
+Scenario: No editor at all is still not an abandoned edit
+  When no candidate editor can be launched
+  Then it is reported as no editor being available, exactly as it is today
+----
+
+== The decision this story records
+
+`US-13` shipped with the exit code discarded and the question open: should a non-zero exit
+abandon the edit?
+
+*Decided: abandon it, and say so.*
+
+Three reasons, in the order they matter. It is what an editor-driven tool does, and `vim`'s
+`:cq` exists for no other purpose than to say *discard this* - a shell that saves anyway
+silently redefines the meaning of a key the author already knows. It is the direction that
+cannot lose work: nothing reaches the rule base on an ambiguous signal, and the text is still
+in the author's editor buffer or its swap file, whereas a wrongly-submitted rule has already
+changed the session. And both readings of a non-zero exit argue the same way - a deliberate
+abort means *do not take this*, and a crashed editor means *this file is not what I meant* -
+which is unusual enough to be worth stating: the decision does not depend on telling them
+apart.
+
+*Rejected: reporting the status but submitting anyway.* Honest about what happened, and never
+discards text the author might have wanted - but it submits a half-written buffer from a
+crashed editor, which either fails to compile (harmless, `P-6`) or compiles into something the
+author never wrote (not harmless, and invisible).
+
+*Rejected: closing the question as "no change".* Cheapest, and defensible while nobody had hit
+it - but it leaves `:cq` meaning "save this" in this one tool, which is a trap rather than a
+limitation.
+
+== What already exists
+
+`TerminalEditorInvoker` calls `process.waitFor()` and discards its return value - one line,
+and the whole of what `1.0.0` does about exit codes.
+
+`EditResult` is a sealed interface of three records - `Edited(String content)`, `Unchanged()`
+and `Unavailable(String reason)` - and its own Javadoc says why three rather than a boolean
+plus a string: `EditCommand` treats each differently. This story adds a fourth. It is a fourth
+*shape*, not a flag on `Edited`, for exactly the reason the existing three are three: a caller
+that must not resubmit should be unable to reach the content, rather than trusted to check a
+boolean first.
+
+`EditCommand` already distinguishes an *empty* editor gateway - a script or a startup option,
+where `/edit` is an interactive-only command degrading cleanly to a non-failing `Outcome.NoOp`
+(`US-35`) - from a *present* gateway answering `Unavailable`, a genuine
+`Outcome.EditorUnavailable`. An abandoned edit is a third thing again: the editor ran and
+answered. The fourth and fifth scenarios above exist to keep those three apart, because the
+cheapest wrong implementation collapses them.
+
+== What it has to get right
+
+* *An abandoned edit is not a failure.* `/edit` was invoked, the editor ran, and the author
+  said no. A script that reaches it (it cannot today - `/edit` degrades to `NoOp` without a
+  terminal) must not be halted by it. Report it; do not fail the command.
+* *The status belongs in the report.* "The editor exited with status 1" is what makes this
+  distinguishable from an unchanged file at the prompt, which is `P-7`'s whole point.
+* *`Unchanged` keeps its meaning.* A non-zero exit is abandonment whether or not the text
+  changed - the comparison that produces `Unchanged` is not consulted, because the author's
+  answer was about the edit, not about the diff.
+* *This story cannot be tested through the real terminal path.* `EditorInvoker` is the
+  JLine-free seam `US-13` introduced for this reason; the acceptance proof drives a stub
+  invoker returning the new shape, and `TerminalEditorInvoker`'s own reading of `waitFor()` is
+  a unit test. The same substitution `US-13` already made.
+
+== Status
+
+Specified, not implemented. `US-13` has no feature file - no scenario of it is reachable
+through `ShellFixture`'s `Shell.execute`-only seam without a wired-in gateway - so this story
+inherits the same acceptance shape: a stub `EditorInvoker` returning the new result, driven
+through `Shell.execute`, plus a unit test on `TerminalEditorInvoker`'s own reading of
+`waitFor()`. If a feature file is created for `/edit` when this ships, it transcribes `US-13`'s
+scenarios and these together, not these alone.

@@ -4,9 +4,17 @@
 :toc: left
 :toclevels: 2
 
-One file per story, grouped by epic. Each holds the story, its acceptance criteria and
-the implementation notes for the behavior it describes - what was measured, what was
-tried and rejected, and which defects it has already produced.
+One file per story, grouped by release and then by epic. Each holds the story, its
+acceptance criteria and the implementation notes for the behavior it describes - what was
+measured, what was tried and rejected, and which defects it has already produced.
+
+A story lives under the release that is *working on it*, not the one that first accepted it:
+`docs/stories/v1.0.0/` holds what `1.0.0` shipped and `1.1.0` does not touch, and a story
+`1.1.0` amends moves into `docs/stories/v1.1.0/` when that work starts. So a path answers
+"what is this release touching?" and the Release column below answers "which releases have
+touched this story?" - `US-03` and `US-13` carry both, because `1.1.0` closes an open question
+each of them shipped with. The index and the appendices are not versioned; every release
+amends them.
 
 == Purpose and Context
 
@@ -43,61 +51,65 @@ module and running a test harness.
 
 == Story Index
 
-[cols="1,4,1",options="header"]
+[cols="1,4,1,1",options="header"]
 |===
-| ID | Story | Priority
+| ID | Story | Priority | Release
 
-3+^s| Epic A: Session Lifecycle and Environment
+4+^s| Epic A: Session Lifecycle and Environment
 
-| US-01 | xref:epic-a-session-lifecycle-and-environment/us-01-start-an-interactive-session.adoc[Start an interactive session] | Must
-| US-02 | xref:epic-a-session-lifecycle-and-environment/us-02-end-the-session.adoc[End the session] | Must
-| US-03 | xref:epic-a-session-lifecycle-and-environment/us-03-reset-the-session.adoc[Reset the session] | Must
-| US-04 | xref:epic-a-session-lifecycle-and-environment/us-04-extend-the-session-classpath.adoc[Extend the session classpath] | Must
-| US-05 | xref:epic-a-session-lifecycle-and-environment/us-05-discover-the-available-commands.adoc[Discover the available commands] | Must
-3+^s| Epic B: Defining the Rule Base
+| US-01 | xref:v1.0.0/epic-a-session-lifecycle-and-environment/us-01-start-an-interactive-session.adoc[Start an interactive session] | Must | 1.0.0
+| US-02 | xref:v1.0.0/epic-a-session-lifecycle-and-environment/us-02-end-the-session.adoc[End the session] | Must | 1.0.0
+| US-03 | xref:v1.1.0/epic-a-session-lifecycle-and-environment/us-03-reset-the-session.adoc[Reset the session] | Must | 1.0.0, 1.1.0
+| US-04 | xref:v1.0.0/epic-a-session-lifecycle-and-environment/us-04-extend-the-session-classpath.adoc[Extend the session classpath] | Must | 1.0.0
+| US-05 | xref:v1.0.0/epic-a-session-lifecycle-and-environment/us-05-discover-the-available-commands.adoc[Discover the available commands] | Must | 1.0.0
+| US-50 | xref:v1.1.0/epic-a-session-lifecycle-and-environment/us-50-reset-with-a-vanished-classpath-entry.adoc[Reset with a vanished classpath entry] | Must | 1.1.0
+| US-52 | xref:v1.1.0/epic-a-session-lifecycle-and-environment/us-52-remove-a-classpath-entry.adoc[Remove a classpath entry] | Could | 1.1.0
+4+^s| Epic B: Defining the Rule Base
 
-| US-06 | xref:epic-b-defining-the-rule-base/us-06-add-imports.adoc[Add imports] | Must
-| US-07 | xref:epic-b-defining-the-rule-base/us-07-declare-fact-types.adoc[Declare fact types] | Must
-| US-08 | xref:epic-b-defining-the-rule-base/us-08-define-rules.adoc[Define rules] | Must
-| US-09 | xref:epic-b-defining-the-rule-base/us-09-define-functions.adoc[Define functions] | Must
-| US-10 | xref:epic-b-defining-the-rule-base/us-10-define-named-queries.adoc[Define named queries] | Must
-| US-11 | xref:epic-b-defining-the-rule-base/us-11-declare-and-assign-globals.adoc[Declare and assign globals] | Should
-| US-11a | xref:epic-b-defining-the-rule-base/us-11a-configure-the-shell.adoc[Configure the shell] | Should
-| US-11b | xref:epic-b-defining-the-rule-base/us-11b-distinguish-assignment-from-comparison.adoc[Distinguish assignment from comparison] | Must
-| US-12 | xref:epic-b-defining-the-rule-base/us-12-type-multi-line-snippets.adoc[Type multi-line snippets] | Must
-| US-13 | xref:epic-b-defining-the-rule-base/us-13-edit-a-snippet-in-an-external-editor.adoc[Edit a snippet in an external editor] | Should
-| US-14 | xref:epic-b-defining-the-rule-base/us-14-redefine-an-existing-snippet.adoc[Redefine an existing snippet] | Must
-| US-15 | xref:epic-b-defining-the-rule-base/us-15-recover-from-a-compilation-error.adoc[Recover from a compilation error] | Must
-3+^s| Epic C: Working Memory
+| US-06 | xref:v1.0.0/epic-b-defining-the-rule-base/us-06-add-imports.adoc[Add imports] | Must | 1.0.0
+| US-07 | xref:v1.0.0/epic-b-defining-the-rule-base/us-07-declare-fact-types.adoc[Declare fact types] | Must | 1.0.0
+| US-08 | xref:v1.0.0/epic-b-defining-the-rule-base/us-08-define-rules.adoc[Define rules] | Must | 1.0.0
+| US-09 | xref:v1.0.0/epic-b-defining-the-rule-base/us-09-define-functions.adoc[Define functions] | Must | 1.0.0
+| US-10 | xref:v1.0.0/epic-b-defining-the-rule-base/us-10-define-named-queries.adoc[Define named queries] | Must | 1.0.0
+| US-11 | xref:v1.0.0/epic-b-defining-the-rule-base/us-11-declare-and-assign-globals.adoc[Declare and assign globals] | Should | 1.0.0
+| US-11a | xref:v1.0.0/epic-b-defining-the-rule-base/us-11a-configure-the-shell.adoc[Configure the shell] | Should | 1.0.0
+| US-11b | xref:v1.0.0/epic-b-defining-the-rule-base/us-11b-distinguish-assignment-from-comparison.adoc[Distinguish assignment from comparison] | Must | 1.0.0
+| US-12 | xref:v1.0.0/epic-b-defining-the-rule-base/us-12-type-multi-line-snippets.adoc[Type multi-line snippets] | Must | 1.0.0
+| US-13 | xref:v1.1.0/epic-b-defining-the-rule-base/us-13-edit-a-snippet-in-an-external-editor.adoc[Edit a snippet in an external editor] | Should | 1.0.0, 1.1.0
+| US-14 | xref:v1.0.0/epic-b-defining-the-rule-base/us-14-redefine-an-existing-snippet.adoc[Redefine an existing snippet] | Must | 1.0.0
+| US-15 | xref:v1.0.0/epic-b-defining-the-rule-base/us-15-recover-from-a-compilation-error.adoc[Recover from a compilation error] | Must | 1.0.0
+| US-51 | xref:v1.1.0/epic-b-defining-the-rule-base/us-51-abandon-an-edit-the-editor-rejected.adoc[Abandon an edit the editor rejected] | Should | 1.1.0
+| US-53 | xref:v1.1.0/epic-b-defining-the-rule-base/us-53-point-at-the-column.adoc[Point at the column, not just the line] | Could | 1.1.0
+4+^s| Epic C: Working Memory
 
-| US-16 | xref:epic-c-working-memory/us-16-insert-a-fact.adoc[Insert a fact] | Must
-| US-17 | xref:epic-c-working-memory/us-17-update-a-fact.adoc[Update a fact] | Must
-| US-18 | xref:epic-c-working-memory/us-18-delete-a-fact.adoc[Delete a fact] | Must
-| US-19 | xref:epic-c-working-memory/us-19-address-facts-by-pattern-instead-of-by-id.adoc[Address facts by pattern instead of by id] | Should
-| US-20 | xref:epic-c-working-memory/us-20-list-working-memory.adoc[List working memory] | Must
-| US-21 | xref:epic-c-working-memory/us-21-fire-the-rules.adoc[Fire the rules] | Must
-| US-22 | xref:epic-c-working-memory/us-22-fire-a-single-agenda-group.adoc[Fire a single agenda group] | Should
-3+^s| Epic D: Querying
+| US-16 | xref:v1.0.0/epic-c-working-memory/us-16-insert-a-fact.adoc[Insert a fact] | Must | 1.0.0
+| US-17 | xref:v1.0.0/epic-c-working-memory/us-17-update-a-fact.adoc[Update a fact] | Must | 1.0.0
+| US-18 | xref:v1.0.0/epic-c-working-memory/us-18-delete-a-fact.adoc[Delete a fact] | Must | 1.0.0
+| US-19 | xref:v1.0.0/epic-c-working-memory/us-19-address-facts-by-pattern-instead-of-by-id.adoc[Address facts by pattern instead of by id] | Should | 1.0.0
+| US-20 | xref:v1.0.0/epic-c-working-memory/us-20-list-working-memory.adoc[List working memory] | Must | 1.0.0
+| US-21 | xref:v1.0.0/epic-c-working-memory/us-21-fire-the-rules.adoc[Fire the rules] | Must | 1.0.0
+| US-22 | xref:v1.0.0/epic-c-working-memory/us-22-fire-a-single-agenda-group.adoc[Fire a single agenda group] | Should | 1.0.0
+4+^s| Epic D: Querying
 
-| US-23 | xref:epic-d-querying/us-23-run-a-named-query.adoc[Run a named query] | Must
-| US-24 | xref:epic-d-querying/us-24-run-an-ad-hoc-query.adoc[Run an ad-hoc query] | Must
-| US-25 | xref:epic-d-querying/us-25-read-results-as-a-table.adoc[Read results as a table] | Must
-3+^s| Epic E: Introspection and Persistence
+| US-23 | xref:v1.0.0/epic-d-querying/us-23-run-a-named-query.adoc[Run a named query] | Must | 1.0.0
+| US-24 | xref:v1.0.0/epic-d-querying/us-24-run-an-ad-hoc-query.adoc[Run an ad-hoc query] | Must | 1.0.0
+| US-25 | xref:v1.0.0/epic-d-querying/us-25-read-results-as-a-table.adoc[Read results as a table] | Must | 1.0.0
+4+^s| Epic E: Introspection and Persistence
 
-| US-26 | xref:epic-e-introspection-and-persistence/us-26-list-the-session-s-snippets.adoc[List the session's snippets] | Must
-| US-27 | xref:epic-e-introspection-and-persistence/us-27-drop-a-snippet.adoc[Drop a snippet] | Must
-| US-28 | xref:epic-e-introspection-and-persistence/us-28-inspect-the-compiled-rule-base.adoc[Inspect the compiled rule base] | Should
-| US-29 | xref:epic-e-introspection-and-persistence/us-29-export-the-definitions-as-drl.adoc[Export the definitions as DRL] | Must
-| US-30 | xref:epic-e-introspection-and-persistence/us-30-load-definitions-from-a-file.adoc[Load definitions from a file] | Must
-| US-31 | xref:epic-e-introspection-and-persistence/us-31-browse-the-command-history.adoc[Browse the command history] | Should
-3+^s| Epic F: Ergonomics and Delivery
+| US-26 | xref:v1.0.0/epic-e-introspection-and-persistence/us-26-list-the-session-s-snippets.adoc[List the session's snippets] | Must | 1.0.0
+| US-27 | xref:v1.0.0/epic-e-introspection-and-persistence/us-27-drop-a-snippet.adoc[Drop a snippet] | Must | 1.0.0
+| US-28 | xref:v1.0.0/epic-e-introspection-and-persistence/us-28-inspect-the-compiled-rule-base.adoc[Inspect the compiled rule base] | Should | 1.0.0
+| US-29 | xref:v1.0.0/epic-e-introspection-and-persistence/us-29-export-the-definitions-as-drl.adoc[Export the definitions as DRL] | Must | 1.0.0
+| US-30 | xref:v1.0.0/epic-e-introspection-and-persistence/us-30-load-definitions-from-a-file.adoc[Load definitions from a file] | Must | 1.0.0
+| US-31 | xref:v1.0.0/epic-e-introspection-and-persistence/us-31-browse-the-command-history.adoc[Browse the command history] | Should | 1.0.0
+4+^s| Epic F: Ergonomics and Delivery
 
-| US-32 | xref:epic-f-ergonomics-and-delivery/us-32-launch-the-shell-with-one-command.adoc[Launch the shell with one command] | Must
-| US-33 | xref:epic-f-ergonomics-and-delivery/us-33-complete-names-with-tab.adoc[Complete names with Tab] | Should
-| US-34 | xref:epic-f-ergonomics-and-delivery/us-34-keep-history-between-sessions.adoc[Keep history between sessions] | Should
-| US-35 | xref:epic-f-ergonomics-and-delivery/us-35-run-a-script-non-interactively.adoc[Run a script non-interactively] | Should
-| US-35a | xref:epic-f-ergonomics-and-delivery/us-35a-emit-machine-readable-output.adoc[Emit machine-readable output] | Could
-| US-36 | xref:epic-f-ergonomics-and-delivery/us-36-get-concise-feedback-for-every-command.adoc[Get concise feedback for every command] | Must
+| US-32 | xref:v1.0.0/epic-f-ergonomics-and-delivery/us-32-launch-the-shell-with-one-command.adoc[Launch the shell with one command] | Must | 1.0.0
+| US-33 | xref:v1.0.0/epic-f-ergonomics-and-delivery/us-33-complete-names-with-tab.adoc[Complete names with Tab] | Should | 1.0.0
+| US-34 | xref:v1.0.0/epic-f-ergonomics-and-delivery/us-34-keep-history-between-sessions.adoc[Keep history between sessions] | Should | 1.0.0
+| US-35 | xref:v1.0.0/epic-f-ergonomics-and-delivery/us-35-run-a-script-non-interactively.adoc[Run a script non-interactively] | Should | 1.0.0
+| US-35a | xref:v1.0.0/epic-f-ergonomics-and-delivery/us-35a-emit-machine-readable-output.adoc[Emit machine-readable output] | Could | 1.0.0
+| US-36 | xref:v1.0.0/epic-f-ergonomics-and-delivery/us-36-get-concise-feedback-for-every-command.adoc[Get concise feedback for every command] | Must | 1.0.0
 |===
 
 == Appendices

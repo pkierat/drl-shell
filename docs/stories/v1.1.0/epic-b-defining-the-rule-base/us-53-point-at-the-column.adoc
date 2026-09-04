@@ -1,0 +1,88 @@
+= US-53 Point at the column, not just the line
+:icons: font
+:source-highlighter: rouge
+
+Epic B: Defining the Rule Base | Priority: Could | Release: 1.1.0
+
+
+[quote]
+____
+*As a* rule author, *I want* a compile error to point at the token it objected to, *so that*
+I can find the mistake in a long constraint without counting characters.
+____
+
+[source,gherkin]
+----
+Scenario: A caret under the offending token
+  Given a snippet is rejected for an unresolved type or an unresolved field
+  When the diagnostic is shown
+  Then the source line is shown with a caret under that token
+
+Scenario: No invented position
+  Given the token the engine named cannot be located in the source line
+  When the diagnostic is shown
+  Then the line is reported without a caret, exactly as it is today
+
+Scenario: The token appears more than once in the line
+  When the named token occurs twice in the source line
+  Then no caret is shown, rather than one under a guess
+
+Scenario: The line number is still the author's own
+  Then the position reported is a position in the text the author typed, never in the
+       generated resource
+----
+
+== Why there is no caret today
+
+Open question 11 in `docs/solution-design.adoc`: `Message.getColumn()` is verified to be `0`
+for an ordinary compile error - an unresolved type, an unresolved field - so `DiagnosticMapper`
+ships reporting a line and no caret for these. `US-15`'s acceptance criteria do not require one
+where the engine gives no position, which is why `1.0.0` is complete without it.
+
+*What changes is not the engine but the technique.* The column can be recovered without the
+engine's help: extract the quoted identifier the message already carries (`'Persn'`) and locate
+that token in the source line.
+
+*The design's open question 11 calls this "the same technique `RuleBase.checkExtendsClause`
+already uses". Read against the code, that overstates the precedent* - and the difference is
+this story's whole risk. `checkExtendsClause` knows the position because *its own regex matched
+it* in text it masked itself; its comment says so in as many words - "the exact position of the
+offending name is known here - it is what the regex just matched - so the diagnostic can carry a
+real column, not a heuristic one". What is shared is locating an offset in masked text. What is
+new is taking the token from an *engine message* and searching for it, which can find nothing,
+or find the wrong one. Nothing in `1.0.0` does that, and nothing has measured whether the three
+message shapes - unresolved type, unresolved field, syntax error - phrase their identifiers
+alike.
+
+That is what makes the second and third scenarios the important ones. They are what let this
+ship while the answer is still partial: a caret appears where the token is found unambiguously,
+and the diagnostic falls back to today's behaviour everywhere else. A story that had to be right
+about every message shape before it could ship would be a spike; this one degrades.
+
+== What it has to get right
+
+* *`C-4`* - diagnostic line numbers are offset by the generated preamble, and the offset varies.
+  `DiagnosticMapper` already maps a reported line back to the author's own text; the column must
+  be located in *that* line, the one the author typed, or the caret lands under the preamble's
+  text. The fourth scenario is this constraint, written as behaviour.
+* *Ambiguity is reported as absence, never as a guess.* Two occurrences of the token, or none,
+  means no caret. A caret under the wrong occurrence is worse than no caret: it is
+  actionable-looking and wrong, which is the failure mode `P-10` exists to prevent.
+* *Do not parse the message.* Extracting a quoted identifier is not the same as understanding
+  the sentence around it, and only the first is stable across engine versions. If a message
+  shape carries no quoted identifier, that shape simply has no caret.
+* *This is `render`'s output but not `render`'s decision.* The column belongs on the
+  `Diagnostic` the `Outcome` already carries (`D-7`), so `--format json` gets it too and
+  `TextRenderer` only draws it.
+* *A found column and a known column are not the same claim, and the code already says so.*
+  `checkExtendsClause` produces a column it is certain of; this story produces one it inferred.
+  Whether `Outcome.Diagnostic` distinguishes the two - and whether a reader or a JSON consumer
+  is told which kind it has - is a design decision this story forces and does not itself make.
+* *`P-8`* - a caret under a line that had to be truncated to fit the terminal must still point
+  at the right character, or the line must not be truncated.
+
+== Status
+
+Specified, not implemented. Acceptance coverage joins `US-15`'s own when it ships. Whichever
+milestone builds it should record what it measured about the three message shapes: that
+measurement is the answer to open question 11, and is worth more than the caret itself.
