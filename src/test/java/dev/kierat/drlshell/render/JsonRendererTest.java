@@ -82,9 +82,24 @@ class JsonRendererTest {
         @DisplayName("an unstructured variant (not among the documented subset) still gets a "
                 + "complete envelope - never left looking like an oversight")
         void unstructuredVariantStillGetsACompleteEnvelope() {
-            String json = JsonRenderer.render(new Outcome.SessionReset());
+            String json = JsonRenderer.render(new Outcome.SessionReset(List.of()));
 
             assertThat(json).contains("\"v\":1").contains("\"ok\":true").contains("\"kind\":\"SessionReset\"");
+        }
+
+        @Test
+        @DisplayName("US-50: SessionReset stays generic - dropped classpath entries appear in "
+                + "message, not as their own structured field")
+        void sessionResetDroppedEntriesAppearInMessage() {
+            Outcome.SessionReset reset = new Outcome.SessionReset(
+                    List.of(new Outcome.DroppedClasspathEntry("/tmp/gone", "no longer exists")));
+
+            String json = JsonRenderer.render(reset);
+
+            assertThat(json).contains("\"kind\":\"SessionReset\"")
+                    .contains("/tmp/gone")
+                    .contains("no longer exists")
+                    .doesNotContain("\"dropped\"");
         }
 
         @Test

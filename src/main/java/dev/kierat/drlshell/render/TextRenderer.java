@@ -165,8 +165,12 @@ public final class TextRenderer {
             // An error, never suppressed: an append to the classpath is irreversible, so a
             // refusal the author does not see is a refusal they will act on blind.
             case Outcome.ClasspathRejected rejected -> Optional.of(asError(classpathRejected(rejected), options));
-            // A confirmation of a mutation, suppressible by --quiet like Dropped/Saved.
-            case Outcome.SessionReset ignored -> confirmation(options, "Session reset.");
+            // A confirmation of a mutation, suppressible by --quiet like Dropped/Saved - but only
+            // when nothing was dropped. A dropped classpath entry is a warning, never suppressed
+            // by --quiet, the same "suppressible only when nothing failed" split FileLoaded uses.
+            case Outcome.SessionReset reset -> reset.dropped().isEmpty()
+                    ? confirmation(options, "Session reset.")
+                    : Optional.of(sessionReset(reset));
             // /eval's entire answer - same reasoning as QueryResult, not suppressed by
             // --quiet.
             case Outcome.Evaluated evaluated -> Optional.of(evaluated.rendered());
@@ -603,6 +607,18 @@ public final class TextRenderer {
             for (Outcome.Diagnostic diagnostic : failure.diagnostics()) {
                 text.append('\n').append(diagnosticBlock(diagnostic, options).indent(4).stripTrailing());
             }
+        }
+        return text.toString();
+    }
+
+    /**
+     * {@code /reset} with at least one classpath entry it could not replay (US-50) - "Session
+     * reset." plus one indented line per drop, naming the entry and why.
+     */
+    private static String sessionReset(Outcome.SessionReset reset) {
+        StringBuilder text = new StringBuilder("Session reset.");
+        for (Outcome.DroppedClasspathEntry dropped : reset.dropped()) {
+            text.append("\n  dropped ").append(dropped.path()).append(": ").append(dropped.reason());
         }
         return text.toString();
     }

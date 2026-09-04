@@ -3,6 +3,7 @@ package dev.kierat.drlshell;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatNoException;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -3653,7 +3654,7 @@ class ShellTest {
 
             Outcome result = shell.execute("/reset").orElseThrow();
 
-            assertThat(result).isEqualTo(new Outcome.SessionReset());
+            assertThat(result).isEqualTo(new Outcome.SessionReset(List.of()));
             assertThat(shell.execute("/list").orElseThrow()).isInstanceOfSatisfying(
                     Outcome.SnippetsListed.class, listed -> assertThat(listed.snippets()).isEmpty());
             assertThat(shell.execute("/facts").orElseThrow()).isInstanceOfSatisfying(
@@ -3692,7 +3693,7 @@ class ShellTest {
             assertThat(shell.execute("/classpath add " + entry).orElseThrow())
                     .isInstanceOf(Outcome.ClasspathExtended.class);
 
-            assertThat(shell.execute("/reset").orElseThrow()).isEqualTo(new Outcome.SessionReset());
+            assertThat(shell.execute("/reset").orElseThrow()).isEqualTo(new Outcome.SessionReset(List.of()));
 
             assertThat(shell.execute("/classpath").orElseThrow()).isInstanceOfSatisfying(
                     Outcome.ClasspathListed.class,
@@ -3727,9 +3728,9 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("a classpath entry deleted from disk mid-session does not end the "
-                + "shell when /reset tries to replay it - the replacement rule base is closed "
-                + "rather than leaked, and the live session survives to report the failure")
+        @DisplayName("a classpath entry deleted from disk mid-session does not end the shell - "
+                + "US-50: the fresh rule base from a completed reset is usable, not merely a "
+                + "non-throw")
         void resetSurvivesAClasspathEntryDeletedFromDisk(@TempDir Path parent) throws Exception {
             Path entry = parent.resolve("cptest");
             java.nio.file.Files.createDirectory(entry);
@@ -3739,11 +3740,99 @@ class ShellTest {
 
             assertThatNoException().isThrownBy(() -> shell.execute("/reset"));
 
-            // The live session must still be the one from before the failed reset attempt - never a
-            // disposed one left behind by a half-completed swap.
+            // Before US-50, /reset threw for this case and Shell.execute's backstop turned the
+            // escaping exception into Outcome.InternalError - the swap never happened, and the
+            // session left running was the pre-reset one. Now the swap does happen (the vanished
+            // entry is dropped, not fatal), so this proves the *new* rule base is live and
+            // usable, not merely that the old one survived a failed attempt.
             shell.execute("declare Person\n    name : String\nend");
             assertThat(shell.execute("/insert Person(name = \"Ann\")").orElseThrow())
                     .isInstanceOf(Outcome.Inserted.class);
+        }
+
+        @Test
+        @DisplayName("US-50: a vanished classpath entry is dropped and named on the reset's own "
+                + "outcome, and the reset completes rather than reaching Outcome.InternalError")
+        void resetDropsAVanishedClasspathEntryAndNamesIt(@TempDir Path parent) throws IOException {
+            Path entry = parent.resolve("cptest");
+            Files.createDirectory(entry);
+            assertThat(shell.execute("/classpath add " + entry).orElseThrow())
+                    .isInstanceOf(Outcome.ClasspathExtended.class);
+            Files.delete(entry);
+
+            Outcome result = shell.execute("/reset").orElseThrow();
+
+            assertThat(result).isInstanceOfSatisfying(Outcome.SessionReset.class,
+                    reset -> assertThat(reset.dropped()).satisfiesExactly(dropped -> {
+                        assertThat(dropped.path()).isEqualTo(entry.toString());
+                        assertThat(dropped.reason()).isNotBlank();
+                    }));
+            assertThat(shell.execute("/classpath").orElseThrow()).isInstanceOfSatisfying(
+                    Outcome.ClasspathListed.class, listed -> assertThat(listed.entries()).isEmpty());
+        }
+
+        @Test
+        @DisplayName("US-50: an entry that exists but is no longer readable is dropped the same way")
+        void resetDropsAnUnreadableClasspathEntry(@TempDir Path parent) throws IOException {
+            Path entry = parent.resolve("unreadable");
+            Files.createDirectory(entry);
+            assertThat(shell.execute("/classpath add " + entry).orElseThrow())
+                    .isInstanceOf(Outcome.ClasspathExtended.class);
+            entry.toFile().setReadable(false);
+            assumeTrue(!Files.isReadable(entry),
+                    "this platform/user (e.g. root) cannot make a directory unreadable - skip");
+
+            try {
+                Outcome result = shell.execute("/reset").orElseThrow();
+
+                assertThat(result).isInstanceOfSatisfying(Outcome.SessionReset.class,
+                        reset -> assertThat(reset.dropped()).satisfiesExactly(dropped -> {
+                            assertThat(dropped.path()).isEqualTo(entry.toString());
+                            assertThat(dropped.reason()).isNotBlank();
+                        }));
+            } finally {
+                entry.toFile().setReadable(true);
+            }
+        }
+
+        @Test
+        @DisplayName("US-50: only the entries that vanished are dropped - a survivor stays on "
+                + "the fresh rule base's classloader")
+        void replaceRuleBaseKeepsTheSurvivingEntry(@TempDir Path parent) throws IOException {
+            Path vanished = parent.resolve("vanished");
+            Path survivor = parent.resolve("survivor");
+            Files.createDirectory(vanished);
+            Files.createDirectory(survivor);
+            assertThat(shell.execute("/classpath add " + vanished).orElseThrow())
+                    .isInstanceOf(Outcome.ClasspathExtended.class);
+            assertThat(shell.execute("/classpath add " + survivor).orElseThrow())
+                    .isInstanceOf(Outcome.ClasspathExtended.class);
+            Files.delete(vanished);
+
+            List<Outcome.DroppedClasspathEntry> dropped = shell.replaceRuleBase();
+
+            assertThat(dropped).extracting(Outcome.DroppedClasspathEntry::path)
+                    .containsExactly(vanished.toString());
+            assertThat(shell.execute("/classpath").orElseThrow()).isInstanceOfSatisfying(
+                    Outcome.ClasspathListed.class,
+                    listed -> assertThat(listed.entries()).containsExactly(survivor.toString()));
+        }
+
+        @Test
+        @DisplayName("US-50: /reset --facts never touches the classpath, so nothing about it is "
+                + "reported even when an entry has vanished")
+        void factsOnlyResetNeverTouchesTheClasspath(@TempDir Path parent) throws IOException {
+            Path entry = parent.resolve("cptest");
+            Files.createDirectory(entry);
+            assertThat(shell.execute("/classpath add " + entry).orElseThrow())
+                    .isInstanceOf(Outcome.ClasspathExtended.class);
+            Files.delete(entry);
+
+            assertThat(shell.execute("/reset --facts").orElseThrow())
+                    .isInstanceOf(Outcome.AllRetracted.class);
+            assertThat(shell.execute("/classpath").orElseThrow()).isInstanceOfSatisfying(
+                    Outcome.ClasspathListed.class,
+                    listed -> assertThat(listed.entries()).containsExactly(entry.toString()));
         }
 
         @Test

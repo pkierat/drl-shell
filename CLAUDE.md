@@ -48,13 +48,16 @@ is done. `docs/solution-design.adoc` governs how the shell is built — its comp
 decisions `D-1`–`D-22`, the engine constraints `C-1`–`C-25` established by experiment, and a
 summary of the recurring defect shapes seven whole-tree code reviews have found.
 
-Milestones M1–M14 are complete and the shipped code is at `1.0.0`. The two behavioral questions
-`1.0.0` shipped open — what `/reset` should do about a classpath entry deleted from disk
-mid-session, and whether the editor's exit code should abandon an edit — are now **decided and
-specified, but not implemented**: `US-50` and `US-51` under `docs/stories/v1.1.0/`, alongside
-`US-52` (`/classpath remove`) and `US-53` (a diagnostic caret). Until those ship, the code still
-does what `US-03` and `US-13` describe, and their own Open question sections say so. Candidate
-work beyond them is in `docs/next-release-proposal.adoc`, which is a proposal and binds nothing.
+Milestones M1–M14 are complete and shipped as `1.0.0`. `1.0.0` shipped two behavioral questions
+open: what `/reset` should do about a classpath entry deleted from disk mid-session, and
+whether the editor's exit code should abandon an edit. The first is now **decided and
+shipped**: `US-50` under `docs/stories/v1.1.0/` — a vanished or unreadable classpath entry is
+dropped, named on `/reset`'s own outcome, and the reset still completes. The second is still
+**decided and specified, but not implemented**: `US-51`, alongside `US-52` (`/classpath
+remove`) and `US-53` (a diagnostic caret), all also under `docs/stories/v1.1.0/`. Until those
+ship, the code still does what `US-13` describes, and its own Open question section says so.
+Candidate work beyond them is in `docs/next-release-proposal.adoc`, which is a proposal and
+binds nothing.
 
 
 ## Before touching the input layer

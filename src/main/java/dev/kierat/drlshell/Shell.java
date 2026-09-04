@@ -1,5 +1,6 @@
 package dev.kierat.drlshell;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -433,10 +434,14 @@ public final class Shell implements AutoCloseable {
      * <em>before</em> closing anything, so the session classpath is preserved across a reset -
      * a classloader itself cannot be handed to a second {@code RuleBase}, so each entry is
      * re-appended one at a time. Building the replacement first, only closing the old rule base
-     * once the new one exists, means a replay failure (a classpath entry removed from disk
-     * since it was added - nothing in this project guards against that separately) leaves the
-     * live session as the one still working, rather than the shell holding a disposed rule base
-     * while finding out.
+     * once the new one exists, means a replay failure leaves the live session as the one still
+     * working, rather than the shell holding a disposed rule base while finding out.
+     *
+     * <p>An entry that can no longer be replayed - deleted from disk, or made unreadable, since
+     * it was added - is checked for and skipped before {@code append} ever sees it (US-50), and
+     * returned so {@link #resetSession()} can report it; it is never a reason to fail the swap,
+     * since {@code /reset} is this project's own documented recovery path for a broken
+     * classpath and a reset that can itself fail leaves no route back at all.
      *
      * <p>Closes the old rule base rather than dropping it, and that is load-bearing rather than
      * tidy: a merely-dropped session goes on accepting inserts and reporting counts, silently,
@@ -451,26 +456,38 @@ public final class Shell implements AutoCloseable {
      * {@link #resetSession()}, this method's one production caller, is what repairs both; a
      * test that calls this method directly must re-establish whatever it intends to address
      * afterwards.
+     *
+     * @return every classpath entry skipped because it could no longer be replayed, in
+     *     classpath order; empty when every entry replayed cleanly
      */
-    void replaceRuleBase() {
+    List<Outcome.DroppedClasspathEntry> replaceRuleBase() {
         List<String> classpath = ruleBase.classLoader().entries();
         RuleBase fresh = newRuleBase();
+        List<Outcome.DroppedClasspathEntry> dropped = new ArrayList<>();
         try {
             for (String entry : classpath) {
-                fresh.classLoader().append(Path.of(entry));
+                Path path = Path.of(entry);
+                if (!Files.exists(path)) {
+                    dropped.add(new Outcome.DroppedClasspathEntry(entry, "no longer exists"));
+                } else if (!Files.isReadable(path)) {
+                    dropped.add(new Outcome.DroppedClasspathEntry(entry, "no longer readable"));
+                } else {
+                    fresh.classLoader().append(path);
+                }
             }
         } catch (RuntimeException e) {
-            // A classpath entry can vanish from disk between being appended and being
-            // replayed here - SessionClassLoader.append's own backstop throws when that
-            // happens. fresh is a live KieSession and an open URLClassLoader that nothing
-            // else will ever reach once this method returns; leaving it unclosed leaks both.
-            // The live session (this.ruleBase) is untouched above, so it stays the one
-            // still working, exactly as this method's own class Javadoc promises.
+            // The check above owns the vanished/unreadable case; this backstops what it does
+            // not cover - SessionClassLoader.append's own throw for a malformed URL. fresh is a
+            // live KieSession and an open URLClassLoader that nothing else will ever reach once
+            // this method returns; leaving it unclosed leaks both. The live session
+            // (this.ruleBase) is untouched above, so it stays the one still working, exactly as
+            // this method's own class Javadoc promises.
             fresh.close();
             throw e;
         }
         ruleBase.close();
         ruleBase = fresh;
+        return dropped;
     }
 
     /**
@@ -483,10 +500,10 @@ public final class Shell implements AutoCloseable {
      * {@code ruleBase} - safe, since {@code Shell} is never the thing a swap replaces.
      */
     public Outcome resetSession() {
-        replaceRuleBase();
+        List<Outcome.DroppedClasspathEntry> dropped = replaceRuleBase();
         snippetStore.reset();
         factHandleRegistry.reset();
-        return new Outcome.SessionReset();
+        return new Outcome.SessionReset(dropped);
     }
 
     /**

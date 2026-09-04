@@ -954,15 +954,29 @@ public sealed interface Outcome {
     /**
      * {@code /reset} with no argument: every snippet discarded, the {@code KieBase} rebuilt
      * empty, working memory emptied and fact-handle ids restarted at {@code $1} - the session
-     * classpath itself is preserved, not a fourth thing this command wipes. Carries no data:
-     * "Session reset." is the whole of what there is to say, the same "nothing to carry" shape
-     * any other no-argument confirmation would take.
+     * classpath itself is preserved, not a fourth thing this command wipes. {@code dropped} is
+     * empty for the ordinary case, where "Session reset." is the whole of what there is to say;
+     * it names every classpath entry the replay could not carry forward because it had vanished
+     * from disk or become unreadable since it was added (US-50) - a warning on an otherwise
+     * successful reset, never a reason to refuse one.
      *
      * <p>{@code /reset --facts} needs no dedicated record: it means exactly what {@link
      * AllRetracted} already means - every live fact retracted, count only - so {@code
-     * ResetCommand} reuses it rather than a second record for the same claim.
+     * ResetCommand} reuses it rather than a second record for the same claim. It never touches
+     * the classpath, so it never produces a {@code SessionReset} at all.
      */
-    record SessionReset() implements Outcome {}
+    record SessionReset(List<DroppedClasspathEntry> dropped) implements Outcome {
+        public SessionReset {
+            dropped = List.copyOf(dropped);
+        }
+    }
+
+    /**
+     * One classpath entry {@code /reset}'s replay could not carry forward - it existed when it
+     * was added, but no longer exists or is no longer readable now. {@code path} is the
+     * resolved absolute path {@link ClasspathListed} would have shown for it.
+     */
+    record DroppedClasspathEntry(String path, String reason) {}
 
     /**
      * One snippet a candidate classpath would stop compiling, with every reason the engine

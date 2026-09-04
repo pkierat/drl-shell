@@ -6,8 +6,8 @@
 :sectnumlevels: 3
 :icons: font
 :source-highlighter: rouge
-:revnumber: 1.38
-:revdate: 2026-09-02
+:revnumber: 1.39
+:revdate: 2026-09-04
 
 [abstract]
 --
@@ -27,6 +27,24 @@ running it - see <<constraints>>. Nothing in that section is inference.
 [cols="1,1,4",options="header"]
 |===
 | Version | Date | Change
+
+| 1.39 | 2026-09-04
+| **`US-50` ships: `/reset` drops a vanished or unreadable classpath entry instead of reaching
+  `Outcome.InternalError`.** `Shell.replaceRuleBase()` now checks `Files.exists` then
+  `Files.isReadable` on each entry before replaying it onto the fresh classloader, rather than
+  letting `SessionClassLoader.append`'s own backstop throw; the existing `catch
+  (RuntimeException e)` around the replay loop is unchanged in behaviour and stays as the
+  backstop for what the check does not cover (a malformed URL reaching `toUrl`). Skipped entries
+  come back from `replaceRuleBase()` (now returning `List<Outcome.DroppedClasspathEntry>`
+  instead of `void`) and land on a new component of `Outcome.SessionReset`; `/reset --facts`
+  never calls `replaceRuleBase()`, so it never produces one. `TextRenderer` renders a clean
+  reset exactly as before, suppressible by `--quiet`, but a drop is a warning appended to
+  "Session reset." and is never suppressed. `JsonRenderer`'s class Javadoc gains `SessionReset`
+  in its stated generic-envelope exclusion list. This closes the behavioural question `1.0.0`
+  shipped open in `US-03`'s own Open question section (refuse vs. drop-and-report), the one M6's
+  own review (1.32 row above) explicitly excluded pending a story - see `US-50`'s own
+  Implementation notes for what was measured. `mvn clean verify` green (956 unit tests, 173
+  Cucumber scenarios, 198 failsafe tests including `ShadedJarIT`). No new engine constraint.
 
 | 1.38 | 2026-09-02
 | **the M13 code review's own seventh whole-tree scan closes all five of

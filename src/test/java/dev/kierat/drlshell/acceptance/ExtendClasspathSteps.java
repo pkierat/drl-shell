@@ -63,6 +63,7 @@ public class ExtendClasspathSteps {
     private final ShellFixture fixture;
     private final Path tempDir;
     private Path entry;
+    private Path secondEntry;
 
     public ExtendClasspathSteps(ShellFixture fixture) throws IOException {
         this.fixture = fixture;
@@ -126,6 +127,29 @@ public class ExtendClasspathSteps {
     public void iHaveAddedThatDirectory() {
         iAddThatDirectory();
         assertThat(fixture.lastOutcome()).isInstanceOf(Outcome.ClasspathExtended.class);
+    }
+
+    /**
+     * US-50's second classpath entry - deliberately an empty directory rather than a second
+     * compiled class: proving the survivor is kept needs a harmless entry, not another type,
+     * and an empty directory is the cheapest thing {@code SessionClassLoader.append} accepts.
+     */
+    @Given("a second, empty directory is also on the session classpath")
+    public void aSecondEmptyDirectoryIsAlsoOnTheClasspath() throws IOException {
+        secondEntry = Files.createDirectory(tempDir.resolve("second-entry"));
+        fixture.submit("/classpath add " + secondEntry);
+        assertThat(fixture.lastOutcome()).isInstanceOf(Outcome.ClasspathExtended.class);
+    }
+
+    /** US-50: the entry a prior step added has since vanished from disk. */
+    @Given("that directory is deleted from disk")
+    public void thatDirectoryIsDeletedFromDisk() throws IOException {
+        deleteRecursively(entry);
+    }
+
+    @Given("the second directory is deleted from disk")
+    public void theSecondDirectoryIsDeletedFromDisk() throws IOException {
+        deleteRecursively(secondEntry);
     }
 
     // ---------------------------------------------------------------------------------- actions
@@ -261,7 +285,72 @@ public class ExtendClasspathSteps {
                         .containsExactly(entry.toAbsolutePath().normalize().toString()));
     }
 
+    // ---------------------------------------------------------------------------- US-50 assertions
+
+    @Then("the entry is dropped from the session classpath")
+    public void theEntryIsDroppedFromTheClasspath() {
+        assertThat(currentClasspath()).doesNotContain(resolvedEntry());
+    }
+
+    @Then("the drop is reported, naming the entry and why it was dropped")
+    public void theDropIsReportedNamingTheEntryAndWhy() {
+        Outcome.SessionReset reset = fixture.lastOutcomeOfType(Outcome.SessionReset.class);
+        assertThat(reset.dropped()).anySatisfy(dropped -> {
+            assertThat(dropped.path()).isEqualTo(resolvedEntry());
+            assertThat(dropped.reason()).isNotBlank();
+        });
+        assertThat(TextRenderer.render(reset, PLAIN).orElseThrow()).contains(resolvedEntry());
+    }
+
+    @Then("the surviving entry is still on the session classpath afterward")
+    public void theSurvivingEntryIsStillOnTheClasspath() {
+        assertThat(currentClasspath()).contains(resolvedSecondEntry());
+    }
+
+    @Then("the dropped entry is no longer listed")
+    public void theDroppedEntryIsNoLongerListed() {
+        assertThat(currentClasspath()).doesNotContain(resolvedEntry());
+    }
+
+    @Then("every entry is dropped and named")
+    public void everyEntryIsDroppedAndNamed() {
+        Outcome.SessionReset reset = fixture.lastOutcomeOfType(Outcome.SessionReset.class);
+        assertThat(reset.dropped()).extracting(Outcome.DroppedClasspathEntry::path)
+                .containsExactlyInAnyOrder(resolvedEntry(), resolvedSecondEntry());
+        assertThat(reset.dropped()).allSatisfy(dropped -> assertThat(dropped.reason()).isNotBlank());
+        assertThat(currentClasspath()).isEmpty();
+    }
+
+    @Then("the reset still completes")
+    public void theResetStillCompletes() {
+        // The regression guard: before US-50, this path threw and Shell.execute's backstop
+        // turned the escaping exception into Outcome.InternalError instead. Read by type,
+        // like every other assertion here that runs after a step already moved lastOutcome on.
+        assertThat(fixture.lastOutcomeOfType(Outcome.SessionReset.class)).isNotNull();
+    }
+
+    @Then("the session classpath still lists the vanished entry, untouched")
+    public void theSessionClasspathStillListsTheVanishedEntry() {
+        assertThat(currentClasspath()).containsExactly(resolvedEntry());
+    }
+
     // ----------------------------------------------------------------------------------- helpers
+
+    private String resolvedEntry() {
+        return entry.toAbsolutePath().normalize().toString();
+    }
+
+    private String resolvedSecondEntry() {
+        return secondEntry.toAbsolutePath().normalize().toString();
+    }
+
+    private static void deleteRecursively(Path root) throws IOException {
+        try (var paths = Files.walk(root)) {
+            for (Path path : paths.sorted((a, b) -> b.compareTo(a)).toList()) {
+                Files.delete(path);
+            }
+        }
+    }
 
     /**
      * The classpath as the shell itself reports it - read through {@code /classpath}, never a

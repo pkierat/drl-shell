@@ -27,7 +27,10 @@ import dev.kierat.drlshell.Outcome;
  * Outcome.AgendaGroupFireFailed}), and {@link Outcome.Rejected} (the primary failure diagnostic
  * a CI pipeline needs a line/column from). Every other variant - including the two outcomes
  * that wrap another one, {@link Outcome.SessionRefreshed} and {@link Outcome.EditSubmitted} -
- * is deliberately, not silently, left to the generic envelope.
+ * is deliberately, not silently, left to the generic envelope. {@link Outcome.SessionReset}
+ * (US-50) is one of them: its dropped-classpath-entries list is not given its own field, since
+ * no story asks a CI pipeline to consume it structurally and the plain text {@link
+ * #renderedMessage} already carries every dropped entry and why - revisit if a story asks.
  *
  * <p>Hand-written, not Jackson: the value tree this class ever produces is a fixed set of JDK
  * types (an ordered map, a list, a string, a boolean, an integer, or {@code null}), so a

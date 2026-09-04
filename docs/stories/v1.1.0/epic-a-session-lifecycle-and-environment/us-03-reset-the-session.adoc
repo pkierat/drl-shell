@@ -113,18 +113,21 @@ the half-built rule base. The leak is fixed: the replay is wrapped, and the orph
 is closed before the exception is rethrown. The throw no longer ends the process either,
 because `Shell.execute` now has a backstop that reports an internal error instead.
 
-=== Open question - answered by US-50 (1.1.0)
+=== Open question - answered and shipped by US-50 (1.1.0)
 
 What `/reset` *should* do about a classpath entry that has left the disk was left undecided
 here: refuse the reset, or drop the entry and report it. Both change observable behavior that
 no scenario of *this* story describes, which is why `1.0.0` shipped neither and the author
-sees an internal-error line - honest, and not helpful.
+saw an internal-error line - honest, and not helpful.
 
-*Decided, and specified elsewhere.* The entry is dropped, named, and the reset completes; the
-reasoning, the two rejected alternatives and the acceptance criteria are
+*Decided, and shipped.* The entry is dropped, named, and the reset completes; the reasoning,
+the two rejected alternatives and the acceptance criteria are
 xref:../../v1.1.0/epic-a-session-lifecycle-and-environment/us-50-reset-with-a-vanished-classpath-entry.adoc[US-50]'s,
-because they describe behavior this story's own accepted scenarios do not. Nothing is
-implemented yet: until `US-50` ships, what is written above is still what happens.
+because they describe behavior this story's own accepted scenarios do not. What is written
+above, in "What shipped" and "Defects found since", described `1.0.0`'s behavior only; `US-50`
+now supersedes it - `Shell.replaceRuleBase()` checks each entry before replaying it rather than
+letting `SessionClassLoader.append`'s own backstop throw, and `/reset`'s outcome names whatever
+it had to drop.
 
 === Acceptance coverage
 

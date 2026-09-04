@@ -1865,7 +1865,7 @@ class TextRendererTest {
         @Test
         @DisplayName("the story's own literal wording, carrying no data")
         void reportsSessionReset() {
-            assertThat(TextRenderer.render(new Outcome.SessionReset(), PLAIN))
+            assertThat(TextRenderer.render(new Outcome.SessionReset(List.of()), PLAIN))
                     .contains("Session reset.");
         }
 
@@ -1874,7 +1874,39 @@ class TextRendererTest {
         void suppressedByQuiet() {
             TextRenderer.Options quiet = new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH);
 
-            assertThat(TextRenderer.render(new Outcome.SessionReset(), quiet)).isEmpty();
+            assertThat(TextRenderer.render(new Outcome.SessionReset(List.of()), quiet)).isEmpty();
+        }
+
+        @Test
+        @DisplayName("US-50: a dropped classpath entry is named, alongside 'Session reset.'")
+        void namesADroppedClasspathEntry() {
+            Outcome.SessionReset reset = new Outcome.SessionReset(
+                    List.of(new Outcome.DroppedClasspathEntry("/tmp/gone", "no longer exists")));
+
+            assertThat(TextRenderer.render(reset, PLAIN).orElseThrow())
+                    .contains("Session reset.")
+                    .contains("/tmp/gone")
+                    .contains("no longer exists");
+        }
+
+        @Test
+        @DisplayName("US-50: a drop is never suppressed by --quiet, even though a clean reset is - "
+                + "it is a warning, not a confirmation")
+        void aDropIsNeverSuppressedByQuiet() {
+            TextRenderer.Options quiet = new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH);
+            Outcome.SessionReset reset = new Outcome.SessionReset(
+                    List.of(new Outcome.DroppedClasspathEntry("/tmp/gone", "no longer exists")));
+
+            assertThat(TextRenderer.render(reset, quiet)).isPresent();
+        }
+
+        @Test
+        @DisplayName("US-50: --quiet still suppresses a reset that dropped nothing - the naive "
+                + "'any drops present' check that this guards against would flip that")
+        void quietStillSuppressesAResetWithNoDrops() {
+            TextRenderer.Options quiet = new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH);
+
+            assertThat(TextRenderer.render(new Outcome.SessionReset(List.of()), quiet)).isEmpty();
         }
     }
 

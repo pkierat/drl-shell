@@ -102,9 +102,52 @@ check before each `append`, a collected list of what was skipped, and a way to s
 * *`/reset --facts` must not touch this path at all.* It retracts facts and rebuilds nothing
   (`Shell.resetFacts`), which is why the fifth scenario exists: the cheap reset stays cheap.
 
+== Implementation notes
+
+=== What shipped
+
+`Shell.replaceRuleBase()` checks each classpath entry before replaying it, rather than letting
+`SessionClassLoader.append`'s own backstop throw and rely on `Shell.execute`'s general
+internal-error catch-all. The check is `Files.exists` then `Files.isReadable`, in that order;
+either failing skips the entry and records an `Outcome.DroppedClasspathEntry(path, reason)`
+with `reason` one of `"no longer exists"` or `"no longer readable"`. The existing
+`catch (RuntimeException e)` around the replay loop is untouched in behavior - it still closes
+the throwaway rule base and rethrows - but its comment no longer claims the vanished-entry case
+as its reason; that case is now the check's, and the `catch` is what remains for
+`append`'s other throw (a malformed URL reaching `toUrl`), which this story does not touch.
+
+`replaceRuleBase()` changed from `void` to returning `List<Outcome.DroppedClasspathEntry>`
+rather than writing to a field `resetSession()` reads back - its own Javadoc already carried a
+careful account of exactly what state the swap does and does not repair, and a return value
+keeps that account the only place to look. `resetSession()` puts the returned list straight onto
+a new `Outcome.SessionReset(dropped)` component; `/reset --facts` (`Shell.resetFacts`) never
+calls `replaceRuleBase()` at all, so it never produces a drop.
+
+`TextRenderer`'s `SessionReset` arm became conditional on `dropped().isEmpty()`: empty renders
+exactly `"Session reset."` as before, suppressible by `--quiet`; non-empty appends one indented
+`"  dropped <path>: <reason>"` line per entry and is never suppressed - a drop is a warning on
+an otherwise successful reset, not a confirmation of nothing having gone wrong.
+`JsonRenderer`'s class Javadoc gained `SessionReset` in its stated list of variants deliberately
+left to the generic envelope, with the reason: no story asks a CI pipeline to consume the drop
+list structurally, and the plain text already carries it.
+
+=== What was rejected
+
+Catching `IllegalArgumentException` around the `append` call instead of checking first, as the
+story's own "What it has to get right" section already named as wrong: `append` throws that
+same type for a malformed URL, an unrelated case this story does not own, and a `catch` cannot
+tell the two apart the way an explicit check can.
+
+=== Defects found since
+
+None. The acceptance suite's own five scenarios (`session-lifecycle.feature`) were run against
+the code with the check reverted, back to the plain `append` call `US-03` shipped with, and
+confirmed to reproduce the exact defect this story fixes -
+`Outcome.InternalError[cause=java.lang.IllegalArgumentException: no such classpath entry: ...]`
+- before the check was restored.
+
 == Status
 
-Specified, not implemented. Acceptance coverage is transcribed into
-`session-lifecycle.feature` when it ships, alongside `US-03`'s existing scenarios - that file
-already carries a classpath-entry `Given` reused from `ExtendClasspathSteps`, which is the
-fixture this story needs to be able to delete.
+Shipped, `1.1.0`. Acceptance coverage is transcribed into `session-lifecycle.feature`,
+alongside `US-03`'s existing scenarios, reusing `ExtendClasspathSteps`' classpath-entry
+fixtures and its own new deletion steps.
