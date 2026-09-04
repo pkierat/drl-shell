@@ -81,6 +81,83 @@ about every message shape before it could ship would be a spike; this one degrad
 * *`P-8`* - a caret under a line that had to be truncated to fit the terminal must still point
   at the right character, or the line must not be truncated.
 
+== How it gets built
+
+A task breakdown written before implementation. It is not itself binding - the acceptance
+criteria above are - but the dispositions it proposes are decisions this story forces and are
+recorded here so they are made once rather than improvised at the keyboard.
+
+*The caret itself already exists.* `TextRenderer.diagnosticBlock` draws one whenever
+`Outcome.Diagnostic.column()` is non-null, and `JsonRenderer.diagnosticList` already emits
+`column`. The whole of this story is populating that column for an ordinary compile error,
+where `RuleBase` passes `null` today.
+
+=== Four dispositions
+
+*`Diagnostic` does not distinguish a known column from an inferred one.* The question this
+story forces, answered: no. A caret is only ever drawn where the token was located
+unambiguously, so at the point of rendering the two claims are equally good, and a
+discriminator would touch every `Diagnostic` construction site for a consumer that does not
+exist (`P-4`). Recorded rather than left implicit, because the story asks for the decision and
+not for a particular answer.
+
+*Which quoted identifier: all of them, filtered by uniqueness.* Messages routinely carry more
+than one - `Unable to resolve ObjectType 'Persn' ... in rule 'adult'` - so "the first quoted
+token" is a guess. Every single-quoted run is extracted, those occurring exactly once in the
+source line are kept, and a caret is drawn only if exactly one candidate survives. None,
+several, or a token appearing twice is reported as absence, which is the second and third
+scenarios.
+
+*Located in the raw line, with whole-word matching, not in a masked copy.* `WordBoundaryMatcher`
+already is exactly this scan. The case masking would additionally catch - a token mentioned only
+in a trailing comment on the offending line - degrades to *no caret*, not to a wrong one, so the
+story's own fallback covers it. The alternative is a third copy of the masking algorithm
+(`InputClassifier` and `RuleBase.maskCommentsAndLiterals` are already two, deliberately). Task 1
+is what settles this: if the measurement shows comment collisions are common, mask instead.
+
+*A source line containing a tab gets no caret.* A column is a character index and the renderer's
+gutter is fixed, so a caret under a tab-indented line lands wrong. Same "ambiguity is absence"
+rule, one line of code.
+
+=== The tasks, in order
+
+. *The measurement, as a characterization test* (`P-3`), and the deliverable the Status section
+  below calls worth more than the caret itself. A new test beside `DiagnosticOffsetTest` in the
+  `engine` package driving three real rejections - unresolved type, unresolved field, syntax
+  error - and pinning, for each: what `Message.getColumn()` actually returns (`0` is asserted
+  only in prose today), the exact message text, and how many quoted identifiers it carries and
+  in what order. This settles the second and third dispositions before anything else is written,
+  so it comes first.
+. *Test first: `DiagnosticMapperTest`.* One case per scenario - token found exactly once gives
+  the right column; no quoted identifier gives none; an identifier absent from the line gives
+  none; an identifier twice in the line gives none; two quoted identifiers of which one is
+  unique in the line gives that one - plus the fourth scenario, `C-4`: a snippet whose preamble
+  offset varies, asserting the column indexes the *author's* line and not the generated
+  resource's. And a case proving `RuleBase`'s own manufactured extends-clause column is never
+  overwritten by an inferred one.
+. *Implement.* One private `locateColumn(message, sourceLine)` in `DiagnosticMapper`, applied in
+  all three of `map`, `mapSyntheticQuery` and `mapAgainstSnippet`, and only where
+  `failure.column()` is null - the engine's own position, and `checkExtendsClause`'s, always
+  win. Nothing in `TextRenderer` or `JsonRenderer` changes, which is this story's "render's
+  output but not render's decision" (`D-7`).
+. *`TextRendererTest`: alignment.* The caret lands under the token for a line with leading
+  whitespace (the renderer's fixed six-space gutter plus `column - 1`), and a tab-containing
+  line renders with no caret, per the fourth disposition.
+. *`P-8`.* Confirm and record that a diagnostic is never truncated - `TextRenderer.truncate` is
+  reached only from the query-result table path - so a caret cannot desynchronise from its line.
+  The answer is "no truncation, deliberately", not new code.
+. *Acceptance placement.* `US-15` has no feature file either; its proof is `DiagnosticMapperTest`
+  and `TextRendererTest`, so these scenarios join it there rather than in a new `.feature`.
+. *Documentation.* Open question 11 in `docs/solution-design.adoc` closes, carrying task 1's
+  measurement verbatim - that is the only place it will be recorded; `US-15`'s own note that
+  "this example has no caret. Verified: the engine reports column 0 for this class of error",
+  which the example now contradicts; `Outcome.Diagnostic`'s Javadoc, which says a column is
+  present only for the manufactured extends-clause diagnostic; this story's Status;
+  `CLAUDE.md`'s v1.1.0 paragraph.
+. *`mvn clean verify`.* The default profile suffices for the change itself, but task 1's
+  characterization test should also be run under `-Pexecutable-model`: message shapes are
+  exactly the thing most likely to differ between the two engines.
+
 == Status
 
 Specified, not implemented. Acceptance coverage joins `US-15`'s own when it ships. Whichever

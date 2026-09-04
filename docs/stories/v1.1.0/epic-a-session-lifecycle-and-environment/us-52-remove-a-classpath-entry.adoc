@@ -119,6 +119,101 @@ lists and asks when a removal costs facts (`US-27`, `D-21`), and this is the sam
   authorises losing facts. It does not authorise breaking a definition, which is refused either
   way - the same limit `US-27`'s own amendment note records.
 
+== How it gets built
+
+A task breakdown written before implementation. It is not itself binding - the acceptance
+criteria above are - but the dispositions it proposes are decisions this story forces and are
+recorded here so they are made once rather than improvised at the keyboard. This is the largest
+of `1.1.0`'s four stories by a wide margin: it needs a rule-base primitive that does not exist.
+
+=== Four dispositions
+
+*Snippet ids survive: the replay reinstalls resources, and re-records no snippets.* The
+recommendation above, taken. `RuleBase.currentContent` is a path-to-content map and the path
+carries the id (`ResourceNamer.idFor`), so replaying it verbatim into the fresh rule base keeps
+`/list`, `/drop`, `/edit`, `/save` and `/! n` addressing the same snippets afterward.
+`SnippetStore.reinstall` is the wrong precedent: it delegates to `install`, which bumps the id
+and marks the previous snippet `OVERWRITTEN` - right for the preamble-invalidation batch, where
+the resource genuinely moved, wrong here, where only the classloader changed. This is what
+forces the new primitive in task 4.
+
+*The refusal is a new outcome, not a widened `ClasspathRejected`.* That record already carries
+exactly the right payload - path, reason, `List<BrokenSnippet>` with ids and messages - but
+`TextRenderer` hardcodes `Cannot add ` and the `/reset, then add this entry` remedy, and
+changing what an existing output means is `P-11`. A sibling `Outcome.ClasspathRemovalRefused`
+reusing `BrokenSnippet` unchanged covers the second and sixth scenarios both.
+
+*The costs are reported in two places, matching where the author needs them.* The fact warning
+reuses `Outcome.ConfirmationRequired(action, factsToRetract)` exactly as `/drop` does, with no
+change to it. The lost global value is reported on completion, which is what the fifth scenario
+asks for, on a new `Outcome.ClasspathRemoved` carrying the entry, the retracted facts, the
+globals whose assigned value did not survive, and the rule and query counts that did.
+
+*Fact-handle ids restart, and that is reportable.* `C-21`: a handle from a discarded session
+answers `null` to `getObject` and throws a raw `NullPointerException` out of `drools-core` on
+`delete`. A rebuild discards the session, so `FactHandleRegistry.reset()` is mandatory and
+`$1` restarting is an effect the author is told about (`P-7`) - the same pairing
+`Shell.resetSession` already has.
+
+=== The tasks, in order
+
+. *Test first: `SessionClassLoader.without(Path)`.* The mirror of the existing `withCandidate`:
+  a throwaway `URLClassLoader` over the remaining entries in resolution order, over the same
+  parent. `SessionClassLoaderTest` asserts the order is preserved, the named entry is gone, and
+  the receiver itself is untouched.
+. *Test first: `probeWith` against a narrower loader.* This story asserts that nothing in
+  `probeWith` assumes the candidate is wider. That is a claim, not a measurement (`P-3`). One
+  `RuleBaseTest` case: content resolving a type only from entry B, probed without B, comes back
+  `Rejected` with the failure naming that resource's path - which is exactly what feeds
+  `ClasspathCommand.brokenSnippets`. This is the whole of the dependency check; no second graph
+  is built (`D-20`).
+. *Test first: the rebuild primitive.* A rule base holding declares, rules, queries and imports,
+  rebuilt onto a narrowed classloader, still answers `hasRule`, `hasQuery` and `factType` for
+  every one of them, and `currentContent`'s keys - hence every snippet id - are byte-identical
+  afterward.
+. *Implement the primitive.* A `RuleBase` factory taking the narrowed entry list and the
+  existing `currentContent`, writing every resource and doing one `buildAll()` - the
+  constructor's own shape, and `probeContent`'s - rather than N sequential `add` calls. Fresh
+  `KieContainer`, fresh session, `attachPendingTracker` on it. `C-5`'s second error channel does
+  not apply, since nothing is promoted through `updateToVersion`, but the build's own `Results`
+  is still read.
+. *Test first, then implement `Shell.removeClasspathEntry`.* The order is load-bearing and every
+  step has a constraint behind it. Render the fact rows to be reported while the old rule base
+  still stands (`C-16` - fields become unreadable afterward); read which declared globals
+  currently hold a value (`SnippetStore`'s active globals crossed with
+  `session().getGlobal(name)`) likewise before; probe (task 2) and return the refusal with
+  nothing live touched at all; only then build the replacement (task 4), close the old rule base
+  rather than dropping it (`C-21`), and reset `FactHandleRegistry`. `SnippetStore` is
+  deliberately not reset - that is the first disposition.
+. *Test first, then implement the `/classpath remove` surface.* `remove <path>` and `--force`
+  parsed with `DropCommand`'s exact `--force` handling; `/classpath add` untouched (`P-11`);
+  `syntax()`, `help()` and `example()` updated - Appendix A already advertises the new form.
+  `--force` skipping the confirmation but never the probe needs its own test: it is stated
+  above, and it is the limit `US-27`'s own amendment note records.
+. *Test first, then extend `ShellCompleter`.* Its `classpath` case completes `add` and a
+  filesystem path today. `remove` completes from the entries actually on the classpath, not from
+  the filesystem. The scenario goes in `tab-completion.feature`, calling
+  `ShellCompleter.complete(...)` directly as every scenario in that file does, and re-asserting
+  that completion leaves the session byte-for-byte unchanged.
+. *Acceptance: all six scenarios into `extend-classpath.feature`,* with `ExtendClasspathSteps`
+  extended - it already builds a real entry, which is what the second scenario needs a real
+  dependent type for. The fourth scenario is nearly free from the existing `pendingConfirmation`
+  plumbing but is still proved, and the first scenario's "every definition still active, with
+  its snippet id and its verbatim text unchanged" is the first disposition's regression test.
+. *The `P-6` proof.* After a refusal, the entry, every snippet, every fact handle and working
+  memory are all byte-for-byte what they were - asserted after a refusal, not only after a
+  cancel.
+. *Renderers.* Text for both new outcomes; `JsonRenderer` keeps them on the generic envelope and
+  says so in its class Javadoc's stated exclusion list, the way `SessionReset` does.
+. *Documentation.* This story's Status; `docs/solution-design.adoc` - open question 8 closes,
+  since "no story asks" is no longer true, and `C-18` and `D-11` gain the note that removal
+  exists and is a rebuild rather than a withdrawal, plus a decision entry for the first two
+  dispositions; `CLAUDE.md`'s v1.1.0 paragraph. The index's Release column already reads
+  `1.1.0`.
+. *`mvn clean verify`,* and here `-Pexecutable-model` genuinely matters: task 4 builds a
+  container in a way nothing else in this codebase does, and a build-path difference between the
+  two engine profiles would show there first.
+
 == Status
 
 Specified, not implemented. Appendix A carries the new form of the command. Acceptance coverage

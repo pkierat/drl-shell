@@ -99,6 +99,72 @@ cheapest wrong implementation collapses them.
   invoker returning the new shape, and `TerminalEditorInvoker`'s own reading of `waitFor()` is
   a unit test. The same substitution `US-13` already made.
 
+== How it gets built
+
+A task breakdown written before implementation. It is not itself binding - the acceptance
+criteria above are - but the dispositions it proposes are decisions this story forces and are
+recorded here so they are made once rather than improvised at the keyboard.
+
+=== Three dispositions
+
+*The `Outcome` for an abandoned edit: a distinct `Outcome.EditAbandoned(int status)`, not a
+`NoOp` carrying the status in its text.* Both satisfy the criteria above. The distinct record
+makes `TextRenderer`'s sealed `switch` force a conscious rendering decision - the `P-12` gap
+`R8` closed - and keeps `--format json`'s own `kind` able to tell an abandoned edit from an
+unchanged one. `isFailure()` stays false, which is the first bullet above. Against it: `P-4`,
+since no caller today needs the distinction. Recorded because the cheapest wrong implementation
+collapses exactly this.
+
+*`--quiet`: suppressible, exactly as `Unchanged` is.* An abandoned edit changed nothing, so it
+renders through `confirmation(...)` like every other no-op, not through the never-suppressed
+warning path `US-50`'s dropped classpath entry uses - that one is irreversible and this is not.
+
+*No feature file.* `ShellFixture`'s `Shell.execute`-only seam cannot wire an `EditorInvoker`,
+which is why `US-13` has none, and growing a fixture seam for one story is the abstraction
+`P-4` rules out. Acceptance stays in `EditCommandTest`, as the Status section below already
+says.
+
+=== The tasks, in order
+
+. *Reproduce the defect* (`P-2`). Two `TerminalEditorInvokerTest` cases, seen to fail against
+  today's code: a fallback of `List.of("false")` - launches, changes nothing, exits 1 - which
+  today answers `Unchanged`; and `$EDITOR` set to `sh -c 'cp <saved> "$0"; exit 3'`, which
+  writes the file and exits non-zero, and today answers `Edited`. The second is what proves the
+  `Unchanged` comparison is not consulted. Both assert the status value, not only the shape.
+. *Add `EditResult.Abandoned(int status)`* - no content component, so a caller that must not
+  resubmit cannot reach the text. The class Javadoc's "three shapes, not a boolean" paragraph
+  becomes four.
+. *Read `waitFor()`'s return value in `TerminalEditorInvoker.tryLaunch`.* Capture the status
+  inside the existing `try`, branch after the `finally` that resumes the terminal and before
+  `Files.readString`, so a crashed editor's half-written file is never read back. A candidate
+  that launched and exited non-zero must return, never fall through to the next candidate - the
+  first test above is what catches that, since the fallback would otherwise answer `Unchanged`.
+  The `NOT_INSTALLED` heuristic is about `IOException` and is untouched.
+. *Test first: `EditCommandTest`, the first, fourth and fifth scenarios.* A stub invoker
+  answering `Abandoned(1)` over a pending buffer: the new outcome, the status present in the
+  report, `isPending()` still true, the buffer still completing normally with `end` afterwards
+  (so no `/cancel` ran), and `isFailure()` false, mirroring the existing no-terminal test.
+. *Test first: the second scenario, which is the `P-6` proof.* A declared type, facts in
+  working memory, a recorded snippet: after an abandoned `/edit <id>`, the snippet's
+  `verbatimSource()` is byte-for-byte what it was, the fact count is unchanged, and the rule
+  base still holds what it held.
+. *Add `Outcome.EditAbandoned(int status)` and the `EditCommand` branch.* One `case` in the
+  existing `switch`; the `/cancel` stays confined to the `Edited` arm, which is what makes the
+  previous two tasks pass. `Shell`'s own fact-tracking `switch` and `ScriptRunner`'s diagnostic
+  `switch` both have defaults, so the new variant is correctly inert in both.
+. *Renderers.* `TextRenderer` gains one arm naming the status ("the editor exited with status
+  3"), suppressible per the disposition above. `JsonRenderer` keeps the generic envelope and
+  says so in its class Javadoc's stated exclusion list, the way `SessionReset` does.
+. *`InteractiveDriverTest`: the real-subprocess half.* A mirror of the existing `/edit` test -
+  real dumb `Terminal`, real `Process`, real driver - with an editor that writes a valid
+  `declare` and then exits non-zero, asserting the type is never defined.
+. *Documentation.* This story's Status; `US-13`'s "Open question - answered by `US-51`"
+  section, which still says the exit code is discarded until this ships;
+  `docs/solution-design.adoc`'s `/edit` component entry and its `R17` note, which records the
+  discarded exit code as deliberately out of scope; `CLAUDE.md`'s v1.1.0 paragraph.
+. *`mvn clean verify`,* reported with its counts. Nothing here touches the engine, so the
+  default profile is sufficient.
+
 == Status
 
 Specified, not implemented. `US-13` has no feature file - no scenario of it is reachable
