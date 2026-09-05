@@ -50,7 +50,9 @@ evidence:
 | 5. Close what `1.0.0` shipped open
 | `US-50`, `US-51`, `US-52`, `US-53`
 | S each
-| *Take all four.* Two are amendments the code is already waiting on.
+| *Taken, and shipped as `1.1.0` (M15).* All four. `US-52` was a size larger than "S" - it needed
+  a rule-base primitive that did not exist - and turned up one new engine constraint (`C-26`)
+  on the way.
 
 | 1. The prompt knows the language
 | `US-37`, `US-38`, `US-40` (+ `US-39`, `US-41`)

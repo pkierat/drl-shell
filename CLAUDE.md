@@ -9,7 +9,7 @@ authority, not this file.
 | --- | --- |
 | [`docs/constitution.adoc`](docs/constitution.adoc) | **How** work is done. 17 binding principles, a compliance checklist, and the amendment procedure. |
 | [`docs/stories/index.adoc`](docs/stories/index.adoc) | **What** the shell does. Stories `US-01`–`US-53` with Gherkin acceptance criteria, plus open technical questions in Appendix C. |
-| [`docs/solution-design.adoc`](docs/solution-design.adoc) | **How** it is built. Components, decisions `D-1`–`D-22`, and — most importantly — the constraints `C-1`–`C-21` that the Drools engine imposes and that were established by running it. |
+| [`docs/solution-design.adoc`](docs/solution-design.adoc) | **How** it is built. Components, decisions `D-1`–`D-24`, and — most importantly — the constraints `C-1`–`C-26` that the Drools engine imposes and that were established by running it. |
 
 The constitution binds human and AI authors equally. Reporting a change as done asserts
 that its compliance checklist (Part II) is satisfied.
@@ -45,30 +45,35 @@ story, and that has bitten more than once.
 
 Two documents besides the stories are authoritative. `docs/constitution.adoc` governs how work
 is done. `docs/solution-design.adoc` governs how the shell is built — its components, its
-decisions `D-1`–`D-22`, the engine constraints `C-1`–`C-25` established by experiment, and a
+decisions `D-1`–`D-24`, the engine constraints `C-1`–`C-26` established by experiment, and a
 summary of the recurring defect shapes seven whole-tree code reviews have found.
 
-Milestones M1–M14 are complete and shipped as `1.0.0`. `1.0.0` shipped two behavioral questions
-open: what `/reset` should do about a classpath entry deleted from disk mid-session, and
-whether the editor's exit code should abandon an edit. **Both are now decided and shipped**,
-under `docs/stories/v1.1.0/`: `US-50` — a vanished or unreadable classpath entry is dropped,
-named on `/reset`'s own outcome, and the reset still completes — and `US-51`, where an editor
-exiting non-zero abandons the edit (`EditResult.Abandoned`, `Outcome.EditAbandoned`), nothing is
-submitted, and the status is reported. `US-52` (`/classpath remove`) has since shipped
-too — a removal is a **generation replacement, not a subtraction**: the session classloader stays
-append-only *within* a generation (`C-18`), so `/classpath remove` probes a narrower classpath,
-then rebuilds the rule base on it with every resource replayed under its own path, which is what
-keeps every snippet id addressing what it addressed. Live facts cannot cross that boundary
-(`C-14`, `C-3`), so they are named, confirmed or `--force`d, and retracted. `US-53` closed the milestone: a compile
-diagnostic now carries a caret wherever the engine's message quotes an identifier that occurs
-exactly once in a **masked** view of the author's own line — `DiagnosticMapper.locateColumn`,
-reached from all three mapping entry points. Everywhere else it falls back to `1.0.0`'s line-only
-diagnostic, which is the design and not a gap: the measurement behind it
-(`CompileMessageShapeContractTest`) records that only the unresolved-*type* message carries a
-quoted identifier at all, so an unresolved *field* gets no caret from us. Each remaining story has a
-task plan under `docs/tasks/M15/`, which also records the milestone's own decisions; candidate
-work beyond them is in `docs/next-release-proposal.adoc`, which is a proposal and binds
-nothing.
+Milestones M1–M14 shipped as `1.0.0`; M15 shipped as **`1.1.0`**, and closed everything `1.0.0`
+left open. Its four stories live under `docs/stories/v1.1.0/`:
+
+- **`US-50`** — a classpath entry deleted from disk mid-session is dropped on `/reset`, named on
+  the reset's own outcome, and the reset still completes.
+- **`US-51`** — an editor exiting non-zero abandons the edit (`EditResult.Abandoned`,
+  `Outcome.EditAbandoned`): nothing is submitted, the pending buffer survives, and the status is
+  reported.
+- **`US-52`** — `/classpath remove` is a **generation replacement, not a subtraction**. The
+  session classloader stays append-only *within* a generation (`C-18`), so the command probes a
+  narrower classpath, then rebuilds the rule base on it with every resource replayed under its own
+  path — which is what keeps every snippet id addressing what it addressed. Live facts cannot
+  cross that boundary (`C-14`, `C-3`), so they are named, confirmed or `--force`d, and retracted.
+- **`US-53`** — a compile diagnostic carries a caret wherever the engine's message quotes an
+  identifier occurring exactly once in a **masked** view of the author's own line
+  (`DiagnosticMapper.locateColumn`, reached from all three mapping entry points). Everywhere else
+  it falls back to `1.0.0`'s line-only diagnostic, which is the design and not a gap: the
+  measurement behind it (`CompileMessageShapeContractTest`) records that only the
+  unresolved-*type* message quotes an identifier at all, so an unresolved *field* gets no caret
+  from us — a partial satisfaction of that story's first scenario, recorded in its own notes.
+
+Open questions 8 and
+11 are closed, and `D-11` carries a correction in place. Each `1.1.0` story has a task plan under
+`docs/tasks/M15/`, which also records the milestone's own decisions and may be deleted now that
+every story's lasting content is folded into its own implementation notes. Candidate work beyond
+this release is in `docs/next-release-proposal.adoc`, which is a proposal and binds nothing.
 
 
 ## Before touching the input layer
@@ -152,7 +157,7 @@ work since M6 to touch JLine again, and it adds three collaborators around the o
 
 ## Before touching the rule-base layer
 
-Read constraints `C-1`–`C-21` in the design document first. Each was found by experiment,
+Read constraints `C-1`–`C-26` in the design document first. Each was found by experiment,
 usually after a plausible design had already been written down, and each is invisible until
 it bites:
 

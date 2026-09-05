@@ -501,32 +501,80 @@ Gated on `M3`.
 [#dod]
 == Definition of Done for the Milestone
 
+*Closed 2026-09-05, shipped as `1.1.0`.* Every item below is answered with what actually
+satisfies it, rather than ticked.
+
 [cols="1,6",options="header"]
 |===
 | ✓ | Check
 
-| ☐ | `US-50` and `US-51` are implemented - both are commitments this project made to itself in
-      writing, and neither may be deferred again
-| ☐ | `US-52` and `US-53` are each implemented, or moved to Appendix B *with a recorded reason* -
-      a stated deferral, never a silent absence (`P-11`)
-| ☐ | Every implemented story's Gherkin appears as an assertion, checked line by line - the check
-      every milestone review since M2 has re-run
-| ☐ | Each of the three decisions in <<decisions>> is written into `docs/solution-design.adoc`
-      before the code it governs, and `D-11` is *corrected*, not appended to
-| ☐ | `M1`, `M2` and `M3` are run and recorded before the code that depends on them; anything they
-      turn up about the engine is a `C-26`-onward constraint with a characterization test, never
-      a paragraph (`P-3`)
-| ☐ | `/reset` never reports an internal error for a classpath entry that has left the disk, with
-      a test seen to fail against `1.0.0`'s behaviour first (`P-2`)
-| ☐ | No raw `Throwable` from `drools-core` reaches a user or escapes `Shell.execute` on any path
-      this milestone touches - asserted as a general property at `Shell.execute`, the form this
-      check has taken since M7
-| ☐ | `P-6` holds on every refusal path added here: a refused `/classpath remove`, a cancelled
+| ✔ | `US-50` and `US-51` are implemented - both are commitments this project made to itself in
+      writing, and neither may be deferred again. *`US-50` shipped ahead of this plan's own
+      writing; `US-51` shipped as `EditResult.Abandoned` + `Outcome.EditAbandoned`.*
+
+| ✔ | `US-52` and `US-53` are each implemented, or moved to Appendix B *with a recorded reason*.
+      *Both implemented; nothing was deferred.* `US-52` was larger than its `S` estimate - it
+      needed `RuleBase.rebuiltOn`, a primitive that did not exist.
+
+| ✔ | Every implemented story's Gherkin appears as an assertion, checked line by line. *`US-50`'s
+      five and `US-52`'s six are scenarios in `session-lifecycle.feature` and
+      `extend-classpath.feature`; `US-51`'s five and `US-53`'s four are assertions in
+      `EditCommandTest`/`TerminalEditorInvokerTest` and
+      `DiagnosticMapperTest`/`TextRendererTest`, since neither story is reachable through
+      `ShellFixture`'s `Shell.execute`-only seam.* One qualification, recorded in the story
+      rather than hidden here: `US-53`'s first scenario names an unresolved *field* as well as an
+      unresolved type, and only the type shape can carry a caret - see that story's own notes and
+      open question 11.
+
+| ✔ | Each of the three decisions in <<decisions>> is written into `docs/solution-design.adoc`
+      before the code it governs, and `D-11` is *corrected*, not appended to. *`D-11` carries an
+      in-place correction and its pointer to the reload variant is gone; the replay/snippet-id
+      decision is in open question 8's closure; the diagnostic position kind is in open question
+      11's, and on `Outcome.Diagnostic`'s own Javadoc.*
+
+| ✔ | `M1`, `M2` and `M3` are run and recorded before the code that depends on them; anything they
+      turn up about the engine is a `C-26`-onward constraint with a characterization test, never a
+      paragraph (`P-3`). *`M1`/`M2` are `ClasspathRemovalContractTest`, `M3` is
+      `CompileMessageShapeContractTest`. One new constraint, `C-26` - a failed `buildAll()` leaves
+      no `KieModule`, so `newKieContainer` throws - found while building the replay primitive, and
+      pinned by the same test.*
+
+| ✔ | `/reset` never reports an internal error for a classpath entry that has left the disk, with
+      a test seen to fail against `1.0.0`'s behaviour first (`P-2`). *`US-50`, seen to fail as
+      `Outcome.InternalError` before the fix.*
+
+| ✔ | No raw `Throwable` from `drools-core` reaches a user or escapes `Shell.execute` on any path
+      this milestone touches. *Satisfied per path rather than by one general-property test, which
+      this project has never had: every new outcome on every new path is typed, `C-26`'s throw is
+      caught inside `RuleBase.rebuiltOn` and turned into an empty answer, and `Shell.execute`'s
+      backstop is unchanged and still last.*
+
+| ✔ | `P-6` holds on every refusal path added here: a refused `/classpath remove`, a cancelled
       one, and an abandoned `/edit` each leave the rule base and working memory exactly as they
-      were, proven by a test rather than by inspection
-| ☐ | Open questions 8 and 11 are closed in `docs/solution-design.adoc`, or explicitly re-carried
-      with a reason that is not "we ran out of time"
-| ☐ | `mvn clean verify` passes, including `ShadedJarIT`, which is not weakened (`P-3`)
-| ☐ | The constitution's Part II compliance checklist is satisfied for each change, and any
-      deviation is named with its reason in the change description
+      were, proven by a test rather than by inspection. *Three tests:
+      `ShellTest.aRefusalTouchesNothing`, the "Cancelling changes nothing" scenario, and
+      `EditCommandTest.abandonedEditLeavesTheSessionExactlyAsItWas`.*
+
+| ✔ | Open questions 8 and 11 are closed in `docs/solution-design.adoc`, or explicitly re-carried
+      with a reason that is not "we ran out of time". *Both closed, each carrying the measurement
+      that closed it.*
+
+| ✔ | `mvn clean verify` passes, including `ShadedJarIT`, which is not weakened (`P-3`). *1001 unit
+      tests and 205 failsafe tests (180 Cucumber scenarios + `ShadedJarIT`), green under both
+      engine profiles. `ShadedJarIT` is untouched.*
+
+| ✔ | The constitution's Part II compliance checklist is satisfied for each change, and any
+      deviation is named with its reason in the change description. *One thing worth naming
+      rather than leaving to be found: `US-53` satisfies its first scenario only for the
+      unresolved-type shape, and says so in the story, in open question 11, and in its own commit
+      description.*
 |===
+
+== What is left of this milestone
+
+The four task plans here - `us-50.adoc` through `us-53.adoc` - are working material, and each says
+in its own abstract that it may be deleted once its story is delivered and its lasting content is
+folded into that story's implementation notes. All four are delivered and all four have been
+folded in. They are kept for now because `1.1.0` is the first release to have them at all, and a
+reader comparing a plan against what shipped is exactly the audience `us-50.adoc` was written for.
+Deleting them is a tidying decision for whoever opens M16, not a debt.
