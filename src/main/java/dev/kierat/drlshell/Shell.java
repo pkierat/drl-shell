@@ -219,6 +219,16 @@ public final class Shell implements AutoCloseable {
         return ruleBase().classLoader();
     }
 
+    /**
+     * The session classpath as {@code /classpath} itself lists it, for {@code ShellCompleter} -
+     * which must be able to offer exactly the entries {@code /classpath remove} would accept,
+     * and cannot reach {@link #sessionClassLoader()}'s {@code ClassLoader} for that. Read-only,
+     * like every other accessor the completer uses: completion never mutates the session.
+     */
+    public List<String> classpathEntries() {
+        return ruleBase().classLoader().entries();
+    }
+
     /** Whether anything is possibly pending - see {@link #factsChangedSincePriorFire}'s own field Javadoc. */
     boolean hasPendingWork() {
         return factsChangedSincePriorFire;
@@ -504,6 +514,83 @@ public final class Shell implements AutoCloseable {
         snippetStore.reset();
         factHandleRegistry.reset();
         return new Outcome.SessionReset(dropped);
+    }
+
+    /**
+     * {@code /classpath remove <path>}: replaces the current rule-base generation with one built
+     * on the same resources and a classpath that no longer carries {@code entry} (US-52).
+     *
+     * <p><b>A removal is a generation replacement, never a subtraction.</b>
+     * {@code SessionClassLoader} is append-only within a generation ({@code C-18},
+     * {@code D-11}), so there is nothing to take out of the live loader; what happens instead is
+     * {@link RuleBase#rebuiltOn}, replaying every resource under its own path so that every
+     * snippet id still addresses what it addressed - {@code SnippetStore} is deliberately not
+     * touched here.
+     *
+     * <p>The costs are read by the caller <em>before</em> this runs, never after
+     * ({@code C-16}: a fact's fields become unreadable once its type is gone, and here every
+     * declared type's class is regenerated at once, {@code C-14}). What this method itself must
+     * repair is {@link FactHandleRegistry}: the old session is discarded, and a handle from a
+     * discarded session answers {@code null} and throws a raw {@code NullPointerException} out
+     * of {@code drools-core} when deleted ({@code C-21}), so fact ids restart at {@code $1} -
+     * which the caller reports rather than leaving to be discovered.
+     *
+     * <p>The old rule base is closed rather than dropped, for the reason {@link
+     * #replaceRuleBase()} closes its own: a merely-dropped session goes on accepting inserts and
+     * reporting counts, silently, while a disposed one fails at once.
+     *
+     * @return {@code true} when the swap happened; {@code false} when the replay would not
+     *     build, in which case nothing was touched and the live session is still the one that
+     *     works. The caller proves the narrower classpath harmless first, so a {@code false}
+     *     here is a backstop rather than an expected path.
+     */
+    public boolean removeClasspathEntry(Path entry) {
+        Path resolved = entry.toAbsolutePath().normalize();
+        List<Path> remaining = ruleBase.classLoader().entries().stream()
+                .map(Path::of)
+                .filter(present -> !present.equals(resolved))
+                .toList();
+
+        Optional<RuleBase> rebuilt = RuleBase.rebuiltOn(ruleBase, remaining);
+        if (rebuilt.isEmpty()) {
+            return false;
+        }
+        ruleBase.close();
+        ruleBase = rebuilt.get();
+        factHandleRegistry.reset();
+        factsChangedSincePriorFire = false;
+        return true;
+    }
+
+    /**
+     * Every live fact, read and rendered - {@link #factsOfType}'s own read without the type
+     * filter, for a caller whose operation costs the whole of working memory rather than one
+     * type's worth of it. Reconciles the registry against the live session first, the same
+     * discipline every other read here follows.
+     */
+    public List<Outcome.FactRow> allFactRows() {
+        factHandleRegistry.reconcile(ruleBase.session().getFactHandles());
+        return factHandleRegistry.entries().stream()
+                .filter(entry -> ruleBase.session().getObject(entry.handle()) != null)
+                .map(this::toFactRow)
+                .toList();
+    }
+
+    /**
+     * The declared globals that currently hold an assigned value - what a rule-base rebuild
+     * costs and a replay cannot carry, since {@code /global} sets a value through
+     * {@code KieSession.setGlobal} and only the declaration is a snippet.
+     *
+     * <p>Cross-checked against {@link SnippetStore} rather than read from the engine alone:
+     * {@code KiePackage.getGlobalVariables()} goes on reporting a global whose declaring
+     * resource was removed ({@code C-22}), which is the defect {@code GlobalsCommand},
+     * {@code RulesCommand} and {@code GlobalCommand} each had to fix in turn.
+     */
+    public List<String> globalsHoldingAValue() {
+        return snippetStore.activeByKind(SnippetKind.GLOBAL).stream()
+                .map(Snippet::definedName)
+                .filter(name -> ruleBase.session().getGlobal(name) != null)
+                .toList();
     }
 
     /**

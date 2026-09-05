@@ -4,6 +4,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -172,6 +173,49 @@ public final class RuleBase implements AutoCloseable {
         this.fileSystem.generateAndWritePomXML(releaseId);
         kieServices.newKieBuilder(fileSystem, classLoader).buildAll();
         this.container = kieServices.newKieContainer(releaseId, classLoader);
+        this.session = container.newKieSession();
+        attachPendingTracker(this.session);
+    }
+
+    /**
+     * The replaying constructor behind {@link #rebuiltOn}: the ordinary construction sequence
+     * with {@code entries} appended and {@code content} written before the single
+     * {@code buildAll()} - one whole-project build, not one per resource. Replaying through
+     * {@link #add} would work, since {@code currentContent}'s insertion order is a valid order,
+     * but it would run N builds and would make that order a contract nothing else depends on.
+     *
+     * <p><b>A failed replay throws, and that is the engine's own doing rather than a choice made
+     * here</b> ({@code C-26}): a {@code KieBuilder} whose {@code buildAll()} reported errors
+     * installs no {@code KieModule} at all, so the very next line - {@code newKieContainer} -
+     * throws {@code RuntimeException("Cannot find KieModule: ...")}. There is no empty container
+     * to inspect and no second error channel to read. The classloader opened above is closed on
+     * the way out, since nothing else will ever reach it, and {@link #rebuiltOn} turns the throw
+     * into an empty answer for its caller.
+     */
+    private RuleBase(List<Path> entries, Map<String, String> content) {
+        this.releaseId = kieServices.newReleaseId(
+                "dev.kierat.shell", "session-" + SEQUENCE.incrementAndGet(), "1.0.0");
+        this.classLoader = new SessionClassLoader(RuleBase.class.getClassLoader());
+        try {
+            for (Path entry : entries) {
+                classLoader.append(entry);
+            }
+            this.fileSystem = kieServices.newKieFileSystem();
+            this.fileSystem.generateAndWritePomXML(releaseId);
+            content.forEach(fileSystem::write);
+            this.currentContent.putAll(content);
+            withConsoleCaptured(() -> kieServices.newKieBuilder(fileSystem, classLoader).buildAll());
+            this.container = kieServices.newKieContainer(releaseId, classLoader);
+        } catch (RuntimeException e) {
+            // close() cannot help here: there is no session to dispose yet, and this object is
+            // about to be discarded. The classloader is the one resource already open.
+            try {
+                classLoader.close();
+            } catch (IOException suppressed) {
+                LOG.debug("failed to close the classloader of an abandoned replay", suppressed);
+            }
+            throw e;
+        }
         this.session = container.newKieSession();
         attachPendingTracker(this.session);
     }
@@ -433,6 +477,49 @@ public final class RuleBase implements AutoCloseable {
 
     public SessionClassLoader classLoader() {
         return classLoader;
+    }
+
+    /**
+     * A brand new rule base carrying {@code entries} on its session classpath and every resource
+     * {@code source} currently holds - the primitive {@code /classpath remove} (US-52) needs,
+     * because {@link SessionClassLoader} is append-only within a generation ({@code C-18},
+     * {@code D-11}) and a removal is therefore a <em>generation replacement</em> rather than a
+     * subtraction.
+     *
+     * <p><b>Resources are replayed by their own paths, and no snippet is re-recorded.</b> Each
+     * path carries the snippet id that wrote it ({@code ResourceNamer}), so an id the author has
+     * already written down still addresses the same snippet afterward - {@code /list},
+     * {@code /drop}, {@code /edit}, {@code /save} and {@code /! n} all keep meaning what they
+     * meant. {@code SnippetStore} is not consulted here and must not be: its own
+     * {@code reinstall} renumbers, which is right where a resource genuinely moved and wrong
+     * here, where only the classloader changed.
+     *
+     * <p>Returns empty when the replay does not build. The caller is expected to have proved the
+     * narrower classpath harmless with {@link #probeWith} first, so this is a backstop rather
+     * than a path - but a rule base whose own content will not compile must never be handed back
+     * as live, and on empty the caller still holds the one that works. {@code source} is read,
+     * never mutated and never closed.
+     *
+     * <p>What this deliberately does not carry over: the live session's facts (a rebuild
+     * regenerates every declared type's class, {@code C-14}, so a carried-over fact matches
+     * nothing and the engine says nothing about it, {@code C-3}), any global's assigned value
+     * (set through {@code KieSession.setGlobal}, which is session state rather than a
+     * definition), and any pending activation. All three are costs the caller reports, not
+     * losses it can prevent.
+     */
+    public static Optional<RuleBase> rebuiltOn(RuleBase source, List<Path> entries) {
+        try {
+            return Optional.of(new RuleBase(entries, source.currentContent));
+        } catch (RuntimeException e) {
+            // C-26: a build that failed leaves no KieModule to build a container over, so the
+            // engine's own throw is the whole of the failure signal - there is no Results to
+            // read here and no half-built rule base to close. Logged rather than swallowed
+            // silently: the caller proved this classpath harmless first, so reaching this at
+            // all is a surprise worth having evidence of.
+            LOG.debug("replaying {} resources onto a narrowed classpath failed",
+                    source.currentContent.size(), e);
+            return Optional.empty();
+        }
     }
 
     /**

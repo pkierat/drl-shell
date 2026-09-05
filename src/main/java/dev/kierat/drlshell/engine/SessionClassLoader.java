@@ -84,6 +84,34 @@ public final class SessionClassLoader extends URLClassLoader {
     }
 
     /**
+     * A throwaway classloader carrying everything this one carries <em>except</em>
+     * {@code entry}, over the same parent - the mirror of {@link #withCandidate}, and what
+     * {@code /classpath remove} (US-52) builds so a narrower classpath can be proved harmless
+     * before anything live is replaced.
+     *
+     * <p><b>This is a question, never a withdrawal.</b> An entry appended to a live loader
+     * cannot be taken out of it ({@code C-18}), which is why a removal is a rule-base
+     * <em>generation replacement</em> rather than a subtraction: the candidate this returns
+     * describes the classpath the next generation would have, and this loader is left exactly
+     * as it was either way. Never appended to, never handed to a {@code KieContainer}, and
+     * closed by its caller.
+     *
+     * <p>{@code entry} is resolved the same way {@link #append} and {@link #contains} resolve
+     * theirs, so a relative or unnormalized path names the same entry it would there. An entry
+     * this loader does not carry simply matches nothing - callers check first and report it
+     * properly, exactly as they do for {@link #append}.
+     */
+    public URLClassLoader without(Path entry) {
+        Path resolved = entry.toAbsolutePath().normalize();
+        return new URLClassLoader(
+                entries.stream()
+                        .filter(present -> !present.equals(resolved))
+                        .map(SessionClassLoader::toUrl)
+                        .toArray(URL[]::new),
+                getParent());
+    }
+
+    /**
      * A directory entry's URL must end in {@code /} or {@code URLClassLoader} treats it as a
      * jar and silently resolves nothing from it. {@code Path.toUri()} appends the slash for a
      * directory that exists - which {@link #append} has already checked - but it is asserted

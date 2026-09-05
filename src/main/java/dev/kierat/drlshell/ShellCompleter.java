@@ -30,6 +30,7 @@ import dev.kierat.drlshell.memory.FieldDetail;
  * {@link InteractiveDriver}/{@link DrlShell} already keep. It reads {@link Shell} only
  * through plain, non-JLine accessors ({@code ruleBaseInspector()}, {@code factCodec()},
  * {@code snippetStore()}, {@code activeImportedTypeNames()}, {@code sessionClassLoader()},
+ * {@code classpathEntries()},
  * {@code commandRegistry()}).
  *
  * <p><b>Self-filters by the prefix already typed, deliberately not JLine's own default
@@ -111,9 +112,14 @@ public final class ShellCompleter implements Completer {
                     if (pathFragment.indexOf(' ') < 0) {
                         completePath(reader, pathFragment, candidates);
                     }
+                } else if (argsSoFar.startsWith("remove ")) {
+                    // The filesystem is the wrong source here: the only removable paths are the
+                    // ones the session actually carries, and offering anything else invites a
+                    // command that can only be refused.
+                    completeClasspathEntries(argsSoFar.substring("remove ".length()), candidates);
                 }
-                // "/classpath" bare, or "/classpath a..." with "add" not yet fully typed: no
-                // path position exists yet to complete.
+                // "/classpath" bare, or a subcommand not yet fully typed: no path position
+                // exists yet to complete.
             }
             case "query" -> {
                 if (argsSoFar.indexOf('(') >= 0) {
@@ -128,6 +134,19 @@ public final class ShellCompleter implements Completer {
                     completeTypeOrField(lastTopLevelSegment(patternSlotOf(argsSoFar)), candidates);
             case "fire" -> completeAgendaGroupNames(argsSoFar, candidates);
             default -> { /* no completion source for this command */ }
+        }
+    }
+
+    /**
+     * The entries currently on the session classpath, for {@code /classpath remove}. Read
+     * through the same {@code RuleBase} accessor {@code /classpath}'s own listing uses, so a
+     * completion can never offer an entry the command would then refuse.
+     */
+    private void completeClasspathEntries(String fragment, List<Candidate> candidates) {
+        for (String entry : shell.classpathEntries()) {
+            if (entry.startsWith(fragment)) {
+                candidates.add(new Candidate(entry));
+            }
         }
     }
 

@@ -79,6 +79,20 @@ class JsonRendererTest {
         }
 
         @Test
+        @DisplayName("US-52: a completed removal is a success envelope, a refused one is not, "
+                + "and both are deliberately left generic")
+        void classpathRemovalOutcomesGetGenericEnvelopes() {
+            assertThat(JsonRenderer.render(new Outcome.ClasspathRemoved(
+                    "/tmp/unused", List.of(), List.of(), 1, 0)))
+                    .contains("\"ok\":true")
+                    .contains("\"kind\":\"ClasspathRemoved\"");
+            assertThat(JsonRenderer.render(new Outcome.ClasspathRemovalRefused(
+                    "/tmp/orders", "definitions in this session need it", List.of())))
+                    .contains("\"ok\":false")
+                    .contains("\"kind\":\"ClasspathRemovalRefused\"");
+        }
+
+        @Test
         @DisplayName("US-51: an abandoned edit is a success envelope naming the status, and is "
                 + "deliberately left generic - kind is what a consumer tells it apart by")
         void abandonedEditGetsAGenericSuccessEnvelope() {

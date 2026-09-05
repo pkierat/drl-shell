@@ -76,6 +76,11 @@ Feature: Complete names with Tab
     When I press Tab after typing "/open <dir>/scen"
     Then a path ending with "scenario.dsh" is offered
 
+  Scenario: Complete a classpath entry to remove
+    Given the completion sandbox directory is on the session classpath
+    When I press Tab after typing "/classpath remove <dir>"
+    Then the sandbox directory is offered as a removable entry
+
   Scenario: Completion never blocks
     Given a type "Person" has already been declared:
       """

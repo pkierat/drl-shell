@@ -172,6 +172,18 @@ public final class TextRenderer {
             // An error, never suppressed: an append to the classpath is irreversible, so a
             // refusal the author does not see is a refusal they will act on blind.
             case Outcome.ClasspathRejected rejected -> Optional.of(asError(classpathRejected(rejected), options));
+            // A confirmation of a mutation - suppressible by --quiet like Dropped/Saved - except
+            // when the rebuild cost something. A retracted fact and a lost global value are
+            // warnings the author acts on, and US-50's own split applies: suppressible only when
+            // there was nothing to warn about.
+            case Outcome.ClasspathRemoved removed -> removed.retracted().isEmpty()
+                            && removed.globalsWhoseValueWasLost().isEmpty()
+                    ? confirmation(options, classpathRemoved(removed, options))
+                    : Optional.of(classpathRemoved(removed, options));
+            // An error, never suppressed - ClasspathRejected's own treatment, for the same
+            // reason: the author asked for something that did not happen.
+            case Outcome.ClasspathRemovalRefused refused ->
+                    Optional.of(asError(classpathRemovalRefused(refused), options));
             // A confirmation of a mutation, suppressible by --quiet like Dropped/Saved - but only
             // when nothing was dropped. A dropped classpath entry is a warning, never suppressed
             // by --quiet, the same "suppressible only when nothing failed" split FileLoaded uses.
@@ -858,6 +870,56 @@ public final class TextRenderer {
         if (!rejected.broken().isEmpty()) {
             text.append("\nThe session classpath is unchanged. /reset, then add this entry "
                     + "again, to take it anyway.");
+        }
+        return text.toString();
+    }
+
+    /**
+     * {@code /classpath remove}: what went, and what it cost. The costs are stated even when
+     * they are the whole of the news - a removal that retracted every fact in working memory is
+     * not a quiet success - and the surviving counts are stated alongside so the author can see
+     * that the definitions came through.
+     */
+    private static String classpathRemoved(Outcome.ClasspathRemoved removed, Options options) {
+        StringBuilder text = new StringBuilder();
+        text.append("Removed: ").append(removed.resolvedPath()).append("\n")
+                .append("Rebuilt rule base: ").append(removed.rules()).append(" rule(s), ")
+                .append(removed.queries()).append(" query(-ies), every snippet id unchanged.");
+        if (!removed.retracted().isEmpty()) {
+            text.append("\n").append(asWarning(
+                    "working memory could not survive the rebuild - " + removed.retracted().size()
+                            + " fact(s) retracted, and fact ids restart at $1:", options));
+            for (Outcome.FactRow row : removed.retracted()) {
+                text.append("\n  ").append(factLiteral(row.typeName(), row.fields()));
+            }
+            text.append("\n  ").append("Copy the values above to re-insert them.");
+        }
+        if (!removed.globalsWhoseValueWasLost().isEmpty()) {
+            text.append("\n").append(asWarning(
+                    "still declared, but the assigned value did not survive the rebuild: "
+                            + String.join(", ", removed.globalsWhoseValueWasLost()), options));
+        }
+        return text.toString();
+    }
+
+    /**
+     * {@code /classpath remove}: the refusal. Deliberately not {@link #classpathRejected}'s
+     * text - that one says "Cannot add" and points at {@code /reset} as the way to take an entry
+     * anyway, and neither applies to a removal that was refused because something needs the
+     * entry.
+     */
+    private static String classpathRemovalRefused(Outcome.ClasspathRemovalRefused refused) {
+        StringBuilder text = new StringBuilder();
+        text.append("Cannot remove ").append(refused.path()).append(": ").append(refused.reason());
+        for (Outcome.BrokenSnippet broken : refused.broken()) {
+            text.append("\n  ").append(snippetLabel(broken));
+            for (String reason : broken.reasons()) {
+                reason.lines().forEach(line -> text.append("\n    ").append(line));
+            }
+        }
+        if (!refused.broken().isEmpty()) {
+            text.append("\nThe session classpath is unchanged. /drop those definitions first to "
+                    + "remove this entry.");
         }
         return text.toString();
     }

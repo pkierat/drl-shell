@@ -334,6 +334,187 @@ public class ExtendClasspathSteps {
         assertThat(currentClasspath()).containsExactly(resolvedEntry());
     }
 
+    // ---------------------------------------------------------------------------- US-52 steps
+
+    private List<String> definitionsBeforeRemoval = List.of();
+    private long factCountBeforeRemoval;
+
+    @Given("a rule references a type only that directory provides")
+    public void aRuleReferencesATypeOnlyThatDirectoryProvides() {
+        fixture.submit("""
+                rule "big order"
+                when
+                    com.acme.pricing.Order(total > 100)
+                then
+                end
+                """);
+        assertThat(fixture.lastOutcome()).isInstanceOf(Outcome.Defined.class);
+    }
+
+    @Given("a global has been declared and assigned a value")
+    public void aGlobalHasBeenDeclaredAndAssignedAValue() {
+        fixture.submit("global java.lang.String greeting");
+        assertThat(fixture.lastOutcome()).isInstanceOf(Outcome.GlobalDeclared.class);
+        fixture.submit("/global greeting = \"hello\"");
+        assertThat(fixture.shell().session().getGlobal("greeting")).isEqualTo("hello");
+    }
+
+    @Given("a removal of the second directory is awaiting confirmation")
+    public void aRemovalOfTheSecondDirectoryIsAwaitingConfirmation() {
+        snapshotBeforeRemoval();
+        fixture.submit("/classpath remove " + secondEntry);
+        assertThat(fixture.lastOutcome()).isInstanceOf(Outcome.ConfirmationRequired.class);
+    }
+
+    @When("I remove the second directory from the session classpath")
+    public void iRemoveTheSecondDirectory() {
+        snapshotBeforeRemoval();
+        fixture.submit("/classpath remove " + secondEntry);
+    }
+
+    @When("I remove the second directory from the session classpath with --force")
+    public void iRemoveTheSecondDirectoryWithForce() {
+        snapshotBeforeRemoval();
+        fixture.submit("/classpath remove " + secondEntry + " --force");
+    }
+
+    @When("I remove that directory from the session classpath with --force")
+    public void iRemoveThatDirectoryWithForce() {
+        snapshotBeforeRemoval();
+        fixture.submit("/classpath remove " + entry + " --force");
+    }
+
+    @When("I remove a path that is not on the session classpath")
+    public void iRemoveAPathThatIsNotOnTheClasspath() {
+        entry = tempDir.resolve("never-added");
+        fixture.submit("/classpath remove " + entry);
+    }
+
+    @Then("the second directory is gone from the session classpath")
+    public void theSecondDirectoryIsGone() {
+        assertThat(currentClasspath()).doesNotContain(resolvedSecondEntry());
+    }
+
+    @Then("the second directory is still on the session classpath")
+    public void theSecondDirectoryIsStillOnTheClasspath() {
+        assertThat(currentClasspath()).contains(resolvedSecondEntry());
+    }
+
+    /**
+     * The one assertion here that reads the classpath directly rather than through
+     * {@code /classpath}, and it has to: a confirmation is still pending, and {@code Shell}
+     * resolves a pending question with the <em>next line typed</em> (D-21) - so submitting
+     * anything at all, including a read-only command, would answer the question instead of
+     * observing the state while it is open.
+     */
+    @Then("nothing has been removed while the question is still open")
+    public void nothingHasBeenRemovedWhileTheQuestionIsOpen() {
+        assertThat(fixture.shell().ruleBase().classLoader().entries()).contains(resolvedSecondEntry());
+        assertThat(fixture.factCount()).isEqualTo(factCountBeforeRemoval);
+    }
+
+    @Then("that directory is still on the session classpath")
+    public void thatDirectoryIsStillOnTheClasspath() {
+        assertThat(currentClasspath()).contains(resolvedEntry());
+    }
+
+    /**
+     * The story's own "with its snippet id and its verbatim text unchanged" - the whole point of
+     * replaying resources rather than re-recording snippets, and the assertion that fails the
+     * moment anyone reaches for {@code SnippetStore.reinstall} here.
+     */
+    @Then("every definition is still active, with its snippet id and its verbatim text unchanged")
+    public void everyDefinitionIsStillActiveWithItsIdAndTextUnchanged() {
+        assertThat(activeDefinitions())
+                .as("same ids, same text, same order")
+                .isEqualTo(definitionsBeforeRemoval)
+                .isNotEmpty();
+    }
+
+    @Then("the removal is confirmed, reporting what it cost")
+    public void theRemovalIsConfirmedReportingWhatItCost() {
+        Outcome.ClasspathRemoved removed = fixture.lastOutcomeOfType(Outcome.ClasspathRemoved.class);
+        assertThat(removed.resolvedPath()).isEqualTo(resolvedSecondEntry());
+        assertThat(removed.retracted())
+                .as("the facts working memory held could not survive the rebuild (C-14, C-3)")
+                .isNotEmpty();
+        assertThat(TextRenderer.render(removed, PLAIN).orElseThrow())
+                .contains(resolvedSecondEntry())
+                .contains("fact(s) retracted");
+    }
+
+    @Then("the shell refuses, naming the dependent definition and its snippet id")
+    public void theShellRefusesNamingTheDependentDefinition() {
+        Outcome.ClasspathRemovalRefused refused =
+                fixture.lastOutcomeOfType(Outcome.ClasspathRemovalRefused.class);
+        assertThat(refused.broken()).isNotEmpty();
+        assertThat(refused.broken()).allSatisfy(broken -> {
+            assertThat(broken.snippetId()).isNotNull();
+            assertThat(broken.reasons()).isNotEmpty();
+        });
+        assertThat(TextRenderer.render(refused, PLAIN).orElseThrow())
+                .contains(resolvedEntry())
+                .contains("snippet " + refused.broken().getFirst().snippetId());
+    }
+
+    @Then("the shell reports which facts will be retracted, with their values")
+    public void theShellReportsWhichFactsWillBeRetracted() {
+        Outcome.ConfirmationRequired required =
+                fixture.lastOutcomeOfType(Outcome.ConfirmationRequired.class);
+        assertThat(required.action()).contains(resolvedSecondEntry());
+        assertThat(required.factsToRetract())
+                .isNotEmpty()
+                .allSatisfy(row -> assertThat(row.fields()).isNotEmpty());
+    }
+
+    @Then("the facts that would have been retracted are still in working memory")
+    public void theFactsAreStillInWorkingMemory() {
+        assertThat(fixture.factCount()).isEqualTo(factCountBeforeRemoval);
+    }
+
+    @Then("the global is still declared")
+    public void theGlobalIsStillDeclared() {
+        fixture.submit("/globals");
+        assertThat(fixture.lastOutcomeOfType(Outcome.GlobalsListed.class).rows())
+                .as("the declaration is a snippet and replays; only the assigned value is lost")
+                .anySatisfy(row -> assertThat(row.name()).isEqualTo("greeting"));
+    }
+
+    @Then("the removal reports that its assigned value was lost")
+    public void theRemovalReportsTheAssignedValueWasLost() {
+        Outcome.ClasspathRemoved removed = fixture.lastOutcomeOfType(Outcome.ClasspathRemoved.class);
+        assertThat(removed.globalsWhoseValueWasLost()).containsExactly("greeting");
+        assertThat(TextRenderer.render(removed, PLAIN).orElseThrow())
+                .contains("greeting")
+                .contains("did not survive");
+        assertThat(fixture.shell().session().getGlobal("greeting"))
+                .as("and it really is gone - the declaration replays, the value does not")
+                .isNull();
+    }
+
+    @Then("an error names the path that is not on the classpath")
+    public void anErrorNamesThePathThatIsNotOnTheClasspath() {
+        Outcome.ClasspathRemovalRefused refused =
+                fixture.lastOutcomeOfType(Outcome.ClasspathRemovalRefused.class);
+        assertThat(refused.path()).contains(entry.getFileName().toString());
+        assertThat(refused.reason()).isNotBlank();
+        assertThat(refused.broken()).isEmpty();
+    }
+
+    private void snapshotBeforeRemoval() {
+        definitionsBeforeRemoval = activeDefinitions();
+        factCountBeforeRemoval = fixture.factCount();
+    }
+
+    /** Every active snippet as {@code id:text}, read through the shell's own store. */
+    private List<String> activeDefinitions() {
+        return fixture.shell().snippetStore().all().stream()
+                .filter(snippet -> snippet.status()
+                        == dev.kierat.drlshell.definitions.SnippetStatus.ACTIVE)
+                .map(snippet -> snippet.id().value() + ":" + snippet.verbatimSource())
+                .toList();
+    }
+
     // ----------------------------------------------------------------------------------- helpers
 
     private String resolvedEntry() {

@@ -77,6 +77,22 @@ public class TabCompletionSteps {
         Files.writeString(sandboxDir.resolve(fileName), "");
     }
 
+    @Given("the completion sandbox directory is on the session classpath")
+    public void theSandboxDirectoryIsOnTheSessionClasspath() {
+        fixture.submit("/classpath add " + sandboxDir);
+        assertThat(fixture.lastOutcome()).isInstanceOf(Outcome.ClasspathExtended.class);
+    }
+
+    /**
+     * {@code /classpath remove} completes from the entries the session actually carries, never
+     * from the filesystem: an offer the command could only refuse is worse than no offer.
+     */
+    @Then("the sandbox directory is offered as a removable entry")
+    public void theSandboxDirectoryIsOfferedAsARemovableEntry() {
+        assertThat(candidates.stream().map(Candidate::value))
+                .contains(sandboxDir.toAbsolutePath().normalize().toString());
+    }
+
     @When("I press Tab after typing {string}")
     public void iPressTabAfterTyping(String typedSoFar) {
         String line = typedSoFar.replace("<dir>", sandboxDir.toString());

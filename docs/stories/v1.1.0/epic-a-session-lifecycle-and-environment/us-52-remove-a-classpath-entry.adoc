@@ -119,8 +119,75 @@ lists and asks when a removal costs facts (`US-27`, `D-21`), and this is the sam
   authorises losing facts. It does not authorise breaking a definition, which is refused either
   way - the same limit `US-27`'s own amendment note records.
 
+== Implementation notes
+
+=== What shipped
+
+`/classpath remove <path> [--force]`. `SessionClassLoader.without(entry)` builds the candidate
+loader; `RuleBase.probeWith` proves the narrower classpath against every current resource before
+anything live is touched; `RuleBase.rebuiltOn` replays every resource under its own path into a
+fresh rule base on the narrowed classpath; `Shell.removeClasspathEntry` closes the old rule base
+rather than dropping it (`C-21`) and resets `FactHandleRegistry`. The costs are reported on
+`Outcome.ClasspathRemoved`; a refusal is `Outcome.ClasspathRemovalRefused`.
+
+=== The two measurements, taken before any of it was written
+
+Both are pinned in `ClasspathRemovalContractTest` and are engine assertions, not assertions
+about this code.
+
+*`probeWith` answers `Rejected` for a narrower candidate.* The design assumed this and the
+assumption was a claim, not a measurement: nothing in that method's body assumes the candidate is
+wider, and the measurement confirms it, naming the resource that can no longer compile - which is
+exactly what a refusal reports. Had it come back `Success`, the refusal path would have needed a
+different mechanism and this story would have been a size larger.
+
+*A fact carried into a freshly built rule base is accepted, counted, and matched by nothing.*
+`C-14` and `C-3` said so and the confirm-and-retract design rests on it entirely, so it is
+asserted rather than assumed: the insert does not throw, `getFactCount()` reports it, and
+`fireAllRules()` fires zero. The silence is the whole reason the facts are named up front.
+
+=== A third constraint, found while building it
+
+`C-26`: a `KieBuilder` whose `buildAll()` failed installs no `KieModule`, so `newKieContainer`
+throws a raw `RuntimeException("Cannot find KieModule: ...")` instead of answering with an empty
+container. The first draft of the replaying constructor read the build's `Results` and then built
+the container; the container call threw first. It now wraps the whole sequence, closes the
+classloader it opened, and lets `rebuiltOn` answer empty.
+
+=== Decisions, and what each cost
+
+*Snippet ids survive, because resources are replayed and no snippet is re-recorded.* The
+milestone plan called this the author's own call and recommended it; taken. `RuleBase`'s own
+`currentContent` is keyed by resource path and the path carries the id, so the replay is a
+straight map copy and `SnippetStore` is never consulted. The acceptance step
+"every definition is still active, with its snippet id and its verbatim text unchanged" is what
+fails the moment anyone reaches for `SnippetStore.reinstall`, which renumbers.
+
+*The refusal is its own outcome.* `ClasspathRejected` carries the right payload and the wrong
+words - it says "Cannot add" and points at `/reset` as the way to take an entry anyway, neither
+of which is true here - so widening it would have changed what an existing output means
+(`P-11`).
+
+*The costs are reported in two places.* The fact warning reuses `ConfirmationRequired` exactly as
+`/drop` does, unchanged. The lost global value is reported on completion, which is what the fifth
+scenario asks for: the declaration is a snippet and replays, the value is session state and does
+not.
+
+*Tab completion for `remove` reads the session classpath, not the filesystem.* An offer the
+command could only refuse is worse than no offer, so `Shell.classpathEntries()` is the source -
+a read-only accessor, like every other one the completer uses.
+
+=== What the acceptance suite learned about its own harness
+
+The third scenario asserts the entry is still there *while the confirmation is open*, and that
+assertion cannot be made through `/classpath`: `Shell` resolves a pending question with the next
+line typed (`D-21`), so submitting any command at all - including a read-only one - answers the
+question instead of observing the state. That one step reads the classloader directly and says
+why.
+
 == Status
 
-Specified, not implemented. Appendix A carries the new form of the command. Acceptance coverage
-is transcribed into `extend-classpath.feature` when it ships - the file that already holds
-`US-04`'s scenarios and the fixture that adds a real entry.
+*Shipped, 1.1.0.* Six scenarios in `extend-classpath.feature`, one in `tab-completion.feature`,
+unit coverage in `ShellTest`, `RuleBaseTest`, `SessionClassLoaderTest` and both renderer tests,
+and the engine measurements in `ClasspathRemovalContractTest`. `D-11` is corrected in place and
+open question 8 is closed.

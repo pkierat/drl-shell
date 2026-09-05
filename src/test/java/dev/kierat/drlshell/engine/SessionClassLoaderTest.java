@@ -75,4 +75,47 @@ class SessionClassLoaderTest {
             assertThat(loader.entries()).isEmpty();
         }
     }
+
+    @Test
+    @DisplayName("without(entry) builds a candidate carrying every other entry, in resolution "
+            + "order, and leaves the receiver exactly as it was")
+    void withoutBuildsANarrowerCandidateAndLeavesTheReceiverAlone(@TempDir Path temp) throws Exception {
+        Path first = Files.createDirectory(temp.resolve("first"));
+        Path second = Files.createDirectory(temp.resolve("second"));
+        Path third = Files.createDirectory(temp.resolve("third"));
+
+        try (SessionClassLoader loader = new SessionClassLoader(getClass().getClassLoader())) {
+            loader.append(first);
+            loader.append(second);
+            loader.append(third);
+
+            try (java.net.URLClassLoader candidate = loader.without(second)) {
+                assertThat(Arrays.stream(candidate.getURLs()).map(URL::toString))
+                        .as("order is preserved and only the named entry is gone")
+                        .hasSize(2)
+                        .allSatisfy(url -> assertThat(url).doesNotContain("/second"));
+                assertThat(candidate.getParent()).isEqualTo(loader.getParent());
+            }
+
+            assertThat(loader.entries())
+                    .as("a candidate is a question, never a mutation - C-18 means the live "
+                            + "loader cannot give an entry back, so nothing here tries")
+                    .hasSize(3);
+        }
+    }
+
+    @Test
+    @DisplayName("without(entry) resolves its argument the same way append and contains do, so a "
+            + "relative or unnormalized path names the same entry")
+    void withoutResolvesItsArgumentLikeAppendDoes(@TempDir Path temp) throws Exception {
+        Path only = Files.createDirectory(temp.resolve("only"));
+
+        try (SessionClassLoader loader = new SessionClassLoader(getClass().getClassLoader())) {
+            loader.append(only);
+
+            try (java.net.URLClassLoader candidate = loader.without(only.resolve("..").resolve("only"))) {
+                assertThat(candidate.getURLs()).isEmpty();
+            }
+        }
+    }
 }

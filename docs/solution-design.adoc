@@ -3116,6 +3116,26 @@ removed from a line the engine had drawn a caret under, the caret is dropped rat
 since after the edit it can no longer honestly claim a position.
 ====
 
+[#c26]
+=== C-26 A failed build leaves no `KieModule`, so there is no container to inspect
+
+Measured while building `US-52`'s replay primitive (M15), and pinned by
+`ClasspathRemovalContractTest`.
+
+A `KieBuilder` whose `buildAll()` reported errors installs *nothing* in the `KieRepository`. The
+errors are visible on the documented channel - `getResults().getMessages(ERROR)` - but the very
+next call, `newKieContainer(releaseId)`, throws a raw
+`RuntimeException("Cannot find KieModule: <gav>")` rather than answering with an empty or partial
+container.
+
+*Why it matters.* Every other build path in this shell reads a `Results` and decides; this one
+cannot, because the failure arrives as a throw from a call that looks like plumbing. It is why
+`RuleBase`'s replaying constructor wraps append-write-build-containerize in a single `try`, closes
+the classloader it opened on the way out, and lets `rebuiltOn` turn the throw into an empty
+answer. It is *not* a second error channel in `<<c5>>`'s sense: there is no promotion here, and
+nothing to compensate. A caller that has already probed the same content against the same
+classloader should never reach it, which is why the log line at that site says so.
+
 [#d11]
 === D-11 A single append-only session classloader
 
@@ -3130,9 +3150,17 @@ engine's `DefaultInternalTypesClassLoader`, and an application-level `URLClassLo
 cannot load them - verified. Declared types are protected instead by <<d13>>, which keeps
 their resource from being rebuilt. The decision stands; only the reason does.
 
-*Cost:* an entry cannot be removed and a recompiled class on disk is not picked up.
-`/reset` is the documented escape hatch. If that proves too blunt, the reload variant is in
-<<open>>.
+*Cost:* an entry cannot be removed from a live loader, and a recompiled class on disk is not
+picked up. `/reset` is the documented escape hatch.
+
+*Correction in place, 1.1.0 (`US-52`).* "An entry cannot be removed" was true of the loader and
+was allowed to stand as though it were true of the shell. It is not, any more: append-only holds
+*within a rule-base generation*, and `/classpath remove` replaces the generation - a fresh
+`SessionClassLoader` carrying every other entry, a fresh `RuleBase`, and every current resource
+replayed into it by `RuleBase.rebuiltOn`. <<c18>> survives intact and is the reason this shape is
+the only one available: an entry appended to a *live* loader still cannot be withdrawn from it,
+which is exactly why a removal cannot be a subtraction. The sentence that used to send a reader
+to the reload variant in <<open>> is gone with it; open question 8 is closed.
 
 *A third cost, added M4 (<<c18>>).* An appended entry can invalidate resources that had
 already built - a rival class on the appended path stops the author's own `declare` and the
@@ -3954,7 +3982,20 @@ spike.
   classloader with every definition replayed - `<<c18>>`'s append-only classloader means there is
   no subtraction to perform - and `<<c14>>`'s regenerated declared-type classes mean live facts
   cannot cross it by reference, so the facts are named, confirmed or `--force`d, and retracted.
-  Not yet implemented; the entry closes when it ships.
++
+*Closed, 1.1.0.* `US-52` shipped. `RuleBase.rebuiltOn` replays every resource under its own path
+  into a rule base built on `SessionClassLoader.without(entry)`, so no snippet id moves -
+  `SnippetStore` is not consulted at all, and reaching for its own `reinstall`, which renumbers,
+  is the mistake this design exists to avoid. `ClasspathCommand` proves the narrower classpath
+  against every current resource with `probeWith` first, so a refusal touches nothing; facts and
+  assigned global values are read while the old rule base still stands (`<<c16>>`) and reported
+  on `Outcome.ClasspathRemoved`; `FactHandleRegistry` is reset, because a handle from the
+  discarded session is `null` to one call and fatal to another (`<<c21>>`). `<<d11>>` carries the
+  correction in place. Two measurements were taken before any of it was written, and are pinned
+  in `ClasspathRemovalContractTest`: `probeWith` answers `Rejected` for a *narrower* candidate
+  (nothing in it assumed the candidate was wider), and a fact carried into a freshly built rule
+  base is accepted, counted, and matched by nothing - silently, exactly as `<<c3>>` says. A third
+  fell out of building it: `<<c26>>`.
 
 | 9
 | *Carried into v2 (M7).* Whether the phase-2 error channel has cases beyond the single one in

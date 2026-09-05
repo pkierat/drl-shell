@@ -34,7 +34,11 @@ import dev.kierat.drlshell.Outcome;
  * {@link Outcome.EditAbandoned} (US-51) is another: {@code kind} already tells an abandoned edit
  * apart from an unchanged one, which is the distinction a consumer would act on, and the exit
  * status itself is in {@code message}. A structured {@code exitStatus} field would be a shape
- * frozen for nobody - revisit if a story asks.
+ * frozen for nobody - revisit if a story asks. {@link Outcome.ClasspathRemoved} and
+ * {@link Outcome.ClasspathRemovalRefused} (US-52) are two more: {@code ok} already separates a
+ * completed removal from a refused one, and the retracted facts, the lost global values and the
+ * dependent snippets are all in {@code message} - the same standing {@code ClasspathExtended}
+ * and {@code ClasspathRejected} have had since US-04.
  *
  * <p>Hand-written, not Jackson: the value tree this class ever produces is a fixed set of JDK
  * types (an ordered map, a list, a string, a boolean, an integer, or {@code null}), so a

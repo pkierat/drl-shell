@@ -944,6 +944,53 @@ public sealed interface Outcome {
             implements Outcome {}
 
     /**
+     * {@code /classpath remove <path> [--force]}: the entry is gone and the rule base was
+     * rebuilt on the narrower classpath (US-52). Carries what the rebuild cost, because a
+     * removal is a generation replacement rather than a subtraction: {@code retracted} is every
+     * fact working memory held (a fresh rule base regenerates every declared type's class,
+     * {@code C-14}, so a carried-over fact would match nothing and say nothing about it,
+     * {@code C-3}), and {@code globalsWhoseValueWasLost} names every global that still stands as
+     * a declaration but whose assigned value did not survive - {@code /global} sets those
+     * through {@code KieSession.setGlobal}, which is session state and not a definition.
+     * {@code rules} and {@code queries} are what came through unchanged, so the report says what
+     * survived as well as what did not.
+     *
+     * <p>Its own cost on its own outcome, the shape {@link SessionReset} already uses for
+     * {@code /reset}'s dropped entries - never a wrapper, which is for stating an extra fact
+     * about <em>another</em> command's outcome.
+     */
+    record ClasspathRemoved(String resolvedPath, List<FactRow> retracted,
+            List<String> globalsWhoseValueWasLost, int rules, int queries) implements Outcome {
+        public ClasspathRemoved {
+            retracted = List.copyOf(retracted);
+            globalsWhoseValueWasLost = List.copyOf(globalsWhoseValueWasLost);
+        }
+    }
+
+    /**
+     * {@code /classpath remove <path>}: the removal did not happen, and nothing was touched.
+     * Two causes, both of which leave the session exactly as it was: the entry is not on the
+     * classpath at all, or a definition needs it - proved by rebuilding every current resource
+     * against the narrower classpath in a candidate rule base ({@code RuleBase.probeWith}),
+     * which creates no container and promotes nothing. {@code broken} names each dependent
+     * definition and its snippet id, exactly as {@link ClasspathRejected} does for the opposite
+     * operation.
+     *
+     * <p>A sibling of {@link ClasspathRejected} rather than a reuse of it: that record's
+     * rendering says "Cannot add" and points at {@code /reset} as the way to take an entry
+     * anyway, and neither is true here ({@code P-11}).
+     */
+    record ClasspathRemovalRefused(String path, String reason, List<BrokenSnippet> broken)
+            implements Outcome {
+        public ClasspathRemovalRefused {
+            broken = List.copyOf(broken);
+        }
+        @Override public boolean isFailure() {
+            return true;
+        }
+    }
+
+    /**
      * A classpath entry refused - one shape for both refusals, because the outcome is
      * identical: nothing changed. {@code reason} carries the plain cause (the path does not
      * exist, it is already on the classpath, it would break what already built); {@code

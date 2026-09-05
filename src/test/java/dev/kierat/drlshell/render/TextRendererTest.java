@@ -1859,6 +1859,71 @@ class TextRendererTest {
     }
 
     @Nested
+    @DisplayName("ClasspathRemoved / ClasspathRemovalRefused (US-52)")
+    class ClasspathRemovalRendering {
+
+        private static final Outcome.FactRow PERSON = new Outcome.FactRow(1, "Person",
+                List.of(new Outcome.FieldValue("age", "40")));
+
+        @Test
+        @DisplayName("a removal that cost nothing is a plain confirmation, suppressible by --quiet")
+        void aCostlessRemovalIsAConfirmation() {
+            Outcome.ClasspathRemoved removed =
+                    new Outcome.ClasspathRemoved("/tmp/unused", List.of(), List.of(), 2, 1);
+
+            assertThat(TextRenderer.render(removed, PLAIN).orElseThrow())
+                    .contains("Removed: /tmp/unused")
+                    .contains("every snippet id unchanged");
+            assertThat(TextRenderer.render(removed,
+                    new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH))).isEmpty();
+        }
+
+        @Test
+        @DisplayName("a removal that cost facts names them with their values, and --quiet does "
+                + "not suppress it - the same split FileLoaded and SessionReset already use")
+        void aRemovalThatCostFactsIsNeverSuppressed() {
+            Outcome.ClasspathRemoved removed =
+                    new Outcome.ClasspathRemoved("/tmp/unused", List.of(PERSON), List.of(), 0, 0);
+
+            assertThat(TextRenderer.render(removed,
+                    new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH)).orElseThrow())
+                    .contains("1 fact(s) retracted")
+                    .contains("fact ids restart at $1")
+                    .contains("Person")
+                    .contains("40");
+        }
+
+        @Test
+        @DisplayName("a lost global value is named, and the global is not claimed to be gone")
+        void aLostGlobalValueIsNamed() {
+            Outcome.ClasspathRemoved removed = new Outcome.ClasspathRemoved(
+                    "/tmp/unused", List.of(), List.of("greeting"), 0, 0);
+
+            assertThat(TextRenderer.render(removed, PLAIN).orElseThrow())
+                    .contains("still declared")
+                    .contains("greeting");
+        }
+
+        @Test
+        @DisplayName("a refusal never borrows the add path's wording: it does not say 'Cannot "
+                + "add', and it does not point at /reset, which would not help here")
+        void aRefusalHasItsOwnWording() {
+            Outcome.ClasspathRemovalRefused refused = new Outcome.ClasspathRemovalRefused(
+                    "/tmp/orders", "definitions in this session need it",
+                    List.of(new Outcome.BrokenSnippet(3, "orders", List.of("Unable to resolve Order"))));
+
+            String rendered = TextRenderer.render(refused, PLAIN).orElseThrow();
+
+            assertThat(rendered)
+                    .contains("Cannot remove /tmp/orders")
+                    .contains("snippet 3 (orders)")
+                    .contains("Unable to resolve Order")
+                    .doesNotContain("Cannot add")
+                    .doesNotContain("/reset");
+        }
+    }
+
+    @Nested
     @DisplayName("EditAbandoned")
     class EditAbandonedRendering {
 

@@ -22,6 +22,7 @@ import org.kie.api.runtime.rule.FactHandle;
 import dev.kierat.drlshell.command.CommandRegistry;
 import dev.kierat.drlshell.command.ShellCommand;
 import dev.kierat.drlshell.definitions.SnippetKind;
+import dev.kierat.drlshell.fixtures.CompiledClasses;
 import dev.kierat.drlshell.definitions.SnippetStatus;
 import dev.kierat.drlshell.render.TextRenderer;
 
@@ -5429,4 +5430,107 @@ class ShellTest {
         }
     }
 
+    @Nested
+    @DisplayName("/classpath remove (US-52)")
+    class ClasspathRemoval {
+
+        @TempDir
+        Path tempDir;
+
+        @Test
+        @DisplayName("a refusal touches nothing: the entry, every snippet id and its text, every "
+                + "fact handle and working memory are all exactly what they were (P-6)")
+        void aRefusalTouchesNothing() {
+            Path classes = CompiledClasses.intoDirectory(tempDir, "com.acme.Order", """
+                    package com.acme;
+                    public class Order { }
+                    """);
+            shell.execute("/classpath add " + classes);
+            shell.execute("declare Person age : int end");
+            shell.execute("""
+                    rule "orders"
+                    when com.acme.Order()
+                    then
+                    end
+                    """.stripTrailing());
+            shell.execute("/insert Person(age = 40)");
+
+            List<String> snippetsBefore = shell.snippetStore().all().stream()
+                    .map(s -> s.id().value() + ":" + s.verbatimSource())
+                    .toList();
+            long factsBefore = shell.ruleBase().session().getFactCount();
+            List<Outcome.FactRow> rowsBefore = shell.allFactRows();
+
+            Outcome outcome = shell.execute("/classpath remove " + classes + " --force").orElseThrow();
+
+            assertThat(outcome).isInstanceOfSatisfying(Outcome.ClasspathRemovalRefused.class,
+                    refused -> assertThat(refused.broken())
+                            .as("the compiler's refusal is the dependency check (D-20)")
+                            .isNotEmpty());
+            assertThat(shell.classpathEntries()).contains(classes.toAbsolutePath().normalize().toString());
+            assertThat(shell.snippetStore().all().stream()
+                    .map(s -> s.id().value() + ":" + s.verbatimSource()).toList())
+                    .isEqualTo(snippetsBefore);
+            assertThat(shell.ruleBase().session().getFactCount()).isEqualTo(factsBefore);
+            assertThat(shell.allFactRows())
+                    .as("the same handles, still resolvable - nothing was rebuilt")
+                    .isEqualTo(rowsBefore);
+        }
+
+        @Test
+        @DisplayName("--force authorises losing facts and never authorises breaking a definition "
+                + "- the probe runs either way")
+        void forceSkipsTheConfirmationNeverTheProbe() {
+            Path classes = CompiledClasses.intoDirectory(tempDir, "com.acme.Order", """
+                    package com.acme;
+                    public class Order { }
+                    """);
+            shell.execute("/classpath add " + classes);
+            shell.execute("""
+                    rule "orders"
+                    when com.acme.Order()
+                    then
+                    end
+                    """.stripTrailing());
+
+            assertThat(shell.execute("/classpath remove " + classes + " --force").orElseThrow())
+                    .as("no facts to lose, so --force has nothing to skip - and it is still refused")
+                    .isInstanceOf(Outcome.ClasspathRemovalRefused.class);
+        }
+
+        @Test
+        @DisplayName("a completed removal keeps every snippet id and its verbatim text, and "
+                + "restarts fact ids at $1 because the session was discarded (C-21)")
+        void aCompletedRemovalKeepsIdsAndRestartsFactHandles() throws Exception {
+            Path unused = Files.createDirectory(tempDir.resolve("unused"));
+            shell.execute("/classpath add " + unused);
+            shell.execute("declare Person age : int end");
+            shell.execute("/insert Person(age = 40)");
+
+            List<String> snippetsBefore = shell.snippetStore().all().stream()
+                    .map(s -> s.id().value() + ":" + s.verbatimSource())
+                    .toList();
+
+            Outcome outcome = shell.execute("/classpath remove " + unused + " --force").orElseThrow();
+
+            assertThat(outcome).isInstanceOfSatisfying(Outcome.ClasspathRemoved.class, removed -> {
+                assertThat(removed.retracted()).hasSize(1);
+                assertThat(removed.retracted().getFirst().fields())
+                        .as("read while the old rule base was still standing (C-16)")
+                        .isNotEmpty();
+            });
+            assertThat(shell.classpathEntries()).isEmpty();
+            assertThat(shell.snippetStore().all().stream()
+                    .map(s -> s.id().value() + ":" + s.verbatimSource()).toList())
+                    .as("no snippet was re-recorded - resources were replayed under their own paths")
+                    .isEqualTo(snippetsBefore);
+            assertThat(shell.factType("Person")).as("and the definitions still work").isNotNull();
+
+            shell.execute("/insert Person(age = 41)");
+            assertThat(shell.allFactRows())
+                    .as("fact ids restart at $1: a handle from the discarded session is unusable")
+                    .singleElement()
+                    .satisfies(row -> assertThat(row.handleId()).isEqualTo(1));
+        }
+    }
 }

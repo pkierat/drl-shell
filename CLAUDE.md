@@ -54,8 +54,13 @@ whether the editor's exit code should abandon an edit. **Both are now decided an
 under `docs/stories/v1.1.0/`: `US-50` — a vanished or unreadable classpath entry is dropped,
 named on `/reset`'s own outcome, and the reset still completes — and `US-51`, where an editor
 exiting non-zero abandons the edit (`EditResult.Abandoned`, `Outcome.EditAbandoned`), nothing is
-submitted, and the status is reported. Still **specified but not implemented**: `US-52`
-(`/classpath remove`) and `US-53` (a diagnostic caret), both `Could`. Each remaining story has a
+submitted, and the status is reported. `US-52` (`/classpath remove`) has since shipped
+too — a removal is a **generation replacement, not a subtraction**: the session classloader stays
+append-only *within* a generation (`C-18`), so `/classpath remove` probes a narrower classpath,
+then rebuilds the rule base on it with every resource replayed under its own path, which is what
+keeps every snippet id addressing what it addressed. Live facts cannot cross that boundary
+(`C-14`, `C-3`), so they are named, confirmed or `--force`d, and retracted. Still **specified but
+not implemented**: `US-53` (a diagnostic caret), `Could`. Each remaining story has a
 task plan under `docs/tasks/M15/`, which also records the milestone's own decisions; candidate
 work beyond them is in `docs/next-release-proposal.adoc`, which is a proposal and binds
 nothing.
@@ -225,6 +230,18 @@ it bites:
   `RuleBase.hasAgendaGroupAttribute`/`checkExtendsClause` (`C-7`) both scan
   `RuleBase.maskCommentsAndLiterals`'s masked view now, a deliberately independent copy of
   `InputClassifier`'s own masking algorithm.
+- **Removing a classpath entry is a generation replacement, never a subtraction** (`US-52`,
+  `C-18`). `SessionClassLoader` is append-only *within* a rule-base generation, so
+  `/classpath remove` builds a candidate loader (`without(entry)`), proves every current resource
+  still compiles against it (`probeWith` — the compiler's refusal *is* the dependency check,
+  `D-20`), and only then calls `RuleBase.rebuiltOn`, which replays `currentContent` by path so no
+  snippet id moves. **Never reach for `SnippetStore.reinstall` here** — it renumbers, which is
+  right where a resource genuinely moved and wrong where only the classloader changed. Facts and
+  assigned global values are read *before* the swap (`C-16`) and reported, never carried.
+- **A failed `buildAll()` leaves no `KieModule`, so `newKieContainer` throws** (`C-26`) rather
+  than answering with an empty container — the errors are on the documented `Results` channel,
+  but the container call is what fails first. Any new build-then-containerize path needs the
+  whole sequence in one `try`, not a `Results` check followed by a container.
 - **A stale fact handle cannot be retracted** (`C-13`). After a `declare` is replaced,
   `delete(handle)` against a fact of that type returns normally and does nothing. Resolved for
   real callers by `US-14`: `Shell.submitDeclaration` now collects, renders and retracts every

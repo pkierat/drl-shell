@@ -10,6 +10,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 import dev.kierat.drlshell.Outcome;
@@ -22,8 +24,8 @@ import dev.kierat.drlshell.engine.RuleBase;
 import dev.kierat.drlshell.engine.RuleBaseInspector;
 
 /**
- * {@code /classpath [add <path>]}: the one command that can extend what the session is able to
- * compile against.
+ * {@code /classpath [add <path> | remove <path> [--force]]}: the one command that can change what
+ * the session is able to compile against.
  *
  * <h2>Try, then append - and why it cannot be the other way round</h2>
  *
@@ -42,6 +44,23 @@ import dev.kierat.drlshell.engine.RuleBaseInspector;
  * <p>Two alternatives were considered and rejected: appending unconditionally and quarantining
  * the casualties under a fourth snippet status, or swapping the whole session onto a new
  * classloader on every append.
+ *
+ * <h2>Removal is not the opposite of an add</h2>
+ *
+ * An entry cannot be withdrawn from the live classloader at all, so {@code remove} (US-52)
+ * replaces the whole rule-base generation: a fresh loader carrying every other entry, a fresh
+ * rule base, every current resource replayed into it under its own path so no snippet id moves.
+ *
+ * <p>That has a price the author has to authorise, because the engine leaves no third option: a
+ * rebuild regenerates every declared type's class ({@code C-14}), so every live fact stops
+ * matching - <em>silently</em> ({@code C-3}). Facts are therefore listed and confirmed before
+ * the swap, the way {@code /drop} already lists what a dropped type costs, and their values are
+ * read while the old rule base is still standing ({@code C-16}). An assigned global value goes
+ * the same way and is reported for the same reason.
+ *
+ * <p>The same try-then-act ordering as an add, for the same reason: the narrower classpath is
+ * proved against every current resource in a candidate rule base first, and a refusal touches
+ * nothing. {@code --force} authorises losing facts; it never authorises breaking a definition.
  */
 final class ClasspathCommand implements ShellCommand {
 
@@ -50,11 +69,19 @@ final class ClasspathCommand implements ShellCommand {
     private final Supplier<RuleBase> ruleBaseSupplier;
     private final RuleBaseInspector inspector;
     private final SnippetStore snippetStore;
+    private final Supplier<List<Outcome.FactRow>> allFactRows;
+    private final Supplier<List<String>> globalsHoldingAValue;
+    private final Predicate<Path> removeEntry;
+    private final Consumer<Supplier<Outcome>> requestConfirmation;
 
     ClasspathCommand(Shell shell) {
         this.ruleBaseSupplier = shell::ruleBase;
         this.inspector = shell.ruleBaseInspector();
         this.snippetStore = shell.snippetStore();
+        this.allFactRows = shell::allFactRows;
+        this.globalsHoldingAValue = shell::globalsHoldingAValue;
+        this.removeEntry = shell::removeClasspathEntry;
+        this.requestConfirmation = shell::requestConfirmation;
     }
 
     @Override
@@ -64,12 +91,12 @@ final class ClasspathCommand implements ShellCommand {
 
     @Override
     public String syntax() {
-        return "/classpath [add <path>]";
+        return "/classpath [add <path> | remove <path> [--force]]";
     }
 
     @Override
     public String help() {
-        return "Show the session classpath, or add a directory or JAR of compiled classes to it.";
+        return "Show the session classpath, or add or remove a directory or JAR of compiled classes.";
     }
 
     @Override
@@ -88,15 +115,90 @@ final class ClasspathCommand implements ShellCommand {
         if (trimmed.isEmpty()) {
             return new Outcome.ClasspathListed(ruleBase().classLoader().entries());
         }
-        if (trimmed.equals("add")) {
-            return new Outcome.NoOp("/classpath add needs a path - " + example());
+        if (trimmed.equals("add") || trimmed.equals("remove")) {
+            return new Outcome.NoOp("/classpath " + trimmed + " needs a path - " + example());
         }
         if (trimmed.startsWith("add ")) {
             return add(trimmed.substring("add ".length()).strip());
         }
+        if (trimmed.startsWith("remove ")) {
+            return remove(trimmed.substring("remove ".length()).strip());
+        }
         // Name what was given rather than guess what was meant.
         return new Outcome.NoOp("'" + trimmed + "' is not a recognized /classpath argument - "
-                + "expected nothing, or 'add <path>'");
+                + "expected nothing, 'add <path>', or 'remove <path> [--force]'");
+    }
+
+    /**
+     * The same {@code --force} parse {@code DropCommand} performs, in both the positions its own
+     * advertised syntax allows.
+     */
+    private Outcome remove(String rawArguments) {
+        String trimmed = rawArguments;
+        boolean force = false;
+        if (trimmed.startsWith("--force")) {
+            force = true;
+            trimmed = trimmed.substring("--force".length()).strip();
+        } else if (trimmed.endsWith(" --force")) {
+            force = true;
+            trimmed = trimmed.substring(0, trimmed.length() - " --force".length()).strip();
+        }
+        if (trimmed.isEmpty()) {
+            return new Outcome.NoOp("/classpath remove needs a path - /classpath remove ./target/classes");
+        }
+
+        Path entry;
+        try {
+            entry = Path.of(trimmed).toAbsolutePath().normalize();
+        } catch (InvalidPathException e) {
+            return new Outcome.ClasspathRemovalRefused(trimmed, "not a usable path", List.of());
+        }
+        if (!ruleBase().classLoader().contains(entry)) {
+            return new Outcome.ClasspathRemovalRefused(
+                    entry.toString(), "not on the session classpath", List.of());
+        }
+
+        // Nothing below this line touches the live session unless the narrower classpath was
+        // proved harmless first. A refusal must leave the entry, the definitions and working
+        // memory exactly as they were, which is what building against a candidate - no
+        // container, nothing promoted - is for.
+        try (URLClassLoader candidate = ruleBase().classLoader().without(entry)) {
+            RuleBase.BuildResult probe = ruleBase().probeWith(candidate);
+            if (probe instanceof RuleBase.BuildResult.Rejected(var failures)) {
+                return new Outcome.ClasspathRemovalRefused(entry.toString(),
+                        "definitions in this session need it",
+                        brokenSnippets(failures));
+            }
+        } catch (IOException e) {
+            return new Outcome.ClasspathRemovalRefused(
+                    entry.toString(), "could not be examined: " + e.getMessage(), List.of());
+        }
+
+        // Read while the old rule base still stands, and read again inside the deferred action
+        // for the same reason - what is shown at the prompt is what will be lost, and between
+        // the question and the answer the author may have inserted or retracted facts.
+        List<Outcome.FactRow> facts = allFactRows.get();
+        if (facts.isEmpty() || force) {
+            return finishRemoval(entry);
+        }
+        requestConfirmation.accept(() -> finishRemoval(entry));
+        return new Outcome.ConfirmationRequired("remove classpath entry " + entry, facts);
+    }
+
+    private Outcome finishRemoval(Path entry) {
+        List<Outcome.FactRow> retracted = allFactRows.get();
+        List<String> lostGlobals = globalsHoldingAValue.get();
+
+        if (!removeEntry.test(entry)) {
+            // C-26's own shape reaching a caller: the probe passed and the replay still would
+            // not build, so nothing was swapped and the session is the one that was already
+            // working. Reported rather than swallowed - the author asked for something that did
+            // not happen.
+            return new Outcome.ClasspathRemovalRefused(entry.toString(),
+                    "the session could not be rebuilt without it", List.of());
+        }
+        return new Outcome.ClasspathRemoved(entry.toString(), retracted, lostGlobals,
+                inspector.rules().size(), inspector.counts().queries());
     }
 
     private Outcome add(String rawPath) {

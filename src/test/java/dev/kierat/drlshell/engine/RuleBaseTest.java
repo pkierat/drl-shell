@@ -1290,4 +1290,94 @@ class RuleBaseTest {
                     .anySatisfy(g -> assertThat(g.toString()).contains("java.util.List"));
         }
     }
+
+    @Nested
+    @DisplayName("rebuiltOn - the generation replacement /classpath remove needs (US-52)")
+    class RebuiltOn {
+
+        @Test
+        @DisplayName("every resource is replayed under its own path, so every definition is "
+                + "still there and every snippet id still addresses what it addressed")
+        void replaysEveryResourceUnderItsOwnPath() {
+            ruleBase = new RuleBase();
+            ruleBase.add("src/main/resources/shell/snippet-1.drl", DECLARE_PERSON);
+            ruleBase.add("src/main/resources/shell/snippet-2.drl", """
+                    package shell;
+                    rule "adult"
+                    when Person(age >= 18)
+                    then
+                    end
+                    """);
+            ruleBase.add("src/main/resources/shell/snippet-3.drl", """
+                    package shell;
+                    query "everyone"
+                        $p : Person()
+                    end
+                    """);
+
+            try (RuleBase rebuilt = RuleBase.rebuiltOn(ruleBase, List.of()).orElseThrow()) {
+                assertThat(rebuilt.factType("Person")).as("the declared type").isPresent();
+                assertThat(rebuilt.hasRule("adult")).as("the rule").isTrue();
+                assertThat(rebuilt.hasQuery("everyone")).as("the query").isTrue();
+                assertThat(rebuilt.probeWith(rebuilt.classLoader()))
+                        .as("and the replayed content builds cleanly on its own terms")
+                        .isInstanceOf(RuleBase.BuildResult.Success.class);
+            }
+        }
+
+        @Test
+        @DisplayName("the narrowed classpath is what the fresh rule base carries, and the source "
+                + "rule base is left untouched - a rebuild is not a mutation of the original")
+        void carriesTheNarrowedClasspathAndLeavesTheSourceAlone(@TempDir Path temp) {
+            Path keep = CompiledClasses.intoDirectory(temp, "kept",
+                    List.of(new CompiledClasses.Unit("com.acme.Kept", """
+                            package com.acme;
+                            public class Kept { }
+                            """)));
+            Path drop = CompiledClasses.intoDirectory(temp, "dropped",
+                    List.of(new CompiledClasses.Unit("com.acme.Dropped", """
+                            package com.acme;
+                            public class Dropped { }
+                            """)));
+
+            ruleBase = new RuleBase();
+            ruleBase.classLoader().append(keep);
+            ruleBase.classLoader().append(drop);
+
+            try (RuleBase rebuilt = RuleBase.rebuiltOn(ruleBase, List.of(keep)).orElseThrow()) {
+                assertThat(rebuilt.classLoader().entries()).containsExactly(keep.toString());
+                assertThat(ruleBase.classLoader().entries())
+                        .as("C-18: the live loader cannot give an entry back, and nothing here asks it to")
+                        .containsExactly(keep.toString(), drop.toString());
+            }
+        }
+
+        @Test
+        @DisplayName("a replay that cannot build answers empty rather than handing back a rule "
+                + "base that would answer for resources that are not there")
+        void aReplayThatCannotBuildAnswersEmpty(@TempDir Path temp) {
+            Path classes = CompiledClasses.intoDirectory(temp, "com.acme.Order", """
+                    package com.acme;
+                    public class Order { }
+                    """);
+
+            ruleBase = new RuleBase();
+            ruleBase.classLoader().append(classes);
+            ruleBase.add("src/main/resources/shell/snippet-1.drl", """
+                    package shell;
+                    import com.acme.Order;
+                    rule "orders"
+                    when Order()
+                    then
+                    end
+                    """);
+
+            assertThat(RuleBase.rebuiltOn(ruleBase, List.of()))
+                    .as("the entry the rule needs is gone, so the replay cannot compile")
+                    .isEmpty();
+            assertThat(ruleBase.hasRule("orders"))
+                    .as("and the caller still holds the rule base that works")
+                    .isTrue();
+        }
+    }
 }
