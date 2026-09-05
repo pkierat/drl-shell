@@ -135,15 +135,68 @@ merely expensive - it is unavailable exactly when the service is quiet.
 `--add-modules` on JDK 21 - `jdk.jdi` is in the default root module set - so a JDI connector adds
 no runtime dependency, which bears on <<q17>>.
 
-*Proposed, not yet decided:* structural reads only, and no breakpoints in any mode the shell
-ships. It is the only option that never holds a service thread, never depends on the service
-executing anything, and degrades to "cannot answer" rather than to "blocks" - which is the
-direction `US-42`'s fourth bullet points. The cost is that everything needing the target to run
-code becomes an `US-43` unavailable command, and the shell acquires a hard dependency on the
-internal field path above, which no compiler will check for it (<<q2>>). Awaiting the product
-half: is a connector that can never ask the service to execute anything the thing you want?
+[#q1-cooperative]
+==== Measured again, 2026-09-05: the cooperative variant
 
-*Status:* Open - measurement complete, decision outstanding.
+The first measurement answered "can the shell invoke against a service that knows nothing about
+it" - no. It did not answer "can a service that *cooperates* make invocation safe", which is a
+different question with a much better answer. Measured against a second target: every
+`KieSession` call funnelled through one executor thread, one unit of work every 50 ms, and a
+no-op `parkPoint()` method that thread reaches between units, with the session quiescent.
+
+* *A `MethodEntryRequest` is an invocation-legal suspension.* It needs no line-number
+  information, so the service-side contract is *a stable method*, not a stable line - the park
+  point can be a one-line no-op and does not oblige the service to be compiled with `-g`.
+* *Invocation at the park point works and is cheap.* `session.getFactCount()` and
+  `Person.toString()` returned `2` and `"Person( name=T21, age=21 )"`, holding the service
+  thread *1.5-11 ms* per request/response cycle (2.2 ms and 1.5 ms once warm). The service ran
+  887 units of work during the probe.
+* *Waiting for a park is bounded by the service's own traffic:* 6-56 ms here, against a 50 ms
+  task period. An idle service still never parks - the park point is reached by *work*, not by
+  time - so an idle-loop tick is part of what the service owes.
+* *A rule for any connector built this way, and it is worth a decision of its own:* resolve
+  everything expensive **before** parking the thread. The same cycle measured 46-57 ms when a
+  single `ReferenceType.instances()` heap query (43 ms on its own) sat inside the parked window,
+  and 1.5-11 ms with it hoisted out. The service pays for whatever the shell does while it holds
+  the park, so the parked window must contain invocations and nothing else.
+
+*Why the funnel, specifically, and not just a dedicated thread.* A service could give the shell
+its own always-parked thread, and invocation would work mechanically. It would not be *safe*:
+`KieSession` is not thread-safe, and invoking a session method on a thread that is not the
+session's owner, while the owner is mid-operation, is a data race with no diagnostic. The
+single-threaded funnel is what makes the parked thread the session's *only* user, so the session
+is quiescent by construction for exactly as long as the shell holds it. That property, not the
+breakpoint, is what makes the mode defensible.
+
+*Hazard, reasoned rather than measured - and worth its own spike before anything is built.*
+`invokeMethod` blocks until the invoked code returns, and `INVOKE_SINGLE_THREADED` leaves every
+other thread running: if the invoked code needs a monitor another thread holds, the call blocks,
+and JDI offers no timeout and no cancellation. A shell command could wedge the service thread
+indefinitely. Inside the funnel the session's own lock is uncontended, which is most of the
+protection; anything the connector invokes that reaches *beyond* the session does not have it.
+Not measured here, and it should be.
+
+*Proposed, not yet decided: two modes, named honestly at connect time.*
+
+. *Uncooperative target* - JDWP is open and nothing else is true. Structural reads only, no
+  invocation, no suspension. Everything needing the target to execute code is an `US-43`
+  unavailable command, and the shell carries the internal-field-path dependency measured above
+  with no compiler checking it (<<q2>>).
+. *Cooperative target* - the service funnels session access through one thread and exposes a
+  park point. Invocation is available at the park, blocking the service for single-digit
+  milliseconds per command, with an unbounded-block hazard the connector must be built against.
+
+*What the second mode costs, and it is not nothing:* it spends the original selling point.
+"Almost no changes on the service side" becomes a funnelled session, a stable park method, an
+idle tick, and an open debug port. At that price the comparison with a small HTTP endpoint is a
+real one - though not a settled one, because the park point is a single no-op method and the
+service implements *no operations at all*, where an endpoint means implementing and versioning
+every one of them. That is a genuine argument for JDI even against a cooperating service, and it
+belongs in <<q17>>.
+
+*Status:* Open - both measurements complete, decision outstanding. The open half is which of the
+two modes the shell ships, and whether the second is worth obliging a service to be built for
+it.
 
 [#q2]
 === Q-2 A consistent read or an unblocked service - which is the default?
