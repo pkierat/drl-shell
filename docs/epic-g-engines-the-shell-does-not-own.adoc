@@ -504,7 +504,27 @@ enforce it for real.
 it is holding? `US-42`'s second scenario - "it is refused, naming the flag that would permit it"
 - otherwise means two different things depending on what was attached.
 
-*Status:* Open.
+*Decided, 2026-09-05, with <<q9>>: the mode is chosen when the connection is made.* The shell
+asks read-only or read-write at connect time, or takes it as an option; the connector declares
+which modes it supports; and an attachment that can only be read-only says so rather than letting
+the author discover it at the first write.
+
+*Three things it obliges.*
+
+. *Read-only is honest effort, not a security boundary, and must never be described as one.*
+  At a park point a connector can invoke anything the target can run, so the enforcement lives
+  in the connector and in nothing else. <<q13>> is what makes that acceptable - this is aimed at
+  local and test environments - and `P-7` is why it has to be said out loud rather than implied
+  by a reassuring word.
+. *The mode is the authorisation; `--force` keeps its local meaning.* `--force` skips a
+  confirmation about losing facts (`D-21`, `US-27`). It is not, and must not become, a way out
+  of a read-only attachment. Two different things sharing a word, pinned here before someone
+  makes them one.
+. *`US-42`'s second scenario needs rewording.* "Naming the flag that would permit it" describes
+  a per-command flag that no longer exists in this design; what a refusal names is reconnecting
+  in read-write, if the connector even offers it.
+
+*Status:* Decided.
 
 [#q9]
 === Q-9 What does forcing a write mean against a live service, and who may do it?
@@ -515,7 +535,12 @@ but never fired over is matched *twice* by the first rule later added for it.
 *The question:* is a forced write a per-command flag, a mode declared once at connect time, or a
 capability the *server* grants? The third is the only one that can be enforced where the risk is.
 
-*Status:* Open.
+*Decided, 2026-09-05, with <<q8>>: a mode declared once at connect time,* out of the set the
+connector says it supports. The third option - the server granting a capability - is what a
+gRPC/HTTP connector can actually implement, and nothing here prevents it; over JDWP there is no
+server to grant anything, which is <<q8>>'s first obligation restated.
+
+*Status:* Decided.
 
 [#q10]
 === Q-10 What is the concurrency contract behind "must not block"?
@@ -527,7 +552,18 @@ own `fireAllRules`, so shell requests do block the service, briefly.
 session is busy" rule - and is that bound part of the SPI or each connector's own business?
 "Must not block" is not implementable as written; what replaces it?
 
-*Status:* Open.
+*Decided, 2026-09-05: settled by <<q1>>'s funnel requirement.* The contract is that the session
+has one user at a time, and the shell becomes that user for the length of a park - measured at
+*0.7-2.2 ms* per command, after a wait of *6.8-7.8 ms* for the park itself. "Must not block" is
+retired: it blocks, briefly and boundedly, and `US-42`'s own wording should say so rather than
+promise something the design cannot deliver.
+
+*What it still obliges, and this is new:* the *wait* needs a bound too. A park is reached by the
+service doing work, so a quiet service never offers one. The shell must time out waiting and
+report that the service is idle - a specific, true statement - rather than hanging on a command
+that looks like it is thinking.
+
+*Status:* Decided.
 
 [#q11]
 === Q-11 Does the deployment being targeted have a long-lived session to attach to?
@@ -537,7 +573,11 @@ A service that builds a `KieSession` per request has nothing to inspect between 
 *The question:* is a long-lived stateful session a precondition of the whole epic? If so it
 belongs in `US-42` as one, rather than being discovered by the first person who attaches.
 
-*Status:* Open.
+*Decided, 2026-09-05: stateful sessions only, and reaching one is the connector's job.* The SPI
+has no notion of a per-request session. A service that builds one per request is not attachable,
+and `US-42` carries that as a stated precondition rather than leaving it to be discovered.
+
+*Status:* Decided.
 
 == Packaging, discovery and attachment
 
@@ -555,7 +595,24 @@ not become the plugin mechanism by accident.
 
 *The question:* which of the two, and does `ShadedJarIT` grow a case for it?
 
-*Status:* Open.
+*Decided, 2026-09-05: a `--connector` option and a child classloader,* so the shaded jar keeps
+its `java -jar` launch and `ShadedJarIT` keeps guarding the artifact it guards today - with a
+case added for a connector on the option. Attaching is also available mid-session through a
+`/connect` command, rather than only at startup.
+
+*What `/connect` opens, and it is a real question rather than a detail:* if an attachment can
+arrive mid-session, the shell holds a local engine *and* an attachment at the same time. See
+<<q19>>.
+
+*And a feature that falls out of it,* recorded as a candidate story rather than smuggled in:
+copying an attached session's working memory - and its rules, queries and declarations where
+`sourceOf` is supported (<<q6>>) - into the local session, so a live service's state can be
+taken apart locally without touching it again. It shares its whole mechanism with `US-48`
+(snapshot working memory as the commands that recreate it) and with `US-14`'s paste-back
+rendering. It would be `US-54`, and it is not proposed here - only noted, so that the connector
+design does not accidentally preclude it.
+
+*Status:* Decided.
 
 [#q13]
 === Q-13 Is the target JVM one the shell started, or one already running?
@@ -573,7 +630,20 @@ the service owner's to take, not the shell's.
 *The question:* which attachment mode is assumed, and what does the shell require of the operator
 before it will attach?
 
-*Status:* Open.
+*Decided, 2026-09-05: assume the port is open.* This is aimed at local and test environments,
+not at production, and the shell asks nothing of the operator beyond an address.
+
+*What that decision is worth only if it is written down where users read it:* the shell must not
+be described as production-safe, and <<q8>>'s read-only mode must not be offered as the thing
+that makes it so. An open JDWP port is a code-execution surface for anyone who can reach it, and
+that is a property of the port, not of the shell attached to it.
+
+*What it retires:* most of `JEP 451`. A service started deliberately for testing is started with
+the flag, so dynamic agent loading into an already-running JVM stops being on the critical path.
+The uncertainty noted above - which JDK release disallows it by default - remains unchecked and
+now only matters to whoever wants to attach to something they did not start.
+
+*Status:* Decided.
 
 == Testing
 
@@ -588,7 +658,22 @@ launches the real jar, so a JDI connector can be tested against a real JVM start
 testable, its jar a build artifact - or in another one, in which case this repository tests
 against a fake connector and `US-44` promises less than it reads?
 
-*Status:* Open.
+*Decided, 2026-09-05: connectors are not part of this repository.* This repository ships the SPI
+and the shell; a connector is somebody's else's jar.
+
+*Two consequences, both of which make other answers more load-bearing.*
+
+. *This repository must ship a fake connector as a test fixture,* or `US-44` has nothing to run
+  its second pass against. That fake proves the *shell* behaves against an SPI implementation;
+  it proves nothing about any real connector, and `US-44`'s wording should stop implying
+  otherwise. See <<q15>>.
+. *The SPI becomes published API with no in-repository production consumer.* Nothing in this
+  build breaks when it changes, which is exactly the condition under which an interface drifts.
+  <<q7>>'s guards - `default` methods for additions, every call wrapped, discovery errors caught
+  - are the whole of the protection, and they are now protecting something no local compiler
+  watches.
+
+*Status:* Decided.
 
 [#q15]
 === Q-15 Which scenarios does `US-44` actually exclude?
@@ -677,6 +762,29 @@ on `endOperation` (nothing asked of the service) or on a park point the service 
 (nothing asked of the engine's internals)? Supporting both is possible and is probably the honest
 answer, with the declared one preferred when present.
 
+[#q19]
+=== Q-19 When both a local session and an attachment exist, what does a command address?
+
+Opened by <<q12>>'s `/connect`. If an attachment can arrive in the middle of a session, the shell
+holds two engines: the local one it built at startup and the one it attached to. Every command
+then has an ambiguity it does not have today.
+
+*The question:* does attaching *replace* what commands address, leaving the local session
+inaccessible until disconnect; or do both stay live, with something in the syntax or the prompt
+saying which one a command means?
+
+*Why it matters:* the candidate story noted in <<q12>> - copying an attached session into the
+local one - needs both live at once, so "replace" would preclude it. Against that, two live
+engines means every command in Appendix A grows a target, `/facts` means two things, and the
+prompt has to carry which engine is addressed or authors will lose track. `US-43`'s "know what an
+attached session will not do" becomes "know which session you are talking to" as well.
+
+*A third shape worth considering:* attaching replaces the addressed engine, and the copy
+operation is a single command that reads the attachment and writes locally - so two engines exist
+inside one command's implementation, and never in the author's mental model.
+
+*Status:* Open.
+
 [#log]
 == Resolution log
 
@@ -694,4 +802,10 @@ table is the index.
 | <<q5>> | 2026-09-05 | `Outcome` belongs to the shell; a connector never constructs or consumes one. Obliges the SPI to carry its own failure vocabulary, so "unsupported", "refused" and "disconnected" stay three different things - which is <<q7>>'s exceptions, mapped to `Outcome` by the shell.
 | <<q6>> | 2026-09-05 | If the SPI can supply sources, the shell uses them. Measured available by two routes, but *file*-shaped rather than definition-shaped, so `US-26`'s "verbatim, ready to copy" needs the file split - `InputClassifier` already knows how. An executable-model service may have no DRL at all, and must answer "unsupported" rather than fabricate.
 | <<q7>> | 2026-09-05 | No version handshake; runtime exceptions are the signal. Only workable with three things: new primitives as `default` methods declaring themselves unsupported, every SPI call guarded so `AbstractMethodError` is reported as a version mismatch rather than an internal error, and discovery guarded against `ServiceConfigurationError`.
+| <<q8>>, <<q9>> | 2026-09-05 | The mode is chosen when the connection is made, from the set the connector declares; an attachment that is read-only only says so up front. Read-only is honest effort and never a security boundary - `--force` keeps its local meaning and is not an escape from it - and `US-42`'s "names the flag that would permit it" needs rewording.
+| <<q10>> | 2026-09-05 | Settled by <<q1>>: the session has one user at a time and the shell becomes it for 0.7-2.2 ms per command, after a 6.8-7.8 ms wait for a park. "Must not block" is retired in favour of what is true. New obligation: the *wait* needs a timeout, because a quiet service never parks, and the shell must say the service is idle rather than hang.
+| <<q11>> | 2026-09-05 | Stateful sessions only; reaching one is the connector's job. A service that builds a session per request is not attachable, and `US-42` carries that as a stated precondition.
+| <<q12>> | 2026-09-05 | A `--connector` option and a child classloader, so `java -jar` and `ShadedJarIT` survive; plus a `/connect` command for mid-session attach. Opens <<q19>>, and notes a candidate `US-54` - copy an attached session into the local one - which shares its mechanism with `US-48` and `US-14`.
+| <<q13>> | 2026-09-05 | Assume the port is open: local and test environments, not production. Must be written where users read it, since an open JDWP port is a code-execution surface whatever the shell's read-only mode says. Retires most of `JEP 451` from the critical path.
+| <<q14>> | 2026-09-05 | Connectors live outside this repository. So this one must ship a fake connector as a test fixture or `US-44` has nothing to run twice - and the SPI becomes published API with no local consumer to break when it drifts, which makes <<q7>>'s guards the whole of the protection.
 |===
