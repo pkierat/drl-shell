@@ -142,4 +142,43 @@ class TerminalEditorInvokerTest {
                     edited -> assertThat(edited.content()).isEqualTo("rule \"from-fallback\" when then end"));
         }
     }
+
+    @Test
+    @DisplayName("The editor launches, changes nothing and exits non-zero: reported as Abandoned "
+            + "naming the status, never as Unchanged - the comparison is not consulted")
+    void editorExitingNonZeroWithoutChangingTheFileIsAbandoned() throws Exception {
+        try (Terminal terminal = dumbTerminal()) {
+            // "false" ignores its own argument (the temp file path) and exits 1, changing nothing.
+            // A fall-through to a later candidate would answer Unchanged here, which is exactly
+            // the failure this case exists to catch.
+            TerminalEditorInvoker invoker = new TerminalEditorInvoker(terminal, name -> null, List.of("false"));
+
+            EditResult result = invoker.invoke("rule \"draft\" when then end");
+
+            assertThat(result).isInstanceOfSatisfying(EditResult.Abandoned.class,
+                    abandoned -> assertThat(abandoned.exitStatus()).isEqualTo(1));
+        }
+    }
+
+    @Test
+    @DisplayName("The editor changes the file and then exits non-zero: still Abandoned, and the "
+            + "changed text is unreachable - a deliberate :cq is not a save")
+    void editorThatChangesTheFileAndExitsNonZeroIsAbandoned() throws Exception {
+        Path savedContent = tempDir.resolve("saved-then-rejected.drl");
+        Files.writeString(savedContent, "rule \"fixed\" when then end");
+
+        try (Terminal terminal = dumbTerminal()) {
+            // The temp file path is appended as the command's last argument, so under "sh -c"
+            // it is $0: the script writes over the file the invoker handed it, then exits 3.
+            // The fallback seam takes a List and is therefore not subject to $EDITOR's own
+            // whitespace split, which would tear this script apart.
+            TerminalEditorInvoker invoker = new TerminalEditorInvoker(terminal, name -> null,
+                    List.of("sh", "-c", "cp " + savedContent + " \"$0\"; exit 3"));
+
+            EditResult result = invoker.invoke("rule \"draft\" when then end");
+
+            assertThat(result).isInstanceOfSatisfying(EditResult.Abandoned.class,
+                    abandoned -> assertThat(abandoned.exitStatus()).isEqualTo(3));
+        }
+    }
 }

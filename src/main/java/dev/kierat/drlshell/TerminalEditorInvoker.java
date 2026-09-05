@@ -17,7 +17,9 @@ import org.jline.terminal.Terminal;
  * resumed afterwards - the exact sequence {@code Terminal}'s own javadoc documents
  * ({@code Terminal.pause()}): {@code terminal.pause()}, {@code new
  * ProcessBuilder(editor).inheritIO().start()}, {@code process.waitFor()},
- * {@code terminal.resume()}. {@code pause()}/{@code resume()} are documented no-ops on a
+ * {@code terminal.resume()}. {@code waitFor()}'s own return value decides whether the edit is
+ * taken at all ({@link EditResult.Abandoned}, US-51); {@code resume()} still runs on every path
+ * out, since an abandonment must not change the terminal handback. {@code pause()}/{@code resume()} are documented no-ops on a
  * terminal that does not support them ({@code AbstractTerminal}), so calling them
  * unconditionally is always safe, including under a dumb, streams-backed {@code Terminal}.
  *
@@ -94,9 +96,10 @@ final class TerminalEditorInvoker implements EditorInvoker {
         List<String> command = new ArrayList<>(candidate);
         command.add(tempFile.toString());
         terminal.pause();
+        int exitStatus;
         try {
             Process process = new ProcessBuilder(command).inheritIO().start();
-            process.waitFor();
+            exitStatus = process.waitFor();
         } catch (IOException e) {
             if (e.getMessage() != null && NOT_INSTALLED.matcher(e.getMessage()).find()) {
                 return Optional.empty();
@@ -111,6 +114,16 @@ final class TerminalEditorInvoker implements EditorInvoker {
             return Optional.of(new EditResult.Unavailable("interrupted while waiting for the editor to exit"));
         } finally {
             terminal.resume();
+        }
+
+        // A non-zero exit is the author saying "do not take this" (vim's :cq) or an editor
+        // saying "this file is not what I meant" (a crash), and both answer the same way. Read
+        // before the file is: a crashed editor's file may be half-written, and comparing it
+        // would be answering a question nobody asked - the answer was about the edit, not about
+        // the diff. Returning rather than falling through is load-bearing too: this candidate
+        // launched and answered, and the fallback would otherwise report "no changes made".
+        if (exitStatus != 0) {
+            return Optional.of(new EditResult.Abandoned(exitStatus));
         }
 
         String edited;

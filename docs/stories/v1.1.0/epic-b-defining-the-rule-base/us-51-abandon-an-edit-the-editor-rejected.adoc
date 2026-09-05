@@ -99,11 +99,59 @@ cheapest wrong implementation collapses them.
   invoker returning the new shape, and `TerminalEditorInvoker`'s own reading of `waitFor()` is
   a unit test. The same substitution `US-13` already made.
 
+== Implementation notes
+
+=== What shipped
+
+`EditResult.Abandoned(int exitStatus)` - a fourth record on the sealed interface, carrying no
+content, so a caller that must not resubmit is unable to reach the text rather than trusted to
+check a flag. `TerminalEditorInvoker` reads `waitFor()`'s return value and branches on it
+*after* the `finally` that resumes the terminal and *before* `Files.readString`: a crashed
+editor's half-written file is never read, and the comparison that produces `Unchanged` is never
+consulted, because the author's answer was about the edit and not about the diff.
+`EditCommand` maps it to `Outcome.EditAbandoned(int exitStatus)`, whose `isFailure()` is false.
+
+=== Three decisions, and what each cost
+
+*A distinct `Outcome`, not a `NoOp` carrying the status in its text.* Both satisfy the
+criteria. The distinct record was chosen because `TextRenderer`'s switch over `Outcome` is
+sealed and exhaustive, so a new variant forces a rendering decision - and it did: the tree
+stopped compiling at `TextRenderer.java:56` the moment the record existed, which is the `P-12`
+gap `R8` closed working as designed. `--format json`'s `kind` also stays able to tell an
+abandoned edit from an unchanged one. The cost is `P-4`: no caller needs the distinction, and
+this is a shape added for a renderer's exhaustiveness check and for a reader.
+
+*Suppressible by `--quiet`, exactly as `Unchanged` is.* An abandoned edit changed nothing, so
+it renders through `confirmation(...)` like every other no-op - not through the never-suppressed
+path `US-50`'s dropped classpath entry uses, which is never suppressed because it is
+irreversible. This was confirmed accidentally and usefully: `InteractiveDriverTest`'s new
+end-to-end case was written against a `quiet = true` driver, saw nothing rendered, and now runs
+non-quiet on purpose.
+
+*No feature file.* `ShellFixture` reaches the shell only through `Shell.execute` and cannot
+wire an `EditorInvoker`, which is why `US-13` has none. Acceptance is `EditCommandTest` driving
+a stub invoker, plus `TerminalEditorInvokerTest` on the real `waitFor()` reading and
+`InteractiveDriverTest` on the real subprocess. Growing the fixture a wire-in-an-editor seam for
+one story is the abstraction `P-4` rules out.
+
+=== What was seen to fail, and how
+
+`P-2`, at both levels. The invoker cases were seen to fail as
+`Unchanged[]` (an editor that exits 1 changing nothing) and
+`Edited[content=rule "fixed" when then end]` (an editor that writes the file and exits 3) -
+the second is the one that proves the `Unchanged` comparison is not consulted. The
+`Shell.execute`-level cases were then seen to fail as
+`NoOp[explanation=no changes made]`, against an `EditCommand` deliberately left collapsing an
+abandonment into an unchanged file: that collapse is the cheapest wrong implementation, and it
+is what the fourth and fifth scenarios exist to prevent.
+
+=== Where the guarantee actually lives
+
+Nothing guards the pending buffer. The `/cancel` that discards a draft sits inside the `Edited`
+arm and nowhere else, so an abandoned edit leaves the buffer untouched as a property of *where*
+the new arm sits rather than of any check - which is why the second scenario's test finishes
+the buffer with `end` afterwards and asserts the type is defined, rather than asserting a flag.
+
 == Status
 
-Specified, not implemented. `US-13` has no feature file - no scenario of it is reachable
-through `ShellFixture`'s `Shell.execute`-only seam without a wired-in gateway - so this story
-inherits the same acceptance shape: a stub `EditorInvoker` returning the new result, driven
-through `Shell.execute`, plus a unit test on `TerminalEditorInvoker`'s own reading of
-`waitFor()`. If a feature file is created for `/edit` when this ships, it transcribes `US-13`'s
-scenarios and these together, not these alone.
+*Shipped, 1.1.0.* `US-13`'s Open question section records the same answer from the other side.

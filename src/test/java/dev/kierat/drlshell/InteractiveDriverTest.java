@@ -205,6 +205,47 @@ class InteractiveDriverTest {
     }
 
     @Test
+    @DisplayName("US-51: an editor that saves and then exits non-zero abandons the edit, through "
+            + "a real InteractiveDriver, a real Terminal and a real subprocess - :cq means "
+            + "discard here as it does everywhere else")
+    void editorExitingNonZeroThroughTheRealDriverDefinesNothing() throws Exception {
+        Path savedContent = tempDir.resolve("saved-then-rejected.drl");
+        Files.writeString(savedContent, "declare Widget\n    code : String\nend");
+
+        String script = String.join("\n", "/edit", "/exit") + "\n";
+
+        try (Shell shell = new Shell()) {
+            ByteArrayOutputStream captured = new ByteArrayOutputStream();
+            int exitCode;
+            try (Terminal terminal = TerminalBuilder.builder()
+                    .streams(new ByteArrayInputStream(script.getBytes(StandardCharsets.UTF_8)), captured)
+                    .system(false)
+                    .dumb(true)
+                    .build()) {
+                // Writes a perfectly valid declaration into the file it was handed, then exits
+                // non-zero - the shape of a deliberate :cq, and the one an implementation that
+                // reads the file before the status gets wrong.
+                shell.enableInteractiveEditing(new TerminalEditorInvoker(terminal, name -> null,
+                        List.of("sh", "-c", "cp " + savedContent + " \"$0\"; exit 3")));
+                LineReader reader = LineReaderBuilder.builder().terminal(terminal).build();
+                PrintWriter out = terminal.writer();
+                // Not quiet, unlike the sibling test above: the point here is that the author is
+                // told, and --quiet is exactly what suppresses that (it suppressed it while this
+                // test was being written, which is the behaviour US-51 asks for).
+                exitCode = new InteractiveDriver(shell, reader, out, false, false).run();
+            }
+
+            assertThat(exitCode).isZero();
+            assertThat(shell.factType("Widget"))
+                    .as("the saved text was never submitted - the editor rejected the edit")
+                    .isNull();
+            assertThat(captured.toString(StandardCharsets.UTF_8))
+                    .as("and the author is told why nothing happened, with the status")
+                    .contains("status 3");
+        }
+    }
+
+    @Test
     @DisplayName("Ctrl-C during a runaway /fire halts the engine, reports the "
             + "interruption and the partial count, and leaves the session usable - a real "
             + "KieSession.halt() from another thread unblocks a real, genuinely looping "

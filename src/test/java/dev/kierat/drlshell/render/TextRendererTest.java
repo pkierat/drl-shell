@@ -1859,6 +1859,36 @@ class TextRendererTest {
     }
 
     @Nested
+    @DisplayName("EditAbandoned")
+    class EditAbandonedRendering {
+
+        @Test
+        @DisplayName("names the status the editor exited with - what tells this apart from an "
+                + "unchanged file at the prompt")
+        void namesTheExitStatus() {
+            assertThat(TextRenderer.render(new Outcome.EditAbandoned(3), PLAIN).orElseThrow())
+                    .contains("abandoned")
+                    .contains("status 3");
+        }
+
+        @Test
+        @DisplayName("a warning, not an error - nothing failed and nothing changed")
+        void rendersAsAWarning() {
+            assertThat(TextRenderer.render(new Outcome.EditAbandoned(1), PLAIN).orElseThrow())
+                    .startsWith("Warning:");
+        }
+
+        @Test
+        @DisplayName("suppressed by --quiet, exactly as an unchanged edit is - unlike US-50's "
+                + "dropped classpath entry, nothing here is irreversible")
+        void suppressedByQuiet() {
+            TextRenderer.Options quiet = new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH);
+
+            assertThat(TextRenderer.render(new Outcome.EditAbandoned(1), quiet)).isEmpty();
+        }
+    }
+
+    @Nested
     @DisplayName("SessionReset")
     class SessionResetRendering {
 

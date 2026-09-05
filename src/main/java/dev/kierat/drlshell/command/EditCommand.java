@@ -32,7 +32,7 @@ import dev.kierat.drlshell.definitions.SnippetStore;
  * nothing could start.
  *
  * <p>A pending snippet is never cleared before the editor is known to have produced a change:
- * an unchanged or unavailable result leaves it exactly as it was. Only a real edit discards it,
+ * an unchanged, unavailable or abandoned result leaves it exactly as it was. Only a real edit discards it,
  * through the same {@code /cancel} the author could have typed. That cancel's own outcome is
  * deliberately discarded rather than rendered, since the replay's outcome supersedes it.
  */
@@ -115,6 +115,12 @@ final class EditCommand implements ShellCommand {
         return switch (result) {
             case EditResult.Unavailable(String reason) -> new Outcome.EditorUnavailable(reason);
             case EditResult.Unchanged ignored -> new Outcome.NoOp("no changes made");
+            // The editor ran and the author said no. Deliberately not folded into the
+            // Unchanged arm above: whether the text changed is a question about the diff, and
+            // the answer here was about the edit. Nothing is replayed and no /cancel is issued,
+            // so a pending buffer survives untouched - which is the whole of US-51's second
+            // scenario, and is a property of *where* this arm sits rather than of any guard.
+            case EditResult.Abandoned(int exitStatus) -> new Outcome.EditAbandoned(exitStatus);
             case EditResult.Edited(String content) -> {
                 if (editingPending) {
                     // Discards the abandoned draft before replaying. Deliberately not rendered:

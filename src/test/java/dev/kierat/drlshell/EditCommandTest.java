@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.Optional;
 
+import dev.kierat.drlshell.definitions.SnippetId;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -165,5 +167,68 @@ class EditCommandTest {
         Outcome outcome = shell.execute("/edit").orElseThrow();
 
         assertThat(outcome).isInstanceOf(Outcome.NoOp.class);
+    }
+
+    @Test
+    @DisplayName("The editor exits non-zero: the edit is abandoned, the status is reported, and "
+            + "the pending buffer is left exactly as it was")
+    void nonZeroExitAbandonsTheEditAndPreservesTheBuffer() {
+        shell.execute("declare Person");
+        shell.execute("    age : int");
+
+        shell.enableInteractiveEditing(initialText -> new EditResult.Abandoned(1));
+
+        Outcome outcome = shell.execute("/edit").orElseThrow();
+
+        assertThat(outcome).isInstanceOfSatisfying(Outcome.EditAbandoned.class,
+                abandoned -> assertThat(abandoned.exitStatus()).isEqualTo(1));
+        assertThat(outcome.isFailure())
+                .as("the editor ran and the author said no - a report, never a script-halting failure")
+                .isFalse();
+        assertThat(shell.isPending()).as("nothing was cancelled and nothing was submitted").isTrue();
+
+        // Finish it normally, proving the buffer's own content survived the abandoned edit.
+        Outcome finished = shell.execute("end").orElseThrow();
+        assertThat(finished).isInstanceOfSatisfying(Outcome.Defined.class,
+                defined -> assertThat(defined.name()).isEqualTo("Person"));
+    }
+
+    @Test
+    @DisplayName("An abandoned edit leaves the session exactly as it was: the snippet is "
+            + "byte-for-byte what it was, working memory is unchanged, and so is the rule base")
+    void abandonedEditLeavesTheSessionExactlyAsItWas() {
+        Outcome defined = shell.execute("declare Person age : int end").orElseThrow();
+        int id = ((Outcome.Defined) defined).snippetId();
+        shell.execute("/insert Person(age = 40)");
+
+        String sourceBefore = shell.snippetStore().byId(new SnippetId(id)).orElseThrow().verbatimSource();
+        long factsBefore = shell.ruleBase().session().getFactCount();
+        int snippetsBefore = shell.snippetStore().all().size();
+
+        shell.enableInteractiveEditing(
+                initialText -> new EditResult.Abandoned(1));
+
+        Outcome outcome = shell.execute("/edit " + id).orElseThrow();
+
+        assertThat(outcome).isInstanceOf(Outcome.EditAbandoned.class);
+        assertThat(shell.snippetStore().byId(new SnippetId(id)).orElseThrow().verbatimSource())
+                .as("byte-for-byte what it was")
+                .isEqualTo(sourceBefore);
+        assertThat(shell.ruleBase().session().getFactCount())
+                .as("working memory is unchanged")
+                .isEqualTo(factsBefore);
+        assertThat(shell.snippetStore().all()).as("nothing was defined or redefined").hasSize(snippetsBefore);
+        assertThat(shell.factType("Person")).as("the rule base is unchanged").isNotNull();
+    }
+
+    @Test
+    @DisplayName("An abandoned edit is not an unchanged one: a zero exit with identical text is "
+            + "still reported as an unchanged edit, and a non-zero exit is not")
+    void abandonedAndUnchangedAreDifferentAnswers() {
+        shell.enableInteractiveEditing(initialText -> new EditResult.Unchanged());
+        assertThat(shell.execute("/edit").orElseThrow()).isInstanceOf(Outcome.NoOp.class);
+
+        shell.enableInteractiveEditing(initialText -> new EditResult.Abandoned(2));
+        assertThat(shell.execute("/edit").orElseThrow()).isInstanceOf(Outcome.EditAbandoned.class);
     }
 }

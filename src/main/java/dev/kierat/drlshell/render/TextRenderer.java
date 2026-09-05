@@ -151,6 +151,13 @@ public final class TextRenderer {
                         .toList();
                 yield rendered.isEmpty() ? Optional.empty() : Optional.of(String.join("\n\n", rendered));
             }
+            // A warning, suppressible exactly as an unchanged edit is: nothing was submitted and
+            // nothing changed, so this belongs on NoOp's path rather than on the never-suppressed
+            // one US-50's dropped classpath entry uses - that drop is irreversible, and an
+            // abandoned edit costs nothing the author's own editor buffer does not still hold.
+            // The status is what tells this apart from "no changes made" at the prompt (P-7).
+            case Outcome.EditAbandoned(var exitStatus) -> confirmation(options,
+                    asWarning("edit abandoned - the editor exited with status " + exitStatus, options));
             // An error, never suppressed: a pending or recorded snippet's text is preserved,
             // but the author still needs to know why nothing happened.
             case Outcome.EditorUnavailable(var reason) -> Optional.of(asError("could not edit: " + reason, options));

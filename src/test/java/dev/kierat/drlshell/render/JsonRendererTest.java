@@ -79,6 +79,18 @@ class JsonRendererTest {
         }
 
         @Test
+        @DisplayName("US-51: an abandoned edit is a success envelope naming the status, and is "
+                + "deliberately left generic - kind is what a consumer tells it apart by")
+        void abandonedEditGetsAGenericSuccessEnvelope() {
+            String json = JsonRenderer.render(new Outcome.EditAbandoned(3));
+
+            assertThat(json).contains("\"v\":1")
+                    .contains("\"ok\":true")
+                    .contains("\"kind\":\"EditAbandoned\"")
+                    .contains("status 3");
+        }
+
+        @Test
         @DisplayName("an unstructured variant (not among the documented subset) still gets a "
                 + "complete envelope - never left looking like an oversight")
         void unstructuredVariantStillGetsACompleteEnvelope() {

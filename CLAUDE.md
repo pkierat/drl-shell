@@ -50,14 +50,15 @@ summary of the recurring defect shapes seven whole-tree code reviews have found.
 
 Milestones M1–M14 are complete and shipped as `1.0.0`. `1.0.0` shipped two behavioral questions
 open: what `/reset` should do about a classpath entry deleted from disk mid-session, and
-whether the editor's exit code should abandon an edit. The first is now **decided and
-shipped**: `US-50` under `docs/stories/v1.1.0/` — a vanished or unreadable classpath entry is
-dropped, named on `/reset`'s own outcome, and the reset still completes. The second is still
-**decided and specified, but not implemented**: `US-51`, alongside `US-52` (`/classpath
-remove`) and `US-53` (a diagnostic caret), all also under `docs/stories/v1.1.0/`. Until those
-ship, the code still does what `US-13` describes, and its own Open question section says so.
-Candidate work beyond them is in `docs/next-release-proposal.adoc`, which is a proposal and
-binds nothing.
+whether the editor's exit code should abandon an edit. **Both are now decided and shipped**,
+under `docs/stories/v1.1.0/`: `US-50` — a vanished or unreadable classpath entry is dropped,
+named on `/reset`'s own outcome, and the reset still completes — and `US-51`, where an editor
+exiting non-zero abandons the edit (`EditResult.Abandoned`, `Outcome.EditAbandoned`), nothing is
+submitted, and the status is reported. Still **specified but not implemented**: `US-52`
+(`/classpath remove`) and `US-53` (a diagnostic caret), both `Could`. Each remaining story has a
+task plan under `docs/tasks/M15/`, which also records the milestone's own decisions; candidate
+work beyond them is in `docs/next-release-proposal.adoc`, which is a proposal and binds
+nothing.
 
 
 ## Before touching the input layer

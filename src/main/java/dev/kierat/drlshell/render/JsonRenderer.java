@@ -31,6 +31,10 @@ import dev.kierat.drlshell.Outcome;
  * (US-50) is one of them: its dropped-classpath-entries list is not given its own field, since
  * no story asks a CI pipeline to consume it structurally and the plain text {@link
  * #renderedMessage} already carries every dropped entry and why - revisit if a story asks.
+ * {@link Outcome.EditAbandoned} (US-51) is another: {@code kind} already tells an abandoned edit
+ * apart from an unchanged one, which is the distinction a consumer would act on, and the exit
+ * status itself is in {@code message}. A structured {@code exitStatus} field would be a shape
+ * frozen for nobody - revisit if a story asks.
  *
  * <p>Hand-written, not Jackson: the value tree this class ever produces is a fixed set of JDK
  * types (an ordered map, a list, a string, a boolean, an integer, or {@code null}), so a

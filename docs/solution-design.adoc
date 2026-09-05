@@ -299,7 +299,9 @@ running it - see <<constraints>>. Nothing in that section is inference.
   is documentation, not an enforced contract). `R17` (the editor's discarded exit code) and
   `R2`'s own behavioural half (refuse vs. drop-and-report for a vanished classpath entry) are
   explicitly excluded - both change observable behaviour no accepted scenario describes, `P-1`'s
-  exact trigger, and need a `docs/stories/index.adoc` amendment first. `mvn clean verify` is
+  exact trigger, and need a `docs/stories/index.adoc` amendment first. *Both exclusions have
+  since ended, the same way: the record was amended first and the behaviour shipped in `1.1.0` -
+  `R2`'s half as `US-50`, `R17` as `US-51`.* `mvn clean verify` is
   green under both engine profiles.
 
 | 1.31 | 2026-08-31
@@ -929,7 +931,12 @@ three angles, rather than three separate code paths.
   editor available" scenario, a genuine `Outcome.EditorUnavailable` error. An edited unit's
   saved text is replayed through `ScriptRunner` exactly as `/open`/`-f` already do - "one
   primitive wearing three surfaces" a fourth time - so `/edit <id>`'s redefinition behaviour
-  (US-14) is inherited for free rather than rebuilt.
+  (US-14) is inherited for free rather than rebuilt. *`1.1.0` adds a third case between those
+  two (US-51):* an editor that launched and exited non-zero returns `EditResult.Abandoned(int
+  exitStatus)` - a fourth shape carrying no content, so the text cannot be resubmitted - which
+  `EditCommand` maps to `Outcome.EditAbandoned`. Not a failure (the editor ran and the author
+  said no) and not an `EditorUnavailable` (something did launch); suppressible by `--quiet`,
+  since nothing changed.
 
 | `ShellCompleter`
 | A plain `org.jline.reader.Completer`, not `picocli-shell-jline3` - considered and rejected

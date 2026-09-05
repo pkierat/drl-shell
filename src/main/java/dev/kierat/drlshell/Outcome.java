@@ -718,6 +718,20 @@ public sealed interface Outcome {
     }
 
     /**
+     * {@code /edit [id]}: the editor launched and exited non-zero - {@code vim}'s {@code :cq},
+     * or a crash - so the edit is abandoned and nothing was submitted. Neither a failure nor an
+     * {@link EditorUnavailable}: {@code /edit} was invoked, the editor ran, and the author said
+     * no, so {@link #isFailure()} stays false and a script reaching this is never halted by it.
+     *
+     * <p>Its own record rather than a {@link NoOp} carrying the status in its text, for the
+     * reason {@link dev.kierat.drlshell.EditResult} has four shapes: an abandoned
+     * edit and an unchanged file are different answers, and {@code TextRenderer}'s exhaustive
+     * switch is what forces each to be rendered deliberately. {@code exitStatus} is what
+     * distinguishes the two at the prompt, which is {@code P-7}'s whole point.
+     */
+    record EditAbandoned(int exitStatus) implements Outcome {}
+
+    /**
      * {@code /edit}: no candidate editor command - neither {@code $EDITOR} nor the built-in
      * fallback - could be launched. Whatever was pending (a partial snippet, a recorded
      * snippet's own text) is untouched; nothing was ever handed to {@code Shell.execute}.
