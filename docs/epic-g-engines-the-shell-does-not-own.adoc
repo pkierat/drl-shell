@@ -194,9 +194,20 @@ service implements *no operations at all*, where an endpoint means implementing 
 every one of them. That is a genuine argument for JDI even against a cooperating service, and it
 belongs in <<q17>>.
 
-*Status:* Open - both measurements complete, decision outstanding. The open half is which of the
-two modes the shell ships, and whether the second is worth obliging a service to be built for
-it.
+*Decided, 2026-09-05: the first version requires the funnel.* Only the cooperative mode ships.
+A service whose session is reachable from more than one thread at a time is not attachable, and
+says so at connect time rather than being served something approximate. The structural-only mode
+is not built for `1.x` - see <<q2>>, where the numbers make the case against it better than this
+entry can.
+
+*What the decision buys:* every answer is exact, every read costs single-digit milliseconds, and
+nothing the shell reports is qualified by "approximately". *What it costs:* the shell attaches
+to services that were built with it in mind, and to no others.
+
+*And it obliges one thing this entry did not anticipate,* which is that the park point turned
+out not to need a dedicated method at all - see <<q18>>.
+
+*Status:* Decided.
 
 [#q2]
 === Q-2 A consistent read or an unblocked service - which is the default?
@@ -272,14 +283,18 @@ correct rather than approximate.
   know the service's mutation rate; and it is understood to cost hundreds of milliseconds per
   read, which rules it out of Tab completion (`US-33`) and out of anything that should feel
   interactive.
-. *Whether it ships at all is the open half.* It is the only mode that works against a service
-  that has not been built for the shell, which is the whole of its appeal; it is also slow,
-  approximate, unable to distinguish a retracted fact from a live one without the slow path, and
-  a standing dependency on `drools-core` internals. A defensible answer is that it ships as an
-  explicitly-labelled diagnostic fallback; another is that it does not ship, and an
-  uncooperative service is simply not attachable.
+*Decided, 2026-09-05: the structural-only mode does not ship in the first version,* which
+follows from <<q1>>'s decision to require the funnel. Consistency comes from cooperation. An
+uncooperative service is not attachable, and is told so, rather than being served an answer that
+is slow, approximate, and unable to tell a retracted fact from a live one.
 
-*Status:* Open - measurement complete, decision outstanding.
+*Deliberately not discarded:* the measurements above stand, and the mode remains buildable if a
+later story asks for read-only inspection of a service nobody will modify. If it is ever built it
+walks the object store, never trusts `instances()`, and labels every answer approximate
+unconditionally - the shell cannot know a service's mutation rate, so it cannot know when the
+label is unnecessary.
+
+*Status:* Decided.
 
 [#q3]
 === Q-3 Half of this shell's reads are writes to the rule base
@@ -303,7 +318,35 @@ then has to enumerate; (b) makes `/facts <pattern>` mean two different things de
 the shell is attached to, which `P-11` treats as a contract change; (c) is a claim the shell
 cannot make on the server's behalf.
 
-*Status:* Open.
+*Decided, 2026-09-05: (b), with the supported set declared by the connector rather than fixed by
+the shell.* The SPI is an abstraction over the operations, each one something a connector either
+implements or declares unsupported; what a given attachment can do is the implementor's answer,
+not this document's. `/facts <pattern>` degrades to "enumerate the instances of a type, filter
+them here", and anything richer than that needs real support on the server side.
+
+*Three things that decision obliges, and they are not optional.*
+
+. *The filter belongs to the shell, not to each connector.* If every connector implements
+  "filter these facts by this pattern" then `/facts Person(age > 18)` means as many things as
+  there are connectors, and no test can pin any of them. The connector supplies primitives -
+  enumerate by type, read a fact's fields - and the shell owns the one filtering implementation
+  over the results. Then "supported or not" is a question about *primitives*, which is
+  answerable, rather than about *semantics*, which is not.
+. *A degraded command is a third state, and `US-43` currently describes only two.* That story
+  has "available" and "unavailable". Local filtering over fetched facts is neither: it answers,
+  and it answers under different rules - no joins across types, no `eval`, no MVEL, no bound
+  variables, and its own coercion. `P-11` makes the command surface a contract, so the third
+  state has to be stated at the point of use and in `/help`, not discovered from a result that
+  looks ordinary. `US-43`'s second scenario needs a third line.
+. *Named queries are the exception worth advertising* (see the note above): they run through
+  `getQueryResults` and write nothing, so a connector that supports one operation - run a named
+  query - gives the author back full DRL semantics for the queries the server already defines.
+  That is a much better answer than a degraded pattern filter, and it is the one to point authors
+  at when the filter cannot express what they mean.
+
+*Status:* Decided - and it feeds <<q4>> (the primitives are the SPI's vocabulary), <<q5>> (a
+connector needs a way to say "not supported" that the shell renders honestly) and <<q7>> (the
+supported set is versioned surface).
 
 == The SPI's vocabulary
 
@@ -496,6 +539,54 @@ from outside and `P-5` is simply paid.
 
 *Status:* Open.
 
+== Questions the decisions opened
+
+[#q18]
+=== Q-18 Can Drools' own operation bracket be the park point?
+
+Raised while closing <<q1>>: if the engine already funnels session access internally, a
+cooperative service might not have to add a park method at all.
+
+*Measured, 2026-09-05, and it can.* `StatefulKnowledgeSessionImpl` brackets every public
+operation in `startOperation(...)` / `endOperation(...)` under try/finally, maintains an
+`opCounter`, records a `lastIdleTimestamp` when that counter reaches zero, and exposes a settable
+`EndOperationListener` for exactly that moment. All of it is gated on
+`RuleSessionConfiguration.isThreadSafe()`, measured `true` on an ordinary session.
+
+Planting a `MethodEntryRequest` on `StatefulKnowledgeSessionImpl` and parking on `endOperation`
+- *with no method added to the service and no change to it whatsoever* - waited *6.8-7.8 ms* for
+a park and held the thread *0.7-2.1 ms*, and `getFactCount()` invoked there returned the session's
+true count. `opCounter` reads `1` at method entry, since the decrement happens inside: entry with
+`opCounter == 1` is the outermost operation about to complete, which is the quiescent instant.
+
+*So the service-side contract shrinks to three things,* none of which is a park method: the
+session is used by one thread at a time, the process runs with JDWP open, and the service does
+some work (an idle session never reaches `endOperation`, exactly as an idle service never reaches
+a dedicated park point).
+
+*Four caveats, each of which is a decision waiting to happen.*
+
+. *`endOperation` proves only that **this** thread finished an operation.* It says nothing about
+  a second thread mid-insert. It is a park point, not a mutual exclusion, so it does not remove
+  <<q1>>'s funnel requirement - it only removes the dedicated method.
+. *A connector must disable its own event request before it invokes anything.* Measured the hard
+  way: with a `MethodEntryRequest` filtered to the session class still enabled, invoking a method
+  *of that class* raises an entry event for the invoked method, which suspends the invoking
+  thread, and the call never returns. The probe hung until it was killed. Disable, invoke,
+  re-enable.
+. *`isThreadSafe()` gates the bookkeeping, not the call.* With it false, `endOperation` is still
+  entered - so the park still works - but `opCounter` is not maintained, so the "outermost
+  operation" test is meaningless. A connector must read the flag and say which of the two it has.
+. *It is a dependency on an engine internal,* like the structural walk <<q2>> rejected - but a
+  far smaller one: one method name and one field, rather than a five-type traversal. It still
+  belongs in a characterization test that fails loudly on a Drools upgrade, exactly as
+  `C-15`'s `RuleImpl` read does.
+
+*Status:* Open - the measurement is in, and what is left is a decision: does the connector park
+on `endOperation` (nothing asked of the service) or on a park point the service declares
+(nothing asked of the engine's internals)? Supporting both is possible and is probably the honest
+answer, with the declared one preferred when present.
+
 [#log]
 == Resolution log
 
@@ -506,5 +597,7 @@ table is the index.
 |===
 | Question | Closed | Decision
 
-| - | - | Nothing is closed yet.
+| <<q1>> | 2026-09-05 | The first version requires the funnel: only the cooperative mode ships, and a service whose session is reachable from several threads at once is not attachable. Measured first - invocation is impossible without an event-suspended thread, even on a fully suspended VM, and at a park point it costs 1.5-2.2 ms.
+| <<q2>> | 2026-09-05 | Follows from <<q1>>: the structural-only mode does not ship in `1.x`. Consistency comes from cooperation, not suspension. The measurements stand for whoever revisits it - 620 ms per walk of a 21-fact session, tearing above roughly 5,000 mutations/s, and `instances()` over-reporting 21 facts as 575-808.
+| <<q3>> | 2026-09-05 | Pattern forms degrade rather than being refused, and the connector declares which operations it supports. The filtering implementation belongs to the shell, not to each connector, so the semantics do not vary by attachment; a degraded command is a third state `US-43` must name; named queries stay exact because `getQueryResults` writes nothing.
 |===
