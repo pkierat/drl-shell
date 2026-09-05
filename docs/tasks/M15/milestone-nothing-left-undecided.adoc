@@ -124,6 +124,10 @@ withdrawn from it, which is exactly why removal cannot be a subtraction.
 *This one is not mine to take.* It is a product decision about identity the author has already
 written down, and it is the milestone's one open item.
 
+*Taken by the author, 2026-09-05: the recommendation below stands* - the replay reinstalls
+resources and re-records no snippets. `docs/tasks/M15/us-52.adoc` carries the mechanism and the
+tasks that follow from it.
+
 `SnippetStore.reinstall` exists but delegates straight to `install`, which does `nextId++` and
 marks the previous snippet `OVERWRITTEN`. Its only caller is the preamble-invalidation batch
 (`Shell.java:1328`, the `global` rewrite). So *declaring a global today renumbers every active
@@ -158,6 +162,11 @@ holds - is forced by `US-53` and is not answered by `D-7`.
 
 `docs/solution-design.adoc` Open question 11 claimed these were the same technique. That claim is
 already corrected in place, in this milestone's preparation.
+
+*Answered, 2026-09-05: `Outcome.Diagnostic` does not distinguish them.* A caret is only ever drawn
+where the token was located unambiguously, so the two claims are equally good at the point of
+rendering, and a discriminator would touch every construction site for a consumer that does not
+exist (`P-4`). `docs/tasks/M15/us-53.adoc` carries the reasoning and what would reverse it.
 
 === What needed no decision, and must not acquire one
 
@@ -246,7 +255,7 @@ substitutes for a failing test seen to fail for the intended reason.
 ----
 Wave 0  the three decisions ─────────────────────────────────────┐
         ├─ D-11 amended in place            (<<d-11-amendment>>) │
-        ├─ snippet ids on replay   ── AUTHOR'S CALL (<<d-replay>>)│
+        ├─ snippet ids on replay   ── TAKEN, 09-05. (<<d-replay>>)│
         └─ diagnostic position kind    (<<d-diagnostic-kind>>)   │
                                                                  │
 Wave 1  US-50  /reset drops a vanished entry ────────────────────┤
