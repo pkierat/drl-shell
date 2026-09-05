@@ -46,6 +46,47 @@ question that turns out to invalidate it is visibly doing that rather than quiet
 The last two are `US-42`'s own acceptance criteria. The first two are the implementation shape
 this document exists to interrogate.
 
+[#adds-up]
+== What the answers add up to
+
+Written after seventeen of the nineteen questions were answered, so that a reader does not have
+to reconstruct the design from the reasoning. Where this section and an individual entry
+disagree, the entry is authoritative - it carries the measurement.
+
+* *One mode, and it requires a cooperating service* (<<q1>>, <<q2>>). The session must have one
+  user at a time. A service that cannot promise that is not attachable and is told so. Reads are
+  exact and cost single-digit milliseconds; the structural, no-cooperation mode was measured and
+  rejected as slow, approximate, and unable to tell a retracted fact from a live one.
+* *The shell parks the session-owning thread and invokes there* (<<q18>>), at the exit of
+  Drools' own `endOperation`, where the engine's `opCounter` reads zero. Nothing is added to the
+  service. Measured harmless over 120 parks against a self-checking service.
+* *The SPI is shell-owned primitives* (<<q4>>), never kie-api types, with the local engine as its
+  first implementation - which is what keeps it honest and what lets one acceptance suite run
+  against both. `Outcome` never crosses it (<<q5>>).
+* *A connector declares what it supports* (<<q3>>, <<q7>>); unsupported operations are a first-
+  class answer, new primitives arrive as `default` methods that decline themselves, and there is
+  no version handshake - runtime exceptions are the signal, guarded so they read as a version
+  mismatch rather than an internal error.
+* *Semantics belong to the shell, not to connectors* (<<q3>>). A connector enumerates and reads;
+  the shell filters. `/facts <pattern>` degrades to a client-side filter with different rules
+  from DRL, which makes a degraded command a third state `US-43` must name alongside available
+  and unavailable.
+* *Read-only or read-write is chosen when the connection is made* (<<q8>>, <<q9>>), from the set
+  the connector declares - and read-only is honest effort, never a security boundary.
+* *This is for local and test environments* (<<q13>>). An open debug port is a code-execution
+  surface; the shell must never be described as making it safe.
+* *This project ships the client only* (<<q16>>, <<q14>>): an SPI, discovery, the local engine
+  behind that SPI, and a fake connector for tests. Real connectors are other people's jars.
+
+*Still open:* how `US-44`'s second pass decides what to skip (<<q15>>), and which engine a
+command addresses once both a local session and an attachment exist (<<q19>>, deferred with a
+trigger). *Deferred by design:* transport (<<q17>>), which belongs to whoever writes a connector.
+
+*Not yet touched at all:* everything `US-42`'s own "what it has to get right" list already names
+- fact identity across a restart, where an author's value expression is evaluated, `P-6` being
+the server's promise rather than the shell's, and completion latency. Those are story content,
+and this document deliberately did not re-open them.
+
 [#elsewhere]
 == What is written elsewhere, and is not repeated here
 
@@ -684,7 +725,25 @@ Given <<q3>>, that phrase is doing a great deal of work.
 *The question:* is the excluded list written into the story, or discovered when the second run
 goes red?
 
-*Status:* Open.
+*Now fully determined by other answers, and sharper than when it was written.* <<q3>> means
+pattern forms produce different results when they degrade; <<q6>> means source-dependent commands
+depend on a primitive a connector may not have; <<q8>> means every write scenario runs only in
+read-write mode; and <<q14>> means the second pass runs against a *fake* connector, so what it
+proves is that the shell behaves against an SPI implementation - not that any real connector
+does. `US-44`'s own wording should stop implying the stronger claim.
+
+*Proposed, not yet decided: derive the list, never maintain one.* A hand-written exclusion list
+is a second description of the truth, and this project has found its own prose out of step with
+its code often enough to know where that ends. Instead each scenario declares the primitives it
+needs - a tag is the obvious mechanism, and feature files here already carry story tags - and the
+second pass skips the scenarios whose primitives the connector under test does not implement. A
+scenario with no tag runs everywhere; if it then fails against an attachment, that is a finding
+rather than an oversight.
+
+*What that costs:* every existing scenario has to be looked at once to decide whether it needs a
+tag, which is the same line-by-line pass every milestone review since M2 has run anyway.
+
+*Status:* Open - awaiting a decision on deriving versus listing.
 
 == Carried from the release proposal
 
@@ -699,7 +758,25 @@ Epic G is a client. If not, "attach to an existing service" has nothing to attac
 server is a second product with its own security surface, its own release cadence and its own
 tests.
 
-*Status:* Open.
+*Decided, 2026-09-05: this project is the client side only.* No server, no protocol, and no
+security surface is owned here. What this repository would ship for Epic G is an SPI, a discovery
+mechanism, the local engine re-expressed through that SPI, and a fake connector to test against.
+
+*Which makes one connector shape special, and it is worth saying why.* Every transport that needs
+a server needs somebody to build that server: a gRPC or HTTP connector is half a product, and the
+other half is out of scope by this decision. The JDI connector is the only shape that is
+*complete* without a second product - <<q18>> is what makes it so, since parking on
+`endOperation` asks nothing of the service at all. That is not a decision to build only that one;
+it is the reason it is the one that can be built first.
+
+*And it forces an honest note about `P-4`.* "No abstraction for a caller that does not exist" is
+this project's own rule, and an SPI whose only implementations are a test fake and somebody
+else's future jar would break it. It does not, for one reason: <<q4>> makes the *local* engine an
+implementation of the same SPI. That is the caller that exists, it is exercised by the entire
+acceptance suite on every build, and it is what keeps the interface honest between connectors.
+An SPI extracted without that step would be exactly the abstraction `P-4` forbids.
+
+*Status:* Decided.
 
 [#q17]
 === Q-17 Which transport, and what does it cost in dependencies?
@@ -869,4 +946,5 @@ table is the index.
 | <<q17>> | 2026-09-05 | *Deferred:* a connector's transport is its own business. What this repository owes instead is that nothing presumes an answer - no transport type crosses the SPI, failures arrive in the SPI's vocabulary, no retry or timeout policy beyond <<q10>>'s two bounds, and `P-5` stays paid at zero here.
 | <<q18>> | 2026-09-05 | Park on `endOperation`, at *exit* rather than entry, because `opCounter` reads 0 there and the session is genuinely idle. Measured safe over 120 parks against a self-checking service: no fact-count violations, no exceptions, no perturbation. Read-only invocation only; mutating invocation is unmeasured and gates read-write mode. Needs a characterization test, since one method and one field of `drools-core` internals are now load-bearing.
 | <<q19>> | 2026-09-05 | *Deferred,* with a trigger: it must be answered before either `/connect` or the `US-54` copy is specified, since neither can be written without it.
+| <<q16>> | 2026-09-05 | The client side only: no server, no protocol, no security surface owned here. Makes the JDI connector the one shape that is complete without a second product, and makes <<q4>>'s "the local engine implements the SPI too" the thing that keeps the extraction inside `P-4` rather than outside it.
 |===
