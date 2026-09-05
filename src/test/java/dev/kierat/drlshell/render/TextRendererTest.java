@@ -1859,6 +1859,60 @@ class TextRendererTest {
     }
 
     @Nested
+    @DisplayName("the caret under a located column (US-53)")
+    class CaretRendering {
+
+        private static Outcome.Rejected rejectedWith(String sourceLine, Integer column) {
+            return new Outcome.Rejected(List.of(new Outcome.Diagnostic(
+                    new dev.kierat.drlshell.definitions.SnippetId(2),
+                    "Unable to resolve ObjectType 'Persn'", 2, column, sourceLine)));
+        }
+
+        @Test
+        @DisplayName("the caret lands under the token, counting from the renderer's own gutter, "
+                + "for a line the author indented")
+        void theCaretLandsUnderTheToken() {
+            String rendered = TextRenderer.render(rejectedWith("    when Persn(age > 18)", 10), PLAIN)
+                    .orElseThrow();
+
+            List<String> lines = rendered.lines().toList();
+            int sourceIndex = lines.indexOf("      " + "    when Persn(age > 18)");
+            assertThat(sourceIndex).as("the source line is quoted back under its own gutter").isNotNegative();
+
+            String caretLine = lines.get(sourceIndex + 1);
+            assertThat(caretLine.indexOf('^'))
+                    .as("the caret sits directly under 'Persn' in the line above it")
+                    .isEqualTo(lines.get(sourceIndex).indexOf("Persn"));
+        }
+
+        @Test
+        @DisplayName("no column, no caret - the 1.0.0 diagnostic, unchanged")
+        void noColumnMeansNoCaret() {
+            assertThat(TextRenderer.render(rejectedWith("when Persn(age > 18)", null), PLAIN).orElseThrow())
+                    .doesNotContain("^");
+        }
+
+        @Test
+        @DisplayName("P-8: a source line far wider than the table width is never truncated, so a "
+                + "caret cannot drift away from the character it points at")
+        void aLongSourceLineIsNeverTruncated() {
+            String longLine = "when Persn(name == \"" + "x".repeat(200) + "\")";
+            TextRenderer.Options narrow = new TextRenderer.Options(false, false, 40);
+
+            String rendered = TextRenderer.render(rejectedWith(longLine, 6), narrow).orElseThrow();
+
+            assertThat(rendered)
+                    .as("truncation is the query-result table's business and reaches no diagnostic")
+                    .contains(longLine)
+                    .doesNotContain("...");
+            List<String> lines = rendered.lines().toList();
+            int sourceIndex = lines.indexOf("      " + longLine);
+            assertThat(lines.get(sourceIndex + 1).indexOf('^'))
+                    .isEqualTo(lines.get(sourceIndex).indexOf("Persn"));
+        }
+    }
+
+    @Nested
     @DisplayName("ClasspathRemoved / ClasspathRemovalRefused (US-52)")
     class ClasspathRemovalRendering {
 

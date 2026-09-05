@@ -59,8 +59,13 @@ too — a removal is a **generation replacement, not a subtraction**: the sessio
 append-only *within* a generation (`C-18`), so `/classpath remove` probes a narrower classpath,
 then rebuilds the rule base on it with every resource replayed under its own path, which is what
 keeps every snippet id addressing what it addressed. Live facts cannot cross that boundary
-(`C-14`, `C-3`), so they are named, confirmed or `--force`d, and retracted. Still **specified but
-not implemented**: `US-53` (a diagnostic caret), `Could`. Each remaining story has a
+(`C-14`, `C-3`), so they are named, confirmed or `--force`d, and retracted. `US-53` closed the milestone: a compile
+diagnostic now carries a caret wherever the engine's message quotes an identifier that occurs
+exactly once in a **masked** view of the author's own line — `DiagnosticMapper.locateColumn`,
+reached from all three mapping entry points. Everywhere else it falls back to `1.0.0`'s line-only
+diagnostic, which is the design and not a gap: the measurement behind it
+(`CompileMessageShapeContractTest`) records that only the unresolved-*type* message carries a
+quoted identifier at all, so an unresolved *field* gets no caret from us. Each remaining story has a
 task plan under `docs/tasks/M15/`, which also records the milestone's own decisions; candidate
 work beyond them is in `docs/next-release-proposal.adoc`, which is a proposal and binds
 nothing.

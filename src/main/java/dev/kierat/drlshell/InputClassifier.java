@@ -159,8 +159,23 @@ public final class InputClassifier {
      * characters - braces, parens, semicolons, the {@code end} keyword - exactly where they
      * were. {@link #scan} then only has to look at structure, never at content that merely
      * resembles it.
+     *
+     * <p><b>Public because {@code DiagnosticMapper} needs the identical view</b> (US-53): it
+     * locates a token the engine named in the author's own source line, and a name that also
+     * appears in a comment or a string on that line defeats an unmasked scan in both directions -
+     * the extra occurrence either suppresses a caret that was available or draws one under text
+     * the compiler never read. That is the trap {@code M10}'s own review found twice in
+     * {@code RuleBase}'s header scans.
+     *
+     * <p>Offsets are preserved exactly - every masked character is replaced one-for-one with a
+     * space - so an index into the returned text is an index into the original. That is what
+     * makes it usable as a column.
+     *
+     * <p>{@code RuleBase} keeps its own copy of this algorithm rather than calling here, and
+     * should: the {@code engine} package takes no dependency on anything above it. That reason
+     * does not apply to {@code definitions}, which already depends on both.
      */
-    private static String maskStringsCommentsAndTextBlocks(String text) {
+    public static String maskStringsCommentsAndTextBlocks(String text) {
         StringBuilder masked = new StringBuilder(text.length());
         int i = 0;
         int n = text.length();

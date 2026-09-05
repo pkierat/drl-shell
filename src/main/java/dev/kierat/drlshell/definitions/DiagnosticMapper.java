@@ -4,7 +4,11 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import org.jspecify.annotations.Nullable;
+
+import dev.kierat.drlshell.InputClassifier;
 import dev.kierat.drlshell.Outcome;
+import dev.kierat.drlshell.WordBoundaryMatcher;
 import dev.kierat.drlshell.engine.RuleBase;
 
 /**
@@ -32,9 +36,11 @@ import dev.kierat.drlshell.engine.RuleBase;
  *
  * <p>{@code column} is passed through unchanged rather than offset: unlike {@code line}, it
  * is intra-line, and the preamble only ever prepends whole lines, so it never shifts a
- * column. It is still only ever present for {@code RuleBase}'s own manufactured diagnostic for
- * a malformed {@code extends} clause: {@code Message.getColumn()} is always {@code 0} for an
- * ordinary compile error, which would be inventing a position rather than reporting one.
+ * column. {@code Message.getColumn()} is always {@code 0} for an ordinary compile error, so
+ * where the engine reports no column this class <em>locates</em> one instead (US-53) - see
+ * {@link #locateColumn}. A column the engine or {@code RuleBase} did report always wins:
+ * {@code checkExtendsClause} knows its position because its own regex matched it, and an
+ * inferred position must never displace a known one.
  *
  * <p>If the mapped line falls outside the snippet's own text, the diagnostic degrades to no
  * source line and no column rather than inventing either - the same rule the column
@@ -49,6 +55,9 @@ public final class DiagnosticMapper {
     /** The engine's own wording for an import it could not resolve. */
     private static final Pattern IMPORT_FAILURE =
             Pattern.compile("^Error importing\\s*:\\s*'([^']+)'\\s*$");
+
+    /** {@code US-53}: every single-quoted run in an engine message is a candidate identifier. */
+    private static final Pattern QUOTED_IDENTIFIER = Pattern.compile("'([^']*)'");
 
     /** {@code  in shell/snippet-3.drl]} - the tail of the engine's own {@code [Rule "x" in <path>]} form. */
     private static final Pattern SNIPPET_PATH_IN_BRACKETS = Pattern.compile(
@@ -84,9 +93,92 @@ public final class DiagnosticMapper {
         boolean located = line >= 1 && line <= lines.size();
 
         String sourceLine = located ? lines.get(line - 1) : "";
-        Integer column = located ? failure.column() : null;
+        Integer column = column(failure, sourceLine);
 
         return new Outcome.Diagnostic(snippetId, translate(failure.message()), line, column, sourceLine);
+    }
+
+    /**
+     * The column to report: whatever the failure already carries - {@code RuleBase}'s
+     * extends-clause pre-check knows its position, because its own regex matched it - and
+     * otherwise one located in the author's line. An inferred position never displaces a known
+     * one, and neither is ever claimed for a line that could not be located at all.
+     */
+    private static @Nullable Integer column(RuleBase.BuildFailure failure, String sourceLine) {
+        if (sourceLine.isEmpty()) {
+            return null;
+        }
+        return failure.column() != null ? failure.column() : locateColumn(failure.message(), sourceLine);
+    }
+
+    /**
+     * The column of the token the engine objected to, located in the author's own source line -
+     * or {@code null} wherever it cannot be found unambiguously, which is most shapes.
+     *
+     * <p><b>The engine gives no column for an ordinary compile error</b> ({@code Message
+     * .getColumn()} is measured {@code 0} for every shape - see
+     * {@code CompileMessageShapeContractTest}), so the position is recovered from the message's
+     * own quoted identifier instead. That is an inference, not a reading, and everything here
+     * exists to keep it from becoming a guess:
+     *
+     * <ul>
+     *   <li><b>Every</b> single-quoted run is a candidate, not the first one. A message
+     *       routinely quotes the rule it was building as well as the name it objected to, so
+     *       "take {@code group(1)}" would point at a rule name.
+     *   <li>A candidate survives only if it occurs <em>exactly once</em> in the line, and a
+     *       column is produced only if <em>exactly one</em> candidate survives. None, several,
+     *       or a token appearing twice is reported as absence: a caret under the wrong
+     *       occurrence is actionable-looking and wrong, which is the failure mode {@code P-10}
+     *       exists to prevent.
+     *   <li>The scan runs over {@code InputClassifier}'s masked view, never the raw line. An
+     *       identifier that also appears in a comment or a string literal on that line defeats
+     *       an unmasked scan in both directions - the extra occurrence either suppresses a
+     *       caret that was available, or draws one under text the compiler never read. Masking
+     *       replaces content one character at a time, so an index into the masked line is an
+     *       index into the real one.
+     *   <li>Whole-word matching only, so a punctuation token - the syntax-error shape quotes
+     *       {@code ')'} - matches nothing and yields no caret rather than a caret somewhere
+     *       arbitrary.
+     *   <li>No caret at all for a line containing a tab: a column is a character index, the
+     *       renderer's gutter is fixed, and the width a tab occupies is the terminal's business
+     *       rather than this shell's. Expanding tabs to an assumed width would produce a caret
+     *       that is confidently misplaced instead of honestly absent.
+     * </ul>
+     *
+     * @return a 1-based column into {@code sourceLine}, or {@code null}
+     */
+    private static @Nullable Integer locateColumn(String message, String sourceLine) {
+        if (sourceLine.isEmpty() || sourceLine.indexOf('\t') >= 0) {
+            return null;
+        }
+        String masked = InputClassifier.maskStringsCommentsAndTextBlocks(sourceLine);
+
+        Integer found = null;
+        for (String candidate : QUOTED_IDENTIFIER.matcher(message).results()
+                .map(result -> result.group(1))
+                .distinct()
+                .toList()) {
+            if (candidate.isEmpty() || !Character.isJavaIdentifierPart(candidate.charAt(0))) {
+                continue;
+            }
+            Matcher occurrences = WordBoundaryMatcher.wholeWordPattern(candidate).matcher(masked);
+            if (!occurrences.find()) {
+                continue;
+            }
+            int start = occurrences.start();
+            if (occurrences.find()) {
+                // Twice in the line: this candidate is unusable, and so is the whole diagnostic -
+                // the third scenario's "no caret, rather than one under a guess".
+                return null;
+            }
+            if (found != null) {
+                // Two different candidates each occur once: nothing here can say which one the
+                // engine meant.
+                return null;
+            }
+            found = start + 1;
+        }
+        return found;
     }
 
     /**
@@ -147,7 +239,7 @@ public final class DiagnosticMapper {
         boolean located = line >= 1 && line <= lines.size();
 
         String sourceLine = located ? lines.get(line - 1) : "";
-        Integer column = located ? failure.column() : null;
+        Integer column = column(failure, sourceLine);
 
         return new Outcome.Diagnostic(null, failure.message(), line, column, sourceLine);
     }
@@ -176,7 +268,7 @@ public final class DiagnosticMapper {
         boolean located = line >= 1 && line <= lines.size();
 
         String sourceLine = located ? lines.get(line - 1) : "";
-        Integer column = located ? failure.column() : null;
+        Integer column = column(failure, sourceLine);
 
         return new Outcome.Diagnostic(snippet.id(), translate(failure.message()), line, column, sourceLine);
     }

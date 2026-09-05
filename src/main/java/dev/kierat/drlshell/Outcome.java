@@ -1090,11 +1090,16 @@ public sealed interface Outcome {
      * Located in the user's own input, never the engine's generated coordinates - produced
      * from {@code RuleBase.BuildFailure} by {@code DiagnosticMapper}, which subtracts the
      * preamble's line count and inverts the resource path back to {@code snippetId} through
-     * {@code ResourceNamer}. {@code column} is empty whenever the engine reported none (always
-     * the case for an ordinary compile error, only ever present for {@code RuleBase}'s own
-     * manufactured extends-clause diagnostic) or whenever {@code line} could not be located in
-     * the snippet's own text - {@code sourceLine} is empty in that same case, rather than
-     * inventing either.
+     * {@code ResourceNamer}. {@code column} comes from one of two places and the record does not
+     * distinguish them, deliberately (US-53): the engine's own position where there is one -
+     * only {@code RuleBase}'s manufactured extends-clause diagnostic, since {@code
+     * Message.getColumn()} is measured {@code 0} for every ordinary compile error - and
+     * otherwise a position <em>located</em> by finding the message's own quoted identifier in
+     * the author's line. The second is an inference, but it is only ever made where exactly one
+     * candidate occurs exactly once in a masked view of that line, so at the point of rendering
+     * the two claims are equally good. It is empty wherever no such position exists, and
+     * wherever {@code line} could not be located in the snippet's own text - {@code sourceLine}
+     * is empty in that same case, rather than inventing either.
      *
      * <p>{@code snippetId} is {@code null} for a diagnostic {@code Shell} manufactures before
      * any resource ever reaches the engine - a {@code declare} block with no type name to key a

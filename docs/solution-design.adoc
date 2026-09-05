@@ -4029,7 +4029,29 @@ spike.
   exactly once in the author's own line, and every other case - no identifier, no match, two
   matches - falls back to today's line-only diagnostic rather than guessing. The measurement
   across the three message shapes is the story's own deliverable, and is what actually closes this
-  entry. Not yet implemented.
+  entry.
++
+*Closed, 1.1.0.* `US-53` shipped, and the measurement it was written to produce is pinned in
+  `CompileMessageShapeContractTest`. Three shapes, measured against the pinned engine.
+  *Unresolved type:* `Unable to resolve ObjectType 'Persn'` - one message, `getColumn()` `0`,
+  exactly one single-quoted identifier. This is the shape the caret is actually built on.
+  *Unresolved field:* a multi-line MVEL report beginning `Unable to Analyse Expression agee > 18:`
+  and naming `shell.Person.agee()` inside it, with *no single-quoted identifier at all* - it draws
+  its own caret, within the message, under a `[Near : {... }]` echo of the expression. That shape
+  therefore gets no caret of ours and keeps `1.0.0`'s diagnostic exactly; `US-53`'s first scenario
+  names it alongside the unresolved type, the chosen technique cannot serve it, and the story's
+  own second scenario is what makes that a designed fallback rather than a defect.
+  *Syntax error:* two messages - `[ERR 101] Line 3:18 no viable alternative at input ')'`, whose
+  only quoted run is a punctuation token no word-boundary scan can match, and
+  `Parser returned a null Package` at line 0, which names no position in the author's text at all.
++
+`DiagnosticMapper.locateColumn` is the rule: every single-quoted run is a candidate, a candidate
+  survives only if it occurs exactly once in a *masked* view of the author's own line
+  (`InputClassifier.maskStringsCommentsAndTextBlocks`, which preserves offsets), and a column is
+  produced only if exactly one candidate survives. A line containing a tab gets none. A column the
+  engine or `checkExtendsClause` reported always wins over an inferred one.
+  `Outcome.Diagnostic` deliberately does not distinguish the two - see that record's own Javadoc
+  for why, and for what would reverse it.
 +
 *Correction to this entry's own claim, made while writing that story.* "The same technique
   `RuleBase.checkExtendsClause` already uses" overstates the precedent. That method knows the

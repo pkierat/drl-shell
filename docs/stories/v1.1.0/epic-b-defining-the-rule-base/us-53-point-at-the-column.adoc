@@ -81,8 +81,75 @@ about every message shape before it could ship would be a spike; this one degrad
 * *`P-8`* - a caret under a line that had to be truncated to fit the terminal must still point
   at the right character, or the line must not be truncated.
 
+== Implementation notes
+
+=== The measurement, which is the deliverable
+
+Pinned in `CompileMessageShapeContractTest`, taken before the caret was written. Three shapes,
+measured against the pinned engine:
+
+* *Unresolved type* - `Unable to resolve ObjectType 'Persn'`. One message, `getColumn()` `0`,
+  exactly one single-quoted identifier. This is the shape the caret is built on.
+* *Unresolved field* - a multi-line MVEL report opening `Unable to Analyse Expression agee > 18:`
+  and naming `shell.Person.agee()` inside it. *No single-quoted identifier at all.* It carries its
+  own caret, inside the message text, under a `[Near : {... agee > 18 ....}]` echo.
+* *Syntax error* - two messages: `[ERR 101] Line 3:18 no viable alternative at input ')'`, whose
+  only quoted run is punctuation, and `Parser returned a null Package` at line 0.
+
+=== What that means for the first scenario, stated plainly
+
+*The first scenario says "an unresolved type or an unresolved field". Only the first of those
+gets a caret.* The unresolved-field message carries no quoted identifier, and reaching into
+`shell.Person.agee()` for the field name would be reading the sentence rather than extracting a
+token - which this story's own third bullet rules out. That shape keeps `1.0.0`'s diagnostic
+exactly, and the engine's own `[Near]` caret still points within the message.
+
+This is a real, partial satisfaction of an accepted criterion, recorded rather than quietly
+narrowed. The story anticipated the shape of it - "a story that had to be right about every
+message shape before it could ship would be a spike; this one degrades" - and the second scenario
+is what makes the fallback correct behaviour rather than a gap. What it did not anticipate is
+*which* shape would be unreachable. Reopening it would mean either a second extraction pattern
+for the strict-mode wording (message-parsing, and brittle across engine versions) or a story that
+asks the engine for a position it does not have.
+
+=== What shipped
+
+`DiagnosticMapper.locateColumn`, reached from all three entry points - `map`,
+`mapSyntheticQuery` and `mapAgainstSnippet`, so `/query`, `/facts <pattern>` and the
+global-invalidation batch get the same treatment as an ordinary rejection. Every single-quoted
+run in the message is a candidate; a candidate survives only if it occurs exactly once in a
+masked view of the author's line; a column is produced only if exactly one candidate survives.
+`TextRenderer` was not touched at all: it has drawn a caret from a non-null column since `US-15`.
+
+=== Four decisions, and what each cost
+
+*`Diagnostic` does not distinguish a located column from a reported one.* A caret is only drawn
+where the token was located unambiguously, so the two claims are equally good at the point of
+rendering, and a discriminator would touch every construction site for a consumer that does not
+exist (`P-4`). What would reverse it: a renderer that wants to mark one as approximate, or a JSON
+consumer acting on the position rather than printing it.
+
+*Every quoted identifier is a candidate, filtered by uniqueness.* "Take `group(1)`" would point
+at a rule name for any message that quotes one, and the engine's own wording routinely does.
+
+*The scan runs over masked text.* An identifier that also appears in a comment or a string on the
+offending line defeats an unmasked scan in both directions. `InputClassifier`'s masking is now
+public for this: `DiagnosticMapper`'s package already depends on it, so a third private copy would
+have been duplication without the reason `RuleBase`'s copy has (the `engine` package takes no
+dependency upward).
+
+*A line containing a tab gets no caret.* A column is a character index and the width a tab
+occupies is the terminal's business. Expanding tabs to an assumed width would produce a caret that
+is confidently misplaced rather than honestly absent.
+
+=== `P-8`, answered rather than built
+
+A diagnostic's source line is never truncated - `TextRenderer.truncate` is reached only from the
+query-result table path - so a caret cannot drift from the character it points at. Asserted with a
+200-character source line under a 40-column table width.
+
 == Status
 
-Specified, not implemented. Acceptance coverage joins `US-15`'s own when it ships. Whichever
-milestone builds it should record what it measured about the three message shapes: that
-measurement is the answer to open question 11, and is worth more than the caret itself.
+*Shipped, 1.1.0,* with the first scenario partially satisfied as described above. Acceptance is
+`DiagnosticMapperTest` and `TextRendererTest`, joining `US-15`'s own, plus the engine measurement
+in `CompileMessageShapeContractTest`. Open question 11 is closed with that measurement.

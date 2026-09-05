@@ -44,14 +44,19 @@ drl> rule "broken"
 Error: unable to resolve type 'Persn'
   at line 3
       $p : Persn(age >= 18)
+           ^
 Snippet rejected. Rule base and working memory unchanged.
 ----
 
-NOTE: This example has no caret. Verified: the engine reports column `0` for this class of
-error (unresolved type, unresolved field), so a caret would have to be invented rather than
-read - ruled out by P-10. A caret does appear for errors where the engine (or the shell's own
-pre-check, as for an unresolvable `declare … extends` supertype) reports a real position. See
-solution-design.adoc's Open Question 11 for a possible future improvement.
+NOTE: *Amended in 1.1.0 by `US-53`; the example above now carries a caret.* Through `1.0.0` it
+did not, and the note here said why: the engine reports column `0` for this class of error, so a
+caret would have had to be invented rather than read - ruled out by P-10. The engine still
+reports `0`. What changed is that the column is now *located* rather than read: the message's own
+quoted identifier (`'Persn'`) is found in the author's own line, over a masked view of it, and a
+caret is drawn only where exactly one candidate occurs exactly once. Everywhere else - and that
+includes the unresolved-*field* shape, whose message carries no quoted identifier at all - the
+diagnostic is exactly what this story shipped. Solution-design's Open Question 11 is closed with
+the measurement behind that.
 
 NOTE: *The carve-out this story used to declare is closed, bar one path.* Through `0.3.0`,
 "the previous KieBase, its rules and all facts are untouched" held for every rejected snippet
