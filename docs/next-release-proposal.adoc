@@ -426,17 +426,14 @@ list changes the product's reach that much.
   Completion must read a cached snapshot refreshed on outcome - never a synchronous round
   trip - or `US-33`'s "completion never blocks" quietly stops being true.
 
-*Open before this can be written.*
-
-. *Does this project ship the server half, or only the client?* If the service already exists
-  elsewhere and already speaks a protocol, that decision is made and this is a client story.
-  If not, "attach to an existing service" has no service to attach to, and the server is a
-  second product with its own security surface.
-. *Transport.* `P-5` - dependencies are liabilities - against six runtime dependencies today.
-  gRPC plus protobuf brings a codegen step and a substantial tree; JSON over HTTP reuses
-  `JsonRenderer`, which is already tested end to end as an `Outcome` serialisation. If the
-  answer to (1) is "the server exists and speaks gRPC", this is settled from outside and
-  `P-5` is simply paid.
+*Open before this can be written.* The list has moved, and grew: a connector shape has since
+been sketched - a separate jar on the shell's own classpath, discovered through `ServiceLoader`,
+speaking either gRPC/HTTP or JDI/JDWP - and interrogating it produced fifteen more questions,
+including three that could invalidate the shape itself. They live in
+xref:epic-g-engines-the-shell-does-not-own.adoc[`docs/epic-g-engines-the-shell-does-not-own.adoc`]
+together with the two that were here (`Q-16`, does this project ship the server half; `Q-17`,
+transport and what it costs under `P-5`), so that there is one list rather than two. Nothing in
+it is closed yet.
 
 === US-43 Know what an attached session will not do
 

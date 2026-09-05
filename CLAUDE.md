@@ -73,7 +73,10 @@ Open questions 8 and
 11 are closed, and `D-11` carries a correction in place. Each `1.1.0` story has a task plan under
 `docs/tasks/M15/`, which also records the milestone's own decisions and may be deleted now that
 every story's lasting content is folded into its own implementation notes. Candidate work beyond
-this release is in `docs/next-release-proposal.adoc`, which is a proposal and binds nothing.
+this release is in `docs/next-release-proposal.adoc`, which is a proposal and binds nothing; the
+open design questions for its Epic G (attaching to an engine in another process) are in
+`docs/epic-g-engines-the-shell-does-not-own.adoc`, which binds nothing either and is where those
+answers are recorded as they are taken.
 
 
 ## Before touching the input layer

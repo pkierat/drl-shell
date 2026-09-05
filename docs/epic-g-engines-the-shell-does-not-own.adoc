@@ -1,0 +1,341 @@
+= Epic G Design: Engines the Shell Does Not Own
+
+:doctype: book
+:toc: left
+:toclevels: 2
+:sectnums:
+:sectnumlevels: 2
+:icons: font
+:source-highlighter: rouge
+:revnumber: 0.1
+:revdate: 2026-09-05
+
+[abstract]
+--
+The design questions a remote-session connector has to answer before it can be built, and the
+place their answers are recorded as they are taken.
+
+This is working material, not authority - the same standing `docs/next-release-proposal.adoc`
+and `docs/tasks/` have, and the reason none of the three appears in the constitution's Document
+Map. `docs/constitution.adoc` governs *how* work is done, `docs/stories/` governs *what* the
+shell does, and `docs/solution-design.adoc` governs *how it is built*; where this document
+disagrees with any of them, this document is wrong. Nothing here is a commitment to build
+anything: Epic G is proposed, not accepted, and `US-42`-`US-44` are not in
+`docs/stories/index.adoc`.
+
+*Nothing here is implemented, and no story has been accepted.* Each question below is open until
+it carries a *Decided* line. A question closed here is not yet a design decision - it becomes one
+by being written into `docs/solution-design.adoc` when the code it governs is written (`P-1`),
+and this document is where the reasoning that produced it is kept in the meantime.
+--
+
+[#shape]
+== The shape being designed
+
+Stated so that a later reader knows which design these questions are about, and so that a
+question that turns out to invalidate it is visibly doing that rather than quietly reshaping it.
+
+* *A connector is a separate jar* on the shell's own classpath, implementing a shell-defined
+  interface and discovered through `ServiceLoader`.
+* *Two transports are in view.* A service exposing session and rule-base operations over gRPC or
+  HTTP; or an attach over JDI/JDWP - not what JDWP was designed for, but a close fit for the
+  remote *debugging* use case, needing less exposure and close to no change on the service side.
+* *An attached session is read-only by default,* and writable only when explicitly forced.
+* *An attached session must not block the service's normal operation.*
+
+The last two are `US-42`'s own acceptance criteria. The first two are the implementation shape
+this document exists to interrogate.
+
+[#elsewhere]
+== What is written elsewhere, and is not repeated here
+
+`docs/next-release-proposal.adoc`, Theme 2, already states the case for the epic and the four
+things it has to get right: fact identity across a process boundary (`C-21`, and a server restart
+being routine rather than exceptional), where the author's value expression is evaluated (`P-14`,
+`C-17`), that `P-6` cannot be promised unilaterally once the rule base is the server's, that
+`/classpath add` has no remote meaning, and that Tab completion cannot make a synchronous round
+trip (`US-33`). `US-42`, `US-43` and `US-44` carry the acceptance criteria. Appendix B records
+the original exclusion.
+
+Those are settled framing. The questions below are the ones that shape - or break - the
+connector design in <<shape>>.
+
+[#procedure]
+== How a question is closed
+
+A question is closed by editing its own entry: keep the question and the reasoning, append a
+*Decided:* line saying what was chosen, why, and what was rejected, and add a row to
+<<log>>. A closed question keeps its number forever; numbers are never reused.
+
+A question may also close as *Not ours* - it belongs to the service, not the shell - or as
+*Withdrawn*, if a later answer makes it moot. Both are recorded the same way. "We ran out of
+time" is not a closure.
+
+== Questions that could invalidate the shape
+
+These three are first because a bad answer to any of them changes what a connector *is*, rather
+than how it is built.
+
+[#q1]
+=== Q-1 What can a JDI connector read without suspending a thread?
+
+`ObjectReference.invokeMethod` throws `IncompatibleThreadStateException` unless the target thread
+is suspended *by an event*; a bare `ThreadReference.suspend()` does not qualify. That is why a
+debugger's expression evaluator only works at a breakpoint. So a JDWP connector gets structural
+reads for free - field mirrors, `StringReference.value()`, `ReferenceType.instances()` - and pays
+for everything else, including `toString()`, any accessor, and anything `FactType` would do
+locally, with a planted breakpoint and a parked service thread.
+
+*The question:* structural reads only, or is planting a breakpoint and waiting for traffic to
+reach it an accepted mode?
+
+*Why it matters:* it decides whether a JDI connector can render a fact the way `FactCodec` does
+locally, and therefore whether `US-44`'s "the suite runs twice" is reachable for `/facts` at all.
+
+*Status:* Open.
+
+[#q2]
+=== Q-2 A consistent read or an unblocked service - which is the default?
+
+Walking `drools-core`'s own structures unsuspended - session to entry point to object store -
+gives a torn snapshot while another thread mutates them. Suspending gives a consistent one and
+blocks the service, which <<shape>>'s fourth bullet forbids. There is no third option.
+
+*The question:* which is the default, does the other exist behind a flag, and how is a torn read
+*disclosed*? `P-7` and `P-8` mean an approximate answer must say so rather than render like a
+local `/facts`.
+
+*A cost worth pricing while answering:* structural reads are a standing dependency on the
+internal shape of classes this project does not control, with no compiler to warn when they
+change. This project has spent fourteen milestones avoiding exactly that, admitting it only where
+measured and pinned - `C-15`'s `RuleImpl`, `C-23`'s `SegmentMemory` NPE.
+
+*Status:* Open.
+
+[#q3]
+=== Q-3 Half of this shell's reads are writes to the rule base
+
+`QueryRunner.run` and `QueryRunner.evaluate` build a *transient query resource* into the KieBase
+and remove it afterward (`RuleBase.add` then `RuleBase.remove`), which is an `updateToVersion` on
+a live rule base and the path `C-23` says can throw a raw `NullPointerException` out of
+`drools-core`. Every ad-hoc pattern form reaches it: `/query <pattern>`, `/facts <pattern>`,
+`/eval`, `/update <pattern>`, `/delete --all <pattern>`.
+
+*The exception, and it matters:* `/query <name>(args)` runs through
+`session.getQueryResults(name, args...)` - no resource written, nothing removed. A *named* query
+is genuinely read-only; an *ad-hoc pattern* is not.
+
+*The question:* against a rule base the shell does not own, does read-only mode (a) refuse
+pattern forms outright, (b) fetch facts and filter them client-side under different semantics
+from DRL patterns, or (c) redefine read-only as "persists no change"?
+
+*Why it matters:* (a) is honest and removes a large part of the command surface, which `US-43`
+then has to enumerate; (b) makes `/facts <pattern>` mean two different things depending on what
+the shell is attached to, which `P-11` treats as a contract change; (c) is a claim the shell
+cannot make on the server's behalf.
+
+*Status:* Open.
+
+== The SPI's vocabulary
+
+[#q4]
+=== Q-4 What types cross the interface?
+
+The engine boundary today speaks kie-api: `FactHandle`, `FactType`, `KiePackage`, `Match`,
+`KieSession`. A connector implementing that boundary has to *fabricate* kie-api objects for a
+session in another process. The alternative is a boundary in shell-owned records, which means the
+extraction the release proposal calls "the small half" has to cover `QueryRunner`,
+`FactHandleRegistry`, `AgendaInspector` and `FactCodec` as well as `RuleBase`.
+
+*The question:* which vocabulary, and has the second been priced rather than assumed cheap?
+
+*Status:* Open.
+
+[#q5]
+=== Q-5 Is `Outcome` part of the SPI?
+
+`Outcome` is a `sealed` interface, so a connector cannot add a variant, and a connector that
+switches over it exhaustively breaks on source every time the shell adds one.
+
+*The question:* does a connector ever construct or consume an `Outcome`, or does it sit strictly
+below `Shell.execute` and never see one? If the latter - which `D-7` argues for, outcomes being
+the shell's own vocabulary - how does a connector say "the server refused this" in words the
+shell will render honestly?
+
+*Status:* Open.
+
+[#q6]
+=== Q-6 What happens to `SnippetStore` against a session the shell did not write?
+
+A remote session's rules were not written by this shell, so `ResourceNamer.idFor` resolves
+nothing and there are no snippet ids: `/list`, `/drop <id>`, `/edit <id>`, `/save` and `/! n`
+have nothing to address. There is also no verbatim source - the server holds compiled rules, not
+the text an author typed, which is what `US-26`'s "verbatim, ready to copy" promise is built on.
+
+*The question:* does a connector synthesise ids and some rendering of remote rules, or do those
+commands become `US-43` unavailable-commands wholesale?
+
+*Status:* Open.
+
+[#q7]
+=== Q-7 How is the SPI versioned?
+
+`ServiceLoader` means a connector jar is compiled against one shell version and loaded by
+another.
+
+*The question:* does the SPI carry an explicit version the shell checks and refuses on mismatch,
+or is rebuilding the connector the whole contract? `P-11` makes the command surface a contract;
+an SPI is a second one, with a second audience and no acceptance suite of its own.
+
+*Status:* Open.
+
+== What read-only and non-blocking actually promise
+
+[#q8]
+=== Q-8 Is read-only a security property or a courtesy, and does it differ per transport?
+
+Over JDWP the transport itself grants arbitrary code execution in the target, so any client-side
+policy is advisory: whoever holds the connector can bypass it. Over gRPC or HTTP the server can
+enforce it for real.
+
+*The question:* where is read-only enforced, and does the shell tell the author which of the two
+it is holding? `US-42`'s second scenario - "it is refused, naming the flag that would permit it"
+- otherwise means two different things depending on what was attached.
+
+*Status:* Open.
+
+[#q9]
+=== Q-9 What does forcing a write mean against a live service, and who may do it?
+
+Inserting a fact into a running service changes its behaviour, and `C-10` means a fact inserted
+but never fired over is matched *twice* by the first rule later added for it.
+
+*The question:* is a forced write a per-command flag, a mode declared once at connect time, or a
+capability the *server* grants? The third is the only one that can be enforced where the risk is.
+
+*Status:* Open.
+
+[#q10]
+=== Q-10 What is the concurrency contract behind "must not block"?
+
+`KieSession` is not thread-safe. A server has to marshal shell requests onto whatever guards its
+own `fireAllRules`, so shell requests do block the service, briefly.
+
+*The question:* what is the bound - a server-side timeout, a queue depth, a "refuse while the
+session is busy" rule - and is that bound part of the SPI or each connector's own business?
+"Must not block" is not implementable as written; what replaces it?
+
+*Status:* Open.
+
+[#q11]
+=== Q-11 Does the deployment being targeted have a long-lived session to attach to?
+
+A service that builds a `KieSession` per request has nothing to inspect between requests.
+
+*The question:* is a long-lived stateful session a precondition of the whole epic? If so it
+belongs in `US-42` as one, rather than being discovered by the first person who attaches.
+
+*Status:* Open.
+
+== Packaging, discovery and attachment
+
+[#q12]
+=== Q-12 Which classpath is "the shell's classpath"?
+
+The shell ships as a shaded uber-jar launched with `java -jar`, guarded by `ShadedJarIT`. A
+connector jar therefore means either `java -cp shell.jar:connector.jar
+dev.kierat.drlshell.DrlShell`, losing `-jar`, or the shell building its own child
+`URLClassLoader` over a `--connector-path` or a plugins directory.
+
+*Not negotiable either way:* it must not be `SessionClassLoader`. That is the author's own domain
+classpath, append-only within a rule-base generation (`C-18`, `D-11`), and `/classpath add` must
+not become the plugin mechanism by accident.
+
+*The question:* which of the two, and does `ShadedJarIT` grow a case for it?
+
+*Status:* Open.
+
+[#q13]
+=== Q-13 Is the target JVM one the shell started, or one already running?
+
+Loading the JDWP agent into a live process needs the dynamic attach API. JEP 451 warns on dynamic
+agent loading and signals disallowing it by default in a later release; *which release makes that
+the default has not been checked here and must be, against the JDK the services actually run.*
+The alternative - starting the service with `-agentlib:jdwp` - is a real change on the service
+side, which contradicts <<shape>>'s "almost no changes on the service side".
+
+*And the larger half:* a service listening on a JDWP port is a service in which anyone who can
+reach that port can execute code. That is a bigger decision than the read-only default, and it is
+the service owner's to take, not the shell's.
+
+*The question:* which attachment mode is assumed, and what does the shell require of the operator
+before it will attach?
+
+*Status:* Open.
+
+== Testing
+
+[#q14]
+=== Q-14 What does `P-3` look like for a connector?
+
+The precedent is good: `TerminalEditorInvokerTest` drives a real subprocess and `ShadedJarIT`
+launches the real jar, so a JDI connector can be tested against a real JVM started with
+`-agentlib:jdwp` holding a real `KieSession`.
+
+*The question:* is that the acceptance shape, and does the connector live in this repository -
+testable, its jar a build artifact - or in another one, in which case this repository tests
+against a fake connector and `US-44` promises less than it reads?
+
+*Status:* Open.
+
+[#q15]
+=== Q-15 Which scenarios does `US-44` actually exclude?
+
+That story says "every scenario that does not require a locally owned engine passes unchanged".
+Given <<q3>>, that phrase is doing a great deal of work.
+
+*The question:* is the excluded list written into the story, or discovered when the second run
+goes red?
+
+*Status:* Open.
+
+== Carried from the release proposal
+
+Both were already open in `docs/next-release-proposal.adoc`, Theme 2. They are restated here so
+there is one list rather than two; that document now points here.
+
+[#q16]
+=== Q-16 Does this project ship the server half, or only the client?
+
+If a service already exists and already speaks a protocol, the decision is made from outside and
+Epic G is a client. If not, "attach to an existing service" has nothing to attach to, and the
+server is a second product with its own security surface, its own release cadence and its own
+tests.
+
+*Status:* Open.
+
+[#q17]
+=== Q-17 Which transport, and what does it cost in dependencies?
+
+`P-5` - dependencies are liabilities - against six runtime dependencies today. gRPC plus protobuf
+brings a codegen step and a substantial tree. JSON over HTTP reuses `JsonRenderer`, already
+tested end to end as an `Outcome` serialisation (`US-35a`). A JDI connector adds no runtime
+dependency at all: `jdk.jdi` is a JDK module.
+
+*Depends on <<q16>>:* if the answer there is "the server exists and speaks gRPC", this is settled
+from outside and `P-5` is simply paid.
+
+*Status:* Open.
+
+[#log]
+== Resolution log
+
+One row per closed question, newest last. A question's own entry keeps the full reasoning; this
+table is the index.
+
+[cols="1,2,4",options="header"]
+|===
+| Question | Closed | Decision
+
+| - | - | Nothing is closed yet.
+|===
