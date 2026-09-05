@@ -92,7 +92,58 @@ reach it an accepted mode?
 *Why it matters:* it decides whether a JDI connector can render a fact the way `FactCodec` does
 locally, and therefore whether `US-44`'s "the suite runs twice" is reachable for `/facts` at all.
 
-*Status:* Open.
+[#q1-measured]
+==== Measured, 2026-09-05
+
+Against JDK 21.0.12 (Temurin) and Drools 10.2.0, by attaching over `dt_socket` to a live JVM
+holding a `KieSession` with two facts of a declared type. The probes are scratch, not repository
+code - Epic G is not accepted, so there is no story to hang a test on (`P-1`) - which is why the
+method is written down here in enough detail to re-run.
+
+.What a JDI attach can do, by target state
+[cols="3,1,1,1,1",options="header"]
+|===
+| Operation | running | `thread.suspend()` | `vm.suspend()` | at a breakpoint
+
+| `classesByName`, `ReferenceType.instances(n)` | yes | - | - | -
+| `ObjectReference.getValue`, arbitrarily deep | yes | - | - | -
+| `ObjectReference.invokeMethod` | `IncompatibleThreadStateException` | `IncompatibleThreadStateException` | `IncompatibleThreadStateException` | yes
+|===
+
+*The claim this entry was written from was right, and is stronger than it was stated.* Invocation
+fails not only on a running target but on one whose threads are individually suspended *and* on a
+fully `vm.suspend()`-ed target. Only a thread suspended by an event will accept an invocation.
+There is no "suspend it and ask" mode.
+
+*Structural reads reach the facts, and their values, with nothing suspended and nothing invoked.*
+The path measured was
+`StatefulKnowledgeSessionImpl.entryPointsManager` -> `NamedEntryPointsManager.defaultEntryPoint`
+-> `NamedEntryPoint.objectStore` (`ClassAwareObjectStore`) ->
+`concreteStores.array[0].identityMap.facts.table[n]`, and the facts came back as
+`shell.Person { name="Ann" age=40 }` and `shell.Person { name="Bob" age=71 }` - seven hops from
+the object store, through five `drools-core` internal types, none of which is API. Locating the
+session at all was `ReferenceType.instances()` on `StatefulKnowledgeSessionImpl`, which took
+*61.8 ms* - a heap query, and a number `US-33`'s "completion never blocks" has to survive.
+
+*Invocation at a breakpoint works, and costs the service.* With a breakpoint on a method the
+service actually runs and `SUSPEND_EVENT_THREAD`, `session.getFactCount()` returned `2` and
+`Person.toString()` returned `"Person( name=Ann, age=40 )"`. The service thread was held *14.4
+ms* by those two calls. On an idle service the breakpoint is never hit at all, so the mode is not
+merely expensive - it is unavailable exactly when the service is quiet.
+
+*One packaging note, measured in passing:* `com.sun.jdi` compiles and links with no
+`--add-modules` on JDK 21 - `jdk.jdi` is in the default root module set - so a JDI connector adds
+no runtime dependency, which bears on <<q17>>.
+
+*Proposed, not yet decided:* structural reads only, and no breakpoints in any mode the shell
+ships. It is the only option that never holds a service thread, never depends on the service
+executing anything, and degrades to "cannot answer" rather than to "blocks" - which is the
+direction `US-42`'s fourth bullet points. The cost is that everything needing the target to run
+code becomes an `US-43` unavailable command, and the shell acquires a hard dependency on the
+internal field path above, which no compiler will check for it (<<q2>>). Awaiting the product
+half: is a connector that can never ask the service to execute anything the thing you want?
+
+*Status:* Open - measurement complete, decision outstanding.
 
 [#q2]
 === Q-2 A consistent read or an unblocked service - which is the default?
