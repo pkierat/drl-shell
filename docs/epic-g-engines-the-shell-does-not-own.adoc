@@ -214,7 +214,72 @@ internal shape of classes this project does not control, with no compiler to war
 change. This project has spent fourteen milestones avoiding exactly that, admitting it only where
 measured and pinned - `C-15`'s `RuleImpl`, `C-23`'s `SegmentMemory` NPE.
 
-*Status:* Open.
+[#q2-measured]
+==== Measured, 2026-09-05
+
+*The premise of the question is wrong, and <<q1-cooperative>> is why.* "There is no third
+option" was written before the funnel was measured. A park point on the session-owning thread is
+a third option, and it wins on every axis below. What follows is what the other two are actually
+worth, measured against a service that inserts, fires and retracts continuously, with a "canary"
+fact whose two fields are always written as a pair - so a reader that sees them disagree has
+demonstrably read a torn object.
+
+.Forty unsuspended structural reads, by how fast the service mutates working memory
+[cols="2,1,1,1",options="header"]
+|===
+| Service mutation rate | Torn objects | Walked count wrong | Reads that threw
+
+| ~200/s | 0/40 | 0/40 | 0
+| ~5,000/s | 14-18/40 | 1/40 | 0
+| tight loop (order 10^7^/s) | 40/40 | 13 of the 14 that completed | 26/40, all `ObjectCollectedException`
+|===
+
+*So tearing is a rate phenomenon, not an inevitability* - but the shell cannot know the
+service's mutation rate, which is an argument for disclosing unconditionally rather than for
+disclosing when it matters. Three separate failure modes, worth keeping apart: a *torn object*
+(two field reads are two round trips; JDI has no atomic multi-field read, so any invariant
+across fields can be observed violated), a *torn structure* (the walk misses or double-counts
+entries while the store's own maps are being rewritten), and an *abandoned read* (a reference
+discovered and then collected before it could be read - the dominant failure under churn).
+
+*And the correct structural read is slow.* One full walk of a session holding *21 facts* cost
+*620 ms mean, 858 ms worst* over 40 walks. Each field read is a JDWP round trip and the walk
+visits thousands of objects, so the cost tracks the object graph rather than the fact count: a
+real service's session is worse, not better. `US-33`'s "completion never blocks" is unreachable
+from here by three orders of magnitude, and so is anything that should feel interactive.
+
+*The fast structural path exists and is wrong.* Asking the heap directly -
+`ReferenceType.instances(0)` for the declared type, plus one batched `getValues` per object -
+costs *31-35 ms* to enumerate and *24-51 ms* to read every field of every instance. It also
+returned *575-808* `Person` objects for a session holding *21*, the count drifting downward as
+the collector caught up: retracted facts still on the heap are indistinguishable from live ones.
+That is exactly the confusion `C-21` records locally - a `null` that reads as an ordinary
+retracted fact - arriving from the other direction and 30-fold. A connector that enumerates
+facts this way is fast and lying; to be right it has to cross-check membership against the
+object store, which is the 620 ms walk again.
+
+*For contrast, from <<q1-cooperative>>:* at a park point, `getFactCount()` and `toString()`
+together cost *1.5-2.2 ms* and are consistent by construction, because the parked thread is the
+session's only user. Roughly three hundred times faster than the walk, for information that is
+correct rather than approximate.
+
+*Proposed, not yet decided.*
+
+. *Consistency comes from cooperation, not from suspension.* The default is the park point; the
+  question's original dichotomy is retired.
+. *If a structural mode ships at all,* it walks the object store and never trusts
+  `instances()`; it labels every answer approximate, unconditionally, because the shell cannot
+  know the service's mutation rate; and it is understood to cost hundreds of milliseconds per
+  read, which rules it out of Tab completion (`US-33`) and out of anything that should feel
+  interactive.
+. *Whether it ships at all is the open half.* It is the only mode that works against a service
+  that has not been built for the shell, which is the whole of its appeal; it is also slow,
+  approximate, unable to distinguish a retracted fact from a live one without the slow path, and
+  a standing dependency on `drools-core` internals. A defensible answer is that it ships as an
+  explicitly-labelled diagnostic fallback; another is that it does not ship, and an
+  uncooperative service is simply not attachable.
+
+*Status:* Open - measurement complete, decision outstanding.
 
 [#q3]
 === Q-3 Half of this shell's reads are writes to the rule base
