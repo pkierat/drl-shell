@@ -361,7 +361,32 @@ extraction the release proposal calls "the small half" has to cover `QueryRunner
 
 *The question:* which vocabulary, and has the second been priced rather than assumed cheap?
 
-*Status:* Open.
+*Decided, 2026-09-05: shell-owned primitives, not kie-api types.* The SPI is an abstraction over
+operations the shell needs, each of which a connector implements or declares unsupported
+(<<q3>>). No connector is asked to fabricate a `FactHandle`, a `FactType` or a `KiePackage`.
+
+*A first sketch of the primitive set, from what the command surface actually needs* - not final,
+but concrete enough to argue with. Reads: describe the engine and its session generation; list
+declared types and their fields; enumerate facts, all of them or of one type, as an id plus
+rendered field values; resolve one fact by id; list rules, queries and globals as metadata; run a
+*named* query with arguments (exact, per <<q3>>); fetch pending activations; fetch the source of a
+definition (<<q6>>). Writes, every one of them optional and gated: insert, update, delete, fire,
+install a resource, remove a resource, set a global.
+
+*Two things this decision obliges.*
+
+. *The local engine becomes an implementation of the same SPI.* That is the only way `US-44`'s
+  one suite runs against both, and it is the real cost of this answer: `Shell` builds its own
+  `RuleBase` at field initialisation, `AgendaInspector.fire` takes a `KieSession` directly, and
+  `QueryRunner` and `FactHandleRegistry` are built on `FactHandle` identity. The extraction has
+  to cover that boundary, not just `RuleBase`. `FactCodec` is the model - it already takes a
+  type resolver and a classloader supplier rather than a session.
+. *Fact identity stops being a `FactHandle`.* The boundary carries an id plus a session
+  generation, because `C-21` locally and "the server restarted" remotely are the same failure
+  with different frequencies, and `US-42`'s fourth scenario requires a stale id to be *reported*
+  stale rather than read as an ordinary retracted fact.
+
+*Status:* Decided.
 
 [#q5]
 === Q-5 Is `Outcome` part of the SPI?
@@ -374,7 +399,18 @@ below `Shell.execute` and never see one? If the latter - which `D-7` argues for,
 the shell's own vocabulary - how does a connector say "the server refused this" in words the
 shell will render honestly?
 
-*Status:* Open.
+*Decided, 2026-09-05: `Outcome` belongs to the shell.* A connector never constructs one and never
+switches over one; it sits below `Shell.execute` and returns primitive results. `Outcome` stays
+sealed, and adding a variant stays a change with no audience outside this repository.
+
+*What it obliges:* the SPI needs its own small failure vocabulary, since a connector still has to
+distinguish "this operation is not supported here" from "the server refused it" from "the
+connection is gone" - three things the shell renders very differently (`US-43`'s unavailable
+command, a genuine refusal, and `US-42`'s third scenario). That vocabulary is exceptions, per
+<<q7>>, and the mapping from it to `Outcome` is the shell's own code - which is where it belongs,
+because that mapping is exactly what `P-7` governs.
+
+*Status:* Decided.
 
 [#q6]
 === Q-6 What happens to `SnippetStore` against a session the shell did not write?
@@ -387,7 +423,40 @@ the text an author typed, which is what `US-26`'s "verbatim, ready to copy" prom
 *The question:* does a connector synthesise ids and some rendering of remote rules, or do those
 commands become `US-43` unavailable-commands wholesale?
 
-*Status:* Open.
+*Decided, 2026-09-05: if the SPI can supply the sources, the shell uses them* - a `sourceOf`
+primitive like any other, unsupported where a connector cannot answer it.
+
+[#q6-measured]
+==== Measured, 2026-09-05: the sources are there, but they are file-shaped
+
+The "if" holds against a live Drools session, by two independent routes.
+
+* *The module the repository still holds.* `KieServices.getRepository().getKieModule(releaseId)`
+  returned a `MemoryKieModule`, whose `getBytes("shell/snippet-1.drl")` gave back the original
+  159 bytes and whose `getFileNames()` listed every resource. Note the path that works is the
+  *resource* path, not the `src/main/resources/...` path the file was written under.
+* *The rules in the live KieBase.* Every `RuleImpl` and `QueryImpl` carries `getResource()`,
+  returning a `ByteArrayResource` whose reader yields the DRL text.
+
+*The catch, and it decides how much of `US-26` survives:* the resource is the *file*, not the
+definition. One file holding a `declare`, a `rule` and a `query` hands back the identical
+`ByteArrayResource` for all three - the first line of every one of them is `package shell;`.
+Locally a snippet is one definition and `/list <id>` promises it "verbatim, ready to copy"
+(`US-26`). Remotely the honest options are to show the containing file, or to split it - and the
+shell already owns a splitter, since `InputClassifier` classifies exactly these units. Splitting
+is the better answer and is not free.
+
+*Two caveats, neither measured.* A service that loads a kjar from disk has a different
+`KieModule` implementation than the in-memory one measured here. And a service built with the
+*executable model* - which this project's own `-Pexecutable-model` profile uses - may carry no
+DRL at all, only generated Java: that is precisely when `sourceOf` must answer "unsupported"
+rather than fabricate something, and it is the case most likely to be met in production.
+
+*What it obliges:* ids are the shell's own invention either way, and they must be stable for as
+long as the author can refer to them - which ties them to the session generation from <<q4>>. A
+reconnect that silently renumbers is `US-42`'s fourth scenario in a different costume.
+
+*Status:* Decided.
 
 [#q7]
 === Q-7 How is the SPI versioned?
@@ -399,7 +468,28 @@ another.
 or is rebuilding the connector the whole contract? `P-11` makes the command surface a contract;
 an SPI is a second one, with a second audience and no acceptance suite of its own.
 
-*Status:* Open.
+*Decided, 2026-09-05: no version handshake - rely on runtime exceptions.* A connector built
+against a different shell fails when it is used, and the failure is the signal.
+
+*Three things that only works with, and they are the decision's real content.*
+
+. *New primitives arrive as `default` methods that declare themselves unsupported.* Then adding
+  one is not a breaking change at all: an old connector keeps loading and answers "not supported"
+  for the new operation, which is precisely the vocabulary <<q3>> already requires. Without this,
+  every addition breaks every connector and "rely on runtime exceptions" means "rely on
+  everything breaking at once".
+. *Every SPI call is guarded, and the guard names the cause.* `AbstractMethodError` and
+  `NoSuchMethodError` are exactly the raw throwables `Shell.execute`'s backstop exists to keep
+  away from an author (`P-7`). They must be caught at the SPI boundary and reported as "this
+  connector was built for a different version of the shell", not rendered as an internal error
+  inviting a bug report against this project.
+. *Discovery is guarded too.* `ServiceLoader` throws `ServiceConfigurationError` for a jar it
+  cannot load, and one bad connector on the path must not stop the shell from starting.
+
+*What stays broken by design:* removing or changing the signature of an existing primitive. The
+exception is the whole warning, and there is no negotiation that would have softened it.
+
+*Status:* Decided.
 
 == What read-only and non-blocking actually promise
 
@@ -600,4 +690,8 @@ table is the index.
 | <<q1>> | 2026-09-05 | The first version requires the funnel: only the cooperative mode ships, and a service whose session is reachable from several threads at once is not attachable. Measured first - invocation is impossible without an event-suspended thread, even on a fully suspended VM, and at a park point it costs 1.5-2.2 ms.
 | <<q2>> | 2026-09-05 | Follows from <<q1>>: the structural-only mode does not ship in `1.x`. Consistency comes from cooperation, not suspension. The measurements stand for whoever revisits it - 620 ms per walk of a 21-fact session, tearing above roughly 5,000 mutations/s, and `instances()` over-reporting 21 facts as 575-808.
 | <<q3>> | 2026-09-05 | Pattern forms degrade rather than being refused, and the connector declares which operations it supports. The filtering implementation belongs to the shell, not to each connector, so the semantics do not vary by attachment; a degraded command is a third state `US-43` must name; named queries stay exact because `getQueryResults` writes nothing.
+| <<q4>> | 2026-09-05 | Shell-owned primitives, not kie-api types; a first sketch of the set is in the entry. Obliges the local engine to become an implementation of the same SPI - the real cost, and the only way `US-44`'s one suite runs twice - and replaces `FactHandle` at the boundary with an id plus a session generation.
+| <<q5>> | 2026-09-05 | `Outcome` belongs to the shell; a connector never constructs or consumes one. Obliges the SPI to carry its own failure vocabulary, so "unsupported", "refused" and "disconnected" stay three different things - which is <<q7>>'s exceptions, mapped to `Outcome` by the shell.
+| <<q6>> | 2026-09-05 | If the SPI can supply sources, the shell uses them. Measured available by two routes, but *file*-shaped rather than definition-shaped, so `US-26`'s "verbatim, ready to copy" needs the file split - `InputClassifier` already knows how. An executable-model service may have no DRL at all, and must answer "unsupported" rather than fabricate.
+| <<q7>> | 2026-09-05 | No version handshake; runtime exceptions are the signal. Only workable with three things: new primitives as `default` methods declaring themselves unsupported, every SPI call guarded so `AbstractMethodError` is reported as a version mismatch rather than an internal error, and discovery guarded against `ServiceConfigurationError`.
 |===
