@@ -712,7 +712,26 @@ dependency at all: `jdk.jdi` is a JDK module.
 *Depends on <<q16>>:* if the answer there is "the server exists and speaks gRPC", this is settled
 from outside and `P-5` is simply paid.
 
-*Status:* Open.
+*Deferred, 2026-09-05, deliberately: this is not the shell's decision to take.* A connector is
+somebody else's jar (<<q14>>), so its transport is its own business, and this repository's job is
+to make sure nothing in the architecture presumes an answer.
+
+*What "protocol-agnostic" has to mean concretely, or it means nothing:*
+
+* *No transport type crosses the SPI.* No URL, no channel, no stub, no status code, no
+  protocol-specific exception. A connector receives whatever it needs to connect as opaque
+  configuration and interprets it itself.
+* *Failures arrive in the SPI's own vocabulary* (<<q5>>, <<q7>>), never as a transport's. "The
+  connection is gone" is one thing to the shell whether it was a socket, a debug channel or a
+  local method call.
+* *No timeout or retry policy is specified by the shell* beyond the two bounds <<q10>> requires:
+  a bound on the wait for quiescence and a bound on a single operation. How a connector achieves
+  them is not the shell's business.
+* *`P-5` stays paid at zero for this repository.* Whatever a connector depends on, the shell
+  depends on nothing new - and JDI's own measurement stands: `jdk.jdi` is in JDK 21's default
+  root module set, so even the reference connector adds no runtime dependency.
+
+*Status:* Deferred - to be answered by whoever writes the first connector, and by <<q16>>.
 
 == Questions the decisions opened
 
@@ -757,10 +776,42 @@ a dedicated park point).
   belongs in a characterization test that fails loudly on a Drools upgrade, exactly as
   `C-15`'s `RuleImpl` read does.
 
-*Status:* Open - the measurement is in, and what is left is a decision: does the connector park
-on `endOperation` (nothing asked of the service) or on a park point the service declares
-(nothing asked of the engine's internals)? Supporting both is possible and is probably the honest
-answer, with the declared one preferred when present.
+*Decided, 2026-09-05: park on `endOperation`,* because it asks nothing of the service. A
+connector may still prefer a park point the service declares, where one exists; nothing in the
+design forbids it, and a service that would rather not be stopped inside engine code can say so.
+
+[#q18-safety]
+==== Measured, 2026-09-05: is it safe, and which instant is the right one?
+
+The decision was made conditional on "safe and stable", and the first measurement had shown only
+that parking *works*. Safety was measured separately, against a service that checks its own
+invariants after every unit of work - the fact count it expects, and that exactly one activation
+fires - and counts any violation, plus any exception it catches.
+
+*Three runs of 40 parks each, 120 invocations in total, against a service doing thousands of
+units of work throughout:* zero fact-count violations, zero exceptions, and no growth at all in
+the one fire-count anomaly, which was present from startup (the first fire covers the twenty
+seeded facts) and stayed at exactly one across every run. The service ran 155 -> 20,694 units
+while being parked and invoked repeatedly. Holds were *2.4-3.4 ms* worst case.
+
+*Exit, not entry, is the right instant.* At `endOperation` *entry* the session's `opCounter`
+reads `1`: the outermost operation is about to complete but has not, and the decrement, the idle
+timestamp and the `EndOperationListener` are all still ahead. At *exit* it reads `0` - the
+operation is finished and the session is genuinely idle, so an invocation there is
+indistinguishable from the service starting its next operation. Both were measured safe; exit is
+the one whose semantics can be stated without a caveat.
+
+*What this rests on, stated so nobody has to guess later.* Read-only invocation only -
+`getFactCount()` - so *mutating* invocation at a park is unmeasured and must be measured before
+read-write mode is built (<<q8>>). One engine version and one JDK. A single-threaded service,
+which is <<q1>>'s requirement anyway. And 120 parks is evidence, not a soak test.
+
+*Stability is the half that cannot be measured once.* `endOperation` is `drools-core` internal
+and no compiler will notice it moving. It belongs in a characterization test that fails loudly on
+a Drools upgrade, exactly as `C-15`'s `RuleImpl` read does - and unlike the structural walk
+<<q2>> rejected, the surface is one method and one field, which is small enough to pin.
+
+*Status:* Decided.
 
 [#q19]
 === Q-19 When both a local session and an attachment exist, what does a command address?
@@ -783,7 +834,14 @@ attached session will not do" becomes "know which session you are talking to" as
 operation is a single command that reads the attachment and writes locally - so two engines exist
 inside one command's implementation, and never in the author's mental model.
 
-*Status:* Open.
+*Deferred, 2026-09-05, deliberately.* Nothing decided so far depends on the answer, and the
+answer depends on things not yet written.
+
+*The trigger, so this is a deferral and not a drift:* it must be answered before either
+`/connect` (<<q12>>) or the `US-54` copy is specified, whichever comes first. Both put the
+question on the page, and neither can be written without it.
+
+*Status:* Deferred.
 
 [#log]
 == Resolution log
@@ -808,4 +866,7 @@ table is the index.
 | <<q12>> | 2026-09-05 | A `--connector` option and a child classloader, so `java -jar` and `ShadedJarIT` survive; plus a `/connect` command for mid-session attach. Opens <<q19>>, and notes a candidate `US-54` - copy an attached session into the local one - which shares its mechanism with `US-48` and `US-14`.
 | <<q13>> | 2026-09-05 | Assume the port is open: local and test environments, not production. Must be written where users read it, since an open JDWP port is a code-execution surface whatever the shell's read-only mode says. Retires most of `JEP 451` from the critical path.
 | <<q14>> | 2026-09-05 | Connectors live outside this repository. So this one must ship a fake connector as a test fixture or `US-44` has nothing to run twice - and the SPI becomes published API with no local consumer to break when it drifts, which makes <<q7>>'s guards the whole of the protection.
+| <<q17>> | 2026-09-05 | *Deferred:* a connector's transport is its own business. What this repository owes instead is that nothing presumes an answer - no transport type crosses the SPI, failures arrive in the SPI's vocabulary, no retry or timeout policy beyond <<q10>>'s two bounds, and `P-5` stays paid at zero here.
+| <<q18>> | 2026-09-05 | Park on `endOperation`, at *exit* rather than entry, because `opCounter` reads 0 there and the session is genuinely idle. Measured safe over 120 parks against a self-checking service: no fact-count violations, no exceptions, no perturbation. Read-only invocation only; mutating invocation is unmeasured and gates read-write mode. Needs a characterization test, since one method and one field of `drools-core` internals are now load-bearing.
+| <<q19>> | 2026-09-05 | *Deferred,* with a trigger: it must be answered before either `/connect` or the `US-54` copy is specified, since neither can be written without it.
 |===
