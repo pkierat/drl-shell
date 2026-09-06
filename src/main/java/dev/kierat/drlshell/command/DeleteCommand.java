@@ -6,15 +6,14 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
 
-import org.kie.api.runtime.KieSession;
-import org.kie.api.runtime.rule.FactHandle;
-
 import dev.kierat.drlshell.Outcome;
 import dev.kierat.drlshell.PatternAddress;
 import dev.kierat.drlshell.Shell;
 import dev.kierat.drlshell.engine.RuleBase;
-import dev.kierat.drlshell.memory.FactCodec;
 import dev.kierat.drlshell.memory.FactHandleRegistry;
+import dev.kierat.drlshell.spi.Engine;
+import dev.kierat.drlshell.spi.FactRef;
+import dev.kierat.drlshell.spi.FactSnapshot;
 
 /**
  * {@code /delete $N [$M ...] | <pattern> | --all [<pattern>]}: the one command that removes an
@@ -25,31 +24,36 @@ import dev.kierat.drlshell.memory.FactHandleRegistry;
  * the others. A repeated id is de-duplicated in first-occurrence order rather than processed
  * twice.
  *
- * <p>A pattern is resolved to entries elsewhere, and the resulting entries run through the same
- * retraction path an explicit id uses. Zero matches is a warning; more than one match without
- * {@code --all} refuses the whole command and lists the matching ids.
+ * <p>A pattern is resolved to entries elsewhere ({@link PatternAddress} is not flipped to the
+ * SPI until M16's own T-9, and still speaks {@code RuleBase}/{@code KieSession} directly), and
+ * the resulting entries run through the same retraction path an explicit id uses. Zero matches is
+ * a warning; more than one match without {@code --all} refuses the whole command and lists the
+ * matching ids.
  *
  * <p>Each fact's fields are read <em>before</em> the delete: a handle's object cannot be read
  * back once retracted. {@code --all}, alone or scoped to a pattern, reports only the count, and
  * never touches a definition.
+ *
+ * <p>Bare {@code --all} keeps reading {@link FactHandleRegistry} directly rather than through
+ * {@link Engine#facts}: it releases <em>every</em> id, dead or alive, so a stale mapping never
+ * accumulates - {@link Engine#facts} only ever reports the live ones, which would leave a dead
+ * entry's id in the registry forever (harmless today, since ids are never reused either way, but
+ * not the identical operation). {@code RuleBase.session()} is reached inline for it, so no
+ * {@code KieSession}/{@code FactHandle} type is ever named in this file.
  */
 final class DeleteCommand implements ShellCommand {
 
+    private final Engine engine;
     private final FactHandleRegistry factHandleRegistry;
-    private final FactCodec factCodec;
-    // A Supplier, never the KieSession itself. A session captured at construction goes on being
-    // addressed after the live one is replaced - silently, because a discarded session that
-    // has not been disposed still accepts every call.
-    private final Supplier<KieSession> sessionSupplier;
     // A Supplier, never the RuleBase itself - a rule base captured at construction is the one
-    // /reset would have thrown away.
+    // /reset would have thrown away. Needed only for bare --all and PatternAddress's own,
+    // not-yet-flipped call.
     private final Supplier<RuleBase> ruleBaseSupplier;
     private final Supplier<RuleBase.Preamble> preambleSupplier;
 
     DeleteCommand(Shell shell) {
+        this.engine = shell.engine();
         this.factHandleRegistry = shell.factHandleRegistry();
-        this.factCodec = shell.factCodec();
-        this.sessionSupplier = shell::session;
         this.ruleBaseSupplier = shell::ruleBase;
         this.preambleSupplier = shell::rulePreamble;
     }
@@ -94,14 +98,15 @@ final class DeleteCommand implements ShellCommand {
         }
 
         List<String> tokens = new ArrayList<>(new LinkedHashSet<>(List.of(trimmed.split("\\s+"))));
-        List<FactHandleRegistry.Entry> entries = new ArrayList<>();
+        List<FactSnapshot> snapshots = new ArrayList<>();
         List<String> unresolved = new ArrayList<>();
+        long generation = engine.sessionGeneration().orElse(0);
         for (String token : tokens) {
-            Optional<FactHandle> handle = factHandleRegistry.resolve(token);
-            if (handle.isEmpty() || !isLive(handle.get())) {
+            Optional<FactSnapshot> snapshot = parseHandleId(token).flatMap(id -> engine.fact(new FactRef(id, generation)));
+            if (snapshot.isEmpty()) {
                 unresolved.add(token);
             } else {
-                entries.add(new FactHandleRegistry.Entry(Integer.parseInt(token.substring(1)), handle.get()));
+                snapshots.add(snapshot.get());
             }
         }
         if (!unresolved.isEmpty()) {
@@ -111,13 +116,13 @@ final class DeleteCommand implements ShellCommand {
                     + String.join(", ", unresolved), trimmed);
         }
 
-        List<Outcome.Retracted> retracted = entries.stream().map(this::retractOne).toList();
+        List<Outcome.Retracted> retracted = snapshots.stream().map(this::retractOne).toList();
         return retracted.size() == 1 ? retracted.getFirst() : new Outcome.RetractedMany(retracted);
     }
 
     private Outcome deleteByPattern(String pattern, boolean all) {
-        PatternAddress.Resolution resolution = PatternAddress.resolve(
-                ruleBase(), preambleSupplier, factHandleRegistry, session(), pattern, all,
+        PatternAddress.Resolution resolution = PatternAddress.resolve(ruleBaseSupplier.get(),
+                preambleSupplier, factHandleRegistry, ruleBaseSupplier.get().session(), pattern, all,
                 "/delete's argument");
         return switch (resolution) {
             case PatternAddress.Resolution.NoMatches ignored -> FactAddressing.noMatches(pattern);
@@ -125,19 +130,24 @@ final class DeleteCommand implements ShellCommand {
                     FactAddressing.ambiguous(pattern, matchingIds);
             case PatternAddress.Resolution.Invalid(var message) -> FactAddressing.invalid(message, pattern);
             case PatternAddress.Resolution.Resolved(var entries) ->
-                    all ? retractAllOf(entries) : retractOne(entries.getFirst());
+                    all ? retractAllOf(entries) : retractOne(snapshotOf(entries.getFirst().id()));
         };
     }
 
-    private Outcome.Retracted retractOne(FactHandleRegistry.Entry entry) {
-        Object fact = session().getObject(entry.handle());
-        List<Outcome.FieldValue> fields = factCodec.fieldsOf(fact).stream()
+    private FactSnapshot snapshotOf(int id) {
+        long generation = engine.sessionGeneration().orElse(0);
+        // Just resolved through PatternAddress against the same live session, so this always
+        // finds it - a defensive IllegalStateException, not a reachable path, if it somehow did not.
+        return engine.fact(new FactRef(id, generation))
+                .orElseThrow(() -> new IllegalStateException("resolved fact $" + id + " vanished mid-command"));
+    }
+
+    private Outcome.Retracted retractOne(FactSnapshot snapshot) {
+        List<Outcome.FieldValue> fields = snapshot.fields().stream()
                 .map(field -> new Outcome.FieldValue(field.name(), field.renderedValue()))
                 .toList();
-        String typeName = fact.getClass().getSimpleName();
-        session().delete(entry.handle());
-        factHandleRegistry.release("$" + entry.id());
-        return new Outcome.Retracted(entry.id(), typeName, fields);
+        engine.delete(snapshot.ref());
+        return new Outcome.Retracted(snapshot.ref().id(), snapshot.typeName(), fields);
     }
 
     /**
@@ -148,8 +158,7 @@ final class DeleteCommand implements ShellCommand {
      */
     private Outcome retractAllOf(List<FactHandleRegistry.Entry> entries) {
         for (FactHandleRegistry.Entry entry : entries) {
-            session().delete(entry.handle());
-            factHandleRegistry.release("$" + entry.id());
+            engine.delete(snapshotOf(entry.id()).ref());
         }
         return new Outcome.AllRetracted(entries.size(), false);
     }
@@ -172,30 +181,26 @@ final class DeleteCommand implements ShellCommand {
      * to name, so keeping it would only preserve the trap the liveness check exists to catch.
      */
     private Outcome deleteAll() {
-        factHandleRegistry.reconcile(session().getFactHandles());
+        factHandleRegistry.reconcile(ruleBaseSupplier.get().session().getFactHandles());
         List<FactHandleRegistry.Entry> entries = factHandleRegistry.releaseAll();
         int retracted = 0;
         for (FactHandleRegistry.Entry entry : entries) {
-            if (isLive(entry.handle())) {
-                session().delete(entry.handle());
+            if (ruleBaseSupplier.get().session().getObject(entry.handle()) != null) {
+                ruleBaseSupplier.get().session().delete(entry.handle());
                 retracted++;
             }
         }
         return new Outcome.AllRetracted(retracted);
     }
 
-    /** Whether the handle still names a live fact - see {@link FactAddressing#isLive}. */
-    private boolean isLive(FactHandle handle) {
-        return FactAddressing.isLive(session(), handle);
-    }
-
-    /** The live session, resolved afresh at every use. */
-    private KieSession session() {
-        return sessionSupplier.get();
-    }
-
-    /** The live rule base, resolved afresh at every use. */
-    private RuleBase ruleBase() {
-        return ruleBaseSupplier.get();
+    private static Optional<Integer> parseHandleId(String token) {
+        if (!token.startsWith("$")) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(Integer.parseInt(token.substring(1)));
+        } catch (NumberFormatException e) {
+            return Optional.empty();
+        }
     }
 }
