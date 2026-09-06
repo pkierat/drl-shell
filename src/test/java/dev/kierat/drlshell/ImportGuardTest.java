@@ -36,7 +36,6 @@ class ImportGuardTest {
             ROOT_PACKAGE + "command/DeleteCommand.java",
             ROOT_PACKAGE + "command/FactAddressing.java",
             ROOT_PACKAGE + "command/FactsCommand.java",
-            ROOT_PACKAGE + "command/GlobalCommand.java",
             ROOT_PACKAGE + "command/InsertCommand.java",
             ROOT_PACKAGE + "command/UpdateCommand.java");
 
