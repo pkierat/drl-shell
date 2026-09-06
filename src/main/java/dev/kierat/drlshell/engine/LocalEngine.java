@@ -237,11 +237,12 @@ public final class LocalEngine implements Engine {
     }
 
     @Override
-    public Optional<FactRef> insert(String expression) {
+    public Optional<FactSnapshot> insert(String expression) {
         Object fact = construct(expression);
         FactHandle handle = ruleBase().session().insert(fact);
         int id = factHandleRegistry.assign(handle);
-        return Optional.of(new FactRef(id, sessionGeneration));
+        return Optional.of(new FactSnapshot(new FactRef(id, sessionGeneration),
+                fact.getClass().getSimpleName(), fieldsOf(fact)));
     }
 
     @Override

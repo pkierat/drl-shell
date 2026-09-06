@@ -11,7 +11,6 @@ import dev.kierat.drlshell.memory.FactCodec;
 import dev.kierat.drlshell.memory.FactHandleRegistry;
 import dev.kierat.drlshell.spi.BuildFailure;
 import dev.kierat.drlshell.spi.Engine;
-import dev.kierat.drlshell.spi.FactRef;
 import dev.kierat.drlshell.spi.FactSnapshot;
 
 /**
@@ -63,13 +62,13 @@ class LocalEngineTest {
                 end
                 """);
 
-        Optional<FactRef> first = engine.insert("Person(name = \"Ann\", age = 30)");
-        Optional<FactRef> second = engine.insert("Person(name = \"Bob\", age = 12)");
+        Optional<FactSnapshot> first = engine.insert("Person(name = \"Ann\", age = 30)");
+        Optional<FactSnapshot> second = engine.insert("Person(name = \"Bob\", age = 12)");
 
         assertThat(first).isPresent();
-        assertThat(first.get().id()).isEqualTo(1);
+        assertThat(first.get().ref().id()).isEqualTo(1);
         assertThat(second).isPresent();
-        assertThat(second.get().id()).isEqualTo(2);
+        assertThat(second.get().ref().id()).isEqualTo(2);
     }
 
     @Test

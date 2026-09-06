@@ -33,8 +33,7 @@ class ImportGuardTest {
     private static final Set<String> ALLOWED_TO_OFFEND = Set.of(
             ROOT_PACKAGE + "Shell.java",
             ROOT_PACKAGE + "PatternAddress.java",
-            ROOT_PACKAGE + "command/FactAddressing.java",
-            ROOT_PACKAGE + "command/InsertCommand.java");
+            ROOT_PACKAGE + "command/FactAddressing.java");
 
     private static final Pattern ENGINE_IMPORT = Pattern.compile("^import org\\.(kie|drools)\\.");
 

@@ -119,11 +119,13 @@ public interface Engine {
 
     /**
      * Constructs a fact from {@code expression} and inserts it, answering the reference it was
-     * assigned. {@code expression} is the author's own value text (e.g. {@code
-     * Person(name="Ann", age=30)}) - construction against session classes is this engine's own
-     * business, never something a caller above this boundary performs itself.
+     * assigned and its fields already rendered - the same shape {@link #update} answers with, so
+     * a caller reporting what it just inserted never needs a second call to {@link #fact} for it.
+     * {@code expression} is the author's own value text (e.g. {@code Person(name="Ann",
+     * age=30)}) - construction against session classes is this engine's own business, never
+     * something a caller above this boundary performs itself.
      */
-    default Optional<FactRef> insert(String expression) {
+    default Optional<FactSnapshot> insert(String expression) {
         return Optional.empty();
     }
 
