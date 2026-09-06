@@ -19,12 +19,15 @@ This is working material, not authority - the same standing `docs/next-release-p
 and `docs/tasks/` have, and the reason none of the three appears in the constitution's Document
 Map. `docs/constitution.adoc` governs *how* work is done, `docs/stories/` governs *what* the
 shell does, and `docs/solution-design.adoc` governs *how it is built*; where this document
-disagrees with any of them, this document is wrong. Nothing here is a commitment to build
-anything: Epic G is proposed, not accepted, and `US-42`-`US-44` are not in
-`docs/stories/index.adoc`.
+disagrees with any of them, this document is wrong.
 
-*Nothing here is implemented, and no story has been accepted.* Each question below is open until
-it carries a *Decided* line, or a *Deferred* one naming the trigger that must answer it. A question closed here is not yet a design decision - it becomes one
+*Epic G was accepted for `1.2.0` on 2026-09-06,* on the strength of the answers below.
+`US-42` and `US-43` are now stories under `docs/stories/v1.2.0/`, and what they promise is
+their own text rather than this document's. `US-44` is not yet written: <<q15>>'s trigger says
+it cannot be specified until that question is answered, and it is still deferred.
+
+*Nothing here is implemented.* Each question below is open until it carries a *Decided* line, or
+a *Deferred* one naming the trigger that must answer it. A question closed here is not yet a design decision - it becomes one
 by being written into `docs/solution-design.adoc` when the code it governs is written (`P-1`),
 and this document is where the reasoning that produced it is kept in the meantime.
 --

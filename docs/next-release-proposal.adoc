@@ -330,6 +330,13 @@ can ship without the other.
 
 == Theme 2: An engine the shell does not own
 
+NOTE: *Taken.* Accepted for `1.2.0` as Epic G on 2026-09-06, after the nineteen design questions
+in xref:epic-g-engines-the-shell-does-not-own.adoc[`docs/epic-g-engines-the-shell-does-not-own.adoc`]
+were answered - fifteen decided, four deferred with triggers. `US-42` and `US-43` are stories
+under `docs/stories/v1.2.0/`; `US-44` waits on `Q-15`. Where the story files disagree with the
+text below, the story files are what was accepted: two of `US-42`'s original scenarios were
+amended by what the measurements showed.
+
 Appendix B lists "*Remote attach* - inspecting a running application's session over the
 network" as out of scope for v1, recorded so the design would not preclude it. It does not
 preclude it. But the honest reading of what it costs is:

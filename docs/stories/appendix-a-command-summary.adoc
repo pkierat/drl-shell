@@ -11,6 +11,7 @@
 | `/exit`                                   | Dispose the session and quit              | US-02
 | `/reset [--facts]`                        | Clear everything, or only working memory  | US-03
 | `/classpath [add <path>\|remove <path> [--force]]` | Show, extend or narrow the session classpath | US-04, US-52
+| `/connect <address>`                      | Attach to a rule engine in another process    | US-42
 | `/cancel`                                 | Discard the pending snippet               | US-12
 | `/edit [id]`                              | Open a snippet in `$EDITOR`               | US-13
 | `/eval <expression>`                      | Evaluate an expression; session untouched | US-09

@@ -73,10 +73,18 @@ Open questions 8 and
 11 are closed, and `D-11` carries a correction in place. Each `1.1.0` story has a task plan under
 `docs/tasks/M15/`, which also records the milestone's own decisions and may be deleted now that
 every story's lasting content is folded into its own implementation notes. Candidate work beyond
-this release is in `docs/next-release-proposal.adoc`, which is a proposal and binds nothing; the
-open design questions for its Epic G (attaching to an engine in another process) are in
-`docs/epic-g-engines-the-shell-does-not-own.adoc`, which binds nothing either and is where those
-answers are recorded as they are taken.
+this release is in `docs/next-release-proposal.adoc`, which is a proposal and binds nothing.
+
+Its **Epic G** — attaching the shell to a rule engine in another process — has since been
+**accepted for 1.2.0**: `US-42` and `US-43` live under `docs/stories/v1.2.0/`, and `US-44` is
+deliberately unwritten because `Q-15` gates it. The nineteen design questions behind that
+acceptance, their answers, and the JDI measurements that produced them are in
+`docs/epic-g-engines-the-shell-does-not-own.adoc` — working material, not authority. Two things
+there are worth knowing before touching that epic: an attached session **does** block the service
+(briefly and measurably — the shell holds its thread 0.7–3.4 ms per command), and the shell parks
+that thread at the *exit* of Drools' own `StatefulKnowledgeSessionImpl.endOperation`, where
+`opCounter` reads zero, which is engine-internal and needs a characterization test the way `C-15`
+does.
 
 
 ## Before touching the input layer

@@ -1,0 +1,80 @@
+= US-43 Know what an attached session will not do
+:icons: font
+:source-highlighter: rouge
+
+Epic G: Engines the Shell Does Not Own | Priority: Must (with US-42) | Release: 1.2.0
+
+
+[quote]
+____
+*As a* rule author, *I want* every command that cannot work against an attached session - or
+that works differently there - to say so when I use it and when I ask for help, *so that* I am
+never guessing which half of the shell I am holding.
+____
+
+[source,gherkin]
+----
+Scenario: An unavailable command explains itself
+  Given an attached session
+  When I use a command the connector does not support
+  Then it reports why, names what is available instead, and changes nothing
+
+Scenario: A command that works differently says so when it answers
+  Given an attached session whose connector supports enumerating facts but not matching them
+  When I type "/facts <pattern>"
+  Then the facts are filtered here rather than by the engine
+  And the answer says so, naming what that filter cannot do
+
+Scenario: Help tells the truth about the current session
+  When I type "/help" against an attached session
+  Then each command is marked available, reduced, or unavailable
+  And the marking reflects this attachment, not attachments in general
+
+Scenario: A named query is not a reduced command
+  Given an attached session whose connector supports running a named query
+  When I run one
+  Then it is answered by the engine itself, with full DRL semantics, and is not marked reduced
+
+Scenario: The local session is unaffected
+  When I detach
+  Then every command is available again, exactly as before the attachment
+----
+
+== Three states, not two
+
+The version of this story in `docs/next-release-proposal.adoc` had *available* and *unavailable*.
+The design exercise added a third, and it is the one that matters most, because it is the one
+that answers rather than refusing.
+
+*Reduced* is a command that works, and works under different rules. `/facts <pattern>` locally
+is evaluated by the engine through a transient query resource - the full DRL constraint language,
+including joins, `eval`, bound variables and the engine's own coercion. Against an attachment
+where the connector can enumerate facts of a type but not match them, the shell filters the
+results itself, which can do none of those things. The command answers, and the answer is not
+the same answer.
+
+`P-11` makes the command surface a contract, so that difference is stated at the point of use
+and in `/help` - never discovered from a result that looks ordinary. `P-7` is why it is stated
+when the command answers, not only when it is asked about.
+
+*And one command escapes the trap, which is worth advertising rather than hiding:* a *named*
+query runs through the engine's own `getQueryResults` and writes nothing, so where a connector
+supports it the author gets full DRL semantics back. That is the thing to point at when the
+reduced filter cannot express what somebody means.
+
+== What it has to get right
+
+* *The marking is per attachment, not per transport.* Capability is what a connector declares
+  about the service it is attached to; the same machinery serves a service that permits writes
+  and one that does not. `/help` must reflect the attachment in hand.
+* *The shape already exists.* `US-35`'s "interactive-only commands degrade cleanly" is the same
+  problem solved once for scripts, reported as a non-failing `Outcome.NoOp` that never halts a
+  run. An unavailable command against an attachment is that, with a different reason.
+* *Unsupported is a first-class answer, not an error.* A connector declining an operation has
+  not failed; the shell has asked for something this attachment does not offer, which is
+  ordinary. It must not reach the author as an internal error inviting a bug report.
+
+== Status
+
+Specified, not implemented. Accepted for `1.2.0` alongside `US-42`; the reasoning behind the
+third state is in `docs/epic-g-engines-the-shell-does-not-own.adoc`.
