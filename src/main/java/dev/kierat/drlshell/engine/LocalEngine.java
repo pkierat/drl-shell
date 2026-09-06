@@ -225,7 +225,7 @@ public final class LocalEngine implements Engine {
         // firing a consequence, so this never mutates what it only inspects.
         ruleBase().session().fireAllRules(0);
         return ruleBase().pendingActivations().stream()
-                .map(match -> new PendingActivation(match.getRule().getName(),
+                .map(match -> new PendingActivation(match.getRule().getName(), match.getSalience(),
                         match.getObjects().stream().map(factCodec::renderAny).toList()))
                 .toList();
     }
