@@ -223,21 +223,46 @@ it.
 
 === The order that keeps the build green
 
-. *Parent pom, everything into `cli`, plus `dist`.* A pure move: no code changes, and
-  `ShadedJarIT` must stay green.
-. *Extract `spi`; make `engine` implement it.* `cli` still depends on `engine`.
-. *Flip `cli` to depend on `spi` only.* The real work, isolated in one step.
-. *Add `jdi`.*
-. *Add the testkit and acceptance modules when `US-44` arrives.*
+*Revised 2026-09-06, and the revision matters:* the SPI extraction comes first, inside the single
+module that exists today, and the module split follows it. An earlier draft of this section had
+the split first. That was wrong twice over - it would have made every compile error during the
+extraction ambiguous between "the shell reached around the SPI" and "the module graph moved", and
+it would have cut modules along a boundary the code did not yet respect.
 
-Steps 1, 2, 4 are mechanical. Only step 3 can go wrong, and it can be reverted without disturbing
-the module structure.
+. *An import guard, before anything moves.* A plain unit test that scans `src/main/java` and
+  fails if any class outside the engine-facing packages imports `org.kie` or `org.drools`. Hand-
+  written rather than ArchUnit: this project writes its own JSON rather than depending on
+  Jackson, and `P-5` applies to test dependencies too. It fails loudly all through step 3 and
+  becomes redundant - and harmless - once the modules enforce the same thing.
+. *Design the SPI, and write it as code.* The primitive sketch in <<q4>> becomes real
+  interfaces: the fact reference carrying a session generation, the type descriptor, rule, query
+  and global metadata, a build failure that names a *snippet* rather than a resource path, query
+  rows, pending activations, the capability declaration and the failure vocabulary.
+. *Make the local engine implement it,* in place, still one module. `PreambleBuilder` and
+  `ResourceNamer` move behind it; `FactCodec` splits.
+. *Flip the shell to use only the SPI.* Still one module. The import guard from step 1 is what
+  says when this is finished.
+. *Split into modules.* Now mechanical - and it is the *verification*: if `drlshell-cli`
+  compiles with no Drools on its classpath, step 4 was complete. If it does not, it was not.
+. *Add `jdi`,* then the testkit and acceptance modules when `US-44` arrives.
 
-*And the risk that step carries, stated before anyone starts it.* Step 3 rewrites the seam all 33
-acceptance step classes drive through. They all go through `Shell.execute` (`D-7`), which is what
-makes it survivable - but there is no story here and therefore no new test to write, so *the
-existing suite is the specification*. `mvn clean verify` must be green under **both** engine
-profiles at every one of the five steps, not only at the end.
+*Why this order and not the reverse.* Iterating on an SPI's shape is nearly free inside one
+module and expensive across modules, where every change is a pom edit and a possible cycle. And
+the split proves something only if the code already respects the boundary before it is drawn.
+
+*The risk, stated before anyone starts.* Steps 3 and 4 rewrite the seam all 33 acceptance step
+classes drive through. They all go through `Shell.execute` (`D-7`), which is what makes it
+survivable - but this is refactoring, so `P-1` gives no story and there is no new test to write:
+*the existing suite is the specification*. `mvn clean verify` must be green under **both** engine
+profiles at every step, not only at the end.
+
+*And one hazard peculiar to designing an SPI with one implementation in hand:* it bakes in that
+implementation's assumptions. This design is unusually well defended against it, because the
+second implementation's constraints were measured before the interface was written - no atomic
+multi-field read (<<q2>>), invocation only at a park (<<q1>>), capability that varies per
+attachment rather than per transport (<<q14>>), and no source at all under the executable model
+(<<q6>>). That advantage decays as the measurements age, which is an argument for doing step 2
+now rather than later.
 
 [#elsewhere]
 == What is written elsewhere, and is not repeated here
