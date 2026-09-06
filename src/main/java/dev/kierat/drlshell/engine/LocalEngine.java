@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.function.Supplier;
 
 import org.jspecify.annotations.Nullable;
 import org.kie.api.runtime.rule.FactHandle;
@@ -36,15 +37,20 @@ import dev.kierat.drlshell.spi.TypeDescriptor;
 
 /**
  * {@link Engine}, wrapping today's {@link RuleBase} and the {@code KieSession} it holds - the
- * local engine becoming an implementation of its own SPI, per {@code Q-4}. Nothing above this
- * class references it yet (T-4 of the M16 plan); it exists to be driven directly by its own test
- * and, once T-8/T-9 flip their callers, by the commands {@code Shell} builds today against
- * {@code RuleBase} and the {@code memory} package directly.
+ * local engine becoming an implementation of its own SPI, per {@code Q-4}.
  *
- * <p>Owns its own {@link FactCodec} and {@link FactHandleRegistry} - the same two collaborators
- * {@code Shell} constructs today - rather than being handed them, since a full {@link Engine}
- * implementation is responsible for fact identity end to end, not merely a thin wrapper around
- * {@link RuleBase} alone ({@code Q-4}'s first obligation).
+ * <p>Takes {@link FactCodec}, {@link FactHandleRegistry} and {@link RuleBaseInspector} from its
+ * caller rather than building its own (T-8 of the M16 plan corrects T-4's own original choice
+ * here): {@code Shell} holds exactly one of each, {@code final} and never replaced, and both its
+ * own un-flipped logic (declare-redefinition retraction, {@code /reset}) and several commands
+ * this plan never flips (TypesCommand, QueryCommand, EvalCommand, ClasspathCommand, RulesCommand)
+ * read them directly. A second, independent set inside this class would fork the {@code $N} id
+ * space the moment a flipped command inserted a fact through it - {@code Shell}'s own retraction
+ * sweep would never see it, and vice versa. {@code RuleBase} is the one collaborator that
+ * genuinely is replaced in place over a session's lifetime ({@code /reset}, {@code /classpath
+ * remove}'s generation replacement), so it alone is taken as a {@code Supplier} - the identical
+ * "never capture the value itself" discipline every other {@code RuleBase}-dependent collaborator
+ * in this codebase already follows.
  *
  * <p><b>Two deliberate simplifications, both because the primitives they affect have no caller
  * anywhere in the M16 plan</b> - not a correctness gap the plan's own acceptance suite could
@@ -70,18 +76,24 @@ import dev.kierat.drlshell.spi.TypeDescriptor;
  */
 public final class LocalEngine implements Engine {
 
-    private final RuleBase ruleBase;
+    private final Supplier<RuleBase> ruleBaseSupplier;
     private final FactCodec factCodec;
     private final FactHandleRegistry factHandleRegistry;
     private final RuleBaseInspector ruleBaseInspector;
     private final Map<Integer, InstalledResource> installed = new LinkedHashMap<>();
     private long sessionGeneration = 0;
 
-    public LocalEngine(RuleBase ruleBase) {
-        this.ruleBase = ruleBase;
-        this.factCodec = new FactCodec(ruleBase::factType, ruleBase::declaredTypeClassLoader);
-        this.factHandleRegistry = new FactHandleRegistry();
-        this.ruleBaseInspector = new RuleBaseInspector(ruleBase::kiePackage);
+    public LocalEngine(Supplier<RuleBase> ruleBaseSupplier, FactCodec factCodec,
+            FactHandleRegistry factHandleRegistry, RuleBaseInspector ruleBaseInspector) {
+        this.ruleBaseSupplier = ruleBaseSupplier;
+        this.factCodec = factCodec;
+        this.factHandleRegistry = factHandleRegistry;
+        this.ruleBaseInspector = ruleBaseInspector;
+    }
+
+    /** The live {@code RuleBase}, resolved afresh at every use - see the class Javadoc. */
+    private RuleBase ruleBase() {
+        return ruleBaseSupplier.get();
     }
 
     @Override
@@ -110,7 +122,7 @@ public final class LocalEngine implements Engine {
 
     @Override
     public List<FactSnapshot> facts(@Nullable String typeName) {
-        factHandleRegistry.reconcile(ruleBase.session().getFactHandles());
+        factHandleRegistry.reconcile(ruleBase().session().getFactHandles());
         return factHandleRegistry.entries().stream()
                 .flatMap(entry -> snapshotOf(entry.id(), entry.handle()).stream())
                 .filter(snapshot -> typeName == null || typeName.equals(snapshot.typeName()))
@@ -130,7 +142,7 @@ public final class LocalEngine implements Engine {
     }
 
     private Optional<FactSnapshot> snapshotOf(int id, FactHandle handle) {
-        Object fact = ruleBase.session().getObject(handle);
+        Object fact = ruleBase().session().getObject(handle);
         if (fact == null) {
             return Optional.empty();
         }
@@ -158,7 +170,7 @@ public final class LocalEngine implements Engine {
 
     @Override
     public List<QueryDescriptor> queries() {
-        return ruleBase.kiePackage()
+        return ruleBase().kiePackage()
                 .map(kiePackage -> kiePackage.getQueries().stream()
                         .map(query -> new QueryDescriptor(query.getName()))
                         .toList())
@@ -167,16 +179,17 @@ public final class LocalEngine implements Engine {
 
     @Override
     public List<GlobalDescriptor> globals() {
-        return ruleBase.kiePackage()
+        return ruleBase().kiePackage()
                 .map(kiePackage -> kiePackage.getGlobalVariables().stream()
-                        .map(global -> new GlobalDescriptor(global.getName(), global.getType()))
+                        .map(global -> new GlobalDescriptor(global.getName(), global.getType(),
+                                factCodec.renderAny(ruleBase().session().getGlobals().get(global.getName()))))
                         .toList())
                 .orElseGet(List::of);
     }
 
     @Override
     public Optional<QueryResultSet> runQuery(String name, List<String> arguments) {
-        if (!ruleBase.hasQuery(name)) {
+        if (!ruleBase().hasQuery(name)) {
             return Optional.empty();
         }
         Object[] evaluated = new Object[arguments.size()];
@@ -192,7 +205,7 @@ public final class LocalEngine implements Engine {
 
         QueryResults results;
         try {
-            results = ruleBase.session().getQueryResults(name, evaluated);
+            results = ruleBase().session().getQueryResults(name, evaluated);
         } catch (RuntimeException e) {
             throw new EngineRefusedException(e.getMessage());
         }
@@ -210,8 +223,8 @@ public final class LocalEngine implements Engine {
         // Propagation is lazy (C-10): a fact inserted against an already-existing rule creates
         // no match until something forces network evaluation. A bound of zero forces it without
         // firing a consequence, so this never mutates what it only inspects.
-        ruleBase.session().fireAllRules(0);
-        return ruleBase.pendingActivations().stream()
+        ruleBase().session().fireAllRules(0);
+        return ruleBase().pendingActivations().stream()
                 .map(match -> new PendingActivation(match.getRule().getName(),
                         match.getObjects().stream().map(factCodec::renderAny).toList()))
                 .toList();
@@ -225,7 +238,7 @@ public final class LocalEngine implements Engine {
     @Override
     public Optional<FactRef> insert(String expression) {
         Object fact = construct(expression);
-        FactHandle handle = ruleBase.session().insert(fact);
+        FactHandle handle = ruleBase().session().insert(fact);
         int id = factHandleRegistry.assign(handle);
         return Optional.of(new FactRef(id, sessionGeneration));
     }
@@ -233,23 +246,23 @@ public final class LocalEngine implements Engine {
     @Override
     public Optional<FactSnapshot> update(FactRef ref, String expression) {
         FactHandle handle = liveHandleOrRefuse(ref);
-        Object current = ruleBase.session().getObject(handle);
+        Object current = ruleBase().session().getObject(handle);
         Object updated = construct(expression);
         if (!current.getClass().equals(updated.getClass())) {
             throw new EngineRefusedException("an update may not change a fact's type (found "
                     + current.getClass().getSimpleName() + ", got " + updated.getClass().getSimpleName() + ")");
         }
-        ruleBase.session().update(handle, updated);
+        ruleBase().session().update(handle, updated);
         return Optional.of(new FactSnapshot(ref, updated.getClass().getSimpleName(), fieldsOf(updated)));
     }
 
     @Override
     public boolean delete(FactRef ref) {
         Optional<FactHandle> handle = factHandleRegistry.resolve("$" + ref.id());
-        if (handle.isEmpty() || ruleBase.session().getObject(handle.get()) == null) {
+        if (handle.isEmpty() || ruleBase().session().getObject(handle.get()) == null) {
             return false;
         }
-        ruleBase.session().delete(handle.get());
+        ruleBase().session().delete(handle.get());
         factHandleRegistry.release("$" + ref.id());
         return true;
     }
@@ -264,7 +277,7 @@ public final class LocalEngine implements Engine {
 
     private FactHandle liveHandleOrRefuse(FactRef ref) {
         Optional<FactHandle> handle = factHandleRegistry.resolve("$" + ref.id());
-        if (handle.isEmpty() || ruleBase.session().getObject(handle.get()) == null) {
+        if (handle.isEmpty() || ruleBase().session().getObject(handle.get()) == null) {
             throw new EngineRefusedException(
                     "the fact $" + ref.id() + " is unknown or has been retracted");
         }
@@ -275,7 +288,7 @@ public final class LocalEngine implements Engine {
     public Optional<FireReport> fire(int bound) {
         AgendaInspector.Bound max =
                 bound < 0 ? AgendaInspector.Bound.UNBOUNDED : AgendaInspector.Bound.of(bound);
-        AgendaInspector.FireResult result = AgendaInspector.fire(ruleBase.session(), max);
+        AgendaInspector.FireResult result = AgendaInspector.fire(ruleBase().session(), max);
         return Optional.of(switch (result) {
             case AgendaInspector.FireResult.Completed(var total, var byRule, var limitReached, var output) ->
                     new FireReport.Completed(total, toRuleFirings(byRule), limitReached, output);
@@ -291,14 +304,14 @@ public final class LocalEngine implements Engine {
 
     @Override
     public List<BuildFailure> install(int snippetId, String source) {
-        String path = ruleBase.pathFor(new SnippetId(snippetId));
-        RuleBase.Preamble preamble = ruleBase.buildPreamble(List.of(), List.of());
+        String path = ruleBase().pathFor(new SnippetId(snippetId));
+        RuleBase.Preamble preamble = ruleBase().buildPreamble(List.of(), List.of());
         String content = preamble.text() + source;
 
         InstalledResource previous = installed.get(snippetId);
         RuleBase.BuildResult result = previous != null
-                ? ruleBase.replace(previous.path(), path, content)
-                : ruleBase.add(path, content);
+                ? ruleBase().replace(previous.path(), path, content)
+                : ruleBase().add(path, content);
 
         return switch (result) {
             case RuleBase.BuildResult.Success(var remapped) -> {
@@ -310,7 +323,7 @@ public final class LocalEngine implements Engine {
                 yield List.of();
             }
             case RuleBase.BuildResult.Rejected(var failures) -> {
-                factHandleRegistry.remapAfterSessionReplacement(ruleBase.lastRejectionRecoveryRemap());
+                factHandleRegistry.remapAfterSessionReplacement(ruleBase().lastRejectionRecoveryRemap());
                 yield failures.stream().map(f -> toBuildFailure(f, preamble.lineCount())).toList();
             }
         };
@@ -322,7 +335,7 @@ public final class LocalEngine implements Engine {
         if (existing == null) {
             return List.of();
         }
-        RuleBase.BuildResult result = ruleBase.remove(existing.path());
+        RuleBase.BuildResult result = ruleBase().remove(existing.path());
         return switch (result) {
             case RuleBase.BuildResult.Success(var remapped) -> {
                 installed.remove(snippetId);
@@ -348,7 +361,7 @@ public final class LocalEngine implements Engine {
             throw new EngineRefusedException(e.getMessage());
         }
         try {
-            ruleBase.session().setGlobal(name, value);
+            ruleBase().session().setGlobal(name, value);
         } catch (RuntimeException e) {
             throw new EngineRefusedException(e.getMessage());
         }

@@ -3,26 +3,21 @@ package dev.kierat.drlshell.command;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
-import java.util.function.Supplier;
 import java.util.stream.Collectors;
-
-import org.kie.api.definition.KiePackage;
-import org.kie.api.definition.rule.Global;
 
 import dev.kierat.drlshell.Outcome;
 import dev.kierat.drlshell.Shell;
 import dev.kierat.drlshell.definitions.SnippetKind;
 import dev.kierat.drlshell.definitions.SnippetStore;
-import dev.kierat.drlshell.engine.RuleBase;
-import dev.kierat.drlshell.memory.FactCodec;
+import dev.kierat.drlshell.spi.Engine;
+import dev.kierat.drlshell.spi.GlobalDescriptor;
 
 /**
  * {@code /globals}: every declared global, with its type and current value.
  *
- * <p>Two APIs joined. The engine's package listing names every <em>declared</em> global, present
- * from the moment it is declared and before any assignment; the session names only the
- * <em>assigned</em> ones. A declared-but-unassigned global exists only in the first, and its
- * value renders the same way any other unset value does rather than as a special marker.
+ * <p>Two sources joined. {@link Engine#globals()} names every <em>declared</em> global, present
+ * from the moment it is declared and before any assignment, with its current value already
+ * rendered; {@code SnippetStore} says which of those are <em>currently active</em>.
  *
  * <p><b>The engine's listing is filtered against the snippet store rather than trusted at face
  * value.</b> A global registration is sticky: once registered, the engine keeps reporting it
@@ -34,15 +29,12 @@ import dev.kierat.drlshell.memory.FactCodec;
  */
 final class GlobalsCommand implements ShellCommand {
 
-    // A Supplier, never the RuleBase itself.
-    private final Supplier<RuleBase> ruleBaseSupplier;
-    private final FactCodec factCodec;
+    private final Engine engine;
     // Never a Supplier, unlike the rule base: the snippet store is never replaced.
     private final SnippetStore snippetStore;
 
     GlobalsCommand(Shell shell) {
-        this.ruleBaseSupplier = shell::ruleBase;
-        this.factCodec = shell.factCodec();
+        this.engine = shell.engine();
         this.snippetStore = shell.snippetStore();
     }
 
@@ -73,24 +65,16 @@ final class GlobalsCommand implements ShellCommand {
 
     @Override
     public Outcome execute(String arguments) {
-        RuleBase ruleBase = ruleBaseSupplier.get();
         Set<String> activeNames = snippetStore.activeByKind(SnippetKind.GLOBAL).stream()
                 .map(snippet -> snippet.definedName())
                 .collect(Collectors.toSet());
         List<Outcome.GlobalRow> rows = new ArrayList<>();
-        for (Global declared : declaredGlobals(ruleBase)) {
-            if (!activeNames.contains(declared.getName())) {
+        for (GlobalDescriptor declared : engine.globals()) {
+            if (!activeNames.contains(declared.name())) {
                 continue;
             }
-            Object value = ruleBase.session().getGlobals().get(declared.getName());
-            rows.add(new Outcome.GlobalRow(declared.getName(), declared.getType(), factCodec.renderAny(value)));
+            rows.add(new Outcome.GlobalRow(declared.name(), declared.declaredType(), declared.renderedValue()));
         }
         return new Outcome.GlobalsListed(rows);
-    }
-
-    private static List<Global> declaredGlobals(RuleBase ruleBase) {
-        return ruleBase.kiePackage().map(KiePackage::getGlobalVariables)
-                .map(List::copyOf)
-                .orElseGet(List::of);
     }
 }

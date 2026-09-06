@@ -7,6 +7,8 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 
+import dev.kierat.drlshell.memory.FactCodec;
+import dev.kierat.drlshell.memory.FactHandleRegistry;
 import dev.kierat.drlshell.spi.BuildFailure;
 import dev.kierat.drlshell.spi.Engine;
 import dev.kierat.drlshell.spi.FactRef;
@@ -18,11 +20,18 @@ import dev.kierat.drlshell.spi.FactSnapshot;
  * for the identical DRL and insert text through {@code Shell} itself
  * ({@code ShellTest.Rules.submittingARuleReturnsDefinedNamingIt} and
  * {@code ShellTest.Insert.namedFieldInsertReturnsIncrementingHandles}).
+ *
+ * <p>Builds its own {@code FactCodec}/{@code FactHandleRegistry}/{@code RuleBaseInspector} the
+ * same way {@code Shell} does, per T-8's own correction to this class's constructor - this test
+ * has no {@code Shell} to share them with, so it mirrors {@code Shell}'s own construction instead.
  */
 class LocalEngineTest {
 
     private final RuleBase ruleBase = new RuleBase();
-    private final Engine engine = new LocalEngine(ruleBase);
+    private final FactCodec factCodec =
+            new FactCodec(ruleBase::factType, ruleBase::declaredTypeClassLoader);
+    private final Engine engine = new LocalEngine(() -> ruleBase, factCodec,
+            new FactHandleRegistry(), new RuleBaseInspector(ruleBase::kiePackage));
 
     @Test
     void addingARuleAgainstAnAlreadyDeclaredTypeCompilesCleanly() {

@@ -27,10 +27,12 @@ import dev.kierat.drlshell.definitions.Snippet;
 import dev.kierat.drlshell.definitions.SnippetId;
 import dev.kierat.drlshell.definitions.SnippetKind;
 import dev.kierat.drlshell.definitions.SnippetStore;
+import dev.kierat.drlshell.engine.LocalEngine;
 import dev.kierat.drlshell.engine.RuleBase;
 import dev.kierat.drlshell.engine.RuleBaseInspector;
 import dev.kierat.drlshell.memory.FactCodec;
 import dev.kierat.drlshell.memory.FactHandleRegistry;
+import dev.kierat.drlshell.spi.Engine;
 
 /**
  * The single entry point of the shell's core, and the test seam this project is built around.
@@ -128,6 +130,11 @@ public final class Shell implements AutoCloseable {
     // constructor already wires into ClasspathCommand/RulesCommand/TypesCommand, rather than a
     // second one built fresh against the same Supplier<Optional<KiePackage>>.
     private final RuleBaseInspector ruleBaseInspector;
+    // Same construction discipline as ruleBaseInspector just above, and for the identical
+    // reason: LocalEngine takes factCodec/factHandleRegistry/ruleBaseInspector by reference
+    // (T-8) - a second, independent set inside it would fork the $N id space the moment a
+    // flipped command inserted a fact through it - so it cannot be built until all three exist.
+    private final Engine engine;
     // "Facts have changed since the last /fire" - a shell-level flag, deliberately not an engine
     // query. Reaching into the engine's internal agenda would work technically and is rejected
     // for the reason the completer's own pending-work signal rejected it: an approximate signal
@@ -164,6 +171,7 @@ public final class Shell implements AutoCloseable {
         // replaced - FactCodec, SnippetStore, RuleBaseInspector - is read once, directly, via
         // its own accessor.
         this.ruleBaseInspector = new RuleBaseInspector(() -> ruleBase().kiePackage());
+        this.engine = new LocalEngine(this::ruleBase, factCodec, factHandleRegistry, ruleBaseInspector);
         this.commandRegistry = new CommandRegistry(this);
     }
 
@@ -171,6 +179,7 @@ public final class Shell implements AutoCloseable {
     Shell(CommandRegistry commandRegistry) {
         this.commandRegistry = commandRegistry;
         this.ruleBaseInspector = new RuleBaseInspector(() -> ruleBase().kiePackage());
+        this.engine = new LocalEngine(this::ruleBase, factCodec, factHandleRegistry, ruleBaseInspector);
     }
 
     /**
@@ -201,6 +210,19 @@ public final class Shell implements AutoCloseable {
 
     public FactHandleRegistry factHandleRegistry() {
         return factHandleRegistry;
+    }
+
+    /**
+     * The local engine, as an {@link Engine} - what the nine flipped commands (M16's own
+     * {@code T-8}) address instead of {@link #ruleBase()}/{@link #session()}/{@link
+     * #factCodec()}/{@link #factHandleRegistry()} directly. One instance for this shell's whole
+     * lifetime, backed by {@link #ruleBase()} through a {@code Supplier} so it keeps addressing
+     * whichever {@code RuleBase} is currently live across a {@code /reset} or a {@code /classpath
+     * remove} generation replacement, exactly as every other {@code RuleBase}-dependent
+     * collaborator here already does.
+     */
+    public Engine engine() {
+        return engine;
     }
 
     public SnippetStore snippetStore() {
