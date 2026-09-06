@@ -2,17 +2,12 @@ package dev.kierat.drlshell.command;
 
 import java.util.List;
 
-import org.kie.api.runtime.KieSession;
-import org.kie.api.runtime.rule.FactHandle;
-
 import dev.kierat.drlshell.Outcome;
 import dev.kierat.drlshell.PatternAddress;
-import dev.kierat.drlshell.memory.FactHandleRegistry;
 
 /**
- * What every command that addresses a fact - by id or by pattern - has to decide before it acts:
- * whether a resolved handle still names a live fact, and what to answer when a pattern resolves
- * to nothing, to too much, or to something the compiler refused.
+ * What every command that addresses a fact by pattern has to answer when a pattern resolves to
+ * nothing, to too much, or to something the compiler refused.
  *
  * <p>{@code /delete} and {@code /update} each carried private, identical copies of all of this,
  * down to the "use --all to act on all of them" text built twice. {@code /facts} shares the
@@ -26,27 +21,15 @@ import dev.kierat.drlshell.memory.FactHandleRegistry;
  * the whole decision away: the arm that says what the command actually does stays where it can
  * be read beside the refusals it shares.
  *
- * <p><b>Not on {@link FactHandleRegistry}</b> either, for {@link #isLive}: that class is
- * deliberately session-unaware, which is the very reason an entry can outlive the fact it points
- * at and this check has to exist.
+ * <p><b>The liveness check this class once shared (M16's own T-8) is gone, not moved.</b> {@code
+ * /delete} and {@code /update} both now resolve a handle through {@link
+ * dev.kierat.drlshell.spi.Engine#fact}/{@code update}, which already answers
+ * "unknown or has been retracted" for a stale entry itself - the same check, performed once,
+ * below the boundary that used to make every caller above it repeat it.
  */
 final class FactAddressing {
 
     private FactAddressing() {
-    }
-
-    /**
-     * Whether {@code handle} still names a live fact. A registry entry can outlive the fact it
-     * points at: a rule's consequence can retract a fact without ever passing through this shell,
-     * and the registry - deliberately session-unaware, and only ever adding - goes on mapping the
-     * id to a handle the session now answers {@code null} for.
-     *
-     * <p>Left unchecked, that reaches the fact codec with a null fact and throws out of
-     * {@code Shell.execute}, terminating the shell and taking the whole session with it. This
-     * check turns it into an ordinary "unknown or has been retracted" rejection.
-     */
-    static boolean isLive(KieSession session, FactHandle handle) {
-        return session.getObject(handle) != null;
     }
 
     /** {@code Resolution.NoMatches} for a mutating command: a warning shape, nothing to act on. */
