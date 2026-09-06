@@ -1,0 +1,171 @@
+package dev.kierat.drlshell.spi;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.OptionalLong;
+
+import org.jspecify.annotations.Nullable;
+
+/**
+ * The abstraction over a rule engine's session that the shell commands need - the boundary
+ * {@code Q-4} decided in shell-owned primitives rather than {@code kie-api} types, so that a
+ * connector for an engine in another process never has to fabricate a {@code FactHandle}, a
+ * {@code FactType} or a {@code KiePackage} for a session it does not hold.
+ *
+ * <p><b>Every method here has a working default, and every default declines cheaply rather than
+ * throwing</b> ({@code d-unsupported} of the M16 plan). A read declines by answering an empty or
+ * absent result; a write declines the same way - {@link #delete} answers {@code false}, every
+ * other write answers an empty {@link Optional} or an empty {@link List}. A class that implements
+ * nothing but this interface therefore compiles, answers "unsupported" for everything, and throws
+ * nothing - which is what makes it possible to write a connector by overriding only the
+ * primitives it actually offers.
+ *
+ * <p><b>Capability is data, not a side effect of calling an operation.</b> {@link
+ * #supports(Primitive)} is what {@code /help} reads to mark a command available or not; nothing
+ * above this boundary invokes a primitive merely to discover whether it exists. A caller that
+ * skips the check anyway sees the same "declined" default any unsupported call answers with -
+ * {@code supports} is a convenience for saying so cheaply, not the only way it is expressed.
+ *
+ * <p><b>The failure vocabulary once a primitive is genuinely invoked</b> - "refused" and
+ * "disconnected", the other two thirds of {@code Q-5}'s three-way vocabulary - is thrown, not
+ * returned: {@link EngineRefusedException} when the engine understood the request and declined
+ * it, {@link EngineUnavailableException} when it cannot be reached at all, and {@link
+ * IncompatibleEngineException} at the guarded call site a caller wraps every invocation in, for
+ * the version mismatch {@code Q-7} turns a raw {@link AbstractMethodError}/{@link
+ * NoSuchMethodError} into. None of the three is ever thrown by a default method on this interface.
+ *
+ * <p>Every value crossing this interface is one of the records in this package, already rendered
+ * to text where the underlying value is a live object - never a {@code kie-api} type, and never
+ * {@code Outcome} ({@code Q-5}: {@code Outcome} belongs to the shell, and a connector neither
+ * constructs one nor switches over one).
+ */
+public interface Engine {
+
+    /** Whether this engine offers {@code primitive} - the data {@code /help} is built on. */
+    default boolean supports(Primitive primitive) {
+        return false;
+    }
+
+    /** Names the engine and the session generation {@link FactRef}s are currently minted under. */
+    default Optional<Description> describe() {
+        return Optional.empty();
+    }
+
+    /**
+     * The session generation alone, for validating a {@link FactRef} minted earlier without
+     * re-describing the whole engine. {@link OptionalLong#empty()} exactly when {@link
+     * #describe()} would answer {@link Optional#empty()}.
+     */
+    default OptionalLong sessionGeneration() {
+        return OptionalLong.empty();
+    }
+
+    /** Every declared type, with its fields in declaration order. */
+    default List<TypeDescriptor> types() {
+        return List.of();
+    }
+
+    /**
+     * Every live fact, or every live fact of one declared type when {@code typeName} is not
+     * {@code null}. {@code Q-3}: against an engine that cannot filter server-side, the shell
+     * itself performs any pattern filtering over what this returns - this primitive only ever
+     * enumerates, by type or not at all.
+     */
+    default List<FactSnapshot> facts(@Nullable String typeName) {
+        return List.of();
+    }
+
+    /** One fact by the reference it was addressed by, if it is still live under this generation. */
+    default Optional<FactSnapshot> fact(FactRef ref) {
+        return Optional.empty();
+    }
+
+    /** Every compiled rule, never a query, as metadata. */
+    default List<RuleDescriptor> rules() {
+        return List.of();
+    }
+
+    /** Every named query, as metadata. */
+    default List<QueryDescriptor> queries() {
+        return List.of();
+    }
+
+    /** Every declared global, as metadata - never its assigned value. */
+    default List<GlobalDescriptor> globals() {
+        return List.of();
+    }
+
+    /**
+     * Runs the named query with the given arguments, exact - {@code Q-3}'s one genuinely
+     * read-only ad-hoc read, since a named query writes nothing to the rule base.
+     */
+    default Optional<QueryResultSet> runQuery(String name, List<String> arguments) {
+        return Optional.empty();
+    }
+
+    /** Every activation on the agenda, not yet fired. */
+    default List<PendingActivation> pendingActivations() {
+        return List.of();
+    }
+
+    /**
+     * The verbatim source of the snippet named by {@code snippetId}, if this engine can supply
+     * one ({@code Q-6}: a service built under the executable model carries no DRL at all, and
+     * answers unsupported here rather than fabricating something).
+     */
+    default Optional<String> sourceOf(int snippetId) {
+        return Optional.empty();
+    }
+
+    /**
+     * Constructs a fact from {@code expression} and inserts it, answering the reference it was
+     * assigned. {@code expression} is the author's own value text (e.g. {@code
+     * Person(name="Ann", age=30)}) - construction against session classes is this engine's own
+     * business, never something a caller above this boundary performs itself.
+     */
+    default Optional<FactRef> insert(String expression) {
+        return Optional.empty();
+    }
+
+    /** Replaces the fact {@code ref} addresses with one constructed from {@code expression}. */
+    default Optional<FactSnapshot> update(FactRef ref, String expression) {
+        return Optional.empty();
+    }
+
+    /** Retracts the fact {@code ref} addresses. {@code false} for a reference no longer live. */
+    default boolean delete(FactRef ref) {
+        return false;
+    }
+
+    /**
+     * Fires pending activations. {@code bound} is the maximum number to fire, or {@code -1} for
+     * unbounded - the same sentinel {@code AgendaInspector.Bound} already uses locally.
+     */
+    default Optional<FireReport> fire(int bound) {
+        return Optional.empty();
+    }
+
+    /**
+     * Installs {@code source} as the snippet named by {@code snippetId} - a fresh definition or a
+     * redefinition of one already installed under that id, whichever this call turns out to be is
+     * this engine's own concern to detect. An empty list means installed cleanly; a non-empty one
+     * names every diagnostic, and nothing was installed ({@code C-5}: a clean build result alone
+     * never means a snippet compiled without also checking this).
+     */
+    default List<BuildFailure> install(int snippetId, String source) {
+        return List.of();
+    }
+
+    /** Removes the snippet named by {@code snippetId}. An empty list means removed cleanly. */
+    default List<BuildFailure> remove(int snippetId) {
+        return List.of();
+    }
+
+    /** Assigns {@code expression}'s value to the global {@code name}, answering it rendered. */
+    default Optional<String> setGlobal(String name, String expression) {
+        return Optional.empty();
+    }
+
+    /** An engine's own name and the session generation it currently mints {@link FactRef}s under. */
+    record Description(String engineName, long sessionGeneration) {}
+}
