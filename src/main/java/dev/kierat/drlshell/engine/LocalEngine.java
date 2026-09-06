@@ -9,6 +9,7 @@ import java.util.OptionalLong;
 import java.util.function.Supplier;
 
 import org.jspecify.annotations.Nullable;
+import org.kie.api.runtime.rule.AgendaGroup;
 import org.kie.api.runtime.rule.FactHandle;
 import org.kie.api.runtime.rule.QueryResults;
 import org.kie.api.runtime.rule.QueryResultsRow;
@@ -300,6 +301,118 @@ public final class LocalEngine implements Engine {
 
     private static List<FireReport.RuleFiring> toRuleFirings(List<AgendaInspector.RuleFiring> firings) {
         return firings.stream().map(f -> new FireReport.RuleFiring(f.ruleName(), f.count())).toList();
+    }
+
+    @Override
+    public Optional<FireReport> fireAgendaGroup(String group) {
+        boolean groupDeclared = ruleBaseInspector.rules().stream()
+                .anyMatch(rule -> group.equals(rule.agendaGroup()));
+        // Two different authorities: the inspector answers what the rule base declares, while
+        // the session's agenda answers what it actually created. They agree in the ordinary case
+        // and have been driven apart by a defect once, so this is checked directly rather than
+        // trusted to follow from the declaration alone.
+        AgendaGroup agendaGroup = groupDeclared ? ruleBase().session().getAgenda().getAgendaGroup(group) : null;
+        if (!groupDeclared || agendaGroup == null) {
+            return Optional.empty();
+        }
+        agendaGroup.setFocus();
+        return Optional.of(fireGroupOnly(group));
+    }
+
+    /**
+     * Fires one activation at a time, gated each iteration on whether a match belonging to
+     * {@code group} is still pending, and stops the instant one is not - draining exactly
+     * {@code group} without touching whatever the focus stack holds underneath it once it
+     * empties. {@code limitReached} is always false: this loop is bounded only by the group
+     * emptying, never by a count, so there is never a suppressed remainder to disclose.
+     */
+    private FireReport fireGroupOnly(String group) {
+        int totalFired = 0;
+        List<FireReport.RuleFiring> byRule = new ArrayList<>();
+        StringBuilder consequenceOutput = new StringBuilder();
+
+        while (anyPendingActivationInGroup(group)) {
+            AgendaInspector.FireResult step =
+                    AgendaInspector.fire(ruleBase().session(), AgendaInspector.Bound.of(1));
+            switch (step) {
+                case AgendaInspector.FireResult.Completed(var total, var stepByRule, var ignored, var output) -> {
+                    if (total == 0) {
+                        // Safety net against an infinite loop, not a reachable path in
+                        // practice: the check above already found a pending match in the
+                        // group, and the group is on top of the focus stack, so the next
+                        // single fire must draw from it.
+                        return new FireReport.Completed(totalFired, byRule, false, finish(consequenceOutput));
+                    }
+                    totalFired += total;
+                    mergeInto(byRule, toRuleFirings(stepByRule));
+                    appendOutput(consequenceOutput, output);
+                }
+                case AgendaInspector.FireResult.Threw(var firedBeforeFailure, var stepByRule, var ruleName,
+                        var message, var cause, var output) -> {
+                    totalFired += firedBeforeFailure;
+                    mergeInto(byRule, toRuleFirings(stepByRule));
+                    appendOutput(consequenceOutput, output);
+                    return new FireReport.Failed(
+                            totalFired, byRule, ruleName, message, cause, finish(consequenceOutput));
+                }
+            }
+        }
+        return new FireReport.Completed(totalFired, byRule, false, finish(consequenceOutput));
+    }
+
+    /**
+     * Whether a match is still pending for a rule declaring {@code group}. The zero-bound fire
+     * forces the engine's lazy propagation first, the same precaution {@link #pendingActivations}
+     * takes: a match against an already-existing rule, not only a newly installed one, is
+     * otherwise invisible until something forces network evaluation.
+     */
+    private boolean anyPendingActivationInGroup(String group) {
+        ruleBase().session().fireAllRules(0);
+        return ruleBase().pendingActivations().stream()
+                .anyMatch(match -> group.equals(groupOf(match.getRule().getName())));
+    }
+
+    private @Nullable String groupOf(String ruleName) {
+        return ruleBaseInspector.rule(ruleName).map(RuleBaseInspector.RuleAttributes::agendaGroup).orElse(null);
+    }
+
+    /**
+     * Merges one step's firings into the running total by rule name, keeping the first firing's
+     * position and accumulating the count - the same rule {@link AgendaInspector#fire} follows.
+     */
+    private static void mergeInto(List<FireReport.RuleFiring> accumulated, List<FireReport.RuleFiring> step) {
+        for (FireReport.RuleFiring firing : step) {
+            int index = indexOfRule(accumulated, firing.ruleName());
+            if (index >= 0) {
+                FireReport.RuleFiring existing = accumulated.get(index);
+                accumulated.set(index, new FireReport.RuleFiring(existing.ruleName(), existing.count() + firing.count()));
+            } else {
+                accumulated.add(firing);
+            }
+        }
+    }
+
+    private static int indexOfRule(List<FireReport.RuleFiring> firings, String ruleName) {
+        for (int i = 0; i < firings.size(); i++) {
+            if (firings.get(i).ruleName().equals(ruleName)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static void appendOutput(StringBuilder accumulated, String piece) {
+        if (piece.isBlank()) {
+            return;
+        }
+        if (!accumulated.isEmpty()) {
+            accumulated.append('\n');
+        }
+        accumulated.append(piece);
+    }
+
+    private static String finish(StringBuilder consequenceOutput) {
+        return consequenceOutput.toString().stripTrailing();
     }
 
     @Override

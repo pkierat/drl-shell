@@ -146,6 +146,18 @@ public interface Engine {
     }
 
     /**
+     * Fires only the activations belonging to {@code group}, draining it live - never touching
+     * whatever the focus stack holds beneath it once {@code group} empties, since the engine's
+     * public agenda interface exposes no way to ask whether a group is still active. Also
+     * answers empty when no rule declares {@code group} at all - indistinguishable, by design,
+     * from this primitive being unsupported; {@code /fire --agenda-group} reports both the same
+     * way, "nothing fires," since neither leaves anything for the author to act on differently.
+     */
+    default Optional<FireReport> fireAgendaGroup(String group) {
+        return Optional.empty();
+    }
+
+    /**
      * Installs {@code source} as the snippet named by {@code snippetId} - a fresh definition or a
      * redefinition of one already installed under that id, whichever this call turns out to be is
      * this engine's own concern to detect. An empty list means installed cleanly; a non-empty one

@@ -41,6 +41,8 @@ public enum Primitive {
     DELETE,
     /** {@link Engine#fire(int)}. */
     FIRE,
+    /** {@link Engine#fireAgendaGroup(String)}. */
+    FIRE_AGENDA_GROUP,
     /** {@link Engine#install(int, String)}. */
     INSTALL,
     /** {@link Engine#remove(int)}. */

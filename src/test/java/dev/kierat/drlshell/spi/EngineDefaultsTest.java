@@ -56,6 +56,7 @@ class EngineDefaultsTest {
             assertThat(engine.update(new FactRef(1, 0), "Person(name=\"Ann\")")).isEmpty();
             assertThat(engine.delete(new FactRef(1, 0))).isFalse();
             assertThat(engine.fire(-1)).isEmpty();
+            assertThat(engine.fireAgendaGroup("g")).isEmpty();
             assertThat(engine.install(1, "rule \"r\" when then end")).isEmpty();
             assertThat(engine.remove(1)).isEmpty();
             assertThat(engine.setGlobal("g", "1")).isEmpty();
