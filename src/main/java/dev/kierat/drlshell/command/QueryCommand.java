@@ -11,7 +11,6 @@ import java.util.regex.Pattern;
 import dev.kierat.drlshell.Outcome;
 import dev.kierat.drlshell.Shell;
 import dev.kierat.drlshell.definitions.DiagnosticMapper;
-import dev.kierat.drlshell.definitions.PreambleBuilder;
 import dev.kierat.drlshell.definitions.Snippet;
 import dev.kierat.drlshell.definitions.SnippetKind;
 import dev.kierat.drlshell.definitions.SnippetStore;
@@ -42,7 +41,7 @@ final class QueryCommand implements ShellCommand {
     // A Supplier, never the RuleBase itself - a rule base captured at construction is the one
     // /reset would have thrown away.
     private final Supplier<RuleBase> ruleBaseSupplier;
-    private final Supplier<PreambleBuilder.Preamble> preambleSupplier;
+    private final Supplier<RuleBase.Preamble> preambleSupplier;
     private final FactCodec factCodec;
     // Never a Supplier, unlike the rule base: the snippet store is never replaced.
     private final SnippetStore snippetStore;

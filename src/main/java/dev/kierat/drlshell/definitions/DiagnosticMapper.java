@@ -9,12 +9,20 @@ import org.jspecify.annotations.Nullable;
 import dev.kierat.drlshell.InputClassifier;
 import dev.kierat.drlshell.Outcome;
 import dev.kierat.drlshell.WordBoundaryMatcher;
+import dev.kierat.drlshell.engine.ResourceNamer;
 import dev.kierat.drlshell.engine.RuleBase;
 
 /**
  * Turns a {@code RuleBase.BuildFailure} - deliberately raw engine coordinates, by that
  * class's own design - into an {@code Outcome.Diagnostic} located in the text the user
  * actually typed.
+ *
+ * <p><b>The one caller {@link ResourceNamer} still keeps outside {@code engine}</b>, by M16's own
+ * plan (T-5's own task row): this class inverts a failure's resource path back to a {@link
+ * SnippetId} through {@link ResourceNamer#idFor}, and every other caller with the same need now
+ * goes through a {@code RuleBase}-level pass-through instead. This one cannot - it is a stateless
+ * utility with no {@code RuleBase} instance to ask - and T-7 is where "{@code ResourceNamer.idFor}
+ * leaves the diagnostic path entirely," which removes the need rather than relocating it.
  *
  * <p>Two translations, both load-bearing:
  *

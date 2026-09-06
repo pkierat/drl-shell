@@ -22,8 +22,6 @@ import org.kie.api.runtime.rule.FactHandle;
 
 import dev.kierat.drlshell.command.CommandRegistry;
 import dev.kierat.drlshell.definitions.DiagnosticMapper;
-import dev.kierat.drlshell.definitions.PreambleBuilder;
-import dev.kierat.drlshell.definitions.ResourceNamer;
 import dev.kierat.drlshell.definitions.QuerySignature;
 import dev.kierat.drlshell.definitions.Snippet;
 import dev.kierat.drlshell.definitions.SnippetId;
@@ -921,14 +919,14 @@ public final class Shell implements AutoCloseable {
             }
         }
 
-        PreambleBuilder.Preamble preamble = declarePreamble();
+        RuleBase.Preamble preamble = declarePreamble();
         String content = preamble.text() + verbatimSource;
 
         // Keyed on the full name, not the simple one - see SnippetStore.installImport. For a
         // non-static import the two coincide (any other case was refused above); for a static
         // one they must not, or Math.max and Integer.max would evict each other.
         Optional<Snippet> previousActive = snippetStore.activeImportOf(fullyQualifiedName);
-        String path = ResourceNamer.path(snippetStore.previewNextId());
+        String path = ruleBase.pathFor(snippetStore.previewNextId());
 
         RuleBase.BuildResult result = build(path, content, previousActive.orElse(null));
 
@@ -1007,12 +1005,12 @@ public final class Shell implements AutoCloseable {
             return Outcome.Rejected.of("cannot find a type name after 'declare'", "");
         }
 
-        PreambleBuilder.Preamble preamble = declarePreamble();
+        RuleBase.Preamble preamble = declarePreamble();
         String content = preamble.text() + verbatimSource;
 
         Optional<Snippet> previousActive = snippetStore.activeByName(SnippetKind.DECLARE, definedName.get());
         SnippetId candidateId = snippetStore.previewNextId();
-        String path = ResourceNamer.path(candidateId);
+        String path = ruleBase.pathFor(candidateId);
 
         // Prove a redefinition compiles off to the side, retracting nothing, before the live
         // session is forced to retract anything for it. A broken redefinition now costs
@@ -1167,11 +1165,11 @@ public final class Shell implements AutoCloseable {
         String contentSource =
                 parsedName.isPresent() ? verbatimSource : withGeneratedRuleName(verbatimSource, definedName);
 
-        PreambleBuilder.Preamble preamble = rulePreamble();
+        RuleBase.Preamble preamble = rulePreamble();
         String content = preamble.text() + contentSource;
 
         Optional<Snippet> previousActive = snippetStore.activeByName(SnippetKind.RULE, definedName);
-        String path = ResourceNamer.path(candidateId);
+        String path = ruleBase.pathFor(candidateId);
 
         RuleBase.BuildResult result = build(path, content, previousActive.orElse(null));
 
@@ -1224,12 +1222,12 @@ public final class Shell implements AutoCloseable {
         String definedName = matcher.group(1);
         List<Outcome.FieldSpec> parameters = QuerySignature.parseParameterList(matcher.group(2));
 
-        PreambleBuilder.Preamble preamble = declarePreamble();
+        RuleBase.Preamble preamble = declarePreamble();
         String content = preamble.text() + verbatimSource;
 
         Optional<Snippet> previousActive = snippetStore.activeByName(SnippetKind.FUNCTION, definedName);
         SnippetId candidateId = snippetStore.previewNextId();
-        String path = ResourceNamer.path(candidateId);
+        String path = ruleBase.pathFor(candidateId);
 
         RuleBase.BuildResult result = build(path, content, previousActive.orElse(null));
 
@@ -1271,12 +1269,12 @@ public final class Shell implements AutoCloseable {
         String definedName = signature.get().definedName();
         List<Outcome.FieldSpec> parameters = signature.get().parameters();
 
-        PreambleBuilder.Preamble preamble = rulePreamble();
+        RuleBase.Preamble preamble = rulePreamble();
         String content = preamble.text() + verbatimSource;
 
         Optional<Snippet> previousActive = snippetStore.activeByName(SnippetKind.QUERY, definedName);
         SnippetId candidateId = snippetStore.previewNextId();
-        String path = ResourceNamer.path(candidateId);
+        String path = ruleBase.pathFor(candidateId);
 
         RuleBase.BuildResult result = build(path, content, previousActive.orElse(null));
 
@@ -1340,12 +1338,12 @@ public final class Shell implements AutoCloseable {
         }
 
         /** Every rewrite in {@code rewrites}, staged under {@code preamble}, in the given order. */
-        void addRewrites(List<Rewrite> rewrites, PreambleBuilder.Preamble preamble) {
+        void addRewrites(List<Rewrite> rewrites, RuleBase.Preamble preamble, RuleBase ruleBase) {
             for (Rewrite rewrite : rewrites) {
                 remove(rewrite.snippet().resourcePath());
                 put(rewrite.candidatePath(), preamble.text() + rewrite.snippet().verbatimSource());
                 rewriteTargetsByNewId.put(
-                        ResourceNamer.idFor(rewrite.candidatePath()).orElseThrow(), rewrite.snippet());
+                        ruleBase.snippetIdFor(rewrite.candidatePath()).orElseThrow(), rewrite.snippet());
             }
         }
     }
@@ -1370,7 +1368,7 @@ public final class Shell implements AutoCloseable {
         int nextValue = snippetStore.previewNextId().value() + idsReservedFirst;
         List<Rewrite> rewrites = new ArrayList<>(targets.size());
         for (Snippet target : targets) {
-            rewrites.add(new Rewrite(target, ResourceNamer.path(new SnippetId(nextValue++))));
+            rewrites.add(new Rewrite(target, ruleBase.pathFor(new SnippetId(nextValue++))));
         }
         return rewrites;
     }
@@ -1407,7 +1405,7 @@ public final class Shell implements AutoCloseable {
      * @param onRejection the caller's own failure reporter - which one applies is exactly what
      *         differs between a global being declared and one being dropped
      */
-    private RewriteCommit commitRewrites(List<Rewrite> rewrites, PreambleBuilder.Preamble preamble,
+    private RewriteCommit commitRewrites(List<Rewrite> rewrites, RuleBase.Preamble preamble,
             Function<List<RuleBase.BuildFailure>, Outcome> onRejection) {
         int refiredEligibleCount = 0;
         for (Rewrite rewrite : rewrites) {
@@ -1473,11 +1471,11 @@ public final class Shell implements AutoCloseable {
         String normalizedLine = normalizedGlobalLine(verbatimSource);
 
         Optional<Snippet> previousActive = snippetStore.activeByName(SnippetKind.GLOBAL, definedName);
-        PreambleBuilder.Preamble newRulePreamble =
-                PreambleBuilder.build(List.of(), globalDeclarationsWith(definedName, normalizedLine));
+        RuleBase.Preamble newRulePreamble =
+                ruleBase.buildPreamble(List.of(), globalDeclarationsWith(definedName, normalizedLine));
 
         SnippetId globalId = snippetStore.previewNextId();
-        String globalPath = ResourceNamer.path(globalId);
+        String globalPath = ruleBase.pathFor(globalId);
         String globalContent = declarePreamble().text() + normalizedLine + "\n";
         // The global takes the first id; every rewrite's own candidate path follows it, in the
         // exact order commitRewrites installs them.
@@ -1486,7 +1484,7 @@ public final class Shell implements AutoCloseable {
         CandidateBatch batch = new CandidateBatch();
         previousActive.ifPresent(prev -> batch.remove(prev.resourcePath()));
         batch.put(globalPath, globalContent);
-        batch.addRewrites(rewrites, newRulePreamble);
+        batch.addRewrites(rewrites, newRulePreamble, ruleBase);
 
         Function<List<RuleBase.BuildFailure>, Outcome> onRejection = failures -> rejectedGlobalBatch(
                 failures, globalId, batch.rewriteTargetsByNewId, declarePreamble().lineCount(), verbatimSource);
@@ -1575,15 +1573,15 @@ public final class Shell implements AutoCloseable {
      */
     public Outcome dropGlobal(Snippet globalSnippet) {
         String definedName = globalSnippet.definedName();
-        PreambleBuilder.Preamble strippedPreamble =
-                PreambleBuilder.build(List.of(), globalDeclarationsWithout(definedName));
+        RuleBase.Preamble strippedPreamble =
+                ruleBase.buildPreamble(List.of(), globalDeclarationsWithout(definedName));
 
         // A drop installs no resource of its own, so every id goes to a rewrite.
         List<Rewrite> rewrites = stageRewrites(0);
 
         CandidateBatch batch = new CandidateBatch();
         batch.remove(globalSnippet.resourcePath());
-        batch.addRewrites(rewrites, strippedPreamble);
+        batch.addRewrites(rewrites, strippedPreamble, ruleBase);
 
         Function<List<RuleBase.BuildFailure>, Outcome> onRejection = failures ->
                 dropGlobalRefused(globalSnippet, failures, batch.rewriteTargetsByNewId);
@@ -1636,7 +1634,7 @@ public final class Shell implements AutoCloseable {
             Map<SnippetId, Snippet> rewriteTargetsByNewId) {
         Set<String> dependents = new LinkedHashSet<>();
         for (RuleBase.BuildFailure failure : failures) {
-            ResourceNamer.idFor(failure.path())
+            ruleBase.snippetIdFor(failure.path())
                     .flatMap(id -> Optional.ofNullable(rewriteTargetsByNewId.get(id)).or(() -> snippetStore.byId(id)))
                     .ifPresent(dependent -> dependents.add(dependent.kind().label() + " \""
                             + dependent.definedName() + "\" (snippet " + dependent.id().value() + ")"));
@@ -1675,7 +1673,7 @@ public final class Shell implements AutoCloseable {
             Map<SnippetId, Snippet> rewriteTargetsByNewId, int declarePreambleLineCount, String verbatimSource) {
         List<Outcome.Diagnostic> diagnostics = failures.stream()
                 .map(failure -> {
-                    Optional<SnippetId> failureId = ResourceNamer.idFor(failure.path());
+                    Optional<SnippetId> failureId = ruleBase.snippetIdFor(failure.path());
                     if (failureId.isPresent() && failureId.get().equals(globalId)) {
                         return DiagnosticMapper.map(failure, declarePreambleLineCount, verbatimSource);
                     }
@@ -1757,7 +1755,7 @@ public final class Shell implements AutoCloseable {
     private Outcome.Diagnostic mapFailure(RuleBase.BuildFailure failure, String candidatePath,
             int preambleLineCount, String verbatimSource) {
         if (!failure.path().equals(candidatePath)) {
-            Optional<Snippet> owner = ResourceNamer.idFor(failure.path()).flatMap(snippetStore::byId);
+            Optional<Snippet> owner = ruleBase.snippetIdFor(failure.path()).flatMap(snippetStore::byId);
             if (owner.isPresent()) {
                 Outcome.Diagnostic located = DiagnosticMapper.mapAgainstSnippet(
                         failure, preambleLineCountFor(owner.get().kind()), owner.get());
@@ -1829,8 +1827,8 @@ public final class Shell implements AutoCloseable {
      * nothing to snapshot. Kept as its own call site, never shared with {@link #rulePreamble},
      * so the two policies can diverge whenever something gives them reason to.
      */
-    private PreambleBuilder.Preamble declarePreamble() {
-        return PreambleBuilder.build(List.of(), List.of());
+    private RuleBase.Preamble declarePreamble() {
+        return ruleBase.buildPreamble(List.of(), List.of());
     }
 
     /**
@@ -1843,7 +1841,7 @@ public final class Shell implements AutoCloseable {
      * revisiting that one. Called by {@code submitRule}/{@code submitQuery}, and by
      * {@code submitGlobal}'s own invalidation batch for every resource it rewrites.
      */
-    public PreambleBuilder.Preamble rulePreamble() {
-        return PreambleBuilder.build(List.of(), activeGlobalDeclarations());
+    public RuleBase.Preamble rulePreamble() {
+        return ruleBase.buildPreamble(List.of(), activeGlobalDeclarations());
     }
 }

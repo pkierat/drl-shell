@@ -17,7 +17,7 @@ import org.mvel2.MVEL;
 import org.mvel2.ParserConfiguration;
 import org.mvel2.ParserContext;
 
-import dev.kierat.drlshell.definitions.ResourceNamer;
+import dev.kierat.drlshell.engine.ResourceNamer;
 
 /**
  * The single reflection boundary: constructs a fact of a declared type from either input

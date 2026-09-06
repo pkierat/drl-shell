@@ -16,7 +16,6 @@ import java.util.function.Supplier;
 
 import dev.kierat.drlshell.Outcome;
 import dev.kierat.drlshell.Shell;
-import dev.kierat.drlshell.definitions.ResourceNamer;
 import dev.kierat.drlshell.definitions.Snippet;
 import dev.kierat.drlshell.definitions.SnippetId;
 import dev.kierat.drlshell.definitions.SnippetStore;
@@ -255,7 +254,7 @@ final class ClasspathCommand implements ShellCommand {
 
         List<Outcome.BrokenSnippet> broken = new ArrayList<>();
         reasonsByPath.forEach((path, reasons) -> {
-            Optional<SnippetId> id = ResourceNamer.idFor(path);
+            Optional<SnippetId> id = ruleBase().snippetIdFor(path);
             Optional<Snippet> snippet = id.flatMap(snippetStore::byId);
             broken.add(new Outcome.BrokenSnippet(
                     id.map(SnippetId::value).orElse(null),

@@ -12,8 +12,6 @@ import org.kie.api.runtime.rule.FactHandle;
 import org.kie.api.runtime.rule.QueryResults;
 import org.kie.api.runtime.rule.QueryResultsRow;
 
-import dev.kierat.drlshell.definitions.PreambleBuilder;
-import dev.kierat.drlshell.definitions.ResourceNamer;
 import dev.kierat.drlshell.definitions.SnippetId;
 import dev.kierat.drlshell.memory.AgendaInspector;
 import dev.kierat.drlshell.memory.FactCodec;
@@ -293,8 +291,8 @@ public final class LocalEngine implements Engine {
 
     @Override
     public List<BuildFailure> install(int snippetId, String source) {
-        String path = ResourceNamer.path(new SnippetId(snippetId));
-        PreambleBuilder.Preamble preamble = PreambleBuilder.build(List.of(), List.of());
+        String path = ruleBase.pathFor(new SnippetId(snippetId));
+        RuleBase.Preamble preamble = ruleBase.buildPreamble(List.of(), List.of());
         String content = preamble.text() + source;
 
         InstalledResource previous = installed.get(snippetId);
@@ -336,8 +334,8 @@ public final class LocalEngine implements Engine {
         };
     }
 
-    private static BuildFailure toBuildFailure(RuleBase.BuildFailure failure, int preambleLineCount) {
-        Integer snippetId = ResourceNamer.idFor(failure.path()).map(SnippetId::value).orElse(null);
+    private BuildFailure toBuildFailure(RuleBase.BuildFailure failure, int preambleLineCount) {
+        Integer snippetId = ruleBase.snippetIdFor(failure.path()).map(SnippetId::value).orElse(null);
         return new BuildFailure(snippetId, failure.message(), failure.line() - preambleLineCount,
                 failure.column());
     }

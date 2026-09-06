@@ -12,7 +12,6 @@ import org.kie.api.runtime.rule.FactHandle;
 import dev.kierat.drlshell.Outcome;
 import dev.kierat.drlshell.PatternAddress;
 import dev.kierat.drlshell.Shell;
-import dev.kierat.drlshell.definitions.PreambleBuilder;
 import dev.kierat.drlshell.engine.RuleBase;
 import dev.kierat.drlshell.memory.FactCodec;
 import dev.kierat.drlshell.memory.FactHandleRegistry;
@@ -45,7 +44,7 @@ final class DeleteCommand implements ShellCommand {
     // A Supplier, never the RuleBase itself - a rule base captured at construction is the one
     // /reset would have thrown away.
     private final Supplier<RuleBase> ruleBaseSupplier;
-    private final Supplier<PreambleBuilder.Preamble> preambleSupplier;
+    private final Supplier<RuleBase.Preamble> preambleSupplier;
 
     DeleteCommand(Shell shell) {
         this.factHandleRegistry = shell.factHandleRegistry();

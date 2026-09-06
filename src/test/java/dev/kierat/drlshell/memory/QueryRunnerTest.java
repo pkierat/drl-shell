@@ -11,7 +11,6 @@ import org.junit.jupiter.api.Test;
 import org.kie.api.definition.type.FactType;
 import org.kie.api.runtime.KieSession;
 
-import dev.kierat.drlshell.definitions.PreambleBuilder;
 import dev.kierat.drlshell.engine.RuleBase;
 import dev.kierat.drlshell.memory.QueryRunner.QueryOutcome;
 
@@ -29,7 +28,9 @@ import dev.kierat.drlshell.memory.QueryRunner.QueryOutcome;
  */
 class QueryRunnerTest {
 
-    private static final PreambleBuilder.Preamble PREAMBLE = PreambleBuilder.build(List.of(), List.of());
+    // A throwaway RuleBase, used only to reach the stateless preamble builder it wraps - no
+    // resource is ever installed against this particular instance.
+    private static final RuleBase.Preamble PREAMBLE = new RuleBase().buildPreamble(List.of(), List.of());
     private static final String DECLARE_TYPES = """
             package shell;
             declare Person

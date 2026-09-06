@@ -1,4 +1,4 @@
-package dev.kierat.drlshell.definitions;
+package dev.kierat.drlshell.engine;
 
 import java.util.List;
 

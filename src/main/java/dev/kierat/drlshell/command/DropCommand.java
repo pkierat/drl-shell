@@ -11,7 +11,6 @@ import java.util.function.Supplier;
 
 import dev.kierat.drlshell.Outcome;
 import dev.kierat.drlshell.Shell;
-import dev.kierat.drlshell.definitions.ResourceNamer;
 import dev.kierat.drlshell.definitions.Snippet;
 import dev.kierat.drlshell.definitions.SnippetId;
 import dev.kierat.drlshell.definitions.SnippetKind;
@@ -173,7 +172,7 @@ final class DropCommand implements ShellCommand {
     private String describeDependency(List<RuleBase.BuildFailure> failures) {
         Set<String> dependents = new LinkedHashSet<>();
         for (RuleBase.BuildFailure failure : failures) {
-            ResourceNamer.idFor(failure.path())
+            ruleBase().snippetIdFor(failure.path())
                     .flatMap(snippetStore::byId)
                     .ifPresent(dependent -> dependents.add(
                             dependent.kind().label() + " \"" + dependent.definedName()

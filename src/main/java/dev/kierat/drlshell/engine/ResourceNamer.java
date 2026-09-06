@@ -1,8 +1,10 @@
-package dev.kierat.drlshell.definitions;
+package dev.kierat.drlshell.engine;
 
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+
+import dev.kierat.drlshell.definitions.SnippetId;
 
 /**
  * Maps a {@link SnippetId} to its location in the in-memory {@code KieFileSystem}, and back -

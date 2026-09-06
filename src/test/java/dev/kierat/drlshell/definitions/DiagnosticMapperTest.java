@@ -7,6 +7,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import dev.kierat.drlshell.Outcome;
+import dev.kierat.drlshell.engine.ResourceNamer;
 import dev.kierat.drlshell.engine.RuleBase;
 
 /**

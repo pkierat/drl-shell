@@ -11,7 +11,6 @@ import org.kie.api.definition.type.FactType;
 import org.kie.api.runtime.KieSession;
 import org.kie.api.runtime.rule.FactHandle;
 
-import dev.kierat.drlshell.definitions.PreambleBuilder;
 import dev.kierat.drlshell.engine.RuleBase;
 import dev.kierat.drlshell.memory.FactHandleRegistry;
 
@@ -22,7 +21,6 @@ import dev.kierat.drlshell.memory.FactHandleRegistry;
  */
 class PatternAddressTest {
 
-    private static final PreambleBuilder.Preamble PREAMBLE = PreambleBuilder.build(List.of(), List.of());
     private static final String DECLARE_PERSON = """
             package shell;
             declare Person
@@ -32,6 +30,7 @@ class PatternAddressTest {
             """;
 
     private final RuleBase ruleBase = new RuleBase();
+    private final RuleBase.Preamble preamble = ruleBase.buildPreamble(List.of(), List.of());
     private final FactHandleRegistry registry = new FactHandleRegistry();
 
     PatternAddressTest() {
@@ -53,7 +52,7 @@ class PatternAddressTest {
     }
 
     private PatternAddress.Resolution resolve(String pattern, boolean all) {
-        return PatternAddress.resolve(ruleBase, () -> PREAMBLE, registry,
+        return PatternAddress.resolve(ruleBase, () -> preamble, registry,
                 ruleBase.session(), pattern, all, "/delete's argument");
     }
 

@@ -23,9 +23,8 @@ import org.kie.api.runtime.rule.QueryResults;
 import org.kie.api.runtime.rule.QueryResultsRow;
 import org.kie.api.runtime.rule.Variable;
 
-import dev.kierat.drlshell.definitions.PreambleBuilder;
 import dev.kierat.drlshell.definitions.QuerySignature;
-import dev.kierat.drlshell.definitions.ResourceNamer;
+import dev.kierat.drlshell.engine.ResourceNamer;
 import dev.kierat.drlshell.definitions.Snippet;
 import dev.kierat.drlshell.engine.RuleBase;
 
@@ -84,7 +83,7 @@ public final class QueryRunner {
      * @param patterns the user's own, unparsed LHS text
      */
     public static QueryOutcome run(RuleBase ruleBase,
-            PreambleBuilder.Preamble preamble, String patterns) {
+            RuleBase.Preamble preamble, String patterns) {
         Rewrite rewrite = rewrite(patterns);
         int n = SEQUENCE.incrementAndGet();
         String queryName = "$adhoc$" + n;
@@ -490,7 +489,7 @@ public final class QueryRunner {
      * @param pattern the user's own, unparsed constraint text - one pattern
      */
     public static MatchOutcome matchFacts(RuleBase ruleBase,
-            PreambleBuilder.Preamble preamble, String pattern) {
+            RuleBase.Preamble preamble, String pattern) {
         AddressRewrite rewrite = addressRewrite(pattern);
         if (rewrite.parsed() && !rewrite.addressable()) {
             return new MatchOutcome.NotAddressable();

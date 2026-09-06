@@ -10,7 +10,6 @@ import org.kie.api.runtime.KieSession;
 import org.kie.api.runtime.rule.FactHandle;
 
 import dev.kierat.drlshell.definitions.DiagnosticMapper;
-import dev.kierat.drlshell.definitions.PreambleBuilder;
 import dev.kierat.drlshell.engine.RuleBase;
 import dev.kierat.drlshell.memory.FactCodec;
 import dev.kierat.drlshell.memory.FactHandleRegistry;
@@ -46,7 +45,7 @@ public final class PatternAddress {
      * malformed.
      */
     public static Resolution resolve(RuleBase ruleBase,
-            Supplier<PreambleBuilder.Preamble> preambleSupplier, FactHandleRegistry registry,
+            Supplier<RuleBase.Preamble> preambleSupplier, FactHandleRegistry registry,
             KieSession session, String pattern, boolean all, String argumentLabel) {
         Optional<String> assignmentInConstraint = FactCodec.callShapeBody(pattern)
                 .flatMap(FactCodec::firstAssignmentSegment)

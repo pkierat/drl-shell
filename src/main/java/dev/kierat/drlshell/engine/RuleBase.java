@@ -34,6 +34,8 @@ import org.kie.api.runtime.KieSession;
 import org.kie.api.runtime.rule.FactHandle;
 import org.kie.api.runtime.rule.Match;
 
+import dev.kierat.drlshell.definitions.SnippetId;
+
 /**
  * Owns the {@code KieFileSystem}, {@code KieBuilder}, {@code KieContainer} and the one live
  * {@code KieSession} for a session. Every mutation either succeeds, or reports diagnostics
@@ -325,6 +327,30 @@ public final class RuleBase implements AutoCloseable {
     public boolean hasQuery(String name) {
         return session.getKieBase().getQuery(PACKAGE, name) != null;
     }
+
+    /**
+     * Assembles a resource's own preamble - {@link PreambleBuilder} and {@link ResourceNamer}
+     * exist only because this, the local engine, needs generated resources with generated names
+     * (M16's own {@code T-5}), so nothing above this package names either class directly; a
+     * caller that needs a preamble asks for one here instead.
+     */
+    public Preamble buildPreamble(List<String> imports, List<String> globals) {
+        PreambleBuilder.Preamble built = PreambleBuilder.build(imports, globals);
+        return new Preamble(built.text(), built.lineCount());
+    }
+
+    /** The resource path a snippet with this id would occupy in this engine's own file system. */
+    public String pathFor(SnippetId id) {
+        return ResourceNamer.path(id);
+    }
+
+    /** The snippet id a resource path names, if this engine generated it. */
+    public Optional<SnippetId> snippetIdFor(String path) {
+        return ResourceNamer.idFor(path);
+    }
+
+    /** The assembled preamble text, and exactly how many lines it occupies. */
+    public record Preamble(String text, int lineCount) {}
 
     /**
      * This project's one {@code KiePackage}, for {@code RuleBaseInspector} - the same
