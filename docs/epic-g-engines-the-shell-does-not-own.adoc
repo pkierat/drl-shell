@@ -47,10 +47,11 @@ The last two are `US-42`'s own acceptance criteria. The first two are the implem
 this document exists to interrogate.
 
 *Two of the four did not survive being interrogated, which is what this document was for.* The
-first is amended: a connector is a separate *module of this project* rather than an external jar
-(<<q14>>). The last is retired: an attached session *does* block the service, briefly and
-measurably, and <<q10>> replaces the promise with the bound. The read-only default survives as a
-mode chosen at connect time (<<q8>>), and `ServiceLoader` discovery survives intact.
+first is refined: a connector is still a separate jar from outside this project, but the
+transport machinery it is built from becomes a module here (<<q14>>). The last is retired: an
+attached session *does* block the service, briefly and measurably, and <<q10>> replaces the
+promise with the bound. The read-only default survives as a mode chosen at connect time
+(<<q8>>), and `ServiceLoader` discovery survives intact.
 
 [#adds-up]
 == What the answers add up to
@@ -81,11 +82,11 @@ disagree, the entry is authoritative - it carries the measurement.
   the connector declares - and read-only is honest effort, never a security boundary.
 * *This is for local and test environments* (<<q13>>). An open debug port is a code-execution
   surface; the shell must never be described as making it safe.
-* *This project ships the client only* (<<q16>>): an SPI, discovery, and the local engine behind
-  that SPI. The shell and its connectors are separate *modules of this project* (<<q14>> as
-  amended), so a connector module that sees only the SPI proves by compiling that the SPI is
-  enough to build one from - and each module owns its own tests, the shell the local path and a
-  connector its remote one.
+* *This project ships the client only* (<<q16>>): the shell, the SPI, the local engine behind
+  that SPI, and one *machinery* module per transport - the JDI attach-park-invoke plumbing every
+  JDI connector would otherwise rewrite. Concrete connectors stay outside (<<q14>> as amended),
+  because only they know what a given service supports. Each module tests what it owns; nothing
+  here can prove a connector nobody in this build has seen.
 
 *Deferred, each with a trigger rather than left to drift:* how an attached acceptance run decides
 what to skip (<<q15>>, before `US-44` is specified); which engine a command addresses once both a
@@ -726,28 +727,40 @@ and the shell; a connector is somebody's else's jar.
   watches.
 
 [#q14-amended]
-==== Amended, 2026-09-06: modules of this project, not other people's repositories
+==== Amended, 2026-09-06: the machinery is a module here; the connectors still are not
 
-The answer above said connectors live outside this repository. *It is superseded:* the shell and
-its connectors are to be separate *modules of the same project*. What survives is the separation
-- a connector is not part of the shell module and cannot reach into it - and what changes is
-where the code lives and who builds it.
+The answer above said connectors live outside this repository. That stands, and the amendment is
+about what lives *inside* it alongside the shell.
 
-*This is a stronger answer than the one it replaces, for a reason worth stating.* A module
-boundary is checked by the compiler on every build. A connector module that can see only the SPI
-proves, by compiling, that the SPI is sufficient to build a connector out of - which is a claim
-no review and no fake could establish. The second bullet above is therefore substantially
-retired: the SPI does have an in-repository consumer that breaks when it drifts, and <<q7>>'s
-runtime guards go back to being what they are for, which is *external* connectors built against
-a different version.
+*The line is drawn at who knows the service.* A concrete connector answers "does this attachment
+support inserting a fact" - and that is service-specific knowledge, not transport knowledge, so
+it cannot be written here. What can, and should, be a module of this project is the *machinery* a
+connector is built out of: for the JDI route, attaching, parking at `endOperation` (<<q18>>),
+invoking there, reading fields, and mapping all of it onto the SPI's primitives. Every JDI-based
+connector for every service would otherwise write that twice.
+
+*So the modules are the shell, the SPI, and one machinery module per transport,* with concrete
+connectors outside - somebody else's jar, discovered through `ServiceLoader`, declaring its own
+supported set.
+
+*What that buys, stated precisely rather than generously.* A machinery module compiles against
+the SPI on every build, so the *transport-facing* half of the interface has a consumer that
+breaks when it drifts - which is more than the original answer had. It does not prove the SPI is
+sufficient to build a whole connector from: capability declaration and service-specific wiring
+are exactly the parts that stay outside, and they are unproven here by construction. <<q7>>'s
+runtime guards therefore remain load-bearing for precisely the half no local compiler sees.
 
 *What it obliges on the build, none of it decided here.* The project becomes a reactor rather
-than the single `jar` module it is today. Which module owns the shaded artifact, and whether a
-connector ships inside it or beside it - <<q12>>'s `--connector` and child classloader imply
-beside - is a build decision for whoever does it. One thing already exists and helps: the shade
-configuration carries `ServicesResourceTransformer`, so `META-INF/services` entries merge
-correctly wherever they end up. `ShadedJarIT` keeps guarding the shell's own artifact; a
-connector module that ships a jar needs its own.
+than the single `jar` module it is today, and which module owns the shaded artifact - with a
+connector arriving beside it rather than inside it, per <<q12>>'s `--connector` and child
+classloader - is a build decision for whoever does it. One thing already exists and helps: the
+shade configuration carries `ServicesResourceTransformer`, so `META-INF/services` entries merge
+correctly wherever they end up. `ShadedJarIT` keeps guarding the shell's own artifact.
+
+*And one thing the machinery must not do:* hardcode a supported set. Capability is a property of
+an attachment, not of a transport - the same JDI machinery serves a service that permits writes
+and one that does not - so the declaration belongs to the connector instance and the machinery
+only carries it.
 
 *Status:* Decided, as amended.
 
@@ -780,19 +793,21 @@ tag, which is the same line-by-line pass every milestone review since M2 has run
 
 *Deferred, 2026-09-06, deliberately - but the responsibility split is decided.* Which scenarios
 an attached run excludes is not settled now. What is settled, and is the half that shapes the
-build: *the shell module owns the tests for the local path, and each connector module owns the
-tests for its own remote path* (<<q14>>). A shared acceptance suite may cover both, and the
-mechanism it uses to decide what to skip - the tags proposed above, or something else - is left
-to whoever writes `US-44`.
+build: *the shell module owns the tests for the local path, and each machinery module owns the
+tests for its own transport* (<<q14>>) - which for the JDI machinery means a real JVM started
+under `-agentlib:jdwp`, measured feasible throughout this document. A concrete connector is
+tested by whoever owns it. A shared acceptance suite may cover both, and the mechanism it uses to
+decide what to skip - the tags proposed above, or something else - is left to whoever writes
+`US-44`.
 
 *The trigger, so this is a deferral and not a drift:* it must be answered before `US-44` is
 specified. That story's entire content is which scenarios run twice, so it cannot be written
 around this.
 
 *And the deferral costs nothing:* the proposal above stays on the page, and so does the
-sharpening - with connectors as modules rather than external jars (<<q14>> as amended), a second
-pass can run against a *real* connector in this build, which is a materially better `US-44` than
-the fake-only version the original answer implied.
+sharpening - with the transport machinery in this build (<<q14>> as amended), a second pass can
+run against real JDI machinery attached to a real JVM rather than against a pure fake. What it
+still cannot prove is any concrete connector's own behaviour, which is `US-44`'s honest limit.
 
 *Status:* Deferred.
 
@@ -993,10 +1008,10 @@ table is the index.
 | <<q11>> | 2026-09-05 | Stateful sessions only; reaching one is the connector's job. A service that builds a session per request is not attachable, and `US-42` carries that as a stated precondition.
 | <<q12>> | 2026-09-05 | A `--connector` option and a child classloader, so `java -jar` and `ShadedJarIT` survive; plus a `/connect` command for mid-session attach. Opens <<q19>>, and notes a candidate `US-54` - copy an attached session into the local one - which shares its mechanism with `US-48` and `US-14`.
 | <<q13>> | 2026-09-05 | Assume the port is open: local and test environments, not production. Must be written where users read it, since an open JDWP port is a code-execution surface whatever the shell's read-only mode says. Retires most of `JEP 451` from the critical path.
-| <<q14>> | 2026-09-05, amended 2026-09-06 | *Amended:* the shell and its connectors are separate *modules of this project*, not external repositories. The separation survives; the location changes. A module that sees only the SPI proves by compiling that the SPI is sufficient - so it does have a consumer that breaks when it drifts, and <<q7>>'s guards go back to covering external connectors only. Makes the build a reactor; which module owns the shaded artifact is left to whoever does it.
+| <<q14>> | 2026-09-05, amended 2026-09-06 | Concrete connectors stay outside this repository, because only they know what a given service supports. *Amended:* the transport *machinery* they are built from - for JDI, attach, park, invoke, read - becomes a module here alongside the shell and the SPI. So the transport-facing half of the SPI gains a consumer that breaks at compile time; the capability-declaring half does not, and <<q7>>'s guards stay load-bearing for exactly that half. Makes the build a reactor; which module owns the shaded artifact is left to whoever does it.
 | <<q17>> | 2026-09-05 | *Deferred:* a connector's transport is its own business. What this repository owes instead is that nothing presumes an answer - no transport type crosses the SPI, failures arrive in the SPI's vocabulary, no retry or timeout policy beyond <<q10>>'s two bounds, and `P-5` stays paid at zero here.
 | <<q18>> | 2026-09-05 | Park on `endOperation`, at *exit* rather than entry, because `opCounter` reads 0 there and the session is genuinely idle. Measured safe over 120 parks against a self-checking service: no fact-count violations, no exceptions, no perturbation. Read-only invocation only; mutating invocation is unmeasured and gates read-write mode. Needs a characterization test, since one method and one field of `drools-core` internals are now load-bearing.
 | <<q19>> | 2026-09-05 | *Deferred,* with a trigger: it must be answered before either `/connect` or the `US-54` copy is specified, since neither can be written without it.
 | <<q16>> | 2026-09-05 | The client side only: no server, no protocol, no security surface owned here. Makes the JDI connector the one shape that is complete without a second product, and makes <<q4>>'s "the local engine implements the SPI too" the thing that keeps the extraction inside `P-4` rather than outside it.
-| <<q15>> | 2026-09-06 | *Deferred,* with the half that shapes the build decided: the shell module tests the local path, each connector module tests its own remote path, and a shared suite may cover both. Which scenarios an attached run skips is left to `US-44`, which cannot be written around it. Deriving the list from capability tags stays on the page as a proposal.
+| <<q15>> | 2026-09-06 | *Deferred,* with the half that shapes the build decided: the shell module tests the local path, each machinery module tests its own transport against a real JVM, and whoever owns a concrete connector tests that. Which scenarios an attached run skips is left to `US-44`, which cannot be written around it. Deriving the list from capability tags stays on the page as a proposal.
 |===
