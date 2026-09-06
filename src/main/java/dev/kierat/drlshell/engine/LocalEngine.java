@@ -251,7 +251,16 @@ public final class LocalEngine implements Engine {
         Object updated = construct(expression);
         if (!current.getClass().equals(updated.getClass())) {
             throw new EngineRefusedException("an update may not change a fact's type (found "
-                    + current.getClass().getSimpleName() + ", got " + updated.getClass().getSimpleName() + ")");
+                    + current.getClass().getSimpleName() + ", got " + updated.getClass().getSimpleName()
+                    + ") - use /delete then /insert instead");
+        }
+        // A no-op never notifies the engine - the same guard this primitive's one caller
+        // (UpdateCommand) applied itself before the SPI existed, moved here because it needs
+        // the live current object fieldsEqual compares, which never crosses this boundary.
+        // Declining (empty) is what a caller not checking supports() first already expects for
+        // this primitive, and "nothing to do" is exactly that, not a genuine result to report.
+        if (factCodec.fieldsEqual(current, updated)) {
+            return Optional.empty();
         }
         ruleBase().session().update(handle, updated);
         return Optional.of(new FactSnapshot(ref, updated.getClass().getSimpleName(), fieldsOf(updated)));
@@ -280,7 +289,7 @@ public final class LocalEngine implements Engine {
         Optional<FactHandle> handle = factHandleRegistry.resolve("$" + ref.id());
         if (handle.isEmpty() || ruleBase().session().getObject(handle.get()) == null) {
             throw new EngineRefusedException(
-                    "the fact $" + ref.id() + " is unknown or has been retracted");
+                    "the handle $" + ref.id() + " is unknown or has been retracted");
         }
         return handle.get();
     }

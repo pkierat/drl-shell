@@ -34,8 +34,7 @@ class ImportGuardTest {
             ROOT_PACKAGE + "Shell.java",
             ROOT_PACKAGE + "PatternAddress.java",
             ROOT_PACKAGE + "command/FactAddressing.java",
-            ROOT_PACKAGE + "command/InsertCommand.java",
-            ROOT_PACKAGE + "command/UpdateCommand.java");
+            ROOT_PACKAGE + "command/InsertCommand.java");
 
     private static final Pattern ENGINE_IMPORT = Pattern.compile("^import org\\.(kie|drools)\\.");
 

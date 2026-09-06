@@ -5,9 +5,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
 
-import org.kie.api.runtime.KieSession;
-import org.kie.api.runtime.rule.FactHandle;
-
 import dev.kierat.drlshell.Outcome;
 import dev.kierat.drlshell.PatternAddress;
 import dev.kierat.drlshell.Shell;
@@ -16,6 +13,10 @@ import dev.kierat.drlshell.memory.FactCodec;
 import dev.kierat.drlshell.memory.FactConstructionResult;
 import dev.kierat.drlshell.memory.FactHandleRegistry;
 import dev.kierat.drlshell.memory.ValueText;
+import dev.kierat.drlshell.spi.Engine;
+import dev.kierat.drlshell.spi.EngineRefusedException;
+import dev.kierat.drlshell.spi.FactRef;
+import dev.kierat.drlshell.spi.FactSnapshot;
 
 /**
  * {@code /update $N <value> | <pattern> <value> | --all <pattern> <value>}: replaces the object
@@ -23,10 +24,15 @@ import dev.kierat.drlshell.memory.ValueText;
  * and a re-insertion. The handle and its id are unaffected, because the engine's update
  * preserves handle identity, so a single-target update never touches the fact-handle registry.
  *
- * <p>A pattern is resolved to entries elsewhere; this class never resolves one itself. One
- * match runs through the same single-target path an explicit id uses. Under {@code --all},
- * every match is updated unconditionally - no per-fact no-op skip, since {@code --all} is a bulk
- * instruction rather than the single deliberate edit the no-op guard protects.
+ * <p>A pattern is resolved to entries elsewhere ({@link PatternAddress} is not flipped to the
+ * SPI until M16's own T-9, and still speaks {@code RuleBase}/{@code KieSession} directly). One
+ * match runs through the same single-target path an explicit id uses. Under {@code --all}, every
+ * match is updated unconditionally - no per-fact no-op skip, since {@code --all} is a bulk
+ * instruction rather than the single deliberate edit the no-op guard protects. {@link
+ * Engine#update} always applies that guard, so the bulk path keeps reading {@link FactCodec}/
+ * {@code RuleBase.session()} directly rather than through it - a bespoke bulk operation with
+ * different semantics from the primitive, the same reasoning {@code DeleteCommand}'s bare
+ * {@code --all} already applies to {@link FactHandleRegistry}.
  *
  * <p>A pattern and its value are both call-shaped and sit adjacent, so the boundary between
  * them is found by scanning for the end of the leading call shape.
@@ -34,27 +40,26 @@ import dev.kierat.drlshell.memory.ValueText;
  * <p>Every read - resolving the target, constructing the new value, both guards - happens before
  * any mutation, so a rejection at any point leaves the session exactly as it was.
  *
- * <p>Two mandatory guards: a type-changing update is refused outright, because the engine does
- * not refuse one; and for a single target, an update equal to the current value, compared field
- * by field, is a no-op that never notifies the engine.
+ * <p>Two mandatory guards, both enforced by {@link Engine#update} for the single-target path: a
+ * type-changing update is refused outright, because the engine does not refuse one; and an
+ * update equal to the current value, compared field by field, is a no-op that never notifies the
+ * engine.
  */
 final class UpdateCommand implements ShellCommand {
 
-    private final FactHandleRegistry factHandleRegistry;
+    private final Engine engine;
     private final FactCodec factCodec;
-    // A Supplier, never the KieSession itself. A session captured at construction would go on
-    // being addressed after the live one is replaced - silently, because a discarded session
-    // that has not been disposed still accepts every call.
-    private final Supplier<KieSession> sessionSupplier;
+    private final FactHandleRegistry factHandleRegistry;
     // A Supplier, never the RuleBase itself - a rule base captured at construction would be the
-    // one /reset had thrown away.
+    // one /reset had thrown away. Needed only for --all and PatternAddress's own, not-yet-flipped
+    // call.
     private final Supplier<RuleBase> ruleBaseSupplier;
     private final Supplier<RuleBase.Preamble> preambleSupplier;
 
     UpdateCommand(Shell shell) {
-        this.factHandleRegistry = shell.factHandleRegistry();
+        this.engine = shell.engine();
         this.factCodec = shell.factCodec();
-        this.sessionSupplier = shell::session;
+        this.factHandleRegistry = shell.factHandleRegistry();
         this.ruleBaseSupplier = shell::ruleBase;
         this.preambleSupplier = shell::rulePreamble;
     }
@@ -107,12 +112,11 @@ final class UpdateCommand implements ShellCommand {
         String token = tokens[0];
         String valueText = tokens[1];
 
-        Optional<FactHandle> handleOpt = factHandleRegistry.resolve(token);
-        if (handleOpt.isEmpty() || !isLive(handleOpt.get())) {
+        Optional<Integer> handleId = parseHandleId(token);
+        if (handleId.isEmpty()) {
             return Outcome.Rejected.of("the handle " + token + " is unknown or has been retracted", valueText);
         }
-        int handleId = Integer.parseInt(token.substring(1));
-        return updateOne(handleId, handleOpt.get(), valueText);
+        return updateOne(handleId.get(), valueText);
     }
 
     private Outcome updateByPattern(String rest, boolean all) {
@@ -123,8 +127,8 @@ final class UpdateCommand implements ShellCommand {
             return new Outcome.NoOp("/update requires a pattern and a value");
         }
 
-        PatternAddress.Resolution resolution = PatternAddress.resolve(
-                ruleBase(), preambleSupplier, factHandleRegistry, session(), pattern, all,
+        PatternAddress.Resolution resolution = PatternAddress.resolve(ruleBaseSupplier.get(),
+                preambleSupplier, factHandleRegistry, ruleBaseSupplier.get().session(), pattern, all,
                 "/update's pattern argument");
         return switch (resolution) {
             case PatternAddress.Resolution.NoMatches ignored -> FactAddressing.noMatches(pattern);
@@ -133,31 +137,20 @@ final class UpdateCommand implements ShellCommand {
             case PatternAddress.Resolution.Invalid(var message) -> FactAddressing.invalid(message, pattern);
             case PatternAddress.Resolution.Resolved(var entries) -> all
                     ? updateAllOf(entries, valueText)
-                    : updateOne(entries.get(0).id(), entries.get(0).handle(), valueText);
+                    : updateOne(entries.get(0).id(), valueText);
         };
     }
 
     /** The single-target path both an explicit id and a one-match pattern share, with both guards. */
-    private Outcome updateOne(int handleId, FactHandle handle, String valueText) {
-        Object current = session().getObject(handle);
-
-        FactConstructionResult result = factCodec.construct(valueText);
-        if (result instanceof FactConstructionResult.Rejected(var message)) {
-            return Outcome.Rejected.of(message, valueText);
+    private Outcome updateOne(int handleId, String valueText) {
+        long generation = engine.sessionGeneration().orElse(0);
+        try {
+            Optional<FactSnapshot> result = engine.update(new FactRef(handleId, generation), valueText);
+            return result.<Outcome>map(this::replaced)
+                    .orElseGet(() -> new Outcome.NoOp("$" + handleId + " is unchanged"));
+        } catch (EngineRefusedException e) {
+            return Outcome.Rejected.of(e.getMessage(), valueText);
         }
-        Object updated = ((FactConstructionResult.Constructed) result).fact();
-
-        if (!current.getClass().equals(updated.getClass())) {
-            return Outcome.Rejected.of("an update may not change a fact's type (found "
-                    + current.getClass().getSimpleName() + ", got " + updated.getClass().getSimpleName()
-                    + ") - use /delete then /insert instead", valueText);
-        }
-        if (factCodec.fieldsEqual(current, updated)) {
-            return new Outcome.NoOp("$" + handleId + " is unchanged");
-        }
-
-        session().update(handle, updated);
-        return replaced(handleId, updated);
     }
 
     /**
@@ -182,7 +175,7 @@ final class UpdateCommand implements ShellCommand {
         Object probeValue = ((FactConstructionResult.Constructed) probe).fact();
 
         for (FactHandleRegistry.Entry entry : entries) {
-            Object current = session().getObject(entry.handle());
+            Object current = ruleBaseSupplier.get().session().getObject(entry.handle());
             if (!current.getClass().equals(probeValue.getClass())) {
                 return Outcome.Rejected.of("an update may not change a fact's type (found "
                         + current.getClass().getSimpleName() + ", got " + probeValue.getClass().getSimpleName()
@@ -193,35 +186,34 @@ final class UpdateCommand implements ShellCommand {
         List<Outcome.FactReplaced> results = new ArrayList<>();
         for (FactHandleRegistry.Entry entry : entries) {
             Object freshValue = ((FactConstructionResult.Constructed) factCodec.construct(valueText)).fact();
-            session().update(entry.handle(), freshValue);
-            results.add(replaced(entry.id(), freshValue));
+            ruleBaseSupplier.get().session().update(entry.handle(), freshValue);
+            results.add(replacedFromLive(entry.id(), freshValue));
         }
         return results.size() == 1 ? results.get(0) : new Outcome.FactReplacedMany(results);
     }
 
-    private Outcome.FactReplaced replaced(int handleId, Object updated) {
+    private Outcome.FactReplaced replaced(FactSnapshot snapshot) {
+        List<Outcome.FieldValue> fields = snapshot.fields().stream()
+                .map(field -> new Outcome.FieldValue(field.name(), field.renderedValue()))
+                .toList();
+        return new Outcome.FactReplaced(snapshot.ref().id(), snapshot.typeName(), fields);
+    }
+
+    private Outcome.FactReplaced replacedFromLive(int handleId, Object updated) {
         List<Outcome.FieldValue> fields = factCodec.fieldsOf(updated).stream()
                 .map(field -> new Outcome.FieldValue(field.name(), field.renderedValue()))
                 .toList();
         return new Outcome.FactReplaced(handleId, updated.getClass().getSimpleName(), fields);
     }
 
-    /**
-     * Whether the handle still names a live fact - see {@link FactAddressing#isLive} for why the
-     * check exists. An unresolved id and a retracted one are both refused as "unknown or has
-     * been retracted".
-     */
-    private boolean isLive(FactHandle handle) {
-        return FactAddressing.isLive(session(), handle);
-    }
-
-    /** The live session, resolved afresh at every use. */
-    private KieSession session() {
-        return sessionSupplier.get();
-    }
-
-    /** The live rule base, resolved afresh at every use. */
-    private RuleBase ruleBase() {
-        return ruleBaseSupplier.get();
+    private static Optional<Integer> parseHandleId(String token) {
+        if (!token.startsWith("$")) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(Integer.parseInt(token.substring(1)));
+        } catch (NumberFormatException e) {
+            return Optional.empty();
+        }
     }
 }

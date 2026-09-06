@@ -127,7 +127,15 @@ public interface Engine {
         return Optional.empty();
     }
 
-    /** Replaces the fact {@code ref} addresses with one constructed from {@code expression}. */
+    /**
+     * Replaces the fact {@code ref} addresses with one constructed from {@code expression}.
+     * Empty both for this primitive being unsupported and for {@code expression} constructing a
+     * value equal, field for field, to the fact's current one - a no-op is deliberately never
+     * distinguished from "unsupported" here, the same way {@link #delete} answers {@code false}
+     * for either "not live" or "unsupported": an implementation that supports updates never
+     * notifies the engine of a change that is not one, so nothing is lost by a caller that
+     * checked {@link #supports(Primitive)} first treating the two the same.
+     */
     default Optional<FactSnapshot> update(FactRef ref, String expression) {
         return Optional.empty();
     }
