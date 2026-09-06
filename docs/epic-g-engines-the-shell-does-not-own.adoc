@@ -7,8 +7,8 @@
 :sectnumlevels: 2
 :icons: font
 :source-highlighter: rouge
-:revnumber: 0.1
-:revdate: 2026-09-05
+:revnumber: 1.0
+:revdate: 2026-09-06
 
 [abstract]
 --
@@ -24,7 +24,7 @@ anything: Epic G is proposed, not accepted, and `US-42`-`US-44` are not in
 `docs/stories/index.adoc`.
 
 *Nothing here is implemented, and no story has been accepted.* Each question below is open until
-it carries a *Decided* line. A question closed here is not yet a design decision - it becomes one
+it carries a *Decided* line, or a *Deferred* one naming the trigger that must answer it. A question closed here is not yet a design decision - it becomes one
 by being written into `docs/solution-design.adoc` when the code it governs is written (`P-1`),
 and this document is where the reasoning that produced it is kept in the meantime.
 --
@@ -46,10 +46,16 @@ question that turns out to invalidate it is visibly doing that rather than quiet
 The last two are `US-42`'s own acceptance criteria. The first two are the implementation shape
 this document exists to interrogate.
 
+*Two of the four did not survive being interrogated, which is what this document was for.* The
+first is amended: a connector is a separate *module of this project* rather than an external jar
+(<<q14>>). The last is retired: an attached session *does* block the service, briefly and
+measurably, and <<q10>> replaces the promise with the bound. The read-only default survives as a
+mode chosen at connect time (<<q8>>), and `ServiceLoader` discovery survives intact.
+
 [#adds-up]
 == What the answers add up to
 
-Written after seventeen of the nineteen questions were answered, so that a reader does not have
+Written after every question carried an answer, so that a reader does not have
 to reconstruct the design from the reasoning. Where this section and an individual entry
 disagree, the entry is authoritative - it carries the measurement.
 
@@ -75,12 +81,17 @@ disagree, the entry is authoritative - it carries the measurement.
   the connector declares - and read-only is honest effort, never a security boundary.
 * *This is for local and test environments* (<<q13>>). An open debug port is a code-execution
   surface; the shell must never be described as making it safe.
-* *This project ships the client only* (<<q16>>, <<q14>>): an SPI, discovery, the local engine
-  behind that SPI, and a fake connector for tests. Real connectors are other people's jars.
+* *This project ships the client only* (<<q16>>): an SPI, discovery, and the local engine behind
+  that SPI. The shell and its connectors are separate *modules of this project* (<<q14>> as
+  amended), so a connector module that sees only the SPI proves by compiling that the SPI is
+  enough to build one from - and each module owns its own tests, the shell the local path and a
+  connector its remote one.
 
-*Still open:* how `US-44`'s second pass decides what to skip (<<q15>>), and which engine a
-command addresses once both a local session and an attachment exist (<<q19>>, deferred with a
-trigger). *Deferred by design:* transport (<<q17>>), which belongs to whoever writes a connector.
+*Deferred, each with a trigger rather than left to drift:* how an attached acceptance run decides
+what to skip (<<q15>>, before `US-44` is specified); which engine a command addresses once both a
+local session and an attachment exist (<<q19>>, before `/connect` or the `US-54` copy is
+specified); and transport (<<q17>>), which belongs to whoever writes a connector. *Nothing now
+stands merely open.*
 
 *Not yet touched at all:* everything `US-42`'s own "what it has to get right" list already names
 - fact identity across a restart, where an author's value expression is evaluated, `P-6` being
@@ -714,7 +725,31 @@ and the shell; a connector is somebody's else's jar.
   - are the whole of the protection, and they are now protecting something no local compiler
   watches.
 
-*Status:* Decided.
+[#q14-amended]
+==== Amended, 2026-09-06: modules of this project, not other people's repositories
+
+The answer above said connectors live outside this repository. *It is superseded:* the shell and
+its connectors are to be separate *modules of the same project*. What survives is the separation
+- a connector is not part of the shell module and cannot reach into it - and what changes is
+where the code lives and who builds it.
+
+*This is a stronger answer than the one it replaces, for a reason worth stating.* A module
+boundary is checked by the compiler on every build. A connector module that can see only the SPI
+proves, by compiling, that the SPI is sufficient to build a connector out of - which is a claim
+no review and no fake could establish. The second bullet above is therefore substantially
+retired: the SPI does have an in-repository consumer that breaks when it drifts, and <<q7>>'s
+runtime guards go back to being what they are for, which is *external* connectors built against
+a different version.
+
+*What it obliges on the build, none of it decided here.* The project becomes a reactor rather
+than the single `jar` module it is today. Which module owns the shaded artifact, and whether a
+connector ships inside it or beside it - <<q12>>'s `--connector` and child classloader imply
+beside - is a build decision for whoever does it. One thing already exists and helps: the shade
+configuration carries `ServicesResourceTransformer`, so `META-INF/services` entries merge
+correctly wherever they end up. `ShadedJarIT` keeps guarding the shell's own artifact; a
+connector module that ships a jar needs its own.
+
+*Status:* Decided, as amended.
 
 [#q15]
 === Q-15 Which scenarios does `US-44` actually exclude?
@@ -743,7 +778,23 @@ rather than an oversight.
 *What that costs:* every existing scenario has to be looked at once to decide whether it needs a
 tag, which is the same line-by-line pass every milestone review since M2 has run anyway.
 
-*Status:* Open - awaiting a decision on deriving versus listing.
+*Deferred, 2026-09-06, deliberately - but the responsibility split is decided.* Which scenarios
+an attached run excludes is not settled now. What is settled, and is the half that shapes the
+build: *the shell module owns the tests for the local path, and each connector module owns the
+tests for its own remote path* (<<q14>>). A shared acceptance suite may cover both, and the
+mechanism it uses to decide what to skip - the tags proposed above, or something else - is left
+to whoever writes `US-44`.
+
+*The trigger, so this is a deferral and not a drift:* it must be answered before `US-44` is
+specified. That story's entire content is which scenarios run twice, so it cannot be written
+around this.
+
+*And the deferral costs nothing:* the proposal above stays on the page, and so does the
+sharpening - with connectors as modules rather than external jars (<<q14>> as amended), a second
+pass can run against a *real* connector in this build, which is a materially better `US-44` than
+the fake-only version the original answer implied.
+
+*Status:* Deferred.
 
 == Carried from the release proposal
 
@@ -942,9 +993,10 @@ table is the index.
 | <<q11>> | 2026-09-05 | Stateful sessions only; reaching one is the connector's job. A service that builds a session per request is not attachable, and `US-42` carries that as a stated precondition.
 | <<q12>> | 2026-09-05 | A `--connector` option and a child classloader, so `java -jar` and `ShadedJarIT` survive; plus a `/connect` command for mid-session attach. Opens <<q19>>, and notes a candidate `US-54` - copy an attached session into the local one - which shares its mechanism with `US-48` and `US-14`.
 | <<q13>> | 2026-09-05 | Assume the port is open: local and test environments, not production. Must be written where users read it, since an open JDWP port is a code-execution surface whatever the shell's read-only mode says. Retires most of `JEP 451` from the critical path.
-| <<q14>> | 2026-09-05 | Connectors live outside this repository. So this one must ship a fake connector as a test fixture or `US-44` has nothing to run twice - and the SPI becomes published API with no local consumer to break when it drifts, which makes <<q7>>'s guards the whole of the protection.
+| <<q14>> | 2026-09-05, amended 2026-09-06 | *Amended:* the shell and its connectors are separate *modules of this project*, not external repositories. The separation survives; the location changes. A module that sees only the SPI proves by compiling that the SPI is sufficient - so it does have a consumer that breaks when it drifts, and <<q7>>'s guards go back to covering external connectors only. Makes the build a reactor; which module owns the shaded artifact is left to whoever does it.
 | <<q17>> | 2026-09-05 | *Deferred:* a connector's transport is its own business. What this repository owes instead is that nothing presumes an answer - no transport type crosses the SPI, failures arrive in the SPI's vocabulary, no retry or timeout policy beyond <<q10>>'s two bounds, and `P-5` stays paid at zero here.
 | <<q18>> | 2026-09-05 | Park on `endOperation`, at *exit* rather than entry, because `opCounter` reads 0 there and the session is genuinely idle. Measured safe over 120 parks against a self-checking service: no fact-count violations, no exceptions, no perturbation. Read-only invocation only; mutating invocation is unmeasured and gates read-write mode. Needs a characterization test, since one method and one field of `drools-core` internals are now load-bearing.
 | <<q19>> | 2026-09-05 | *Deferred,* with a trigger: it must be answered before either `/connect` or the `US-54` copy is specified, since neither can be written without it.
 | <<q16>> | 2026-09-05 | The client side only: no server, no protocol, no security surface owned here. Makes the JDI connector the one shape that is complete without a second product, and makes <<q4>>'s "the local engine implements the SPI too" the thing that keeps the extraction inside `P-4` rather than outside it.
+| <<q15>> | 2026-09-06 | *Deferred,* with the half that shapes the build decided: the shell module tests the local path, each connector module tests its own remote path, and a shared suite may cover both. Which scenarios an attached run skips is left to `US-44`, which cannot be written around it. Deriving the list from capability tags stays on the page as a proposal.
 |===
