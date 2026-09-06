@@ -35,9 +35,9 @@ class FactHandleRegistryTest {
             + "resolve(\"$2\") returns the second handle; resolve(\"$99\") is empty")
     void assignHandsOutMonotonicIdsAndResolveFindsThem() {
         FactHandleRegistry registry = new FactHandleRegistry();
-        FactHandle first = shell.session().insert("first");
-        FactHandle second = shell.session().insert("second");
-        FactHandle third = shell.session().insert("third");
+        FactHandle first = shell.ruleBase().session().insert("first");
+        FactHandle second = shell.ruleBase().session().insert("second");
+        FactHandle third = shell.ruleBase().session().insert("third");
 
         assertThat(registry.assign(first)).isEqualTo(1);
         assertThat(registry.assign(second)).isEqualTo(2);
@@ -52,8 +52,8 @@ class FactHandleRegistryTest {
             + "SnippetStoreTest's idsAreMonotonicAndNeverReused)")
     void idsAreMonotonicAndNeverReused() {
         FactHandleRegistry registry = new FactHandleRegistry();
-        FactHandle ann = shell.session().insert("ann");
-        FactHandle bob = shell.session().insert("bob");
+        FactHandle ann = shell.ruleBase().session().insert("ann");
+        FactHandle bob = shell.ruleBase().session().insert("bob");
 
         int annId = registry.assign(ann);
         int bobId = registry.assign(bob);
@@ -81,9 +81,9 @@ class FactHandleRegistryTest {
             + "handle passed to it")
     void entriesReflectsAssignmentOrder() {
         FactHandleRegistry registry = new FactHandleRegistry();
-        FactHandle first = shell.session().insert("first");
-        FactHandle second = shell.session().insert("second");
-        FactHandle third = shell.session().insert("third");
+        FactHandle first = shell.ruleBase().session().insert("first");
+        FactHandle second = shell.ruleBase().session().insert("second");
+        FactHandle third = shell.ruleBase().session().insert("third");
 
         int firstId = registry.assign(first);
         int secondId = registry.assign(second);
@@ -102,8 +102,8 @@ class FactHandleRegistryTest {
             + "monotonic discipline idsAreMonotonicAndNeverReused already proves for assign")
     void entriesKeepsIdsInTheOrderTheyWereAssigned() {
         FactHandleRegistry registry = new FactHandleRegistry();
-        FactHandle ann = shell.session().insert("ann");
-        FactHandle bob = shell.session().insert("bob");
+        FactHandle ann = shell.ruleBase().session().insert("ann");
+        FactHandle bob = shell.ruleBase().session().insert("bob");
 
         registry.assign(ann);
         registry.assign(bob);
@@ -125,11 +125,11 @@ class FactHandleRegistryTest {
             + "rather than to the shell")
     void reconcileAssignsIdsToHandlesNeverPassedToAssign() {
         FactHandleRegistry registry = new FactHandleRegistry();
-        FactHandle insertedByShell = shell.session().insert("ann");
+        FactHandle insertedByShell = shell.ruleBase().session().insert("ann");
         registry.assign(insertedByShell);
-        FactHandle insertedByEngine = shell.session().insert("bob");
+        FactHandle insertedByEngine = shell.ruleBase().session().insert("bob");
 
-        registry.reconcile(shell.session().getFactHandles());
+        registry.reconcile(shell.ruleBase().session().getFactHandles());
 
         assertThat(registry.entries())
                 .extracting(FactHandleRegistry.Entry::handle)
@@ -141,12 +141,12 @@ class FactHandleRegistryTest {
             + "same id to two handles")
     void reconcileKeepsExistingIdsStableAndUnique() {
         FactHandleRegistry registry = new FactHandleRegistry();
-        FactHandle insertedByShell = shell.session().insert("ann");
+        FactHandle insertedByShell = shell.ruleBase().session().insert("ann");
         int shellAssignedId = registry.assign(insertedByShell);
-        FactHandle insertedByEngine = shell.session().insert("bob");
+        FactHandle insertedByEngine = shell.ruleBase().session().insert("bob");
 
-        registry.reconcile(shell.session().getFactHandles());
-        registry.reconcile(shell.session().getFactHandles());
+        registry.reconcile(shell.ruleBase().session().getFactHandles());
+        registry.reconcile(shell.ruleBase().session().getFactHandles());
 
         assertThat(registry.resolve("$" + shellAssignedId)).contains(insertedByShell);
         assertThat(registry.entries()).extracting(FactHandleRegistry.Entry::id).doesNotHaveDuplicates();
@@ -161,9 +161,9 @@ class FactHandleRegistryTest {
             + "mapping and returns the handle that was there")
     void releaseRemovesOnlyTheNamedMappingAndReturnsItsHandle() {
         FactHandleRegistry registry = new FactHandleRegistry();
-        FactHandle first = shell.session().insert("first");
-        FactHandle second = shell.session().insert("second");
-        FactHandle third = shell.session().insert("third");
+        FactHandle first = shell.ruleBase().session().insert("first");
+        FactHandle second = shell.ruleBase().session().insert("second");
+        FactHandle third = shell.ruleBase().session().insert("third");
         registry.assign(first);
         registry.assign(second);
         registry.assign(third);
@@ -180,7 +180,7 @@ class FactHandleRegistryTest {
     @DisplayName("release() on an id never assigned returns empty and changes nothing")
     void releaseOnAnUnassignedIdReturnsEmpty() {
         FactHandleRegistry registry = new FactHandleRegistry();
-        FactHandle first = shell.session().insert("first");
+        FactHandle first = shell.ruleBase().session().insert("first");
         registry.assign(first);
 
         assertThat(registry.release("$99")).isEmpty();
@@ -191,7 +191,7 @@ class FactHandleRegistryTest {
     @DisplayName("release() on an id already released returns empty the second time")
     void releaseOnAnAlreadyReleasedIdReturnsEmptyTheSecondTime() {
         FactHandleRegistry registry = new FactHandleRegistry();
-        FactHandle first = shell.session().insert("first");
+        FactHandle first = shell.ruleBase().session().insert("first");
         registry.assign(first);
 
         assertThat(registry.release("$1")).contains(first);
@@ -203,14 +203,14 @@ class FactHandleRegistryTest {
             + "out an id strictly greater than any ever assigned")
     void releaseNeverFreesAnIdForReuse() {
         FactHandleRegistry registry = new FactHandleRegistry();
-        FactHandle first = shell.session().insert("first");
-        FactHandle second = shell.session().insert("second");
+        FactHandle first = shell.ruleBase().session().insert("first");
+        FactHandle second = shell.ruleBase().session().insert("second");
         registry.assign(first);
         registry.assign(second);
         registry.release("$1");
         registry.release("$2");
 
-        FactHandle third = shell.session().insert("third");
+        FactHandle third = shell.ruleBase().session().insert("third");
         assertThat(registry.assign(third)).isEqualTo(3);
     }
 
@@ -228,8 +228,8 @@ class FactHandleRegistryTest {
             + "held, in assignment order")
     void releaseAllClearsEveryMappingAndReturnsThemInAssignmentOrder() {
         FactHandleRegistry registry = new FactHandleRegistry();
-        FactHandle first = shell.session().insert("first");
-        FactHandle second = shell.session().insert("second");
+        FactHandle first = shell.ruleBase().session().insert("first");
+        FactHandle second = shell.ruleBase().session().insert("second");
         registry.assign(first);
         registry.assign(second);
 
@@ -246,13 +246,13 @@ class FactHandleRegistryTest {
             + "not restarting at $1")
     void releaseAllThenAssignContinuesTheMonotonicSequence() {
         FactHandleRegistry registry = new FactHandleRegistry();
-        FactHandle first = shell.session().insert("first");
-        FactHandle second = shell.session().insert("second");
+        FactHandle first = shell.ruleBase().session().insert("first");
+        FactHandle second = shell.ruleBase().session().insert("second");
         registry.assign(first);
         registry.assign(second);
         registry.releaseAll();
 
-        FactHandle third = shell.session().insert("third");
+        FactHandle third = shell.ruleBase().session().insert("third");
         assertThat(registry.assign(third)).isEqualTo(3);
     }
 
@@ -261,8 +261,8 @@ class FactHandleRegistryTest {
             + "releaseAll() which leaves it monotonic")
     void resetClearsEveryMappingAndRestartsIdsAtOne() {
         FactHandleRegistry registry = new FactHandleRegistry();
-        FactHandle first = shell.session().insert("first");
-        FactHandle second = shell.session().insert("second");
+        FactHandle first = shell.ruleBase().session().insert("first");
+        FactHandle second = shell.ruleBase().session().insert("second");
         registry.assign(first);
         registry.assign(second);
 
@@ -272,7 +272,7 @@ class FactHandleRegistryTest {
         assertThat(registry.resolve("$1")).isEmpty();
         assertThat(registry.resolve("$2")).isEmpty();
 
-        FactHandle third = shell.session().insert("third");
+        FactHandle third = shell.ruleBase().session().insert("third");
         assertThat(registry.assign(third)).isEqualTo(1);
     }
 
@@ -285,7 +285,7 @@ class FactHandleRegistryTest {
         registry.reset();
 
         assertThat(registry.entries()).isEmpty();
-        FactHandle first = shell.session().insert("first");
+        FactHandle first = shell.ruleBase().session().insert("first");
         assertThat(registry.assign(first)).isEqualTo(1);
     }
 
@@ -294,8 +294,8 @@ class FactHandleRegistryTest {
             + "assigned under")
     void idOfReturnsTheAssignedId() {
         FactHandleRegistry registry = new FactHandleRegistry();
-        FactHandle first = shell.session().insert("first");
-        FactHandle second = shell.session().insert("second");
+        FactHandle first = shell.ruleBase().session().insert("first");
+        FactHandle second = shell.ruleBase().session().insert("second");
         registry.assign(first);
         int secondId = registry.assign(second);
 
@@ -306,8 +306,8 @@ class FactHandleRegistryTest {
     @DisplayName("idOf() on a handle never assigned, or already released, is empty")
     void idOfOnAnUnknownOrReleasedHandleIsEmpty() {
         FactHandleRegistry registry = new FactHandleRegistry();
-        FactHandle assigned = shell.session().insert("ann");
-        FactHandle neverAssigned = shell.session().insert("bob");
+        FactHandle assigned = shell.ruleBase().session().insert("ann");
+        FactHandle neverAssigned = shell.ruleBase().session().insert("bob");
         int id = registry.assign(assigned);
 
         assertThat(registry.idOf(neverAssigned)).isEmpty();
@@ -321,13 +321,13 @@ class FactHandleRegistryTest {
             + "handle reconciled in produces a different id")
     void idOfReflectsCurrentStateNotACachedOne() {
         FactHandleRegistry registry = new FactHandleRegistry();
-        FactHandle ann = shell.session().insert("ann");
+        FactHandle ann = shell.ruleBase().session().insert("ann");
         int annId = registry.assign(ann);
-        shell.session().delete(ann);
+        shell.ruleBase().session().delete(ann);
         registry.release("$" + annId);
 
-        FactHandle bob = shell.session().insert("bob");
-        registry.reconcile(shell.session().getFactHandles());
+        FactHandle bob = shell.ruleBase().session().insert("bob");
+        registry.reconcile(shell.ruleBase().session().getFactHandles());
 
         assertThat(registry.idOf(bob)).hasValue(2);
     }
@@ -340,9 +340,9 @@ class FactHandleRegistryTest {
     void idOfComparesByIdentityNotEquality() {
         try (Shell otherShell = new Shell()) {
             FactHandleRegistry registry = new FactHandleRegistry();
-            FactHandle ownHandle = shell.session().insert("ann");
+            FactHandle ownHandle = shell.ruleBase().session().insert("ann");
             int ownId = registry.assign(ownHandle);
-            FactHandle foreignHandle = otherShell.session().insert("ann");
+            FactHandle foreignHandle = otherShell.ruleBase().session().insert("ann");
 
             assertThat(ownHandle)
                     .as("the two handles must actually be equal() for this test to prove "
@@ -365,9 +365,9 @@ class FactHandleRegistryTest {
     void remapAfterSessionReplacementPointsIdsAtTheNewHandle() {
         try (Shell otherShell = new Shell()) {
             FactHandleRegistry registry = new FactHandleRegistry();
-            FactHandle oldHandle = shell.session().insert("ann");
+            FactHandle oldHandle = shell.ruleBase().session().insert("ann");
             int id = registry.assign(oldHandle);
-            FactHandle newHandle = otherShell.session().insert("ann");
+            FactHandle newHandle = otherShell.ruleBase().session().insert("ann");
 
             registry.remapAfterSessionReplacement(List.of(new RuleBase.HandleRemap(oldHandle, newHandle)));
 
@@ -382,7 +382,7 @@ class FactHandleRegistryTest {
             + "a new session answers null for a handle from a disposed one, never throws)")
     void anUnmappedIdIsLeftUntouched() {
         FactHandleRegistry registry = new FactHandleRegistry();
-        FactHandle ghostHandle = shell.session().insert("already-retracted");
+        FactHandle ghostHandle = shell.ruleBase().session().insert("already-retracted");
         int ghostId = registry.assign(ghostHandle);
 
         registry.remapAfterSessionReplacement(List.of());

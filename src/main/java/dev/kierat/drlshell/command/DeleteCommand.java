@@ -24,11 +24,10 @@ import dev.kierat.drlshell.spi.FactSnapshot;
  * the others. A repeated id is de-duplicated in first-occurrence order rather than processed
  * twice.
  *
- * <p>A pattern is resolved to entries elsewhere ({@link PatternAddress} is not flipped to the
- * SPI until M16's own T-9, and still speaks {@code RuleBase}/{@code KieSession} directly), and
- * the resulting entries run through the same retraction path an explicit id uses. Zero matches is
- * a warning; more than one match without {@code --all} refuses the whole command and lists the
- * matching ids.
+ * <p>A pattern is resolved to entries elsewhere ({@link PatternAddress}, flipped to the SPI in
+ * M16's own T-9), and the resulting entries run through the same retraction path an explicit id
+ * uses. Zero matches is a warning; more than one match without {@code --all} refuses the whole
+ * command and lists the matching ids.
  *
  * <p>Each fact's fields are read <em>before</em> the delete: a handle's object cannot be read
  * back once retracted. {@code --all}, alone or scoped to a pattern, reports only the count, and
@@ -46,8 +45,8 @@ final class DeleteCommand implements ShellCommand {
     private final Engine engine;
     private final FactHandleRegistry factHandleRegistry;
     // A Supplier, never the RuleBase itself - a rule base captured at construction is the one
-    // /reset would have thrown away. Needed only for bare --all and PatternAddress's own,
-    // not-yet-flipped call.
+    // /reset would have thrown away. Needed for bare --all's own direct session access, and for
+    // PatternAddress.resolve, which takes the RuleBase itself and resolves its session inline.
     private final Supplier<RuleBase> ruleBaseSupplier;
     private final Supplier<RuleBase.Preamble> preambleSupplier;
 
@@ -122,7 +121,7 @@ final class DeleteCommand implements ShellCommand {
 
     private Outcome deleteByPattern(String pattern, boolean all) {
         PatternAddress.Resolution resolution = PatternAddress.resolve(ruleBaseSupplier.get(),
-                preambleSupplier, factHandleRegistry, ruleBaseSupplier.get().session(), pattern, all,
+                preambleSupplier, factHandleRegistry, pattern, all,
                 "/delete's argument");
         return switch (resolution) {
             case PatternAddress.Resolution.NoMatches ignored -> FactAddressing.noMatches(pattern);

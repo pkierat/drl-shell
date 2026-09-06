@@ -100,7 +100,7 @@ public class ShellFixture {
      * ad hoc, so there is exactly one seam to revisit once {@code /insert} lands for real.
      */
     public Object insertFact(Object fact) {
-        shell.session().insert(fact);
+        shell.ruleBase().session().insert(fact);
         insertedFacts.add(fact);
         return fact;
     }
@@ -115,11 +115,11 @@ public class ShellFixture {
 
     /** The test-only substitute for {@code /fire}, which does not exist yet. */
     public void fireAllRules() {
-        shell.session().fireAllRules();
+        shell.ruleBase().session().fireAllRules();
     }
 
     /** How many facts working memory currently holds - used to prove that facts survive a redefinition. */
     public long factCount() {
-        return shell.session().getFactCount();
+        return shell.ruleBase().session().getFactCount();
     }
 }

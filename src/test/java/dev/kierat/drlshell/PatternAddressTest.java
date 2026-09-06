@@ -53,7 +53,7 @@ class PatternAddressTest {
 
     private PatternAddress.Resolution resolve(String pattern, boolean all) {
         return PatternAddress.resolve(ruleBase, () -> preamble, registry,
-                ruleBase.session(), pattern, all, "/delete's argument");
+                pattern, all, "/delete's argument");
     }
 
     @Test

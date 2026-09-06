@@ -368,6 +368,21 @@ public final class RuleBase implements AutoCloseable {
     }
 
     /**
+     * Retracts every live fact and answers how many there were - {@code Shell.resetFacts}'s own
+     * primitive ({@code /reset --facts}), pulled down here (M16's own {@code T-9}) so the
+     * caller never has to name {@code FactHandle} to iterate {@code getFactHandles()} itself.
+     * {@code getFactHandles()} is copied into a plain list before any {@code delete} runs -
+     * deleting while iterating the session's own live collection is not safe.
+     */
+    public int retractAllFacts() {
+        List<FactHandle> handles = List.copyOf(session.getFactHandles());
+        for (FactHandle handle : handles) {
+            session.delete(handle);
+        }
+        return handles.size();
+    }
+
+    /**
      * Tells this class which imports are in force, so {@link #checkExtendsClause} can resolve a
      * supertype named by its simple name.
      *

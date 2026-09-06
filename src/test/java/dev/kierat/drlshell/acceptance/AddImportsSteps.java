@@ -81,7 +81,7 @@ public class AddImportsSteps {
 
     @Given("a fresh session")
     public void aFreshSession() {
-        assertThat(fixture.shell().session().getFactCount())
+        assertThat(fixture.shell().ruleBase().session().getFactCount())
                 .as("nothing has been submitted yet")
                 .isZero();
     }

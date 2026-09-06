@@ -14,13 +14,15 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
- * A ratchet, not a gate: every file outside {@code engine/} and {@code memory/} that imports
- * {@code org.kie} or {@code org.drools} must be named on {@link #ALLOWED_TO_OFFEND}, and every
- * name on that list must still offend. The second half is what the M16 extraction plan
- * ({@code docs/tasks/M16/spi-extraction.adoc}) needs: as each command is flipped to the SPI, its
- * entry is removed from this list in the same commit, so the list's shrinking size is the
- * refactor's own progress bar. A name left on the list after its file stops importing the engine
- * would hide a regression the opposite direction could otherwise reintroduce silently.
+ * No file outside {@code engine/} and {@code memory/} imports {@code org.kie} or
+ * {@code org.drools} - the bar M16's own extraction plan ({@code docs/tasks/M16/
+ * spi-extraction.adoc}) set for T-9, its last task, to close. Started as a ratchet: every
+ * offending file had to be named on {@link #ALLOWED_TO_OFFEND}, shrunk by one entry in the same
+ * commit that flipped its command to the SPI, so the list's shrinking size was the refactor's own
+ * progress bar (T-1 through T-9). {@link #ALLOWED_TO_OFFEND} stays, now permanently empty, rather
+ * than deleting the machinery around it: the second assertion below still catches a name left on
+ * the list after its file stops offending, and reusing the same shape costs nothing if a future
+ * refactor of this kind ever needs the ratchet again.
  */
 class ImportGuardTest {
 
@@ -30,14 +32,12 @@ class ImportGuardTest {
             ROOT_PACKAGE + "engine/",
             ROOT_PACKAGE + "memory/");
 
-    private static final Set<String> ALLOWED_TO_OFFEND = Set.of(
-            ROOT_PACKAGE + "Shell.java",
-            ROOT_PACKAGE + "PatternAddress.java");
+    private static final Set<String> ALLOWED_TO_OFFEND = Set.of();
 
     private static final Pattern ENGINE_IMPORT = Pattern.compile("^import org\\.(kie|drools)\\.");
 
     @Test
-    void onlyTheNamedFilesImportTheEngineOutsideEngineAndMemory() {
+    void noFileOutsideEngineAndMemoryImportsTheEngine() {
         Set<String> offenders = findOffenders();
 
         Set<String> notActuallyOffending = new TreeSet<>(ALLOWED_TO_OFFEND);

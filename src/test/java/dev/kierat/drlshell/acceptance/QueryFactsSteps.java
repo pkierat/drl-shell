@@ -40,7 +40,7 @@ public class QueryFactsSteps {
 
     @Then("the temporary query is discarded, leaving no snippet behind")
     public void theTemporaryQueryIsDiscardedLeavingNoSnippetBehind() {
-        assertThat(fixture.shell().session().getKieBase().getKiePackage("shell").getRules())
+        assertThat(fixture.shell().ruleBase().session().getKieBase().getKiePackage("shell").getRules())
                 .as("this scenario never defines a rule or a named query - the only way this "
                         + "can be non-empty is a synthetic $adhoc$n query left behind")
                 .isEmpty();
@@ -93,7 +93,7 @@ public class QueryFactsSteps {
 
     @Then("the session and its snippets are unchanged")
     public void theSessionAndItsSnippetsAreUnchanged() {
-        assertThat(fixture.shell().factType("Person"))
+        assertThat(fixture.shell().ruleBase().factType("Person").orElse(null))
                 .as("the declared type survives the rejected query untouched")
                 .isNotNull();
 

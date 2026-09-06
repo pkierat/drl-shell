@@ -136,7 +136,7 @@ public class InsertFactsSteps {
 
     @Then("no fact handle id is consumed")
     public void noFactHandleIdIsConsumed() {
-        if (fixture.shell().factType("Person") == null) {
+        if (fixture.shell().ruleBase().factType("Person").orElse(null) == null) {
             fixture.submit("""
                     declare Person
                         name : String

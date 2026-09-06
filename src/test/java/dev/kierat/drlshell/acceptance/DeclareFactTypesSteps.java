@@ -56,7 +56,7 @@ public class DeclareFactTypesSteps {
     public void theTypeIsRegisteredInTheRuleBaseUnderItsDeclaredName() {
         assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.Defined.class,
                 defined -> assertThat(defined.name()).isEqualTo("Person"));
-        assertThat(fixture.shell().factType("Person"))
+        assertThat(fixture.shell().ruleBase().factType("Person").orElse(null))
                 .as("the generated type is reachable by name through the rule base")
                 .isNotNull();
     }
@@ -64,7 +64,7 @@ public class DeclareFactTypesSteps {
     @Then("an instance of it can be constructed, with its fields set, through the generated "
             + "type itself, independently of any other command")
     public void anInstanceCanBeConstructedThroughTheGeneratedTypeItself() throws Exception {
-        FactType personType = fixture.shell().factType("Person");
+        FactType personType = fixture.shell().ruleBase().factType("Person").orElse(null);
         Object ann = personType.newInstance();
         personType.set(ann, "name", "Ann");
         personType.set(ann, "age", 30);
@@ -75,7 +75,7 @@ public class DeclareFactTypesSteps {
 
     @Then("the annotations are honoured by the generated type")
     public void theAnnotationsAreHonouredByTheGeneratedType() throws Exception {
-        FactType orderType = fixture.shell().factType("Order");
+        FactType orderType = fixture.shell().ruleBase().factType("Order").orElse(null);
 
         Object sameKeyDifferentTotal1 = orderType.newInstance();
         orderType.set(sameKeyDifferentTotal1, "id", "A1");
@@ -104,7 +104,7 @@ public class DeclareFactTypesSteps {
     @Then("an instance of the new type is also an instance of the supertype")
     public void anInstanceOfTheNewTypeIsAlsoAnInstanceOfTheSupertype() throws Exception {
         Outcome.Defined defined = (Outcome.Defined) fixture.lastOutcome();
-        FactType subType = fixture.shell().factType(defined.name());
+        FactType subType = fixture.shell().ruleBase().factType(defined.name()).orElse(null);
         Object instance = subType.newInstance();
 
         Class<?> superclass = subType.getFactClass().getSuperclass();
@@ -125,7 +125,7 @@ public class DeclareFactTypesSteps {
 
     @Then("the session is unchanged")
     public void theSessionIsUnchanged() {
-        assertThat(fixture.shell().factType("Dog"))
+        assertThat(fixture.shell().ruleBase().factType("Dog").orElse(null))
                 .as("a rejected declaration must not have been registered")
                 .isNull();
     }

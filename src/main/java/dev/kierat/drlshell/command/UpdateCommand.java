@@ -24,10 +24,10 @@ import dev.kierat.drlshell.spi.FactSnapshot;
  * and a re-insertion. The handle and its id are unaffected, because the engine's update
  * preserves handle identity, so a single-target update never touches the fact-handle registry.
  *
- * <p>A pattern is resolved to entries elsewhere ({@link PatternAddress} is not flipped to the
- * SPI until M16's own T-9, and still speaks {@code RuleBase}/{@code KieSession} directly). One
- * match runs through the same single-target path an explicit id uses. Under {@code --all}, every
- * match is updated unconditionally - no per-fact no-op skip, since {@code --all} is a bulk
+ * <p>A pattern is resolved to entries elsewhere ({@link PatternAddress}, flipped to the SPI in
+ * M16's own T-9). One match runs through the same single-target path an explicit id uses. Under
+ * {@code --all}, every match is updated unconditionally - no per-fact no-op skip, since
+ * {@code --all} is a bulk
  * instruction rather than the single deliberate edit the no-op guard protects. {@link
  * Engine#update} always applies that guard, so the bulk path keeps reading {@link FactCodec}/
  * {@code RuleBase.session()} directly rather than through it - a bespoke bulk operation with
@@ -51,8 +51,8 @@ final class UpdateCommand implements ShellCommand {
     private final FactCodec factCodec;
     private final FactHandleRegistry factHandleRegistry;
     // A Supplier, never the RuleBase itself - a rule base captured at construction would be the
-    // one /reset had thrown away. Needed only for --all and PatternAddress's own, not-yet-flipped
-    // call.
+    // one /reset had thrown away. Needed for --all's own direct session access, and for
+    // PatternAddress.resolve, which takes the RuleBase itself and resolves its session inline.
     private final Supplier<RuleBase> ruleBaseSupplier;
     private final Supplier<RuleBase.Preamble> preambleSupplier;
 
@@ -128,7 +128,7 @@ final class UpdateCommand implements ShellCommand {
         }
 
         PatternAddress.Resolution resolution = PatternAddress.resolve(ruleBaseSupplier.get(),
-                preambleSupplier, factHandleRegistry, ruleBaseSupplier.get().session(), pattern, all,
+                preambleSupplier, factHandleRegistry, pattern, all,
                 "/update's pattern argument");
         return switch (resolution) {
             case PatternAddress.Resolution.NoMatches ignored -> FactAddressing.noMatches(pattern);

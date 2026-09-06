@@ -36,7 +36,7 @@ import dev.kierat.drlshell.render.TextRenderer;
  * {@link Shell#execute} runs in, {@code /fire} included - and the existing Ctrl-C-cancels-a-
  * pending-snippet behavior, which depends on {@code readLine()}'s own handler, is untouched.
  *
- * <p>The handler calls {@code shell.session().halt()} unconditionally. Halting a session with
+ * <p>The handler calls {@code shell.haltFiring()} unconditionally. Halting a session with
  * nothing in progress does not linger into a later, unrelated fire, and halting one from another
  * thread while {@code fireAllRules()} blocks makes it return normally with the real partial
  * count, never throw. {@link #interruptedDuringFire} is this class's own bookkeeping, not the
@@ -141,12 +141,12 @@ final class InteractiveDriver {
      * it directly, bypassing JLine's own signal-delivery machinery entirely, the same
      * "substitute at the API boundary the real keypress/signal cannot reach in a test harness"
      * technique {@code ShellCompleter}'s own Tab-completion tests and {@link #promptFor} already
-     * use for this class. {@code shell.session()} is read fresh, never captured, the same
-     * read-through discipline every other cross-call collaborator uses.
+     * use for this class. {@code shell.haltFiring()} resolves the live session fresh underneath,
+     * never captured, the same read-through discipline every other cross-call collaborator uses.
      */
     void interrupt() {
         interruptedDuringFire.set(true);
-        shell.session().halt();
+        shell.haltFiring();
     }
 
     /**
@@ -190,7 +190,7 @@ final class InteractiveDriver {
      * produces - the only shapes {@link Outcome.FireInterrupted} may ever wrap. Checked
      * structurally, never by inspecting the line that was typed: a stray Ctrl-C landing during
      * some other, near-instantaneous command sets {@link #interruptedDuringFire} too, and
-     * {@code shell.session().halt()} on a session with nothing in progress is harmless (see the
+     * {@code shell.haltFiring()} on a session with nothing in progress is harmless (see the
      * class Javadoc) - this check is what keeps that harmless halt from also producing a
      * misleading "Interrupted" wrapper around an unrelated outcome.
      */

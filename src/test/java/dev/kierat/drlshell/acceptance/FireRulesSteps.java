@@ -98,8 +98,8 @@ public class FireRulesSteps {
 
     @Then("the facts already modified by earlier activations keep their state")
     public void theFactsAlreadyModifiedByEarlierActivationsKeepTheirState() {
-        FactType counterType = fixture.shell().factType("Counter");
-        Object counter = fixture.shell().session().getObjects().stream()
+        FactType counterType = fixture.shell().ruleBase().factType("Counter").orElse(null);
+        Object counter = fixture.shell().ruleBase().session().getObjects().stream()
                 .filter(counterType.getFactClass()::isInstance)
                 .findFirst()
                 .orElseThrow();

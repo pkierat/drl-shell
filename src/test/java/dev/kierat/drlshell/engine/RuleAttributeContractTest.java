@@ -82,8 +82,8 @@ public class RuleAttributeContractTest {
     void ruleFiresAgainstAFactAlreadyInWorkingMemory() throws Exception {
         try (Shell shell = new Shell()) {
             shell.execute(DECLARE_PERSON);
-            shell.session().insert(person(shell.factType("Person"), "Ann", 30));
-            shell.session().fireAllRules(); // a no-op here: no rule matches yet
+            shell.ruleBase().session().insert(person(shell.ruleBase().factType("Person").orElse(null), "Ann", 30));
+            shell.ruleBase().session().fireAllRules(); // a no-op here: no rule matches yet
 
             shell.execute("""
                     rule "adult"
@@ -95,7 +95,7 @@ public class RuleAttributeContractTest {
                     end
                     """);
 
-            shell.session().fireAllRules();
+            shell.ruleBase().session().fireAllRules();
 
             assertThat(fired).containsExactly("adult:Ann");
         }
@@ -131,9 +131,9 @@ public class RuleAttributeContractTest {
                                     .add("low");
                         end
                         """);
-                shell.session().insert(person(shell.factType("Person"), "Ann", 30));
+                shell.ruleBase().session().insert(person(shell.ruleBase().factType("Person").orElse(null), "Ann", 30));
 
-                shell.session().fireAllRules();
+                shell.ruleBase().session().fireAllRules();
 
                 assertThat(fired).containsExactly("high", "low");
             }
@@ -166,12 +166,12 @@ public class RuleAttributeContractTest {
                         end
                         """);
 
-                FactType counterType = shell.factType("Counter");
+                FactType counterType = shell.ruleBase().factType("Counter").orElse(null);
                 Object counter = counterType.newInstance();
                 counterType.set(counter, "count", 0);
-                shell.session().insert(counter);
+                shell.ruleBase().session().insert(counter);
 
-                shell.session().fireAllRules();
+                shell.ruleBase().session().fireAllRules();
 
                 assertThat(counterType.get(counter, "count"))
                         .as("no-loop: exactly one activation, not a cascade to the LHS's own "
@@ -196,12 +196,12 @@ public class RuleAttributeContractTest {
                         end
                         """);
 
-                FactType counterType = shell.factType("Counter");
+                FactType counterType = shell.ruleBase().factType("Counter").orElse(null);
                 Object counter = counterType.newInstance();
                 counterType.set(counter, "count", 0);
-                shell.session().insert(counter);
+                shell.ruleBase().session().insert(counter);
 
-                shell.session().fireAllRules();
+                shell.ruleBase().session().fireAllRules();
 
                 assertThat(counterType.get(counter, "count"))
                         .as("bounded by the LHS's own guard, count < 100 - never an actual "
@@ -314,12 +314,12 @@ public class RuleAttributeContractTest {
                 shell.execute(watcherRule(true));
                 shell.execute(MODIFIER_RULE);
 
-                FactType counterType = shell.factType("Counter");
+                FactType counterType = shell.ruleBase().factType("Counter").orElse(null);
                 Object counter = counterType.newInstance();
                 counterType.set(counter, "count", 0);
-                shell.session().insert(counter);
+                shell.ruleBase().session().insert(counter);
 
-                shell.session().fireAllRules();
+                shell.ruleBase().session().fireAllRules();
 
                 assertThat(fired)
                         .as("'watcher' fires once for the original match; lock-on-active "
@@ -339,12 +339,12 @@ public class RuleAttributeContractTest {
                 shell.execute(watcherRule(false));
                 shell.execute(MODIFIER_RULE);
 
-                FactType counterType = shell.factType("Counter");
+                FactType counterType = shell.ruleBase().factType("Counter").orElse(null);
                 Object counter = counterType.newInstance();
                 counterType.set(counter, "count", 0);
-                shell.session().insert(counter);
+                shell.ruleBase().session().insert(counter);
 
-                shell.session().fireAllRules();
+                shell.ruleBase().session().fireAllRules();
 
                 assertThat(fired).containsExactly("watcher", "watcher");
             }

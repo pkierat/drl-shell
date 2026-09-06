@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -26,8 +25,8 @@ class FactCodecTest {
 
     private final Shell shell = new Shell();
     private final FactCodec codec = new FactCodec(
-            name -> Optional.ofNullable(shell.factType(name)),
-            () -> shell.factType("Person").getFactClass().getClassLoader());
+            name -> shell.ruleBase().factType(name),
+            () -> shell.ruleBase().factType("Person").orElse(null).getFactClass().getClassLoader());
 
     @AfterEach
     void closeShell() {
@@ -44,7 +43,7 @@ class FactCodecTest {
                 codec.constructFromAssignments("Person", Map.of("name", "\"Ann\"", "age", "30"));
 
         assertThat(result).isInstanceOfSatisfying(FactConstructionResult.Constructed.class, constructed -> {
-            FactType person = shell.factType("Person");
+            FactType person = shell.ruleBase().factType("Person").orElse(null);
             assertThat(person.get(constructed.fact(), "name")).isEqualTo("Ann");
             assertThat(person.get(constructed.fact(), "age")).isEqualTo(30);
         });
@@ -117,7 +116,7 @@ class FactCodecTest {
         FactConstructionResult result = codec.constructFromExpression("new Person(\"Ann\", 30)");
 
         assertThat(result).isInstanceOfSatisfying(FactConstructionResult.Constructed.class, constructed -> {
-            FactType person = shell.factType("Person");
+            FactType person = shell.ruleBase().factType("Person").orElse(null);
             assertThat(person.get(constructed.fact(), "name")).isEqualTo("Ann");
             assertThat(person.get(constructed.fact(), "age")).isEqualTo(30);
         });
@@ -182,7 +181,7 @@ class FactCodecTest {
             FactConstructionResult result = codec.construct("Person(name = \"Ann\", age = 30)");
 
             assertThat(result).isInstanceOfSatisfying(FactConstructionResult.Constructed.class, constructed -> {
-                FactType person = shell.factType("Person");
+                FactType person = shell.ruleBase().factType("Person").orElse(null);
                 assertThat(person.get(constructed.fact(), "name")).isEqualTo("Ann");
                 assertThat(person.get(constructed.fact(), "age")).isEqualTo(30);
             });
@@ -286,7 +285,7 @@ class FactCodecTest {
             + "type's new generation is reachable through a Java expression right away")
     void classLoaderIsResolvedAfreshAfterARedeclaration() {
         declarePerson();
-        Class<?> before = shell.factType("Person").getFactClass();
+        Class<?> before = shell.ruleBase().factType("Person").orElse(null).getFactClass();
 
         shell.execute("""
                 declare Person
@@ -295,7 +294,7 @@ class FactCodecTest {
                     email : String
                 end
                 """);
-        Class<?> after = shell.factType("Person").getFactClass();
+        Class<?> after = shell.ruleBase().factType("Person").orElse(null).getFactClass();
         assertThat(after).as("redeclaring regenerates the class").isNotSameAs(before);
 
         FactConstructionResult result = codec.constructFromExpression("new Person(\"Ann\", 30, \"a@x.com\")");

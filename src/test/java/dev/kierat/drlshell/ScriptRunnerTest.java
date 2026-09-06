@@ -34,7 +34,7 @@ class ScriptRunnerTest {
 
         assertThat(result.succeeded()).isEqualTo(1);
         assertThat(result.failed()).isZero();
-        assertThat(shell.factType("Person")).isNotNull();
+        assertThat(shell.ruleBase().factType("Person").orElse(null)).isNotNull();
     }
 
     @Test
@@ -53,8 +53,8 @@ class ScriptRunnerTest {
 
         assertThat(result.succeeded()).isEqualTo(2);
         assertThat(result.failed()).isEqualTo(1);
-        assertThat(shell.factType("Person")).isNotNull();
-        assertThat(shell.factType("Order")).isNotNull();
+        assertThat(shell.ruleBase().factType("Person").orElse(null)).isNotNull();
+        assertThat(shell.ruleBase().factType("Order").orElse(null)).isNotNull();
     }
 
     @Test
@@ -85,7 +85,7 @@ class ScriptRunnerTest {
 
         assertThat(result.succeeded()).isEqualTo(1);
         assertThat(result.failed()).isZero();
-        assertThat(shell.session().getFactCount()).isEqualTo(1);
+        assertThat(shell.ruleBase().session().getFactCount()).isEqualTo(1);
     }
 
     @Test
@@ -123,7 +123,7 @@ class ScriptRunnerTest {
         assertThat(shell.isPending()).isFalse();
         // The confirmation was genuinely cancelled, not silently answered - the type is
         // still declared.
-        assertThat(shell.factType("Person")).isNotNull();
+        assertThat(shell.ruleBase().factType("Person").orElse(null)).isNotNull();
     }
 
     @Test
@@ -171,7 +171,7 @@ class ScriptRunnerTest {
 
             assertThat(seen).hasSize(1);
             assertThat(seen.get(0)).isInstanceOf(Outcome.Rejected.class);
-            assertThat(shell.factType("Person")).as("never reached").isNull();
+            assertThat(shell.ruleBase().factType("Person").orElse(null)).as("never reached").isNull();
         }
 
         @Test
@@ -240,7 +240,7 @@ class ScriptRunnerTest {
             assertThat(seen).hasSize(3);
             assertThat(seen.get(2)).isInstanceOf(Outcome.ConfirmationRequired.class);
             assertThat(shell.isPending()).isFalse();
-            assertThat(shell.factType("Person")).isNotNull();
+            assertThat(shell.ruleBase().factType("Person").orElse(null)).isNotNull();
         }
 
         @Test

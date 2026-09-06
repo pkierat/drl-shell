@@ -27,16 +27,16 @@ import dev.kierat.drlshell.spi.FactSnapshot;
  *
  * <p>An argument containing {@code (} is a constraint pattern, resolved through the same
  * single-addressable-pattern machinery {@code /delete} and {@code /update} use -
- * {@link PatternAddress} still speaks {@code RuleBase}/{@code KieSession} directly, since it is
- * not flipped to the SPI until M16's own T-9. Anything else is a bare type name, filtering the
- * listing if it resolves and named as unknown if it does not.
+ * {@link PatternAddress}, flipped to the SPI in M16's own T-9. Anything else is a bare type
+ * name, filtering the listing if it resolves and named as unknown if it does not.
  */
 final class FactsCommand implements ShellCommand {
 
     private final Engine engine;
     private final FactHandleRegistry factHandleRegistry;
     // A Supplier, never the RuleBase itself - a rule base captured at construction is the one
-    // /reset would have thrown away. Needed only for PatternAddress's own, not-yet-flipped call.
+    // /reset would have thrown away. Needed only for PatternAddress.resolve, which takes the
+    // RuleBase itself and resolves its session inline.
     private final Supplier<RuleBase> ruleBaseSupplier;
     private final Supplier<RuleBase.Preamble> preambleSupplier;
 
@@ -104,7 +104,7 @@ final class FactsCommand implements ShellCommand {
      */
     private Outcome listByPattern(String pattern) {
         PatternAddress.Resolution resolution = PatternAddress.resolve(ruleBaseSupplier.get(),
-                preambleSupplier, factHandleRegistry, ruleBaseSupplier.get().session(), pattern, true,
+                preambleSupplier, factHandleRegistry, pattern, true,
                 "/facts's argument");
         return switch (resolution) {
             case PatternAddress.Resolution.NoMatches ignored -> new Outcome.FactsListed(List.of());

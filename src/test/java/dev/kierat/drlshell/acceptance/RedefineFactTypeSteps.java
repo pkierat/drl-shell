@@ -76,7 +76,7 @@ public class RedefineFactTypeSteps {
     @Then("the redefinition is rejected and the previous Person definition remains in force")
     public void theRedefinitionIsRejectedAndThePreviousPersonDefinitionRemainsInForce() {
         assertThat(fixture.lastOutcome()).isExactlyInstanceOf(Outcome.Rejected.class);
-        assertThat(fixture.shell().factType("Person").getFields()).extracting("name")
+        assertThat(fixture.shell().ruleBase().factType("Person").orElse(null).getFields()).extracting("name")
                 .as("the previous, two-field Person definition, not the broken one")
                 .containsExactly("name", "age");
     }

@@ -154,7 +154,7 @@ public class DefineFunctionsSteps {
         fixture.submit("/insert Num(v = 7)");
         fixture.submit("/fire");
 
-        boolean sawNewBehavior = fixture.shell().session().getObjects().stream()
+        boolean sawNewBehavior = fixture.shell().ruleBase().session().getObjects().stream()
                 .filter(java.util.concurrent.atomic.AtomicInteger.class::isInstance)
                 .map(java.util.concurrent.atomic.AtomicInteger.class::cast)
                 .anyMatch(value -> value.get() == 700);
@@ -188,8 +188,8 @@ public class DefineFunctionsSteps {
 
     @Then("the session is not modified")
     public void theSessionIsNotModified() {
-        assertThat(fixture.shell().session().getFactCount()).isZero();
-        assertThat(fixture.shell().session().fireAllRules()).isZero();
+        assertThat(fixture.shell().ruleBase().session().getFactCount()).isZero();
+        assertThat(fixture.shell().ruleBase().session().fireAllRules()).isZero();
     }
 
     @Then("an error states that bare input must be a DRL definition")

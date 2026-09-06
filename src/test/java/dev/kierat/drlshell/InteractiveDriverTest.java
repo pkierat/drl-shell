@@ -198,7 +198,7 @@ class InteractiveDriverTest {
             }
 
             assertThat(exitCode).isZero();
-            assertThat(shell.factType("Widget"))
+            assertThat(shell.ruleBase().factType("Widget").orElse(null))
                     .as("the subprocess-edited, saved text was submitted for compilation")
                     .isNotNull();
         }
@@ -236,7 +236,7 @@ class InteractiveDriverTest {
             }
 
             assertThat(exitCode).isZero();
-            assertThat(shell.factType("Widget"))
+            assertThat(shell.ruleBase().factType("Widget").orElse(null))
                     .as("the saved text was never submitted - the editor rejected the edit")
                     .isNull();
             assertThat(captured.toString(StandardCharsets.UTF_8))
@@ -312,10 +312,10 @@ class InteractiveDriverTest {
                 assertThat(shell.ruleBaseInspector().rule("looper")).as("the looper rule compiled in time").isPresent();
                 // Also past /insert (fast, but the same reset-the-flag race applies to it too)
                 // before ever calling interrupt() - the fact existing is proof /insert ran.
-                while (shell.session().getFactCount() == 0 && System.nanoTime() < deadline) {
+                while (shell.ruleBase().session().getFactCount() == 0 && System.nanoTime() < deadline) {
                     Thread.sleep(10);
                 }
-                assertThat(shell.session().getFactCount()).as("the Counter fact was inserted in time").isEqualTo(1);
+                assertThat(shell.ruleBase().session().getFactCount()).as("the Counter fact was inserted in time").isEqualTo(1);
                 Thread.sleep(200);
                 // interrupt() directly - the class Javadoc's own "measured directly" finding:
                 // a real signal delivered through this project's own fake, streams-backed

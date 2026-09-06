@@ -123,7 +123,7 @@ class ShellTest {
                     """);
 
             assertThat(result.orElseThrow()).isInstanceOf(Outcome.Rejected.class);
-            assertThat(shell.factType("Dog")).isNull();
+            assertThat(shell.ruleBase().factType("Dog").orElse(null)).isNull();
         }
 
         @Test
@@ -135,7 +135,7 @@ class ShellTest {
                         name : String
                     end
                     """);
-            Class<?> before = shell.factType("Cat").getFactClass();
+            Class<?> before = shell.ruleBase().factType("Cat").orElse(null).getFactClass();
 
             Optional<Outcome> result = shell.execute("""
                     declare Cat extends NoSuchSupertype
@@ -144,7 +144,7 @@ class ShellTest {
                     """);
 
             assertThat(result.orElseThrow()).isInstanceOf(Outcome.Rejected.class);
-            assertThat(shell.factType("Cat").getFactClass())
+            assertThat(shell.ruleBase().factType("Cat").orElse(null).getFactClass())
                     .as("the old generation must still be the one live, not a "
                             + "same-shaped rebuild of it")
                     .isSameAs(before);
@@ -222,7 +222,7 @@ class ShellTest {
                     redefined -> assertThat(redefined.retracted())
                             .extracting(Outcome.FactRow::typeName)
                             .containsExactly("Person", "Person"));
-            assertThat(shell.session().getFactCount())
+            assertThat(shell.ruleBase().session().getFactCount())
                     .as("the defect this story closes: getFactCount() must now agree with /facts")
                     .isZero();
             assertThat(shell.execute("/facts").orElseThrow()).isInstanceOfSatisfying(
@@ -255,7 +255,7 @@ class ShellTest {
                     redefined -> assertThat(redefined.retracted())
                             .extracting(Outcome.FactRow::typeName)
                             .containsExactlyInAnyOrder("Person", "Order"));
-            assertThat(shell.session().getFactCount()).isZero();
+            assertThat(shell.ruleBase().session().getFactCount()).isZero();
             assertThat(shell.execute("/facts").orElseThrow()).isInstanceOfSatisfying(
                     Outcome.FactsListed.class, listed -> assertThat(listed.rows()).isEmpty());
         }
@@ -301,7 +301,7 @@ class ShellTest {
                         end
                         """);
                 shell.execute("/insert Person(name = \"Ann\", age = 30)");
-                FactType personBeforeAttempt = shell.factType("Person");
+                FactType personBeforeAttempt = shell.ruleBase().factType("Person").orElse(null);
 
                 Outcome outcome = shell.execute("""
                         declare Person extends NoSuchSupertype
@@ -314,10 +314,10 @@ class ShellTest {
                         .as("the ordinary shape, not the deviation's own - nothing was lost, "
                                 + "so there is nothing to report losing")
                         .isExactlyInstanceOf(Outcome.Rejected.class);
-                assertThat(shell.factType("Person"))
+                assertThat(shell.ruleBase().factType("Person").orElse(null))
                         .as("the exact same generated Class, not merely an equal-looking one")
                         .isSameAs(personBeforeAttempt);
-                assertThat(shell.session().getFactCount()).isEqualTo(1);
+                assertThat(shell.ruleBase().session().getFactCount()).isEqualTo(1);
                 assertThat(shell.execute("/facts").orElseThrow()).isInstanceOfSatisfying(
                         Outcome.FactsListed.class, listed -> assertThat(listed.rows())
                                 .as("Ann is not merely counted - still readable through her handle")
@@ -478,7 +478,7 @@ class ShellTest {
             // exists; zero facts carried over is not information worth a second line).
             assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.Defined.class,
                     defined -> assertThat(defined.name()).isEqualTo("grouped"));
-            assertThat(shell.factType("Person")).isNotNull();
+            assertThat(shell.ruleBase().factType("Person").orElse(null)).isNotNull();
         }
 
         @Test
@@ -504,7 +504,7 @@ class ShellTest {
             // The fact survives the session replacement, still addressable as $1 ("failure never
             // corrupts state", extended here to "a session swap never loses a fact's own
             // shell-level identity").
-            assertThat(shell.session().getFactCount()).isEqualTo(1);
+            assertThat(shell.ruleBase().session().getFactCount()).isEqualTo(1);
             assertThat(shell.execute("/fire").orElseThrow()).isInstanceOf(Outcome.RulesFired.class);
         }
 
@@ -534,15 +534,15 @@ class ShellTest {
                         tag  : String
                     end
                     """);
-            Class<?> personClassBeforeAnyRule = shell.factType("Person").getFactClass();
+            Class<?> personClassBeforeAnyRule = shell.ruleBase().factType("Person").orElse(null).getFactClass();
 
-            FactType personType = shell.factType("Person");
+            FactType personType = shell.ruleBase().factType("Person").orElse(null);
             Object ann = personType.newInstance();
             personType.set(ann, "name", "Ann");
             personType.set(ann, "age", 30);
-            var annHandle = shell.session().insert(ann);
+            var annHandle = shell.ruleBase().session().insert(ann);
             // A no-op fire, before any rule exists yet to match Ann.
-            shell.session().fireAllRules();
+            shell.ruleBase().session().fireAllRules();
 
             Outcome first = shell.execute("""
                     rule "adult"
@@ -564,16 +564,16 @@ class ShellTest {
                     """).orElseThrow();
             assertThat(second).isInstanceOf(Outcome.Replaced.class);
 
-            shell.session().fireAllRules();
+            shell.ruleBase().session().fireAllRules();
 
-            assertThat(shell.factType("Person").getFactClass())
+            assertThat(shell.ruleBase().factType("Person").orElse(null).getFactClass())
                     .as("redefining a rule must never regenerate the declared type")
                     .isSameAs(personClassBeforeAnyRule);
-            assertThat(shell.session().getFactHandle(ann))
+            assertThat(shell.ruleBase().session().getFactHandle(ann))
                     .as("the fact inserted before either rule existed must still be present, "
                             + "under the very same handle, not merely a same-shaped one")
                     .isEqualTo(annHandle);
-            assertThat(shell.session().getFactCount()).isEqualTo(1);
+            assertThat(shell.ruleBase().session().getFactCount()).isEqualTo(1);
             assertThat(personType.get(ann, "tag"))
                     .as("the new rule's consequence is what fires, not the replaced one's")
                     .isEqualTo("second version");
@@ -616,7 +616,7 @@ class ShellTest {
                     end
                     """);
 
-            shell.session().fireAllRules();
+            shell.ruleBase().session().fireAllRules();
 
             assertThat(countFactsOfType("Fired")).isEqualTo(1);
         }
@@ -667,7 +667,7 @@ class ShellTest {
                             + "invariant this test exists to protect, unconditionally")
                     .isZero();
 
-            shell.session().fireAllRules();
+            shell.ruleBase().session().fireAllRules();
 
             assertThat(countFactsOfType("OrderFired")).isEqualTo(1);
             assertThat(countFactsOfType("Fired"))
@@ -684,8 +684,8 @@ class ShellTest {
         }
 
         private long countFactsOfType(String typeName) {
-            return shell.session().getObjects().stream()
-                    .filter(shell.factType(typeName).getFactClass()::isInstance)
+            return shell.ruleBase().session().getObjects().stream()
+                    .filter(shell.ruleBase().factType(typeName).orElse(null).getFactClass()::isInstance)
                     .count();
         }
 
@@ -712,7 +712,7 @@ class ShellTest {
             Optional<Outcome> result = shell.execute("/cancel");
 
             assertThat(result.orElseThrow()).isInstanceOf(Outcome.NoOp.class);
-            assertThat(shell.factType("Person")).isNull();
+            assertThat(shell.ruleBase().factType("Person").orElse(null)).isNull();
         }
 
         @Test
@@ -954,7 +954,7 @@ class ShellTest {
             shell.execute("/help");
             shell.execute("/nonsense");
 
-            assertThat(shell.session().getFactCount()).isZero();
+            assertThat(shell.ruleBase().session().getFactCount()).isZero();
         }
 
         @Test
@@ -1068,8 +1068,8 @@ class ShellTest {
             shell.execute("/list 1");
             shell.execute("/list 99");
 
-            assertThat(shell.session().getFactCount()).isZero();
-            assertThat(shell.factType("Person")).isNotNull();
+            assertThat(shell.ruleBase().session().getFactCount()).isZero();
+            assertThat(shell.ruleBase().factType("Person").orElse(null)).isNotNull();
         }
     }
 
@@ -1186,8 +1186,8 @@ class ShellTest {
             shell.execute("/rules nonexistent");
             shell.execute("/types");
 
-            assertThat(shell.session().getFactCount()).isZero();
-            assertThat(shell.factType("Person")).isNotNull();
+            assertThat(shell.ruleBase().session().getFactCount()).isZero();
+            assertThat(shell.ruleBase().factType("Person").orElse(null)).isNotNull();
         }
     }
 
@@ -1205,7 +1205,7 @@ class ShellTest {
             List<Outcome.FactRow> rows = shell.factsOfType("Person");
 
             assertThat(rows).extracting(Outcome.FactRow::handleId).containsExactly(1);
-            assertThat(shell.session().getFactCount()).isEqualTo(1);
+            assertThat(shell.ruleBase().session().getFactCount()).isEqualTo(1);
             assertThat(shell.execute("/facts $1").orElseThrow()).isInstanceOf(Outcome.FactInspected.class);
         }
 
@@ -1218,7 +1218,7 @@ class ShellTest {
 
             shell.retractByIds(List.of(1));
 
-            assertThat(shell.session().getFactCount()).isEqualTo(1);
+            assertThat(shell.ruleBase().session().getFactCount()).isEqualTo(1);
             assertThat(shell.execute("/facts $2").orElseThrow()).isInstanceOf(Outcome.FactInspected.class);
         }
 
@@ -1240,7 +1240,7 @@ class ShellTest {
 
             assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.TypeRedefined.class,
                     redefined -> assertThat(redefined.retracted()).hasSize(1));
-            assertThat(shell.session().getFactCount()).isZero();
+            assertThat(shell.ruleBase().session().getFactCount()).isZero();
         }
     }
 
@@ -1292,8 +1292,8 @@ class ShellTest {
 
             assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.ConfirmationRequired.class,
                     confirmation -> assertThat(confirmation.factsToRetract()).hasSize(2));
-            assertThat(shell.session().getFactCount()).isEqualTo(2);
-            assertThat(shell.factType("Person")).isNotNull();
+            assertThat(shell.ruleBase().session().getFactCount()).isEqualTo(2);
+            assertThat(shell.ruleBase().factType("Person").orElse(null)).isNotNull();
         }
 
         @Test
@@ -1308,8 +1308,8 @@ class ShellTest {
 
             assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.Dropped.class,
                     dropped -> assertThat(dropped.retracted()).hasSize(1));
-            assertThat(shell.session().getFactCount()).isZero();
-            assertThat(shell.factType("Person")).isNull();
+            assertThat(shell.ruleBase().session().getFactCount()).isZero();
+            assertThat(shell.ruleBase().factType("Person").orElse(null)).isNull();
         }
 
         @Test
@@ -1339,14 +1339,14 @@ class ShellTest {
 
             assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.NoOp.class,
                     noOp -> assertThat(noOp.explanation()).contains("Cancelled"));
-            assertThat(shell.session().getFactCount()).isEqualTo(1);
-            assertThat(shell.factType("Person")).isNotNull();
+            assertThat(shell.ruleBase().session().getFactCount()).isEqualTo(1);
+            assertThat(shell.ruleBase().factType("Person").orElse(null)).isNotNull();
 
             shell.execute("/drop 1");
             Optional<Outcome> cancelled = shell.execute("/cancel");
             assertThat(cancelled.orElseThrow()).isInstanceOfSatisfying(Outcome.NoOp.class,
                     noOp -> assertThat(noOp.explanation()).contains("Cancelled"));
-            assertThat(shell.session().getFactCount()).isEqualTo(1);
+            assertThat(shell.ruleBase().session().getFactCount()).isEqualTo(1);
         }
 
         @Test
@@ -1360,7 +1360,7 @@ class ShellTest {
 
             assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.Dropped.class,
                     dropped -> assertThat(dropped.retracted()).hasSize(1));
-            assertThat(shell.session().getFactCount()).isZero();
+            assertThat(shell.ruleBase().session().getFactCount()).isZero();
         }
 
         @Test
@@ -1376,7 +1376,7 @@ class ShellTest {
                 assertThat(refused.target()).isEqualTo("Person");
                 assertThat(refused.reason()).contains("adult").contains("snippet 2");
             });
-            assertThat(shell.factType("Person")).isNotNull();
+            assertThat(shell.ruleBase().factType("Person").orElse(null)).isNotNull();
             assertThat(((Outcome.RulesOverview) shell.execute("/rules").orElseThrow()).rules()).hasSize(1);
         }
 
@@ -1392,8 +1392,8 @@ class ShellTest {
             Optional<Outcome> result = shell.execute("/drop 1 --force");
 
             assertThat(result.orElseThrow()).isInstanceOf(Outcome.DropRefused.class);
-            assertThat(shell.session().getFactCount()).isEqualTo(1);
-            assertThat(shell.factType("Person")).isNotNull();
+            assertThat(shell.ruleBase().session().getFactCount()).isEqualTo(1);
+            assertThat(shell.ruleBase().factType("Person").orElse(null)).isNotNull();
         }
 
         @Test
@@ -1497,7 +1497,7 @@ class ShellTest {
             // the dependency still genuinely works.
             assertThat(shell.execute("/globals").orElseThrow()).isInstanceOfSatisfying(
                     Outcome.GlobalsListed.class, listed -> assertThat(listed.rows()).hasSize(1));
-            shell.session().setGlobal("auditLog", new java.util.ArrayList<>());
+            shell.ruleBase().session().setGlobal("auditLog", new java.util.ArrayList<>());
             shell.execute("/insert Person(name = \"Ann\")");
             Outcome fired = shell.execute("/fire").orElseThrow();
             assertThat(fired).isInstanceOfSatisfying(Outcome.RulesFired.class,
@@ -1580,7 +1580,7 @@ class ShellTest {
                     assertThat(fileLoaded.failed()).as("failures: %s", fileLoaded.failures()).isZero();
                     assertThat(fileLoaded.succeeded()).isEqualTo(2);
                 });
-                assertThat(fresh.factType("Child")).isNotNull();
+                assertThat(fresh.ruleBase().factType("Child").orElse(null)).isNotNull();
             }
         }
 
@@ -1749,7 +1749,7 @@ class ShellTest {
             });
             assertThat(second).isInstanceOfSatisfying(Outcome.Inserted.class,
                     inserted -> assertThat(inserted.handleId()).isEqualTo(2));
-            assertThat(shell.session().getFactCount()).isEqualTo(2);
+            assertThat(shell.ruleBase().session().getFactCount()).isEqualTo(2);
         }
 
         @Test
@@ -1805,9 +1805,9 @@ class ShellTest {
 
             shell.execute("/insert Person(name = \"Ann\", age = 30)");
 
-            assertThat(shell.factType("Person")).isNotNull();
-            Object onlyFact = shell.session().getObjects().iterator().next();
-            assertThat(shell.factType("Person").get(onlyFact, "age"))
+            assertThat(shell.ruleBase().factType("Person").orElse(null)).isNotNull();
+            Object onlyFact = shell.ruleBase().session().getObjects().iterator().next();
+            assertThat(shell.ruleBase().factType("Person").orElse(null).get(onlyFact, "age"))
                     .as("the rule would have fired if /insert had called fireAllRules")
                     .isEqualTo(30);
         }
@@ -1825,7 +1825,7 @@ class ShellTest {
                 assertThat(many.inserted()).extracting(i -> i.fields().get(0).value())
                         .containsExactly("\"Ann\"", "\"Bob\"");
             });
-            assertThat(shell.session().getFactCount()).isEqualTo(2);
+            assertThat(shell.ruleBase().session().getFactCount()).isEqualTo(2);
         }
 
         @Nested
@@ -1858,7 +1858,7 @@ class ShellTest {
                 assertThat(rejection).isInstanceOfSatisfying(Outcome.Rejected.class,
                         rejected -> assertThat(rejected.diagnostics()).singleElement()
                                 .satisfies(d -> assertThat(d.message()).contains("Person").contains("nickname")));
-                assertThat(shell.session().getFactCount()).isZero();
+                assertThat(shell.ruleBase().session().getFactCount()).isZero();
             }
 
             @Test
@@ -1870,7 +1870,7 @@ class ShellTest {
                 Outcome rejection = shell.execute("/insert Person(age = (((not valid)))").orElseThrow();
 
                 assertThat(rejection).isInstanceOf(Outcome.Rejected.class);
-                assertThat(shell.session().getFactCount()).isZero();
+                assertThat(shell.ruleBase().session().getFactCount()).isZero();
             }
 
             @Test
@@ -1884,7 +1884,7 @@ class ShellTest {
                 assertThat(rejection).isInstanceOfSatisfying(Outcome.Rejected.class,
                         rejected -> assertThat(rejected.diagnostics()).singleElement()
                                 .satisfies(d -> assertThat(d.message()).contains("age")));
-                assertThat(shell.session().getFactCount()).isZero();
+                assertThat(shell.ruleBase().session().getFactCount()).isZero();
 
                 Outcome firstRealInsert = shell.execute("/insert Person(name = \"Ann\", age = 30)").orElseThrow();
                 assertThat(firstRealInsert).isInstanceOfSatisfying(Outcome.Inserted.class,
@@ -1901,7 +1901,7 @@ class ShellTest {
                 Outcome rejection = shell.execute("/insert null").orElseThrow();
 
                 assertThat(rejection).isInstanceOf(Outcome.Rejected.class);
-                assertThat(shell.session().getFactCount()).isZero();
+                assertThat(shell.ruleBase().session().getFactCount()).isZero();
 
                 declarePerson();
                 Outcome firstRealInsert = shell.execute("/insert Person(name = \"Ann\", age = 30)").orElseThrow();
@@ -1925,7 +1925,7 @@ class ShellTest {
                         "/insert Person(name = \"Ann\", age = 30); Ghost(x = 1)").orElseThrow();
 
                 assertThat(rejection).isInstanceOf(Outcome.Rejected.class);
-                assertThat(shell.session().getFactCount())
+                assertThat(shell.ruleBase().session().getFactCount())
                         .as("the valid Person before the bad Ghost must not have been inserted either")
                         .isZero();
 
@@ -1957,7 +1957,7 @@ class ShellTest {
         void updateReplacesTheObjectBehindTheHandle() {
             declarePerson();
             shell.execute("/insert Person(name = \"Ann\", age = 30)");
-            FactHandle before = shell.session().getFactHandles().iterator().next();
+            FactHandle before = shell.ruleBase().session().getFactHandles().iterator().next();
 
             Outcome outcome = shell.execute("/update $1 Person(name = \"Ann\", age = 31)").orElseThrow();
 
@@ -1968,8 +1968,8 @@ class ShellTest {
                         new Outcome.FieldValue("name", "\"Ann\""),
                         new Outcome.FieldValue("age", "31"));
             });
-            assertThat(shell.session().getFactCount()).isEqualTo(1);
-            FactHandle after = shell.session().getFactHandles().iterator().next();
+            assertThat(shell.ruleBase().session().getFactCount()).isEqualTo(1);
+            FactHandle after = shell.ruleBase().session().getFactHandles().iterator().next();
             assertThat(after)
                     .as("session.update preserves handle identity")
                     .isEqualTo(before);
@@ -1986,7 +1986,7 @@ class ShellTest {
                     .orElseThrow();
 
             assertThat(outcome).isInstanceOf(Outcome.FactReplaced.class);
-            Object updated = shell.session().getObjects().iterator().next();
+            Object updated = shell.ruleBase().session().getObjects().iterator().next();
             assertThat(updated.toString()).contains("31");
         }
 
@@ -2011,13 +2011,13 @@ class ShellTest {
         void anUpdateEqualToTheCurrentValueIsANoOp() {
             declarePerson();
             shell.execute("/insert Person(name = \"Ann\", age = 30)");
-            Object original = shell.session().getObjects().iterator().next();
+            Object original = shell.ruleBase().session().getObjects().iterator().next();
 
             Outcome outcome = shell.execute("/update $1 Person(name = \"Ann\", age = 30)").orElseThrow();
 
             assertThat(outcome).isInstanceOfSatisfying(Outcome.NoOp.class,
                     noOp -> assertThat(noOp.explanation()).contains("$1"));
-            Object stillThere = shell.session().getObjects().iterator().next();
+            Object stillThere = shell.ruleBase().session().getObjects().iterator().next();
             assertThat(stillThere)
                     .as("session.update must never have been called for a no-op")
                     .isSameAs(original);
@@ -2067,7 +2067,7 @@ class ShellTest {
                                     .as("'the handle is unknown or has been retracted'")
                                     .contains("unknown or has been retracted");
                         }));
-                assertThat(shell.session().getFactCount()).isZero();
+                assertThat(shell.ruleBase().session().getFactCount()).isZero();
             }
 
             @Test
@@ -2080,7 +2080,7 @@ class ShellTest {
                 Outcome rejection = shell.execute("/update $1 Person(nickname = \"Ann\")").orElseThrow();
 
                 assertThat(rejection).isInstanceOf(Outcome.Rejected.class);
-                Object stillThere = shell.session().getObjects().iterator().next();
+                Object stillThere = shell.ruleBase().session().getObjects().iterator().next();
                 assertThat(stillThere.toString()).contains("30");
             }
         }
@@ -2227,7 +2227,7 @@ class ShellTest {
                         new Outcome.FieldValue("name", "\"Ann\""),
                         new Outcome.FieldValue("age", "30"));
             });
-            assertThat(shell.session().getFactCount()).isZero();
+            assertThat(shell.ruleBase().session().getFactCount()).isZero();
             assertThat(shell.execute("/facts").orElseThrow()).isInstanceOfSatisfying(
                     Outcome.FactsListed.class, listed -> assertThat(listed.rows()).isEmpty());
         }
@@ -2246,7 +2246,7 @@ class ShellTest {
             assertThat(outcome).isInstanceOfSatisfying(Outcome.RetractedMany.class,
                     many -> assertThat(many.retracted()).extracting(Outcome.Retracted::handleId)
                             .containsExactly(1, 3));
-            assertThat(shell.session().getFactCount()).isEqualTo(1);
+            assertThat(shell.ruleBase().session().getFactCount()).isEqualTo(1);
             assertThat(shell.execute("/facts $2").orElseThrow()).isInstanceOf(Outcome.FactInspected.class);
         }
 
@@ -2269,7 +2269,7 @@ class ShellTest {
             Outcome outcome = shell.execute("/delete --all").orElseThrow();
 
             assertThat(outcome).isEqualTo(new Outcome.AllRetracted(2));
-            assertThat(shell.session().getFactCount()).isZero();
+            assertThat(shell.ruleBase().session().getFactCount()).isZero();
 
             shell.execute("/insert Person(name = \"Cid\", age = 40)");
             Outcome fired = shell.execute("/fire").orElseThrow();
@@ -2292,7 +2292,7 @@ class ShellTest {
                 assertThat(rejection).isInstanceOfSatisfying(Outcome.Rejected.class,
                         rejected -> assertThat(rejected.diagnostics()).singleElement()
                                 .satisfies(d -> assertThat(d.message()).contains("$99")));
-                assertThat(shell.session().getFactCount()).isEqualTo(1);
+                assertThat(shell.ruleBase().session().getFactCount()).isEqualTo(1);
             }
 
             @Test
@@ -2319,7 +2319,7 @@ class ShellTest {
                 Outcome rejection = shell.execute("/delete $1 $99").orElseThrow();
 
                 assertThat(rejection).isInstanceOf(Outcome.Rejected.class);
-                assertThat(shell.session().getFactCount())
+                assertThat(shell.ruleBase().session().getFactCount())
                         .as("the valid $1 alongside the bad $99 must not have been retracted")
                         .isEqualTo(1);
                 assertThat(shell.execute("/facts $1").orElseThrow()).isInstanceOf(Outcome.FactInspected.class);
@@ -2343,7 +2343,7 @@ class ShellTest {
 
             assertThat(outcome).isInstanceOfSatisfying(Outcome.Retracted.class,
                     retracted -> assertThat(retracted.handleId()).isEqualTo(1));
-            assertThat(shell.session().getFactCount()).isZero();
+            assertThat(shell.ruleBase().session().getFactCount()).isZero();
         }
 
         @Test
@@ -2373,7 +2373,7 @@ class ShellTest {
                     assertThat(d.message()).contains("$1").contains("$2").contains("--all");
                 });
             });
-            assertThat(shell.session().getFactCount())
+            assertThat(shell.ruleBase().session().getFactCount())
                     .as("an ambiguous pattern must change nothing")
                     .isEqualTo(3);
         }
@@ -2392,7 +2392,7 @@ class ShellTest {
                     .as("workingMemoryFullyCleared is false - this is a "
                             + "scoped retraction, not a claim that working memory is empty")
                     .isEqualTo(new Outcome.AllRetracted(2, false));
-            assertThat(shell.session().getFactCount())
+            assertThat(shell.ruleBase().session().getFactCount())
                     .as("only the two matches are gone; Cid (age 20) survives")
                     .isEqualTo(1);
         }
@@ -2577,7 +2577,7 @@ class ShellTest {
         void factsNeverMutatesTheSession() {
             declarePerson();
             shell.execute("/insert Person(name = \"Ann\", age = 30)");
-            long before = shell.session().getFactCount();
+            long before = shell.ruleBase().session().getFactCount();
 
             shell.execute("/facts");
             shell.execute("/facts Person");
@@ -2585,7 +2585,7 @@ class ShellTest {
             shell.execute("/facts Ghost");
             shell.execute("/facts $99");
 
-            assertThat(shell.session().getFactCount()).isEqualTo(before);
+            assertThat(shell.ruleBase().session().getFactCount()).isEqualTo(before);
         }
 
         @Test
@@ -2605,7 +2605,7 @@ class ShellTest {
                     end
                     """);
 
-            assertThat(shell.session().getFactCount()).isZero();
+            assertThat(shell.ruleBase().session().getFactCount()).isZero();
 
             Outcome result = shell.execute("/facts").orElseThrow();
 
@@ -2634,7 +2634,7 @@ class ShellTest {
                     end
                     """);
 
-            shell.session().fireAllRules();
+            shell.ruleBase().session().fireAllRules();
 
             Outcome result = shell.execute("/facts").orElseThrow();
 
@@ -2662,7 +2662,7 @@ class ShellTest {
                         insertLogical(new Adult());
                     end
                     """);
-            shell.session().fireAllRules();
+            shell.ruleBase().session().fireAllRules();
 
             Outcome.FactsListed first = (Outcome.FactsListed) shell.execute("/facts").orElseThrow();
             Outcome.FactsListed second = (Outcome.FactsListed) shell.execute("/facts").orElseThrow();
@@ -2700,7 +2700,7 @@ class ShellTest {
 
             assertThat(outcome).isInstanceOfSatisfying(Outcome.NoOp.class,
                     noOp -> assertThat(noOp.explanation()).contains("abc"));
-            assertThat(shell.session().getObjects()).hasSize(1)
+            assertThat(shell.ruleBase().session().getObjects()).hasSize(1)
                     .as("a rejected bound must not have fired anything").allSatisfy(
                             fact -> assertThat(fact.getClass().getSimpleName()).isEqualTo("Person"));
         }
@@ -3032,12 +3032,12 @@ class ShellTest {
         void queryNeverMutatesTheSessionOrLeavesResidue() {
             declarePerson();
             shell.execute("/insert Person(name = \"Ann\", age = 30)");
-            long before = shell.session().getFactCount();
+            long before = shell.ruleBase().session().getFactCount();
 
             shell.execute("/query Person($n : name, age > 25)");
             shell.execute("/query Persn(age > 25)");
 
-            assertThat(shell.session().getFactCount()).isEqualTo(before);
+            assertThat(shell.ruleBase().session().getFactCount()).isEqualTo(before);
             Outcome laterResult = shell.execute("/query Person($n : name)").orElseThrow();
             assertThat(laterResult).isInstanceOf(Outcome.QueryResult.class);
         }
@@ -3447,7 +3447,7 @@ class ShellTest {
             shell.replaceRuleBase();
 
             // Nothing of the old rule base survives the swap: the declared type is gone with it.
-            assertThat(shell.factType("Person"))
+            assertThat(shell.ruleBase().factType("Person").orElse(null))
                     .as("a fresh rule base knows nothing of the discarded one's types")
                     .isNull();
 
@@ -3660,7 +3660,7 @@ class ShellTest {
                     Outcome.SnippetsListed.class, listed -> assertThat(listed.snippets()).isEmpty());
             assertThat(shell.execute("/facts").orElseThrow()).isInstanceOfSatisfying(
                     Outcome.FactsListed.class, listed -> assertThat(listed.rows()).isEmpty());
-            assertThat(shell.factType("Person"))
+            assertThat(shell.ruleBase().factType("Person").orElse(null))
                     .as("the KieBase itself forgot the type, not merely SnippetStore")
                     .isNull();
 
@@ -3863,7 +3863,7 @@ class ShellTest {
                     end
                     """);
             shell.execute("/insert Person(name = \"Ann\")");
-            FactType personBeforeReset = shell.factType("Person");
+            FactType personBeforeReset = shell.ruleBase().factType("Person").orElse(null);
 
             Outcome result = shell.execute("/reset --facts").orElseThrow();
 
@@ -3872,7 +3872,7 @@ class ShellTest {
                     Outcome.FactsListed.class, listed -> assertThat(listed.rows()).isEmpty());
             assertThat(shell.execute("/list").orElseThrow()).isInstanceOfSatisfying(
                     Outcome.SnippetsListed.class, listed -> assertThat(listed.snippets()).hasSize(2));
-            assertThat(shell.factType("Person"))
+            assertThat(shell.ruleBase().factType("Person").orElse(null))
                     .as("nothing was rebuilt - the exact same generated Class, not merely an "
                             + "equal-looking one - deliberately not paid here")
                     .isSameAs(personBeforeReset);
@@ -3904,7 +3904,7 @@ class ShellTest {
 
             assertThat(shell.execute("/reset --facts").orElseThrow())
                     .isEqualTo(new Outcome.AllRetracted(2));
-            assertThat(shell.session().getFactCount()).isZero();
+            assertThat(shell.ruleBase().session().getFactCount()).isZero();
         }
 
         @Test
@@ -4190,7 +4190,7 @@ class ShellTest {
 
             assertThat(result).isInstanceOfSatisfying(Outcome.Evaluated.class,
                     evaluated -> assertThat(evaluated.rendered()).isEqualTo("4"));
-            assertThat(shell.session().getFactCount())
+            assertThat(shell.ruleBase().session().getFactCount())
                     .as("the story's own \"the session is not modified\"")
                     .isZero();
         }
@@ -4221,7 +4221,7 @@ class ShellTest {
             assertThat(result).isInstanceOfSatisfying(Outcome.Evaluated.class,
                     evaluated -> assertThat(evaluated.rendered())
                             .isEqualTo("Person(name=\"Ann\", age=31)"));
-            assertThat(shell.session().getFactCount())
+            assertThat(shell.ruleBase().session().getFactCount())
                     .as("evaluating never inserts what it constructs")
                     .isZero();
         }
@@ -4327,13 +4327,13 @@ class ShellTest {
                     end
                     """);
 
-            shell.session().setGlobal("auditLog", new java.util.ArrayList<>());
+            shell.ruleBase().session().setGlobal("auditLog", new java.util.ArrayList<>());
             shell.execute("/insert Person(name = \"Ann\", age = 30)");
             Outcome fired = shell.execute("/fire").orElseThrow();
 
             assertThat(fired).isInstanceOfSatisfying(Outcome.RulesFired.class,
                     f -> assertThat(f.total()).isEqualTo(1));
-            assertThat(((java.util.List<?>) shell.session().getGlobal("auditLog"))).hasSize(1);
+            assertThat(((java.util.List<?>) shell.ruleBase().session().getGlobal("auditLog"))).hasSize(1);
         }
 
         @Test
@@ -4407,8 +4407,8 @@ class ShellTest {
                             // usage and the new type instead - "The method add(Person) is
                             // undefined for the type String".
                             assertThat(d.message()).contains("String").contains("add")));
-            assertThat(shell.session().getFactCount()).isEqualTo(1);
-            assertThat(shell.session().getKieBase().getKiePackage("shell").getGlobalVariables())
+            assertThat(shell.ruleBase().session().getFactCount()).isEqualTo(1);
+            assertThat(shell.ruleBase().session().getKieBase().getKiePackage("shell").getGlobalVariables())
                     .as("still the old List type")
                     .anySatisfy(g -> assertThat(g.toString()).contains("java.util.List"));
             // The rule's own resource is unchanged - still installed under its original id.
@@ -4771,8 +4771,8 @@ class ShellTest {
             Optional<Outcome> result = shell.execute("/drop 1");
 
             assertThat(result.orElseThrow()).isInstanceOf(Outcome.NonInteractiveConfirmationRefused.class);
-            assertThat(shell.session().getFactCount()).isEqualTo(1);
-            assertThat(shell.factType("Person")).isNotNull();
+            assertThat(shell.ruleBase().session().getFactCount()).isEqualTo(1);
+            assertThat(shell.ruleBase().factType("Person").orElse(null)).isNotNull();
         }
 
         @Test
@@ -5117,7 +5117,7 @@ class ShellTest {
             assertThat(defined)
                     .as("a brand new rule, not a replacement of the type that shares its name")
                     .isInstanceOf(Outcome.Defined.class);
-            assertThat(shell.factType("Person"))
+            assertThat(shell.ruleBase().factType("Person").orElse(null))
                     .as("the declared type must still exist")
                     .isNotNull();
             assertThat(shell.execute("/facts $1").orElseThrow())
@@ -5137,7 +5137,7 @@ class ShellTest {
             Outcome defined = shell.execute("query \"Person\" $o : Order() end").orElseThrow();
 
             assertThat(defined).isInstanceOf(Outcome.Defined.class);
-            assertThat(shell.factType("Person")).isNotNull();
+            assertThat(shell.ruleBase().factType("Person").orElse(null)).isNotNull();
         }
 
         @Test
@@ -5196,7 +5196,7 @@ class ShellTest {
                             + "kind, so it answered with the declared type and reported "
                             + "'no such snippet' for a rule that genuinely exists")
                     .isInstanceOf(Outcome.Dropped.class);
-            assertThat(shell.factType("Person"))
+            assertThat(shell.ruleBase().factType("Person").orElse(null))
                     .as("and the type it shares a name with is untouched")
                     .isNotNull();
         }
@@ -5524,7 +5524,7 @@ class ShellTest {
                     .map(s -> s.id().value() + ":" + s.verbatimSource()).toList())
                     .as("no snippet was re-recorded - resources were replayed under their own paths")
                     .isEqualTo(snippetsBefore);
-            assertThat(shell.factType("Person")).as("and the definitions still work").isNotNull();
+            assertThat(shell.ruleBase().factType("Person").orElse(null)).as("and the definitions still work").isNotNull();
 
             shell.execute("/insert Person(age = 41)");
             assertThat(shell.allFactRows())

@@ -65,7 +65,7 @@ public class DiscoverCommandsSteps {
     @Then("the session is otherwise unaffected")
     public void theSessionIsOtherwiseUnaffected() {
         assertThat(fixture.factCount()).isEqualTo(1);
-        assertThat(fixture.shell().factType("Person")).isNotNull();
+        assertThat(fixture.shell().ruleBase().factType("Person").orElse(null)).isNotNull();
     }
 
     @Then("the unknown command error is still shown with --quiet")

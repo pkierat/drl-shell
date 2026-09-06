@@ -87,11 +87,11 @@ public class RunNamedQueriesSteps {
 
     @Then("working memory is unchanged and no rule fires")
     public void workingMemoryIsUnchangedAndNoRuleFires() {
-        long before = fixture.shell().session().getFactCount();
+        long before = fixture.shell().ruleBase().session().getFactCount();
         assertThat(before).isEqualTo(1);
-        assertThat(fixture.shell().session().fireAllRules())
+        assertThat(fixture.shell().ruleBase().session().fireAllRules())
                 .as("a named query never inserts, deletes or updates - nothing for /fire to do")
                 .isZero();
-        assertThat(fixture.shell().session().getFactCount()).isEqualTo(before);
+        assertThat(fixture.shell().ruleBase().session().getFactCount()).isEqualTo(before);
     }
 }

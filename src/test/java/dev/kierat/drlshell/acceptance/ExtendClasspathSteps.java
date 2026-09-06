@@ -356,7 +356,7 @@ public class ExtendClasspathSteps {
         fixture.submit("global java.lang.String greeting");
         assertThat(fixture.lastOutcome()).isInstanceOf(Outcome.GlobalDeclared.class);
         fixture.submit("/global greeting = \"hello\"");
-        assertThat(fixture.shell().session().getGlobal("greeting")).isEqualTo("hello");
+        assertThat(fixture.shell().ruleBase().session().getGlobal("greeting")).isEqualTo("hello");
     }
 
     @Given("a removal of the second directory is awaiting confirmation")
@@ -487,7 +487,7 @@ public class ExtendClasspathSteps {
         assertThat(TextRenderer.render(removed, PLAIN).orElseThrow())
                 .contains("greeting")
                 .contains("did not survive");
-        assertThat(fixture.shell().session().getGlobal("greeting"))
+        assertThat(fixture.shell().ruleBase().session().getGlobal("greeting"))
                 .as("and it really is gone - the declaration replays, the value does not")
                 .isNull();
     }

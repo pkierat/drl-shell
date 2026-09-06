@@ -45,7 +45,7 @@ public class DeclareAndAssignGlobalsSteps {
             assertThat(declared.name()).isEqualTo("auditLog");
             assertThat(declared.declaredType()).isEqualTo("java.util.List");
         });
-        assertThat(fixture.shell().session().getKieBase().getKiePackage("shell").getGlobalVariables())
+        assertThat(fixture.shell().ruleBase().session().getKieBase().getKiePackage("shell").getGlobalVariables())
                 .as("the global is registered on the live KieBase, not only recorded as a snippet")
                 .anySatisfy(g -> assertThat(g.getName()).isEqualTo("auditLog"));
     }
@@ -62,7 +62,7 @@ public class DeclareAndAssignGlobalsSteps {
     public void theExpressionIsEvaluatedAndSetOnTheSession() {
         assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.GlobalAssigned.class,
                 assigned -> assertThat(assigned.name()).isEqualTo("auditLog"));
-        assertThat(fixture.shell().session().getGlobal("auditLog"))
+        assertThat(fixture.shell().ruleBase().session().getGlobal("auditLog"))
                 .as("the session itself carries the assigned value, not only the outcome")
                 .isInstanceOf(java.util.List.class);
     }

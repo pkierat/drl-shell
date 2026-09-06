@@ -4,10 +4,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.function.Function;
 import java.util.function.Supplier;
-
-import org.kie.api.runtime.KieSession;
-import org.kie.api.runtime.rule.FactHandle;
 
 import dev.kierat.drlshell.definitions.DiagnosticMapper;
 import dev.kierat.drlshell.engine.RuleBase;
@@ -23,7 +21,7 @@ import dev.kierat.drlshell.memory.ValueText;
  * in each command, for the {@code $N} case.
  *
  * <p>The {@code memory} package's own layering keeps {@link QueryRunner} unaware of
- * {@link FactHandleRegistry} and {@code KieSession}; this class is where the two meet. It
+ * {@link FactHandleRegistry} and the live session; this class is where the two meet. It
  * never touches {@link Outcome} either - the wording a caller gives {@link Resolution.Invalid}
  * is that caller's own choice, the same manufactured-diagnostic discipline {@code
  * InsertCommand} already applies to a shape it refuses before ever reaching the compiler.
@@ -42,11 +40,13 @@ public final class PatternAddress {
      * <p>{@code argumentLabel} names the caller's own argument for the constraint-slot guard
      * below - {@code "/delete's argument"}, {@code "/update's pattern argument"}, {@code
      * "/facts's argument"} - so a located message can say which command's argument was
-     * malformed.
+     * malformed. The session is {@code ruleBase}'s own, resolved fresh here rather than taken
+     * as a parameter - naming its type would be the last {@code org.kie} import in this class.
      */
     public static Resolution resolve(RuleBase ruleBase,
             Supplier<RuleBase.Preamble> preambleSupplier, FactHandleRegistry registry,
-            KieSession session, String pattern, boolean all, String argumentLabel) {
+            String pattern, boolean all, String argumentLabel) {
+        var session = ruleBase.session();
         Optional<String> assignmentInConstraint = ValueText.callShapeBody(pattern)
                 .flatMap(ValueText::firstAssignmentSegment)
                 .map(mismatch -> assignmentInConstraintMessage(argumentLabel, mismatch));
@@ -68,22 +68,35 @@ public final class PatternAddress {
                             + "exactly one pattern, with no and/or/not/exists");
             case QueryRunner.MatchOutcome.Rejected(var failures, var preambleLineCount) ->
                     new Resolution.Invalid(firstFailureMessage(failures, preambleLineCount, pattern));
-            case QueryRunner.MatchOutcome.Matched(var facts) -> resolved(pattern, facts, session, registry, all);
+            case QueryRunner.MatchOutcome.Matched(var facts) -> resolved(pattern, facts, fact -> {
+                // Not a separate method: entryOf's own KieSession/FactHandle parameter types
+                // would be the last org.kie import in this class. Inlined here, `handle`'s type
+                // is inferred rather than named, the same "var/inline chaining" discipline every
+                // other command flipped to the SPI already uses.
+                var handle = session.getFactHandle(fact);
+                OptionalInt id = handle == null ? OptionalInt.empty() : registry.idOf(handle);
+                return id.isEmpty()
+                        ? Optional.<FactHandleRegistry.Entry>empty()
+                        : Optional.of(new FactHandleRegistry.Entry(id.getAsInt(), handle));
+            }, all);
         };
     }
 
     /**
      * @param pattern the user's own pattern text, quoted back only in the {@code from}-sourced
      *         refusal below - every other branch already has its own wording
+     * @param entryLookup resolves one matched fact to its registry entry - a closure over the
+     *         session and registry {@link #resolve} already holds, so this method itself never
+     *         needs to name either type
      */
-    private static Resolution resolved(String pattern, List<Object> facts, KieSession session,
-            FactHandleRegistry registry, boolean all) {
+    private static Resolution resolved(String pattern, List<Object> facts,
+            Function<Object, Optional<FactHandleRegistry.Entry>> entryLookup, boolean all) {
         if (facts.isEmpty()) {
             return new Resolution.NoMatches();
         }
         List<FactHandleRegistry.Entry> entries = new ArrayList<>(facts.size());
         for (Object fact : facts) {
-            Optional<FactHandleRegistry.Entry> entry = entryOf(fact, session, registry);
+            Optional<FactHandleRegistry.Entry> entry = entryLookup.apply(fact);
             if (entry.isEmpty()) {
                 // A base pattern sourced via `from` or `accumulate` is exactly one pattern, so
                 // the rewrite accepts it - but what it matches is never a genuine working-memory
@@ -101,13 +114,6 @@ public final class PatternAddress {
             return new Resolution.Ambiguous(entries.stream().map(FactHandleRegistry.Entry::id).toList());
         }
         return new Resolution.Resolved(entries);
-    }
-
-    /** {@link Optional#empty()} when {@code fact} is not a genuine working-memory fact - see {@link #resolved}. */
-    private static Optional<FactHandleRegistry.Entry> entryOf(Object fact, KieSession session, FactHandleRegistry registry) {
-        FactHandle handle = session.getFactHandle(fact);
-        OptionalInt id = handle == null ? OptionalInt.empty() : registry.idOf(handle);
-        return id.isEmpty() ? Optional.empty() : Optional.of(new FactHandleRegistry.Entry(id.getAsInt(), handle));
     }
 
     /** {@code "$1, $2, $3"} - shared by {@code DeleteCommand} and {@code UpdateCommand}'s own ambiguous wording. */

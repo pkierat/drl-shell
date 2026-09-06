@@ -83,7 +83,7 @@ public class LoadDefinitionsSteps {
                     assertThat(loaded.succeeded()).isEqualTo(2);
                     assertThat(loaded.failed()).isZero();
                 });
-        assertThat(fixture.shell().factType("Person")).isNotNull();
+        assertThat(fixture.shell().ruleBase().factType("Person").orElse(null)).isNotNull();
     }
 
     @Then("a summary reports how many definitions were loaded")
@@ -119,7 +119,7 @@ public class LoadDefinitionsSteps {
     @Then("the remaining definitions still load")
     public void theRemainingDefinitionsStillLoad() {
         assertThat(fixture.lastOutcomeOfType(Outcome.FileLoaded.class).succeeded()).isEqualTo(2);
-        assertThat(fixture.shell().factType("Person")).isNotNull();
+        assertThat(fixture.shell().ruleBase().factType("Person").orElse(null)).isNotNull();
     }
 
     @Then("a summary states how many succeeded and how many failed")
@@ -137,7 +137,7 @@ public class LoadDefinitionsSteps {
                     assertThat(loaded.succeeded()).isEqualTo(1);
                     assertThat(loaded.failed()).isZero();
                 });
-        assertThat(fixture.shell().factType("Person").getFields()).hasSize(2);
+        assertThat(fixture.shell().ruleBase().factType("Person").orElse(null).getFields()).hasSize(2);
     }
 
     @Then("fact {string} is still present")
@@ -155,7 +155,7 @@ public class LoadDefinitionsSteps {
 
     @Then("every saved definition is present in the fresh session")
     public void everySavedDefinitionIsPresentInTheFreshSession() {
-        assertThat(freshShell.factType("Person")).isNotNull();
+        assertThat(freshShell.ruleBase().factType("Person").orElse(null)).isNotNull();
         assertThat(freshShell.execute("/rules")).get()
                 .isInstanceOfSatisfying(Outcome.RulesOverview.class,
                         overview -> assertThat(overview.rules())

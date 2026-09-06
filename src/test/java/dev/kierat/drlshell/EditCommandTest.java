@@ -218,7 +218,7 @@ class EditCommandTest {
                 .as("working memory is unchanged")
                 .isEqualTo(factsBefore);
         assertThat(shell.snippetStore().all()).as("nothing was defined or redefined").hasSize(snippetsBefore);
-        assertThat(shell.factType("Person")).as("the rule base is unchanged").isNotNull();
+        assertThat(shell.ruleBase().factType("Person").orElse(null)).as("the rule base is unchanged").isNotNull();
     }
 
     @Test

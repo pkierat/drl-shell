@@ -32,7 +32,7 @@ public class DefineRulesSteps {
     @Given("a {string} fact with name {string} and age {int} is already in working memory")
     public void aFactWithNameAndAgeIsAlreadyInWorkingMemory(String typeName, String name, int age)
             throws Exception {
-        FactType type = fixture.shell().factType(typeName);
+        FactType type = fixture.shell().ruleBase().factType(typeName).orElse(null);
         Object fact = type.newInstance();
         type.set(fact, "name", name);
         type.set(fact, "age", age);
@@ -71,13 +71,13 @@ public class DefineRulesSteps {
 
     @Then("it is evaluated against the fact already in working memory")
     public void itIsEvaluatedAgainstTheFactAlreadyInWorkingMemory() {
-        FactType personType = fixture.shell().factType("Person");
+        FactType personType = fixture.shell().ruleBase().factType("Person").orElse(null);
         assertThat(personType.get(fixture.lastInsertedFact(), "tag")).isEqualTo("adult");
     }
 
     @Then("the attribute is applied as it would be in a compiled DRL file")
     public void theAttributeIsAppliedAsItWouldBeInACompiledDrlFile() {
-        FactType personType = fixture.shell().factType("Person");
+        FactType personType = fixture.shell().ruleBase().factType("Person").orElse(null);
         assertThat(personType.get(fixture.lastInsertedFact(), "order"))
                 .as("the higher-salience rule must win the race to set the field first")
                 .isEqualTo(1);
@@ -111,7 +111,7 @@ public class DefineRulesSteps {
 
     @Then("the declared type is unchanged")
     public void theDeclaredTypeIsUnchanged() {
-        assertThat(fixture.shell().factType("Person").getFactClass().isInstance(fixture.lastInsertedFact()))
+        assertThat(fixture.shell().ruleBase().factType("Person").orElse(null).getFactClass().isInstance(fixture.lastInsertedFact()))
                 .as("the fact inserted under the old rule must still be a Person: "
                         + "redefining a rule must never regenerate the declared type")
                 .isTrue();
@@ -120,7 +120,7 @@ public class DefineRulesSteps {
     @Then("the next firing uses the new rule")
     public void theNextFiringUsesTheNewRule() {
         fixture.fireAllRules();
-        FactType personType = fixture.shell().factType("Person");
+        FactType personType = fixture.shell().ruleBase().factType("Person").orElse(null);
         assertThat(personType.get(fixture.lastInsertedFact(), "tag")).isEqualTo("second version");
     }
 
@@ -131,7 +131,7 @@ public class DefineRulesSteps {
 
     @Then("the previously declared type is unaffected")
     public void thePreviouslyDeclaredTypeIsUnaffected() {
-        assertThat(fixture.shell().factType("Person"))
+        assertThat(fixture.shell().ruleBase().factType("Person").orElse(null))
                 .as("a rejected rule must not disturb an earlier, unrelated declaration")
                 .isNotNull();
     }

@@ -16,9 +16,6 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.jspecify.annotations.Nullable;
-import org.kie.api.definition.type.FactType;
-import org.kie.api.runtime.KieSession;
-import org.kie.api.runtime.rule.FactHandle;
 
 import dev.kierat.drlshell.command.CommandRegistry;
 import dev.kierat.drlshell.definitions.DiagnosticMapper;
@@ -164,12 +161,12 @@ public final class Shell implements AutoCloseable {
         // derives whatever it needs from it via public accessors, rather than being handed a
         // bag of pre-bound collaborators. Nothing a command derives from `this` captures a
         // RuleBase or a KieSession by value - every one is read through a method reference
-        // (`shell::ruleBase`, `shell::session`) resolved afresh on every call, so that replacing
-        // the holder replaces what every command addresses. A *bound* method reference on the
-        // rule base itself (ruleBase::kiePackage) would be no better than a value: it fixes the
-        // receiver here, at construction. Only a plain value collaborator that is never
-        // replaced - FactCodec, SnippetStore, RuleBaseInspector - is read once, directly, via
-        // its own accessor.
+        // (`shell::ruleBase`) or an engine reference (`shell::engine`) resolved afresh on every
+        // call, so that replacing the holder replaces what every command addresses. A *bound*
+        // method reference on the rule base itself (ruleBase::kiePackage) would be no better
+        // than a value: it fixes the receiver here, at construction. Only a plain value
+        // collaborator that is never replaced - FactCodec, SnippetStore, RuleBaseInspector - is
+        // read once, directly, via its own accessor.
         this.ruleBaseInspector = new RuleBaseInspector(() -> ruleBase().kiePackage());
         this.engine = new LocalEngine(this::ruleBase, factCodec, factHandleRegistry, ruleBaseInspector);
         this.commandRegistry = new CommandRegistry(this);
@@ -214,7 +211,7 @@ public final class Shell implements AutoCloseable {
 
     /**
      * The local engine, as an {@link Engine} - what the nine flipped commands (M16's own
-     * {@code T-8}) address instead of {@link #ruleBase()}/{@link #session()}/{@link
+     * {@code T-8}) address instead of {@link #ruleBase()}/{@link
      * #factCodec()}/{@link #factHandleRegistry()} directly. One instance for this shell's whole
      * lifetime, backed by {@link #ruleBase()} through a {@code Supplier} so it keeps addressing
      * whichever {@code RuleBase} is currently live across a {@code /reset} or a {@code /classpath
@@ -393,21 +390,35 @@ public final class Shell implements AutoCloseable {
         pendingConfirmation = onConfirmed;
     }
 
-    // @Nullable is documentation-only in this codebase - no null-marked package, no checker
-    // wired into the build - but it is applied consistently, so a reader can trust that an
-    // unannotated reference or return is never null without re-deriving it from the body.
-    public @Nullable FactType factType(String name) {
-        return ruleBase.factType(name).orElse(null);
-    }
-
     /**
      * The live rule base - the one holder that is replaceable. Every collaborator that needs a
      * rule base reaches it through this method, never through the field: a reference captured
      * at construction would go on addressing whichever rule base happened to be live at that
      * moment.
+     *
+     * <p>Stays public past M16's own T-9, which flips every command it can onto {@link #engine}
+     * instead: {@code ClasspathCommand}, {@code DropCommand}, {@code QueryCommand} and {@code
+     * EvalCommand} are deliberately outside that plan's own nine, and still address {@code
+     * RuleBase} directly for reasons the SPI's own primitive set does not yet cover - classpath
+     * probing, a snippet's raw removal, the DRL parser {@code QueryRunner} still owns below the
+     * boundary. {@code RuleBase} is this project's own class, never {@code org.kie}/{@code
+     * org.drools}, so keeping this accessor public costs {@code ImportGuardTest} nothing -
+     * unlike {@code session()} and {@code factType(String)}, both gone rather than kept, since
+     * every caller that used either reaches the identical value through {@code ruleBase()} now.
      */
     public RuleBase ruleBase() {
         return ruleBase;
+    }
+
+    /**
+     * Halts whatever fire is in progress, from another thread - {@code InteractiveDriver}'s own
+     * Ctrl-C handler is the only caller, and the reason {@code session()} is gone rather than
+     * kept as a general-purpose accessor: this one operation is all any caller outside this
+     * class still needs from the live session directly. Harmless when nothing is firing - the
+     * engine's own halt on an idle session does not linger into a later, unrelated fire.
+     */
+    public void haltFiring() {
+        ruleBase.session().halt();
     }
 
     /**
@@ -421,15 +432,6 @@ public final class Shell implements AutoCloseable {
         RuleBase created = new RuleBase();
         created.importsInForce(this::activeImportedTypeNames);
         return created;
-    }
-
-    /**
-     * The live {@code KieSession}, exposed for the same reason {@link #factType} is: a test
-     * needs a way to insert a fact and fire the engine directly to observe a rule's effect,
-     * the same seam the engine-level contract tests already use.
-     */
-    public KieSession session() {
-        return ruleBase.session();
     }
 
     /**
@@ -623,12 +625,9 @@ public final class Shell implements AutoCloseable {
      * deleting while iterating the session's own live collection is not safe.
      */
     public Outcome resetFacts() {
-        List<FactHandle> handles = List.copyOf(ruleBase.session().getFactHandles());
-        for (FactHandle handle : handles) {
-            ruleBase.session().delete(handle);
-        }
+        int retracted = ruleBase.retractAllFacts();
         factHandleRegistry.reset();
-        return new Outcome.AllRetracted(handles.size());
+        return new Outcome.AllRetracted(retracted);
     }
 
     /**

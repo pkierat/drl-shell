@@ -91,7 +91,7 @@ class ScriptDriverTest {
         assertThat(exitCode).as("skipped, not failed - the script ran to completion").isZero();
         assertThat(errBuffer.toString()).as("a warning, never an error").isEmpty();
         assertThat(outBuffer.toString()).contains("interactive");
-        assertThat(shell.factType("Person")).as("the rest of the script still ran").isNotNull();
+        assertThat(shell.ruleBase().factType("Person").orElse(null)).as("the rest of the script still ran").isNotNull();
     }
 
     @Test
