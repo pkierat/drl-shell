@@ -9,7 +9,7 @@ import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
 import dev.kierat.drlshell.Outcome;
-import dev.kierat.drlshell.memory.FactCodec;
+import dev.kierat.drlshell.memory.ValueText;
 
 /**
  * A named query's own parameter list, recovered from its {@code verbatimSource} - never from
@@ -55,7 +55,7 @@ public record QuerySignature(String definedName, List<Outcome.FieldSpec> paramet
     }
 
     /**
-     * {@code <params>} split on top-level commas ({@link FactCodec#splitTopLevel}), each
+     * {@code <params>} split on top-level commas ({@link ValueText#splitTopLevel}), each
      * segment split on its last run of whitespace into a {@code (type, name)} pair. Shared by
      * a function's parameter list and a query's - the identical DRL shape.
      * {@code rawParameters} is {@code null} for a query with no parens at all
@@ -67,7 +67,7 @@ public record QuerySignature(String definedName, List<Outcome.FieldSpec> paramet
             return List.of();
         }
         List<Outcome.FieldSpec> parameters = new ArrayList<>();
-        for (String segment : FactCodec.splitTopLevel(rawParameters, ',')) {
+        for (String segment : ValueText.splitTopLevel(rawParameters, ',')) {
             String trimmed = segment.strip();
             int lastWhitespace = lastWhitespaceIndex(trimmed);
             if (lastWhitespace < 0) {

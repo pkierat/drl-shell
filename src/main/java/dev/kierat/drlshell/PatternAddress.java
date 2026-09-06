@@ -11,9 +11,9 @@ import org.kie.api.runtime.rule.FactHandle;
 
 import dev.kierat.drlshell.definitions.DiagnosticMapper;
 import dev.kierat.drlshell.engine.RuleBase;
-import dev.kierat.drlshell.memory.FactCodec;
 import dev.kierat.drlshell.memory.FactHandleRegistry;
 import dev.kierat.drlshell.memory.QueryRunner;
+import dev.kierat.drlshell.memory.ValueText;
 
 /**
  * {@code /delete <pattern>}, {@code /update <pattern> <value>}: decides what a pattern's match
@@ -47,8 +47,8 @@ public final class PatternAddress {
     public static Resolution resolve(RuleBase ruleBase,
             Supplier<RuleBase.Preamble> preambleSupplier, FactHandleRegistry registry,
             KieSession session, String pattern, boolean all, String argumentLabel) {
-        Optional<String> assignmentInConstraint = FactCodec.callShapeBody(pattern)
-                .flatMap(FactCodec::firstAssignmentSegment)
+        Optional<String> assignmentInConstraint = ValueText.callShapeBody(pattern)
+                .flatMap(ValueText::firstAssignmentSegment)
                 .map(mismatch -> assignmentInConstraintMessage(argumentLabel, mismatch));
         if (assignmentInConstraint.isPresent()) {
             // Refused before QueryRunner.matchFacts ever builds a synthetic resource - the
@@ -121,7 +121,7 @@ public final class PatternAddress {
      * {@code mismatch.corrected()} is always present here (unlike the value-slot direction):
      * turning {@code =} into {@code ==} is always a clean, single-character fix.
      */
-    private static String assignmentInConstraintMessage(String argumentLabel, FactCodec.OperatorMismatch mismatch) {
+    private static String assignmentInConstraintMessage(String argumentLabel, ValueText.OperatorMismatch mismatch) {
         return "'" + mismatch.segment() + "' uses '=' to assign; " + argumentLabel
                 + " is a constraint pattern, which matches with '==' - did you mean '"
                 + mismatch.corrected() + "'?";

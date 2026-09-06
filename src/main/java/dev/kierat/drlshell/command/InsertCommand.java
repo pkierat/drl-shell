@@ -12,6 +12,7 @@ import dev.kierat.drlshell.Shell;
 import dev.kierat.drlshell.memory.FactCodec;
 import dev.kierat.drlshell.memory.FactConstructionResult;
 import dev.kierat.drlshell.memory.FactHandleRegistry;
+import dev.kierat.drlshell.memory.ValueText;
 
 /**
  * {@code /insert <value>[; <value>]}.
@@ -64,7 +65,7 @@ final class InsertCommand implements ShellCommand {
 
     @Override
     public Outcome execute(String arguments) {
-        List<String> valueTexts = FactCodec.splitTopLevel(arguments, ';').stream()
+        List<String> valueTexts = ValueText.splitTopLevel(arguments, ';').stream()
                 .map(String::strip)
                 .filter(text -> !text.isEmpty())
                 .toList();

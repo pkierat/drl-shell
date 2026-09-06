@@ -164,7 +164,7 @@ public final class QueryRunner {
                     "cannot read query \"" + querySnippet.definedName() + "\"'s own signature");
         }
         QuerySignature signature = parsedSignature.get();
-        List<String> argumentTexts = FactCodec.splitTopLevel(rawArguments == null ? "" : rawArguments, ',');
+        List<String> argumentTexts = ValueText.splitTopLevel(rawArguments == null ? "" : rawArguments, ',');
 
         if (argumentTexts.size() != signature.parameters().size()) {
             return new NamedQueryOutcome.Rejected(
@@ -277,7 +277,7 @@ public final class QueryRunner {
      * on exactly that row - not every row, only the ones whose satisfying branch does not carry
      * that column - never for a genuinely unknown column name, which {@code columns} could not
      * contain in the first place. Reported
-     * as {@code null} rather than propagated: {@code FactCodec.renderValue(null)} already
+     * as {@code null} rather than propagated: {@code ValueText.renderValue(null)} already
      * renders that as the literal {@code "null"}, the same notation an ordinary unset field
      * uses, so an {@code or} branch that did not fire reads exactly like an absent value, not a
      * crash.

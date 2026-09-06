@@ -15,6 +15,7 @@ import dev.kierat.drlshell.engine.RuleBase;
 import dev.kierat.drlshell.memory.FactCodec;
 import dev.kierat.drlshell.memory.FactConstructionResult;
 import dev.kierat.drlshell.memory.FactHandleRegistry;
+import dev.kierat.drlshell.memory.ValueText;
 
 /**
  * {@code /update $N <value> | <pattern> <value> | --all <pattern> <value>}: replaces the object
@@ -115,7 +116,7 @@ final class UpdateCommand implements ShellCommand {
     }
 
     private Outcome updateByPattern(String rest, boolean all) {
-        int boundary = FactCodec.leadingCallShapeEnd(rest);
+        int boundary = ValueText.leadingCallShapeEnd(rest);
         String pattern = boundary < 0 ? rest : rest.substring(0, boundary);
         String valueText = boundary < 0 ? "" : rest.substring(boundary).strip();
         if (boundary < 0 || valueText.isEmpty()) {

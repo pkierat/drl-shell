@@ -152,7 +152,7 @@ public final class ShellCompleter implements Completer {
 
     /** `/insert`'s own multi-fact syntax separates facts with a top-level `;` - only the last matters here. */
     private static String lastTopLevelSegment(String argsSoFar) {
-        List<String> segments = dev.kierat.drlshell.memory.FactCodec.splitTopLevel(argsSoFar, ';');
+        List<String> segments = dev.kierat.drlshell.memory.ValueText.splitTopLevel(argsSoFar, ';');
         return segments.isEmpty() ? argsSoFar : segments.get(segments.size() - 1).stripLeading();
     }
 
@@ -193,7 +193,7 @@ public final class ShellCompleter implements Completer {
 
     /**
      * Completes a type name or a field name: before the pattern's first unmatched {@code (}, a
-     * type name is being typed; after it, a field name is. Reuses {@code FactCodec}'s own
+     * type name is being typed; after it, a field name is. Reuses {@code ValueText}'s own
      * quote-aware scanners rather than a second parser.
      */
     private void completeTypeOrField(String patternText, List<Candidate> candidates) {
@@ -204,7 +204,7 @@ public final class ShellCompleter implements Completer {
         }
         String typeName = patternText.substring(0, openParen).strip();
         String body = patternText.substring(openParen + 1);
-        List<String> segments = dev.kierat.drlshell.memory.FactCodec.splitTopLevel(body, ',');
+        List<String> segments = dev.kierat.drlshell.memory.ValueText.splitTopLevel(body, ',');
         String fieldPrefix = segments.isEmpty() ? "" : segments.get(segments.size() - 1).stripLeading();
         List<String> alreadyUsed = segments.subList(0, Math.max(0, segments.size() - 1)).stream()
                 .map(ShellCompleter::fieldNameOf)
