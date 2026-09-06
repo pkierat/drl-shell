@@ -172,7 +172,7 @@ final class DropCommand implements ShellCommand {
     private String describeDependency(List<RuleBase.BuildFailure> failures) {
         Set<String> dependents = new LinkedHashSet<>();
         for (RuleBase.BuildFailure failure : failures) {
-            ruleBase().snippetIdFor(failure.path())
+            Optional.ofNullable(failure.snippetId()).map(SnippetId::new)
                     .flatMap(snippetStore::byId)
                     .ifPresent(dependent -> dependents.add(
                             dependent.kind().label() + " \"" + dependent.definedName()

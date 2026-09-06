@@ -17,12 +17,25 @@ import dev.kierat.drlshell.engine.RuleBase;
  * class's own design - into an {@code Outcome.Diagnostic} located in the text the user
  * actually typed.
  *
- * <p><b>The one caller {@link ResourceNamer} still keeps outside {@code engine}</b>, by M16's own
- * plan (T-5's own task row): this class inverts a failure's resource path back to a {@link
- * SnippetId} through {@link ResourceNamer#idFor}, and every other caller with the same need now
- * goes through a {@code RuleBase}-level pass-through instead. This one cannot - it is a stateless
- * utility with no {@code RuleBase} instance to ask - and T-7 is where "{@code ResourceNamer.idFor}
- * leaves the diagnostic path entirely," which removes the need rather than relocating it.
+ * <p><b>{@code ResourceNamer.idFor} no longer runs here</b> (M16's own {@code T-7}): {@code
+ * BuildFailure} now names its own snippet, resolved once by {@code RuleBase} itself at
+ * construction, in the one place that still needs {@link ResourceNamer} for that purpose. This
+ * class only reads {@link RuleBase.BuildFailure#snippetId()} - the one invariant it still
+ * enforces is that a non-empty path names a real snippet, since an engine-reported failure
+ * against a path this shell never wrote is still a bug worth an exception, not a silent
+ * unlocated diagnostic. {@link ResourceNamer#PACKAGE} is the one thing still imported here,
+ * for {@link #SNIPPET_PATH_IN_BRACKETS} - scrubbing this shell's own injected path out of a
+ * message's text is a different concern from identifying a snippet, and stays here.
+ *
+ * <p><b>The preamble-line-count offset stays a caller-supplied argument</b>, not yet "the
+ * adapter's own business" the way {@code T-7}'s own text also asks for: unifying it with {@code
+ * BuildFailure} construction would need {@code RuleBase} to track a preamble line count per
+ * resource, real snippets and {@code QueryRunner}'s synthetic, never-installed ones alike, under
+ * two different offset formulas ({@link #map} versus {@link #mapSyntheticQuery}) that do not
+ * unify cleanly. Deferred rather than forced, since nothing here is untested today - {@code
+ * DiagnosticMapperTest} and {@code CompileMessageShapeContractTest} between them pin nineteen-plus
+ * cases of exactly this arithmetic, and the snippet-naming half above is the change with the
+ * clear win.
  *
  * <p>Two translations, both load-bearing:
  *
@@ -31,10 +44,8 @@ import dev.kierat.drlshell.engine.RuleBase;
  *       not a constant - it grows with every active import and global - so callers pass the
  *       count {@link PreambleBuilder} actually reported for the preamble it built for that
  *       resource, never a literal.
- *   <li>The failure's path, back to a {@link SnippetId}, through {@link ResourceNamer#idFor}.
- *       That method already accepts both the full path this shell writes and the shorter
- *       form {@code Message.getPath()} actually reports, so this class does not need to know
- *       which one it was handed.
+ *   <li>The failure's snippet, already named by {@link RuleBase.BuildFailure#snippetId()} -
+ *       nothing here inverts a path to get it any more.
  * </ul>
  *
  * <p>The failure's <em>message</em> is passed through unchanged, with exactly one exception:
@@ -91,10 +102,11 @@ public final class DiagnosticMapper {
             // this method applies when a mapped line falls outside the snippet's own text.
             return new Outcome.Diagnostic(null, translate(failure.message()), 0, null, "");
         }
-        SnippetId snippetId = ResourceNamer.idFor(failure.path())
-                .orElseThrow(() -> new IllegalStateException(
-                        "engine reported a failure against a path this shell never wrote: "
-                                + failure.path()));
+        if (failure.snippetId() == null) {
+            throw new IllegalStateException(
+                    "engine reported a failure against a path this shell never wrote: " + failure.path());
+        }
+        SnippetId snippetId = new SnippetId(failure.snippetId());
 
         int line = failure.line() - preambleLineCount;
         List<String> lines = verbatimSource.lines().toList();
@@ -229,9 +241,10 @@ public final class DiagnosticMapper {
      * The same line-offset arithmetic as {@link #map}, for a failure against a synthetic
      * query resource that is never a real {@link Snippet} - an ad-hoc query or a
      * pattern-addressing one, both of which {@code QueryRunner} builds and removes in one call.
-     * {@link #map} cannot be reused directly: it inverts a failure's path back to a
-     * {@code SnippetId} via {@link ResourceNamer#idFor}, which throws for exactly the paths
-     * these callers use. {@code snippetId} is therefore always {@code null} here, and the
+     * {@link #map} cannot be reused directly: a synthetic path never matches {@link
+     * ResourceNamer}'s own convention, so {@code RuleBase} itself never resolves one to a
+     * snippet id, and {@link #map} throws for exactly the failures these callers produce.
+     * {@code snippetId} is therefore always {@code null} here, and the
      * offset carries one extra line - the synthetic {@code query "$name$n"()} header
      * {@code QueryRunner} prepends after the preamble, which the user never typed.
      *
@@ -254,11 +267,12 @@ public final class DiagnosticMapper {
 
     /**
      * {@link #map}'s own arithmetic, for a failure against a snippet the caller already holds
-     * directly rather than one it could look up by the failure's own path: a rejected
+     * directly rather than one it could look up from {@code failure.snippetId()}: a rejected
      * global-invalidation batch fails against a <em>candidate</em> path for a rewritten rule or
-     * query, one that (the whole batch having been refused) is never actually installed, so
-     * {@link ResourceNamer#idFor}'s own parse of {@code failure.path()} would name an id
-     * {@link SnippetStore} never heard of. The caller - {@code Shell.submitGlobal}, which built
+     * query, one that (the whole batch having been refused) is never actually installed - {@code
+     * RuleBase} resolves that candidate path to a real id regardless (it follows {@link
+     * ResourceNamer}'s own naming convention same as any other), but it is one {@link
+     * SnippetStore} never heard of. The caller - {@code Shell.submitGlobal}, which built
      * the candidate batch and therefore already knows which <em>currently active</em> snippet
      * each candidate path was standing in for - passes that snippet directly, and its own,
      * real, already-installed id is what the returned {@code Diagnostic} names, not a phantom

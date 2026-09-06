@@ -27,7 +27,7 @@ class DiagnosticMapperTest {
         // Mirrors RuleBaseTest's "Persn" fixture: package (1 line) + this text, engine
         // reports line 3 for the pattern on the snippet's own line 2.
         RuleBase.BuildFailure failure = new RuleBase.BuildFailure(
-                "Unable to resolve ObjectType 'Persn'", "shell/snippet-2.drl", 3, null);
+                "Unable to resolve ObjectType 'Persn'", "shell/snippet-2.drl", 3, null, 2);
         String verbatimSource = "rule \"broken\"\nwhen $p : Persn()\nthen end\n";
 
         Outcome.Diagnostic diagnostic = DiagnosticMapper.map(failure, 1, verbatimSource);
@@ -54,7 +54,7 @@ class DiagnosticMapperTest {
         RuleBase.BuildFailure failure = new RuleBase.BuildFailure(
                 "cannot resolve supertype 'Mammal': it is not a declared type and is not "
                         + "resolvable on the classpath",
-                "src/main/resources/shell/snippet-5.drl", 3, 21);
+                "src/main/resources/shell/snippet-5.drl", 3, 21, 5);
         String verbatimSource = "declare Dog extends Mammal\n    breed : String\nend\n";
 
         Outcome.Diagnostic diagnostic = DiagnosticMapper.map(failure, 2, verbatimSource);
@@ -72,7 +72,7 @@ class DiagnosticMapperTest {
             + "no column, rather than inventing either")
     void degradesGracefullyWhenTheMappedLineIsOutOfRange() {
         RuleBase.BuildFailure failure = new RuleBase.BuildFailure(
-                "some obscure engine complaint", "shell/snippet-9.drl", 1, 4);
+                "some obscure engine complaint", "shell/snippet-9.drl", 1, 4, 9);
 
         Outcome.Diagnostic diagnostic = DiagnosticMapper.map(failure, 5, "declare Ghost\nend\n");
 
@@ -82,11 +82,13 @@ class DiagnosticMapperTest {
     }
 
     @Test
-    @DisplayName("a path this shell never wrote is an internal invariant violation, not "
-            + "user input to degrade gracefully around")
-    void rejectsAPathOutsideTheResourceNamerConvention() {
-        RuleBase.BuildFailure failure = new RuleBase.BuildFailure(
-                "irrelevant", "not/a/shell/resource.drl", 1, null);
+    @DisplayName("a failure with no resolvable snippet id but a non-empty path is an internal "
+            + "invariant violation, not user input to degrade gracefully around")
+    void rejectsAFailureWithNoResolvableSnippetId() {
+        // RuleBase itself is what would refuse to resolve a snippetId for a path outside
+        // ResourceNamer's convention (T-7: this class no longer inverts the path itself) - the
+        // fixture states that outcome directly rather than a path shaped to provoke it.
+        RuleBase.BuildFailure failure = new RuleBase.BuildFailure("irrelevant", "not-a-shell-path", 1, null, null);
 
         assertThatThrownBy(() -> DiagnosticMapper.map(failure, 0, ""))
                 .isInstanceOf(IllegalStateException.class);
@@ -100,7 +102,7 @@ class DiagnosticMapperTest {
     void degradesGracefullyForAnEmptyPathRatherThanThrowing() {
         RuleBase.BuildFailure failure = new RuleBase.BuildFailure(
                 "an internal error occurred rebuilding the session for this agenda group: boom",
-                "", 0, null);
+                "", 0, null, null);
 
         Outcome.Diagnostic diagnostic = DiagnosticMapper.map(failure, 0, "");
 
@@ -122,10 +124,11 @@ class DiagnosticMapperTest {
 
         // The failure is reported against a *candidate* path (snippet 7) this rewrite would
         // have taken had the batch not been refused - never installed, so SnippetStore has
-        // never heard of it. mapAgainstSnippet is handed the currently active snippet directly
-        // instead of deriving one from this path.
+        // never heard of it, even though RuleBase resolves the id (7) just fine since the path
+        // still follows ResourceNamer's own convention. mapAgainstSnippet is handed the
+        // currently active snippet directly instead of reading that id.
         RuleBase.BuildFailure failure = new RuleBase.BuildFailure(
-                "Unable to resolve ObjectType 'Persn'", ResourceNamer.path(new SnippetId(7)), 3, null);
+                "Unable to resolve ObjectType 'Persn'", ResourceNamer.path(new SnippetId(7)), 3, null, 7);
 
         Outcome.Diagnostic diagnostic =
                 DiagnosticMapper.mapAgainstSnippet(failure, 1, install.installed());
@@ -146,7 +149,7 @@ class DiagnosticMapperTest {
     @DisplayName("no quoted identifier in the message: no column, exactly as before")
     void aMessageWithNoQuotedIdentifierGetsNoColumn() {
         RuleBase.BuildFailure failure = new RuleBase.BuildFailure(
-                "Unable to Analyse Expression agee > 18", "shell/snippet-2.drl", 2, null);
+                "Unable to Analyse Expression agee > 18", "shell/snippet-2.drl", 2, null, 2);
 
         Outcome.Diagnostic diagnostic = DiagnosticMapper.map(failure, 1, "when Person(agee > 18)");
 
@@ -158,7 +161,7 @@ class DiagnosticMapperTest {
     @DisplayName("the quoted identifier is not in the source line at all: no column, no guess")
     void anIdentifierAbsentFromTheLineGetsNoColumn() {
         RuleBase.BuildFailure failure = new RuleBase.BuildFailure(
-                "Unable to resolve ObjectType 'Elsewhere'", "shell/snippet-2.drl", 2, null);
+                "Unable to resolve ObjectType 'Elsewhere'", "shell/snippet-2.drl", 2, null, 2);
 
         Outcome.Diagnostic diagnostic = DiagnosticMapper.map(failure, 1, "when Person(age > 18)");
 
@@ -170,7 +173,7 @@ class DiagnosticMapperTest {
             + "occurrence is worse than none, since it is actionable-looking and wrong")
     void anIdentifierTwiceInTheLineGetsNoColumn() {
         RuleBase.BuildFailure failure = new RuleBase.BuildFailure(
-                "Unable to resolve ObjectType 'Persn'", "shell/snippet-2.drl", 2, null);
+                "Unable to resolve ObjectType 'Persn'", "shell/snippet-2.drl", 2, null, 2);
 
         Outcome.Diagnostic diagnostic = DiagnosticMapper.map(
                 failure, 1, "when Persn(age > 18) and Persn(age < 60)");
@@ -183,7 +186,7 @@ class DiagnosticMapperTest {
             + "the scan runs over masked text, so it never points at text the compiler never read")
     void anIdentifierOnlyInsideACommentGetsNoColumn() {
         RuleBase.BuildFailure failure = new RuleBase.BuildFailure(
-                "Unable to resolve ObjectType 'Persn'", "shell/snippet-2.drl", 2, null);
+                "Unable to resolve ObjectType 'Persn'", "shell/snippet-2.drl", 2, null, 2);
 
         Outcome.Diagnostic diagnostic = DiagnosticMapper.map(
                 failure, 1, "when Person(age > 18) // fix Persn later");
@@ -196,7 +199,7 @@ class DiagnosticMapperTest {
             + "occurrence elsewhere on the line stays unambiguous")
     void anOccurrenceInsideAStringLiteralDoesNotCount() {
         RuleBase.BuildFailure failure = new RuleBase.BuildFailure(
-                "Unable to resolve ObjectType 'Persn'", "shell/snippet-2.drl", 2, null);
+                "Unable to resolve ObjectType 'Persn'", "shell/snippet-2.drl", 2, null, 2);
 
         Outcome.Diagnostic diagnostic = DiagnosticMapper.map(
                 failure, 1, "when Persn(name == \"Persn\")");
@@ -211,7 +214,7 @@ class DiagnosticMapperTest {
             + "rendered as a caret position under a tab the shell cannot measure")
     void aLineContainingATabGetsNoColumn() {
         RuleBase.BuildFailure failure = new RuleBase.BuildFailure(
-                "Unable to resolve ObjectType 'Persn'", "shell/snippet-2.drl", 2, null);
+                "Unable to resolve ObjectType 'Persn'", "shell/snippet-2.drl", 2, null, 2);
 
         Outcome.Diagnostic diagnostic = DiagnosticMapper.map(failure, 1, "\twhen Persn(age > 18)");
 
@@ -223,7 +226,7 @@ class DiagnosticMapperTest {
             + "wins - a message routinely names the rule as well as the type")
     void twoQuotedIdentifiersResolveToTheUniqueOne() {
         RuleBase.BuildFailure failure = new RuleBase.BuildFailure(
-                "Unable to resolve ObjectType 'Persn' in rule 'adult'", "shell/snippet-2.drl", 2, null);
+                "Unable to resolve ObjectType 'Persn' in rule 'adult'", "shell/snippet-2.drl", 2, null, 2);
 
         Outcome.Diagnostic diagnostic = DiagnosticMapper.map(failure, 1, "when Persn(age > 18)");
 
@@ -235,7 +238,7 @@ class DiagnosticMapperTest {
             + "no way to tell which one the engine meant")
     void twoQuotedIdentifiersBothPresentGiveNoColumn() {
         RuleBase.BuildFailure failure = new RuleBase.BuildFailure(
-                "Unable to resolve ObjectType 'Persn' in rule 'adult'", "shell/snippet-2.drl", 2, null);
+                "Unable to resolve ObjectType 'Persn' in rule 'adult'", "shell/snippet-2.drl", 2, null, 2);
 
         Outcome.Diagnostic diagnostic = DiagnosticMapper.map(failure, 1, "rule adult when Persn()");
 
@@ -247,7 +250,7 @@ class DiagnosticMapperTest {
             + "gets no column")
     void aQuotedPunctuationTokenGetsNoColumn() {
         RuleBase.BuildFailure failure = new RuleBase.BuildFailure(
-                "[ERR 101] Line 3:18 no viable alternative at input ')'", "shell/snippet-2.drl", 2, null);
+                "[ERR 101] Line 3:18 no viable alternative at input ')'", "shell/snippet-2.drl", 2, null, 2);
 
         Outcome.Diagnostic diagnostic = DiagnosticMapper.map(failure, 1, "when Person(age > )");
 
@@ -261,9 +264,9 @@ class DiagnosticMapperTest {
         String verbatimSource = "rule \"adult\"\nwhen Persn(age > 18)\nthen end";
 
         Outcome.Diagnostic shortPreamble = DiagnosticMapper.map(new RuleBase.BuildFailure(
-                "Unable to resolve ObjectType 'Persn'", "shell/snippet-2.drl", 3, null), 1, verbatimSource);
+                "Unable to resolve ObjectType 'Persn'", "shell/snippet-2.drl", 3, null, 2), 1, verbatimSource);
         Outcome.Diagnostic longPreamble = DiagnosticMapper.map(new RuleBase.BuildFailure(
-                "Unable to resolve ObjectType 'Persn'", "shell/snippet-2.drl", 9, null), 7, verbatimSource);
+                "Unable to resolve ObjectType 'Persn'", "shell/snippet-2.drl", 9, null, 2), 7, verbatimSource);
 
         assertThat(shortPreamble.line()).isEqualTo(2);
         assertThat(longPreamble.line()).isEqualTo(2);
@@ -279,7 +282,7 @@ class DiagnosticMapperTest {
             + "inferred one - checkExtendsClause knows its position, this technique guesses at it")
     void aReportedColumnIsNeverOverwritten() {
         RuleBase.BuildFailure failure = new RuleBase.BuildFailure(
-                "Unable to resolve 'Persn' as a supertype", "shell/snippet-2.drl", 2, 27);
+                "Unable to resolve 'Persn' as a supertype", "shell/snippet-2.drl", 2, 27, 2);
 
         Outcome.Diagnostic diagnostic = DiagnosticMapper.map(failure, 1, "declare Employee extends Persn");
 
@@ -291,7 +294,7 @@ class DiagnosticMapperTest {
             + "to locate one in")
     void anUnlocatableLineStillGetsNoColumn() {
         RuleBase.BuildFailure failure = new RuleBase.BuildFailure(
-                "Unable to resolve ObjectType 'Persn'", "shell/snippet-2.drl", 1, null);
+                "Unable to resolve ObjectType 'Persn'", "shell/snippet-2.drl", 1, null, 2);
 
         Outcome.Diagnostic diagnostic = DiagnosticMapper.map(failure, 1, "when Persn()");
 
@@ -306,13 +309,14 @@ class DiagnosticMapperTest {
             + "through those two, not through map")
     void theOtherTwoEntryPointsLocateAColumnToo() {
         Outcome.Diagnostic synthetic = DiagnosticMapper.mapSyntheticQuery(new RuleBase.BuildFailure(
-                "Unable to resolve ObjectType 'Persn'", "shell/query-1.drl", 3, null), 1, "Persn(age > 18)");
+                "Unable to resolve ObjectType 'Persn'", "shell/query-1.drl", 3, null, null),
+                1, "Persn(age > 18)");
         assertThat(synthetic.column()).isEqualTo(1);
 
         Snippet snippet = new Snippet.Rule(new SnippetId(4), "adult", "when Persn(age > 18)",
                 "src/main/resources/shell/snippet-4.drl", SnippetStatus.ACTIVE);
         Outcome.Diagnostic againstSnippet = DiagnosticMapper.mapAgainstSnippet(new RuleBase.BuildFailure(
-                "Unable to resolve ObjectType 'Persn'", "shell/snippet-4.drl", 2, null), 1, snippet);
+                "Unable to resolve ObjectType 'Persn'", "shell/snippet-4.drl", 2, null, 4), 1, snippet);
         assertThat(againstSnippet.column()).isEqualTo(6);
     }
 }

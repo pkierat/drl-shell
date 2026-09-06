@@ -334,9 +334,8 @@ public final class LocalEngine implements Engine {
         };
     }
 
-    private BuildFailure toBuildFailure(RuleBase.BuildFailure failure, int preambleLineCount) {
-        Integer snippetId = ruleBase.snippetIdFor(failure.path()).map(SnippetId::value).orElse(null);
-        return new BuildFailure(snippetId, failure.message(), failure.line() - preambleLineCount,
+    private static BuildFailure toBuildFailure(RuleBase.BuildFailure failure, int preambleLineCount) {
+        return new BuildFailure(failure.snippetId(), failure.message(), failure.line() - preambleLineCount,
                 failure.column());
     }
 

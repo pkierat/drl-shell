@@ -1634,7 +1634,7 @@ public final class Shell implements AutoCloseable {
             Map<SnippetId, Snippet> rewriteTargetsByNewId) {
         Set<String> dependents = new LinkedHashSet<>();
         for (RuleBase.BuildFailure failure : failures) {
-            ruleBase.snippetIdFor(failure.path())
+            snippetIdOf(failure)
                     .flatMap(id -> Optional.ofNullable(rewriteTargetsByNewId.get(id)).or(() -> snippetStore.byId(id)))
                     .ifPresent(dependent -> dependents.add(dependent.kind().label() + " \""
                             + dependent.definedName() + "\" (snippet " + dependent.id().value() + ")"));
@@ -1673,7 +1673,7 @@ public final class Shell implements AutoCloseable {
             Map<SnippetId, Snippet> rewriteTargetsByNewId, int declarePreambleLineCount, String verbatimSource) {
         List<Outcome.Diagnostic> diagnostics = failures.stream()
                 .map(failure -> {
-                    Optional<SnippetId> failureId = ruleBase.snippetIdFor(failure.path());
+                    Optional<SnippetId> failureId = snippetIdOf(failure);
                     if (failureId.isPresent() && failureId.get().equals(globalId)) {
                         return DiagnosticMapper.map(failure, declarePreambleLineCount, verbatimSource);
                     }
@@ -1755,7 +1755,7 @@ public final class Shell implements AutoCloseable {
     private Outcome.Diagnostic mapFailure(RuleBase.BuildFailure failure, String candidatePath,
             int preambleLineCount, String verbatimSource) {
         if (!failure.path().equals(candidatePath)) {
-            Optional<Snippet> owner = ruleBase.snippetIdFor(failure.path()).flatMap(snippetStore::byId);
+            Optional<Snippet> owner = snippetIdOf(failure).flatMap(snippetStore::byId);
             if (owner.isPresent()) {
                 Outcome.Diagnostic located = DiagnosticMapper.mapAgainstSnippet(
                         failure, preambleLineCountFor(owner.get().kind()), owner.get());
@@ -1766,6 +1766,15 @@ public final class Shell implements AutoCloseable {
             }
         }
         return DiagnosticMapper.map(failure, preambleLineCount, verbatimSource);
+    }
+
+    /**
+     * {@code failure}'s own snippet id, already resolved by {@code RuleBase} at construction
+     * (M16's own {@code T-7}) - never {@link RuleBase#snippetIdFor} against {@code failure.path()}
+     * again here, now that the failure already carries the answer.
+     */
+    private static Optional<SnippetId> snippetIdOf(RuleBase.BuildFailure failure) {
+        return Optional.ofNullable(failure.snippetId()).map(SnippetId::new);
     }
 
     /** The preamble policy {@link #declarePreamble}/{@link #rulePreamble} already apply, by kind. */

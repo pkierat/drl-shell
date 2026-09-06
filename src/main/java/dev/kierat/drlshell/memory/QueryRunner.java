@@ -369,7 +369,8 @@ public final class QueryRunner {
                 ? "evaluating this pattern overflowed the stack - check for a function that "
                         + "calls itself without a base case"
                 : withoutScaffolding(thrown.getMessage(), queryName, null, null);
-        return new RuleBase.BuildFailure(message == null ? thrown.getClass().getSimpleName() : message, path, 0, null);
+        return new RuleBase.BuildFailure(
+                message == null ? thrown.getClass().getSimpleName() : message, path, 0, null, null);
     }
 
     /**
@@ -384,7 +385,7 @@ public final class QueryRunner {
         return failures.stream()
                 .map(failure -> new RuleBase.BuildFailure(
                         withoutScaffolding(failure.message(), queryName, wrapped, expression),
-                        failure.path(), failure.line(), failure.column()))
+                        failure.path(), failure.line(), failure.column(), failure.snippetId()))
                 .toList();
     }
 

@@ -247,14 +247,19 @@ final class ClasspathCommand implements ShellCommand {
      */
     private List<Outcome.BrokenSnippet> brokenSnippets(List<RuleBase.BuildFailure> failures) {
         Map<String, List<String>> reasonsByPath = new LinkedHashMap<>();
+        // A failure's own snippetId, resolved once by RuleBase at construction (M16's own
+        // T-7) - never re-derived from the path here, since every failure sharing a path
+        // shares the same id.
+        Map<String, Integer> snippetIdByPath = new LinkedHashMap<>();
         for (RuleBase.BuildFailure failure : failures) {
             reasonsByPath.computeIfAbsent(failure.path(), path -> new ArrayList<>())
                     .add(failure.message());
+            snippetIdByPath.putIfAbsent(failure.path(), failure.snippetId());
         }
 
         List<Outcome.BrokenSnippet> broken = new ArrayList<>();
         reasonsByPath.forEach((path, reasons) -> {
-            Optional<SnippetId> id = ruleBase().snippetIdFor(path);
+            Optional<SnippetId> id = Optional.ofNullable(snippetIdByPath.get(path)).map(SnippetId::new);
             Optional<Snippet> snippet = id.flatMap(snippetStore::byId);
             broken.add(new Outcome.BrokenSnippet(
                     id.map(SnippetId::value).orElse(null),

@@ -494,7 +494,7 @@ public final class RuleBase implements AutoCloseable {
                 String message = e.getMessage() == null
                         ? internalErrorMessage
                         : internalErrorMessage + ": " + e.getMessage();
-                return List.of(new BuildFailure(message, "", 0, null));
+                return List.of(new BuildFailure(message, "", 0, null, null));
             }
         });
 
@@ -793,7 +793,8 @@ public final class RuleBase implements AutoCloseable {
                 LOG.debug("internal error compiling {}", paths.getLast(), e);
                 String baseMessage = "an internal error occurred compiling this snippet";
                 String message = e.getMessage() == null ? baseMessage : baseMessage + ": " + e.getMessage();
-                return new Attempt(List.of(new BuildFailure(message, paths.getLast(), 0, null)));
+                return new Attempt(List.of(
+                        new BuildFailure(message, paths.getLast(), 0, null, resolveSnippetId(paths.getLast()))));
             }
             List<BuildFailure> phase1Failures = toFailures(phase1.getMessages(Message.Level.ERROR));
             if (!phase1Failures.isEmpty()) {
@@ -814,7 +815,8 @@ public final class RuleBase implements AutoCloseable {
                 // ordinary build failure instead, which is what makes the existing rejection path
                 // run. Measured, not assumed.
                 LOG.debug("promotion of {} threw", paths.getLast(), e);
-                return new Attempt(List.of(new BuildFailure(promotionFailureMessage(e), paths.getLast(), 0, null)));
+                return new Attempt(List.of(new BuildFailure(promotionFailureMessage(e), paths.getLast(), 0, null,
+                        resolveSnippetId(paths.getLast()))));
             }
             List<BuildFailure> phase2Failures =
                     phase2 == null ? List.of() : toFailures(phase2.getMessages(Message.Level.ERROR));
@@ -898,7 +900,8 @@ public final class RuleBase implements AutoCloseable {
      */
     private List<BuildFailure> toFailures(List<Message> messages) {
         return messages.stream()
-                .map(m -> new BuildFailure(m.getText(), m.getPath(), m.getLine(), null))
+                .map(m -> new BuildFailure(m.getText(), m.getPath(), m.getLine(), null,
+                        resolveSnippetId(m.getPath())))
                 .toList();
     }
 
@@ -929,7 +932,7 @@ public final class RuleBase implements AutoCloseable {
         return Optional.of(new BuildFailure(
                 "cannot resolve supertype '" + supertype
                         + "': it is not a declared type and is not resolvable on the classpath",
-                path, line, column));
+                path, line, column, resolveSnippetId(path)));
     }
 
     // -------------------------------------------------------------------- the agenda-group scan
@@ -1090,11 +1093,24 @@ public final class RuleBase implements AutoCloseable {
      */
     public record HandleRemap(FactHandle oldHandle, FactHandle newHandle) {}
 
+    /** {@link #snippetIdFor}, unwrapped for {@link BuildFailure}'s own nullable field. */
+    private @Nullable Integer resolveSnippetId(String path) {
+        return snippetIdFor(path).map(SnippetId::value).orElse(null);
+    }
+
     /**
      * A build failure in the engine's own coordinates - not yet located in the user's text.
-     * {@code DiagnosticMapper} subtracts the preamble's line count and inverts {@code path}
-     * back to a {@code SnippetId} (via {@code ResourceNamer}) to produce a diagnostic the user
-     * can act on; this type deliberately does not attempt either translation.
+     * {@code DiagnosticMapper} still subtracts the preamble's line count to produce a diagnostic
+     * the user can act on, but never inverts {@code path} itself any more (M16's own {@code T-7}):
+     * {@code snippetId} is resolved once, here, at construction, via {@link #snippetIdFor} - the
+     * one place in the codebase that still names {@link ResourceNamer}, now that {@code T-5}
+     * moved it into this package. Every caller above the SPI reads {@code snippetId} directly.
+     *
+     * <p>{@code path} is kept alongside it rather than dropped, for the one caller that still
+     * needs the literal string: a failure naming a path this shell never wrote (an engine bug,
+     * never a real snippet's own) has no {@code snippetId} to report, and {@code ClasspathCommand
+     * .brokenSnippets} falls back to showing that raw path as the broken resource's own name
+     * instead of manufacturing one or dropping the failure.
      *
      * <p>{@code path} is read from {@code Message.getPath()} for an engine-reported failure -
      * accurate even when one incremental build touches several resources (a {@link #replace}
@@ -1106,6 +1122,7 @@ public final class RuleBase implements AutoCloseable {
      * carries {@code null}: {@code Message.getColumn()} always reports 0, so reporting it as
      * a real column would be inventing one.
      */
-    public record BuildFailure(String message, String path, int line, @Nullable Integer column) {
+    public record BuildFailure(String message, String path, int line, @Nullable Integer column,
+            @Nullable Integer snippetId) {
     }
 }
