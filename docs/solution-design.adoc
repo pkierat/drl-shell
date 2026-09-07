@@ -6,8 +6,8 @@
 :sectnumlevels: 3
 :icons: font
 :source-highlighter: rouge
-:revnumber: 1.39
-:revdate: 2026-09-04
+:revnumber: 1.40
+:revdate: 2026-09-07
 
 [abstract]
 --
@@ -27,6 +27,31 @@ running it - see <<constraints>>. Nothing in that section is inference.
 [cols="1,1,4",options="header"]
 |===
 | Version | Date | Change
+
+| 1.40 | 2026-09-07
+| **`US-42`/`US-43` ship: the shell can attach to a rule engine in another process** (`<<d27>>`,
+  M18's own twelve-task plan, `docs/tasks/M18/us-42-us-43.adoc`), against the fake connector
+  `Q-14` obliges - no real connector, no JDI machinery, both deliberately out of this milestone.
+  `ShellCommand` gains `requires()`/`needsLocalContent()`/`reducedWithoutLocalContent()`;
+  `CommandAvailability` turns them into `Available`/`Reduced`/`NeedsLocalContent`/
+  `UnsupportedPrimitives`, read by one gate above `Shell.execute`'s dispatch and by `/help`'s own
+  marking, never two independent judgments. `Shell` gains a construction path with an `Engine`
+  and no `RuleBase` (`ruleBase()` throws rather than returning `null`); every bare DRL construct
+  is refused before reaching the field, since `d-requires`'s gate cannot see a line that never
+  passes through `CommandRegistry`. The `Connector` SPI, `--connector`'s `ServiceLoader`
+  discovery over a child classloader (never `SessionClassLoader`), and `/connect` (handled in
+  `SessionRouter`, minting a session via `SessionRegistry.attach` exactly as `/session new`
+  does) are new; so is `d-mode` (the mode is data on the attachment, worded from `Connector.
+  supportedModes()`, never a second gate) and `d-stale` (`FactHandleRegistry` now remembers the
+  generation each `$N` was minted under, closing a real "an id is always paired with today's
+  generation and can never be stale" defect the M16 extraction had left as a stated placeholder
+  in `LocalEngine.fact`). Tab completion against an attachment reads a cache populated once at
+  `/connect` time, never calling the engine itself - proved against a fake `Engine` whose
+  `types()` sleeps 500ms, completion still returns in well under that. `mvn clean verify` green
+  under both engine profiles; 197 Cucumber scenarios, byte-for-byte unchanged, prove a
+  single-session shell's own behaviour is untouched. See `<<d27>>` for the full account,
+  including the four questions M18's own task plan left open (`X1`-`X4`) and why none of them
+  blocks acceptance.
 
 | 1.39 | 2026-09-04
 | **`US-50` ships: `/reset` drops a vanished or unreadable classpath entry instead of reaching
@@ -3837,6 +3862,145 @@ One consequence worth knowing: *a `/session` line is answered by the router and 
 history - Up-arrow does not recall it, and `/history` does not list it. That is exactly what
 script mode has done since `T-8`; making the router record its own lines would be new behaviour
 needing its own story (`P-1`).
+
+[#d27]
+=== D-27 A session attached to an engine the shell does not own is a `Shell` with an `Engine` and no rule base
+
+*Built by M18's own twelve-task plan (`docs/tasks/M18/us-42-us-43.adoc`), turning Epic G's
+acceptance (`US-42`, `US-43`) into shipped code, on top of `D-26`'s own `SessionRegistry`/
+`SessionRouter` seam.* Everything below is provable against the fake connector `Q-14` obliges
+this repository to ship (`dev.kierat.drlshell.fixtures.FakeConnector`, test-only);
+the JDI machinery that would attach to a real JVM is a separate module for a later milestone,
+deliberately not here.
+
+*`d-requires`: capability is declared by the command, computed from the engine, enforced once.*
+`ShellCommand` gained three self-declarations beside `scope()` - `requires()` (the `Primitive`s
+an engine must all support), `needsLocalContent()` (a `SnippetStore`/`RuleBase`/session
+classloader this shell itself built - `/classpath`, `/reset`, `/edit`, `/open`, plus `/list`,
+`/rules`, `/types`, `/drop`, `/query`, `/eval`, none of which M16 ever flipped onto the SPI), and
+`reducedWithoutLocalContent()` (still answers, under different rules - `/facts <pattern>` alone,
+for now). `CommandAvailability.evaluate` turns the three into one of four states - `Available`,
+`Reduced`, `NeedsLocalContent`, `UnsupportedPrimitives` - and `Shell.dispatch` is the *one* place
+above `ShellCommand#execute` that reads them: an unavailable command never runs, so `P-6` holds
+by construction, and its refusal names why, and - via `commandRegistry().all()` filtered by the
+identical evaluator - what else is available instead. `/help` (`HelpCommand`) reads the same
+evaluator to mark every command `AVAILABLE`/`REDUCED`/`UNAVAILABLE`, so a marking can never
+disagree with what the command would actually do; `--session` addressing needs no code of its
+own for "help can describe a session I am not currently addressing," since it already resolves
+to that session's own `Shell`, `CommandRegistry` and `HelpCommand` instance before `/help` runs.
+Eight commands (`insert`, `facts`, `fire`, `agenda`, `global`, `globals`, `delete`, `update`)
+declare `requires()` only; eleven declare `needsLocalContent()` (the ten named above plus
+`/list`, whose own eventual `SOURCE_OF`-gated shape is `X2`, still open); four (`help`, `history`,
+`!`, `set`) declare neither and are unconditionally available, `set`/`history`/`!` because they
+were already shell-scoped, `help` because reporting on every other command's availability cannot
+itself be a thing that is unavailable.
+
+*`d-mode`: the mode is data on the attachment, not a second gate.* `Connector.Mode` (`READ_ONLY`/
+`READ_WRITE`) is chosen at `/connect` time from `Connector.supportedModes()`; the connector
+enforces it by what its own `Engine` answers `supports()` for, so the gate above needs no notion
+of mode to refuse a write correctly. `CommandAvailability.ModeContext` (mode chosen, modes the
+connector offers) is carried on `Shell` purely to *word* the refusal: when every missing
+primitive in an `UnsupportedPrimitives` result is one of the eight write primitives
+(`Engine`'s own Javadoc list plus `FIRE_AGENDA_GROUP`) and the attachment is read-only, the
+reason names reconnecting in read-write where the connector offers it, or says plainly that this
+connector never offers it at all - never for a mixed read/write refusal, which falls back to the
+plain listing rather than a half-true claim. `--force` keeps its pre-existing, unrelated local
+meaning (skipping a confirmation about losing facts, `D-21`) and is not, and cannot become, a way
+out of a read-only attachment - the two paths never touch.
+
+*`D-attached`: `Shell` gains a construction path with an `Engine` and no `RuleBase`.*
+`Shell(ShellContext, Engine[, ModeContext])`, package-private, minted only by
+`SessionRegistry.attach` - `ruleBase` stays `null`. `ruleBase()` throws `IllegalStateException`
+rather than returning it, naming the `d-requires` gate as what should have prevented the call;
+`hasLocalContent()` answers `ruleBase != null` directly, no second, independently-set flag to
+drift from it. Every bare DRL construct (`declare`/`rule`/`query`/`function`/`import`/`global`)
+bypasses `CommandRegistry` entirely on the way to `Shell.submit` - `d-requires`'s gate cannot see
+it - so `submit` itself refuses with `Outcome.Rejected` the instant `ruleBase` is `null`, before
+any of its six branches can reach the field. `Shell.close()`/`haltFiring()` both go null-safe:
+closing calls `engine.close()` unconditionally (a new `default void close() {}` primitive,
+declining like every other, guarded through `GuardedEngine` the same way every other primitive
+is) alongside `ruleBase.close()` only when non-null; halting a fire is a no-op with nothing local
+to halt.
+
+*The `Connector` SPI (`drlshell-spi`) and its discovery (`dev.kierat.drlshell.
+connector.ConnectorDiscovery`, `drlshell-cli`).* `Connector` declares `name()`,
+`supportedModes()` and `attach(String address, Mode mode)`, answering a sealed `AttachResult` -
+`Attached(Engine, Mode)` or `Refused(String reason)`, the one vocabulary that also carries `US-
+42`'s fifth scenario (a service with more than one user) and its seventh (a mode the connector
+does not offer), both ordinary refusals, nothing new. `--connector <path>` builds a child
+`URLClassLoader` - parented at this shell's own loader, *never* `SessionClassLoader` (`Q-12`,
+`C-18`: `/classpath add` is not the plugin mechanism) - and drives `ServiceLoader.load(Connector.
+class, loader)`'s iterator by hand, catching `ServiceConfigurationError` *per element* rather
+than around one `forEach`, so one bad provider on the path never stops discovery of the rest
+(`Q-7`'s third guard). Discovered connectors are registered into `ShellContext` - a fifth field,
+alongside `Q-19`'s own four, justified the identical way: discovered once at startup, reachable
+by `/connect` from whichever session happens to be current, untouched by `replaceRuleBase`/
+`resetSession`. `ShadedJarIT` gained a case compiling a fixture connector into a directory at
+test time and pointing `--connector` at it through the real packaged jar, per `Q-12`'s own
+decision that the shaded jar keeps its `java -jar` launch.
+
+*`/connect <address> --mode read-only|read-write [--alias <name>] [--connector <name>]`,
+handled in `SessionRouter`, never as a `ShellCommand`* - the identical reason `/session` is not
+one (`D-26`): minting a session needs the registry, which no single `Shell` is ever handed
+(`D-7`). An `--alias` is validated against `D-4`'s own grammar *before* `Connector.attach` is
+ever called, so a doomed alias never spends a real attach attempt (`US-42`'s fourth scenario -
+"no connection was opened"); `SessionRegistry.attach` mirrors `create` exactly (never moves the
+current target - attaching adds a session, `Q-19`'s amended answer) and validates the alias
+again, on principle, rather than trusting a check performed once elsewhere never to drift.
+`Outcome.Attached` reports the connector's name, the address, and the mode plainly - satisfying
+`US-42`'s sixth scenario ("an attachment that can only be read-only says so") as a consequence of
+its own existing wording, with no separate mechanism.
+
+*`d-stale`: a `$N` remembers the generation it was minted under.* `FactHandleRegistry` gained a
+second map, `id -> generation`, populated by `assign` and read by the new `generationOf(String)`;
+`bumpGeneration()`/`currentGeneration()` replace `LocalEngine`'s own private counter outright (one
+source of truth, not two kept in lockstep by discipline). The four sites that used to mint a
+`FactRef` from `engine.engineGeneration()` read fresh - `FactsCommand.snapshotOf`,
+`DeleteCommand`'s explicit-id loop and its own `snapshotOf`, `UpdateCommand.updateOne` - now ask
+the registry for *that id's own* generation, falling back to today's only when the registry has
+never heard of the id at all (a genuinely unknown id, not a stale one). `LocalEngine.fact`/
+`update`/`delete` all now call a shared `requireCurrentGeneration` guard first, throwing the new
+`EngineStaleReferenceException` (`Q-7`'s guarded-call family, alongside `EngineRefusedException`/
+`EngineUnavailableException`/`IncompatibleEngineException`) on a mismatch; `Shell.execute` maps
+it to `Outcome.StaleReference`, never `Outcome.InternalError`. `bumpGeneration` is called by
+`LocalEngine` immediately before `FactHandleRegistry.remapAfterEngineReplacement` on *every*
+genuine live-session swap - `install`'s own agenda-group path, and (found while wiring this
+in - previously ungenerationed at all) `remove`'s identical path - so a remapped id is tagged
+with the generation it survives into and an orphaned one (already retracted before the swap,
+`remapAfterEngineReplacement`'s own documented gap) keeps the generation it had, which is what a
+later lookup compares against. `reset()` clears the generation map alongside the id map but does
+*not* bump: nothing in this shell ever holds a `FactRef` across commands to compare against, so a
+bump there would be unobservable by construction, not merely untested.
+
+*`T-9`'s two connector-earned refusals need no new mechanism beyond what already exists.* "More
+than one user" is an ordinary `Connector.AttachResult.Refused` - `/connect` was already generic
+over the reason text. A service too idle to reach a quiescent instant within its own bound
+(`Q-10`'s new obligation - the bound is the connector's own business, never the shell's) is the
+new `EngineIdleException`, guarded and mapped to `Outcome.EngineIdle` the identical way `d-stale`
+added `EngineStaleReferenceException` beside it - a fourth member of the same family, not a
+fourth mechanism.
+
+*`T-11`: completion caches, never calls in.* `Shell.completionTypesSnapshot()` (a `List<
+TypeDescriptor>`, empty for a local session) is populated exactly once, by `SessionRouter.
+handleConnect` immediately after a successful attach - never by `ShellCompleter`, which is what
+makes "completion never makes a round trip" (`US-33`, `US-42`) true by construction: nothing in
+the completion path can reach `Engine` at all. `ShellCompleter.completeTypeName`/
+`completeFieldName` branch on `hasLocalContent()`, reading the cache for an attachment and
+`ruleBaseInspector()` live for a local session, byte-identical to before this decision;
+`completeClasspathEntries`/`completeRuleNames`/`completeAgendaGroupNames` degrade to no
+candidates for an attachment rather than reaching a `ruleBase()` that would throw - a real,
+previously-unexercised crash this decision's own work surfaced and closed, not something `D-
+attached` alone would have caught.
+
+*What `docs/tasks/M18/us-42-us-43.adoc`'s own twelve tasks left open, by its own X-numbers:*
+whether `/insert`'s value expression is ever evaluated against an attachment's own classes
+(`X1` - unreached, since no story in this milestone submits a write expression against a
+connector that also supports `INSERT` end to end); whether an attached session ever gets its own
+`SnippetStore` (`X2` - assumed no, `/list` stays `needsLocalContent()` until a story says
+otherwise); what `/reset` means remotely (`X3` - assumed refused, on `/classpath`'s own footing);
+and what distinguishes a closed attachment from a merely dropped connection (`X4` - `SessionRegistry.
+close` already releases via `Shell.close()`/`Engine.close()` uniformly; nothing in this milestone
+needed the distinction). None of the four blocks `US-42`/`US-43`'s own acceptance.
 
 == Design Patterns
 

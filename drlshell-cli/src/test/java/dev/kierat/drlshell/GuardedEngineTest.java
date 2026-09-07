@@ -1,0 +1,69 @@
+package dev.kierat.drlshell;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.util.List;
+import java.util.Optional;
+
+import org.junit.jupiter.api.Test;
+
+import dev.kierat.drlshell.spi.Engine;
+import dev.kierat.drlshell.spi.IncompatibleEngineException;
+import dev.kierat.drlshell.spi.Primitive;
+import dev.kierat.drlshell.spi.TypeDescriptor;
+
+/**
+ * {@code Q-7}'s guarded call site: a connector built against a stale shape of {@link Engine}
+ * fails a primitive call with a raw {@link AbstractMethodError} or {@link NoSuchMethodError} -
+ * simulated here directly, since provoking the JVM into actually raising either from a real
+ * classloader mismatch is not something a unit test can stage - and {@link GuardedEngine} must
+ * turn either into {@link IncompatibleEngineException} rather than let it escape as itself.
+ */
+class GuardedEngineTest {
+
+    @Test
+    void anAbstractMethodErrorFromThePrimitiveBecomesIncompatibleEngineException() {
+        Engine delegate = new Engine() {
+            @Override
+            public List<TypeDescriptor> types() {
+                throw new AbstractMethodError("Engine.types()Ljava/util/List; not found");
+            }
+        };
+        Engine guarded = new GuardedEngine(delegate);
+
+        assertThatThrownBy(guarded::types)
+                .isInstanceOf(IncompatibleEngineException.class)
+                .hasMessageContaining("types")
+                .hasCauseInstanceOf(AbstractMethodError.class);
+    }
+
+    @Test
+    void aNoSuchMethodErrorFromThePrimitiveBecomesIncompatibleEngineException() {
+        Engine delegate = new Engine() {
+            @Override
+            public boolean supports(Primitive primitive) {
+                throw new NoSuchMethodError("Engine.supports(...)Z not found");
+            }
+        };
+        Engine guarded = new GuardedEngine(delegate);
+
+        assertThatThrownBy(() -> guarded.supports(Primitive.TYPES))
+                .isInstanceOf(IncompatibleEngineException.class)
+                .hasMessageContaining("supports")
+                .hasCauseInstanceOf(NoSuchMethodError.class);
+    }
+
+    @Test
+    void aPrimitiveThatWorksIsUnaffectedByTheGuard() {
+        Engine delegate = new Engine() {
+            @Override
+            public Optional<Description> describe() {
+                return Optional.of(new Description("fake", 7L));
+            }
+        };
+        Engine guarded = new GuardedEngine(delegate);
+
+        assertThat(guarded.describe()).contains(new Engine.Description("fake", 7L));
+    }
+}

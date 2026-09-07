@@ -2,6 +2,7 @@ package dev.kierat.drlshell.command;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Supplier;
 
 import org.jspecify.annotations.Nullable;
@@ -14,6 +15,7 @@ import dev.kierat.drlshell.memory.FactHandleRegistry;
 import dev.kierat.drlshell.spi.Engine;
 import dev.kierat.drlshell.spi.FactRef;
 import dev.kierat.drlshell.spi.FactSnapshot;
+import dev.kierat.drlshell.spi.Primitive;
 
 /**
  * {@code /facts [<TypeName> | $N | <pattern>]}: reads working memory back, in four shapes -
@@ -39,12 +41,14 @@ final class FactsCommand implements ShellCommand {
     // RuleBase itself and resolves its session inline.
     private final Supplier<RuleBase> ruleBaseSupplier;
     private final Supplier<RuleBase.Preamble> preambleSupplier;
+    private final Supplier<Boolean> hasLocalContent;
 
     FactsCommand(Shell shell) {
         this.engine = shell.engine();
         this.factHandleRegistry = shell.factHandleRegistry();
         this.ruleBaseSupplier = shell::ruleBase;
         this.preambleSupplier = shell::rulePreamble;
+        this.hasLocalContent = shell::hasLocalContent;
     }
 
     @Override
@@ -73,6 +77,16 @@ final class FactsCommand implements ShellCommand {
     }
 
     @Override
+    public Set<Primitive> requires() {
+        return Set.of(Primitive.TYPES, Primitive.FACTS, Primitive.FACT);
+    }
+
+    @Override
+    public boolean reducedWithoutLocalContent() {
+        return true;
+    }
+
+    @Override
     public Outcome execute(String arguments) {
         String trimmed = arguments.strip();
         if (trimmed.isEmpty()) {
@@ -82,7 +96,7 @@ final class FactsCommand implements ShellCommand {
             return inspect(trimmed);
         }
         if (trimmed.contains("(")) {
-            return listByPattern(trimmed);
+            return hasLocalContent.get() ? listByPattern(trimmed) : listByReducedPattern(trimmed);
         }
         // A declared type is not the only kind of fact working memory can hold: /insert takes
         // any Java expression, and the listing above filters by a fact's runtime simple name
@@ -119,6 +133,30 @@ final class FactsCommand implements ShellCommand {
         };
     }
 
+    /**
+     * {@code T-5} of {@code docs/tasks/M18/us-42-us-43.adoc}, {@code Q-3}'s own decision: with no
+     * local rule base to build a transient query against, the pattern is filtered here, over
+     * {@link Engine#facts}'s own enumeration - one type, {@code AND}-only field constraints, no
+     * joins, no {@code eval}, no bound variables, this shell's own coercion
+     * ({@link ReducedPatternFilter}). The answer says so, naming what the filter cannot do
+     * ({@code US-43}'s second scenario) - never silently indistinguishable from the full-DRL
+     * answer {@link #listByPattern} gives when local content exists.
+     */
+    private Outcome listByReducedPattern(String pattern) {
+        ReducedPatternFilter.Parsed parsed = ReducedPatternFilter.parse(pattern);
+        if (parsed instanceof ReducedPatternFilter.Parsed.Invalid(var message)) {
+            return FactAddressing.invalid(message, pattern);
+        }
+        ReducedPatternFilter.Parsed.Ok ok = (ReducedPatternFilter.Parsed.Ok) parsed;
+        List<Outcome.FactRow> rows = engine.facts(ok.typeName()).stream()
+                .filter(snapshot -> ReducedPatternFilter.matches(snapshot, ok.constraints()))
+                .map(FactsCommand::toFactRow)
+                .toList();
+        return new Outcome.FactsListed(rows, Optional.of("matched here, by this shell, not by the "
+                + "engine - no joins, no eval, no bound variables, and this shell's own coercion, "
+                + "never DRL's"));
+    }
+
     private Outcome listAll(@Nullable String typeFilter) {
         List<Outcome.FactRow> rows = engine.facts(typeFilter).stream().map(FactsCommand::toFactRow).toList();
         return new Outcome.FactsListed(rows);
@@ -136,9 +174,16 @@ final class FactsCommand implements ShellCommand {
         return new Outcome.FactInspected(snapshot.get().ref().id(), snapshot.get().typeName(), fields);
     }
 
-    /** {@code $N}'s numeric suffix, resolved against the engine's current session generation. */
+    /**
+     * {@code $N}'s numeric suffix, resolved with the generation <em>this id</em> was minted
+     * under - {@code T-10}'s own fix: reading {@code engine.engineGeneration()} fresh here would
+     * always match today's generation by construction, and a stale reference could never be
+     * told apart from an ordinary unknown one ({@code US-42}'s last scenario). A live,
+     * just-matched id (the pattern path this method also serves) is always tagged with the
+     * current generation anyway, so this is never a behavior change for it.
+     */
     private Optional<FactSnapshot> snapshotOf(int id) {
-        long generation = engine.engineGeneration().orElse(0);
+        long generation = factHandleRegistry.generationOf("$" + id).orElse(engine.engineGeneration().orElse(0));
         return engine.fact(new FactRef(id, generation));
     }
 

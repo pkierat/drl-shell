@@ -11,6 +11,7 @@ import org.jspecify.annotations.Nullable;
 
 import dev.kierat.drlshell.Outcome;
 import dev.kierat.drlshell.SessionId;
+import dev.kierat.drlshell.spi.Connector;
 
 /**
  * Turns an {@link Outcome} into the text a terminal shows, and nothing else: no stream is
@@ -66,6 +67,26 @@ public final class TextRenderer {
             // The execute path's own backstop - always rendered, never suppressed, the same
             // treatment every other failure-shaped outcome gets.
             case Outcome.InternalError error -> Optional.of(internalError(error, options));
+            // An error, never suppressed by --quiet - a process boundary failing is exactly as
+            // real as a rejected submission (Q-7, US-42's "a dropped connection is reported,
+            // not swallowed").
+            case Outcome.EngineUnavailable unavailable ->
+                    Optional.of(asError("the engine could not be reached - " + unavailable.message(), options));
+            case Outcome.IncompatibleEngine incompatible -> Optional.of(asError(
+                    "this connector was built for a different version of the shell - " + incompatible.message(),
+                    options));
+            // An error, never suppressed - a real, bounded wait that still failed, not the
+            // command hanging and not an internal error (Q-10, US-42's eighth scenario).
+            case Outcome.EngineIdle idle -> Optional.of(asError(
+                    "the service is idle - " + idle.message(), options));
+            // An error, never suppressed - C-21 locally, "the server restarted" remotely, the
+            // same failure reported the same way, never as an ordinary retracted fact.
+            case Outcome.StaleReference stale -> Optional.of(asError(stale.message(), options));
+            // Not an error (US-43: "unsupported is a first-class answer, not an error") - never
+            // suppressed by --quiet all the same, since the command the author typed did not
+            // run and they must be told so. Deliberately never routed through confirmation(),
+            // which --quiet would silence.
+            case Outcome.CommandUnavailable unavailable -> Optional.of(commandUnavailable(unavailable, options));
             case Outcome.NoOp(var explanation) -> confirmation(options, asWarning(explanation, options));
             case Outcome.TypeRedefined redefined -> confirmation(options, typeRedefined(redefined));
             // An error, never suppressed by --quiet - the same discipline every other
@@ -234,6 +255,10 @@ public final class TextRenderer {
             // An error, never suppressed - the address was refused, not silently dropped.
             case Outcome.CommandNotSessionScoped notScoped -> Optional.of(asError(
                     "/" + notScoped.commandName() + " is not addressed to a session", options));
+            case Outcome.Attached attached -> confirmation(options, attached(attached));
+            // An error, never suppressed - the connector declined, nothing was attached.
+            case Outcome.ConnectRefused refused -> Optional.of(asError(
+                    refused.connectorName() + " refused - " + refused.reason(), options));
         };
     }
 
@@ -297,8 +322,9 @@ public final class TextRenderer {
      * nothing to disclose as truncated.
      */
     private static String factsListed(Outcome.FactsListed listed) {
+        String reducedSuffix = listed.reducedNote().map(note -> " (" + note + ")").orElse("");
         if (listed.rows().isEmpty()) {
-            return "no facts";
+            return "no facts" + reducedSuffix;
         }
 
         List<String> ids = new ArrayList<>(List.of("id"));
@@ -320,7 +346,7 @@ public final class TextRenderer {
                     .append(facts.get(i))
                     .append('\n');
         }
-        text.append(listed.rows().size()).append(" fact(s)");
+        text.append(listed.rows().size()).append(" fact(s)").append(reducedSuffix);
         return text.toString();
     }
 
@@ -380,7 +406,8 @@ public final class TextRenderer {
             text.append(topic.getKey()).append('\n');
             for (Outcome.CommandSummary command : commands) {
                 text.append("  ").append(padRight(command.syntax(), syntaxWidth))
-                        .append(command.help()).append('\n');
+                        .append(command.help()).append(availabilitySuffix(command.availability(),
+                                command.unavailableReason())).append('\n');
             }
         }
         return text.substring(0, text.length() - 1);
@@ -392,8 +419,24 @@ public final class TextRenderer {
      */
     private static String commandDetailed(Outcome.CommandDetailed detailed) {
         return detailed.syntax() + '\n'
-                + "  " + detailed.help() + '\n'
+                + "  " + detailed.help() + availabilitySuffix(detailed.availability(), detailed.unavailableReason())
+                + '\n'
                 + "  Example: " + detailed.example();
+    }
+
+    /**
+     * Empty for {@link Outcome.CommandAvailabilityMark#AVAILABLE} - the identical text {@code
+     * 1.1.0} rendered, on a session with nothing to mark ({@code T-4}'s own "byte-identical"
+     * requirement). {@code REDUCED} is declared in the enum ahead of any command that can
+     * produce it ({@code T-5}), and rendered here the moment one does.
+     */
+    private static String availabilitySuffix(Outcome.CommandAvailabilityMark availability,
+            Optional<String> unavailableReason) {
+        return switch (availability) {
+            case AVAILABLE -> "";
+            case REDUCED -> " (reduced - " + unavailableReason.orElse("") + ")";
+            case UNAVAILABLE -> " (unavailable - " + unavailableReason.orElse("") + ")";
+        };
     }
 
     /**
@@ -879,6 +922,17 @@ public final class TextRenderer {
 
     private static String sessionCreated(Outcome.SessionCreated created) {
         return "created " + sessionLabel(created.id(), created.alias(), false);
+    }
+
+    /**
+     * {@code /connect}: what it attached to and in which mode ({@code US-42}'s first scenario),
+     * and which session - {@code sessionLabel}'s own id/alias rendering, {@code sessionCreated}'s
+     * own register, since attaching mints a session exactly the way {@code /session new} does.
+     */
+    private static String attached(Outcome.Attached attached) {
+        String mode = attached.mode() == Connector.Mode.READ_ONLY ? "read-only" : "read-write";
+        return "attached " + sessionLabel(attached.id(), attached.alias(), false)
+                + " to " + attached.connectorName() + " (" + attached.address() + "), " + mode;
     }
 
     /**
@@ -1414,6 +1468,18 @@ public final class TextRenderer {
      * a fire failure - never claims anything about working-memory state, since an exception
      * escaping mid-operation can leave that in whatever state its own throw site left it in.
      */
+    private static String commandUnavailable(Outcome.CommandUnavailable unavailable, Options options) {
+        StringBuilder text = new StringBuilder("/" + unavailable.commandName() + " is not available here - "
+                + unavailable.reason() + ".");
+        unavailable.sessionAlias().or(() -> unavailable.session().map(Object::toString))
+                .ifPresent(name -> text.append(" (session ").append(name).append(')'));
+        text.append(unavailable.availableInstead().isEmpty()
+                ? " Nothing else is available on this session either."
+                : " Available instead: " + String.join(", ", unavailable.availableInstead().stream()
+                        .map(name -> "/" + name).toList()) + ".");
+        return colorize(YELLOW, "Unavailable: " + text, options);
+    }
+
     private static String internalError(Outcome.InternalError error, Options options) {
         String header = "Error: an internal error occurred processing: " + error.input()
                 + " (" + error.cause().getClass().getSimpleName() + ": " + error.cause().getMessage()

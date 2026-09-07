@@ -5,7 +5,9 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
+import dev.kierat.drlshell.command.CommandAvailability;
 import dev.kierat.drlshell.command.ShellCommand;
+import dev.kierat.drlshell.spi.Connector;
 
 /**
  * The seam above {@link Shell#execute} {@code Q-19}'s {@code D-1} obliges: {@code /session} is
@@ -50,9 +52,13 @@ public final class SessionRouter implements AutoCloseable {
     }
 
     public Optional<Outcome> execute(String line) {
-        Optional<String> arguments = sessionArguments(line);
-        if (arguments.isPresent()) {
-            return Optional.of(handleSession(arguments.get()));
+        Optional<String> sessionArgs = sessionArguments(line);
+        if (sessionArgs.isPresent()) {
+            return Optional.of(handleSession(sessionArgs.get()));
+        }
+        Optional<String> connectArgs = connectArguments(line);
+        if (connectArgs.isPresent()) {
+            return Optional.of(handleConnect(connectArgs.get()));
         }
         return executeAddressed(line);
     }
@@ -67,7 +73,7 @@ public final class SessionRouter implements AutoCloseable {
     private Optional<Outcome> executeAddressed(String line) {
         String stripped = line.strip();
         if (!stripped.startsWith("/")) {
-            return registry.currentShell().execute(line);
+            return viaCurrent(line);
         }
         int firstSpace = stripped.indexOf(' ');
         String commandToken = firstSpace < 0 ? stripped : stripped.substring(0, firstSpace);
@@ -75,13 +81,13 @@ public final class SessionRouter implements AutoCloseable {
 
         if (rest.equals("--") || rest.startsWith("-- ")
                 || !(rest.equals(SESSION_FLAG) || rest.startsWith(SESSION_FLAG + " "))) {
-            return registry.currentShell().execute(line);
+            return viaCurrent(line);
         }
         String afterFlag = rest.length() == SESSION_FLAG.length()
                 ? "" : rest.substring(SESSION_FLAG.length() + 1).stripLeading();
         if (afterFlag.isEmpty()) {
             // "--session" with nothing after it names no address - left for the command itself.
-            return registry.currentShell().execute(line);
+            return viaCurrent(line);
         }
         String[] afterFlagParts = afterFlag.split("\\s+", 2);
         String token = afterFlagParts[0];
@@ -107,7 +113,25 @@ public final class SessionRouter implements AutoCloseable {
         if (target.historyEntries().size() > before) {
             registry.context().historyStore().replaceLastText(line);
         }
-        return result;
+        return attributeSession(result, id.get());
+    }
+
+    /** No {@code --session} address in {@code line} - forwarded to whichever session is current. */
+    private Optional<Outcome> viaCurrent(String line) {
+        return attributeSession(registry.currentShell().execute(line), registry.current());
+    }
+
+    /**
+     * {@code US-43}'s fifth scenario: once more than one session is live, a reduced or refused
+     * answer names which one it came from. {@code Shell} never knows this about itself ({@code
+     * Q-19}'s {@code D-1}), so this is the one place it is filled in - by {@code instanceof}
+     * against {@link Outcome.SessionAttributable}, the outcome's own declaration, never a switch
+     * over every {@code Outcome} case naming the ones that qualify (the identical defect shape
+     * {@code ScriptRunner}'s own note in {@code CLAUDE.md} already names). A one-session shell's
+     * wording is untouched: this is a no-op whenever {@link SessionRegistry#size()} is 1.
+     */
+    private Optional<Outcome> attributeSession(Optional<Outcome> result, SessionId id) {
+        return CommandUnavailableAttribution.attribute(result, registry.size(), id, registry.aliasOf(id));
     }
 
     /** Empty unless {@code line}'s own first token, stripped, is exactly {@code /session}. */
@@ -118,6 +142,22 @@ public final class SessionRouter implements AutoCloseable {
         }
         if (stripped.startsWith("/session ")) {
             return Optional.of(stripped.substring("/session ".length()).strip());
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * {@code /connect} recognized the same way {@code /session} is - above {@link Shell#execute},
+     * because attaching mints a session and only {@link SessionRegistry} can do that ({@code
+     * D-attached}, T-7, M18). Unlike {@code /session}, {@code /connect} takes no bare form: an
+     * address is always required, so {@code "/connect"} alone falls through to {@link
+     * #executeAddressed} and reaches {@code Shell} as an unknown command - naming that plainly
+     * ("usage: ...") is this method's own job, not a silent no-op.
+     */
+    private static Optional<String> connectArguments(String line) {
+        String stripped = line.strip();
+        if (stripped.startsWith("/connect ")) {
+            return Optional.of(stripped.substring("/connect ".length()).strip());
         }
         return Optional.empty();
     }
@@ -159,6 +199,103 @@ public final class SessionRouter implements AutoCloseable {
                     new Outcome.SessionCreated(created.id(), registry.aliasOf(created.id()));
             case SessionRegistry.CreateResult.Refused refused -> new Outcome.SessionAliasRefused(refused.reason());
         };
+    }
+
+    private static final String USAGE_CONNECT =
+            "usage: /connect <address> --mode read-only|read-write [--alias <name>] [--connector <name>]";
+
+    /**
+     * {@code T-7}, {@code US-42}'s first four scenarios. The alias, when given, is validated
+     * before {@link Connector#attach} is ever called ({@code US-42}'s fourth scenario: "no
+     * connection was opened") - {@link SessionRegistry#attach} validates it again, which is
+     * harmless and keeps that method the single source of truth for the grammar, but this
+     * earlier check is what keeps a doomed alias from spending a real attach attempt first.
+     */
+    private Outcome handleConnect(String arguments) {
+        String[] tokens = arguments.isBlank() ? new String[0] : arguments.split("\\s+");
+        if (tokens.length == 0) {
+            return new Outcome.NoOp(USAGE_CONNECT);
+        }
+        String address = tokens[0];
+        String modeToken = null;
+        String alias = null;
+        String connectorName = null;
+        for (int i = 1; i < tokens.length; i++) {
+            String flag = tokens[i];
+            boolean hasValue = i + 1 < tokens.length;
+            if (flag.equals("--mode") && hasValue) {
+                modeToken = tokens[++i];
+            } else if (flag.equals("--alias") && hasValue) {
+                alias = tokens[++i];
+            } else if (flag.equals("--connector") && hasValue) {
+                connectorName = tokens[++i];
+            } else {
+                return new Outcome.NoOp(USAGE_CONNECT);
+            }
+        }
+        if (modeToken == null) {
+            return new Outcome.NoOp("/connect requires --mode read-only|read-write - "
+                    + "Q-8's own decision: the mode is chosen when the connection is made");
+        }
+        Connector.Mode mode = switch (modeToken) {
+            case "read-only" -> Connector.Mode.READ_ONLY;
+            case "read-write" -> Connector.Mode.READ_WRITE;
+            default -> null;
+        };
+        if (mode == null) {
+            return new Outcome.NoOp("--mode must be read-only or read-write, not '" + modeToken + "'");
+        }
+        if (alias != null) {
+            SessionRegistry.AliasResult validated = registry.validateAlias(alias);
+            if (validated instanceof SessionRegistry.AliasResult.Refused refused) {
+                return new Outcome.SessionAliasRefused(refused.reason());
+            }
+        }
+
+        List<Connector> discovered = registry.context().connectors();
+        Connector connector;
+        if (connectorName != null) {
+            Optional<Connector> found = registry.context().connector(connectorName);
+            if (found.isEmpty()) {
+                return new Outcome.NoOp("no connector named '" + connectorName + "' - discovered: "
+                        + names(discovered));
+            }
+            connector = found.get();
+        } else if (discovered.size() == 1) {
+            connector = discovered.get(0);
+        } else if (discovered.isEmpty()) {
+            return new Outcome.NoOp("no connector discovered - pass --connector <path> at startup");
+        } else {
+            return new Outcome.NoOp("more than one connector discovered - name one with "
+                    + "--connector: " + names(discovered));
+        }
+
+        Connector.AttachResult attachResult = connector.attach(address, mode);
+        return switch (attachResult) {
+            case Connector.AttachResult.Refused(var reason) -> new Outcome.ConnectRefused(connector.name(), reason);
+            case Connector.AttachResult.Attached(var engine, var attachedMode) -> {
+                var modeContext = new CommandAvailability.ModeContext(
+                        Optional.of(attachedMode), connector.supportedModes());
+                SessionRegistry.CreateResult created =
+                        registry.attach(Optional.ofNullable(alias), engine, modeContext);
+                yield switch (created) {
+                    case SessionRegistry.CreateResult.Created c -> {
+                        // T-11: once, here, at attach time - never from ShellCompleter itself.
+                        registry.shellOf(c.id()).orElseThrow().refreshCompletionSnapshot();
+                        yield new Outcome.Attached(
+                                c.id(), registry.aliasOf(c.id()), connector.name(), address, attachedMode);
+                    }
+                    // Unreachable in practice - the alias was already validated above - but
+                    // SessionRegistry.attach's own signature can still refuse, and a caller must
+                    // not assume a check performed twice can never disagree with itself.
+                    case SessionRegistry.CreateResult.Refused r -> new Outcome.SessionAliasRefused(r.reason());
+                };
+            }
+        };
+    }
+
+    private static String names(List<Connector> connectors) {
+        return connectors.isEmpty() ? "(none)" : String.join(", ", connectors.stream().map(Connector::name).toList());
     }
 
     private Outcome close(String rest) {

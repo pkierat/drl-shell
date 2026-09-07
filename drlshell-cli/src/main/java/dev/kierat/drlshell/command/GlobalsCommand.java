@@ -11,6 +11,7 @@ import dev.kierat.drlshell.definitions.SnippetKind;
 import dev.kierat.drlshell.definitions.SnippetStore;
 import dev.kierat.drlshell.spi.Engine;
 import dev.kierat.drlshell.spi.GlobalDescriptor;
+import dev.kierat.drlshell.spi.Primitive;
 
 /**
  * {@code /globals}: every declared global, with its type and current value.
@@ -61,6 +62,11 @@ final class GlobalsCommand implements ShellCommand {
     @Override
     public String example() {
         return "/globals";
+    }
+
+    @Override
+    public Set<Primitive> requires() {
+        return Set.of(Primitive.GLOBALS);
     }
 
     @Override

@@ -49,6 +49,11 @@ final class ResetCommand implements ShellCommand {
     }
 
     @Override
+    public boolean needsLocalContent() {
+        return true;
+    }
+
+    @Override
     public Outcome execute(String arguments) {
         String trimmed = arguments.strip();
         if (trimmed.isEmpty()) {

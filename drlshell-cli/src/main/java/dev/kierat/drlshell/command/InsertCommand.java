@@ -1,6 +1,7 @@
 package dev.kierat.drlshell.command;
 
 import java.util.List;
+import java.util.Set;
 
 import dev.kierat.drlshell.Outcome;
 import dev.kierat.drlshell.Shell;
@@ -9,6 +10,7 @@ import dev.kierat.drlshell.memory.FactConstructionResult;
 import dev.kierat.drlshell.memory.ValueText;
 import dev.kierat.drlshell.spi.Engine;
 import dev.kierat.drlshell.spi.FactSnapshot;
+import dev.kierat.drlshell.spi.Primitive;
 
 /**
  * {@code /insert <value>[; <value>]}.
@@ -60,6 +62,11 @@ final class InsertCommand implements ShellCommand {
     @Override
     public String example() {
         return "/insert Person(name = \"Ann\", age = 30)";
+    }
+
+    @Override
+    public Set<Primitive> requires() {
+        return Set.of(Primitive.INSERT);
     }
 
     @Override

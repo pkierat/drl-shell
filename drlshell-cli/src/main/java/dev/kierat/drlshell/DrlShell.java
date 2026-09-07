@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.concurrent.Callable;
+import java.util.stream.Collectors;
 
 import org.jline.reader.Completer;
 import org.jline.reader.LineReader;
@@ -21,7 +22,9 @@ import picocli.CommandLine;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 
+import dev.kierat.drlshell.connector.ConnectorDiscovery;
 import dev.kierat.drlshell.render.TextRenderer;
+import dev.kierat.drlshell.spi.Connector;
 
 /**
  * Entry point of DRLShell.
@@ -56,6 +59,20 @@ public final class DrlShell implements Callable<Integer> {
     @Option(names = "--classpath", paramLabel = "<path>", split = ":",
             description = "Entries to add to the session classpath.")
     private Path[] classpath = new Path[0];
+
+    @Option(names = "--connector", paramLabel = "<path>",
+            description = "A jar or directory to discover Connector implementations from (Q-12) - "
+                    + "never SessionClassLoader, and nothing is attached by this option alone; use /connect.")
+    private Path connectorPath;
+
+    @Option(names = "--connect", paramLabel = "<address>",
+            description = "Attach to <address> at startup (US-42's first scenario) - requires "
+                    + "--connector and --mode.")
+    private String connectAddress;
+
+    @Option(names = "--mode", paramLabel = "<mode>",
+            description = "read-only or read-write, required by --connect (Q-8).")
+    private String connectMode;
 
     @Option(names = {"-f", "--file"}, paramLabel = "<script>",
             description = "Run a shell script non-interactively and exit.")
@@ -112,11 +129,45 @@ public final class DrlShell implements Callable<Integer> {
             }
         }
 
+        // T-6, M18: discovery only - registered below, once a registry exists to hold them
+        // (ShellContext, T-7); nothing is attached by --connector alone (that is /connect's own
+        // job). Checked before any Shell exists, the same "fail cleanly, nothing to dispose of"
+        // discipline --classpath/--drl/-f's own missing-file checks already use.
+        List<Connector> discoveredConnectors = List.of();
+        if (connectorPath != null) {
+            ConnectorDiscovery.Result discovery = ConnectorDiscovery.discover(connectorPath);
+            switch (discovery) {
+                case ConnectorDiscovery.Result.Refused(var reason) -> {
+                    System.err.println("--connector " + connectorPath + ": " + reason);
+                    return 2;
+                }
+                case ConnectorDiscovery.Result.Discovered(var connectors, var skipped) -> {
+                    if (connectors.isEmpty()) {
+                        System.err.println("--connector " + connectorPath + ": no Connector implementation found");
+                        return 2;
+                    }
+                    for (String reason : skipped) {
+                        System.err.println("--connector " + connectorPath + ": skipped a provider - " + reason);
+                    }
+                    System.out.println("Discovered connector(s): " + connectors.stream()
+                            .map(Connector::name).collect(Collectors.joining(", ")));
+                    discoveredConnectors = connectors;
+                }
+            }
+        }
+        if (connectAddress != null && discoveredConnectors.isEmpty()) {
+            System.err.println("--connect requires --connector to have discovered something to attach through");
+            return 2;
+        }
+
         // T-8: a session is a Shell (Q-19's D-1), so the top-level resource is the registry that
         // holds every one this run ever creates, local or (from US-42) attached - closing it,
         // once, is what makes /exit (or falling off the end of a script, or EOF) close every
         // live session, not only the one the process happened to start with (C-21).
         try (SessionRegistry registry = new SessionRegistry(() -> SessionRouter.SUBCOMMAND_NAMES)) {
+            for (Connector connector : discoveredConnectors) {
+                registry.context().registerConnector(connector);
+            }
             SessionRouter router = new SessionRouter(registry);
             Shell shell = registry.currentShell();
             // Nobody is at a terminal yet, in either mode, while the classpath and DRL options
@@ -177,7 +228,16 @@ public final class DrlShell implements Callable<Integer> {
             }
         }
         if (drlFile != null) {
-            return reportStartupOutcome(router.execute("/open " + drlFile).orElseThrow());
+            Optional<Integer> failure = reportStartupOutcome(router.execute("/open " + drlFile).orElseThrow());
+            if (failure.isPresent()) {
+                return failure;
+            }
+        }
+        if (connectAddress != null) {
+            // --mode's own absence is reported through /connect's identical usage message a
+            // typed "/connect <address>" with no --mode would get - one wording, not two.
+            String suffix = connectMode == null ? "" : " --mode " + connectMode;
+            return reportStartupOutcome(router.execute("/connect " + connectAddress + suffix).orElseThrow());
         }
         return Optional.empty();
     }

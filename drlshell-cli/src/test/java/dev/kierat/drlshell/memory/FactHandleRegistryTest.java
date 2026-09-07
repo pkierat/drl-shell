@@ -389,4 +389,56 @@ class FactHandleRegistryTest {
 
         assertThat(registry.resolve("$" + ghostId)).hasValue(ghostHandle);
     }
+
+    @Test
+    @DisplayName("T-10 (M18): a remapped id is tagged with the generation it survives into - "
+            + "C-19's own live swap, with bumpGeneration called first the way LocalEngine.install "
+            + "always calls it, before remapAfterEngineReplacement")
+    void aRemappedIdIsTaggedWithTheNewGeneration() {
+        try (Shell otherShell = new Shell()) {
+            FactHandleRegistry registry = new FactHandleRegistry();
+            FactHandle oldHandle = shell.ruleBase().session().insert("ann");
+            int id = registry.assign(oldHandle);
+            FactHandle newHandle = otherShell.ruleBase().session().insert("ann");
+
+            registry.bumpGeneration();
+            registry.remapAfterEngineReplacement(List.of(new RuleBase.HandleRemap(oldHandle, newHandle)));
+
+            assertThat(registry.generationOf("$" + id)).hasValue(registry.currentGeneration());
+        }
+    }
+
+    @Test
+    @DisplayName("T-10 (M18), C-21's own discarded-session case: an orphaned id - already "
+            + "retracted before a live swap - keeps its old generation, which is what lets a "
+            + "later lookup see it no longer matches and report it stale rather than as an "
+            + "ordinary retracted fact")
+    void anOrphanedIdKeepsItsOldGenerationAfterASwap() {
+        FactHandleRegistry registry = new FactHandleRegistry();
+        FactHandle ghostHandle = shell.ruleBase().session().insert("already-retracted");
+        int ghostId = registry.assign(ghostHandle);
+        long generationBeforeSwap = registry.generationOf("$" + ghostId).orElseThrow();
+
+        registry.bumpGeneration();
+        registry.remapAfterEngineReplacement(List.of());
+
+        assertThat(registry.generationOf("$" + ghostId)).hasValue(generationBeforeSwap);
+        assertThat(registry.generationOf("$" + ghostId).orElseThrow())
+                .as("stale relative to what the registry now considers current")
+                .isLessThan(registry.currentGeneration());
+    }
+
+    @Test
+    @DisplayName("T-10 (M18): reset() clears the generation record along with the id map, so a "
+            + "reissued id starts fresh rather than carrying a stale tag forward")
+    void resetClearsRecordedGenerations() {
+        FactHandleRegistry registry = new FactHandleRegistry();
+        FactHandle handle = shell.ruleBase().session().insert("ann");
+        int id = registry.assign(handle);
+        assertThat(registry.generationOf("$" + id)).isPresent();
+
+        registry.reset();
+
+        assertThat(registry.generationOf("$" + id)).isEmpty();
+    }
 }

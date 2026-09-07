@@ -123,15 +123,30 @@ snippet-submission pipeline too, which the plan named out of scope in its own wo
 rewrite of the engine"). `docs/tasks/M16/` may be deleted now that its lasting content is folded
 into `D-25` and into `ImportGuardTest`'s own module-scoped successor in `drlshell-cli`.
 
-**M18 is planned, not started:** `US-42` and `US-43` - attaching to an engine the shell does not
-own, and the capability marking that says which half of the shell an author is holding - have a
-twelve-task plan in `docs/tasks/M18/us-42-us-43.adoc`. Read it before touching the SPI, the
-command surface's own declarations, or `SessionRegistry.create`. Two things in it are worth
-knowing even if you never open it: the JDI machinery is deliberately *not* in that milestone
-(both stories are provable against the fake connector `Q-14` obliges this repository to ship, and
-proving them that way first keeps the transport's difficulties from being mistaken for the
-shell's), and `Shell` builds its `RuleBase` eagerly in a field initialiser, which is the one
-place the current shape has to give before a session the shell did not build can exist.
+**M18** turned `US-42`/`US-43` into shipped code, against the twelve-task plan in
+`docs/tasks/M18/us-42-us-43.adoc` — `solution-design.adoc`'s own `D-27` is the authority for what
+shipped, and `docs/tasks/M18/` may be deleted now that its lasting content is folded there. All
+twelve tasks are done: the `d-requires` gate (`ShellCommand.requires()`/`needsLocalContent()`/
+`reducedWithoutLocalContent()`, evaluated by `CommandAvailability`, enforced once above
+`Shell.execute`'s dispatch and read again by `/help`'s own marking), `Shell`'s attached
+construction path (an `Engine`, no `RuleBase` — `ruleBase()` throws rather than returning
+`null`), the `Connector` SPI and its `ServiceLoader` discovery over a child classloader
+(`--connector`, never `SessionClassLoader`), `/connect` (handled in `SessionRouter`, exactly the
+way `/session` already is), `d-mode` (the mode is data on the attachment, worded from
+`Connector.supportedModes()`), the two connector-earned refusals (`EngineIdleException`, and an
+ordinary `Connector.AttachResult.Refused` for "more than one user"), `d-stale`
+(`FactHandleRegistry` now remembers the generation each `$N` was minted under — closing a real
+defect the M16 extraction had left as a stated placeholder in `LocalEngine.fact`, not merely a
+gap this milestone happened to fill), and completion's own cached snapshot for an attachment
+(`Shell.completionTypesSnapshot()`, populated once at `/connect` time, never by
+`ShellCompleter` itself). The JDI machinery that would attach to a real JVM is deliberately *not*
+here — every scenario above is proved against the fake connector `Q-14` obliges this repository
+to ship (`dev.kierat.drlshell.fixtures.FakeConnector`, test-only) — and no concrete
+connector ships in this repository at all. Four questions the plan's own X-numbers left open —
+whether `/insert`'s value expression is ever evaluated against an attachment's own classes,
+whether an attached session gets its own `SnippetStore`, what `/reset` means remotely, and what
+distinguishes a closed attachment from a dropped connection — are recorded in `D-27` and block
+nothing accepted so far.
 
 **M17** turned `Q-19`'s answer into `US-55`, against the ten-task plan in
 `docs/tasks/M17/us-55.adoc` — `solution-design.adoc`'s own `D-26` is the authority for what
@@ -227,6 +242,14 @@ work since M6 to touch JLine again, and it adds three collaborators around the o
   Tab-keypress scenario in that file, does so by calling `ShellCompleter.complete(...)` directly
   rather than simulating a keypress through this project's own fake terminal harness, which cannot
   reach an escape sequence (the same substitution `US-31`'s own history scenarios already needed).
+  **M18 (`T-11`) extended this discipline across a process boundary, not just past one:** every
+  method above that would otherwise reach `ruleBaseInspector()`/`classpathEntries()` — which
+  throw for an attached session, `D-attached` — now checks `Shell.hasLocalContent()` first and
+  degrades to no candidates rather than crashing; type/field completion for an attachment reads
+  `Shell.completionTypesSnapshot()` instead, a cache `SessionRouter` populates exactly once, at
+  `/connect` time, never something `ShellCompleter` itself triggers — which is what keeps
+  "completion never makes a round trip" true even against a real connector's network call, not
+  only against `LocalEngine`'s own always-fast reads.
 
 ## Before touching the session layer
 
@@ -239,15 +262,18 @@ wiring a new driver-layer entry point to them:
   cannot be an ordinary `ShellCommand` — a command only ever sees the one `Shell` it was built
   for — and why a pending buffer or a pending confirmation in the current session can never
   block a `/session` switch: the router decides before either ever reaches `Shell.execute`.
-* **`ShellContext` holds exactly four fields, and adding a fifth needs the same justification
-  the first four got** (`docs/tasks/M17/us-55.adoc`'s own measurement): `historyStore`,
-  `settings`, `editorInvoker`, `confirmationsDisabled` are shell-wide because nothing in
-  `Shell`'s own `replaceRuleBase`/`resetSession` ever touched them. `snippetStore`,
-  `factHandleRegistry`, the pending `SnippetBuffer` and the pending confirmation are *not* here
-  — they stay fields of `Shell` itself, which is what makes every per-session invariant hold by
-  construction rather than by discipline. Moving one of those four into `ShellContext` by
-  reflex, because "state" and "shell-wide" sound alike, reopens exactly the hazard `D-8` warns
-  about for `$N` — silently sharing what must stay per session.
+* **`ShellContext` holds five fields now, and adding a sixth needs the same justification each
+  of these got** (`docs/tasks/M17/us-55.adoc`'s own measurement, plus M18's own addition):
+  `historyStore`, `settings`, `editorInvoker`, `confirmationsDisabled` are shell-wide because
+  nothing in `Shell`'s own `replaceRuleBase`/`resetSession` ever touched them; `connectors`
+  (M18, `D-27`) joins them because a connector is discovered once, at startup, and every session
+  `/connect` ever attaches is attached through the identical registered instance, regardless of
+  which session happens to be current when it runs. `snippetStore`, `factHandleRegistry`, the
+  pending `SnippetBuffer` and the pending confirmation are *not* here — they stay fields of
+  `Shell` itself, which is what makes every per-session invariant hold by construction rather
+  than by discipline. Moving one of those four into `ShellContext` by reflex, because "state" and
+  "shell-wide" sound alike, reopens exactly the hazard `D-8` warns about for `$N` — silently
+  sharing what must stay per session.
 * **`--session <id|alias>` is recognized in first position only — the token immediately after
   the command name — and `--` in that position ends address scanning outright.** This is what
   keeps `/insert new Order("--session")` from being misread as an address: the router never
@@ -288,6 +314,64 @@ wiring a new driver-layer entry point to them:
   not recall `/session api`, and `/history` does not list it. True in script mode since `T-8`
   and interactively since `T-10`; making the router record its own lines is new behaviour and
   needs a story (`P-1`), not a quiet fix.
+
+## Before touching the attachment layer
+
+M18's own new seam on top of M17's — the `d-requires` gate, `Connector`/`ConnectorDiscovery`,
+`/connect`, and `Shell`'s attached construction path — worth reading before changing any of
+them, or before adding a command that touches `Engine` or local content:
+
+* **`ruleBase()` throwing is the safety net, never the mechanism.** `CommandAvailability`'s gate
+  above `Shell.execute`'s dispatch is what is supposed to keep any command declaring
+  `needsLocalContent()` from ever reaching a `null` `RuleBase` on an attached session — reaching
+  `ruleBase()`'s own `IllegalStateException` at all means that gate failed, not that it worked. A
+  bare DRL construct (`declare`/`rule`/`query`/`function`/`import`/`global`) never goes through
+  `CommandRegistry` at all, so the gate cannot see it either — `Shell.submit`'s own `null` check,
+  first thing in the method, is what actually protects that path, and it is not optional cover
+  for the same reason.
+* **A command declares what it needs; nothing outside the command declares it for that
+  command.** `requires()` (SPI primitives), `needsLocalContent()` (a `RuleBase`/`SnippetStore`/
+  session classloader this shell itself built) and `reducedWithoutLocalContent()` (still
+  answers, under different rules) are self-declarations on `ShellCommand`, read by
+  `CommandAvailability` and by nothing else — the identical reason `scope()` already is one, and
+  `ScriptRunner`'s own note above already names the defect shape a router-side or help-side table
+  of command names would be. A command needing both `needsLocalContent()` and a nonempty
+  `requires()` is a defect `CommandCapabilityDeclarationsTest` asserts against; do not add one.
+* **`d-mode`'s wording is computed from `CommandAvailability.ModeContext`, never hand-rolled per
+  command.** The three-way refusal text (unsupported outright; read-only with read-write on
+  offer; read-only with nothing else on offer) lives in exactly one place,
+  `CommandAvailability.reasonFor`, applied only when *every* missing primitive in an
+  `UnsupportedPrimitives` result is one of the eight write primitives — a mixed read/write
+  refusal falls back to the plain listing on purpose, since naming "reconnect in read-write"
+  would be a half-true claim for the read half. `--force` has no path into any of this: it keeps
+  skipping a local confirmation about losing facts (`D-21`) and is not, and must not become, a
+  way out of a read-only attachment.
+* **`d-stale`'s two maps must move together.** `FactHandleRegistry.generationById` and `byId` are
+  cleared together by `reset()` but *not* the same map — `remapAfterEngineReplacement` updates
+  `byId` for every remapped id and `generationById` for the identical set, deliberately leaving
+  an orphaned id's generation untouched so a later lookup sees the mismatch. `bumpGeneration()`
+  must be called *before* `remapAfterEngineReplacement` for the same swap, never after — reversed,
+  every id (remapped or orphaned) reads as current, and no reference can ever be reported stale
+  again. `LocalEngine.engineGeneration`/`currentGeneration` is one counter now, owned by the
+  registry — do not reintroduce a second field on `LocalEngine` that has to be kept in lockstep
+  with it by discipline instead of by construction.
+* **Completion for an attachment reads a cache; it does not populate one.** `Shell.
+  refreshCompletionSnapshot()` is `SessionRouter.handleConnect`'s own call, once, right after a
+  successful attach — `ShellCompleter` only ever reads `completionTypesSnapshot()` back. Wiring a
+  new completion source for an attached session means adding another field `SessionRouter`
+  refreshes at a similar, explicit, non-completion-triggered point — never a call to `Engine`
+  from inside `ShellCompleter.complete` itself, which is the one thing `US-33`'s "never blocks"
+  promise cannot survive against a real connector's own network latency.
+* **The child classloader `--connector` builds is never `SessionClassLoader`, and
+  `ConnectorDiscovery` drives `ServiceLoader`'s iterator by hand.** `hasNext()`/`next()` are
+  called individually inside their own `try`/`catch (ServiceConfigurationError)`, never wrapped
+  in one `forEach` around the whole iteration — the latter abandons every provider after the
+  first bad one, defeating `Q-7`'s own "one bad connector must not stop the shell starting."
+* **`/connect` is handled in `SessionRouter`, never as a `ShellCommand`, for the identical reason
+  `/session` is not one.** Minting a session needs `SessionRegistry`, which no single `Shell` is
+  ever handed (`D-7`). An `--alias` is validated *before* `Connector.attach` is ever called, so a
+  doomed alias never spends a real attach attempt — validating only after a successful attach
+  would mean a refused alias leaves a connection open with nothing addressing it.
 
 ## Before touching the rule-base layer
 

@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Supplier;
 
 import dev.kierat.drlshell.Outcome;
@@ -14,6 +15,7 @@ import dev.kierat.drlshell.memory.FactHandleRegistry;
 import dev.kierat.drlshell.spi.Engine;
 import dev.kierat.drlshell.spi.FactRef;
 import dev.kierat.drlshell.spi.FactSnapshot;
+import dev.kierat.drlshell.spi.Primitive;
 
 /**
  * {@code /delete $N [$M ...] | <pattern> | --all [<pattern>]}: the one command that removes an
@@ -83,6 +85,11 @@ final class DeleteCommand implements ShellCommand {
     }
 
     @Override
+    public Set<Primitive> requires() {
+        return Set.of(Primitive.FACT, Primitive.DELETE);
+    }
+
+    @Override
     public Outcome execute(String arguments) {
         String trimmed = arguments.strip();
         if (trimmed.isEmpty()) {
@@ -99,9 +106,11 @@ final class DeleteCommand implements ShellCommand {
         List<String> tokens = new ArrayList<>(new LinkedHashSet<>(List.of(trimmed.split("\\s+"))));
         List<FactSnapshot> snapshots = new ArrayList<>();
         List<String> unresolved = new ArrayList<>();
-        long generation = engine.engineGeneration().orElse(0);
+        // T-10: each token's own minting generation, never engine.engineGeneration() read fresh
+        // here - see FactsCommand.snapshotOf's identical fix for why.
         for (String token : tokens) {
-            Optional<FactSnapshot> snapshot = parseHandleId(token).flatMap(id -> engine.fact(new FactRef(id, generation)));
+            Optional<FactSnapshot> snapshot = parseHandleId(token).flatMap(id -> engine.fact(
+                    new FactRef(id, factHandleRegistry.generationOf("$" + id).orElse(engine.engineGeneration().orElse(0)))));
             if (snapshot.isEmpty()) {
                 unresolved.add(token);
             } else {
@@ -134,7 +143,7 @@ final class DeleteCommand implements ShellCommand {
     }
 
     private FactSnapshot snapshotOf(int id) {
-        long generation = engine.engineGeneration().orElse(0);
+        long generation = factHandleRegistry.generationOf("$" + id).orElse(engine.engineGeneration().orElse(0));
         // Just resolved through PatternAddress against the same live session, so this always
         // finds it - a defensive IllegalStateException, not a reachable path, if it somehow did not.
         return engine.fact(new FactRef(id, generation))

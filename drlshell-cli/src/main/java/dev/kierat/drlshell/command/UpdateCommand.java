@@ -3,6 +3,7 @@ package dev.kierat.drlshell.command;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Supplier;
 
 import dev.kierat.drlshell.Outcome;
@@ -17,6 +18,7 @@ import dev.kierat.drlshell.spi.Engine;
 import dev.kierat.drlshell.spi.EngineRefusedException;
 import dev.kierat.drlshell.spi.FactRef;
 import dev.kierat.drlshell.spi.FactSnapshot;
+import dev.kierat.drlshell.spi.Primitive;
 
 /**
  * {@code /update $N <value> | <pattern> <value> | --all <pattern> <value>}: replaces the object
@@ -90,6 +92,11 @@ final class UpdateCommand implements ShellCommand {
     }
 
     @Override
+    public Set<Primitive> requires() {
+        return Set.of(Primitive.UPDATE);
+    }
+
+    @Override
     public Outcome execute(String arguments) {
         String trimmed = arguments.strip();
         if (trimmed.startsWith("--all")) {
@@ -143,7 +150,9 @@ final class UpdateCommand implements ShellCommand {
 
     /** The single-target path both an explicit id and a one-match pattern share, with both guards. */
     private Outcome updateOne(int handleId, String valueText) {
-        long generation = engine.engineGeneration().orElse(0);
+        // T-10: handleId's own minting generation, never engine.engineGeneration() read fresh -
+        // see FactsCommand.snapshotOf's identical fix for why.
+        long generation = factHandleRegistry.generationOf("$" + handleId).orElse(engine.engineGeneration().orElse(0));
         try {
             Optional<FactSnapshot> result = engine.update(new FactRef(handleId, generation), valueText);
             return result.<Outcome>map(this::replaced)

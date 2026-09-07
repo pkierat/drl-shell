@@ -78,6 +78,11 @@ final class EditCommand implements ShellCommand {
     }
 
     @Override
+    public boolean needsLocalContent() {
+        return true;
+    }
+
+    @Override
     public Outcome execute(String arguments) {
         Optional<EditorInvoker> invoker = editorInvoker.get();
         if (invoker.isEmpty()) {

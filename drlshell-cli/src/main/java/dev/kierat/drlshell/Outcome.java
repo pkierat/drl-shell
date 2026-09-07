@@ -8,6 +8,7 @@ import org.jspecify.annotations.Nullable;
 import dev.kierat.drlshell.engine.SnippetId;
 import dev.kierat.drlshell.definitions.SnippetKind;
 import dev.kierat.drlshell.definitions.SnippetStatus;
+import dev.kierat.drlshell.spi.Connector;
 
 /**
  * What a completed submission produced: {@link Shell#execute} returns data, never text, and never
@@ -161,6 +162,58 @@ public sealed interface Outcome {
         }
     }
 
+    /**
+     * The engine could not be reached mid-call - {@code Q-5}'s "disconnected" third, caught at
+     * {@code Shell.execute} from an uncaught {@code EngineUnavailableException} for whichever of
+     * the eight engine-reading commands does not translate the failure into something more
+     * specific itself ({@code US-42}'s "a dropped connection is reported, not swallowed"). Unlike
+     * {@link InternalError}, this is not an argument that went wrong - it is the ordinary shape
+     * of a process boundary, reported as {@code P-7} requires: only what the engine said, never
+     * claiming a change happened that this shell cannot confirm.
+     */
+    record EngineUnavailable(String message) implements Outcome {
+        @Override public boolean isFailure() {
+            return true;
+        }
+    }
+
+    /**
+     * A connector was built against a different shape of {@code Engine} than the one this shell
+     * loaded it with - {@code Q-7}'s versioning answer, caught at {@code Shell.execute} from an
+     * uncaught {@code IncompatibleEngineException}. Reported as a mismatch between shell and
+     * connector, never rendered as this project's own internal error.
+     */
+    record IncompatibleEngine(String message) implements Outcome {
+        @Override public boolean isFailure() {
+            return true;
+        }
+    }
+
+    /**
+     * {@code Q-10}'s own new obligation (T-9, M18), {@code US-42}'s eighth scenario: a command
+     * needed the remote session to reach a quiescent instant, the connector waited up to its own
+     * bound and gave up, and the service is reported idle - a specific, true statement - rather
+     * than the command hanging, or the timeout reaching the author as an internal error.
+     */
+    record EngineIdle(String message) implements Outcome {
+        @Override public boolean isFailure() {
+            return true;
+        }
+    }
+
+    /**
+     * {@code d-stale} (T-10, M18), {@code US-42}'s own last scenario: {@code $N} names a
+     * generation this session's engine no longer holds - {@code C-21} locally, "the server
+     * restarted" remotely, the identical failure reported the identical way. Never conflated
+     * with an ordinary retracted or never-issued id, which stays {@code Outcome.NoOp}/{@code
+     * Outcome.Rejected}'s own existing "unknown or has been retracted" wording exactly as before.
+     */
+    record StaleReference(String message) implements Outcome {
+        @Override public boolean isFailure() {
+            return true;
+        }
+    }
+
     /** The command was well-formed but changed nothing, said explicitly rather than implied. */
     record NoOp(String explanation) implements Outcome {}
 
@@ -262,9 +315,14 @@ public sealed interface Outcome {
      * rows} is what "no facts" renders from - the emptiness is carried here as data, not as a
      * separate outcome case.
      */
-    record FactsListed(List<FactRow> rows) implements Outcome {
+    record FactsListed(List<FactRow> rows, Optional<String> reducedNote) implements Outcome {
         public FactsListed {
             rows = List.copyOf(rows);
+        }
+
+        /** The ordinary, full-semantics form every caller but the reduced pattern path uses. */
+        public FactsListed(List<FactRow> rows) {
+            this(rows, Optional.empty());
         }
     }
 
@@ -456,15 +514,32 @@ public sealed interface Outcome {
         }
     }
 
-    /** One row of a {@link CommandsListed} listing - a command's name, topic, syntax and one-line help. */
-    record CommandSummary(String topic, String name, String syntax, String help) {}
+    /**
+     * One row of a {@link CommandsListed} listing - a command's name, topic, syntax and one-line
+     * help, plus {@code US-43}'s own marking against the session {@code /help} was addressed at.
+     * {@code availability} is {@link CommandAvailabilityMark#AVAILABLE} with an empty {@code
+     * unavailableReason} for every command on an ordinary, single-engine local session -
+     * {@code LocalEngine.supports} answers {@code true} unconditionally - which is what keeps a
+     * one-session shell's {@code /help} byte-identical to {@code 1.1.0}'s own listing.
+     */
+    record CommandSummary(String topic, String name, String syntax, String help,
+            CommandAvailabilityMark availability, Optional<String> unavailableReason) {}
 
     /**
      * {@code /help <command>}: one command's full syntax, its help text and one concrete
      * example invocation, read straight from {@code ShellCommand} - nothing here is computed,
-     * only carried through.
+     * only carried through - plus the same {@code US-43} marking {@link CommandSummary} carries.
      */
-    record CommandDetailed(String name, String syntax, String help, String example) implements Outcome {}
+    record CommandDetailed(String name, String syntax, String help, String example,
+            CommandAvailabilityMark availability, Optional<String> unavailableReason) implements Outcome {}
+
+    /**
+     * {@code US-43}'s three states for a command against the session {@code /help} was addressed
+     * at - {@code REDUCED} is declared here, ahead of any command that can produce it yet
+     * ({@code T-5}'s own job), so the vocabulary exists in one place from the start rather than
+     * being added as a fourth case later.
+     */
+    enum CommandAvailabilityMark { AVAILABLE, REDUCED, UNAVAILABLE }
 
     /**
      * Any {@code /word} that resolved to no {@code CommandRegistry} entry. {@code suggestions}
@@ -1199,6 +1274,78 @@ public sealed interface Outcome {
     record CommandNotSessionScoped(String commandName) implements Outcome {
         @Override public boolean isFailure() {
             return true;
+        }
+    }
+
+    /**
+     * {@code /connect} (T-7, M18), {@code US-42}'s first through fourth scenarios: a new,
+     * attached session is live - {@code SessionRouter}'s own answer, never {@code Shell}'s
+     * ({@code D-attached}). Reports the connector's own name, the address it was given, and the
+     * {@link Connector.Mode} it attached in - {@code US-42}'s own "reports what it attached to
+     * and in which mode." The current target is unchanged (attaching adds a session, {@code
+     * Q-19}'s amended answer); {@code alias} is present exactly when {@code --alias} was given.
+     */
+    record Attached(SessionId id, Optional<String> alias, String connectorName, String address,
+            Connector.Mode mode) implements Outcome {}
+
+    /**
+     * {@code /connect} refused - by the connector itself ({@code Connector.AttachResult.Refused},
+     * e.g. a service with more than one user already, {@code US-42}'s fifth scenario, or a mode
+     * it does not offer, {@code US-42}'s seventh), naming which connector refused and why.
+     * No connection was left open. An error, never suppressed by {@code --quiet}.
+     */
+    record ConnectRefused(String connectorName, String reason) implements Outcome {
+        @Override public boolean isFailure() {
+            return true;
+        }
+    }
+
+    /**
+     * An outcome {@code Shell.execute} produces with no notion of which session it came from
+     * ({@code Shell} is never handed the registry, {@code Q-19}'s {@code D-1}) but that
+     * {@code US-43}'s fifth scenario obliges to name it once more than one session is live.
+     * {@code SessionRouter} - the one place that knows both the registry and which session an
+     * addressed line reached - fills this in after the fact, on whichever outcome came back,
+     * without switching over every {@code Outcome} case to find the ones that qualify: an
+     * {@code instanceof} check against this marker is the declaration, the same way {@link
+     * ShellCommand#scope()} is a command's own declaration rather than a router-side list.
+     */
+    sealed interface SessionAttributable extends Outcome {
+        /** A copy of this outcome naming the session it came from - {@code SessionRouter}'s own call. */
+        SessionAttributable withSession(SessionId session, Optional<String> alias);
+    }
+
+    /**
+     * {@code M18}'s {@code d-requires} gate: {@code commandName} was refused above dispatch
+     * because the addressed session's engine cannot do what it declared it needs ({@code
+     * CommandAvailability}) - nothing ran, working memory and the rule base are exactly as they
+     * were ({@code P-6}). {@code reason} says why in the caller's own words; {@code
+     * availableInstead} names every other command this same session can still run, so {@code
+     * US-43}'s "names what is available instead" is answered from data, never a fixed list.
+     * {@code session}/{@code sessionAlias} are empty until {@code SessionRouter} attributes them
+     * ({@link SessionAttributable}) - a one-session shell's wording is exactly {@code 1.1.0}'s
+     * silence on the subject, since the fifth scenario only obliges naming a session once more
+     * than one exists. Not rendered as an internal error ({@code US-43}: "unsupported is a
+     * first-class answer") - never suppressed by {@code --quiet} all the same, since the command
+     * the author typed did not run and they must be told so.
+     */
+    record CommandUnavailable(String commandName, String reason, List<String> availableInstead,
+            Optional<SessionId> session, Optional<String> sessionAlias) implements SessionAttributable {
+        public CommandUnavailable {
+            availableInstead = List.copyOf(availableInstead);
+        }
+
+        /** The un-attributed form {@code Shell.execute} builds - {@code SessionRouter} attributes it later. */
+        public CommandUnavailable(String commandName, String reason, List<String> availableInstead) {
+            this(commandName, reason, availableInstead, Optional.empty(), Optional.empty());
+        }
+
+        @Override public boolean isFailure() {
+            return true;
+        }
+
+        @Override public CommandUnavailable withSession(SessionId session, Optional<String> alias) {
+            return new CommandUnavailable(commandName, reason, availableInstead, Optional.of(session), alias);
         }
     }
 }

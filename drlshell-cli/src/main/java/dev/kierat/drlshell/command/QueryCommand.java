@@ -79,6 +79,11 @@ final class QueryCommand implements ShellCommand {
     }
 
     @Override
+    public boolean needsLocalContent() {
+        return true;
+    }
+
+    @Override
     public Outcome execute(String arguments) {
         String remainder = arguments.strip();
         boolean wrap = false;

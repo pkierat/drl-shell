@@ -5,11 +5,13 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import dev.kierat.drlshell.Outcome;
 import dev.kierat.drlshell.Shell;
 import dev.kierat.drlshell.spi.Engine;
 import dev.kierat.drlshell.spi.PendingActivation;
+import dev.kierat.drlshell.spi.Primitive;
 import dev.kierat.drlshell.spi.RuleDescriptor;
 
 /**
@@ -54,6 +56,11 @@ final class AgendaCommand implements ShellCommand {
     @Override
     public String example() {
         return "/agenda";
+    }
+
+    @Override
+    public Set<Primitive> requires() {
+        return Set.of(Primitive.RULES, Primitive.PENDING_ACTIVATIONS);
     }
 
     @Override

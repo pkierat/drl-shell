@@ -422,6 +422,76 @@ class ShadedJarIT {
     }
 
     @Test
+    @DisplayName("--connector discovers a Connector implementation through a child classloader and "
+            + "reports it, without attaching (T-6, M18) - Q-12's own decision that the shaded jar keeps "
+            + "its java -jar launch")
+    void connectorDiscoversAndReportsWithoutAttaching() throws Exception {
+        Path classes = CompiledClasses.intoDirectory(tempDir, "connector-classes", List.of(new CompiledClasses.Unit(
+                "com.example.FixtureConnector", """
+                package com.example;
+                import java.util.Set;
+                import dev.kierat.drlshell.spi.Connector;
+                public final class FixtureConnector implements Connector {
+                    @Override public String name() { return "fixture"; }
+                    @Override public Set<Mode> supportedModes() { return Set.of(Mode.READ_ONLY); }
+                    @Override public AttachResult attach(String address, Mode mode) {
+                        return new AttachResult.Refused("fixture never attaches for real");
+                    }
+                }
+                """)));
+        Path serviceFile = classes.resolve("META-INF/services/dev.kierat.drlshell.spi.Connector");
+        Files.createDirectories(serviceFile.getParent());
+        Files.writeString(serviceFile, "com.example.FixtureConnector\n");
+
+        SplitResult result = launchSplit("", "--connector", classes.toString());
+
+        assertThat(result.exitCode()).isZero();
+        assertThat(result.stdout()).contains("Discovered connector(s): fixture");
+    }
+
+    @Test
+    @DisplayName("--connector at a path with no registered Connector fails cleanly, before any driver runs")
+    void connectorWithNothingRegisteredFailsCleanly() throws Exception {
+        SplitResult result = launchSplit("", "--connector", tempDir.toString());
+
+        assertThat(result.exitCode()).isNotZero();
+        assertThat(result.stderr()).contains("no Connector implementation found");
+    }
+
+    @Test
+    @DisplayName("--connect attaches at startup and reports what it attached to and in which mode "
+            + "(US-42's first scenario, T-7, M18)")
+    void connectAttachesAtStartupAndReportsIt() throws Exception {
+        Path classes = CompiledClasses.intoDirectory(tempDir, "startup-connector-classes", List.of(
+                new CompiledClasses.Unit("com.example.StartupConnector", """
+                package com.example;
+                import java.util.Set;
+                import dev.kierat.drlshell.spi.Connector;
+                import dev.kierat.drlshell.spi.Engine;
+                public final class StartupConnector implements Connector {
+                    @Override public String name() { return "startupfixture"; }
+                    @Override public Set<Mode> supportedModes() { return Set.of(Mode.READ_ONLY, Mode.READ_WRITE); }
+                    @Override public AttachResult attach(String address, Mode mode) {
+                        return new AttachResult.Attached(new Engine() {}, mode);
+                    }
+                }
+                """)));
+        Path serviceFile = classes.resolve("META-INF/services/dev.kierat.drlshell.spi.Connector");
+        Files.createDirectories(serviceFile.getParent());
+        Files.writeString(serviceFile, "com.example.StartupConnector\n");
+
+        SplitResult result = launchSplit("", "--connector", classes.toString(),
+                "--connect", "host:1234", "--mode", "read-only");
+
+        assertThat(result.exitCode()).isZero();
+        assertThat(result.stdout())
+                .contains("Discovered connector(s): startupfixture")
+                .contains("attached")
+                .contains("startupfixture")
+                .contains("read-only");
+    }
+
+    @Test
     @DisplayName("the engine's own configuration files survive shading")
     void engineConfigurationFilesSurvive() throws Exception {
         try (JarFile jar = new JarFile(JAR.toFile())) {

@@ -190,4 +190,15 @@ public interface Engine {
 
     /** An engine's own name and the engine generation it currently mints {@link FactRef}s under. */
     record Description(String engineName, long engineGeneration) {}
+
+    /**
+     * Releases whatever this engine holds open - a live connection to a service, most likely
+     * ({@code C-21}'s discipline extended across a process boundary, {@code T-7} of {@code
+     * docs/tasks/M18/us-42-us-43.adoc}: closing an attachment must release the connection).
+     * Declines by doing nothing, like every other primitive here - a local engine has nothing of
+     * its own to release through this interface, since its {@code RuleBase}'s own disposal is
+     * {@code Shell}'s business, not this boundary's.
+     */
+    default void close() {
+    }
 }

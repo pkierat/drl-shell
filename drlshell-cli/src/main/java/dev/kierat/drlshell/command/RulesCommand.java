@@ -62,6 +62,11 @@ final class RulesCommand implements ShellCommand {
     }
 
     @Override
+    public boolean needsLocalContent() {
+        return true;
+    }
+
+    @Override
     public Outcome execute(String arguments) {
         String trimmed = arguments.strip();
         return trimmed.isEmpty() ? overview() : detail(trimmed);

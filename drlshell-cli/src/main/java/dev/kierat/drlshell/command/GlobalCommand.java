@@ -1,5 +1,6 @@
 package dev.kierat.drlshell.command;
 
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -9,6 +10,7 @@ import dev.kierat.drlshell.definitions.SnippetKind;
 import dev.kierat.drlshell.definitions.SnippetStore;
 import dev.kierat.drlshell.spi.Engine;
 import dev.kierat.drlshell.spi.EngineRefusedException;
+import dev.kierat.drlshell.spi.Primitive;
 
 /**
  * {@code /global <name> = <expr>}: evaluates {@code expr} and assigns it through {@link
@@ -65,6 +67,11 @@ final class GlobalCommand implements ShellCommand {
     @Override
     public String example() {
         return "/global auditLog = new java.util.ArrayList()";
+    }
+
+    @Override
+    public Set<Primitive> requires() {
+        return Set.of(Primitive.SET_GLOBAL);
     }
 
     @Override

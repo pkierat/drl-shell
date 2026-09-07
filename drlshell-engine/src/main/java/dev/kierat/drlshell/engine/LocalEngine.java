@@ -22,6 +22,7 @@ import dev.kierat.drlshell.memory.FieldDetail;
 import dev.kierat.drlshell.spi.BuildFailure;
 import dev.kierat.drlshell.spi.Engine;
 import dev.kierat.drlshell.spi.EngineRefusedException;
+import dev.kierat.drlshell.spi.EngineStaleReferenceException;
 import dev.kierat.drlshell.spi.FactRef;
 import dev.kierat.drlshell.spi.FactSnapshot;
 import dev.kierat.drlshell.spi.FieldDescriptor;
@@ -81,7 +82,6 @@ public final class LocalEngine implements Engine {
     private final FactHandleRegistry factHandleRegistry;
     private final RuleBaseInspector ruleBaseInspector;
     private final Map<Integer, InstalledResource> installed = new LinkedHashMap<>();
-    private long engineGeneration = 0;
 
     public LocalEngine(Supplier<RuleBase> ruleBaseSupplier, FactCodec factCodec,
             FactHandleRegistry factHandleRegistry, RuleBaseInspector ruleBaseInspector) {
@@ -103,12 +103,12 @@ public final class LocalEngine implements Engine {
 
     @Override
     public Optional<Description> describe() {
-        return Optional.of(new Description("Drools (in-process)", engineGeneration));
+        return Optional.of(new Description("Drools (in-process)", factHandleRegistry.currentGeneration()));
     }
 
     @Override
     public OptionalLong engineGeneration() {
-        return OptionalLong.of(engineGeneration);
+        return OptionalLong.of(factHandleRegistry.currentGeneration());
     }
 
     @Override
@@ -131,14 +131,21 @@ public final class LocalEngine implements Engine {
 
     @Override
     public Optional<FactSnapshot> fact(FactRef ref) {
-        if (ref.engineGeneration() != engineGeneration) {
-            // A reference minted under a session this engine no longer holds. Reported the same
-            // as "not found" for now - distinguishing "stale" from "never existed" is US-42's
-            // own concern, not something the M16 extraction needs to settle.
-            return Optional.empty();
-        }
+        // T-10: a reference minted under a generation this engine no longer holds is reported
+        // stale, never as an ordinary "not found" - C-21 locally, "the server restarted"
+        // remotely, the same failure shape (d-stale). Checked before the registry lookup: an id
+        // this generation happens to reuse (C-19's own orphaned-handle case) must never be read
+        // as though it addressed the caller's own, older fact.
+        requireCurrentGeneration(ref);
         return factHandleRegistry.resolve("$" + ref.id())
                 .flatMap(handle -> snapshotOf(ref.id(), handle));
+    }
+
+    private void requireCurrentGeneration(FactRef ref) {
+        if (ref.engineGeneration() != factHandleRegistry.currentGeneration()) {
+            throw new EngineStaleReferenceException("$" + ref.id() + " is from a generation "
+                    + "this engine no longer holds");
+        }
     }
 
     private Optional<FactSnapshot> snapshotOf(int id, FactHandle handle) {
@@ -146,7 +153,7 @@ public final class LocalEngine implements Engine {
         if (fact == null) {
             return Optional.empty();
         }
-        return Optional.of(new FactSnapshot(new FactRef(id, engineGeneration),
+        return Optional.of(new FactSnapshot(new FactRef(id, factHandleRegistry.currentGeneration()),
                 fact.getClass().getSimpleName(), fieldsOf(fact)));
     }
 
@@ -240,12 +247,13 @@ public final class LocalEngine implements Engine {
         Object fact = construct(expression);
         FactHandle handle = ruleBase().session().insert(fact);
         int id = factHandleRegistry.assign(handle);
-        return Optional.of(new FactSnapshot(new FactRef(id, engineGeneration),
+        return Optional.of(new FactSnapshot(new FactRef(id, factHandleRegistry.currentGeneration()),
                 fact.getClass().getSimpleName(), fieldsOf(fact)));
     }
 
     @Override
     public Optional<FactSnapshot> update(FactRef ref, String expression) {
+        requireCurrentGeneration(ref);
         FactHandle handle = liveHandleOrRefuse(ref);
         Object current = ruleBase().session().getObject(handle);
         Object updated = construct(expression);
@@ -268,6 +276,7 @@ public final class LocalEngine implements Engine {
 
     @Override
     public boolean delete(FactRef ref) {
+        requireCurrentGeneration(ref);
         Optional<FactHandle> handle = factHandleRegistry.resolve("$" + ref.id());
         if (handle.isEmpty() || ruleBase().session().getObject(handle.get()) == null) {
             return false;
@@ -439,8 +448,13 @@ public final class LocalEngine implements Engine {
             case RuleBase.BuildResult.Success(var remapped) -> {
                 installed.put(snippetId, new InstalledResource(path, source));
                 if (!remapped.isEmpty()) {
+                    // Bump before remapping (T-10): a remapped id is tagged with the generation
+                    // it survives into; an orphaned one (already retracted before this swap)
+                    // keeps the generation it already had, which is what makes it read as
+                    // stale - never the reverse order, which would tag orphaned ids with the
+                    // new generation too and hide the mismatch this whole mechanism exists for.
+                    factHandleRegistry.bumpGeneration();
                     factHandleRegistry.remapAfterEngineReplacement(remapped);
-                    engineGeneration++;
                 }
                 yield List.of();
             }
@@ -461,6 +475,14 @@ public final class LocalEngine implements Engine {
         return switch (result) {
             case RuleBase.BuildResult.Success(var remapped) -> {
                 installed.remove(snippetId);
+                // T-10: removing a resource can trigger the identical C-19 live-session swap
+                // installing one can (an agenda-group rule's own removal, say) - bumped here on
+                // the same condition install()'s own Success branch already uses, which this
+                // call site had never done before this milestone, silently leaving an orphaned
+                // handle from a /drop-triggered swap unmarked as stale.
+                if (!remapped.isEmpty()) {
+                    factHandleRegistry.bumpGeneration();
+                }
                 factHandleRegistry.remapAfterEngineReplacement(remapped);
                 yield List.of();
             }

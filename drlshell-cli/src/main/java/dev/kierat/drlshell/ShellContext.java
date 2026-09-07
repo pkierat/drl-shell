@@ -1,9 +1,14 @@
 package dev.kierat.drlshell;
 
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 
 import org.jspecify.annotations.Nullable;
+
+import dev.kierat.drlshell.spi.Connector;
 
 /**
  * State that belongs to the shell, not to any one session: command history, {@code /set}'s own
@@ -22,6 +27,13 @@ import org.jspecify.annotations.Nullable;
  * SessionRegistry}, {@code US-55} - is what makes the state shell-wide rather than per session:
  * one history, one set of settings, one editor invoker, one confirmations flag, no matter how
  * many sessions are live.
+ *
+ * <p>A fifth field, {@code connectors} (T-7, M18), joins the four {@code Q-19} measured: a
+ * connector is discovered once, at startup ({@code --connector}, {@code Q-12}), and every
+ * session {@code /connect} ever attaches is attached through one of these same instances - it is
+ * exactly as shell-wide as the history or the settings, never touched by {@code
+ * replaceRuleBase}/{@code resetSession}, and reachable by every session regardless of which one
+ * happens to be current when {@code /connect} runs.
  */
 public final class ShellContext {
 
@@ -29,6 +41,7 @@ public final class ShellContext {
     private final Settings settings = new Settings();
     private @Nullable EditorInvoker editorInvoker = null;
     private boolean confirmationsDisabled = false;
+    private final Map<String, Connector> connectors = new LinkedHashMap<>();
     // Null until a SessionRouter exists to wire itself in - a bare Shell with no registry above
     // it (every pre-M17 test, and any caller that never builds a SessionRegistry) has none, and
     // HistoryCommand/BangCommand fall back to the owning Shell's own execute in that case, the
@@ -77,5 +90,26 @@ public final class ShellContext {
     /** {@code fallback} (ordinarily the asking {@code Shell}'s own {@code execute}) when no router was ever wired in. */
     Function<String, Optional<Outcome>> replayExecutor(Function<String, Optional<Outcome>> fallback) {
         return replayExecutor != null ? replayExecutor : fallback;
+    }
+
+    /**
+     * Registers a connector discovered at startup ({@code --connector}), addressable by {@code
+     * connector.name()} from then on. Last registration wins for a repeated name - discovery
+     * happening more than once (a future multi-{@code --connector} option) is not this
+     * milestone's concern, and silently keeping the first would be a stranger surprise than
+     * replacing it.
+     */
+    void registerConnector(Connector connector) {
+        connectors.put(connector.name(), connector);
+    }
+
+    /** Every connector discovered so far, in registration order - {@code /connect}'s own default when exactly one exists. */
+    List<Connector> connectors() {
+        return List.copyOf(connectors.values());
+    }
+
+    /** The connector registered under {@code name}, if any - case-sensitive, since {@code Connector.name()} is not typed by a user. */
+    Optional<Connector> connector(String name) {
+        return Optional.ofNullable(connectors.get(name));
     }
 }

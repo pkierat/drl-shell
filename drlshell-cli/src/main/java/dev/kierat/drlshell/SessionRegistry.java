@@ -14,6 +14,9 @@ import java.util.regex.Pattern;
 
 import org.jspecify.annotations.Nullable;
 
+import dev.kierat.drlshell.command.CommandAvailability;
+import dev.kierat.drlshell.spi.Engine;
+
 /**
  * Every session this shell holds - local for now, attached from {@code US-42} - plus which one
  * is current. {@code Q-19}'s own {@code D-1}: a session <em>is</em> a {@link Shell}; this class
@@ -214,6 +217,28 @@ public final class SessionRegistry implements AutoCloseable {
             aliases.put(id, alias);
         }
         return id;
+    }
+
+    /**
+     * D-attached (T-7, M18), {@code US-42}'s first four scenarios: a new, attached session -
+     * {@link Shell#hasLocalContent()} answers {@code false} for it - sharing this registry's one
+     * {@link ShellContext}, addressing {@code engine} exactly the way {@code /connect} attached
+     * it. Same alias grammar as {@link #create}, and the identical "never changes {@link
+     * #current}" rule: attaching adds a session, it does not take one over ({@code Q-19} closed
+     * while `US-42` was still unimplemented, and that is the amendment this method already
+     * reflects - there was never a version of this class that switched on attach).
+     */
+    public CreateResult attach(Optional<String> alias, Engine engine, CommandAvailability.ModeContext modeContext) {
+        if (alias.isPresent()) {
+            AliasResult validated = validateAlias(alias.get());
+            if (validated instanceof AliasResult.Refused refused) {
+                return new CreateResult.Refused(refused.reason());
+            }
+        }
+        SessionId id = new SessionId(nextId++);
+        sessions.put(id, new Shell(context, engine, modeContext));
+        alias.ifPresent(a -> aliases.put(id, a));
+        return new CreateResult.Created(id);
     }
 
     /** Moves the current target - a no-op reselect of the same id is still a valid switch. */

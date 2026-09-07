@@ -2,11 +2,13 @@ package dev.kierat.drlshell.command;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import dev.kierat.drlshell.Outcome;
 import dev.kierat.drlshell.Shell;
 import dev.kierat.drlshell.spi.Engine;
 import dev.kierat.drlshell.spi.FireReport;
+import dev.kierat.drlshell.spi.Primitive;
 
 /**
  * {@code /fire [n] | --agenda-group <g>}: runs the agenda through {@link Engine}. By the time
@@ -61,6 +63,11 @@ final class FireCommand implements ShellCommand {
     @Override
     public String example() {
         return "/fire";
+    }
+
+    @Override
+    public Set<Primitive> requires() {
+        return Set.of(Primitive.FIRE, Primitive.FIRE_AGENDA_GROUP);
     }
 
     @Override

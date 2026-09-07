@@ -3,6 +3,7 @@ package dev.kierat.drlshell.render;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
+import java.util.Optional;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -1142,9 +1143,12 @@ class TextRendererTest {
                 + "registration order, not sorted or interleaved")
         void groupsByTopicInRegistrationOrder() {
             Outcome.CommandsListed listed = new Outcome.CommandsListed(List.of(
-                    new Outcome.CommandSummary("Working Memory", "insert", "/insert <value>", "insert help"),
-                    new Outcome.CommandSummary("Querying", "query", "/query <patterns>", "query help"),
-                    new Outcome.CommandSummary("Working Memory", "delete", "/delete $N", "delete help")));
+                    new Outcome.CommandSummary("Working Memory", "insert", "/insert <value>", "insert help",
+                            Outcome.CommandAvailabilityMark.AVAILABLE, Optional.empty()),
+                    new Outcome.CommandSummary("Querying", "query", "/query <patterns>", "query help",
+                            Outcome.CommandAvailabilityMark.AVAILABLE, Optional.empty()),
+                    new Outcome.CommandSummary("Working Memory", "delete", "/delete $N", "delete help",
+                            Outcome.CommandAvailabilityMark.AVAILABLE, Optional.empty())));
 
             String rendered = TextRenderer.render(listed, PLAIN).orElseThrow();
 
@@ -1161,7 +1165,8 @@ class TextRendererTest {
         void includesEachCommandsHelpText() {
             Outcome.CommandsListed listed = new Outcome.CommandsListed(List.of(
                     new Outcome.CommandSummary("Session Lifecycle", "help", "/help [<command>]",
-                            "List every command, or show one command's full syntax and an example.")));
+                            "List every command, or show one command's full syntax and an example.",
+                            Outcome.CommandAvailabilityMark.AVAILABLE, Optional.empty())));
 
             assertThat(TextRenderer.render(listed, PLAIN).orElseThrow())
                     .contains("/help")
@@ -1173,7 +1178,8 @@ class TextRendererTest {
                 + "confirmation of a mutation")
         void neverSuppressedByQuiet() {
             Outcome.CommandsListed listed = new Outcome.CommandsListed(
-                    List.of(new Outcome.CommandSummary("Working Memory", "insert", "/insert <value>", "help")));
+                    List.of(new Outcome.CommandSummary("Working Memory", "insert", "/insert <value>", "help",
+                            Outcome.CommandAvailabilityMark.AVAILABLE, Optional.empty())));
             TextRenderer.Options quiet = new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH);
 
             assertThat(TextRenderer.render(listed, quiet)).isPresent();
@@ -1190,7 +1196,8 @@ class TextRendererTest {
             Outcome.CommandDetailed detailed = new Outcome.CommandDetailed(
                     "insert", "/insert <value>[; <value>]",
                     "Construct and insert one or more facts into working memory.",
-                    "/insert Person(name = \"Ann\", age = 30)");
+                    "/insert Person(name = \"Ann\", age = 30)",
+                    Outcome.CommandAvailabilityMark.AVAILABLE, Optional.empty());
 
             String rendered = TextRenderer.render(detailed, PLAIN).orElseThrow();
 

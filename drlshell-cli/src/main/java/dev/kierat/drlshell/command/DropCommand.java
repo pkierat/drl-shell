@@ -81,6 +81,11 @@ final class DropCommand implements ShellCommand {
     }
 
     @Override
+    public boolean needsLocalContent() {
+        return true;
+    }
+
+    @Override
     public Outcome execute(String arguments) {
         String trimmed = arguments.strip();
         boolean force = false;

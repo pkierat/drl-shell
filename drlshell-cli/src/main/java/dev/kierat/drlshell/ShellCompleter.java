@@ -19,6 +19,8 @@ import dev.kierat.drlshell.definitions.SnippetStatus;
 import dev.kierat.drlshell.definitions.Snippet;
 import dev.kierat.drlshell.engine.RuleBaseInspector;
 import dev.kierat.drlshell.memory.FieldDetail;
+import dev.kierat.drlshell.spi.FieldDescriptor;
+import dev.kierat.drlshell.spi.TypeDescriptor;
 
 /**
  * {@code Tab} completion: command names, type names, field names, definition names
@@ -143,6 +145,9 @@ public final class ShellCompleter implements Completer {
      * completion can never offer an entry the command would then refuse.
      */
     private void completeClasspathEntries(String fragment, List<Candidate> candidates) {
+        if (!shell.hasLocalContent()) {
+            return; // T-11: no session classpath to read - /classpath itself is refused here too
+        }
         for (String entry : shell.classpathEntries()) {
             if (entry.startsWith(fragment)) {
                 candidates.add(new Candidate(entry));
@@ -218,7 +223,23 @@ public final class ShellCompleter implements Completer {
         return eq < 0 ? Optional.empty() : Optional.of(segment.substring(0, eq).strip());
     }
 
+    /**
+     * {@code T-11}: an attached session has no {@code RuleBaseInspector} to read ({@code
+     * ruleBase()} throws for one, {@code D-attached}) - completion reads {@link
+     * Shell#completionTypesSnapshot()} instead, the cache {@code SessionRouter} populated once
+     * at attach time, never calling into {@link #shell}'s engine from here. A local session's
+     * own path is unchanged: {@code ruleBaseInspector()} and imported names, read live, exactly
+     * as {@code 1.1.0} did.
+     */
     private void completeTypeName(String typedSoFar, List<Candidate> candidates) {
+        if (!shell.hasLocalContent()) {
+            for (TypeDescriptor type : shell.completionTypesSnapshot()) {
+                if (type.name().startsWith(typedSoFar)) {
+                    candidates.add(new Candidate(type.name()));
+                }
+            }
+            return;
+        }
         for (RuleBaseInspector.TypeAttributes type : shell.ruleBaseInspector().types()) {
             if (type.name().startsWith(typedSoFar)) {
                 candidates.add(new Candidate(type.name()));
@@ -234,6 +255,17 @@ public final class ShellCompleter implements Completer {
 
     private void completeFieldName(String typeName, String fieldPrefix, List<String> alreadyUsed,
             List<Candidate> candidates) {
+        if (!shell.hasLocalContent()) {
+            shell.completionTypesSnapshot().stream()
+                    .filter(type -> type.name().equals(typeName))
+                    .findFirst()
+                    .ifPresent(type -> {
+                        for (FieldDescriptor field : type.fields()) {
+                            offerField(field.name(), fieldPrefix, alreadyUsed, candidates);
+                        }
+                    });
+            return;
+        }
         Optional<RuleBaseInspector.TypeAttributes> declared = shell.ruleBaseInspector().types().stream()
                 .filter(type -> type.name().equals(typeName))
                 .findFirst();
@@ -276,6 +308,9 @@ public final class ShellCompleter implements Completer {
     }
 
     private void completeRuleNames(String typedSoFar, List<Candidate> candidates) {
+        if (!shell.hasLocalContent()) {
+            return; // T-11: no cached rule snapshot exists yet - /rules itself needs local content too
+        }
         for (RuleBaseInspector.RuleAttributes rule : shell.ruleBaseInspector().rules()) {
             if (rule.name().startsWith(typedSoFar)) {
                 candidates.add(new Candidate(rule.name()));
@@ -287,7 +322,9 @@ public final class ShellCompleter implements Completer {
 
     /** {@code /fire --agenda-group <g>}: every distinct group name some rule declares. */
     private void completeAgendaGroupNames(String argsSoFar, List<Candidate> candidates) {
-        if (!argsSoFar.startsWith(AGENDA_GROUP_FLAG)) {
+        if (!argsSoFar.startsWith(AGENDA_GROUP_FLAG) || !shell.hasLocalContent()) {
+            // T-11: no cached rule snapshot exists for an attachment - degrades to no
+            // candidates rather than reaching ruleBaseInspector(), which would throw.
             return;
         }
         String typedSoFar = argsSoFar.substring(AGENDA_GROUP_FLAG.length());

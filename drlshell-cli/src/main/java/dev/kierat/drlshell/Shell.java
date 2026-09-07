@@ -17,7 +17,9 @@ import java.util.regex.Pattern;
 
 import org.jspecify.annotations.Nullable;
 
+import dev.kierat.drlshell.command.CommandAvailability;
 import dev.kierat.drlshell.command.CommandRegistry;
+import dev.kierat.drlshell.command.ShellCommand;
 import dev.kierat.drlshell.definitions.DiagnosticMapper;
 import dev.kierat.drlshell.memory.QuerySignature;
 import dev.kierat.drlshell.definitions.Snippet;
@@ -30,6 +32,12 @@ import dev.kierat.drlshell.engine.RuleBaseInspector;
 import dev.kierat.drlshell.memory.FactCodec;
 import dev.kierat.drlshell.memory.FactHandleRegistry;
 import dev.kierat.drlshell.spi.Engine;
+import dev.kierat.drlshell.spi.TypeDescriptor;
+import dev.kierat.drlshell.spi.EngineIdleException;
+import dev.kierat.drlshell.spi.EngineRefusedException;
+import dev.kierat.drlshell.spi.EngineStaleReferenceException;
+import dev.kierat.drlshell.spi.EngineUnavailableException;
+import dev.kierat.drlshell.spi.IncompatibleEngineException;
 
 /**
  * The single entry point of the shell's core, and the test seam this project is built around.
@@ -100,8 +108,23 @@ public final class Shell implements AutoCloseable {
     private final ShellContext context;
     // Not final: every other collaborator in this class can be built once, but the rule base
     // must be replaceable or /reset cannot exist. Read through ruleBase(), never captured -
-    // see newRuleBase and replaceRuleBase.
-    private RuleBase ruleBase = newRuleBase();
+    // see newRuleBase and replaceRuleBase. Null exactly for an attached session (D-attached,
+    // T-7, M18) - Shell gains no rule base at all rather than one nobody addresses (C-21's
+    // disposal duties attached to a KieSession this shell would then own for nothing). Every
+    // local constructor sets this explicitly, in its own body, rather than a field initializer -
+    // a field initializer cannot answer "which kind of session is this" per constructor.
+    private @Nullable RuleBase ruleBase;
+    // Empty/empty (CommandAvailability.ModeContext.NONE) for every local session - d-mode (T-8,
+    // M18) is data on the attachment, never on Shell in general, and this default is what keeps
+    // a local session's refusal wording exactly as it was before this field existed.
+    private CommandAvailability.ModeContext modeContext = CommandAvailability.ModeContext.NONE;
+    // T-11, M18 (US-33/US-42): completion's own cached copy of a remote engine's declared types,
+    // for an attached session only - a local session's completion keeps reading
+    // ruleBaseInspector() live, unaffected by this field, which stays empty for it. Populated
+    // once, by refreshCompletionSnapshot(), never by ShellCompleter itself calling Engine.types()
+    // - "completion never makes a round trip" is what that split enforces structurally: nothing
+    // in the completion path can reach the engine at all, attached or not.
+    private List<TypeDescriptor> completionTypesSnapshot = List.of();
     private final SnippetBuffer buffer = new SnippetBuffer();
     // A pending confirmation is a second SnippetBuffer-shaped pause, not a blocking read:
     // Shell.execute stays a pure function of one line either way. Holds the deferred action
@@ -158,17 +181,84 @@ public final class Shell implements AutoCloseable {
         // than a value: it fixes the receiver here, at construction. Only a plain value
         // collaborator that is never replaced - FactCodec, SnippetStore, RuleBaseInspector - is
         // read once, directly, via its own accessor.
+        this.ruleBase = newRuleBase();
         this.ruleBaseInspector = new RuleBaseInspector(() -> ruleBase().kiePackage());
-        this.engine = new LocalEngine(this::ruleBase, factCodec, factHandleRegistry, ruleBaseInspector);
+        this.engine = new GuardedEngine(
+                new LocalEngine(this::ruleBase, factCodec, factHandleRegistry, ruleBaseInspector));
         this.commandRegistry = new CommandRegistry(this);
     }
 
     /** Test seam: inject a registry pre-populated with test doubles. */
     Shell(CommandRegistry commandRegistry) {
         this.context = new ShellContext();
+        this.ruleBase = newRuleBase();
         this.commandRegistry = commandRegistry;
         this.ruleBaseInspector = new RuleBaseInspector(() -> ruleBase().kiePackage());
-        this.engine = new LocalEngine(this::ruleBase, factCodec, factHandleRegistry, ruleBaseInspector);
+        this.engine = new GuardedEngine(
+                new LocalEngine(this::ruleBase, factCodec, factHandleRegistry, ruleBaseInspector));
+    }
+
+    /**
+     * Test seam (T-3, M18): a registry of test doubles dispatched against a caller-supplied
+     * {@link Engine} rather than {@link LocalEngine} - the {@code d-requires} gate's
+     * {@link CommandAvailability.Result.UnsupportedPrimitives} arm has no other way to be driven
+     * before a real {@code Connector} exists (T-6). Still builds a real local rule base, so
+     * {@link #hasLocalContent()} answers {@code true} - only {@link ShellCommand#requires()}
+     * gating is reachable through this seam, never {@link ShellCommand#needsLocalContent()}'s.
+     */
+    Shell(CommandRegistry commandRegistry, Engine engineOverride) {
+        this.context = new ShellContext();
+        this.ruleBase = newRuleBase();
+        this.commandRegistry = commandRegistry;
+        this.ruleBaseInspector = new RuleBaseInspector(() -> ruleBase().kiePackage());
+        this.engine = new GuardedEngine(engineOverride);
+    }
+
+    /**
+     * Test seam (T-4, M18): the real 23 registered commands - {@code HelpCommand} among them -
+     * dispatched against a caller-supplied {@link Engine} rather than {@link LocalEngine}, so
+     * {@code /help}'s own marking can be exercised against a restrictive engine before a real
+     * {@code Connector} exists (T-6), with local content still present. Mirrors
+     * {@link #Shell(ShellContext)}'s own construction order exactly, substituting only the
+     * engine.
+     */
+    Shell(Engine engineOverride) {
+        this.context = new ShellContext();
+        this.ruleBase = newRuleBase();
+        this.ruleBaseInspector = new RuleBaseInspector(() -> ruleBase().kiePackage());
+        this.engine = new GuardedEngine(engineOverride);
+        this.commandRegistry = new CommandRegistry(this);
+    }
+
+    /**
+     * D-attached (T-7, M18): a session {@code SessionRegistry.attach} mints - a {@link Shell}
+     * with an {@link Engine} and <em>no</em> rule base of its own ({@link #ruleBase} stays
+     * {@code null}). {@link #ruleBase()} throws if anything ever reaches it; {@link
+     * #hasLocalContent()} answers {@code false}; {@link #submit} refuses every bare DRL
+     * construct before touching the null field. Nothing above this constructor may special-case
+     * "attached" - {@link CommandAvailability}'s gate (T-3) is what keeps every one of the ten
+     * local-content commands from ever calling in, and everything else (the eight SPI commands,
+     * {@code /help}, {@code /history}, {@code /!}, {@code /set}) works exactly as it does on a
+     * local session, addressing {@link #engine} the identical way.
+     */
+    Shell(ShellContext context, Engine engineOverride) {
+        this(context, engineOverride, CommandAvailability.ModeContext.NONE);
+    }
+
+    /**
+     * D-attached, with {@code d-mode}'s own data (T-8, M18): {@code modeContext} is what {@link
+     * CommandAvailability#reasonFor(CommandAvailability.Result, CommandAvailability.ModeContext)}
+     * needs to word a read-only refusal as "reconnect in read-write" rather than a bare
+     * "unsupported" - {@code SessionRegistry.attach} is the real caller; the two-argument form
+     * above is sugar for a mode-less attachment, used by tests that predate T-8 and by any future
+     * caller that genuinely has no mode to report.
+     */
+    Shell(ShellContext context, Engine engineOverride, CommandAvailability.ModeContext modeContext) {
+        this.context = context;
+        this.ruleBaseInspector = new RuleBaseInspector(() -> ruleBase().kiePackage());
+        this.engine = new GuardedEngine(engineOverride);
+        this.commandRegistry = new CommandRegistry(this);
+        this.modeContext = modeContext;
     }
 
     /**
@@ -269,6 +359,21 @@ public final class Shell implements AutoCloseable {
             result = pendingConfirmation != null
                     ? continueConfirmation(line)
                     : (buffer.isPending() ? continueBuffering(line) : classifyFresh(line));
+        } catch (EngineRefusedException e) {
+            // Q-7's own guarded call site, the generic half: GlobalCommand and UpdateCommand
+            // already translate this into their own Outcome.Rejected for their specific
+            // wording, but every other engine-reading command does not, and an uncaught
+            // refusal must never fall through to the generic backstop below and be rendered as
+            // an internal error - it is the engine answering, not this shell failing.
+            result = Optional.of(Outcome.Rejected.of(e.getMessage(), line.strip()));
+        } catch (EngineUnavailableException e) {
+            result = Optional.of(new Outcome.EngineUnavailable(e.getMessage()));
+        } catch (IncompatibleEngineException e) {
+            result = Optional.of(new Outcome.IncompatibleEngine(e.getMessage()));
+        } catch (EngineIdleException e) {
+            result = Optional.of(new Outcome.EngineIdle(e.getMessage()));
+        } catch (EngineStaleReferenceException e) {
+            result = Optional.of(new Outcome.StaleReference(e.getMessage()));
         } catch (RuntimeException | StackOverflowError e) {
             // The backstop for every throw site on this path argued unreachable and, at least
             // once, wrong - see the class Javadoc. Not a license to stop making that argument for
@@ -409,8 +514,19 @@ public final class Shell implements AutoCloseable {
      * org.drools}, so keeping this accessor public costs {@code ImportGuardTest} nothing -
      * unlike {@code session()} and {@code factType(String)}, both gone rather than kept, since
      * every caller that used either reaches the identical value through {@code ruleBase()} now.
+     *
+     * <p><b>Throws for an attached session (D-attached, T-7, M18).</b> Every one of the four
+     * callers named above declares {@link ShellCommand#needsLocalContent()} {@code true}, so
+     * {@link CommandAvailability}'s gate refuses them above dispatch before this is ever reached
+     * on a session with none - reaching this exception is that gate having failed, not an
+     * ordinary, expected outcome the way an unsupported {@link Engine} primitive is.
      */
     public RuleBase ruleBase() {
+        if (ruleBase == null) {
+            throw new IllegalStateException("this session has no rule base of its own - it is "
+                    + "attached to an engine this shell does not own, and the d-requires gate "
+                    + "should have refused whatever reached this before it got here");
+        }
         return ruleBase;
     }
 
@@ -420,8 +536,14 @@ public final class Shell implements AutoCloseable {
      * kept as a general-purpose accessor: this one operation is all any caller outside this
      * class still needs from the live session directly. Harmless when nothing is firing - the
      * engine's own halt on an idle session does not linger into a later, unrelated fire.
+     *
+     * <p>A no-op for an attached session: this SPI has no primitive for halting a remote fire in
+     * progress, and declining silently is this interface's own convention for exactly that case.
      */
     public void haltFiring() {
+        if (ruleBase == null) {
+            return;
+        }
         ruleBase.session().halt();
     }
 
@@ -699,7 +821,10 @@ public final class Shell implements AutoCloseable {
 
     @Override
     public void close() {
-        ruleBase.close();
+        if (ruleBase != null) {
+            ruleBase.close();
+        }
+        engine.close();
     }
 
     // --------------------------------------------------------------------------- classification
@@ -850,11 +975,94 @@ public final class Shell implements AutoCloseable {
         // A bare "/" - nothing followed the slash, so there is no attempted command name to
         // look up or suggest against (the unknown-command handling below needs a name).
         return name.map(s -> commandRegistry.find(s)
-                .map(command -> refuseIfNonInteractiveConfirmation(command.execute(argumentsOf(stripped))))
+                .map(command -> dispatch(command, stripped))
                 // Replaces an earlier "is not implemented in this version" fallback, which
                 // falsely claimed every unrecognized token named a real, merely-unbuilt
                 // command.
                 .orElseGet(() -> new Outcome.UnknownCommand(s, commandRegistry.suggest(s)))).orElseGet(() -> new Outcome.NoOp("no command given after '/'"));
+    }
+
+    /**
+     * {@code M18}'s {@code d-requires} gate, the one place it is enforced (T-3 of {@code
+     * docs/tasks/M18/us-42-us-43.adoc}): a command whose own declarations {@link
+     * CommandAvailability} finds unsatisfied against this session's engine never reaches {@link
+     * ShellCommand#execute}, so it cannot half-change anything ({@code P-6}) and an unsupported
+     * primitive is never called merely to discover it is unsupported. Every command evaluates
+     * {@link CommandAvailability.Result.Available} and runs exactly as {@code 1.1.0} did -
+     * {@link dev.kierat.drlshell.engine.LocalEngine#supports} answers {@code true}
+     * unconditionally and {@link #hasLocalContent()} answers {@code true} until an attached
+     * session (T-7) can answer otherwise, so this is unconditionally a no-op for every session
+     * this milestone can build today.
+     */
+    private Outcome dispatch(ShellCommand command, String stripped) {
+        CommandAvailability.Result availability =
+                CommandAvailability.evaluate(command, engine, hasLocalContent());
+        if (isRunnable(availability)) {
+            return refuseIfNonInteractiveConfirmation(command.execute(argumentsOf(stripped)));
+        }
+        String reason = CommandAvailability.reasonFor(availability, modeContext)
+                .orElseThrow(() -> new IllegalStateException("a runnable Result is handled above - unreachable"));
+        List<String> availableInstead = commandRegistry.all().stream()
+                .filter(other -> !other.name().equals(command.name()))
+                .filter(other -> isRunnable(CommandAvailability.evaluate(other, engine, hasLocalContent())))
+                .map(ShellCommand::name)
+                .sorted()
+                .toList();
+        return new Outcome.CommandUnavailable(command.name(), reason, availableInstead);
+    }
+
+    /**
+     * Whether this session has content only a session the shell itself built has - its own
+     * {@link RuleBase}, {@link SnippetStore}, session classloader. {@code false} exactly for an
+     * attached session ({@link #Shell(ShellContext, Engine)}, D-attached, T-7) - {@link
+     * #ruleBase} is the one field that tells the two kinds apart, so this reads it directly
+     * rather than keeping a second, independently-set flag that could drift from it.
+     */
+    public boolean hasLocalContent() {
+        return ruleBase != null;
+    }
+
+    /**
+     * {@code d-mode}'s own data (T-8, M18) - empty/empty for a local session. {@code /help}
+     * reads this the identical way {@link #dispatch} does, so a command's marking and its actual
+     * refusal are worded from the same information rather than two independently-read copies.
+     */
+    public CommandAvailability.ModeContext modeContext() {
+        return modeContext;
+    }
+
+    /**
+     * {@code T-11}'s own cache: every declared type this attachment reported, the one time
+     * {@link #refreshCompletionSnapshot()} was called for it. Empty for a local session -
+     * {@code ShellCompleter} never reads this when {@link #hasLocalContent()} is {@code true},
+     * reading {@code ruleBaseInspector()} live instead, exactly as it always has.
+     */
+    public List<TypeDescriptor> completionTypesSnapshot() {
+        return completionTypesSnapshot;
+    }
+
+    /**
+     * {@code SessionRouter}'s own call, once, right after a successful {@code /connect} - never
+     * {@code ShellCompleter}'s, which is what makes "completion never makes a round trip"
+     * ({@code US-33}, {@code US-42}) true by construction rather than by discipline: nothing in
+     * the completion path can reach {@link #engine} at all. A later change to what this
+     * attachment declares is not observed until the next explicit refresh - there is no command
+     * in this milestone that changes an attached session's own declared types, so no such
+     * refresh trigger exists yet either.
+     */
+    void refreshCompletionSnapshot() {
+        completionTypesSnapshot = engine.types();
+    }
+
+    /**
+     * {@code Available} and {@code Reduced} both run - the difference between the two is answered
+     * inside the command's own {@link ShellCommand#execute}, which reads {@link
+     * #hasLocalContent()} itself to decide how ({@code T-5}). Only {@code NeedsLocalContent} and
+     * {@code UnsupportedPrimitives} are refused above dispatch.
+     */
+    private static boolean isRunnable(CommandAvailability.Result availability) {
+        return availability instanceof CommandAvailability.Result.Available
+                || availability instanceof CommandAvailability.Result.Reduced;
     }
 
     /**
@@ -897,6 +1105,17 @@ public final class Shell implements AutoCloseable {
     // ------------------------------------------------------------------------------- submission
 
     private Outcome submit(SnippetKind kind, String verbatimSource) {
+        // D-attached (T-7, M18): an attached session has no RuleBase of its own, and none of the
+        // 23 ShellCommand-shaped commands' d-requires gate (T-3) ever runs for a bare DRL
+        // construct - classifyFresh routes straight here, never through CommandRegistry. Without
+        // this check, every branch below reaches the null ruleBase field directly and this
+        // shell's own execute() backstop would report it as an internal error, precisely what
+        // US-43 says an ordinary unsupported operation must never be.
+        if (ruleBase == null) {
+            return Outcome.Rejected.of("this session is attached to an engine this shell does not "
+                    + "own - it has no rule base of its own, so a DRL definition cannot be "
+                    + "submitted here", verbatimSource.strip());
+        }
         return switch (kind) {
             case IMPORT -> submitImport(verbatimSource);
             case DECLARE -> submitDeclaration(verbatimSource);

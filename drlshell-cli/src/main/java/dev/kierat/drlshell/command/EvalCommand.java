@@ -58,6 +58,11 @@ final class EvalCommand implements ShellCommand {
     }
 
     @Override
+    public boolean needsLocalContent() {
+        return true;
+    }
+
+    @Override
     public Outcome execute(String arguments) {
         String expression = arguments.strip();
         if (expression.isEmpty()) {

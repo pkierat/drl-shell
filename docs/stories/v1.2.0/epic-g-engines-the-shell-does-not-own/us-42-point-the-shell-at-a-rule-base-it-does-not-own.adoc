@@ -140,15 +140,27 @@ safe.
 
 == Status
 
-Specified, not implemented; planned. Accepted for `1.2.0` once the design questions in
-`docs/epic-g-engines-the-shell-does-not-own.adoc` were answered; that document is where the
-reasoning and the measurements live, and it is working material rather than authority.
+Implemented, M18, against the twelve-task plan in `docs/tasks/M18/us-42-us-43.adoc` (which covers
+this story and `US-43` together - they share the capability machinery, and neither is provable
+without the other's half). `docs/solution-design.adoc`'s own `D-27` is the authority for what
+shipped; `docs/epic-g-engines-the-shell-does-not-own.adoc` remains working material for the
+reasoning and the measurements behind the design questions this story's acceptance rested on.
 
-The task plan is `docs/tasks/M18/us-42-us-43.adoc`, which covers this story and `US-43` together
-- they share the capability machinery, and neither is provable without the other's half. Three
-things that plan settled before any code, worth knowing from here: an attached session is a
-`Shell` with an `Engine` and *no* rule base (`Shell` builds one eagerly today, which is the one
-place the shape had to give); the read-only/read-write mode is data on the attachment, enforced
-by the connector through `supports`, so the shell needs the mode only to word the refusal; and
-the JDI machinery (`Q-14` as amended) is deliberately *not* in that milestone - every scenario
-above is provable against the fake connector `Q-14` already obliges this repository to ship.
+All ten scenarios above are proved against the fake connector `Q-14` obliges this repository to
+ship (`dev.kierat.drlshell.fixtures.FakeConnector`, test-only) - no concrete
+connector, and no JDI machinery, ship in this repository; both are deliberately out of this
+milestone, per `Q-14`'s own amendment. An attached session is a `Shell` with an `Engine` and *no*
+rule base - `ruleBase()` throws rather than returning `null`, naming the `d-requires` gate as
+what should have refused whatever reached it first. The read-only/read-write mode is chosen at
+`/connect` time from `Connector.supportedModes()` and enforced by the connector through
+`Engine.supports`; the shell carries it only to word a refusal (`CommandAvailability.ModeContext`).
+The tenth scenario (a restarted server invalidates fact ids) is `d-stale`:
+`FactHandleRegistry` now records the generation each `$N` was minted under, and
+`LocalEngine`/`Shell.execute` report a genuine mismatch as `Outcome.StaleReference`, never as an
+ordinary retracted fact.
+
+Four questions this story's own task plan left open, by its X-numbers, and recorded in `D-27`:
+whether `/insert`'s value expression is ever evaluated against an attachment's own classes
+(`X1`); whether an attached session gets its own `SnippetStore` (`X2`); what `/reset` means
+remotely (`X3`); and what distinguishes a closed attachment from a dropped connection (`X4`).
+None of the four blocks this story's own acceptance.

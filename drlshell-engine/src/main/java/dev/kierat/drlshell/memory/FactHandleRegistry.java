@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.OptionalLong;
 import java.util.Set;
 
 import org.kie.api.runtime.rule.FactHandle;
@@ -56,13 +57,57 @@ import dev.kierat.drlshell.engine.RuleBase;
 public final class FactHandleRegistry {
 
     private final Map<Integer, FactHandle> byId = new LinkedHashMap<>();
+    // T-10, M18 (d-stale): the generation current when each id was minted, kept separately from
+    // byId because the two are cleared on different occasions - reset() empties both, but
+    // remapAfterEngineReplacement leaves an orphaned (already-retracted-before-the-swap) id's
+    // entry in byId untouched while this map is what lets a later lookup see that its generation
+    // no longer matches. Never read directly by a caller outside generationOf/bumpGeneration -
+    // every $N-minting call site asks this registry, never engine.engineGeneration() fresh,
+    // which is the defect US-42's fourth scenario names ("an id is always paired with the
+    // current generation and can never be stale").
+    private final Map<Integer, Long> generationById = new LinkedHashMap<>();
+    private long currentGeneration = 0;
     private int nextId = 1;
 
     /** Assigns the next id to {@code handle} and returns it. Monotonic, never reused. */
     public int assign(FactHandle handle) {
         int id = nextId++;
         byId.put(id, handle);
+        generationById.put(id, currentGeneration);
         return id;
+    }
+
+    /**
+     * The generation {@code id} (e.g. {@code "$3"}) was minted under - {@link Optional#empty()}
+     * for malformed input or an id never assigned. A caller building a {@link
+     * dev.kierat.drlshell.spi.FactRef} for an explicit {@code $N} always asks here
+     * rather than reading {@code Engine#engineGeneration()} fresh - see the class Javadoc above
+     * {@link #generationById}.
+     */
+    public OptionalLong generationOf(String id) {
+        OptionalInt parsed = parseId(id);
+        if (parsed.isEmpty()) {
+            return OptionalLong.empty();
+        }
+        Long generation = generationById.get(parsed.getAsInt());
+        return generation == null ? OptionalLong.empty() : OptionalLong.of(generation);
+    }
+
+    /**
+     * {@code RuleBase.installCarryingAgendaGroup}'s own real swap (C-19) - called once per
+     * genuine generation change, never for the compensating rollback a rejected build's own
+     * recovery remap performs (nothing changed there from the author's point of view). Called
+     * <em>before</em> {@link #remapAfterEngineReplacement} for the same swap, so a remapped id is
+     * tagged with the generation it now belongs to and an orphaned one keeps the generation it
+     * had - which is what lets {@link #generationOf} tell the two apart afterward.
+     */
+    public void bumpGeneration() {
+        currentGeneration++;
+    }
+
+    /** The generation newly minted ids are tagged with right now - {@code LocalEngine}'s own {@code engineGeneration}. */
+    public long currentGeneration() {
+        return currentGeneration;
     }
 
     /**
@@ -170,9 +215,17 @@ public final class FactHandleRegistry {
      * reused - {@code /delete --all}'s own id space stays monotonic). {@code /reset} wants the
      * opposite: fact handle ids restart at {@code $1}, which is why this method exists beside
      * {@link #releaseAll} rather than a flag bent onto it.
+     *
+     * <p><b>T-10, M18:</b> also clears {@link #generationById}. No {@link #bumpGeneration} call
+     * belongs here: a {@code FactRef} is always built fresh from this registry's own current
+     * state at the point it is used ({@link #generationOf}), never held across commands, so
+     * there is no surviving reference a generation change on this path could ever be compared
+     * against - unlike {@link #remapAfterEngineReplacement}, which deliberately preserves an
+     * orphaned id's entry for exactly that comparison.
      */
     public void reset() {
         byId.clear();
+        generationById.clear();
         nextId = 1;
     }
 
@@ -201,6 +254,11 @@ public final class FactHandleRegistry {
             FactHandle newHandle = byOldIdentity.get(entry.getValue());
             if (newHandle != null) {
                 entry.setValue(newHandle);
+                // T-10: this id survives into the new generation - tagged with it, so a FactRef
+                // minted for it from here on matches. An id with no entry here (its fact was
+                // already retracted before the swap) is left at whatever generation it already
+                // had, which generationOf now reports as stale once the caller bumped it.
+                generationById.put(entry.getKey(), currentGeneration);
             }
         }
     }

@@ -95,15 +95,25 @@ reduced filter cannot express what somebody means.
 
 == Status
 
-Specified, not implemented; planned in `docs/tasks/M18/us-42-us-43.adoc`, together with
-`US-42`. That plan's own measurement sharpens this story's hardest part: *the three states are
-not all derivable from `Engine.supports`.* Eight command classes read the SPI and ten read
-content only a session the shell *built* has - a snippet store, a rule base, a session
-classloader - and no capability call can speak for the second group. So a command declares what
-it needs (primitives, and whether it needs locally owned content) the same way it already
-declares its `scope()`, and one gate above dispatch turns those declarations into an
-available/reduced/unavailable marking and into the refusal itself. Accepted for `1.2.0` alongside
-`US-42`; the reasoning behind the
-third state is in `docs/epic-g-engines-the-shell-does-not-own.adoc`. Amended 2026-09-07 when
-`Q-19` closed - see `docs/epic-g-q19-many-live-sessions.adoc` for the nine decisions that answer
-carried, and `US-55` for the session machinery this story now depends on.
+Implemented, M18, against `docs/tasks/M18/us-42-us-43.adoc`, together with `US-42` -
+`docs/solution-design.adoc`'s own `D-27` is the authority for what shipped. That plan's own
+measurement sharpened this story's hardest part before any code was written: *the three states
+are not all derivable from `Engine.supports`.* Eight command classes are pure SPI, eleven read
+content only a session the shell *built* has (a snippet store, a rule base, a session
+classloader - one more than the plan's own original count of ten, `/list`, whose eventual
+`SOURCE_OF`-gated shape is recorded as open question `X2`), and no capability call can speak for
+the second group. `ShellCommand.requires()`/`needsLocalContent()`/`reducedWithoutLocalContent()`
+are what a command declares now, the same way it already declares its `scope()`;
+`CommandAvailability` is the one place those declarations become an
+available/reduced/unavailable marking, read identically by the dispatch gate above
+`Shell.execute` and by `/help`'s own listing, so the two can never disagree. `/facts <pattern>`
+is the one command that produces `REDUCED` today (`ReducedPatternFilter`, filtering
+`Engine#facts`'s own enumeration when no local rule base exists to build a transient query
+against) - the scenario naming a named query as never reduced needs no code of its own, since
+nothing in this milestone flips `QueryCommand` onto the SPI at all, so it is never marked
+anything but unavailable-for-local-content-reasons, never reduced.
+
+Accepted for `1.2.0` alongside `US-42`; the reasoning behind the third state is in
+`docs/epic-g-engines-the-shell-does-not-own.adoc`. Amended 2026-09-07 when `Q-19` closed - see
+`docs/epic-g-q19-many-live-sessions.adoc` for the nine decisions that answer carried, and `US-55`
+for the session machinery this story depended on.
