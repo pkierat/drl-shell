@@ -41,7 +41,7 @@ class EngineDefaultsTest {
                 assertThat(engine.supports(primitive)).isFalse();
             }
             assertThat(engine.describe()).isEmpty();
-            assertThat(engine.sessionGeneration()).isEmpty();
+            assertThat(engine.engineGeneration()).isEmpty();
             assertThat(engine.types()).isEmpty();
             assertThat(engine.facts(null)).isEmpty();
             assertThat(engine.facts("Person")).isEmpty();

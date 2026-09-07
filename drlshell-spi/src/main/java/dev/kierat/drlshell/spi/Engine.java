@@ -46,17 +46,17 @@ public interface Engine {
         return false;
     }
 
-    /** Names the engine and the session generation {@link FactRef}s are currently minted under. */
+    /** Names the engine and the engine generation {@link FactRef}s are currently minted under. */
     default Optional<Description> describe() {
         return Optional.empty();
     }
 
     /**
-     * The session generation alone, for validating a {@link FactRef} minted earlier without
+     * The engine generation alone, for validating a {@link FactRef} minted earlier without
      * re-describing the whole engine. {@link OptionalLong#empty()} exactly when {@link
      * #describe()} would answer {@link Optional#empty()}.
      */
-    default OptionalLong sessionGeneration() {
+    default OptionalLong engineGeneration() {
         return OptionalLong.empty();
     }
 
@@ -188,6 +188,6 @@ public interface Engine {
         return Optional.empty();
     }
 
-    /** An engine's own name and the session generation it currently mints {@link FactRef}s under. */
-    record Description(String engineName, long sessionGeneration) {}
+    /** An engine's own name and the engine generation it currently mints {@link FactRef}s under. */
+    record Description(String engineName, long engineGeneration) {}
 }

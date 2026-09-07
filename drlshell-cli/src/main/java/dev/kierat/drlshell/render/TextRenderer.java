@@ -60,7 +60,7 @@ public final class TextRenderer {
             // stating the re-fire cost a new agenda group makes unavoidable - never hidden
             // behind --quiet, since a re-fired consequence is a real behavioral surprise, not
             // a confirmation.
-            case Outcome.SessionRefreshed sessionRefreshed -> Optional.of(sessionRefreshed(sessionRefreshed, options));
+            case Outcome.WorkingMemoryRefreshed workingMemoryRefreshed -> Optional.of(workingMemoryRefreshed(workingMemoryRefreshed, options));
             case Outcome.Rejected rejected -> Optional.of(rejected(rejected, options));
             // The execute path's own backstop - always rendered, never suppressed, the same
             // treatment every other failure-shaped outcome gets.
@@ -218,10 +218,10 @@ public final class TextRenderer {
         };
     }
 
-    private static String sessionRefreshed(Outcome.SessionRefreshed sessionRefreshed, Options options) {
-        Optional<String> innerText = render(sessionRefreshed.inner(), options);
-        String note = "Session refreshed for the new agenda group - "
-                + sessionRefreshed.refiredEligibleCount() + " live fact(s) carried over and eligible to "
+    private static String workingMemoryRefreshed(Outcome.WorkingMemoryRefreshed workingMemoryRefreshed, Options options) {
+        Optional<String> innerText = render(workingMemoryRefreshed.inner(), options);
+        String note = "Working memory refreshed for the new agenda group - "
+                + workingMemoryRefreshed.refiredEligibleCount() + " live fact(s) carried over and eligible to "
                 + "match and fire again.";
         return innerText.map(text -> text + "\n" + note).orElse(note);
     }

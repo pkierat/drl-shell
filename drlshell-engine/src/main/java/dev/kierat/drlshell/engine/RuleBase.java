@@ -121,7 +121,7 @@ import org.kie.api.runtime.rule.Match;
  * stress-tested. The unavoidable cost either way: a session cannot be handed an agenda, so
  * every re-inserted fact is eligible to match and fire again against <em>every</em> rule it
  * had already fired over, not only the grouped one; {@code Shell.submitRule} reports the count
- * through {@code Outcome.SessionRefreshed}.
+ * through {@code Outcome.WorkingMemoryRefreshed}.
  */
 public final class RuleBase implements AutoCloseable {
 

@@ -26,7 +26,7 @@ import dev.kierat.drlshell.Outcome;
  * Outcome.RulesFired}, {@link Outcome.FireFailed}, {@link Outcome.AgendaGroupFired}, {@link
  * Outcome.AgendaGroupFireFailed}), and {@link Outcome.Rejected} (the primary failure diagnostic
  * a CI pipeline needs a line/column from). Every other variant - including the two outcomes
- * that wrap another one, {@link Outcome.SessionRefreshed} and {@link Outcome.EditSubmitted} -
+ * that wrap another one, {@link Outcome.WorkingMemoryRefreshed} and {@link Outcome.EditSubmitted} -
  * is deliberately, not silently, left to the generic envelope. {@link Outcome.SessionReset}
  * (US-50) is one of them: its dropped-classpath-entries list is not given its own field, since
  * no story asks a CI pipeline to consume it structurally and the plain text {@link

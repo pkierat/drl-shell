@@ -192,7 +192,7 @@ public final class FactHandleRegistry {
      * the sense {@code /facts}/{@code /update}/{@code /delete} already treat as "not live":
      * dereferencing it against the new session answers {@code null}, never throws.
      */
-    public void remapAfterSessionReplacement(List<RuleBase.HandleRemap> remapped) {
+    public void remapAfterEngineReplacement(List<RuleBase.HandleRemap> remapped) {
         Map<FactHandle, FactHandle> byOldIdentity = new IdentityHashMap<>();
         for (RuleBase.HandleRemap pair : remapped) {
             byOldIdentity.put(pair.oldHandle(), pair.newHandle());

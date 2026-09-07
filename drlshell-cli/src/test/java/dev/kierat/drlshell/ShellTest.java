@@ -473,7 +473,7 @@ class ShellTest {
                     end
                     """);
 
-            // No SessionRefreshed wrapper: a session replacement did happen, but with no fact live
+            // No WorkingMemoryRefreshed wrapper: a session replacement did happen, but with no fact live
             // there is nothing for the author to be warned about (protecting information that
             // exists; zero facts carried over is not information worth a second line).
             assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.Defined.class,
@@ -499,7 +499,7 @@ class ShellTest {
                     end
                     """);
 
-            assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.SessionRefreshed.class,
+            assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.WorkingMemoryRefreshed.class,
                     refreshed -> assertThat(refreshed.refiredEligibleCount()).isEqualTo(1));
             // The fact survives the session replacement, still addressable as $1 ("failure never
             // corrupts state", extended here to "a session swap never loses a fact's own
@@ -4511,9 +4511,9 @@ class ShellTest {
             Outcome declared = shell.execute("global java.util.List auditLog").orElseThrow();
             // The rewrite carries the identical cost the rule-submission path reports - a session
             // replacement re-arms the agenda - so it must be visible here too, wrapped in the same
-            // Outcome.SessionRefreshed submitRule already uses, not silently absorbed into a plain
+            // Outcome.WorkingMemoryRefreshed submitRule already uses, not silently absorbed into a plain
             // GlobalDeclared.
-            assertThat(declared).isInstanceOfSatisfying(Outcome.SessionRefreshed.class, refreshed -> {
+            assertThat(declared).isInstanceOfSatisfying(Outcome.WorkingMemoryRefreshed.class, refreshed -> {
                 assertThat(refreshed.refiredEligibleCount()).isEqualTo(1);
                 assertThat(refreshed.inner()).isInstanceOfSatisfying(Outcome.GlobalDeclared.class,
                         g -> assertThat(g.rulesInvalidated()).isEqualTo(1));
@@ -4543,7 +4543,7 @@ class ShellTest {
         @Test
         @DisplayName("dropping a global rewrites an active agenda-group rule's own resource exactly as declaring one does "
                 + "using the same remap machinery - but until now dropGlobal never reported the cost, so the re-armed "
-                + "agenda was incurred silently instead of reported through Outcome.SessionRefreshed")
+                + "agenda was incurred silently instead of reported through Outcome.WorkingMemoryRefreshed")
         void droppingAGlobalBesideAnAgendaGroupRuleReportsTheRefresh() {
             shell.execute("""
                     declare Person
@@ -4566,7 +4566,7 @@ class ShellTest {
 
             Outcome dropped = shell.execute("/drop global otherGlobal").orElseThrow();
 
-            assertThat(dropped).isInstanceOfSatisfying(Outcome.SessionRefreshed.class, refreshed -> {
+            assertThat(dropped).isInstanceOfSatisfying(Outcome.WorkingMemoryRefreshed.class, refreshed -> {
                 assertThat(refreshed.refiredEligibleCount())
                         .as("the one live fact was carried across the session replacement "
                                 + "dropGlobal's own rewrite triggered - this cost must be "
@@ -4575,7 +4575,7 @@ class ShellTest {
                 assertThat(refreshed.inner()).isInstanceOf(Outcome.Dropped.class);
             });
             // The fact is still live under its original id - proof the handle was remapped,
-            // not merely that Outcome.SessionRefreshed's own count was reported honestly.
+            // not merely that Outcome.WorkingMemoryRefreshed's own count was reported honestly.
             Outcome facts = shell.execute("/facts").orElseThrow();
             assertThat(facts).isInstanceOfSatisfying(Outcome.FactsListed.class,
                     listed -> assertThat(listed.rows()).extracting(Outcome.FactRow::handleId)
@@ -5038,7 +5038,7 @@ class ShellTest {
 
         @Test
         @DisplayName("a session replacement that re-arms the agenda "
-                + "(Outcome.SessionRefreshed) makes the flag true again, even "
+                + "(Outcome.WorkingMemoryRefreshed) makes the flag true again, even "
                 + "though the fact that triggered it was fully fired over before the swap")
         void sessionRefreshedMakesTheFlagTrueAgain() {
             shell.execute("declare Person\n    age : int\nend");
@@ -5048,7 +5048,7 @@ class ShellTest {
 
             // A brand-new agenda-group rule, installed with the fact already live, swaps the
             // session and carries the fact over, eligible to match and fire again
-            // - Outcome.SessionRefreshed wraps the ordinary Defined this reports.
+            // - Outcome.WorkingMemoryRefreshed wraps the ordinary Defined this reports.
             Optional<Outcome> result = shell.execute("""
                     rule "grouped"
                         agenda-group "phase1"
@@ -5057,7 +5057,7 @@ class ShellTest {
                     then
                     end
                     """);
-            assertThat(result.orElseThrow()).isInstanceOf(Outcome.SessionRefreshed.class);
+            assertThat(result.orElseThrow()).isInstanceOf(Outcome.WorkingMemoryRefreshed.class);
 
             assertThat(shell.hasPendingWork())
                     .as("the carried-over fact is eligible to fire again - real work is pending")

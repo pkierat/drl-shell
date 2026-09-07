@@ -81,7 +81,7 @@ public final class LocalEngine implements Engine {
     private final FactHandleRegistry factHandleRegistry;
     private final RuleBaseInspector ruleBaseInspector;
     private final Map<Integer, InstalledResource> installed = new LinkedHashMap<>();
-    private long sessionGeneration = 0;
+    private long engineGeneration = 0;
 
     public LocalEngine(Supplier<RuleBase> ruleBaseSupplier, FactCodec factCodec,
             FactHandleRegistry factHandleRegistry, RuleBaseInspector ruleBaseInspector) {
@@ -103,12 +103,12 @@ public final class LocalEngine implements Engine {
 
     @Override
     public Optional<Description> describe() {
-        return Optional.of(new Description("Drools (in-process)", sessionGeneration));
+        return Optional.of(new Description("Drools (in-process)", engineGeneration));
     }
 
     @Override
-    public OptionalLong sessionGeneration() {
-        return OptionalLong.of(sessionGeneration);
+    public OptionalLong engineGeneration() {
+        return OptionalLong.of(engineGeneration);
     }
 
     @Override
@@ -131,7 +131,7 @@ public final class LocalEngine implements Engine {
 
     @Override
     public Optional<FactSnapshot> fact(FactRef ref) {
-        if (ref.sessionGeneration() != sessionGeneration) {
+        if (ref.engineGeneration() != engineGeneration) {
             // A reference minted under a session this engine no longer holds. Reported the same
             // as "not found" for now - distinguishing "stale" from "never existed" is US-42's
             // own concern, not something the M16 extraction needs to settle.
@@ -146,7 +146,7 @@ public final class LocalEngine implements Engine {
         if (fact == null) {
             return Optional.empty();
         }
-        return Optional.of(new FactSnapshot(new FactRef(id, sessionGeneration),
+        return Optional.of(new FactSnapshot(new FactRef(id, engineGeneration),
                 fact.getClass().getSimpleName(), fieldsOf(fact)));
     }
 
@@ -240,7 +240,7 @@ public final class LocalEngine implements Engine {
         Object fact = construct(expression);
         FactHandle handle = ruleBase().session().insert(fact);
         int id = factHandleRegistry.assign(handle);
-        return Optional.of(new FactSnapshot(new FactRef(id, sessionGeneration),
+        return Optional.of(new FactSnapshot(new FactRef(id, engineGeneration),
                 fact.getClass().getSimpleName(), fieldsOf(fact)));
     }
 
@@ -439,13 +439,13 @@ public final class LocalEngine implements Engine {
             case RuleBase.BuildResult.Success(var remapped) -> {
                 installed.put(snippetId, new InstalledResource(path, source));
                 if (!remapped.isEmpty()) {
-                    factHandleRegistry.remapAfterSessionReplacement(remapped);
-                    sessionGeneration++;
+                    factHandleRegistry.remapAfterEngineReplacement(remapped);
+                    engineGeneration++;
                 }
                 yield List.of();
             }
             case RuleBase.BuildResult.Rejected(var failures) -> {
-                factHandleRegistry.remapAfterSessionReplacement(ruleBase().lastRejectionRecoveryRemap());
+                factHandleRegistry.remapAfterEngineReplacement(ruleBase().lastRejectionRecoveryRemap());
                 yield failures.stream().map(f -> toBuildFailure(f, preamble.lineCount())).toList();
             }
         };
@@ -461,7 +461,7 @@ public final class LocalEngine implements Engine {
         return switch (result) {
             case RuleBase.BuildResult.Success(var remapped) -> {
                 installed.remove(snippetId);
-                factHandleRegistry.remapAfterSessionReplacement(remapped);
+                factHandleRegistry.remapAfterEngineReplacement(remapped);
                 yield List.of();
             }
             case RuleBase.BuildResult.Rejected(var failures) ->

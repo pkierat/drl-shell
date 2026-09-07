@@ -340,7 +340,7 @@ public final class Shell implements AutoCloseable {
             case Outcome.RulesFired(var ignored1, var ignored2, boolean limitReached, var ignored3) ->
                     factsChangedSincePriorFire = limitReached;
             case Outcome.FireFailed ignored -> factsChangedSincePriorFire = true;
-            case Outcome.SessionRefreshed(var inner, int refiredEligibleCount) -> {
+            case Outcome.WorkingMemoryRefreshed(var inner, int refiredEligibleCount) -> {
                 if (refiredEligibleCount > 0) {
                     factsChangedSincePriorFire = true;
                 } else {
@@ -1203,8 +1203,8 @@ public final class Shell implements AutoCloseable {
                 // RuleBase replaced the live session for it - every other rule submission's
                 // remapped is always empty, so this never fires for the common case.
                 if (!remapped.isEmpty()) {
-                    factHandleRegistry.remapAfterSessionReplacement(remapped);
-                    yield new Outcome.SessionRefreshed(outcome, remapped.size());
+                    factHandleRegistry.remapAfterEngineReplacement(remapped);
+                    yield new Outcome.WorkingMemoryRefreshed(outcome, remapped.size());
                 }
                 yield outcome;
             }
@@ -1214,7 +1214,7 @@ public final class Shell implements AutoCloseable {
                 // every fact into a fresh session without going through the success remap.
                 // Repaired here, silently, since nothing was accepted to report - a no-op when
                 // the list is empty, which it always is unless that exact path just ran.
-                factHandleRegistry.remapAfterSessionReplacement(ruleBase.lastRejectionRecoveryRemap());
+                factHandleRegistry.remapAfterEngineReplacement(ruleBase.lastRejectionRecoveryRemap());
                 yield rejected(failures, path, preamble.lineCount(), verbatimSource);
             }
         };
@@ -1444,7 +1444,7 @@ public final class Shell implements AutoCloseable {
             RuleBase.BuildResult built = ruleBase.replace(target.resourcePath(),
                     rewrite.candidatePath(), preamble.text() + target.verbatimSource());
             if (built instanceof RuleBase.BuildResult.Rejected(var failures)) {
-                factHandleRegistry.remapAfterSessionReplacement(ruleBase.lastRejectionRecoveryRemap());
+                factHandleRegistry.remapAfterEngineReplacement(ruleBase.lastRejectionRecoveryRemap());
                 return new RewriteCommit.Refused(onRejection.apply(failures));
             }
             List<RuleBase.HandleRemap> remapped = switch (built) {
@@ -1455,7 +1455,7 @@ public final class Shell implements AutoCloseable {
                 case RuleBase.BuildResult.Rejected ignored -> List.of();
             };
             if (!remapped.isEmpty()) {
-                factHandleRegistry.remapAfterSessionReplacement(remapped);
+                factHandleRegistry.remapAfterEngineReplacement(remapped);
                 refiredEligibleCount += remapped.size();
             }
             snippetStore.reinstall(target, rewrite.candidatePath());
@@ -1557,7 +1557,7 @@ public final class Shell implements AutoCloseable {
                 // identical regardless of which submission triggered the swap.
                 yield refiredEligibleCount == 0
                         ? outcome
-                        : new Outcome.SessionRefreshed(outcome, refiredEligibleCount);
+                        : new Outcome.WorkingMemoryRefreshed(outcome, refiredEligibleCount);
             }
         };
     }
@@ -1638,7 +1638,7 @@ public final class Shell implements AutoCloseable {
                 // submission triggered the swap.
                 yield refiredEligibleCount == 0
                         ? outcome
-                        : new Outcome.SessionRefreshed(outcome, refiredEligibleCount);
+                        : new Outcome.WorkingMemoryRefreshed(outcome, refiredEligibleCount);
             }
         };
     }

@@ -138,7 +138,7 @@ final class FactsCommand implements ShellCommand {
 
     /** {@code $N}'s numeric suffix, resolved against the engine's current session generation. */
     private Optional<FactSnapshot> snapshotOf(int id) {
-        long generation = engine.sessionGeneration().orElse(0);
+        long generation = engine.engineGeneration().orElse(0);
         return engine.fact(new FactRef(id, generation));
     }
 

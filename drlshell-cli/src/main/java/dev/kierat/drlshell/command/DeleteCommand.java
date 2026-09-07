@@ -99,7 +99,7 @@ final class DeleteCommand implements ShellCommand {
         List<String> tokens = new ArrayList<>(new LinkedHashSet<>(List.of(trimmed.split("\\s+"))));
         List<FactSnapshot> snapshots = new ArrayList<>();
         List<String> unresolved = new ArrayList<>();
-        long generation = engine.sessionGeneration().orElse(0);
+        long generation = engine.engineGeneration().orElse(0);
         for (String token : tokens) {
             Optional<FactSnapshot> snapshot = parseHandleId(token).flatMap(id -> engine.fact(new FactRef(id, generation)));
             if (snapshot.isEmpty()) {
@@ -134,7 +134,7 @@ final class DeleteCommand implements ShellCommand {
     }
 
     private FactSnapshot snapshotOf(int id) {
-        long generation = engine.sessionGeneration().orElse(0);
+        long generation = engine.engineGeneration().orElse(0);
         // Just resolved through PatternAddress against the same live session, so this always
         // finds it - a defensive IllegalStateException, not a reachable path, if it somehow did not.
         return engine.fact(new FactRef(id, generation))

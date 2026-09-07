@@ -72,7 +72,7 @@ public sealed interface Outcome {
      * isFailure()} defers to {@code inner} - this wrapper states an additional fact about a
      * success, it does not change whether the submission succeeded.
      */
-    record SessionRefreshed(Outcome inner, int refiredEligibleCount) implements Outcome {
+    record WorkingMemoryRefreshed(Outcome inner, int refiredEligibleCount) implements Outcome {
         @Override public boolean isFailure() {
             return inner.isFailure();
         }

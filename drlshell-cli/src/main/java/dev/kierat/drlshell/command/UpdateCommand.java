@@ -143,7 +143,7 @@ final class UpdateCommand implements ShellCommand {
 
     /** The single-target path both an explicit id and a one-match pattern share, with both guards. */
     private Outcome updateOne(int handleId, String valueText) {
-        long generation = engine.sessionGeneration().orElse(0);
+        long generation = engine.engineGeneration().orElse(0);
         try {
             Optional<FactSnapshot> result = engine.update(new FactRef(handleId, generation), valueText);
             return result.<Outcome>map(this::replaced)

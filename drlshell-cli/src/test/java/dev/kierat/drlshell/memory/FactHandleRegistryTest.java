@@ -335,7 +335,7 @@ class FactHandleRegistryTest {
     @Test
     @DisplayName("idOf() compares by identity, not equality - two "
             + "genuinely different sessions' own first FactHandle can be equal to each other "
-            + "(the same measurement remapAfterSessionReplacement's own test above already "
+            + "(the same measurement remapAfterEngineReplacement's own test above already "
             + "relies on), and this method must not confuse the two")
     void idOfComparesByIdentityNotEquality() {
         try (Shell otherShell = new Shell()) {
@@ -358,18 +358,18 @@ class FactHandleRegistryTest {
     }
 
     @Test
-    @DisplayName("remapAfterSessionReplacement points $N at the new handle, using two genuinely different sessions' own "
+    @DisplayName("remapAfterEngineReplacement points $N at the new handle, using two genuinely different sessions' own "
             + "real FactHandles - never a handle from the same session twice, which would not exercise the "
             + "identity-keyed lookup this method depends on - two handles from different sessions can be equal to each "
             + "other, measured")
-    void remapAfterSessionReplacementPointsIdsAtTheNewHandle() {
+    void remapAfterEngineReplacementPointsIdsAtTheNewHandle() {
         try (Shell otherShell = new Shell()) {
             FactHandleRegistry registry = new FactHandleRegistry();
             FactHandle oldHandle = shell.ruleBase().session().insert("ann");
             int id = registry.assign(oldHandle);
             FactHandle newHandle = otherShell.ruleBase().session().insert("ann");
 
-            registry.remapAfterSessionReplacement(List.of(new RuleBase.HandleRemap(oldHandle, newHandle)));
+            registry.remapAfterEngineReplacement(List.of(new RuleBase.HandleRemap(oldHandle, newHandle)));
 
             assertThat(registry.resolve("$" + id)).hasValue(newHandle);
         }
@@ -385,7 +385,7 @@ class FactHandleRegistryTest {
         FactHandle ghostHandle = shell.ruleBase().session().insert("already-retracted");
         int ghostId = registry.assign(ghostHandle);
 
-        registry.remapAfterSessionReplacement(List.of());
+        registry.remapAfterEngineReplacement(List.of());
 
         assertThat(registry.resolve("$" + ghostId)).hasValue(ghostHandle);
     }
