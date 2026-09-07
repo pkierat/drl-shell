@@ -13,11 +13,11 @@ import dev.kierat.drlshell.Shell;
 /** Steps for {@code features/many-sessions.feature} - {@code US-55}'s {@code T-3}/{@code T-4} subset. */
 public class ManySessionsSteps {
 
-    private final SessionFixture fixture;
+    private final SessionRouterFixture fixture;
     private SessionId otherId;
     private int lastHistorySequenceNumber;
 
-    public ManySessionsSteps(SessionFixture fixture) {
+    public ManySessionsSteps(SessionRouterFixture fixture) {
         this.fixture = fixture;
     }
 

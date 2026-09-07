@@ -14,7 +14,7 @@ import dev.kierat.drlshell.Shell;
  * A fresh {@link SessionRegistry}/{@link SessionRouter} per scenario, same as {@code
  * ShellFixture}'s own fresh {@link Shell}.
  */
-public class SessionFixture {
+public class SessionRouterFixture {
 
     private final SessionRegistry registry = new SessionRegistry(() -> SessionRouter.SUBCOMMAND_NAMES);
     private final SessionRouter router = new SessionRouter(registry);
