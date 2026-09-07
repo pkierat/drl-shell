@@ -94,11 +94,10 @@ public final class Shell implements AutoCloseable {
             Pattern.compile("\\bfunction\\s+[\\w.\\[\\]<>]+\\s+([A-Za-z_]\\w*)\\s*\\(([^)]*)\\)");
 
     private final SnippetStore snippetStore = new SnippetStore();
-    // Every complete input unit, never touched by replaceRuleBase()/resetSession() - "the
-    // shell's own memory of what was typed" survives a /reset exactly as command history
-    // survives in any REPL, the same reasoning Settings already established for a different
-    // kind of state that isn't rule-base state.
-    private final HistoryStore historyStore = new HistoryStore();
+    // Shell-wide, not session-wide (Q-19's own measurement) - hoisted out to ShellContext so a
+    // registry holding several Shells (US-55) can hand every one of them the same instance.
+    // See that class's own Javadoc for why these four fields and no others.
+    private final ShellContext context;
     // Not final: every other collaborator in this class can be built once, but the rule base
     // must be replaceable or /reset cannot exist. Read through ruleBase(), never captured -
     // see newRuleBase and replaceRuleBase.
@@ -111,16 +110,9 @@ public final class Shell implements AutoCloseable {
     // pending, rather than Optional.empty() - a field, never wrapped for its own sake; every
     // caller sees Optional only at the method boundaries that already returned one.
     private @Nullable Supplier<Outcome> pendingConfirmation = null;
-    // False until ScriptDriver calls disableConfirmations() - interactive behavior (a
-    // confirmation resolves on the next typed line) is therefore unchanged unless a caller
-    // explicitly opts out of it.
-    private boolean confirmationsDisabled = false;
     private final FactCodec factCodec = new FactCodec(name -> ruleBase().factType(name),
             () -> ruleBase().declaredTypeClassLoader());
     private final FactHandleRegistry factHandleRegistry = new FactHandleRegistry();
-    // Never touched by replaceRuleBase()/resetSession() - that omission, not a guard inside
-    // either method, is what makes a setting survive /reset while a global does not.
-    private final Settings settings = new Settings();
     private final CommandRegistry commandRegistry;
     // Promoted from a constructor-local variable so ruleBaseInspector() (ShellCompleter's own
     // seam - a JLine-aware class outside this one) reads the identical instance the
@@ -137,20 +129,19 @@ public final class Shell implements AutoCloseable {
     // for the reason the completer's own pending-work signal rejected it: an approximate signal
     // is not worth an internal dependency. Updated centrally in execute(), never per command.
     private boolean factsChangedSincePriorFire = false;
-    // Empty until DrlShell.runInteractive calls enableInteractiveEditing, after it has a
-    // real Terminal to hand off to - a script, a startup option, or a Shell never handed one
-    // stays empty for its whole lifetime. EditCommand tells this apart from a real,
-    // interactive launch attempt that failed (EditResult.Unavailable, from a wired
-    // TerminalEditorInvoker): "no session to edit in at all" degrades cleanly as a skipped
-    // warning, never a script-halting error, while "a launch was attempted and nothing could
-    // be started" is reported as an error naming what to configure. Read fresh by EditCommand
-    // on every call (this::editorInvoker), the same "supplier, never a captured value"
-    // discipline established for RuleBase. null, not Optional.empty(), for the same reason
-    // pendingConfirmation is: the wrapper belongs at the editorInvoker() accessor, not the
-    // field it reads.
-    private @Nullable EditorInvoker editorInvoker = null;
 
     public Shell() {
+        this(new ShellContext());
+    }
+
+    /**
+     * The constructor a caller handing several {@link Shell}s the same shell-wide state uses
+     * (a {@code SessionRegistry}, {@code US-55}) - {@link #Shell()} is sugar for {@code
+     * this(new ShellContext())}, which is what keeps a single-session shell's behavior
+     * unaffected by this constructor's existence.
+     */
+    public Shell(ShellContext context) {
+        this.context = context;
         // this.ruleBaseInspector must exist before CommandRegistry's constructor runs: it
         // builds every command in the dev.kierat.drlshell.command package, several
         // of which read it back out through ruleBaseInspector() immediately. The registration
@@ -174,6 +165,7 @@ public final class Shell implements AutoCloseable {
 
     /** Test seam: inject a registry pre-populated with test doubles. */
     Shell(CommandRegistry commandRegistry) {
+        this.context = new ShellContext();
         this.commandRegistry = commandRegistry;
         this.ruleBaseInspector = new RuleBaseInspector(() -> ruleBase().kiePackage());
         this.engine = new LocalEngine(this::ruleBase, factCodec, factHandleRegistry, ruleBaseInspector);
@@ -257,7 +249,7 @@ public final class Shell implements AutoCloseable {
     }
 
     public Optional<EditorInvoker> editorInvoker() {
-        return Optional.ofNullable(editorInvoker);
+        return context.editorInvoker();
     }
 
     /**
@@ -268,7 +260,7 @@ public final class Shell implements AutoCloseable {
      * startup-option composition, so {@code /edit} keeps degrading cleanly in both.
      */
     void enableInteractiveEditing(EditorInvoker invoker) {
-        this.editorInvoker = invoker;
+        context.enableInteractiveEditing(invoker);
     }
 
     public Optional<Outcome> execute(String line) {
@@ -368,7 +360,7 @@ public final class Shell implements AutoCloseable {
      * confirmation is refused outright instead.
      */
     void disableConfirmations() {
-        confirmationsDisabled = true;
+        context.disableConfirmations();
     }
 
     /**
@@ -378,7 +370,7 @@ public final class Shell implements AutoCloseable {
      * whose disablement must last the whole run.
      */
     void enableConfirmations() {
-        confirmationsDisabled = false;
+        context.enableConfirmations();
     }
 
     /**
@@ -452,7 +444,7 @@ public final class Shell implements AutoCloseable {
      * neither caller can reach past the read-only view.
      */
     public List<HistoryStore.Entry> historyEntries() {
-        return historyStore.entries();
+        return context.historyStore().entries();
     }
 
     /**
@@ -636,7 +628,7 @@ public final class Shell implements AutoCloseable {
      * was typed.
      */
     void primeTableMaxWidth(int width) {
-        settings.primeTableMaxWidth(width);
+        context.settings().primeTableMaxWidth(width);
     }
 
     /**
@@ -645,7 +637,7 @@ public final class Shell implements AutoCloseable {
      * mid-session reaches the very next line {@link InteractiveDriver} renders.
      */
     int tableMaxWidth() {
-        return settings.tableMaxWidth();
+        return context.settings().tableMaxWidth();
     }
 
     /**
@@ -654,7 +646,7 @@ public final class Shell implements AutoCloseable {
      * {@code /set package} typed mid-session reaches the very next {@code /save}.
      */
     public String packageName() {
-        return settings.packageName();
+        return context.settings().packageName();
     }
 
     /**
@@ -662,11 +654,12 @@ public final class Shell implements AutoCloseable {
      * read fresh on every render for the identical reason {@link #tableMaxWidth} is.
      */
     boolean stackTraceOnRequest() {
-        return settings.stackTraceOnRequest();
+        return context.settings().stackTraceOnRequest();
     }
 
     /** {@code /set} with no argument: every shell setting, current value and default. */
     public Outcome listSettings() {
+        Settings settings = context.settings();
         List<Outcome.SettingRow> rows = new ArrayList<>();
         for (String name : settings.names()) {
             rows.add(new Outcome.SettingRow(name, settings.valueOf(name), settings.defaultOf(name)));
@@ -681,6 +674,7 @@ public final class Shell implements AutoCloseable {
      * no fixed wording - when the value does not parse.
      */
     public Outcome changeSetting(String name, String value) {
+        Settings settings = context.settings();
         if (!settings.has(name)) {
             return new Outcome.UnknownSetting(name, settings.names());
         }
@@ -708,12 +702,12 @@ public final class Shell implements AutoCloseable {
                 // branch is the pending half of the identical rule) - nothing was ever built,
                 // so there is nothing here worth replaying.
                 if (!line.strip().equals("/cancel")) {
-                    historyStore.record(line);
+                    context.historyStore().record(line);
                 }
                 yield Optional.of(handleCommand(line));
             }
             case InputClassifier.Classification.Complete(var kind) -> {
-                historyStore.record(line);
+                context.historyStore().record(line);
                 yield Optional.of(submit(kind, line));
             }
             case InputClassifier.Classification.Incomplete(var kind) -> {
@@ -724,7 +718,7 @@ public final class Shell implements AutoCloseable {
             // that is neither a command nor a recognized definition is worth surfacing, not
             // silently discarding.
             case InputClassifier.Classification.Unknown ignored -> {
-                historyStore.record(line);
+                context.historyStore().record(line);
                 yield Optional.of(new Outcome.NotADefinition(line.strip()));
             }
         };
@@ -769,7 +763,7 @@ public final class Shell implements AutoCloseable {
             // Recorded here for the same reason classifyFresh's own Command branch records
             // every command but /cancel: this is a genuine unit of input, unlike /cancel's own
             // pure discard, which has nothing worth replaying.
-            historyStore.record(line);
+            context.historyStore().record(line);
             return Optional.of(handleCommand(line));
         }
         // A "//" line comment or a "/*"-opened block comment is legitimate DRL the author
@@ -790,7 +784,7 @@ public final class Shell implements AutoCloseable {
             case InputClassifier.Classification.Complete(var kind) -> {
                 String contents = buffer.contents();
                 buffer.clear();
-                historyStore.record(contents);
+                context.historyStore().record(contents);
                 yield Optional.of(submit(kind, contents));
             }
             // Command and Unknown cannot occur here: the buffer already starts with the
@@ -800,13 +794,13 @@ public final class Shell implements AutoCloseable {
             case InputClassifier.Classification.Command ignored -> {
                 String contents = buffer.contents();
                 buffer.clear();
-                historyStore.record(contents);
+                context.historyStore().record(contents);
                 yield Optional.of(new Outcome.NoOp("could not complete the pending snippet"));
             }
             case InputClassifier.Classification.Unknown ignored -> {
                 String contents = buffer.contents();
                 buffer.clear();
-                historyStore.record(contents);
+                context.historyStore().record(contents);
                 yield Optional.of(new Outcome.NoOp("could not complete the pending snippet"));
             }
         };
@@ -853,14 +847,14 @@ public final class Shell implements AutoCloseable {
 
     /**
      * If the command just run asked its own pending question - {@code pendingConfirmation} is
-     * now present - and {@link #confirmationsDisabled} says nobody is there to answer it, clear
-     * it immediately and substitute a refusal for whatever the command itself returned, rather
-     * than leaving the question pending for the next line to (mis)answer. Reads {@code outcome}
-     * structurally, not by asking the command; neither {@code DropCommand} nor {@code
-     * SaveCommand} knows this mode exists.
+     * now present - and {@code context.confirmationsDisabled()} says nobody is there to answer
+     * it, clear it immediately and substitute a refusal for whatever the command itself
+     * returned, rather than leaving the question pending for the next line to (mis)answer.
+     * Reads {@code outcome} structurally, not by asking the command; neither {@code
+     * DropCommand} nor {@code SaveCommand} knows this mode exists.
      */
     private Outcome refuseIfNonInteractiveConfirmation(Outcome outcome) {
-        if (!confirmationsDisabled || pendingConfirmation == null) {
+        if (!context.confirmationsDisabled() || pendingConfirmation == null) {
             return outcome;
         }
         pendingConfirmation = null;
