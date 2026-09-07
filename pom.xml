@@ -6,15 +6,23 @@
   <modelVersion>4.0.0</modelVersion>
 
   <groupId>dev.kierat</groupId>
-  <artifactId>drlshell</artifactId>
+  <artifactId>drlshell-parent</artifactId>
   <version>1.1.0</version>
-  <packaging>jar</packaging>
+  <packaging>pom</packaging>
 
-  <name>DRLShell</name>
+  <name>DRLShell (reactor)</name>
   <description>
     An interactive, stateful REPL for the Drools rule engine, in the spirit of jshell for Java.
-    See docs/user-stories.adoc for the behaviour this project implements.
+    See docs/stories/index.adoc for the behaviour this project implements, and
+    docs/solution-design.adoc (D-25) for the module layout below.
   </description>
+
+  <modules>
+    <module>spi</module>
+    <module>engine</module>
+    <module>cli</module>
+    <module>dist</module>
+  </modules>
 
   <properties>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -53,6 +61,11 @@
     <checkstyle.version>14.1.0</checkstyle.version>
   </properties>
 
+  <!--
+    Versions every module resolves from, so a child's own <dependencies> never repeats one.
+    Module-specific artifacts (the two Drools engine profiles, JLine, picocli, Cucumber) are
+    NOT here - each lives in the one module that actually uses it, per D-25's module table.
+  -->
   <dependencyManagement>
     <dependencies>
       <dependency>
@@ -81,108 +94,38 @@
         <type>pom</type>
         <scope>import</scope>
       </dependency>
+      <!-- The reactor's own artifacts, so a module depending on another never repeats a version. -->
+      <dependency>
+        <groupId>dev.kierat</groupId>
+        <artifactId>drlshell-spi</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>dev.kierat</groupId>
+        <artifactId>drlshell-engine</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>dev.kierat</groupId>
+        <artifactId>drlshell-cli</artifactId>
+        <version>${project.version}</version>
+      </dependency>
     </dependencies>
   </dependencyManagement>
 
+  <!--
+    Ordinary (non-profile, non-managed) dependencies here ARE inherited by every module,
+    unconditionally - unlike a profile's own <dependencies>, which would be too (see engine/
+    pom.xml's own comment on why the two Drools-engine profiles live there instead of here).
+    jspecify and the test stack are safe to inherit everywhere: annotations-only or test-scope,
+    with no Drools/kie-api footprint, so drlshell-spi stays exactly as clean carrying them
+    as it would declaring them itself.
+  -->
   <dependencies>
-
-    <!--
-      The rule engine itself is contributed by a profile, because the two candidate
-      compilation strategies are mutually exclusive on the classpath:
-        * classic-engine     (active by default) - runtime DRL parsing
-        * executable-model   (-Pexecutable-model) - generated executable model
-      See the <profiles> section at the end of this file, and
-      docs/user-stories.adoc Appendix C.2.
-    -->
-
-    <!-- Terminal: line editing, completion, history (US-12, US-33, US-34) -->
-    <dependency>
-      <groupId>org.jline</groupId>
-      <artifactId>jline-reader</artifactId>
-      <version>${jline.version}</version>
-    </dependency>
-    <dependency>
-      <groupId>org.jline</groupId>
-      <artifactId>jline-terminal</artifactId>
-      <version>${jline.version}</version>
-    </dependency>
-    <!-- Native terminal provider; no JNA/Jansi needed on JDK 21 -->
-    <dependency>
-      <groupId>org.jline</groupId>
-      <artifactId>jline-terminal-jni</artifactId>
-      <version>${jline.version}</version>
-    </dependency>
-    <!-- Nano/less-style widgets, used by /edit's built-in fallback editor (US-13) -->
-    <dependency>
-      <groupId>org.jline</groupId>
-      <artifactId>jline-builtins</artifactId>
-      <version>${jline.version}</version>
-    </dependency>
-
-    <!-- Command-line option parsing for the launcher (US-32, US-35) -->
-    <dependency>
-      <groupId>info.picocli</groupId>
-      <artifactId>picocli</artifactId>
-      <version>${picocli.version}</version>
-    </dependency>
-
-    <!-- Drools logs through SLF4J; bind it so the shell controls its own noise -->
-    <dependency>
-      <groupId>org.slf4j</groupId>
-      <artifactId>slf4j-api</artifactId>
-      <version>${slf4j.version}</version>
-    </dependency>
-    <dependency>
-      <groupId>org.slf4j</groupId>
-      <artifactId>slf4j-simple</artifactId>
-      <version>${slf4j.version}</version>
-    </dependency>
-
-    <!--
-      D-6's own structural-parsing tool: QueryRunner (US-24) uses it to find each ad-hoc
-      query pattern's binding, if any, and its exact source position, for implicit binding.
-      Declared explicitly, not left to arrive transitively through drools-engine-classic —
-      both engine profiles below must carry it, and only one of the two pulls in
-      drools-compiler, which is where it would otherwise ride in unannounced.
-    -->
-    <dependency>
-      <groupId>org.drools</groupId>
-      <artifactId>drools-drl-parser</artifactId>
-    </dependency>
-
-    <!--
-      RuleBaseInspector (US-28) reads a compiled rule's salience and agenda group through
-      RuleImpl, since kie-api's own Rule exposes neither (C-15) — measured identical under
-      both engine profiles below, but still an internal class, not kie-api. Declared
-      explicitly for the same reason drools-drl-parser is above: both profiles must carry it,
-      and only one of the two pulls it in unannounced otherwise.
-    -->
-    <dependency>
-      <groupId>org.drools</groupId>
-      <artifactId>drools-base</artifactId>
-    </dependency>
-
-    <!--
-      AgendaInspector (US-21, extended M5) catches org.drools.mvel.ConstraintEvaluationException
-      alongside kie-api's own ConsequenceException — a constraint referencing an unassigned
-      global throws this, not the consequence-side exception, and it must not escape /fire
-      uncaught. Declared explicitly for the same reason drools-drl-parser and drools-base are
-      above: both engine profiles below must carry it, and each previously pulled it in
-      unannounced — transitively through drools-engine-classic for the default profile, as its
-      own separate profile dependency for -Pexecutable-model — rather than declaring it once,
-      here, where every consumer of it can see the same version resolved from the BOM.
-    -->
-    <dependency>
-      <groupId>org.drools</groupId>
-      <artifactId>drools-mvel</artifactId>
-    </dependency>
-
     <dependency>
       <groupId>org.jspecify</groupId>
       <artifactId>jspecify</artifactId>
     </dependency>
-
-    <!-- ==================== test ==================== -->
 
     <dependency>
       <groupId>org.junit.jupiter</groupId>
@@ -194,42 +137,15 @@
       <artifactId>junit-platform-launcher</artifactId>
       <scope>test</scope>
     </dependency>
-    <!-- @Suite support, used by the Cucumber runner -->
-    <dependency>
-      <groupId>org.junit.platform</groupId>
-      <artifactId>junit-platform-suite</artifactId>
-      <scope>test</scope>
-    </dependency>
-
     <dependency>
       <groupId>org.assertj</groupId>
       <artifactId>assertj-core</artifactId>
       <version>${assertj.version}</version>
       <scope>test</scope>
     </dependency>
-
-    <dependency>
-      <groupId>io.cucumber</groupId>
-      <artifactId>cucumber-java</artifactId>
-      <scope>test</scope>
-    </dependency>
-    <dependency>
-      <groupId>io.cucumber</groupId>
-      <artifactId>cucumber-junit-platform-engine</artifactId>
-      <scope>test</scope>
-    </dependency>
-    <!-- DI container so step classes can share one shell fixture -->
-    <dependency>
-      <groupId>io.cucumber</groupId>
-      <artifactId>cucumber-picocontainer</artifactId>
-      <scope>test</scope>
-    </dependency>
-
   </dependencies>
 
   <build>
-    <finalName>${project.artifactId}</finalName>
-
     <plugins>
 
       <plugin>
@@ -263,31 +179,19 @@
             mvn checkstyle:check        report every finding, console + target/checkstyle-result.xml
             mvn checkstyle:checkstyle   the same, as a browsable report under target/site
 
-        On demand only — deliberately not bound to a lifecycle phase. The existing tree has
-        thousands of findings against this configuration and none of them have been addressed,
-        so neither available binding is honest yet: failing the build would stop it outright,
-        and a non-failing binding would have to log all of them on every `mvn verify` to say
-        anything at all, burying the test output. Running it when asked reports the truth
-        without either cost.
-
-        `failOnViolation` is false and `violationSeverity` is warning (matching the severity the
-        configuration file itself sets), so `checkstyle:check` prints everything it finds and
-        still exits zero. `failsOnError` keeps its default, so a configuration file that does not
-        parse is still a build failure — that is a broken setup, not a style opinion.
-
-        To make this a gate once the tree is clean: set failOnViolation to true and add an
-        execution binding `check` to the validate phase.
+        On demand only - see the root config file's own history for why this has never been
+        bound to a lifecycle phase. `configLocation` is rooted at
+        `${maven.multiModuleProjectDirectory}` - a property Maven sets in every reactor module
+        to the topmost directory - rather than the project's own relative
+        `config/checkstyle/checkstyle.xml`, which resolved per-module before the split and would
+        now silently find nothing in any module but the one this file used to live in alone
+        (D-25's own decision).
       -->
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-checkstyle-plugin</artifactId>
         <version>${maven-checkstyle-plugin.version}</version>
         <dependencies>
-          <!--
-            The plugin bundles a far older checkstyle than the one this project's configuration
-            was copied from; overriding it here is what makes ${checkstyle.version} the version
-            that actually runs.
-          -->
           <dependency>
             <groupId>com.puppycrawl.tools</groupId>
             <artifactId>checkstyle</artifactId>
@@ -295,7 +199,7 @@
           </dependency>
         </dependencies>
         <configuration>
-          <configLocation>config/checkstyle/checkstyle.xml</configLocation>
+          <configLocation>${maven.multiModuleProjectDirectory}/config/checkstyle/checkstyle.xml</configLocation>
           <includeTestSourceDirectory>true</includeTestSourceDirectory>
           <!-- .feature files and DRL fixtures are not Java and have conventions of their own -->
           <includeResources>false</includeResources>
@@ -333,7 +237,7 @@
         </configuration>
       </plugin>
 
-      <!-- Cucumber acceptance suite: *IT classes, bound to `mvn verify` -->
+      <!-- Cucumber acceptance suite (cli only): *IT classes, bound to `mvn verify` -->
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-failsafe-plugin</artifactId>
@@ -353,128 +257,7 @@
         </executions>
       </plugin>
 
-      <plugin>
-        <groupId>org.apache.maven.plugins</groupId>
-        <artifactId>maven-jar-plugin</artifactId>
-        <version>${maven-jar-plugin.version}</version>
-        <configuration>
-          <archive>
-            <manifest>
-              <mainClass>${main.class}</mainClass>
-              <addDefaultImplementationEntries>true</addDefaultImplementationEntries>
-            </manifest>
-          </archive>
-        </configuration>
-      </plugin>
-
-      <!--
-        Single self-contained artifact: target/drlshell.jar (US-32).
-
-        ServicesResourceTransformer is essential rather than cosmetic: drools-wiring-static
-        and drools-wiring-dynamic each ship their own
-        META-INF/services/org.drools.wiring.api.ComponentsSupplier, and overwriting instead
-        of merging them leaves the engine unable to wire up its own components at runtime.
-
-        Drools 10's engine configuration files (META-INF/kie.default.properties.conf,
-        META-INF/kie.default.mvel.properties.conf) have distinct names per module and so
-        need no merging. This was META-INF/kie.conf in Drools 7 and did need appending;
-        re-check with `unzip -Z1 target/drlshell.jar | grep kie` after a Drools upgrade.
-      -->
-      <plugin>
-        <groupId>org.apache.maven.plugins</groupId>
-        <artifactId>maven-shade-plugin</artifactId>
-        <version>${maven-shade-plugin.version}</version>
-        <executions>
-          <execution>
-            <phase>package</phase>
-            <goals>
-              <goal>shade</goal>
-            </goals>
-            <configuration>
-              <createDependencyReducedPom>false</createDependencyReducedPom>
-              <shadedArtifactAttached>false</shadedArtifactAttached>
-              <!-- Drools resolves types reflectively; pruning is not safe here -->
-              <minimizeJar>false</minimizeJar>
-              <transformers>
-                <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
-                  <mainClass>${main.class}</mainClass>
-                </transformer>
-                <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
-                <!--
-                  The uber jar redistributes Apache-2.0 licensed code (Drools, KIE, SLF4J),
-                  so the LICENSE and NOTICE files of every bundled artifact must be
-                  aggregated rather than silently overwritten by whichever jar shades last.
-                -->
-                <transformer implementation="org.apache.maven.plugins.shade.resource.ApacheLicenseResourceTransformer"/>
-                <transformer implementation="org.apache.maven.plugins.shade.resource.ApacheNoticeResourceTransformer">
-                  <addHeader>false</addHeader>
-                </transformer>
-              </transformers>
-              <filters>
-                <filter>
-                  <artifact>*:*</artifact>
-                  <excludes>
-                    <exclude>META-INF/*.SF</exclude>
-                    <exclude>META-INF/*.DSA</exclude>
-                    <exclude>META-INF/*.RSA</exclude>
-                    <exclude>META-INF/MANIFEST.MF</exclude>
-                    <exclude>module-info.class</exclude>
-                    <exclude>META-INF/versions/*/module-info.class</exclude>
-                  </excludes>
-                </filter>
-              </filters>
-            </configuration>
-          </execution>
-        </executions>
-      </plugin>
-
     </plugins>
   </build>
-
-  <profiles>
-
-    <!--
-      Default engine: drools-engine-classic parses DRL and builds a KieBase directly,
-      without generating an executable model. That is what a REPL needs, since every
-      snippet is compiled at runtime. It transitively brings drools-compiler, drools-core,
-      drools-kiesession, drools-tms (truth maintenance), drools-mvel (MVEL dialect),
-      drools-ecj (Java dialect compilation) and drools-xml-support (kmodule handling,
-      required by KieFileSystem).
-
-      Activating any other profile deactivates this one, which is how -Pexecutable-model
-      swaps the engine rather than adding a second one to the classpath.
-    -->
-    <profile>
-      <id>classic-engine</id>
-      <activation>
-        <activeByDefault>true</activeByDefault>
-      </activation>
-      <dependencies>
-        <dependency>
-          <groupId>org.drools</groupId>
-          <artifactId>drools-engine-classic</artifactId>
-        </dependency>
-      </dependencies>
-    </profile>
-
-    <!--
-      Alternative compilation strategy (docs/user-stories.adoc, Appendix C.2): build the
-      KieBase through the executable model instead of the classic DRL runtime.
-      Usage: mvn -Pexecutable-model verify
-    -->
-    <profile>
-      <id>executable-model</id>
-      <dependencies>
-        <dependency>
-          <groupId>org.drools</groupId>
-          <artifactId>drools-engine</artifactId>
-        </dependency>
-        <dependency>
-          <groupId>org.drools</groupId>
-          <artifactId>drools-xml-support</artifactId>
-        </dependency>
-      </dependencies>
-    </profile>
-  </profiles>
 
 </project>

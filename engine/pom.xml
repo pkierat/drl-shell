@@ -1,0 +1,162 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>dev.kierat</groupId>
+    <artifactId>drlshell-parent</artifactId>
+    <version>1.1.0</version>
+  </parent>
+
+  <artifactId>drlshell-engine</artifactId>
+  <packaging>jar</packaging>
+
+  <name>DRLShell Engine</name>
+  <description>
+    The in-process Drools implementation of drlshell-spi (RuleBase, LocalEngine), the
+    generated-resource machinery only the local engine needs (PreambleBuilder, ResourceNamer),
+    the ad-hoc query/pattern-addressing machinery (QueryRunner), and every engine
+    characterization test - they assert Drools itself, so they belong with the Drools
+    implementation. Never seen by drlshell-cli's own compile classpath in the layout the
+    epic document describes; see this project's docs/solution-design.adoc (D-25) for the one
+    named deviation from that (drlshell-cli does compile against this module, for the
+    commands whose real content lives entirely in RuleBase - classpath management, ad-hoc
+    query/eval, snippet removal and pattern-based fact addressing - none of which M16's own SPI
+    extraction moved, since the plan named "not a rewrite of the engine" as out of scope for it).
+  </description>
+
+  <dependencies>
+    <dependency>
+      <groupId>dev.kierat</groupId>
+      <artifactId>drlshell-spi</artifactId>
+    </dependency>
+
+    <!--
+      D-6's own structural-parsing tool: QueryRunner uses it to find each ad-hoc query
+      pattern's binding, if any, and its exact source position, for implicit binding. Declared
+      explicitly, not left to arrive transitively through drools-engine-classic - both engine
+      profiles below must carry it, and only one of the two pulls in drools-compiler, which is
+      where it would otherwise ride in unannounced.
+    -->
+    <dependency>
+      <groupId>org.drools</groupId>
+      <artifactId>drools-drl-parser</artifactId>
+    </dependency>
+
+    <!--
+      RuleBaseInspector reads a compiled rule's salience and agenda group through RuleImpl,
+      since kie-api's own Rule exposes neither (C-15) - measured identical under both engine
+      profiles below, but still an internal class, not kie-api. Declared explicitly for the
+      same reason drools-drl-parser is above.
+    -->
+    <dependency>
+      <groupId>org.drools</groupId>
+      <artifactId>drools-base</artifactId>
+    </dependency>
+
+    <!--
+      AgendaInspector catches org.drools.mvel.ConstraintEvaluationException alongside kie-api's
+      own ConsequenceException - a constraint referencing an unassigned global throws this, not
+      the consequence-side exception, and it must not escape /fire uncaught. Declared explicitly
+      for the same reason drools-drl-parser and drools-base are above. FactCodec also uses MVEL
+      directly to evaluate a value expression against session classes.
+    -->
+    <dependency>
+      <groupId>org.drools</groupId>
+      <artifactId>drools-mvel</artifactId>
+    </dependency>
+
+    <!-- Drools logs through SLF4J; bind it here, where every Drools call this project makes lives. -->
+    <dependency>
+      <groupId>org.slf4j</groupId>
+      <artifactId>slf4j-api</artifactId>
+      <version>${slf4j.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.slf4j</groupId>
+      <artifactId>slf4j-simple</artifactId>
+      <version>${slf4j.version}</version>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <!--
+        drlshell-cli's own RuleAttributeContractTest needs both a real Shell (cli's own
+        class) and this module's SessionFixture in the same file - one nested class deliberately
+        drives SessionFixture directly, bypassing Shell's submission pipeline entirely, to
+        measure the engine's raw behaviour before Shell's own bookkeeping ever runs. A test-jar
+        is the standard way to share this module's own test fixtures (SessionFixture chief among
+        them) with a dependent module's tests, rather than duplicating a 500-line, kie-api-heavy
+        fixture a second time.
+      -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-jar-plugin</artifactId>
+        <version>${maven-jar-plugin.version}</version>
+        <executions>
+          <execution>
+            <goals>
+              <goal>test-jar</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+
+  <profiles>
+
+    <!--
+      The rule engine itself, contributed by a profile, because the two candidate compilation
+      strategies are mutually exclusive on the classpath:
+        * classic-engine     (active by default) - runtime DRL parsing
+        * executable-model   (-Pexecutable-model) - generated executable model
+      See docs/stories/index.adoc Appendix C.2.
+
+      Both profiles live here, on the one module that actually needs a concrete Drools engine
+      artifact - not in the parent, where an inherited profile's own <dependencies> would be
+      added unconditionally to every reactor module once activated, including
+      drlshell-spi, whose entire reason for existing is carrying none of this (D-25 in
+      docs/solution-design.adoc records this as a deliberate departure from the epic document's
+      own "keep the executable-model profile in the parent" phrasing). `-Pexecutable-model` from
+      the reactor root still works exactly as before: Maven activates a same-named profile in
+      every project that declares it, wherever that is, and drlshell-cli/drlshell-dist
+      need no profile of their own at all, since both resolve whichever concrete engine artifact
+      this module picked, transitively, through their own dependency on it.
+
+      Activating either profile deactivates the other's own default, which is how
+      -Pexecutable-model swaps the engine rather than adding a second one to the classpath.
+    -->
+    <profile>
+      <id>classic-engine</id>
+      <activation>
+        <activeByDefault>true</activeByDefault>
+      </activation>
+      <dependencies>
+        <dependency>
+          <groupId>org.drools</groupId>
+          <artifactId>drools-engine-classic</artifactId>
+        </dependency>
+      </dependencies>
+    </profile>
+
+    <profile>
+      <id>executable-model</id>
+      <dependencies>
+        <dependency>
+          <groupId>org.drools</groupId>
+          <artifactId>drools-engine</artifactId>
+        </dependency>
+        <dependency>
+          <groupId>org.drools</groupId>
+          <artifactId>drools-xml-support</artifactId>
+        </dependency>
+      </dependencies>
+    </profile>
+  </profiles>
+
+</project>

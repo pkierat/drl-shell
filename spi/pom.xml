@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>dev.kierat</groupId>
+    <artifactId>drlshell-parent</artifactId>
+    <version>1.1.0</version>
+  </parent>
+
+  <artifactId>drlshell-spi</artifactId>
+  <packaging>jar</packaging>
+
+  <name>DRLShell SPI</name>
+  <description>
+    The engine abstraction a shell command addresses: primitives, the capability vocabulary,
+    the failure vocabulary (Q-4 of docs/epic-g-engines-the-shell-does-not-own.adoc). The
+    published artifact an external connector compiles against - deliberately unable to see
+    Drools, kie-api, JLine or picocli, which is enforced here by simply never depending on them.
+  </description>
+
+  <!-- No dependencies beyond what the parent already contributes to every module
+       (jspecify, JUnit, AssertJ) - see D-25 in docs/solution-design.adoc. -->
+
+  <build>
+    <plugins>
+      <!--
+        A stable JPMS name for a published artifact whose consumers are outside this project
+        (the epic document's own "one build detail left open", resolved: recommended for spi
+        alone, and nothing else in the layout depends on it). Cheap now; cannot be added later
+        without breaking anyone who already relied on the filename-derived name.
+      -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-jar-plugin</artifactId>
+        <version>${maven-jar-plugin.version}</version>
+        <configuration>
+          <archive>
+            <manifestEntries>
+              <Automatic-Module-Name>dev.kierat.drlshell.spi</Automatic-Module-Name>
+            </manifestEntries>
+          </archive>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+
+</project>

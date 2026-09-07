@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>dev.kierat</groupId>
+    <artifactId>drlshell-parent</artifactId>
+    <version>1.1.0</version>
+  </parent>
+
+  <artifactId>drlshell-dist</artifactId>
+  <packaging>jar</packaging>
+
+  <name>DRLShell (distribution)</name>
+  <description>
+    The shaded, runnable jar, and ShadedJarIT, which tests the assembled artifact. Carries no
+    source of its own - only drlshell-cli's own dependency graph (spi, engine, cli, JLine,
+    picocli, Drools, SLF4J), shaded together by finalName into target/drlshell.jar, pinned
+    so `java -jar target/drlshell.jar` keeps meaning what it always meant.
+  </description>
+
+  <dependencies>
+    <dependency>
+      <groupId>dev.kierat</groupId>
+      <artifactId>drlshell-cli</artifactId>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <!--
+      Pinned rather than left as the artifactId-derived default (drlshell-dist): without
+      this, `java -jar target/drlshell.jar` silently stops working, and the README and
+      CLAUDE.md stop being true (D-25 in docs/solution-design.adoc).
+    -->
+    <finalName>drlshell</finalName>
+
+    <plugins>
+
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-jar-plugin</artifactId>
+        <version>${maven-jar-plugin.version}</version>
+        <configuration>
+          <archive>
+            <manifest>
+              <mainClass>${main.class}</mainClass>
+              <addDefaultImplementationEntries>true</addDefaultImplementationEntries>
+            </manifest>
+          </archive>
+        </configuration>
+      </plugin>
+
+      <!--
+        Single self-contained artifact: target/drlshell.jar.
+
+        ServicesResourceTransformer is essential rather than cosmetic: drools-wiring-static
+        and drools-wiring-dynamic each ship their own
+        META-INF/services/org.drools.wiring.api.ComponentsSupplier, and overwriting instead
+        of merging them leaves the engine unable to wire up its own components at runtime.
+
+        Drools 10's engine configuration files (META-INF/kie.default.properties.conf,
+        META-INF/kie.default.mvel.properties.conf) have distinct names per module and so
+        need no merging. This was META-INF/kie.conf in Drools 7 and did need appending;
+        re-check with `unzip -Z1 target/drlshell.jar | grep kie` after a Drools upgrade.
+      -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-shade-plugin</artifactId>
+        <version>${maven-shade-plugin.version}</version>
+        <executions>
+          <execution>
+            <phase>package</phase>
+            <goals>
+              <goal>shade</goal>
+            </goals>
+            <configuration>
+              <createDependencyReducedPom>false</createDependencyReducedPom>
+              <shadedArtifactAttached>false</shadedArtifactAttached>
+              <!-- Drools resolves types reflectively; pruning is not safe here -->
+              <minimizeJar>false</minimizeJar>
+              <transformers>
+                <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
+                  <mainClass>${main.class}</mainClass>
+                </transformer>
+                <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
+                <!--
+                  The uber jar redistributes Apache-2.0 licensed code (Drools, KIE, SLF4J),
+                  so the LICENSE and NOTICE files of every bundled artifact must be
+                  aggregated rather than silently overwritten by whichever jar shades last.
+                -->
+                <transformer implementation="org.apache.maven.plugins.shade.resource.ApacheLicenseResourceTransformer"/>
+                <transformer implementation="org.apache.maven.plugins.shade.resource.ApacheNoticeResourceTransformer">
+                  <addHeader>false</addHeader>
+                </transformer>
+              </transformers>
+              <filters>
+                <filter>
+                  <artifact>*:*</artifact>
+                  <excludes>
+                    <exclude>META-INF/*.SF</exclude>
+                    <exclude>META-INF/*.DSA</exclude>
+                    <exclude>META-INF/*.RSA</exclude>
+                    <exclude>META-INF/MANIFEST.MF</exclude>
+                    <exclude>module-info.class</exclude>
+                    <exclude>META-INF/versions/*/module-info.class</exclude>
+                  </excludes>
+                </filter>
+              </filters>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+
+    </plugins>
+  </build>
+
+</project>

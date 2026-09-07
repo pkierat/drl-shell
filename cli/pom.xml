@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>dev.kierat</groupId>
+    <artifactId>drlshell-parent</artifactId>
+    <version>1.1.0</version>
+  </parent>
+
+  <artifactId>drlshell-cli</artifactId>
+  <packaging>jar</packaging>
+
+  <name>DRLShell CLI</name>
+  <description>
+    The REPL: Shell, the commands, the renderers, the drivers, Outcome, InputClassifier, and the
+    definitions bookkeeping (SnippetStore, Snippet*, DrlWriter, DiagnosticMapper) about what the
+    author typed. The acceptance suite lives here too, local pass only, until US-44 exists.
+
+    Depends on drlshell-engine at compile time, which the epic document's own layout
+    describes as avoidable - see this module's docs/solution-design.adoc entry (D-25) for why
+    that is not true yet for every command: TypesCommand, RulesCommand, ClasspathCommand,
+    DropCommand, QueryCommand, EvalCommand, PatternAddress and Shell's own RuleBase ownership
+    all act on real submitted content, which only ever exists in RuleBase today - moving that
+    would mean moving Shell's entire snippet-submission pipeline behind the SPI, which the M16
+    plan itself named out of scope ("Not a rewrite of the engine").
+  </description>
+
+  <dependencies>
+    <dependency>
+      <groupId>dev.kierat</groupId>
+      <artifactId>drlshell-spi</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>dev.kierat</groupId>
+      <artifactId>drlshell-engine</artifactId>
+    </dependency>
+    <!-- SessionFixture, shared with RuleAttributeContractTest - see engine/pom.xml's own comment. -->
+    <dependency>
+      <groupId>dev.kierat</groupId>
+      <artifactId>drlshell-engine</artifactId>
+      <version>${project.version}</version>
+      <type>test-jar</type>
+      <scope>test</scope>
+    </dependency>
+
+    <!-- Terminal: line editing, completion, history -->
+    <dependency>
+      <groupId>org.jline</groupId>
+      <artifactId>jline-reader</artifactId>
+      <version>${jline.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.jline</groupId>
+      <artifactId>jline-terminal</artifactId>
+      <version>${jline.version}</version>
+    </dependency>
+    <!-- Native terminal provider; no JNA/Jansi needed on JDK 21 -->
+    <dependency>
+      <groupId>org.jline</groupId>
+      <artifactId>jline-terminal-jni</artifactId>
+      <version>${jline.version}</version>
+    </dependency>
+    <!-- Nano/less-style widgets, used by /edit's built-in fallback editor -->
+    <dependency>
+      <groupId>org.jline</groupId>
+      <artifactId>jline-builtins</artifactId>
+      <version>${jline.version}</version>
+    </dependency>
+
+    <!-- Command-line option parsing for the launcher -->
+    <dependency>
+      <groupId>info.picocli</groupId>
+      <artifactId>picocli</artifactId>
+      <version>${picocli.version}</version>
+    </dependency>
+
+    <!-- ==================== test (acceptance suite) ==================== -->
+
+    <dependency>
+      <groupId>org.junit.platform</groupId>
+      <artifactId>junit-platform-suite</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>io.cucumber</groupId>
+      <artifactId>cucumber-java</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>io.cucumber</groupId>
+      <artifactId>cucumber-junit-platform-engine</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <!-- DI container so step classes can share one shell fixture -->
+    <dependency>
+      <groupId>io.cucumber</groupId>
+      <artifactId>cucumber-picocontainer</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+</project>
