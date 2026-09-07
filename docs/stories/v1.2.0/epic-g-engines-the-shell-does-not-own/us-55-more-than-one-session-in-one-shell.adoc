@@ -167,15 +167,16 @@ command.
 
 == Status
 
-Partly implemented, against the ten-task plan in `docs/tasks/M17/us-55.adoc`;
-`docs/solution-design.adoc`'s own `D-26` is the authority for what shipped. Done: the vocabulary
-rename, `SessionRegistry`/`SessionRouter` (`/session`, `--session`, `ShellCommand.scope()`), the
-target-naming prompt (`InteractiveDriver.promptFor(Shell, Optional<String>)`, proved as a pure
-function), session-name Tab completion, and script mode (a script can create a session and
-address either one with `--session`). A shell with one session remains byte-identical to
+Implemented but for qualified ids, against the ten-task plan in `docs/tasks/M17/us-55.adoc` plus
+the interactive wiring (`T-10`) that plan never named; `docs/solution-design.adoc`'s own `D-26`
+is the authority for what shipped. Done: the vocabulary rename,
+`SessionRegistry`/`SessionRouter` (`/session`, `--session`, `ShellCommand.scope()`), the
+target-naming prompt, session-name Tab completion, script mode (a script can create a session
+and address either one with `--session`), and the interactive prompt, which reaches every one of
+those through the same router. A shell with one session remains byte-identical to
 `1.1.0` throughout - no pre-existing acceptance expectation was edited by any of this.
 
-Two things are open, both deliberately:
+One thing is open, deliberately:
 
 * *Qualified ids (`api:$3`) are not implemented.* The task plan's own account of how a qualified
   id would be parsed - accepted directly by `FactAddressing`/`PatternAddress` - turned out to
@@ -185,11 +186,17 @@ Two things are open, both deliberately:
   with nothing to show it happened - this was set aside, with the author, for a later pass. Every
   `$N`/snippet id anywhere in this shell today is unqualified, exactly as `1.1.0` rendered and
   parsed it, regardless of how many sessions are live.
-* *The interactive prompt does not yet reach `SessionRouter`.* `DrlShell.runInteractive`
-  still builds `InteractiveDriver`/`ShellCompleter` around one bare `Shell` - `/session` and
-  `--session` are reachable from a script or from code that builds a `SessionRouter` directly,
-  not yet from someone typing at the prompt. The task plan's own table never named this wiring
-  as a task of its own.
+
+The interactive prompt reaches the router as of `T-10`, a task added after the plan's own table,
+which never named this wiring: `DrlShell.runInteractive` hands `InteractiveDriver` the
+`SessionRouter` and builds the `LineReader` with a `SessionAwareCompleter`, so `/session`,
+`--session`, session-name Tab completion and the target-naming prompt all work typed at the
+prompt exactly as they do in a script. Two things that wiring measured, both recorded in `D-26`:
+the driver may hold no `Shell` in a field (`/session close` releases a rule base, `C-21`, so
+every read resolves the current session fresh), and a `/session` line - answered by the router,
+never reaching `Shell.execute` - is not recorded in history, so Up-arrow does not recall it and
+`/history` does not list it. That is script mode's behaviour too, since `T-8`; changing it is new
+behaviour and would need its own story.
 
 The nine design decisions `Q-19` obliged, the options considered for each, and the reasoning are
 in `docs/epic-g-q19-many-live-sessions.adoc`, which is working material rather than authority.

@@ -43,7 +43,8 @@ class InteractiveDriverTest {
                 "end",
                 "/exit") + "\n";
 
-        try (Shell shell = new Shell()) {
+        try (SessionRegistry registry = new SessionRegistry(() -> SessionRouter.SUBCOMMAND_NAMES)) {
+            Shell shell = registry.currentShell();
             ByteArrayOutputStream captured = new ByteArrayOutputStream();
             int exitCode;
             try (Terminal terminal = TerminalBuilder.builder()
@@ -53,7 +54,7 @@ class InteractiveDriverTest {
                     .build()) {
                 LineReader reader = LineReaderBuilder.builder().terminal(terminal).build();
                 PrintWriter out = terminal.writer();
-                exitCode = new InteractiveDriver(shell, reader, out, false, true).run();
+                exitCode = new InteractiveDriver(new SessionRouter(registry), reader, out, false, true).run();
             }
 
             assertThat(exitCode).isZero();
@@ -108,7 +109,8 @@ class InteractiveDriverTest {
                 "/insert Person(name = \"Ann\")",
                 "/exit") + "\n";
 
-        try (Shell shell = new Shell()) {
+        try (SessionRegistry registry = new SessionRegistry(() -> SessionRouter.SUBCOMMAND_NAMES)) {
+            Shell shell = registry.currentShell();
             ByteArrayOutputStream captured = new ByteArrayOutputStream();
             SessionHistory jlineHistory = new SessionHistory();
             int exitCode;
@@ -119,7 +121,7 @@ class InteractiveDriverTest {
                     .build()) {
                 LineReader reader = LineReaderBuilder.builder().terminal(terminal).history(jlineHistory).build();
                 PrintWriter out = terminal.writer();
-                exitCode = new InteractiveDriver(shell, reader, out, false, true).run();
+                exitCode = new InteractiveDriver(new SessionRouter(registry), reader, out, false, true).run();
             }
 
             assertThat(exitCode).isZero();
@@ -147,13 +149,14 @@ class InteractiveDriverTest {
                 "end",
                 "/insert Person(name = \"Ann\")",
                 "/exit") + "\n";
-        try (Shell firstShell = new Shell()) {
-            runOneSession(firstShell, firstScript, persistence);
+        try (SessionRegistry firstRegistry = new SessionRegistry(() -> SessionRouter.SUBCOMMAND_NAMES)) {
+            runOneSession(new SessionRouter(firstRegistry), firstScript, persistence);
         }
 
         String secondScript = "/exit\n";
-        try (Shell secondShell = new Shell()) {
-            SessionHistory secondHistory = runOneSession(secondShell, secondScript, persistence);
+        try (SessionRegistry secondRegistry = new SessionRegistry(() -> SessionRouter.SUBCOMMAND_NAMES)) {
+            Shell secondShell = secondRegistry.currentShell();
+            SessionHistory secondHistory = runOneSession(new SessionRouter(secondRegistry), secondScript, persistence);
 
             assertThat(secondHistory.size())
                     .as("both of the first session's own recorded units, reloaded")
@@ -184,7 +187,8 @@ class InteractiveDriverTest {
 
         String script = String.join("\n", "/edit", "/exit") + "\n";
 
-        try (Shell shell = new Shell()) {
+        try (SessionRegistry registry = new SessionRegistry(() -> SessionRouter.SUBCOMMAND_NAMES)) {
+            Shell shell = registry.currentShell();
             ByteArrayOutputStream captured = new ByteArrayOutputStream();
             int exitCode;
             try (Terminal terminal = TerminalBuilder.builder()
@@ -196,7 +200,7 @@ class InteractiveDriverTest {
                         name -> "EDITOR".equals(name) ? "cp " + savedContent : null, List.of("true")));
                 LineReader reader = LineReaderBuilder.builder().terminal(terminal).build();
                 PrintWriter out = terminal.writer();
-                exitCode = new InteractiveDriver(shell, reader, out, false, true).run();
+                exitCode = new InteractiveDriver(new SessionRouter(registry), reader, out, false, true).run();
             }
 
             assertThat(exitCode).isZero();
@@ -216,7 +220,8 @@ class InteractiveDriverTest {
 
         String script = String.join("\n", "/edit", "/exit") + "\n";
 
-        try (Shell shell = new Shell()) {
+        try (SessionRegistry registry = new SessionRegistry(() -> SessionRouter.SUBCOMMAND_NAMES)) {
+            Shell shell = registry.currentShell();
             ByteArrayOutputStream captured = new ByteArrayOutputStream();
             int exitCode;
             try (Terminal terminal = TerminalBuilder.builder()
@@ -234,7 +239,7 @@ class InteractiveDriverTest {
                 // Not quiet, unlike the sibling test above: the point here is that the author is
                 // told, and --quiet is exactly what suppresses that (it suppressed it while this
                 // test was being written, which is the behaviour US-51 asks for).
-                exitCode = new InteractiveDriver(shell, reader, out, false, false).run();
+                exitCode = new InteractiveDriver(new SessionRouter(registry), reader, out, false, false).run();
             }
 
             assertThat(exitCode).isZero();
@@ -272,7 +277,8 @@ class InteractiveDriverTest {
                 "/insert Counter(value = 0)",
                 "/fire") + "\n";
 
-        try (Shell shell = new Shell()) {
+        try (SessionRegistry registry = new SessionRegistry(() -> SessionRouter.SUBCOMMAND_NAMES)) {
+            Shell shell = registry.currentShell();
             ByteArrayOutputStream captured = new ByteArrayOutputStream();
             try (Terminal terminal = TerminalBuilder.builder()
                     .streams(new ByteArrayInputStream(script.getBytes(StandardCharsets.UTF_8)), captured)
@@ -281,7 +287,7 @@ class InteractiveDriverTest {
                     .build()) {
                 LineReader reader = LineReaderBuilder.builder().terminal(terminal).build();
                 PrintWriter out = terminal.writer();
-                InteractiveDriver driver = new InteractiveDriver(shell, reader, out, false, true);
+                InteractiveDriver driver = new InteractiveDriver(new SessionRouter(registry), reader, out, false, true);
 
                 // Daemon, and never joined with a hard "must have exited" assertion: this
                 // project's own fake, streams-backed Terminal was measured to leave the read
@@ -352,7 +358,7 @@ class InteractiveDriverTest {
         }
     }
 
-    private SessionHistory runOneSession(Shell shell, String script, HistoryPersistence persistence)
+    private SessionHistory runOneSession(SessionRouter router, String script, HistoryPersistence persistence)
             throws Exception {
         ByteArrayOutputStream captured = new ByteArrayOutputStream();
         SessionHistory jlineHistory = new SessionHistory();
@@ -366,7 +372,7 @@ class InteractiveDriverTest {
             LineReader reader = builder.build();
             PrintWriter out = terminal.writer();
             persistence.attachAndVerify(jlineHistory, reader, out);
-            new InteractiveDriver(shell, reader, out, false, true).run();
+            new InteractiveDriver(router, reader, out, false, true).run();
             persistence.saveOnExit(jlineHistory);
         }
         return jlineHistory;
@@ -413,6 +419,166 @@ class InteractiveDriverTest {
                 shell.execute("/insert Person(age = 30)");
 
                 assertThat(InteractiveDriver.promptFor(shell, Optional.of("api"))).isEqualTo("*drl(api)> ");
+            }
+        }
+    }
+
+    @Nested
+    @DisplayName("T-10: the interactive loop reaches SessionRouter, not one bare Shell")
+    class RoutedThroughTheSessionRouter {
+
+        @Test
+        @DisplayName("/session new typed at the prompt creates a second session - before this "
+                + "wiring the line reached Shell.execute, which has no /session command at all")
+        void sessionNewTypedAtThePromptCreatesASecondSession() throws Exception {
+            try (SessionRegistry registry = new SessionRegistry(() -> SessionRouter.SUBCOMMAND_NAMES)) {
+                runRouted(new SessionRouter(registry), String.join("\n", "/session new --alias api", "/exit") + "\n");
+
+                assertThat(registry.size()).isEqualTo(2);
+                assertThat(registry.resolve("api")).isPresent();
+                assertThat(registry.current())
+                        .as("creating a session never moves the target - Q-19's D-1")
+                        .isEqualTo(new SessionId(1));
+            }
+        }
+
+        @Test
+        @DisplayName("--session typed at the prompt reaches the session it names, and leaves the "
+                + "target where it was")
+        void anAddressedCommandTypedAtThePromptReachesTheSessionItNames() throws Exception {
+            try (SessionRegistry registry = new SessionRegistry(() -> SessionRouter.SUBCOMMAND_NAMES)) {
+                runRouted(new SessionRouter(registry), String.join("\n",
+                        "/session new --alias api",
+                        "/insert --session api java.util.List.of(\"x\")",
+                        "/exit") + "\n");
+
+                SessionId api = registry.resolve("api").orElseThrow();
+                assertThat(registry.shellOf(api).orElseThrow().ruleBase().session().getFactCount())
+                        .as("the addressed session is the one that answered")
+                        .isEqualTo(1);
+                assertThat(registry.currentShell().ruleBase().session().getFactCount())
+                        .as("and nothing was inserted into the session being typed at")
+                        .isZero();
+                assertThat(registry.current()).isEqualTo(new SessionId(1));
+            }
+        }
+
+        @Test
+        @DisplayName("the prompt names the target once a second session is live, and stops naming "
+                + "it again when only one is left - Q-19's D-5, through the driver's own prompt()")
+        void thePromptNamesTheTargetOnlyWhileThereIsAChoice() throws Exception {
+            try (SessionRegistry registry = new SessionRegistry(() -> SessionRouter.SUBCOMMAND_NAMES);
+                    Terminal terminal = TerminalBuilder.builder()
+                            .streams(new ByteArrayInputStream(new byte[0]), new ByteArrayOutputStream())
+                            .system(false)
+                            .dumb(true)
+                            .build()) {
+                SessionRouter router = new SessionRouter(registry);
+                LineReader reader = LineReaderBuilder.builder().terminal(terminal).build();
+                InteractiveDriver driver =
+                        new InteractiveDriver(router, reader, terminal.writer(), false, true);
+
+                assertThat(driver.prompt())
+                        .as("one session means no choice to name - byte-identical to 1.1.0")
+                        .isEqualTo(DrlShell.PROMPT);
+
+                router.execute("/session new --alias api");
+                assertThat(driver.prompt())
+                        .as("a second session exists, and the target is still the one started in")
+                        .isEqualTo("drl(local)> ");
+
+                router.execute("/session api");
+                assertThat(driver.prompt()).isEqualTo("drl(api)> ");
+
+                router.execute("/session close api");
+                assertThat(driver.prompt())
+                        .as("and the name disappears again when only one session is left")
+                        .isEqualTo(DrlShell.PROMPT);
+            }
+        }
+
+        @Test
+        @DisplayName("a session with no alias is named by its rendered id")
+        void anUnaliasedSessionIsNamedByItsId() throws Exception {
+            try (SessionRegistry registry = new SessionRegistry(() -> SessionRouter.SUBCOMMAND_NAMES);
+                    Terminal terminal = TerminalBuilder.builder()
+                            .streams(new ByteArrayInputStream(new byte[0]), new ByteArrayOutputStream())
+                            .system(false)
+                            .dumb(true)
+                            .build()) {
+                SessionRouter router = new SessionRouter(registry);
+                LineReader reader = LineReaderBuilder.builder().terminal(terminal).build();
+                InteractiveDriver driver =
+                        new InteractiveDriver(router, reader, terminal.writer(), false, true);
+
+                router.execute("/session new");
+                router.execute("/session 2");
+
+                assertThat(driver.prompt()).isEqualTo("drl(#2)> ");
+            }
+        }
+
+        @Test
+        @DisplayName("a definition typed after a switch is buffered against the newly addressed "
+                + "session, and the pending-work prompt follows it there")
+        void aDefinitionTypedAfterASwitchLandsInTheNewlyAddressedSession() throws Exception {
+            try (SessionRegistry registry = new SessionRegistry(() -> SessionRouter.SUBCOMMAND_NAMES)) {
+                runRouted(new SessionRouter(registry), String.join("\n",
+                        "/session new --alias api",
+                        "/session api",
+                        "declare Order",
+                        "    total : double",
+                        "end",
+                        "/exit") + "\n");
+
+                SessionId api = registry.resolve("api").orElseThrow();
+                assertThat(registry.shellOf(api).orElseThrow().ruleBase().factType("Order"))
+                        .as("the multi-line definition was buffered and submitted against api")
+                        .isPresent();
+                assertThat(registry.shellOf(new SessionId(1)).orElseThrow().ruleBase().factType("Order"))
+                        .as("and never against the session the shell started in")
+                        .isEmpty();
+            }
+        }
+
+        @Test
+        @DisplayName("an addressed line is mirrored into JLine's history as it was typed, address "
+                + "and all - D-verbatim's own compensation, seen from the interactive loop")
+        void anAddressedLineIsMirroredIntoJlineHistoryAsItWasTyped() throws Exception {
+            String script = String.join("\n",
+                    "/session new --alias api",
+                    "/insert --session api java.util.List.of(\"x\")",
+                    "/exit") + "\n";
+
+            try (SessionRegistry registry = new SessionRegistry(() -> SessionRouter.SUBCOMMAND_NAMES);
+                    Terminal terminal = TerminalBuilder.builder()
+                            .streams(new ByteArrayInputStream(script.getBytes(StandardCharsets.UTF_8)),
+                                    new ByteArrayOutputStream())
+                            .system(false)
+                            .dumb(true)
+                            .build()) {
+                SessionHistory jlineHistory = new SessionHistory();
+                LineReader reader = LineReaderBuilder.builder().terminal(terminal).history(jlineHistory).build();
+                new InteractiveDriver(new SessionRouter(registry), reader, terminal.writer(), false, true).run();
+
+                assertThat(jlineHistory.size())
+                        .as("/session is answered by the router and never recorded - only the /insert is")
+                        .isEqualTo(1);
+                assertThat(jlineHistory.get(jlineHistory.first()))
+                        .as("what Up-arrow recalls is the line as typed, not the line as forwarded")
+                        .isEqualTo("/insert --session api java.util.List.of(\"x\")");
+            }
+        }
+
+        private void runRouted(SessionRouter router, String script) throws Exception {
+            try (Terminal terminal = TerminalBuilder.builder()
+                    .streams(new ByteArrayInputStream(script.getBytes(StandardCharsets.UTF_8)),
+                            new ByteArrayOutputStream())
+                    .system(false)
+                    .dumb(true)
+                    .build()) {
+                LineReader reader = LineReaderBuilder.builder().terminal(terminal).build();
+                assertThat(new InteractiveDriver(router, reader, terminal.writer(), false, true).run()).isZero();
             }
         }
     }

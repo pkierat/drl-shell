@@ -17,9 +17,24 @@ import dev.kierat.drlshell.render.TextRenderer;
 
 /**
  * The interactive read-eval-print loop: reads one line through JLine, hands it to
- * {@link Shell#execute}, renders the {@link Outcome} it returns. Nothing below
+ * {@link SessionRouter#execute}, renders the {@link Outcome} it returns. Nothing below
  * {@code Shell.execute} knows a terminal exists - this class, and {@code DrlShell} which owns
  * the {@code Terminal} and {@code LineReader} this class is handed, are the only things that do.
+ *
+ * <p><b>Driven through a {@link SessionRouter}, not a bare {@link Shell}</b> ({@code T-10}) -
+ * the same seam {@link ScriptDriver} already had, so {@code /session} and {@code --session} work
+ * typed at the prompt exactly as they do in a script. <b>No {@link Shell} is ever held in a
+ * field:</b> every read resolves the current session fresh, because {@code /session} moves the
+ * target between two iterations of the loop and {@code /session close} releases the rule base of
+ * the session it names ({@code C-21}) - a captured reference would go on addressing a closed
+ * {@code KieSession}. That applies to the prompt, the renderer's own settings supplier, the
+ * history mirror and {@link #interrupt()} alike.
+ *
+ * <p>A {@code /session} line is answered by the router and never reaches {@code Shell.execute},
+ * so - like every other command the router handles itself - it is not recorded in
+ * {@code HistoryStore} and therefore not mirrored into JLine's own history either. That is
+ * {@code ScriptDriver}'s behaviour too, and changing it would be new behaviour needing its own
+ * story ({@code P-1}).
  *
  * <p>The engine's own stdout/stderr never reach this loop raw: {@code RuleBase} already captures
  * them around every build, so whatever this class prints came through the
@@ -61,28 +76,32 @@ import dev.kierat.drlshell.render.TextRenderer;
  */
 final class InteractiveDriver {
 
-    private final Shell shell;
+    private final SessionRouter router;
     private final LineReader reader;
     private final PrintWriter out;
     private final OutcomeRenderer renderer;
     private final AtomicBoolean interruptedDuringFire = new AtomicBoolean(false);
 
-    InteractiveDriver(Shell shell, LineReader reader, PrintWriter out, boolean colorEnabled, boolean quiet) {
-        this(shell, reader, out, colorEnabled, quiet, OutputFormat.TEXT);
+    InteractiveDriver(SessionRouter router, LineReader reader, PrintWriter out, boolean colorEnabled,
+            boolean quiet) {
+        this(router, reader, out, colorEnabled, quiet, OutputFormat.TEXT);
     }
 
     /** {@code format} defaults to {@link OutputFormat#TEXT} above - every pre-existing call
      * site, production and test, keeps meaning exactly what it always meant. */
-    InteractiveDriver(Shell shell, LineReader reader, PrintWriter out, boolean colorEnabled, boolean quiet,
+    InteractiveDriver(SessionRouter router, LineReader reader, PrintWriter out, boolean colorEnabled, boolean quiet,
             OutputFormat format) {
-        this.shell = shell;
+        this.router = router;
         this.reader = reader;
         this.out = out;
         // A Supplier, called per rendered line rather than an Options frozen here:
         // table.max-width and fire.stack-trace are read through Shell so a /set typed
-        // mid-session reaches the very next line rendered.
-        this.renderer = format.renderer(() -> new TextRenderer.Options(
-                colorEnabled, quiet, shell.tableMaxWidth(), shell.stackTraceOnRequest()));
+        // mid-session reaches the very next line rendered. Both are shell-wide (T-1), so
+        // which session currentShell() answers with never changes what they say - it is read
+        // through rather than captured for the reason every other collaborator here is: a
+        // captured Shell would outlive a /session close of the session it named (C-21).
+        this.renderer = format.renderer(() -> new TextRenderer.Options(colorEnabled, quiet,
+                currentShell().tableMaxWidth(), currentShell().stackTraceOnRequest()));
     }
 
     int run() {
@@ -95,7 +114,7 @@ final class InteractiveDriver {
         // ones mirrored below - one per complete unit, never one per physical line.
         History jlineHistory = reader.getHistory();
         while (true) {
-            String prompt = promptFor(shell);
+            String prompt = prompt();
             String line;
             try {
                 line = reader.readLine(prompt);
@@ -137,6 +156,39 @@ final class InteractiveDriver {
     }
 
     /**
+     * Exactly what {@link #run()} passes to {@code readLine} - package-private so a test can
+     * assert on prompt text a dumb {@link Terminal} never echoes (it substitutes its own fixed
+     * placeholder), the same substitution {@link #promptFor} itself already stands for.
+     */
+    String prompt() {
+        return promptFor(currentShell(), targetLabel(router.registry()));
+    }
+
+    /**
+     * {@code Q-19}'s {@code D-5}: the name of the session commands are addressed at, present
+     * only while more than one is live - an alias if the target has one, its rendered id
+     * ({@code #2}) if it does not. A single-session shell names nothing, which is what keeps its
+     * prompt byte-identical to {@code 1.1.0}'s.
+     */
+    static Optional<String> targetLabel(SessionRegistry registry) {
+        if (registry.size() < 2) {
+            return Optional.empty();
+        }
+        SessionId current = registry.current();
+        return Optional.of(registry.aliasOf(current).orElseGet(current::toString));
+    }
+
+    /**
+     * Whichever session is current <em>at this moment</em> - never cached in a field. A
+     * {@code /session} switch moves it between two iterations of {@link #run()}'s own loop, and
+     * a {@code /session close} releases the rule base of the session it names ({@code C-21}), so
+     * a captured reference would address a closed session's own {@code KieSession}.
+     */
+    private Shell currentShell() {
+        return router.registry().currentShell();
+    }
+
+    /**
      * The exact logic {@code Terminal.Signal.INT} invokes - package-private so a test can call
      * it directly, bypassing JLine's own signal-delivery machinery entirely, the same
      * "substitute at the API boundary the real keypress/signal cannot reach in a test harness"
@@ -146,7 +198,7 @@ final class InteractiveDriver {
      */
     void interrupt() {
         interruptedDuringFire.set(true);
-        shell.haltFiring();
+        currentShell().haltFiring();
     }
 
     /**
@@ -206,9 +258,15 @@ final class InteractiveDriver {
      * exact granularity this method exists to avoid.
      */
     private @Nullable Outcome executeAndMirrorHistory(String line, History jlineHistory) {
-        int before = shell.historyEntries().size();
-        Optional<Outcome> result = shell.execute(line);
-        List<HistoryStore.Entry> after = shell.historyEntries();
+        // Through the router, never straight to a Shell: /session is handled above
+        // Shell.execute entirely (Q-19's D-1), and --session addresses a line at a session
+        // other than the current one. HistoryStore is shell-wide (T-1), so the before/after
+        // comparison below reads the same store whichever session answered - including a line
+        // the router forwarded elsewhere, whose recorded text it has already replaced with what
+        // was actually typed, address and all.
+        int before = currentShell().historyEntries().size();
+        Optional<Outcome> result = router.execute(line);
+        List<HistoryStore.Entry> after = currentShell().historyEntries();
         if (after.size() > before && jlineHistory instanceof SessionHistory sessionHistory) {
             sessionHistory.record(after.getLast().text());
         }

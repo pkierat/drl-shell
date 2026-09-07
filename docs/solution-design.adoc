@@ -3808,7 +3808,8 @@ otherwise, unchanged from every release before this one.
 writing:* `T-0` (vocabulary), `T-1` (`ShellContext`), `T-2` (the registry), `T-3` (`/session`),
 `T-4` (the router's own `--session`/`scope()`), `T-5` (the prompt's own naming, proved as a pure
 function - `InteractiveDriver.promptFor(Shell, Optional<String>)`), `T-7` (completion) and
-`T-8` (script mode and startup composition) are done. `T-6` - qualified ids (`api:$3`) - is
+`T-8` (script mode and startup composition) are done, as is `T-10` below - the interactive
+wiring the plan's own table never named. `T-6` - qualified ids (`api:$3`) - is
 *deliberately not implemented*: the task plan's own wording for how a qualified id would be
 *parsed* (accepted by `FactAddressing`/`PatternAddress`, which have no reachable path to the
 registry `D-7` keeps below them) turned out to disagree with the plan's own `D-7`, and the
@@ -3818,12 +3819,24 @@ with nothing to show it happened. Until `T-6` lands, every `$N`/snippet id every
 shell renders and parses exactly as `1.1.0` did - unqualified, always meaning whichever session
 a command is addressed at.
 
-*Interactive mode is a second, smaller, equally deliberate gap.* `T-3` through `T-5` and `T-7`
-each built and proved their own mechanism directly (a registry test, a router test, a
-`promptFor` overload, a completer test) without wiring `DrlShell.runInteractive` to any of
-it, so `/session`, `--session` and session-aware completion are reachable from a script
-(`T-8`) but not yet from the interactive prompt. `docs/tasks/M17/us-55.adoc`'s own task table
-never named this wiring as a task of its own; it is open work for whichever change closes it.
+*Interactive mode reaches all of it (`T-10`, added after the plan's own table, which never
+named this wiring as a task).* `DrlShell.runInteractive` hands `InteractiveDriver` the
+`SessionRouter` rather than one `Shell` - the seam `ScriptDriver` already had since `T-8` - and
+builds the `LineReader` with a `SessionAwareCompleter` over the whole registry. *The driver
+holds no `Shell` in a field:* the prompt, the renderer's own settings supplier, the history
+mirror and the Ctrl-C handler each resolve `registry.currentShell()` fresh, because `/session`
+moves the target between two iterations of the read loop and `/session close` releases the rule
+base of the session it names - a captured reference would go on addressing a closed
+`KieSession` (`C-21`). `InteractiveDriver.targetLabel(SessionRegistry)` is what supplies `T-5`'s
+own label: an alias, else the rendered id (`#2`), and empty whenever a single session means
+there is no choice to name - which is what keeps a one-session prompt byte-identical to
+`1.1.0`'s.
+
+One consequence worth knowing: *a `/session` line is answered by the router and never reaches
+`Shell.execute`,* so it is not recorded in `HistoryStore` and not mirrored into JLine's own
+history - Up-arrow does not recall it, and `/history` does not list it. That is exactly what
+script mode has done since `T-8`; making the router record its own lines would be new behaviour
+needing its own story (`P-1`).
 
 == Design Patterns
 

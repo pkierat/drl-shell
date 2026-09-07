@@ -123,19 +123,18 @@ snippet-submission pipeline too, which the plan named out of scope in its own wo
 rewrite of the engine"). `docs/tasks/M16/` may be deleted now that its lasting content is folded
 into `D-25` and into `ImportGuardTest`'s own module-scoped successor in `drlshell-cli`.
 
-**M17** is turning `Q-19`'s answer into `US-55`, against the ten-task plan in
+**M17** turned `Q-19`'s answer into `US-55`, against the ten-task plan in
 `docs/tasks/M17/us-55.adoc` — `solution-design.adoc`'s own `D-26` is the authority for what
-shipped. `T-0` through `T-5`, `T-7` and `T-8` are done: the vocabulary rename, `ShellContext`,
-`SessionRegistry`, `SessionRouter` (`/session` and `--session`), the target-naming prompt
-(proved as a pure function, not yet wired into the interactive loop), session-name completion,
-and script mode. **Two things are open, both deliberately, both worth knowing before reading
-further:** `T-6` — qualified ids (`api:$3`) — was set aside rather than guessed at, because the
+shipped. `T-0` through `T-5`, `T-7`, `T-8` and `T-10` are done: the vocabulary rename,
+`ShellContext`, `SessionRegistry`, `SessionRouter` (`/session` and `--session`), the
+target-naming prompt, session-name completion, script mode, and the interactive wiring (`T-10`,
+a task the plan's own table never named) that makes all of it reachable by typing.
+**One thing is open, deliberately, and worth knowing before reading further:** `T-6` — qualified
+ids (`api:$3`) — was set aside rather than guessed at, because the
 plan's own account of how a qualified id would be *parsed* disagrees with `D-7` ("nothing below
 `Shell.execute` sees the address"), and this is the one task the plan itself names as a
 `P-6`-shaped hazard; until it lands, every `$N`/snippet id anywhere in this shell is unqualified,
-exactly as `1.1.0` rendered and parsed it. And `DrlShell.runInteractive` still wires a bare
-`Shell`, not a `SessionRouter` — `/session`/`--session`/session-aware completion work from a
-script (`T-8`) but not yet from the interactive prompt.
+exactly as `1.1.0` rendered and parsed it.
 
 
 ## Before touching the input layer
@@ -183,12 +182,14 @@ work since M6 to touch JLine again, and it adds three collaborators around the o
 `LineReaderBuilder` call site — worth reading before changing `DrlShell.runInteractive`,
 `ShellCompleter`, or any of the three history classes:
 
-* **`DrlShell.runInteractive` is the only place any of this is wired together, and the wiring
-  order is load-bearing.** `LineReaderBuilder` gets a `SessionHistory` (via `.history(...)`) and a
-  `ShellCompleter` (via `.completer(...)`) in the same call; `HistoryPersistence.configure(...)`
-  runs against the builder *before* `.build()`, because `LineReader.HISTORY_FILE` and its
-  siblings are read only at build time. `Terminal.handle(Signal.INT, ...)` (`US-21`'s interrupt
-  fragment) is registered separately, on the built `LineReader`'s own terminal, once, before
+* **`DrlShell.buildLineReader`, called from `runInteractive`, is the only place any of this is
+  wired together, and the wiring order is load-bearing.** `LineReaderBuilder` gets a
+  `SessionHistory` (via `.history(...)`) and a completer (via `.completer(...)`) in the same
+  call; `HistoryPersistence.configure(...)` runs against the builder *before* `.build()`, because
+  `LineReader.HISTORY_FILE` and its siblings are read only at build time. The completer is a
+  `SessionAwareCompleter` over the registry (`T-10`), which delegates every non-session case to a
+  `ShellCompleter` built around whichever session the line addresses.
+  `Terminal.handle(Signal.INT, ...)` (`US-21`'s interrupt fragment) is registered separately, on the built `LineReader`'s own terminal, once, before
   `InteractiveDriver.run()`'s read loop starts — see that class's own Javadoc for why one
   registration is correct for the whole session. Nothing below `Shell.execute` (`D-7`) knows any
   of this exists; a script or a startup option builds no `LineReader` at all.
@@ -264,12 +265,19 @@ wiring a new driver-layer entry point to them:
   that session directly (`--session`). Do not add ad hoc qualification to one command's own
   argument parsing to unblock a feature that needs it; that is exactly the piecemeal shape `D-8`
   warns against.
-* **Interactive mode does not go through `SessionRouter`.** `DrlShell.runInteractive` still
-  builds `InteractiveDriver`/`ShellCompleter` around one bare `Shell` — `/session` and
-  `--session` are unreachable from the interactive prompt today, reachable only from a script
-  (`T-8`) or from a test that constructs a `SessionRouter` directly. Wiring the interactive loop
-  to the router is open work; until it lands, do not assume a scenario typed at the interactive
-  prompt can address a second session.
+* **Both drivers go through `SessionRouter`, and neither may hold a `Shell` in a field.**
+  `InteractiveDriver` (`T-10`) and `ScriptDriver` (`T-8`) each take the router and resolve
+  `registry.currentShell()` fresh on every read — prompt, renderer settings, history mirror,
+  Ctrl-C handler. A captured `Shell` survives the `/session close` that released its rule base
+  and goes on calling into a closed `KieSession` (`C-21`), which is the whole reason the field
+  is gone rather than merely discouraged. `DrlShell.buildLineReader` is the one place the
+  `LineReader` is composed, and its completer is a `SessionAwareCompleter` over the *registry*,
+  never a `ShellCompleter` over one session.
+* **A `/session` line is never recorded in history.** The router answers it above
+  `Shell.execute`, and `HistoryStore` records only what `Shell.execute` sees — so Up-arrow does
+  not recall `/session api`, and `/history` does not list it. True in script mode since `T-8`
+  and interactively since `T-10`; making the router record its own lines is new behaviour and
+  needs a story (`P-1`), not a quiet fix.
 
 ## Before touching the rule-base layer
 

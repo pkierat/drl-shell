@@ -3,15 +3,28 @@ package dev.kierat.drlshell;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
 
+import org.jline.reader.Candidate;
+import org.jline.reader.Completer;
+import org.jline.reader.LineReader;
+import org.jline.reader.impl.DefaultParser;
+import org.jline.reader.impl.LineReaderImpl;
 import org.jline.terminal.Terminal;
 import org.jline.terminal.TerminalBuilder;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import dev.kierat.drlshell.render.TextRenderer;
 
 class DrlShellTest {
+
+    @TempDir
+    Path tempDir;
 
     @Test
     @DisplayName("a dumb terminal (width 0) falls back to TextRenderer.DEFAULT_TABLE_WIDTH - verified against a real dumb "
@@ -20,6 +33,31 @@ class DrlShellTest {
         try (Terminal dumb = TerminalBuilder.builder().dumb(true).build()) {
             assertThat(dumb.getWidth()).as("this project's own real-terminal check").isZero();
             assertThat(DrlShell.resolveTableWidth(dumb)).isEqualTo(TextRenderer.DEFAULT_TABLE_WIDTH);
+        }
+    }
+
+
+    @Test
+    @DisplayName("T-10: the interactive LineReader is built with a SessionAwareCompleter over the whole registry - "
+            + "Tab reaches session names, which a ShellCompleter over one Shell cannot see at all")
+    void theInteractiveReaderCompletesOverSessionNames() throws IOException {
+        try (SessionRegistry registry = new SessionRegistry(() -> SessionRouter.SUBCOMMAND_NAMES);
+                Terminal terminal = TerminalBuilder.builder().dumb(true).build()) {
+            registry.create(Optional.of("api"));
+            LineReader reader = DrlShell.buildLineReader(terminal, registry, new SessionHistory(),
+                    HistoryPersistence.withCap(tempDir.resolve("history"), 100));
+
+            Completer completer = ((LineReaderImpl) reader).getCompleter();
+            assertThat(completer).isInstanceOf(SessionAwareCompleter.class);
+
+            // Driven the way tab-completion.feature's own scenarios are - the completer called
+            // directly, since this project's fake terminal cannot deliver a Tab keypress.
+            List<Candidate> candidates = new ArrayList<>();
+            String line = "/session ";
+            completer.complete(reader, new DefaultParser().parse(line, line.length()), candidates);
+
+            assertThat(candidates.stream().map(Candidate::value))
+                    .contains("api", "local", "new", "close");
         }
     }
 

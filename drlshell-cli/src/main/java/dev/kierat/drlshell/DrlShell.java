@@ -11,6 +11,7 @@ import java.util.Optional;
 import java.util.Properties;
 import java.util.concurrent.Callable;
 
+import org.jline.reader.Completer;
 import org.jline.reader.LineReader;
 import org.jline.reader.LineReaderBuilder;
 import org.jline.terminal.Terminal;
@@ -29,9 +30,9 @@ import dev.kierat.drlshell.render.TextRenderer;
  * hands off to {@link InteractiveDriver}, the seam between this launcher and {@link
  * Shell#execute}. Script mode ({@code -f}/a pipe) hands off to {@link ScriptDriver} instead.
  *
- * <p>{@code --classpath} and {@code --drl} are applied once, in that order, to the one {@link
- * Shell} this method builds, before either driver runs - {@code --classpath} through {@code
- * /classpath add}, {@code --drl} through {@code /open}, both reused verbatim from the
+ * <p>{@code --classpath} and {@code --drl} are applied once, in that order, to the session the
+ * {@link SessionRegistry} starts with, before either driver runs - {@code --classpath} through
+ * {@code /classpath add}, {@code --drl} through {@code /open}, both reused verbatim from the
  * interactive command surface rather than duplicated. The order is not arbitrary - a {@code
  * --drl} file naming a type from a {@code --classpath} entry compiles only in that order, and
  * the reverse fails with a misleading diagnostic naming the type as unresolvable. A failure in
@@ -147,11 +148,10 @@ public final class DrlShell implements Callable<Integer> {
                 // The disablement above must not leak into the interactive session that
                 // follows: a confirmation typed interactively resolves on the next line.
                 shell.enableConfirmations();
-                // Interactive mode still talks to the one session it started with, not the
-                // router - InteractiveDriver, ShellCompleter and /session's own interactive
-                // reachability are not this task's own scope (T-8 is script mode and startup
-                // composition); a single-session interactive run is unaffected either way.
-                return runInteractive(shell, terminal);
+                // Interactive mode goes through the same router script mode does (T-10), so
+                // /session and --session are typed at the prompt exactly as they are written in
+                // a script; a single-session run is byte-identical to 1.1.0 either way.
+                return runInteractive(router, terminal);
             }
         }
     }
@@ -204,7 +204,13 @@ public final class DrlShell implements Callable<Integer> {
         return new ScriptDriver(router, sourceName, lines, keepGoing, out, err, quiet, format).run();
     }
 
-    private Integer runInteractive(Shell shell, Terminal terminal) {
+    private Integer runInteractive(SessionRouter router, Terminal terminal) {
+        // The session the shell starts in, held only for the two shell-wide primings below and
+        // never past them - unlike InteractiveDriver, which may hold no Shell at all (T-10),
+        // this local is done with before the read loop, and so before any /session switch or
+        // close can move or release anything (C-21). Both settings it primes are shell-wide
+        // (T-1), so priming through this one session reaches every session this run creates.
+        Shell shell = router.registry().currentShell();
         PrintWriter out = terminal.writer();
         if (!quiet) {
             out.println(banner());
@@ -218,14 +224,7 @@ public final class DrlShell implements Callable<Integer> {
         // mirroring Shell's own recording rather than JLine's per-line default.
         SessionHistory jlineHistory = new SessionHistory();
         HistoryPersistence historyPersistence = HistoryPersistence.resolve();
-        LineReaderBuilder readerBuilder = LineReaderBuilder.builder()
-                .terminal(terminal)
-                .history(jlineHistory)
-                // One Completer, attached at this one call site alongside the history it
-                // shares no state with.
-                .completer(new ShellCompleter(shell));
-        historyPersistence.configure(readerBuilder);
-        LineReader reader = readerBuilder.build();
+        LineReader reader = buildLineReader(terminal, router.registry(), jlineHistory, historyPersistence);
         // A real write attempt with nothing new to write - the file's parent directory is
         // created and the file opened for append, so an unwritable location fails here, once,
         // before the prompt appears, rather than silently at exit. HISTORY_INCREMENTAL (a
@@ -243,11 +242,39 @@ public final class DrlShell implements Callable<Integer> {
         // startup option never calls this, so Shell's own default (always "unavailable")
         // stands for both.
         shell.enableInteractiveEditing(new TerminalEditorInvoker(terminal));
-        int exitCode = new InteractiveDriver(shell, reader, out, colorEnabled, quiet, format).run();
+        int exitCode = new InteractiveDriver(router, reader, out, colorEnabled, quiet, format).run();
         if (historyPersistenceViable) {
             historyPersistence.saveOnExit(jlineHistory);
         }
         return exitCode;
+    }
+
+    /**
+     * The one place JLine's three collaborators are wired together, and the order is
+     * load-bearing: the builder is handed the {@link SessionHistory} and the {@link Completer}
+     * in the same call, and {@link HistoryPersistence#configure} runs against the builder
+     * <em>before</em> {@code build()}, because {@code LineReader.HISTORY_FILE} and its siblings
+     * are read only at build time.
+     *
+     * <p>The completer is a {@link SessionAwareCompleter} over the whole {@link SessionRegistry}
+     * ({@code T-10}), not a {@link ShellCompleter} over one {@link Shell}: it completes session
+     * names for {@code /session}/{@code --session}, and delegates every other case to a
+     * {@code ShellCompleter} built fresh around whichever session the line addresses. Reading
+     * the registry rather than a captured {@code Shell} is also what keeps completion correct
+     * across a {@code /session} switch or close ({@code C-21}).
+     *
+     * <p>Package-private, and taking every collaborator as a parameter, so a test can assert
+     * which completer a real {@code LineReader} was built with - the one part of this wiring no
+     * keypress-free test can otherwise reach.
+     */
+    static LineReader buildLineReader(Terminal terminal, SessionRegistry registry,
+            SessionHistory jlineHistory, HistoryPersistence historyPersistence) {
+        LineReaderBuilder readerBuilder = LineReaderBuilder.builder()
+                .terminal(terminal)
+                .history(jlineHistory)
+                .completer(new SessionAwareCompleter(registry));
+        historyPersistence.configure(readerBuilder);
+        return readerBuilder.build();
     }
 
     /**

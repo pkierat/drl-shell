@@ -31,12 +31,14 @@ This is working material, not authority. `docs/constitution.adoc` governs how wo
 disagrees with any of them, this plan is wrong. The decisions it implements are `Q-19`'s, recorded
 in `docs/epic-g-q19-many-live-sessions.adoc`.
 
-*Status (updated after implementation): `T-0` through `T-5`, `T-7` and `T-8` are done. `T-6` was
-set aside deliberately - see its own row below and `US-55`'s own Status section - rather than
-implemented against a mechanism that turned out to disagree with this plan's own `D-7`.
-`docs/solution-design.adoc`'s `D-26` is the authority for what shipped; this plan is left in
-place, unlike M16's own task plans, because `T-6` and the interactive-mode wiring gap it and
-`T-3`-`T-5`/`T-7` share are still open.*
+*Status (updated after implementation): `T-0` through `T-5`, `T-7`, `T-8` and `T-10` are done.
+`T-10` is not in the table below - it was added afterwards, because the table never named the
+one wiring that makes `T-3`-`T-5`/`T-7` reachable by typing: `DrlShell.runInteractive` now
+hands `InteractiveDriver` the `SessionRouter` and builds the `LineReader` with a
+`SessionAwareCompleter`. `T-6` was set aside deliberately - see its own row below and `US-55`'s
+own Status section - rather than implemented against a mechanism that turned out to disagree
+with this plan's own `D-7`. `docs/solution-design.adoc`'s `D-26` is the authority for what
+shipped; this plan is left in place, unlike M16's own task plans, because `T-6` is still open.*
 --
 
 [#read]
@@ -215,6 +217,17 @@ green under both engine profiles at the end of every one.
   notes take whatever was measured.
 | n/a - documentation.
 | A reader learns the layout from the authority document, not from this plan.
+
+| T-10
+| *Not in the original table - added after it.* *Wire the interactive loop to the router:*
+  `InteractiveDriver` takes a `SessionRouter`, holds no `Shell` in a field, names the target in
+  its own prompt, and `DrlShell` builds the `LineReader` with a `SessionAwareCompleter`.
+| Unit tests in the style `T-5`/`T-7` already set - a real `InteractiveDriver` over a real
+  (dumb) `Terminal`, seen failing first: `/session new` left the registry at one session,
+  `--session` resolved nothing, and the prompt named nobody. Plus a `DrlShellTest` case on
+  the built `LineReader`'s own completer, seen failing against the `ShellCompleter` wiring.
+| `/session`, `--session`, session-name completion and the target-naming prompt all work typed
+  at the prompt, and a one-session interactive run is byte-identical to `1.1.0`.
 |===
 
 == Traps
