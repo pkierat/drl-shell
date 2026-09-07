@@ -1,0 +1,363 @@
+= Q-19 Proposals: Many Live Sessions, One Shell
+:icons: font
+:source-highlighter: rouge
+:toc: left
+:toclevels: 2
+:revdate: 2026-09-07
+
+[abstract]
+--
+`Q-19` asked what a command addresses when a local session and an attachment both exist. It was
+deferred on 2026-09-05 with an explicit trigger - "answer it before `/connect` or the copy story is
+specified" - and `US-42`'s own `/connect` scenario has now fired it.
+
+The answer is chosen: *both stay live, and there may be many of each.* This document turns that
+choice into the decisions it obliges, so each can be settled deliberately rather than discovered
+during implementation. *It is a proposal and binds nothing.* Once decided, the answer folds into
+`Q-19`'s own entry and the resolution log in
+`docs/epic-g-engines-the-shell-does-not-own.adoc`, and the behaviour becomes stories under
+`docs/stories/v1.2.0/` per `P-1`.
+--
+
+== Decided, 2026-09-07
+
+Five of the ten were put to the author directly; the rest stand as recommended unless overruled.
+(`D-10` was opened by the author after the other nine, and answers a collision `--session` sharpens.)
+
+[cols="1,3,3",options="header"]
+|===
+| # | Decision | Status
+
+| <<d1>> | *A session is a `Shell`.* A `SessionRegistry` holds N of them plus the current target; a router above `Shell.execute` parses the address and dispatches; history, settings, the editor invoker and the confirmations flag hoist into a shared `ShellContext`. | *Decided*
+| <<d2>> | `--session <id\|alias>`, stripped centrally, first position only, `--` ends address scanning. | Proposed
+| <<d3>> | `ShellCommand.scope()`, defaulting to `SESSION`; a shell-scoped command *refuses* `--session` rather than ignoring it. | Proposed
+| <<d4>> | Monotonic `#N` ids, never reused, plus an optional alias - whose grammar excludes the reserved words below. | Proposed, with the reserved-word rule *required*
+| <<d5>> | `drl(api)> ` when more than one session is live, with an `ro` marker for a read-only attachment; single-session prompts byte-identical to today. | Proposed
+| <<d6>> | *The pending buffer and the pending confirmation are per session.* Switching mid-snippet is legal and each session keeps its own half-typed definition and its own unanswered question. | *Decided*
+| <<d7>> | *One `/session` verb with subcommands*, per the table below - conditional on <<d4>>'s reserved-word validation, which is what makes the subcommand form unambiguous. | *Decided, conditionally*
+| <<d8>> | *Ids qualify (`api:$3`) when, and only when, more than one session is live.* Both forms accepted; a `--session` and a qualified id that disagree is a refusal. Applies to snippet ids too. | *Decided*
+| <<d9>> | The address is stripped before per-command argument completion runs, and completion reads the *addressed* session without blocking. | Proposed
+| <<d10>> | *"Session" is the shell's; the engine's is the "working memory" (`KieSession` in code).* The one shipped string that meant the other thing is renamed. | *Decided*
+|===
+
+== What was asked for
+
+. Both sessions alive at once.
+. A dedicated command to switch which one commands address.
+. `--session` on any command, optional, defaulting to the current target.
+. The current target in the prompt - *only* when more than one session exists.
+. Many sessions, local *and* remote, not just one of each.
+. An alias per session, given at connect time (`/connect --alias staging`).
+. Tab completion over session ids and aliases.
+
+That retires the epic document's own third shape ("attaching replaces the addressed engine")
+and its first ("replace, leaving the local session inaccessible"). It also grows the question:
+`Q-19` assumed one local and one remote. Many-of-each is a larger change, and the parts of it that
+are *not* about attachment - a second local session, switching, targeting - have no story at all
+today.
+
+== What this costs, stated before the options
+
+* *`Shell` currently is the session.* Snippet ids, the `$N` fact-id space, the classloader,
+  globals, the pending buffer, the pending confirmation and the rule base are all fields of one
+  object with a 1887-line body. "Many sessions" is a change to that object's identity, whichever
+  option below is taken.
+* *`$N` and snippet ids stop being unambiguous.* `/facts --session api` lists `$1..$9` from a
+  different id space than `/delete $3` addresses. This is the one hazard here with a `P-6` shape:
+  a silently wrong fact retracted in the wrong session. <<d8>> is where it is confronted.
+* *A remote session cannot serve most of the shell.* `Q-6` says sources may be absent, `Q-3` says
+  pattern forms degrade, `Q-8` says a read-only attachment refuses every write. The SPI already
+  carries this as data (`Engine.supports`, `Primitive`), so `US-43`'s "what this session will not
+  do" becomes *per target* rather than global - and `/help` has to say which target it is
+  describing.
+* *`P-1`.* Every wish above is behaviour. None of it can ship on `US-42` alone.
+
+== The decisions
+
+[#d1]
+=== D-1 What a session *is*, and where the multiplexing seam sits
+
+*Option A - a session is a `Shell`.* A new `SessionRegistry` holds N `Shell` instances and the
+current target; a thin router above `Shell.execute` parses the address and dispatches. Shell-wide
+state that must *not* multiply - command history (`US-31`), settings (`/set`), the editor invoker,
+the confirmations-disabled flag - hoists into a `ShellContext` every `Shell` is handed.
+
+* Every per-session invariant holds *by construction*: no snippet store, `$N` space, buffer or
+  pending confirmation can leak across sessions, because they are fields of different objects.
+* The acceptance seam moves. 33 step classes drive `Shell.execute` today; they would drive the
+  router, or keep driving a single `Shell` while the router is tested separately.
+* `/session` cannot be an ordinary `ShellCommand` (the registry is per-`Shell`) unless the router
+  intercepts it before dispatch, or every `Shell` is handed the registry.
+
+*Option B - a session is a bundle inside one `Shell`.* `Shell` keeps its command registry, history
+and buffer, and holds `Map<SessionId, Session>` where a `Session` is engine + snippet store +
+fact-handle registry + rule base + classloader. `engine()`, `snippetStore()`,
+`factHandleRegistry()`, `ruleBase()`, `factCodec()` resolve against the *current* target.
+
+* All 23 commands are untouched: they already read through accessors and never capture, which is
+  the discipline `Shell`'s constructor comment says is load-bearing. `/session` is an ordinary
+  command. The acceptance seam does not move.
+* The risk is silent and it is inside the biggest class in the tree: any of `Shell`'s own methods
+  that reads a *field* (`snippetStore`, `factHandleRegistry`, `buffer`) rather than an accessor
+  goes on addressing session one forever, and nothing fails loudly.
+
+*Option C - a session is an `Engine`, nothing more.* Rejected, and worth recording as rejected:
+snippet ids, the `$N` space, the session classpath and the assigned globals are all per rule base
+(`C-16`, `C-18`, `C-21`), so one shared `SnippetStore` over two engines would claim a rule exists
+in a session that never compiled it.
+
+*Recommendation: A.* This project has been bitten repeatedly by state that was supposed to be
+scoped and was not; `P-6` is easier to hold when the scoping is object identity rather than
+discipline. The router is new code with a narrow job, which is cheaper to review than a diff
+threaded through 1887 lines.
+
+[#d2]
+=== D-2 How a command is addressed at a non-current session
+
+*The flag is named `--session`, decided 2026-09-07,* not `--target`: every value-taking flag this
+shell already has names the *noun* it supplies (`--agenda-group`, `--classpath`, `--drl`,
+`--format`, `--file`, `--wrap`), and "session" is the noun `/session` and every outcome already
+use. "Target" stays the word for the *role* - which session a command is addressed at - and never
+appears in syntax.
+
+*Option A - `--session <id|alias>`, stripped centrally, first position only.* The router pulls
+`--session X` when it appears immediately after the command name, and only when `X` names a live
+session; anything else is left in the argument string for the command to parse as it always has.
+`--` after the command name stops address scanning.
+
+* Exactly what was asked for. The narrow position rule is what keeps it away from argument text -
+  `/insert --session api new Order(...)` is addressed, `/insert new Order("--session")` is not.
+* It cannot address a *DRL definition*, only a command. A rule always goes to the current target.
+
+*Option B - a prefix address: `@api /facts Order()`.* Never collides with any argument, needs no
+per-command knowledge, completes trivially, and reads the same for a definition (`@api rule ...`) -
+but it is not the `--session` spelling asked for, and it is a second syntax to teach.
+
+*Option C - both,* the prefix as the structural form and `--session` as sugar. Two syntaxes for one
+idea, and `/help` has to explain both.
+
+*Recommendation: A,* with the first-position rule and the `--` sentinel written into the story's
+own acceptance criteria, and with the DRL asymmetry stated in `/help` rather than left to be
+discovered. The asymmetry is a real argument for B - if it bites in practice, B can be added later
+without taking A away.
+
+[#d3]
+=== D-3 Which commands accept a target
+
+`/history`, `/!`, `/set` and `/session` itself are shell-scoped, not session-scoped. `--session`
+on one of them means nothing.
+
+*`/help` is the exception, and it is session-scoped.* Its *listing* is the shell's - the command
+surface does not vary - but every marking on that listing is `US-43`'s per-session capability, so
+`/help --session api` is a real question with a different answer from `/help`. Any rule of thumb
+like "an introspection command is shell-scoped" gets this backwards; the test is whether the
+answer depends on which session is addressed, and for `/help` it does.
+
+*Option A - `ShellCommand.scope()`, a default method returning `SESSION`,* overridden by the
+handful that are shell-scoped. `--session` on a shell-scoped command is *refused, naming why*, not
+silently ignored. The knowledge lives on the command, beside `topic()` and `syntax()`.
+
+*Option B - everything is session-scoped; shell-wide commands ignore the flag.* Cheapest, and it
+lies: `/history --session api` would appear to work.
+
+*Option C - the router keeps a list of exceptions.* Rejected for the reason `ScriptRunner`'s own
+note in `CLAUDE.md` gives: a second description of the truth goes stale the next time a command is
+added.
+
+*Recommendation: A.*
+
+[#d4]
+=== D-4 Identity: ids, aliases, and what may be typed
+
+*Proposed:* a monotonic `#N` id minted at creation and never reused, plus an optional alias,
+unique, matching `[A-Za-z][\w-]*`. Either may be typed wherever a target is named. The first
+session is `#1` with the alias `local`. Aliases are set at creation (`/connect --alias api`,
+`/session new --alias scratch`) and changed with `/session rename`.
+
+*The alias grammar carries a reserved-word rule, and it is load-bearing rather than tidy-minded.*
+`/session close` is a subcommand; a session aliased `close` would make `/session close` ambiguous
+between "switch to it" and "close which one?". So an alias is refused, at the point it is given,
+when it is any of `new`, `close`, `rename`, `list`, or a future subcommand of `/session`; when it
+matches `[0-9]+` or starts with `#`, `$`, `-` or `/`; or when it duplicates an existing alias. The
+comparison is case-insensitive, since these are typed. *The list lives on `/session` itself, derived
+from its own subcommand names rather than written out a second time* - the same rule `D-3` applies
+to command scope, and for the same reason. <<d7>>'s two-verb alternative (`/use <target>`) has no
+such collision to guard, which is the strongest argument remaining for it.
+
+*The alternative is aliases only* - auto-generated where none was given (`local`, `api-1`) - which
+gives one namespace instead of two and one completion set instead of a merged one. Against it:
+an alias can be renamed, so a script that named one is not stable, and an id is what an outcome
+can always report.
+
+*Recommendation: ids plus optional aliases,* rendered together (`#2 api`). Note the sigil choice:
+`#` is free, `$` is the fact-id space and must not be reused.
+
+[#d5]
+=== D-5 The prompt
+
+With one session the prompt is `drl> ` and the continuation is `...> `, byte for byte as
+today - the acceptance suite pins both, and the wish list asks for no change there.
+
+With more than one:
+
+* *Option A - inside the existing prompt:* `drl(api)> `, continuation aligned to the same width.
+  Read-only attachments carry a marker: `drl(api ro)> `. The `*` pending-work marker stays where
+  it is: `*drl(api)> `.
+* *Option B - the target replaces the word:* `api> `. Shortest; loses the shell's own name, and a
+  session aliased `drools` reads oddly.
+* *Option C - a bracket before:* `[api] drl> `.
+
+*Recommendation: A, with the `ro` marker,* which is `US-43`'s "know what this session will not do"
+paid ambiently rather than on request.
+
+[#d6]
+=== D-6 A pending snippet, a pending confirmation, and switching
+
+A multi-line definition can be half-typed, and `DropCommand` can be waiting for a yes.
+
+*Option A - both are per-session.* Switching mid-snippet is legal; each session keeps its own
+half-typed definition and its own unanswered question; the continuation prompt follows the target.
+Free under <<d1>>'s Option A, deliberate work under Option B.
+
+*Option B - shell-wide, and a switch is refused while either is pending* ("finish or `/cancel`
+first").
+
+*Recommendation: A.* `P-6`'s shape argues it: a confirmation asked by one session must never be
+answerable against another, and under A that is structural rather than guarded.
+
+[#d7]
+=== D-7 The command surface and lifecycle
+
+*Proposed, matching `/classpath add|remove`'s existing subcommand style:*
+
+[cols="2,3",options="header"]
+|===
+| Command | Meaning
+| `/session` | List every live session: id, alias, kind (local / jdi), mode (rw / ro), and which is current.
+| `/session <id\|alias>` | Switch the current target.
+| `/session new [--alias a]` | Start a second *local* session.
+| `/session close <id\|alias>` | Close one. Refused for the last remaining session.
+| `/session rename <id> <alias>` | Change an alias.
+| `/connect <address> [--alias a] [--read-only]` | Attach, per `US-42`.
+| `/disconnect [<id\|alias>]` | Detach one attachment; equivalent to `/session close` for a remote.
+|===
+
+*The alternative is `/sessions` to list and `/use <target>` to switch* - fewer keystrokes for the
+switch, which is the most frequent of these by far, at the cost of three verbs instead of one.
+
+Lifecycle rules proposed: closing the current target moves the current to the most recently used
+survivor and says so; `/reset` stays scoped to the current target only; exit closes every session
+(`C-21` - a discarded session must be *closed*, not dropped).
+
+*Recommendation: one `/session` verb,* for consistency with `/classpath` and `/drop`; add `/use` as
+a pure alias for the switch form only if the keystrokes prove annoying.
+
+[#d8]
+=== D-8 `$N` and snippet ids across sessions - the one real hazard
+
+`/facts --session api` prints `$1..$9` from api's id space. The very next `/delete $3` addresses the
+*current* target's `$3`. Nothing is malformed; the wrong fact is retracted.
+
+* *Option (i) - accept and document.* Ids are per-target; a target-bearing command is a read that
+  does not move the current target.
+* *Option (ii) - qualify when, and only when, more than one session is live.* Rendering becomes
+  `api:$3`; both `$3` (current target) and `api:$3` are accepted anywhere an id is; a `--session`
+  and a qualified id that disagree is a refusal, not a precedence rule. Single-session output is
+  byte-identical to today, so the acceptance suite is untouched.
+* *Option (iii) - refuse a bare `$N` whenever more than one session is live.* Safest, most typing,
+  and it makes a two-session shell feel unlike a one-session shell for every fact command.
+
+*Recommendation: (ii).* It is the only one of the three that makes the mistake unrepresentable
+rather than merely documented, and it costs nothing in the single-session case. The same argument
+applies to snippet ids (`/list 3`, `/drop 3`), which should be qualified by the same rule.
+
+[#d9]
+=== D-9 Completion
+
+`/session <TAB>`, `/connect --alias <TAB>` (nothing to offer), and `--session <TAB>` all complete
+over ids and aliases. Two things to get right, both in `ShellCompleter`:
+
+* The address must be *stripped before* `dispatchArgumentCompletion` sees `argsSoFar`, or
+  `/facts --session api Ord<TAB>` stops completing type names.
+* Completion must read the *addressed* session, not the current one - `/rules --session api <TAB>`
+  offers api's rule names. That is a read through that session's own inspector, and for a remote
+  one it must stay non-blocking (`US-33`), which means offering nothing rather than making a
+  round trip when the connector cannot answer immediately.
+
+[#d10]
+=== D-10 The word "session" means the shell's, and the engine's is the working memory
+
+*Decided 2026-09-07,* because `--session` sharpens a collision that already exists. Counted from
+the shipped tree: of the 22 user-facing strings containing "session", 21 mean *the shell's* session
+- "the session classpath", "definitions in this session", "the session's snippets" - as do 420 uses
+across `docs/stories/`. Exactly one means a `KieSession`: `TextRenderer:223`, "Session refreshed
+for the new agenda group". In code the split is roughly even - `SessionClassLoader` (12),
+`SessionHistory` (14), `resetSession` (8) are the shell's; `KieSession` (25), `sessionGeneration`
+(17), `SessionRefreshed` (9), `remapAfterSessionReplacement` (8) are the engine's, and two of those
+are in the SPI a connector author reads first.
+
+*So the shell keeps the word, and the engine's thing is renamed,* rather than the reverse: the
+shell-level meaning is the one users learned in `1.0.0` and `1.1.0`, and renaming it would rewrite
+22 shipped strings and 420 doc uses to fix an ambiguity the other side fixes in about a dozen.
+
+[cols="1,3",options="header"]
+|===
+| Term | Means
+
+| *session* | The shell's: one rule base, its snippets, its classpath, its `$N` id space, its buffer. What `/session` lists and `--session` addresses. Local or attached.
+| *working memory* | The engine's: the facts and the agenda of one `KieSession`. Drools' own term, and already this project's, from `/reset --facts` and `US-03` onwards.
+| *`KieSession`* | The API type. The only place the bare word "session" may keep its Drools meaning in code, because it is somebody else's name.
+|===
+
+*Why "working memory" and not a new word:* it is already in the vocabulary, so nothing is invented,
+and it reads correctly at the level that prompted the question - *a session holds a rule base and
+one or more working memories*. If several `KieSession`s over one `KieBase` ever ship, they arrive
+as `/memory` *inside* a session, and no term has to move.
+
+*What this obliges,* carried as `M17`'s `T-0`: `Outcome.SessionRefreshed` becomes
+`WorkingMemoryRefreshed` and its rendered line changes (`US-22` amended - it is one string, but a
+changed string is behaviour); `sessionGeneration` in `FactRef`/`Engine` becomes `engineGeneration`;
+`remapAfterSessionReplacement` follows. `SessionClassLoader`, `SessionHistory` and `resetSession`
+stay - they are the shell's and already correct.
+
+== What it looks like if every recommendation is taken
+
+[source,text]
+----
+drl> /connect jdi:localhost:5005 --alias api --read-only
+attached #2 api (jdi, read-only), session generation 7
+2 sessions live; addressing #1 local
+
+drl(local)> /facts
+local:$1  Order( id = "A-1", status = "NEW" )
+
+drl(local)> /session api
+now addressing #2 api (read-only)
+
+drl(api ro)> /facts Order( status == "LATE" )
+api:$4  Order( id = "B-7", status = "LATE" )
+
+drl(api ro)> /rules --session local
+1  "flag late orders"   salience 0
+
+drl(api ro)> /delete api:$4
+refused: #2 api is attached read-only; nothing on the remote side changed
+
+drl(api ro)> /history --session local
+refused: /history is not addressed to a session
+----
+
+== What this obliges next
+
+* *`Q-19` closes* in the epic document, with this shape and the rejected alternatives named.
+* *`US-42` is amended:* `/connect` gains `--alias`, and its "attach in the middle of a session"
+  scenario stops implying the attachment becomes the only addressee.
+* *`US-43` grows a half:* "know which session you are talking to" alongside "know what it will not
+  do", since capability is now per target.
+* *A new story carries the rest* - many sessions, switching, `--session`, the prompt, aliases,
+  completion - which is behaviour with no story today. `US-54` is already earmarked in the epic for
+  copying an attached session into a local one, so this is `US-55`.
+* *The order of work is unchanged:* this is a decision, not an implementation. The JDI machinery
+  module (`US-42`) and this can be planned in one milestone (`M17`) or split, but `US-55` is
+  implementable against two *local* sessions with no connector at all - which is the cheapest way
+  to prove the whole addressing scheme before any JDI code exists.

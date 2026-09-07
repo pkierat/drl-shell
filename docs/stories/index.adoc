@@ -34,7 +34,7 @@ continuously evolving rule application rather than a series of one-shot runs.
 | Rule engine | Drools 10.x (`drools-engine`, `kie-api`)
 | Java        | 17 or newer
 | Rule base   | Built programmatically in memory; no `kmodule.xml`, no Maven module required
-| Session     | A single stateful `KieSession`, `RealtimeClock`
+| Session     | One stateful `KieSession` with a `RealtimeClock` per session; from `1.2.0` a shell may hold several, local or attached (`US-55`)
 | Terminal    | JLine-based line editing, completion and history
 |===
 
@@ -114,6 +114,7 @@ module and running a test harness.
 
 | US-42 | xref:v1.2.0/epic-g-engines-the-shell-does-not-own/us-42-point-the-shell-at-a-rule-base-it-does-not-own.adoc[Point the shell at a rule base it does not own] | Should | 1.2.0
 | US-43 | xref:v1.2.0/epic-g-engines-the-shell-does-not-own/us-43-know-what-an-attached-session-will-not-do.adoc[Know what an attached session will not do] | Must | 1.2.0
+| US-55 | xref:v1.2.0/epic-g-engines-the-shell-does-not-own/us-55-more-than-one-session-in-one-shell.adoc[More than one session in one shell] | Must | 1.2.0
 |===
 
 == Appendices

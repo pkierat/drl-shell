@@ -8,7 +8,7 @@ authority, not this file.
 | Document | Authority |
 | --- | --- |
 | [`docs/constitution.adoc`](docs/constitution.adoc) | **How** work is done. 17 binding principles, a compliance checklist, and the amendment procedure. |
-| [`docs/stories/index.adoc`](docs/stories/index.adoc) | **What** the shell does. Stories `US-01`–`US-53` with Gherkin acceptance criteria, plus open technical questions in Appendix C. |
+| [`docs/stories/index.adoc`](docs/stories/index.adoc) | **What** the shell does. Stories `US-01`–`US-55` with Gherkin acceptance criteria, plus open technical questions in Appendix C. |
 | [`docs/solution-design.adoc`](docs/solution-design.adoc) | **How** it is built. Components, decisions `D-1`–`D-24`, and — most importantly — the constraints `C-1`–`C-26` that the Drools engine imposes and that were established by running it. |
 
 The constitution binds human and AI authors equally. Reporting a change as done asserts
@@ -76,8 +76,8 @@ every story's lasting content is folded into its own implementation notes. Candi
 this release is in `docs/next-release-proposal.adoc`, which is a proposal and binds nothing.
 
 Its **Epic G** — attaching the shell to a rule engine in another process — has since been
-**accepted for 1.2.0**: `US-42` and `US-43` live under `docs/stories/v1.2.0/`, and `US-44` is
-deliberately unwritten because `Q-15` gates it. The nineteen design questions behind that
+**accepted for 1.2.0**: `US-42`, `US-43` and `US-55` live under `docs/stories/v1.2.0/`, and
+`US-44` is deliberately unwritten because `Q-15` gates it. The nineteen design questions behind that
 acceptance, their answers, and the JDI measurements that produced them are in
 `docs/epic-g-engines-the-shell-does-not-own.adoc` — working material, not authority. Two things
 there are worth knowing before touching that epic: an attached session **does** block the service
@@ -85,6 +85,28 @@ there are worth knowing before touching that epic: an attached session **does** 
 that thread at the *exit* of Drools' own `StatefulKnowledgeSessionImpl.endOperation`, where
 `opCounter` reads zero, which is engine-internal and needs a characterization test the way `C-15`
 does.
+
+`Q-19` closed on 2026-09-07, and its answer is the largest thing outstanding in that epic:
+**a shell holds many live sessions, local and attached** — one of them the *current target*,
+switched with `/session`, addressed for a single command with `--session <id|alias>`, named in the
+prompt whenever more than one is live, and optionally aliased. Two consequences bite anything
+written before it: **`$N` fact ids and snippet ids are per session**, so they qualify (`api:$3`)
+once a second session exists and never before, and **capability is per session**, which is what
+grew `US-43`. Most of it needs no connector at all — `US-55` is implementable against two *local*
+sessions, which is why it is the cheapest way to prove the addressing scheme before any JDI code
+exists. The nine design decisions that answer obliged, and the options rejected for each, are in
+`docs/epic-g-q19-many-live-sessions.adoc` — working material, not authority.
+
+**The word "session" is the shell's, not the engine's** (`Q-19`'s `D-10`, decided 2026-09-07).
+A *session* is one rule base with its snippets, its classpath, its `$N` id space and its buffer —
+what `/session` lists and `--session` addresses, local or attached. The engine's thing — one
+`KieSession`'s facts and agenda — is the **working memory**, which is Drools' own term and already
+this project's, from `/reset --facts` onwards. In code, `KieSession` keeps its name because it is
+somebody else's; `SessionClassLoader`, `SessionHistory` and `resetSession` are the shell's and stay;
+`sessionGeneration`, `SessionRefreshed` and `remapAfterSessionReplacement` are the engine's and get
+renamed (`M17`'s `T-0`). *Do not use the bare word "session" for a `KieSession` in anything new* —
+21 of the 22 shipped strings carrying the word already mean the shell's, and the one that did not
+is what made this a decision.
 
 **M16** turned that acceptance into the module layout Epic G obliges: an `Engine` SPI
 (`dev.kierat.drlshell.spi`, per `docs/tasks/M16/spi-extraction.adoc`) extracted

@@ -1,0 +1,266 @@
+= Task Plan: More Than One Session in One Shell (US-55)
+
+:doctype: book
+:toc: left
+:toclevels: 2
+:sectnums:
+:sectnumlevels: 2
+:icons: font
+:source-highlighter: rouge
+:revnumber: 1.0
+:revdate: 2026-09-07
+
+[abstract]
+--
+The work that turns one shell holding one session into one shell holding many - local and, later,
+attached - with a current target, a `/session` command, a `--session` address, a target-naming
+prompt, aliases, qualified ids and completion over session names.
+
+*This is behaviour, so `P-1` and `P-2` both bind.* `US-55` is the story; every scenario in it gets
+a failing acceptance test *seen to fail for the intended reason* before the code that passes it.
+That is the difference between this plan and `M16`'s, where the existing suite was the whole
+specification.
+
+*And one rule governs every task below:* a shell holding exactly one session must behave, byte for
+byte, as `1.1.0` does. The prompt, `$N`, snippet ids and every outcome's wording are unchanged
+until a second session exists. An edit to an existing acceptance expectation is therefore a
+*defect signal*, not a normal part of this work - if one has to change, stop and ask why.
+
+This is working material, not authority. `docs/constitution.adoc` governs how work is done,
+`docs/stories/` what the shell does, `docs/solution-design.adoc` how it is built; where this plan
+disagrees with any of them, this plan is wrong. The decisions it implements are `Q-19`'s, recorded
+in `docs/epic-g-q19-many-live-sessions.adoc`.
+
+*Nothing here is implemented.*
+--
+
+[#read]
+== What was read before any code, per `P-3`
+
+Counted from the shipped tree at `1.1.0` plus `M16`, not estimated.
+
+* *`Shell` is constructed in exactly one place in production code* - `DrlShell:114`, inside a
+  try-with-resources - and in *29 places across 13 test files*. The production site is what becomes
+  a registry; the test sites are what decide how invasive the seam move is.
+* *`Shell` has 30 public methods, 24 command classes read them, and `Outcome` has 83 variants.*
+  Nothing in this plan changes an `Outcome` variant's components: session identity reaches the
+  *renderer*, not the outcome, which is what keeps 83 records and their two renderers out of the
+  diff.
+* *The acceptance suite is 31 step classes over 30 feature files,* all driving `Shell.execute`
+  (`D-7`). They keep driving a `Shell` directly; the router is a new seam beside them, not above
+  them - see <<t1>>.
+* *Four pieces of state in `Shell` are shell-wide, not session-wide:* `historyStore` (line 101),
+  `confirmationsDisabled` (117), `settings` (123) and `editorInvoker` (151).
+* *All three settings are safely shell-wide.* `table.max-width` and `fire.stack-trace` are
+  rendering concerns; `package` is read by exactly one consumer - `SaveCommand:50`, which hands it
+  to `DrlWriter` - so it is an export convention, not session state. Measured by grep, because the
+  opposite would have forced `/set` to be session-scoped and it does not.
+* *Ten files in `cli` touch a `$N` id:* `PatternAddress`, `Shell`, `ShellCompleter`, `Outcome`,
+  `render/TextRenderer`, and the commands `Facts`, `Update`, `Drop`, `Delete`, plus
+  `FactAddressing`. Qualification is a *rendering* and a *parsing* change, and those are the ten.
+* *The word "session" is already ambiguous in the tree:* 21 of 22 shipped user-facing strings mean
+  the shell's, one means a `KieSession` (`TextRenderer:223`), and in code the split is roughly even.
+  `Q-19`'s `D-10` settles it; `T-0` applies it before anything else, so nothing written in this
+  milestone inherits the ambiguity.
+* *The prompt is two constants and one method:* `DrlShell.PROMPT`, `.CONTINUATION_PROMPT`, and
+  `InteractiveDriver.promptFor(Shell)`, which already composes the `*` pending-work marker.
+
+[#not]
+== What this is not
+
+* *Not the connector.* No JDI code, no `/connect`, no attachment. `US-55` is provable with two
+  *local* sessions, and proving it that way is the point of doing it first.
+* *Not `US-42` or `US-43`.* The alias grammar and the registry this builds are what they will
+  attach into; capability marking per session is `US-43`'s.
+* *Not a rewrite of `Shell`.* `Shell` stays what it is - one session's shell - and keeps its
+  submission pipeline, its buffering, its confirmations and every constraint `C-1`-`C-26` records.
+  It loses four fields to a shared context and gains nothing.
+* *Not a change to any `Outcome` variant's shape.* If a task needs one, it has gone wrong.
+
+== The decisions this plan turns on
+
+[#d-registry]
+=== A session is a `Shell`; the registry is new code beside it
+
+`Q-19`'s `D-1`. `SessionRegistry` owns the map, the current target and the id/alias grammar;
+`SessionRouter` owns address parsing and dispatch. Neither is inside `Shell`, and `Shell` learns
+nothing about either - the same containment `ShellCompleter` already has for JLine.
+
+[#d-verbatim]
+=== The router strips the address, and that is a *named deviation*
+
+`CLAUDE.md`'s input-layer rule is explicit: *a line reaching `Shell.execute` must be the line the
+author wrote - no caller may strip, trim, or otherwise alter it first.* The router breaks that
+rule deliberately and narrowly: it removes `--session <id|alias>` from a *command* line only, never
+from a DRL line (which cannot be addressed at all), and forwards the rest byte for byte.
+
+*The compensation is that history records what was typed, not what was forwarded.* `HistoryStore`
+keeps the address, so `/! n` replays to the session the author named even if the current target has
+moved since. Without that, replay would silently retarget - which is the same class of defect the
+rule exists to prevent.
+
+[#d-render]
+=== Qualification is rendering plus parsing, never an `Outcome` component
+
+A qualified id (`api:$3`) is produced by the renderer, which is told which session answered and
+whether more than one is live, and is accepted by the two parsers that already read `$N`
+(`FactAddressing`, `PatternAddress`). No `Outcome` record grows a session field: 83 variants and
+two renderers would otherwise be in this diff for a string prefix.
+
+[#d-scope]
+=== Scope is declared by the command
+
+`ShellCommand.scope()`, a `default` returning `SESSION`; `/history`, `/!`, `/set` and `/session`
+override it to `SHELL` and *refuse* an address rather than ignoring it. `/help` stays `SESSION`
+despite being introspection, because its markings are `US-43`'s per-session capability
+(`Q-19`'s `D-3`). The reserved alias words are derived from `/session`'s own subcommand names, so
+adding a subcommand cannot leave a stale list behind.
+
+== Sub-tasks
+
+Ordered. Each names what proves it and what "done" means for that task alone. `mvn clean verify`
+green under both engine profiles at the end of every one.
+
+[cols="1,3,3,2",options="header"]
+|===
+| # | Task | Proved by | Done when
+
+| T-0
+| *The vocabulary pass* (`Q-19`'s `D-10`): "session" is the shell's, the engine's is the *working
+  memory*. `Outcome.SessionRefreshed` becomes `WorkingMemoryRefreshed` and its rendered line with
+  it; `sessionGeneration` in `FactRef`/`Engine` becomes `engineGeneration`;
+  `remapAfterSessionReplacement` follows. `SessionClassLoader`, `SessionHistory` and `resetSession`
+  stay - they are the shell's and already correct.
+| The existing suite. Exactly one user-visible string changes, and no feature file asserts it
+  today - so `US-22`'s amendment note is what records the change, not a test edit.
+| No name in the tree uses the bare word "session" for a `KieSession`, and `docs/` says which word
+  means which.
+
+| [[t1]]T-1
+| *Hoist the four shell-wide fields into a `ShellContext`* - `historyStore`, `settings`,
+  `editorInvoker`, `confirmationsDisabled` - handed to `Shell` at construction, defaulted so
+  `new Shell()` still works. Refactoring: `P-1` gives it no story and no behaviour may arrive.
+| The existing suite, unchanged. `ShellTest`'s `/set package` cases (4682-4690) are the ones that
+  say the hoist did not change what a setting reaches.
+| Nothing in `Shell` owns shell-wide state, and `new Shell()` still builds a working shell.
+
+| T-2
+| *`SessionRegistry`, `SessionId` and the alias grammar,* with one session created at startup and
+  nothing addressing the registry yet. Reserved words come from a supplier, not a literal list.
+| New unit tests: ids are monotonic and never reused; an alias that duplicates, is all digits,
+  starts with a reserved character, or is a supplied reserved word is refused *before* anything is
+  created; the last session cannot be closed; closing the current target names the new one.
+| The registry is complete and unused. No user-visible change.
+
+| T-3
+| *`/session`* - list, switch, `new`, `close`, `rename` - supplying its own subcommand names as
+  T-2's reserved words. `/exit` closes every session.
+| `US-55`'s creation, switching, closing and alias scenarios, written failing first.
+| A second local session can be created, switched to, named and closed, and each is independent
+  (definitions, facts, classpath, `C-18`).
+
+| T-4
+| *The router: `--session` and `ShellCommand.scope()`.* First position only, `--` ends scanning,
+  an unknown session is refused with what *is* live, a `SHELL`-scoped command refuses an address.
+  History records the line as typed (<<d-verbatim>>).
+| The addressing, refusal and shell-scoped scenarios, plus a `/! n` test proving replay goes to the
+  named session after the current target moved.
+| Any command can be addressed at another session, and a DRL line still cannot be.
+
+| T-5
+| *The prompt names the target, and only when more than one session is live.* Extends
+  `InteractiveDriver.promptFor`, keeping the `*` marker and the continuation form.
+| The prompt scenario, both directions - it appears on the second session and *disappears* again
+  when only one is left.
+| A one-session prompt is byte-identical to `1.1.0`'s.
+
+| T-6
+| *Qualified ids, rendering and parsing* (<<d-render>>), for fact ids and snippet ids, in both
+  `TextRenderer` and `JsonRenderer` (`US-35a`).
+| The two id scenarios, including the dangerous one: `/facts --session api` then a bare
+  `/delete $3` retracts the *current* session's `$3`; a qualified id naming a session the command
+  was not addressed at is refused, never followed.
+| Ids qualify when and only when more than one session is live.
+
+| T-7
+| *Completion over session names,* and the address stripped before per-command argument completion
+  runs. Completion reads the *addressed* session.
+| `tab-completion.feature`'s own style - calling `ShellCompleter.complete(...)` directly - for
+  session names, and a case proving `/facts --session api Ord<TAB>` still completes type names.
+| Completion still never blocks and never mutates, for any session.
+
+| T-8
+| *Script mode and startup composition.* `--session` and `/session` inside a script;
+  `ScriptRunner`'s structural command-versus-definition judgement is unaffected; confirmations
+  stay disabled shell-wide.
+| The script acceptance suite, plus a script that creates a second session and addresses both.
+| A script can do everything the prompt can, and `ScriptRunner` still judges structurally.
+
+| T-9
+| *Record what shipped.* `docs/solution-design.adoc` gains the registry and the router as a
+  numbered decision (`D-26`) and records <<d-verbatim>>'s deviation where a reader will meet it;
+  `CLAUDE.md` gains a "before touching the session layer" section; `US-55`'s own implementation
+  notes take whatever was measured.
+| n/a - documentation.
+| A reader learns the layout from the authority document, not from this plan.
+|===
+
+== Traps
+
+* *<<d-verbatim>> is the one this project has already been bitten by,* in `InteractiveDriver` from
+  `US-01` onward: a caller that alters the line before `Shell.execute` produced indented rule
+  bodies stored flush left, and it went unnoticed for six milestones. The router's strip is
+  deliberate and narrow; anything wider - trimming, normalising whitespace, lowercasing an alias
+  in place - re-opens exactly that defect.
+* *`C-21` says a discarded session must be closed, not dropped.* `/session close` releases the rule
+  base, and nothing may hold a reference into a closed session afterwards - check `ShellCompleter`,
+  the editor invoker and any cached snapshot before declaring T-3 done.
+* *The pending buffer and the pending confirmation are per session by construction* (`Q-19`'s
+  `D-6`) - which is free under `D-1` only as long as nothing hoists them into the context in T-1.
+  They are session state; the four fields named in T-1 are not.
+* *Do not let the registry grow an engine opinion.* It holds sessions; whether one is local or
+  attached is `US-42`'s to add, and a `switch` over session kinds here is the shape that will need
+  deleting.
+* *A one-session shell is the regression suite.* Every task above can be checked against it before
+  its own scenarios are written: if the existing suite moves, the change is wrong before the new
+  behaviour is even in question.
+
+== Open, and to be settled inside the milestone
+
+[cols="1,6",options="header"]
+|===
+| # | Question
+
+| X1
+| *Does `/reset` reach one session or all of them?* Scoped to the current target is the assumption
+  here, and it is what `US-55` says; nobody has argued the other side.
+| X2
+| *What does a second session inherit at creation?* Nothing, per `US-55`'s scenario - empty rule
+  base, no facts, no classpath entries. Whether `/session new --like <id>` is worth having is a
+  separate story, not a variation to slip in here.
+| X3
+| *Where does `US-54`'s copy land?* It needs two live sessions, which this milestone delivers, but
+  it is its own story and its own mechanism (`US-48`, `US-14`).
+|===
+
+== Definition of Done
+
+[cols="1,6",options="header"]
+|===
+| ✓ | Check
+
+| ☐ | Every `US-55` scenario has an acceptance test that was seen to fail for the intended reason
+      before it passed (`P-2`)
+| ☐ | A shell with one session is byte-identical to `1.1.0` - prompt, ids, and every outcome's
+      wording - and no pre-existing acceptance expectation was edited
+| ☐ | No `Outcome` variant gained or lost a component
+| ☐ | No name in the tree uses the bare word "session" for a `KieSession`, and the one string that did is amended in `US-22`
+| ☐ | `mvn clean verify` green under both engine profiles at the end of every task, not only at the
+      end of the plan
+| ☐ | The <<d-verbatim>> deviation is named in the commit that introduces it, with what would have
+      to be true to comply
+| ☐ | A closed session's rule base is released, and nothing holds a reference into it (`C-21`)
+| ☐ | `drlshell-cli` still compiles with no Drools on its compile classpath
+| ☐ | `docs/solution-design.adoc` carries `D-26`, and `CLAUDE.md` points at it
+| ☐ | The constitution's Part II checklist is satisfied for each commit; any deviation is named
+|===

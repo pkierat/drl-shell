@@ -17,12 +17,25 @@ ____
 Scenario: Attach at startup
   When I launch with a connector and an address
   Then the shell reports what it attached to and in which mode
-  And the prompt behaves as it always does
+  And the prompt names the session my commands are addressed at, since two are now live
 
 Scenario: Attach in the middle of a session
   Given a running shell
   When I type "/connect" with an address
   Then the attachment is reported the same way it is at startup
+  And the session I was working in stays live, keeps its definitions and its facts,
+      and can still be addressed by name
+
+Scenario: An attachment can be named when it is made
+  When I type "/connect" with an address and an alias
+  Then commands can be addressed at that attachment by the alias from then on
+  And the alias appears wherever the attachment is listed or reported
+
+Scenario: A name that would be ambiguous is refused before anything is attached
+  When I attach with an alias that is already taken, looks like a session id, or names a
+       "/session" subcommand
+  Then the attachment is refused, naming what is wrong with the alias
+  And no connection was opened
 
 Scenario: A service that cannot promise one user at a time is not attachable
   When the connector reports that the session has more than one user
@@ -57,6 +70,19 @@ Scenario: A restarted server invalidates fact ids
        as a retracted fact
 ----
 
+== Amended 2026-09-07: attaching adds a session, it does not take one over
+
+`Q-19` closed while this story was still unimplemented, and its answer changed four lines above.
+The shell holds *many* live sessions - local and attached - one of which is the current target;
+attaching adds one rather than replacing what commands address. So this story gains an alias at
+connect time and the two scenarios that go with it, its mid-session scenario now says explicitly
+that the session being worked in survives, and its startup scenario no longer promises an
+unchanged prompt: a second live session is exactly when the prompt starts naming the target.
+
+*What this story does not carry:* switching, `--session`, the prompt's own format, id
+qualification and completion over session names are `US-55`, which is implementable against two
+local sessions with no connector at all. This story keeps only what attaching itself decides.
+
 == What the design settled before this was accepted
 
 `docs/epic-g-engines-the-shell-does-not-own.adoc` carries nineteen questions, their answers and
@@ -86,6 +112,10 @@ safe.
 
 == What it has to get right
 
+* *Fact identity is now two questions, not one.* `Q-19` made ids per session, so an id is
+  qualified (`api:$1`) whenever more than one session is live - that part is `US-55`'s. What stays
+  here is the harder half: even correctly qualified, an id can name a fact in a session that no
+  longer exists.
 * *Fact identity across a process boundary.* `$1` is a local registry entry pointing at a fact in
   a session that may not exist any more. `C-21` already says a handle from a discarded session is
   `null` to one session and fatal to another; over a connection, "the server restarted" is

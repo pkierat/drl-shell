@@ -1,0 +1,172 @@
+= US-55 More than one session in one shell
+:icons: font
+:source-highlighter: rouge
+
+Epic G: Engines the Shell Does Not Own | Priority: Must (with US-42) | Release: 1.2.0
+
+
+[quote]
+____
+*As a* rule author, *I want* to keep several sessions open at once - local ones and attached ones -
+switch between them, and address a single command at one without switching, *so that* I can
+compare what a live service does with what my own rule base does, without losing either.
+____
+
+[source,gherkin]
+----
+Scenario: A shell with one session looks exactly as it always did
+  Given a shell with one session
+  Then the prompt, the fact ids and the snippet ids are what they were before this story
+
+Scenario: Start a second local session
+  Given a running shell
+  When I ask for a new local session
+  Then it is empty - no definitions, no facts, no classpath entries of mine
+  And the session I was in keeps everything it had
+
+Scenario: Switch which session commands address
+  Given two live sessions
+  When I switch to the other one
+  Then the switch is reported, naming the session I am now addressing
+  And the next command without an address goes to it
+
+Scenario: The prompt names the session, but only when there is a choice
+  Given one live session
+  Then the prompt does not name it
+  When a second session is created or attached
+  Then the prompt names the session commands are addressed at
+  And it goes back to naming nothing when only one session is left
+
+Scenario: Address one command at another session without switching
+  Given two live sessions
+  When I run a command with "--session" naming the other one
+  Then it is answered by that session
+  And the session I am addressing has not changed
+
+Scenario: A definition always goes to the current session
+  Given two live sessions
+  When I type a rule, a declare, a query, a function, a global or an import
+  Then it is submitted to the current session
+  And there is no way to address a definition at another session without switching
+
+Scenario: An unknown session is refused, and nothing is run
+  When I run a command with "--session" naming a session that is not live
+  Then it is refused, naming what is live
+  And no session was addressed
+
+Scenario: A command that belongs to the shell refuses an address
+  When I run "/history", "/set" or "/!" with "--session"
+  Then it is refused, saying the command is not addressed at a session
+  And the command did not run
+
+Scenario: Give a session a name, and use it
+  When I create or attach a session with an alias
+  Then the alias may be used anywhere a session id may be used
+  And both the id and the alias are shown wherever sessions are listed
+
+Scenario: An ambiguous alias is refused when it is given
+  When I ask for an alias that is already taken, is all digits, starts with a reserved character,
+       or is the name of a "/session" subcommand
+  Then it is refused, naming what is wrong with it
+  And no session was created, renamed or attached
+
+Scenario: Fact ids and snippet ids say which session they belong to
+  Given two live sessions
+  When I list the facts or the definitions of either one
+  Then each id is shown qualified by the session it belongs to
+  And a qualified id may be used wherever a bare id may be used
+
+Scenario: A bare id means the session addressed, never another one
+  Given two live sessions
+  When I use a bare fact id in a command addressed at one of them
+  Then it means that session's fact
+  And a qualified id naming a different session is refused rather than followed
+
+Scenario: A half-typed definition survives a switch
+  Given a definition I have not finished typing in one session
+  When I switch to another session, run a command there, and switch back
+  Then my unfinished definition is still there, exactly as I left it
+  And the continuation prompt follows whichever session I am addressing
+
+Scenario: A pending confirmation belongs to the session that asked
+  Given a command in one session is waiting for me to confirm
+  When I switch to another session
+  Then nothing in the other session can answer that question
+  And the question is still waiting when I return
+
+Scenario: Session names complete with Tab
+  Given two live sessions
+  When I press Tab where a session may be named
+  Then the live ids and aliases are offered
+  And completing an addressed command still completes that command's own arguments
+
+Scenario: Closing a session
+  Given two live sessions
+  When I close one
+  Then its rule base and its working memory are released
+  And if it was the one I was addressing, the shell tells me which one I am addressing now
+
+Scenario: The last session cannot be closed
+  Given one live session
+  When I try to close it
+  Then it is refused, saying a shell always has a session
+----
+
+== Why this is a story of its own
+
+`Q-19` closed on 2026-09-07 with "every session stays live, and there may be many of each kind".
+Most of what that answer obliges is not about attachment at all: a *second local session* is
+behaviour the shell has never had, and switching, addressing, aliasing, id qualification and
+completion are all fully exercisable with two local sessions and no connector in sight.
+
+*That is the point of separating it.* This story can be implemented and accepted before any JDI
+code exists, and doing it that way proves the whole addressing scheme against an engine whose
+behaviour this project has already measured to death - rather than debugging addressing and a
+process boundary at the same time. `US-42` then adds one more way to create a session, and
+`US-43` marks each one's capability.
+
+== What it has to get right
+
+* *A one-session shell is byte-identical to `1.1.0`.* The prompt, `$N`, snippet ids and every
+  outcome's wording stay exactly as they are until a second session exists. This is what keeps
+  the existing acceptance suite meaningful as a regression suite rather than something to be
+  updated wholesale - and an update to any of those expectations is the signal that this rule was
+  broken.
+* *Ids qualify only when they must.* `api:$3` appears when more than one session is live and never
+  otherwise; a bare id always means the session the command was addressed at. The dangerous case
+  is `/facts --session api` followed by a bare `/delete $3`, which must retract the *current*
+  session's `$3` and be readable as having done so - or be refused. `P-6` shape: the wrong fact
+  retracted in the wrong session leaves no trace of the mistake.
+* *An address is not an argument.* `--session` is recognised immediately after the command name
+  and only when it names a live session, so a value expression that happens to contain the word is
+  untouched (`/insert new Order("--session")`). `--` after the command name ends address scanning.
+  Nothing below `Shell.execute` sees the address at all (`D-7`).
+* *Scope belongs to the command, not to a list.* Whether a command may be addressed is declared by
+  the command itself, so adding one cannot leave a stale table behind - the defect shape
+  `ScriptRunner`'s own note in `CLAUDE.md` records. `/help` is session-scoped despite being an
+  introspection command, because its markings are `US-43`'s per-session capability.
+* *The alias grammar is validated where the alias is given,* before anything is created, renamed
+  or connected, and the reserved words are derived from `/session`'s own subcommand names rather
+  than written out a second time.
+* *A closed session is closed, not dropped.* `C-21` - a fact handle from a discarded session is
+  `null` to one session and fatal to another - is why closing must release the rule base rather
+  than merely forget it, and why the shell must never hold a reference into a session it closed.
+* *Every session is independent, including its classpath.* `C-18`'s append-only session
+  classloader is per session; `/classpath add` in one must not be visible in another.
+* *Completion never blocks and never mutates,* for the addressed session as much as the current
+  one (`US-33`) - which for an attached session means answering from a cached snapshot or not at
+  all.
+
+== What "session" means here
+
+`Q-19`'s `D-10`: a *session* is the shell's - one rule base with its snippets, its classpath, its
+`$N` id space and its own buffer, local or attached. The engine's is the *working memory*: one
+`KieSession`'s facts and agenda. This story creates and closes sessions; each one has exactly one
+working memory, and whether that ever becomes several is a different story with a different
+command.
+
+== Status
+
+Specified, not implemented. Carries the behaviour `Q-19` obliged; the nine design decisions behind
+it, the options considered for each, and the reasoning are in
+`docs/epic-g-q19-many-live-sessions.adoc`, which is working material rather than authority.

@@ -9,7 +9,7 @@ Epic G: Engines the Shell Does Not Own | Priority: Must (with US-42) | Release: 
 ____
 *As a* rule author, *I want* every command that cannot work against an attached session - or
 that works differently there - to say so when I use it and when I ask for help, *so that* I am
-never guessing which half of the shell I am holding.
+never guessing which half of the shell I am holding, or which session I am holding it against.
 ____
 
 [source,gherkin]
@@ -30,14 +30,25 @@ Scenario: Help tells the truth about the current session
   Then each command is marked available, reduced, or unavailable
   And the marking reflects this attachment, not attachments in general
 
+Scenario: Help can describe a session I am not currently addressing
+  Given more than one session is live
+  When I ask for help addressed at one of the others
+  Then the markings describe that session, not the current one
+
+Scenario: A reduced or refused answer names which session it came from
+  Given more than one session is live
+  When a command is reduced or refused by the session it was addressed at
+  Then the answer names that session as well as the reason
+
 Scenario: A named query is not a reduced command
   Given an attached session whose connector supports running a named query
   When I run one
   Then it is answered by the engine itself, with full DRL semantics, and is not marked reduced
 
-Scenario: The local session is unaffected
-  When I detach
-  Then every command is available again, exactly as before the attachment
+Scenario: The sessions I did not detach are unaffected
+  When I detach one attachment
+  Then the sessions still live keep their own markings
+  And a local session's commands are all available, exactly as before the attachment
 ----
 
 == Three states, not two
@@ -67,6 +78,14 @@ reduced filter cannot express what somebody means.
 * *The marking is per attachment, not per transport.* Capability is what a connector declares
   about the service it is attached to; the same machinery serves a service that permits writes
   and one that does not. `/help` must reflect the attachment in hand.
+* *Amended 2026-09-07 (`Q-19`): the marking is per session, and a shell holds many.* Capability
+  is a property of the session a command was addressed at, so `/help` is addressable - it takes
+  `--session` like any session-scoped command, and without one it describes the current target.
+  This is the one place `Q-19`'s "shell-scoped commands refuse `--session`" rule does not apply
+  to `/help`: its listing is the shell's, but every marking on that listing belongs to a session.
+* *A reduced or refused answer must name the session it came from* once more than one is live.
+  `P-7` already requires the reason; with several sessions in reach, the reason is incomplete
+  without the subject. Where exactly one session exists, the wording stays as it is today.
 * *The shape already exists.* `US-35`'s "interactive-only commands degrade cleanly" is the same
   problem solved once for scripts, reported as a non-failing `Outcome.NoOp` that never halts a
   run. An unavailable command against an attachment is that, with a different reason.
@@ -77,4 +96,6 @@ reduced filter cannot express what somebody means.
 == Status
 
 Specified, not implemented. Accepted for `1.2.0` alongside `US-42`; the reasoning behind the
-third state is in `docs/epic-g-engines-the-shell-does-not-own.adoc`.
+third state is in `docs/epic-g-engines-the-shell-does-not-own.adoc`. Amended 2026-09-07 when
+`Q-19` closed - see `docs/epic-g-q19-many-live-sessions.adoc` for the nine decisions that answer
+carried, and `US-55` for the session machinery this story now depends on.

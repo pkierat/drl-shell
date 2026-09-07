@@ -47,10 +47,22 @@ already fired over, not only the one whose installation triggered the swap. None
 story's own four scenarios exercises that shape (each installs a grouped rule before any fact
 is live, or fires one already installed), so it was not obvious from the acceptance criteria
 alone - stated here because `P-1` requires it stated somewhere, and reported to the author
-through `Outcome.SessionRefreshed`, naming how many facts were carried over, whenever it
+through `Outcome.WorkingMemoryRefreshed` (`Outcome.SessionRefreshed` until 2026-09-07, see
+below), naming how many facts were carried over, whenever it
 actually happens. A rule/query/type submission that carries no such attribute is completely
 unaffected - this is the one construct in the whole language that costs a session replacement
 to define, and it costs it *only when defined*, never on every later `/fire`.
+
+NOTE: *Amendment (2026-09-07, `Q-19`'s `D-10`): the outcome and its wording are renamed.*
+`Outcome.SessionRefreshed` becomes `Outcome.WorkingMemoryRefreshed`, and the line the author reads
+changes from "Session refreshed for the new agenda group" to "Working memory refreshed for the new
+agenda group". Nothing about the behaviour moves - the same `KieSession` replacement, the same
+carried-over count, the same `C-19` cost. The word does: from `1.2.0` a shell holds *many*
+sessions, addressed with `--session` (`US-55`), so "session refreshed" would read as though the
+shell session the author was addressing had been swapped, which is not what happened. "Working
+memory" is Drools' own term for what actually was replaced, and this story's own epic is named
+after it. It is one string, and a changed string is behaviour, which is why it is recorded here
+rather than treated as a rename.
 
 NOTE: *Amendment (post-M8 review S2, 2026-09-02).* "Focus one group"'s own scenario text was
 always correct - `Then only rules in that group fire` - but its fixture gave every rule an

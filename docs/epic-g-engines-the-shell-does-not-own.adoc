@@ -1041,7 +1041,36 @@ answer depends on things not yet written.
 `/connect` (<<q12>>) or the `US-54` copy is specified, whichever comes first. Both put the
 question on the page, and neither can be written without it.
 
-*Status:* Deferred.
+*Decided, 2026-09-07 - and the answer is larger than the question.* Every session stays live, and
+there may be *many* of each kind, not one local and one remote. A shell holds N sessions; one of
+them is the *current target*; a dedicated `/session` command switches it; any command may be
+addressed at another with `--session <id|alias>`; and the prompt names the current target whenever
+more than one session is live.
+
+*Both alternatives above are rejected, and by the same measurement.* "Attaching replaces what
+commands address" and its third-shape variant both assume attaching is a rare, whole-shell mode
+change. It is not: the reason to attach at all is to compare a live service against something -
+usually a local session, sometimes a second service - and comparison needs both addressable within
+one command's reach. The third shape survives in a reduced form: the `US-54` copy is still one
+command that reads one session and writes another, and it is now expressible without any special
+pleading, because two live sessions are the ordinary case rather than a hidden implementation
+detail.
+
+*What the answer costs, since it is not free.* Ids stop being global: `$N` and snippet ids belong
+to one session's space, so they qualify (`api:$3`) whenever more than one session is live - a
+single-session shell renders exactly as it does today. Capability becomes per target, which grows
+`US-43` from "what an attached session will not do" to "which session am I talking to, and what
+will *it* not do". And a second *local* session is behaviour with no story at all, which is why
+this is not an amendment to `US-42` alone.
+
+*The nine design decisions this obliges* - where the multiplexing seam sits, how the address is
+parsed, which commands accept one, the id and alias grammar, the prompt, pending state across a
+switch, the command surface, id qualification and completion - are in
+`docs/epic-g-q19-many-live-sessions.adoc`, with the options considered and the reasoning for each.
+That document is working material; the behaviour it settles is carried by `US-55`, and the parts
+of it that touch attachment by amendments to `US-42` and `US-43`.
+
+*Status:* Decided.
 
 [#log]
 == Resolution log
@@ -1068,7 +1097,7 @@ table is the index.
 | <<q14>> | 2026-09-05, amended 2026-09-06 | Concrete connectors stay outside this repository, because only they know what a given service supports. *Amended:* the transport *machinery* they are built from - for JDI, attach, park, invoke, read - becomes a module here alongside the shell and the SPI. So the transport-facing half of the SPI gains a consumer that breaks at compile time; the capability-declaring half does not, and <<q7>>'s guards stay load-bearing for exactly that half. Makes the build a reactor; which module owns the shaded artifact is left to whoever does it.
 | <<q17>> | 2026-09-05 | *Deferred:* a connector's transport is its own business. What this repository owes instead is that nothing presumes an answer - no transport type crosses the SPI, failures arrive in the SPI's vocabulary, no retry or timeout policy beyond <<q10>>'s two bounds, and `P-5` stays paid at zero here.
 | <<q18>> | 2026-09-05 | Park on `endOperation`, at *exit* rather than entry, because `opCounter` reads 0 there and the session is genuinely idle. Measured safe over 120 parks against a self-checking service: no fact-count violations, no exceptions, no perturbation. Read-only invocation only; mutating invocation is unmeasured and gates read-write mode. Needs a characterization test, since one method and one field of `drools-core` internals are now load-bearing.
-| <<q19>> | 2026-09-05 | *Deferred,* with a trigger: it must be answered before either `/connect` or the `US-54` copy is specified, since neither can be written without it.
 | <<q16>> | 2026-09-05 | The client side only: no server, no protocol, no security surface owned here. Makes the JDI connector the one shape that is complete without a second product, and makes <<q4>>'s "the local engine implements the SPI too" the thing that keeps the extraction inside `P-4` rather than outside it.
 | <<q15>> | 2026-09-06 | *Deferred,* with the half that shapes the build decided: the shell module tests the local path, each machinery module tests its own transport against a real JVM, and whoever owns a concrete connector tests that. Which scenarios an attached run skips is left to `US-44`, which cannot be written around it. Deriving the list from capability tags stays on the page as a proposal.
+| <<q19>> | 2026-09-07 | *Every session stays live, and there may be many of each kind.* One is the current target; `/session` switches it; `--session <id\|alias>` addresses one command elsewhere; the prompt names the target whenever more than one session is live. Rejects both "attaching replaces the addressed engine" shapes - comparison is the reason to attach, and it needs both sides addressable. Costs: `$N` and snippet ids qualify (`api:$3`) once a second session exists, and capability becomes per target. Carried by `US-55`, with `US-42`/`US-43` amended; the nine decisions behind it are in `docs/epic-g-q19-many-live-sessions.adoc`.
 |===
