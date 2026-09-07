@@ -9,12 +9,14 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 
 import org.jline.reader.LineReader;
 import org.jline.reader.LineReaderBuilder;
 import org.jline.terminal.Terminal;
 import org.jline.terminal.TerminalBuilder;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -368,5 +370,50 @@ class InteractiveDriverTest {
             persistence.saveOnExit(jlineHistory);
         }
         return jlineHistory;
+    }
+
+    @Nested
+    @DisplayName("promptFor(Shell, Optional<String>) - Q-19's D-5, the target-naming prompt")
+    class SessionNamingPrompt {
+
+        @Test
+        @DisplayName("empty (no target named) is byte-identical to the single-session prompt")
+        void emptyLabelIsByteIdenticalToTheSingleSessionPrompt() throws Exception {
+            try (Shell shell = new Shell()) {
+                assertThat(InteractiveDriver.promptFor(shell, Optional.empty())).isEqualTo(DrlShell.PROMPT);
+                assertThat(InteractiveDriver.promptFor(shell, Optional.empty())).isEqualTo(InteractiveDriver.promptFor(shell));
+            }
+        }
+
+        @Test
+        @DisplayName("a present label names the session in parentheses")
+        void aPresentLabelNamesTheSession() throws Exception {
+            try (Shell shell = new Shell()) {
+                assertThat(InteractiveDriver.promptFor(shell, Optional.of("api"))).isEqualTo("drl(api)> ");
+            }
+        }
+
+        @Test
+        @DisplayName("the continuation form widens to match, right-aligned the same way the "
+                + "unnamed prompt's own constant already is")
+        void continuationWidensToMatch() throws Exception {
+            try (Shell shell = new Shell()) {
+                shell.execute("declare Person");
+
+                assertThat(InteractiveDriver.promptFor(shell, Optional.empty())).isEqualTo(DrlShell.CONTINUATION_PROMPT);
+                assertThat(InteractiveDriver.promptFor(shell, Optional.of("api"))).isEqualTo("     ...> ");
+            }
+        }
+
+        @Test
+        @DisplayName("the pending-work marker still prefixes whichever form is chosen")
+        void pendingWorkMarkerStillPrefixesWhicheverFormIsChosen() throws Exception {
+            try (Shell shell = new Shell()) {
+                shell.execute("declare Person\n    age : int\nend");
+                shell.execute("/insert Person(age = 30)");
+
+                assertThat(InteractiveDriver.promptFor(shell, Optional.of("api"))).isEqualTo("*drl(api)> ");
+            }
+        }
     }
 }

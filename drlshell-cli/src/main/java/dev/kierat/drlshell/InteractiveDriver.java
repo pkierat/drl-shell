@@ -155,10 +155,40 @@ final class InteractiveDriver {
      * state cached in this class. Typing {@code /facts} or pressing Enter on an empty line both
      * re-display this already-updated prompt on their very next {@code readLine} call, so one
      * ambient marker covers both without a second, {@code /facts}-specific rendering path.
+     *
+     * <p>Sugar for {@link #promptFor(Shell, Optional)} with no target named - a single-session
+     * shell's own prompt, byte-identical to {@code 1.1.0}'s, and every existing call site's own
+     * meaning.
      */
     static String promptFor(Shell shell) {
-        String base = shell.isPending() ? DrlShell.CONTINUATION_PROMPT : DrlShell.PROMPT;
+        return promptFor(shell, Optional.empty());
+    }
+
+    /**
+     * {@code Q-19}'s {@code D-5}: the prompt names the session commands are addressed at, but
+     * only when more than one is live - {@code sessionLabel} is that name (an alias, or a
+     * rendered id when the session has none), empty exactly when a single session means there is
+     * no choice to name. {@code drl> } becomes {@code drl(api)> }; the continuation form
+     * widens to match, right-aligned the same way {@code DrlShell.CONTINUATION_PROMPT} already
+     * is against {@code DrlShell.PROMPT} - computed here rather than as a second constant per
+     * possible label, since a label's own width varies. The {@code *} pending-work marker stays
+     * exactly where it was: prefixed onto whichever of the two the pending-snippet check chose.
+     */
+    static String promptFor(Shell shell, Optional<String> sessionLabel) {
+        String prompt = sessionLabel.map(label -> "drl(" + label + ")> ").orElse(DrlShell.PROMPT);
+        String base = shell.isPending() ? continuationFor(prompt) : prompt;
         return shell.hasPendingWork() ? "*" + base : base;
+    }
+
+    /**
+     * Right-aligns {@code "...> "} to {@code prompt}'s own width - for the unnamed, single-session
+     * prompt this reproduces {@code DrlShell.CONTINUATION_PROMPT} exactly, since {@code
+     * "drl> "} and {@code "...> "} are both 5 characters wide.
+     */
+    private static String continuationFor(String prompt) {
+        String ellipsis = "...> ";
+        int padding = Math.max(0, prompt.length() - ellipsis.length());
+        return " ".repeat(padding) + ellipsis;
     }
 
     /**
