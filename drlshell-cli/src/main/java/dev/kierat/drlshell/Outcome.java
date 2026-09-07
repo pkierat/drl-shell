@@ -1,6 +1,7 @@
 package dev.kierat.drlshell;
 
 import java.util.List;
+import java.util.Optional;
 
 import org.jspecify.annotations.Nullable;
 
@@ -1107,4 +1108,84 @@ public sealed interface Outcome {
      * always names the resource it was building.
      */
     record Diagnostic(@Nullable SnippetId snippetId, String message, int line, @Nullable Integer column, String sourceLine) {}
+
+    // -------------------------------------------------------------------------- session lifecycle
+
+    /**
+     * {@code /session} with no argument, or {@code /session list}: every live session, oldest
+     * first, and which one is current - {@code SessionRouter}'s own answer, never {@code Shell}'s,
+     * since {@code Shell} is never handed the registry ({@code Q-19}'s {@code D-1}). The same
+     * register {@link SettingsListed}/{@link ClasspathListed} already use for "list everything",
+     * never suppressed by {@code --quiet}.
+     */
+    record SessionsListed(List<SessionRow> sessions) implements Outcome {
+        public SessionsListed {
+            sessions = List.copyOf(sessions);
+        }
+    }
+
+    /** One live session, as {@code /session}'s own listing shows it. */
+    record SessionRow(SessionId id, Optional<String> alias, boolean current) {}
+
+    /** {@code /session <id|alias>}: the current target moved to {@code id}. */
+    record SessionSwitched(SessionId id, Optional<String> alias) implements Outcome {}
+
+    /**
+     * {@code /session new [--alias a]}: a new, empty local session now exists - {@code US-55}'s
+     * own "Start a second local session" scenario. The current target is unchanged; creating a
+     * session never switches to it (matches the {@code /connect} transcript in {@code
+     * docs/epic-g-q19-many-live-sessions.adoc} - comparison is the reason to attach at all).
+     */
+    record SessionCreated(SessionId id, Optional<String> alias) implements Outcome {}
+
+    /**
+     * {@code /session close <id|alias>}: the named session's rule base and working memory were
+     * released ({@code C-21}). {@code newCurrent}/{@code newCurrentAlias} are present only when
+     * the closed session was the one being addressed - {@code US-55}'s own "Closing a session"
+     * scenario obliges the shell to say which one is current now.
+     */
+    record SessionClosed(SessionId id, Optional<String> alias, Optional<SessionId> newCurrent,
+            Optional<String> newCurrentAlias) implements Outcome {}
+
+    /** {@code /session rename <id|alias> <new-alias>}: the session's alias changed. */
+    record SessionRenamed(SessionId id, String alias) implements Outcome {}
+
+    /**
+     * {@code <id|alias>} named nowhere a session may be addressed - a {@code /session} argument
+     * today, and (from {@code T-4}) a {@code --session} address on any command. {@code live} is
+     * every currently live session, rendered id-and-alias, exhaustive - the same register {@link
+     * UnknownSetting} already uses rather than a Levenshtein-suggested subset. An error, never
+     * suppressed by {@code --quiet}.
+     */
+    record UnknownSession(String attempted, List<String> live) implements Outcome {
+        public UnknownSession {
+            live = List.copyOf(live);
+        }
+        @Override public boolean isFailure() {
+            return true;
+        }
+    }
+
+    /**
+     * An alias given to {@code /session new}/{@code /session rename} fails {@code D-4}'s own
+     * grammar - {@code reason} is {@code SessionRegistry.validateAlias}'s own message, naming
+     * exactly what is wrong with it ({@code US-55}'s own "An ambiguous alias is refused" scenario).
+     * An error, never suppressed by {@code --quiet}.
+     */
+    record SessionAliasRefused(String reason) implements Outcome {
+        @Override public boolean isFailure() {
+            return true;
+        }
+    }
+
+    /**
+     * {@code /session close} on the only live session: a shell always has one ({@code US-55}'s
+     * own "The last session cannot be closed" scenario). An error, never suppressed by
+     * {@code --quiet}.
+     */
+    record LastSessionCannotBeClosed() implements Outcome {
+        @Override public boolean isFailure() {
+            return true;
+        }
+    }
 }

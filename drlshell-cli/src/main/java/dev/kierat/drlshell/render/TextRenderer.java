@@ -10,6 +10,7 @@ import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 import dev.kierat.drlshell.Outcome;
+import dev.kierat.drlshell.SessionId;
 
 /**
  * Turns an {@link Outcome} into the text a terminal shows, and nothing else: no stream is
@@ -215,6 +216,21 @@ public final class TextRenderer {
             // /history's entire answer - ClasspathListed's own treatment, not suppressed by
             // --quiet.
             case Outcome.HistoryListed listed -> Optional.of(historyListed(listed));
+            // /session's entire answer - ClasspathListed's own treatment, not suppressed by
+            // --quiet.
+            case Outcome.SessionsListed listed -> Optional.of(sessionsListed(listed));
+            case Outcome.SessionSwitched switched -> confirmation(options, sessionSwitched(switched));
+            case Outcome.SessionCreated created -> confirmation(options, sessionCreated(created));
+            case Outcome.SessionClosed closed -> confirmation(options, sessionClosed(closed));
+            case Outcome.SessionRenamed renamed -> confirmation(options, sessionRenamed(renamed));
+            // An error, never suppressed - UnknownSetting's own treatment.
+            case Outcome.UnknownSession unknown -> Optional.of(asError(unknownSession(unknown), options));
+            // An error, never suppressed - the alias grammar refused before anything was
+            // created or renamed, D-4's own "naming what is wrong with it".
+            case Outcome.SessionAliasRefused refused -> Optional.of(asError(refused.reason(), options));
+            // An error, never suppressed - a shell always has a session.
+            case Outcome.LastSessionCannotBeClosed ignored ->
+                    Optional.of(asError("a shell always has a session", options));
         };
     }
 
@@ -839,6 +855,56 @@ public final class TextRenderer {
         return listed.entries().stream()
                 .map(row -> row.sequenceNumber() + "  " + row.headline())
                 .collect(Collectors.joining("\n"));
+    }
+
+    /** {@code /session}: every live session, one per line, oldest first. */
+    private static String sessionsListed(Outcome.SessionsListed listed) {
+        return listed.sessions().stream()
+                .map(row -> sessionLabel(row.id(), row.alias(), row.current()))
+                .collect(Collectors.joining("\n"));
+    }
+
+    /** {@code #2} alone, {@code #2 api} with an alias, {@code #2 api (current)} for the current target. */
+    private static String sessionLabel(SessionId id, Optional<String> alias, boolean current) {
+        String label = id + alias.map(a -> " " + a).orElse("");
+        return current ? label + " (current)" : label;
+    }
+
+    private static String sessionSwitched(Outcome.SessionSwitched switched) {
+        return "now addressing " + sessionLabel(switched.id(), switched.alias(), false);
+    }
+
+    private static String sessionCreated(Outcome.SessionCreated created) {
+        return "created " + sessionLabel(created.id(), created.alias(), false);
+    }
+
+    /**
+     * {@code /session close}: which session closed, then - only when it was the one being
+     * addressed - which one is current now ({@code US-55}'s own "Closing a session" scenario).
+     */
+    private static String sessionClosed(Outcome.SessionClosed closed) {
+        String label = "closed " + sessionLabel(closed.id(), closed.alias(), false);
+        return closed.newCurrent()
+                .map(newCurrent -> label + "\nnow addressing "
+                        + sessionLabel(newCurrent, closed.newCurrentAlias(), false))
+                .orElse(label);
+    }
+
+    private static String sessionRenamed(Outcome.SessionRenamed renamed) {
+        return renamed.id() + " is now aliased \"" + renamed.alias() + "\"";
+    }
+
+    /**
+     * {@code --session}/{@code /session} naming a session that is not live - {@link
+     * #unknownSetting}'s own shape, "session" for "setting": exhaustive, not a Levenshtein-suggested
+     * subset.
+     */
+    private static String unknownSession(Outcome.UnknownSession unknown) {
+        String message = "'" + unknown.attempted() + "' is not a live session.";
+        if (unknown.live().isEmpty()) {
+            return message;
+        }
+        return message + " Live: " + String.join(", ", unknown.live());
     }
 
     /**

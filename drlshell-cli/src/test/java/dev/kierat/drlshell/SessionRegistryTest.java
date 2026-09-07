@@ -1,6 +1,7 @@
 package dev.kierat.drlshell;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 import java.util.Optional;
 import java.util.Set;
@@ -10,11 +11,11 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 /**
- * {@code T-2}: the registry is built and exercised directly here - nothing addresses it through
- * {@code Shell.execute} yet, since {@code /session} ({@code T-3}) and {@code --session}
- * ({@code T-4}) do not exist. Every scenario below is a unit of {@code US-55}'s own acceptance
- * criteria, proved at the class that will implement it before the command surface exists to
- * drive it end to end.
+ * {@code T-2}: the registry is exercised directly here, below {@code /session} itself
+ * ({@code T-3}, {@code SessionRouter}) and {@code --session} ({@code T-4}, still to come). Every
+ * scenario below is a unit of {@code US-55}'s own acceptance criteria, proved at the class that
+ * implements it - {@code features/many-sessions.feature} proves the same behaviour again through
+ * {@code SessionRouter}, the seam a real command line reaches.
  */
 class SessionRegistryTest {
 
@@ -34,6 +35,24 @@ class SessionRegistryTest {
             assertThat(registry.current()).isEqualTo(new SessionId(1));
             assertThat(registry.aliasOf(new SessionId(1))).contains(SessionRegistry.INITIAL_ALIAS);
         }
+    }
+
+    @Test
+    @DisplayName("close() (AutoCloseable, /exit's own call) releases every live session's rule "
+            + "base, not only the current one - C-21")
+    void closeReleasesEveryLiveSession() {
+        SessionRegistry registry = newRegistry();
+        SessionId first = registry.current();
+        SessionId second = created(registry.create(Optional.empty()));
+        Shell firstShell = registry.shellOf(first).orElseThrow();
+        Shell secondShell = registry.shellOf(second).orElseThrow();
+
+        registry.close();
+
+        assertThat(catchThrowable(() -> firstShell.ruleBase().session().insert("x")))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(catchThrowable(() -> secondShell.ruleBase().session().insert("x")))
+                .isInstanceOf(IllegalStateException.class);
     }
 
     @Nested
