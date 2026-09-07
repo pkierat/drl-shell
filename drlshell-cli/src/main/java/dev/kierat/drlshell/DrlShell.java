@@ -111,21 +111,28 @@ public final class DrlShell implements Callable<Integer> {
             }
         }
 
-        try (Shell shell = new Shell()) {
+        // T-8: a session is a Shell (Q-19's D-1), so the top-level resource is the registry that
+        // holds every one this run ever creates, local or (from US-42) attached - closing it,
+        // once, is what makes /exit (or falling off the end of a script, or EOF) close every
+        // live session, not only the one the process happened to start with (C-21).
+        try (SessionRegistry registry = new SessionRegistry(() -> SessionRouter.SUBCOMMAND_NAMES)) {
+            SessionRouter router = new SessionRouter(registry);
+            Shell shell = registry.currentShell();
             // Nobody is at a terminal yet, in either mode, while the classpath and DRL options
             // are composed - so confirmations are disabled here, before that runs, not only
             // inside script mode's own later call. Without this, a confirming command in a --drl
             // file left its question pending with nothing to answer it, the end-of-input check
             // then reported a fabricated "unexpected end of file", and startup failed outright
-            // for a script with no unterminated definition in it at all.
+            // for a script with no unterminated definition in it at all. Shell-wide (T-1), so it
+            // reaches every session a startup-composed script goes on to create too.
             shell.disableConfirmations();
-            Optional<Integer> startupFailure = applyStartupOptions(shell);
+            Optional<Integer> startupFailure = applyStartupOptions(router);
             if (startupFailure.isPresent()) {
                 return startupFailure.get();
             }
 
             if (scriptFile != null) {
-                return runNonInteractive(shell, scriptFile.toString(), scriptLines);
+                return runNonInteractive(router, scriptFile.toString(), scriptLines);
             }
 
             // No -f: build the terminal once and let JLine's own detection decide. A piped or
@@ -135,34 +142,42 @@ public final class DrlShell implements Callable<Integer> {
             try (Terminal terminal = TerminalBuilder.builder().system(true).build()) {
                 if (Terminal.TYPE_DUMB.equals(terminal.getType())) {
                     List<String> lines = new BufferedReader(terminal.reader()).lines().toList();
-                    return runNonInteractive(shell, "<stdin>", lines);
+                    return runNonInteractive(router, "<stdin>", lines);
                 }
                 // The disablement above must not leak into the interactive session that
                 // follows: a confirmation typed interactively resolves on the next line.
                 shell.enableConfirmations();
+                // Interactive mode still talks to the one session it started with, not the
+                // router - InteractiveDriver, ShellCompleter and /session's own interactive
+                // reachability are not this task's own scope (T-8 is script mode and startup
+                // composition); a single-session interactive run is unaffected either way.
                 return runInteractive(shell, terminal);
             }
         }
     }
 
     /**
-     * Applies {@code --classpath} entries, then {@code --drl}, to {@code shell} through the
-     * commands that already exist for them - {@code /classpath add} and {@code /open} - in that
-     * order, before either driver runs. Each step's own {@link Outcome} is rendered exactly as
-     * it would be typed at the prompt; a failing step stops here, before any driver starts, and
-     * its exit code is returned to the caller.
+     * Applies {@code --classpath} entries, then {@code --drl}, to the current session through
+     * the commands that already exist for them - {@code /classpath add} and {@code /open} - in
+     * that order, before either driver runs. Routed through {@link SessionRouter} rather than
+     * {@code Shell} directly ({@code T-8}) - only one session exists yet at this point, so the
+     * two are equivalent, but this is what makes {@code --classpath}/{@code --drl} apply to
+     * whichever session is current if a future startup option ever composes one before this
+     * runs. Each step's own {@link Outcome} is rendered exactly as it would be typed at the
+     * prompt; a failing step stops here, before any driver starts, and its exit code is returned
+     * to the caller.
      *
      * @return the process exit code if startup composition failed, empty to continue
      */
-    private Optional<Integer> applyStartupOptions(Shell shell) {
+    private Optional<Integer> applyStartupOptions(SessionRouter router) {
         for (Path entry : classpath) {
-            Optional<Integer> failure = reportStartupOutcome(shell.execute("/classpath add " + entry).orElseThrow());
+            Optional<Integer> failure = reportStartupOutcome(router.execute("/classpath add " + entry).orElseThrow());
             if (failure.isPresent()) {
                 return failure;
             }
         }
         if (drlFile != null) {
-            return reportStartupOutcome(shell.execute("/open " + drlFile).orElseThrow());
+            return reportStartupOutcome(router.execute("/open " + drlFile).orElseThrow());
         }
         return Optional.empty();
     }
@@ -179,13 +194,14 @@ public final class DrlShell implements Callable<Integer> {
         return outcome.isFailure() ? Optional.of(1) : Optional.empty();
     }
 
-    private Integer runNonInteractive(Shell shell, String sourceName, List<String> lines) {
+    private Integer runNonInteractive(SessionRouter router, String sourceName, List<String> lines) {
         PrintWriter out = new PrintWriter(System.out, true);
         PrintWriter err = new PrintWriter(System.err, true);
         // A script's own table width is never read from a live terminal - there isn't
         // one - DEFAULT_TABLE_WIDTH is what a dumb/absent terminal already falls back to.
-        shell.primeTableMaxWidth(TextRenderer.DEFAULT_TABLE_WIDTH);
-        return new ScriptDriver(shell, sourceName, lines, keepGoing, out, err, quiet, format).run();
+        // Shell-wide (T-1) - primed once, on whichever session is current, reaches every one.
+        router.registry().currentShell().primeTableMaxWidth(TextRenderer.DEFAULT_TABLE_WIDTH);
+        return new ScriptDriver(router, sourceName, lines, keepGoing, out, err, quiet, format).run();
     }
 
     private Integer runInteractive(Shell shell, Terminal terminal) {

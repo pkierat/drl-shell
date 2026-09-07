@@ -24,7 +24,9 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class ScriptDriverTest {
 
-    private final Shell shell = new Shell();
+    private final SessionRegistry registry = new SessionRegistry(() -> SessionRouter.SUBCOMMAND_NAMES);
+    private final SessionRouter router = new SessionRouter(registry);
+    private final Shell shell = registry.currentShell();
     private final StringWriter outBuffer = new StringWriter();
     private final StringWriter errBuffer = new StringWriter();
     private final PrintWriter out = new PrintWriter(outBuffer);
@@ -32,14 +34,14 @@ class ScriptDriverTest {
 
     @AfterEach
     void closeShell() {
-        shell.close();
+        registry.close();
     }
 
     @Test
     @DisplayName("a failing line's message reaches stderr, "
             + "nothing from a later line reaches either stream, and run() returns non-zero")
     void aFailureStopsExecutionAndReachesStderrOnly() {
-        ScriptDriver driver = new ScriptDriver(shell, "scenario.dsh", List.of(
+        ScriptDriver driver = new ScriptDriver(router, "scenario.dsh", List.of(
                 "declare Person",
                 "    age : int",
                 "end",
@@ -60,7 +62,7 @@ class ScriptDriverTest {
     @DisplayName("keepGoing = true runs every line, the failure still reaches stderr, exit "
             + "is still non-zero")
     void keepGoingRunsEveryLine() {
-        ScriptDriver driver = new ScriptDriver(shell, "scenario.dsh", List.of(
+        ScriptDriver driver = new ScriptDriver(router, "scenario.dsh", List.of(
                 "declare Person",
                 "    age : int",
                 "end",
@@ -80,7 +82,7 @@ class ScriptDriverTest {
     @DisplayName("interactive-only commands degrade cleanly: a script using /edit is skipped with a warning, not treated "
             + "as a failure, and the rest of the script keeps running with no --keep-going needed")
     void interactiveOnlyCommandDegradesCleanlyInAScript() {
-        ScriptDriver driver = new ScriptDriver(shell, "scenario.dsh", List.of(
+        ScriptDriver driver = new ScriptDriver(router, "scenario.dsh", List.of(
                 "/edit",
                 "declare Person",
                 "    age : int",
@@ -98,7 +100,7 @@ class ScriptDriverTest {
     @DisplayName("a clean script returns 0, with every confirmation on stdout and nothing "
             + "on stderr")
     void aCleanScriptReturnsZero() {
-        ScriptDriver driver = new ScriptDriver(shell, "scenario.dsh", List.of(
+        ScriptDriver driver = new ScriptDriver(router, "scenario.dsh", List.of(
                 "declare Person",
                 "    age : int",
                 "end",
@@ -116,7 +118,7 @@ class ScriptDriverTest {
             + "interactively - the very next rendered line honors it")
     void setTableMaxWidthTakesEffectImmediatelyInScriptMode() {
         String wideValue = "A".repeat(120);
-        ScriptDriver driver = new ScriptDriver(shell, "scenario.dsh", List.of(
+        ScriptDriver driver = new ScriptDriver(router, "scenario.dsh", List.of(
                 "declare Wide",
                 "    a : String",
                 "end",
@@ -147,7 +149,7 @@ class ScriptDriverTest {
             Path target = tempDir.resolve("existing.drl");
             Files.writeString(target, "original content");
 
-            ScriptDriver driver = new ScriptDriver(shell, "script.dsh", List.of(
+            ScriptDriver driver = new ScriptDriver(router, "script.dsh", List.of(
                     "/save " + target,
                     "declare Person",
                     "    age : int",
@@ -162,5 +164,31 @@ class ScriptDriverTest {
                     .contains("Declared type Person");
             assertThat(Files.readString(target)).isEqualTo("original content");
         }
+    }
+
+    @Test
+    @DisplayName("T-8: a script that creates a second session and addresses both - "
+            + "/session new works as a script line, and --session reaches the session it names")
+    void aScriptCanCreateASecondSessionAndAddressBoth() {
+        ScriptDriver driver = new ScriptDriver(router, "sessions.dsh", List.of(
+                "/session new --alias api",
+                "declare Order",
+                "    total : double",
+                "end",
+                "/insert Order(total = 9.99)",
+                "/insert --session api java.util.List.of(\"x\")"), false, out, err, false);
+
+        int exitCode = driver.run();
+
+        assertThat(exitCode).isZero();
+        assertThat(errBuffer.toString()).isEmpty();
+        // The declare and the first /insert ran against the session the script started in.
+        assertThat(shell.ruleBase().factType("Order")).isPresent();
+        assertThat(shell.ruleBase().session().getFactCount()).isEqualTo(1);
+        // The addressed /insert reached "api" - a session the script itself created - not the
+        // one it started in, and never moved which session is current.
+        SessionId apiId = registry.resolve("api").orElseThrow();
+        assertThat(registry.shellOf(apiId).orElseThrow().ruleBase().session().getFactCount()).isEqualTo(1);
+        assertThat(registry.current()).isEqualTo(new SessionId(1));
     }
 }
