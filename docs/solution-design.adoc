@@ -1058,13 +1058,15 @@ still reported in coordinates the user has never seen. (US-15, P-10, C-7)
 | `GlobalCommand`, `GlobalsCommand`
 | No dedicated registry class, built or needed: `KiePackage.getGlobalVariables()` (declared
   globals and their types) and `session.getGlobals()` (assigned values) already answer both
-  `/global` and `/globals` directly. `/global` evaluates its expression through `FactCodec
-  .evaluateExpression` (US-23's own second real caller) and calls `KieSession.setGlobal`,
-  mapping its own two attributable `RuntimeException`s rather than pre-validating either
-  (US-11). An unassigned global dereferenced at fire time is *not* a located error the way a
-  build failure is - it is a `ConsequenceException` wrapping a plain `NullPointerException`,
-  reported through `Outcome.FireFailed`, corrected in place: the original prediction here
-  assumed a `Diagnostic`-shaped result that the engine does not produce for this case.
+  `/global` and `/globals` directly - reached through `Engine.globals()`/`Engine.setGlobal`
+  since M16's own T-8 (<<d25>>), never `KiePackage`/`KieSession` themselves any more.
+  `/global` evaluates its expression through `FactCodec.evaluateExpression` (US-23's own
+  second real caller), mapping its own two attributable `RuntimeException`s rather than
+  pre-validating either (US-11). An unassigned global dereferenced at fire time is *not* a
+  located error the way a build failure is - it is a `ConsequenceException` wrapping a plain
+  `NullPointerException`, reported through `Outcome.FireFailed`, corrected in place: the
+  original prediction here assumed a `Diagnostic`-shaped result that the engine does not
+  produce for this case.
 
 | `QueryRunner`
 | Runs named queries and, for ad-hoc queries, synthesises a transient one. Also the engine
@@ -1097,22 +1099,30 @@ the rule base as it found it. Achieving the second half requires a compensating 
 rather than mere abstention, on *every* failure channel, not only phase two's - see <<d2>>.
 It is also the component that must swallow the engine's unsolicited console output (<<c5>>).
 `SessionClassLoader` is an append-only `URLClassLoader` shared by every generation of the
-rule base.
+rule base. It also owns the single live `KieSession`'s lifecycle (creation, disposal) and
+answers read-only "does this type/rule/query exist" queries - a role once sketched for a
+separate `SessionHolder` that was never built as its own class, since nothing in this
+project's history has ever needed to replace `RuleBase`'s ownership of that lifecycle with
+anything else.
 
-.`SessionHolder`, absorbed
-[NOTE]
-====
-No task was ever allocated to build `SessionHolder` separately, so `RuleBase` (task T5)
-absorbs its minimal role for this story: owning the single live `KieSession`'s lifecycle
-(creation, disposal) and answering read-only "does this type/rule/query exist" queries. It
-does *not* implement insert, fire or agenda inspection - those remain unbuilt, and whether
-they belong on `RuleBase` or a class of their own is still open, to be settled by whichever
-of `US-16` (`FactCodec`, working memory) or `US-21` (`/fire`) is built first.
-
-`rebuildAll` is likewise not yet built: nothing in `US-07`'s scope changes an import or a
-global, so nothing yet needs it. It remains specified for `US-06`/`US-11`, whichever adds
-the first caller.
-====
+`LocalEngine` (`drlshell-engine`, <<d25>>) is `Engine`'s local implementation - the
+boundary `Q-4` of `docs/epic-g-engines-the-shell-does-not-own.adoc` decided in shell-owned
+primitives rather than `kie-api` types, so that a connector for an engine in another process
+never has to fabricate a `FactHandle`, a `FactType` or a `KiePackage` for a session it does
+not hold. It wraps `RuleBase` through a `Supplier`, never a captured value - the same
+"never capture what `/reset` or `/classpath remove` might replace" discipline <<d22>> already
+established for every other `RuleBase`-dependent collaborator - and shares `Shell`'s own
+`FactCodec`, `FactHandleRegistry` and `RuleBaseInspector` rather than building independent
+ones, so a fact a flipped command inserts through `Engine` is still visible to `Shell`'s own,
+not-yet-flipped bookkeeping (declare-redefinition retraction, `/reset`) and vice versa.
+`FireCommand`, `InsertCommand`, `UpdateCommand`, `DeleteCommand`, `FactsCommand`,
+`AgendaCommand`, `GlobalCommand`, `GlobalsCommand` and `FactAddressing` address the session
+through `Engine` exclusively (M16's own T-8); `TypesCommand`, `RulesCommand`,
+`ClasspathCommand`, `DropCommand`, `QueryCommand`, `EvalCommand`, `PatternAddress`, and
+`Shell`'s own `ruleBase()` accessor still address `RuleBase` directly, for the reason <<d25>>
+records under "What did not land": their real content - classpath management, ad-hoc
+query/eval, snippet removal, pattern-based fact addressing - lives in `RuleBase` and
+`SnippetStore` together, and M16 never moved that pipeline behind the SPI at all.
 
 === render
 
@@ -3627,6 +3637,110 @@ redefine) are the concrete gaps R13 found and fixed, one file, two shapes of the
 Nothing else in the codebase was swept as part of this decision - a future author adding or
 reviewing a nullable reference applies the rule above at that point, rather than this document
 promising an exhaustive audit it did not perform.
+
+[#d25]
+=== D-25 The build is five Maven modules, with one named departure from the layout that obliged it
+
+*Built by M16's own SPI extraction plan (`docs/tasks/M16/spi-extraction.adoc`), completing the
+layout `docs/epic-g-engines-the-shell-does-not-own.adoc` obliged once Epic G was accepted.* A
+reactor parent (`pom.xml`) and four children:
+
+[cols="1,3",options="header"]
+|===
+| Module | Holds
+
+| `drlshell-spi`
+| The engine abstraction: `Engine`, `Primitive`, the failure vocabulary, every value type a
+  primitive answers with. No dependency beyond what every module inherits from the parent
+  (`jspecify`, JUnit, AssertJ) - deliberately unable to see Drools, `kie-api`, JLine or
+  picocli, enforced by simply never depending on them. Carries an `Automatic-Module-Name`
+  (`dev.kierat.drlshell.spi`), the one build detail the epic document left open,
+  resolved: a stable JPMS name for a published artifact whose consumers are outside this
+  project, cheap now and not addable later without breaking whoever already relied on the
+  filename-derived one.
+
+| `drlshell-engine`
+| `RuleBase`, `RuleBaseInspector`, `LocalEngine` (the local implementation of `Engine`), the
+  generated-resource machinery only the local engine needs (`PreambleBuilder`,
+  `ResourceNamer`), and the whole `memory` package (`FactCodec`, `FactHandleRegistry`,
+  `QueryRunner`, `AgendaInspector`, `QuerySignature`, `ValueText`) - unsplit, unlike the layout
+  originally proposed for `FactCodec` (<<not>> below). Every engine characterization test
+  (<<constraints>>) lives here too, since they assert Drools itself.
+
+| `drlshell-cli`
+| `Shell`, `Outcome`, `InputClassifier`, the command objects, the renderers, the drivers, and
+  the `definitions` package (`SnippetStore`, `Snippet`, `DrlWriter`, `DiagnosticMapper`). The
+  acceptance suite lives here, local pass only, until `US-44` exists.
+
+| `drlshell-dist`
+| No source of its own - only `drlshell-cli`'s full dependency graph, shaded together.
+  `finalName` is pinned to `drlshell`, so `java -jar dist/target/drlshell.jar` means
+  what `java -jar target/drlshell.jar` meant before the split; leaving it to the
+  artifactId-derived default would have silently produced `drlshell-dist.jar` instead.
+  Carries `ShadedJarIT`, which tests the assembled artifact.
+|===
+
+[#not]
+*What did not land: `drlshell-cli` free of `drlshell-engine` at compile time.* The epic
+document's own layout describes this as the point of the split - "the expensive choice" it
+names outright - and M16's own plan named it a decision, not an aspiration. It does not hold.
+`TypesCommand`, `RulesCommand`, `ClasspathCommand`, `DropCommand`, `QueryCommand`,
+`EvalCommand`, `PatternAddress` (reached from `DeleteCommand`, `FactsCommand`, `UpdateCommand`),
+and `Shell`'s own ownership of the live `RuleBase` all act on *real submitted content* -
+classpath management, ad-hoc query and evaluation, snippet removal, pattern-based fact
+addressing - and that content exists only in `RuleBase`, reached through `SnippetStore`'s own
+bookkeeping and `Shell`'s own preamble building. M16's SPI extraction never touched any of
+that: it flipped nine commands whose primitives `Q-4`'s sketch already covered (fact CRUD,
+fire, globals, agenda), and named everything else - `Shell`'s submission pipeline foremost -
+out of scope in its own words ("Not a rewrite of the engine"). Closing this gap for real means
+moving `SnippetStore`, preamble construction and `C-4`'s offset arithmetic behind the SPI too,
+which is that rewrite. Landing the module split now, with the dependency present and named,
+was chosen over expanding M16 into it; the rewrite remains open work, for whichever future
+milestone actually needs a connector attached without a local Drools on the classpath.
+
+*Two small extractions kept the module graph acyclic.* `RuleBase` and `ResourceNamer`
+(`drlshell-engine`) both address a resource by a snippet's id, so `SnippetId` moved with
+them, unchanged, from `definitions` to `engine.SnippetId` - it no longer belongs to `cli`'s own
+snippet bookkeeping alone. `QuerySignature` moved from `definitions` to `engine`'s own `memory`
+package, since `QueryRunner.runNamed` (`drlshell-engine`) needs it to answer a named
+query's column list; its `parameters()` field is retyped from `Outcome.FieldSpec` (`cli`'s own
+type, above the SPI boundary this module sits below) to a `QuerySignature.Parameter` record
+local to itself, and `Shell` converts between the two at its own edge.
+`QueryRunner.runNamed` itself no longer takes a `Snippet.Query` (`cli`'s own type) - it takes
+the two `String`s (`definedName`, `verbatimSource`) it ever actually read from one.
+
+*The two engine-selection profiles (`classic-engine`, `executable-model`) live in
+`engine/pom.xml`, not the parent* - a deliberate departure from the epic document's own "keep
+the executable-model profile in the parent" phrasing. A profile's `<dependencies>`, inherited
+from a parent, are added unconditionally to *every* module that inherits it once the profile
+activates - including `drlshell-spi`, whose entire reason for existing is carrying neither
+`drools-engine-classic` nor `drools-engine`. `mvn -Pexecutable-model verify` from the reactor
+root is unaffected: Maven activates a same-named profile in every project that declares one,
+wherever that is, and `drlshell-cli`/`drlshell-dist` need no profile of their own at
+all, resolving whichever concrete engine artifact `drlshell-engine` picked, transitively,
+through their own dependency on it.
+
+*Checkstyle's `configLocation`* moves to `${maven.multiModuleProjectDirectory}/config/
+checkstyle/checkstyle.xml` - the relative path resolved per-module before the split and would
+now silently find nothing in any module but one.
+
+*The import guard (`ImportGuardTest`) is simplified, not deleted.* Before the split it scanned
+the whole single-module tree, carving `engine/`/`memory/` out and tracking a shrinking,
+explicit allow-list - the mechanism M16's own T-1 through T-9 used to measure the SPI
+extraction's own progress. Both are gone: `drlshell-cli`'s own test copy scans only its own
+`src/main/java`, which no longer contains an `engine/` or `memory/` package to carve out, and
+the allow-list emptied out in T-9. What remains is a plain regression guard - `cli` compiles
+against `drlshell-engine` for the reasons above, but never needs to name a `kie-api`/
+`drools` type directly to do it.
+
+*`SessionFixture`, `engine`'s own kie-api-heavy test fixture, is shared with `cli` through a
+`drlshell-engine` test-jar* rather than duplicated: `RuleAttributeContractTest` (moved to
+`cli` alongside `FactCodecTest` and `FactHandleRegistryTest`, since all three construct a real
+`Shell` for a realistic session) has one nested class that deliberately drives `SessionFixture`
+directly, bypassing `Shell`'s submission pipeline, to measure the engine's raw behaviour before
+any of `Shell`'s own bookkeeping runs. `CompiledClasses` and `PersonRecord`, small and
+self-contained, are simply duplicated into whichever of `engine`/`cli`/`dist` needs them -
+cheaper than a second test-jar dependency for a handful of trivial files.
 
 == Design Patterns
 

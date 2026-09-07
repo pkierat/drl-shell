@@ -86,6 +86,21 @@ that thread at the *exit* of Drools' own `StatefulKnowledgeSessionImpl.endOperat
 `opCounter` reads zero, which is engine-internal and needs a characterization test the way `C-15`
 does.
 
+**M16** turned that acceptance into the module layout Epic G obliges: an `Engine` SPI
+(`dev.kierat.drlshell.spi`, per `docs/tasks/M16/spi-extraction.adoc`) extracted
+first, inside the single module that existed through `1.1.0`, then split into the five-module
+reactor
+`docs/solution-design.adoc` now records as `D-25` — `drlshell-spi`, `drlshell-engine`,
+`drlshell-cli`, `drlshell-dist`, under a reactor parent. `D-25` is the authority for the
+layout and, importantly, for the one place it departs from what the epic document originally
+proposed: `drlshell-cli` does depend on `drlshell-engine` at compile time, because
+`TypesCommand`, `RulesCommand`, `ClasspathCommand`, `DropCommand`, `QueryCommand`, `EvalCommand`,
+`PatternAddress` and `Shell`'s own ownership of `RuleBase` all act on real submitted content that
+M16 never moved behind the SPI — doing so would have meant moving `Shell`'s entire
+snippet-submission pipeline too, which the plan named out of scope in its own words ("Not a
+rewrite of the engine"). `docs/tasks/M16/` may be deleted now that its lasting content is folded
+into `D-25` and into `ImportGuardTest`'s own module-scoped successor in `drlshell-cli`.
+
 
 ## Before touching the input layer
 
@@ -323,7 +338,7 @@ mvn verify                          # unit tests, package, acceptance + shaded-j
 mvn test                            # unit tests only
 mvn -Pexecutable-model verify       # swap in the executable-model engine
 mvn checkstyle:check                # style report; on demand, never fails, not part of verify
-java -jar target/drlshell.jar
+java -jar dist/target/drlshell.jar
 ```
 
 `config/checkstyle/checkstyle.xml` is stock `google_checks.xml` from the checkstyle version the
