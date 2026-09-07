@@ -338,7 +338,7 @@ mvn verify                          # unit tests, package, acceptance + shaded-j
 mvn test                            # unit tests only
 mvn -Pexecutable-model verify       # swap in the executable-model engine
 mvn checkstyle:check                # style report; on demand, never fails, not part of verify
-java -jar dist/target/drlshell.jar
+java -jar drlshell-dist/target/drlshell.jar
 ```
 
 `config/checkstyle/checkstyle.xml` is stock `google_checks.xml` from the checkstyle version the

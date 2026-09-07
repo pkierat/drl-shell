@@ -38,7 +38,7 @@
       <groupId>dev.kierat</groupId>
       <artifactId>drlshell-engine</artifactId>
     </dependency>
-    <!-- SessionFixture, shared with RuleAttributeContractTest - see engine/pom.xml's own comment. -->
+    <!-- SessionFixture, shared with RuleAttributeContractTest - see drlshell-engine/pom.xml's own comment. -->
     <dependency>
       <groupId>dev.kierat</groupId>
       <artifactId>drlshell-engine</artifactId>

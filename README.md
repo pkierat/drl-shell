@@ -28,7 +28,7 @@ immediately rather than at some later, confusing point.
 
 ```bash
 mvn verify                       # unit tests, package, acceptance tests
-java -jar dist/target/drlshell.jar
+java -jar drlshell-dist/target/drlshell.jar
 ```
 
 `mvn test` runs the unit tests only. The Cucumber suite and the shaded-jar checks are
@@ -43,16 +43,15 @@ docs/stories/<release>/<epic>/          one file per story: specification and
 docs/solution-design.adoc               architecture and design decisions (D-25: this layout)
 CLAUDE.md                               agent entry point
 pom.xml                                 reactor parent - versions, plugins, shared config
-spi/                                    drlshell-spi: the engine abstraction (Engine,
-                                        Primitive, the failure vocabulary) - no Drools/kie-api
-engine/                                 drlshell-engine: RuleBase, LocalEngine, the DRL-
-                                        facing memory/ package, and every engine
-                                        characterization test
-cli/                                    drlshell-cli: Shell, the commands, the renderers,
-                                        the drivers, Outcome - and the acceptance suite
+drlshell-spi/                       the engine abstraction (Engine, Primitive, the
+                                        failure vocabulary) - no Drools/kie-api
+drlshell-engine/                    RuleBase, LocalEngine, the DRL-facing memory/
+                                        package, and every engine characterization test
+drlshell-cli/                       Shell, the commands, the renderers, the drivers,
+                                        Outcome - and the acceptance suite
                                         (src/test/resources/features/, Cucumber runner)
-dist/                                   drlshell-dist: the shaded, runnable jar
-                                        (target/drlshell.jar) and ShadedJarIT
+drlshell-dist/                      the shaded, runnable jar (target/drlshell.jar)
+                                        and ShadedJarIT
 ```
 
 ## Rule engine dependency
@@ -75,7 +74,7 @@ mvn -Pexecutable-model verify
 
 ## Notes on the build
 
-- **Shading.** `dist/target/drlshell.jar` is self-contained. `ServicesResourceTransformer`
+- **Shading.** `drlshell-dist/target/drlshell.jar` is self-contained. `ServicesResourceTransformer`
   is load-bearing: `drools-wiring-static` and `drools-wiring-dynamic` each ship a
   `META-INF/services/org.drools.wiring.api.ComponentsSupplier`, and overwriting rather
   than merging them breaks the engine at runtime with no build-time symptom.

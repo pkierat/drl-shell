@@ -3674,7 +3674,7 @@ reactor parent (`pom.xml`) and four children:
 
 | `drlshell-dist`
 | No source of its own - only `drlshell-cli`'s full dependency graph, shaded together.
-  `finalName` is pinned to `drlshell`, so `java -jar dist/target/drlshell.jar` means
+  `finalName` is pinned to `drlshell`, so `java -jar drlshell-dist/target/drlshell.jar` means
   what `java -jar target/drlshell.jar` meant before the split; leaving it to the
   artifactId-derived default would have silently produced `drlshell-dist.jar` instead.
   Carries `ShadedJarIT`, which tests the assembled artifact.
@@ -3710,7 +3710,7 @@ local to itself, and `Shell` converts between the two at its own edge.
 the two `String`s (`definedName`, `verbatimSource`) it ever actually read from one.
 
 *The two engine-selection profiles (`classic-engine`, `executable-model`) live in
-`engine/pom.xml`, not the parent* - a deliberate departure from the epic document's own "keep
+`drlshell-engine/pom.xml`, not the parent* - a deliberate departure from the epic document's own "keep
 the executable-model profile in the parent" phrasing. A profile's `<dependencies>`, inherited
 from a parent, are added unconditionally to *every* module that inherits it once the profile
 activates - including `drlshell-spi`, whose entire reason for existing is carrying neither

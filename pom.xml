@@ -18,10 +18,10 @@
   </description>
 
   <modules>
-    <module>spi</module>
-    <module>engine</module>
-    <module>cli</module>
-    <module>dist</module>
+    <module>drlshell-spi</module>
+    <module>drlshell-engine</module>
+    <module>drlshell-cli</module>
+    <module>drlshell-dist</module>
   </modules>
 
   <properties>
@@ -115,8 +115,9 @@
 
   <!--
     Ordinary (non-profile, non-managed) dependencies here ARE inherited by every module,
-    unconditionally - unlike a profile's own <dependencies>, which would be too (see engine/
-    pom.xml's own comment on why the two Drools-engine profiles live there instead of here).
+    unconditionally - unlike a profile's own <dependencies>, which would be too (see
+    drlshell-engine/pom.xml's own comment on why the two Drools-engine profiles live there
+    instead of here).
     jspecify and the test stack are safe to inherit everywhere: annotations-only or test-scope,
     with no Drools/kie-api footprint, so drlshell-spi stays exactly as clean carrying them
     as it would declaring them itself.
