@@ -70,3 +70,26 @@ Feature: More than one session in one shell
     When I try to close the only live session
     Then it is refused, saying a shell always has a session
     And it is still listed
+
+  Scenario: Address one command at another session without switching
+    Given a second local session exists
+    When I insert a fact addressed at the other session
+    Then it is answered by that session
+    And the session I am addressing has not changed
+
+  Scenario: An unknown session named with --session is refused, and nothing is run
+    When I insert a fact addressed at a session that is not live
+    Then it is refused, naming every session that is live
+    And nothing was inserted anywhere
+
+  Scenario: A command that belongs to the shell refuses an address
+    Given a second local session exists
+    When I ask for "/history" addressed at the other session
+    Then it is refused, saying the command is not addressed at a session
+    And the command did not run
+
+  Scenario: A replayed history entry still reaches the session it originally named
+    Given a second local session exists
+    When I insert a fact addressed at the other session
+    And I replay that same history entry by number
+    Then it is answered by the session originally named, not the one now addressed

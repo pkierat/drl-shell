@@ -27,6 +27,21 @@ public final class HistoryStore {
         entries.add(text);
     }
 
+    /**
+     * Replaces the most recently recorded entry's own text - {@code SessionRouter}'s own
+     * compensation for stripping {@code --session <id|alias>} before forwarding to {@code
+     * Shell.execute} (the deviation {@code CLAUDE.md}'s input-layer rule names): {@code Shell}
+     * records the stripped line it was actually handed, and this restores what the author
+     * actually typed, so a later {@code /!} replays to the session originally named even after
+     * the current target has moved on. A no-op against an empty store - nothing was recorded to
+     * replace.
+     */
+    void replaceLastText(String text) {
+        if (!entries.isEmpty()) {
+            entries.set(entries.size() - 1, text);
+        }
+    }
+
     /** Every recorded entry, 1-based, in recording order. */
     public List<Entry> entries() {
         List<Entry> result = new ArrayList<>(entries.size());

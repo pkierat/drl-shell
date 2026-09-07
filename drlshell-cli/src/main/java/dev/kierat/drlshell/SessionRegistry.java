@@ -85,6 +85,11 @@ public final class SessionRegistry implements AutoCloseable {
         return sessions.size();
     }
 
+    /** The one {@link ShellContext} every session this registry holds shares - {@code SessionRouter}'s own seam. */
+    ShellContext context() {
+        return context;
+    }
+
     public SessionId current() {
         return current;
     }

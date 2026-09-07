@@ -1,6 +1,7 @@
 package dev.kierat.drlshell;
 
 import java.util.Optional;
+import java.util.function.Function;
 
 import org.jspecify.annotations.Nullable;
 
@@ -28,6 +29,11 @@ public final class ShellContext {
     private final Settings settings = new Settings();
     private @Nullable EditorInvoker editorInvoker = null;
     private boolean confirmationsDisabled = false;
+    // Null until a SessionRouter exists to wire itself in - a bare Shell with no registry above
+    // it (every pre-M17 test, and any caller that never builds a SessionRegistry) has none, and
+    // HistoryCommand/BangCommand fall back to the owning Shell's own execute in that case, the
+    // identical behavior this project shipped before US-55.
+    private @Nullable Function<String, Optional<Outcome>> replayExecutor = null;
 
     public HistoryStore historyStore() {
         return historyStore;
@@ -55,5 +61,21 @@ public final class ShellContext {
 
     void enableConfirmations() {
         confirmationsDisabled = false;
+    }
+
+    /**
+     * {@code SessionRouter}'s own {@code execute} - set once, when a router is built over the
+     * registry this context belongs to ({@code Q-19}'s own "the router strips the address"
+     * deviation, {@code CLAUDE.md}). Read fresh by {@code Shell.replayExecutor()} on every replay
+     * rather than captured at {@code HistoryCommand}/{@code BangCommand} construction time, since
+     * a session's commands are built before any router wraps its registry.
+     */
+    void setReplayExecutor(Function<String, Optional<Outcome>> replayExecutor) {
+        this.replayExecutor = replayExecutor;
+    }
+
+    /** {@code fallback} (ordinarily the asking {@code Shell}'s own {@code execute}) when no router was ever wired in. */
+    Function<String, Optional<Outcome>> replayExecutor(Function<String, Optional<Outcome>> fallback) {
+        return replayExecutor != null ? replayExecutor : fallback;
     }
 }

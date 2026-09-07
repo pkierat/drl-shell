@@ -63,4 +63,10 @@ final class SetCommand implements ShellCommand {
         String name = trimmed.substring(0, firstSpace);
         return change.apply(name, value);
     }
+
+    /** {@code Q-19}'s {@code D-3}: a setting is shell-wide, not per session. */
+    @Override
+    public Scope scope() {
+        return Scope.SHELL;
+    }
 }

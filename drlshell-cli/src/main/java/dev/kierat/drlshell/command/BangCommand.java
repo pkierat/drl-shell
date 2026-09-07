@@ -1,8 +1,6 @@
 package dev.kierat.drlshell.command;
 
 import java.util.List;
-import java.util.Optional;
-import java.util.function.Function;
 import java.util.function.Supplier;
 
 import dev.kierat.drlshell.HistoryReplay;
@@ -20,12 +18,12 @@ import dev.kierat.drlshell.Shell;
  */
 final class BangCommand implements ShellCommand {
 
+    private final Shell shell;
     private final Supplier<List<HistoryStore.Entry>> historyEntries;
-    private final Function<String, Optional<Outcome>> executor;
 
     BangCommand(Shell shell) {
+        this.shell = shell;
         this.historyEntries = shell::historyEntries;
-        this.executor = shell::execute;
     }
 
     @Override
@@ -55,6 +53,12 @@ final class BangCommand implements ShellCommand {
 
     @Override
     public Outcome execute(String arguments) {
-        return HistoryReplay.replay(arguments.strip(), historyEntries, executor);
+        return HistoryReplay.replay(arguments.strip(), historyEntries, shell.replayExecutor());
+    }
+
+    /** {@code Q-19}'s {@code D-3}: history is shell-wide, not per session. */
+    @Override
+    public Scope scope() {
+        return Scope.SHELL;
     }
 }

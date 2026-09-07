@@ -1,8 +1,6 @@
 package dev.kierat.drlshell.command;
 
 import java.util.List;
-import java.util.Optional;
-import java.util.function.Function;
 import java.util.function.Supplier;
 
 import dev.kierat.drlshell.HistoryReplay;
@@ -17,12 +15,12 @@ import dev.kierat.drlshell.Shell;
  */
 final class HistoryCommand implements ShellCommand {
 
+    private final Shell shell;
     private final Supplier<List<HistoryStore.Entry>> historyEntries;
-    private final Function<String, Optional<Outcome>> executor;
 
     HistoryCommand(Shell shell) {
+        this.shell = shell;
         this.historyEntries = shell::historyEntries;
-        this.executor = shell::execute;
     }
 
     @Override
@@ -57,7 +55,8 @@ final class HistoryCommand implements ShellCommand {
             return list();
         }
         if (trimmed.startsWith("--rerun")) {
-            return HistoryReplay.replay(trimmed.substring("--rerun".length()).strip(), historyEntries, executor);
+            return HistoryReplay.replay(trimmed.substring("--rerun".length()).strip(), historyEntries,
+                    shell.replayExecutor());
         }
         return new Outcome.NoOp("/history takes no argument, or --rerun <n>");
     }
@@ -72,5 +71,11 @@ final class HistoryCommand implements ShellCommand {
     /** The entry's first line - the same "brief by default" split {@code /list} uses. */
     private static String headline(String text) {
         return text.lines().findFirst().orElse("");
+    }
+
+    /** {@code Q-19}'s {@code D-3}: history is shell-wide, not per session. */
+    @Override
+    public Scope scope() {
+        return Scope.SHELL;
     }
 }

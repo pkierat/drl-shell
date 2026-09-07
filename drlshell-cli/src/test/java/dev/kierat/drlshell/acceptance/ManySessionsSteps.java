@@ -10,11 +10,12 @@ import dev.kierat.drlshell.Outcome;
 import dev.kierat.drlshell.SessionId;
 import dev.kierat.drlshell.Shell;
 
-/** Steps for {@code features/many-sessions.feature} - {@code US-55}'s {@code T-3} subset. */
+/** Steps for {@code features/many-sessions.feature} - {@code US-55}'s {@code T-3}/{@code T-4} subset. */
 public class ManySessionsSteps {
 
     private final SessionFixture fixture;
     private SessionId otherId;
+    private int lastHistorySequenceNumber;
 
     public ManySessionsSteps(SessionFixture fixture) {
         this.fixture = fixture;
@@ -184,5 +185,62 @@ public class ManySessionsSteps {
     @Then("it is still listed")
     public void itIsStillListed() {
         assertThat(fixture.registry().size()).isEqualTo(1);
+    }
+
+    @When("I insert a fact addressed at the other session")
+    public void iInsertAFactAddressedAtTheOtherSession() {
+        fixture.submit("/insert --session " + otherId.value() + " java.util.List.of(\"marker\")");
+        lastHistorySequenceNumber = fixture.registry().currentShell().historyEntries().size();
+    }
+
+    @Then("it is answered by that session")
+    public void itIsAnsweredByThatSession() {
+        assertThat(fixture.lastOutcome()).isInstanceOf(Outcome.Inserted.class);
+        Shell other = fixture.registry().shellOf(otherId).orElseThrow();
+        assertThat(other.ruleBase().session().getFactCount()).isEqualTo(1);
+    }
+
+    @Then("the session I am addressing has not changed")
+    public void theSessionIAmAddressingHasNotChanged() {
+        assertThat(fixture.registry().current()).isEqualTo(new SessionId(1));
+    }
+
+    @When("I insert a fact addressed at a session that is not live")
+    public void iInsertAFactAddressedAtASessionThatIsNotLive() {
+        fixture.submit("/insert --session 999 java.util.List.of(\"marker\")");
+    }
+
+    @Then("nothing was inserted anywhere")
+    public void nothingWasInsertedAnywhere() {
+        assertThat(fixture.registry().currentShell().ruleBase().session().getFactCount()).isZero();
+    }
+
+    @When("I ask for {string} addressed at the other session")
+    public void iAskForAddressedAtTheOtherSession(String command) {
+        fixture.submit(command + " --session " + otherId.value());
+    }
+
+    @Then("it is refused, saying the command is not addressed at a session")
+    public void itIsRefusedSayingTheCommandIsNotAddressedAtASession() {
+        assertThat(fixture.lastOutcome()).isInstanceOf(Outcome.CommandNotSessionScoped.class);
+    }
+
+    @Then("the command did not run")
+    public void theCommandDidNotRun() {
+        // Nothing further to check beyond the outcome's own type asserted above - /history has
+        // no observable side effect a refused run could have left behind to check against.
+    }
+
+    @When("I replay that same history entry by number")
+    public void iReplayThatSameHistoryEntryByNumber() {
+        fixture.submit("/! " + lastHistorySequenceNumber);
+    }
+
+    @Then("it is answered by the session originally named, not the one now addressed")
+    public void itIsAnsweredByTheSessionOriginallyNamedNotTheOneNowAddressed() {
+        Shell other = fixture.registry().shellOf(otherId).orElseThrow();
+        // Two inserts landed in "other": the original addressed one and the replay.
+        assertThat(other.ruleBase().session().getFactCount()).isEqualTo(2);
+        assertThat(fixture.registry().currentShell().ruleBase().session().getFactCount()).isZero();
     }
 }

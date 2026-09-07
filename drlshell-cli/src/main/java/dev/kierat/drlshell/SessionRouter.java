@@ -5,6 +5,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
+import dev.kierat.drlshell.command.ShellCommand;
+
 /**
  * The seam above {@link Shell#execute} {@code Q-19}'s {@code D-1} obliges: {@code /session} is
  * handled here, against the {@link SessionRegistry}, because {@link Shell} is never handed the
@@ -31,11 +33,16 @@ public final class SessionRouter implements AutoCloseable {
     public static final Set<String> SUBCOMMAND_NAMES = Set.of("new", "close", "rename", "list");
 
     private static final String ALIAS_OPTION = "--alias ";
+    private static final String SESSION_FLAG = "--session";
 
     private final SessionRegistry registry;
 
     public SessionRouter(SessionRegistry registry) {
         this.registry = registry;
+        // Q-19's own "the router strips the address" deviation (CLAUDE.md): a replayed history
+        // entry that named --session must be re-addressed through this router, not misread as
+        // an ordinary argument string by whichever Shell happens to handle the replay.
+        registry.context().setReplayExecutor(this::execute);
     }
 
     public SessionRegistry registry() {
@@ -47,7 +54,60 @@ public final class SessionRouter implements AutoCloseable {
         if (arguments.isPresent()) {
             return Optional.of(handleSession(arguments.get()));
         }
-        return registry.currentShell().execute(line);
+        return executeAddressed(line);
+    }
+
+    /**
+     * {@code D-2}: {@code --session <id|alias>} is recognized only in first position - the token
+     * immediately after the command name, nowhere else in the argument text - and only on a
+     * command line, never on DRL (which cannot be addressed at all, {@code D-2}). {@code --} in
+     * that same position ends address scanning outright, so a command whose own arguments
+     * legitimately start with {@code --session}/{@code --} is never misread.
+     */
+    private Optional<Outcome> executeAddressed(String line) {
+        String stripped = line.strip();
+        if (!stripped.startsWith("/")) {
+            return registry.currentShell().execute(line);
+        }
+        int firstSpace = stripped.indexOf(' ');
+        String commandToken = firstSpace < 0 ? stripped : stripped.substring(0, firstSpace);
+        String rest = firstSpace < 0 ? "" : stripped.substring(firstSpace + 1).stripLeading();
+
+        if (rest.equals("--") || rest.startsWith("-- ")
+                || !(rest.equals(SESSION_FLAG) || rest.startsWith(SESSION_FLAG + " "))) {
+            return registry.currentShell().execute(line);
+        }
+        String afterFlag = rest.length() == SESSION_FLAG.length()
+                ? "" : rest.substring(SESSION_FLAG.length() + 1).stripLeading();
+        if (afterFlag.isEmpty()) {
+            // "--session" with nothing after it names no address - left for the command itself.
+            return registry.currentShell().execute(line);
+        }
+        String[] afterFlagParts = afterFlag.split("\\s+", 2);
+        String token = afterFlagParts[0];
+        String remainderArgs = afterFlagParts.length > 1 ? afterFlagParts[1] : "";
+
+        Optional<SessionId> id = registry.resolve(token);
+        if (id.isEmpty()) {
+            return Optional.of(unknownSession(token));
+        }
+        Shell target = registry.shellOf(id.get()).orElseThrow();
+
+        String commandName = commandToken.substring(1);
+        Optional<ShellCommand> command = target.commandRegistry().find(commandName);
+        if (command.isPresent() && command.get().scope() == ShellCommand.Scope.SHELL) {
+            return Optional.of(new Outcome.CommandNotSessionScoped(commandName));
+        }
+
+        String forwardedLine = remainderArgs.isEmpty() ? commandToken : commandToken + " " + remainderArgs;
+        int before = target.historyEntries().size();
+        Optional<Outcome> result = target.execute(forwardedLine);
+        // D-verbatim: history shows what the author typed, not what was forwarded, so a later
+        // /! replays to the session originally named even after the current target has moved.
+        if (target.historyEntries().size() > before) {
+            registry.context().historyStore().replaceLastText(line);
+        }
+        return result;
     }
 
     /** Empty unless {@code line}'s own first token, stripped, is exactly {@code /session}. */

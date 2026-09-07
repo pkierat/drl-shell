@@ -374,6 +374,18 @@ public final class Shell implements AutoCloseable {
     }
 
     /**
+     * What {@code HistoryCommand}/{@code BangCommand} replay a history entry's text through -
+     * {@code SessionRouter.execute} once one is wired over this shell's registry (so a replayed
+     * {@code --session}-addressed entry is re-addressed, not misread as an ordinary argument
+     * string), this shell's own {@link #execute} otherwise. Read fresh on every replay, never
+     * cached in the command - the same discipline {@link #editorInvoker()} already established,
+     * since a session's commands are built before any router exists to wire one in.
+     */
+    public Function<String, Optional<Outcome>> replayExecutor() {
+        return context.replayExecutor(this::execute);
+    }
+
+    /**
      * Registers the action a confirming command (e.g. {@code DropCommand}) will run once the
      * pending question is answered "yes" - a callback resolved by the very next call to
      * {@link #execute}, never blocking this one.

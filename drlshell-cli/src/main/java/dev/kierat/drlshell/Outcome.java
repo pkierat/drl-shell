@@ -1188,4 +1188,17 @@ public sealed interface Outcome {
             return true;
         }
     }
+
+    /**
+     * {@code --session} named a command whose {@code ShellCommand.Scope} is {@code SHELL} -
+     * {@code /history}, {@code /!}, {@code /set} ({@code Q-19}'s {@code D-3}) - refused, naming
+     * the command, rather than silently ignoring the address ({@code US-55}'s own "A command
+     * that belongs to the shell refuses an address" scenario). The command did not run. An
+     * error, never suppressed by {@code --quiet}.
+     */
+    record CommandNotSessionScoped(String commandName) implements Outcome {
+        @Override public boolean isFailure() {
+            return true;
+        }
+    }
 }

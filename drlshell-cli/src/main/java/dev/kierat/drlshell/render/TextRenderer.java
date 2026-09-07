@@ -231,6 +231,9 @@ public final class TextRenderer {
             // An error, never suppressed - a shell always has a session.
             case Outcome.LastSessionCannotBeClosed ignored ->
                     Optional.of(asError("a shell always has a session", options));
+            // An error, never suppressed - the address was refused, not silently dropped.
+            case Outcome.CommandNotSessionScoped notScoped -> Optional.of(asError(
+                    "/" + notScoped.commandName() + " is not addressed to a session", options));
         };
     }
 
