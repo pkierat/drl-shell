@@ -31,7 +31,12 @@ This is working material, not authority. `docs/constitution.adoc` governs how wo
 disagrees with any of them, this plan is wrong. The decisions it implements are `Q-19`'s, recorded
 in `docs/epic-g-q19-many-live-sessions.adoc`.
 
-*Nothing here is implemented.*
+*Status (updated after implementation): `T-0` through `T-5`, `T-7` and `T-8` are done. `T-6` was
+set aside deliberately - see its own row below and `US-55`'s own Status section - rather than
+implemented against a mechanism that turned out to disagree with this plan's own `D-7`.
+`docs/solution-design.adoc`'s `D-26` is the authority for what shipped; this plan is left in
+place, unlike M16's own task plans, because `T-6` and the interactive-mode wiring gap it and
+`T-3`-`T-5`/`T-7` share are still open.*
 --
 
 [#read]
@@ -175,12 +180,19 @@ green under both engine profiles at the end of every one.
 | A one-session prompt is byte-identical to `1.1.0`'s.
 
 | T-6
-| *Qualified ids, rendering and parsing* (<<d-render>>), for fact ids and snippet ids, in both
-  `TextRenderer` and `JsonRenderer` (`US-35a`).
+| *Not done - deliberately set aside.* *Qualified ids, rendering and parsing* (<<d-render>>), for
+  fact ids and snippet ids, in both `TextRenderer` and `JsonRenderer` (`US-35a`). <<d-render>>'s
+  own text says a qualified id is "accepted by the two parsers that already read `$N`
+  (`FactAddressing`, `PatternAddress`)" - but those two classes sit below `Shell.execute`, where
+  `D-7` says no address may be seen, and neither has any reachable path to `SessionRegistry` to
+  resolve a session label against. That contradiction, discovered while starting this task, is
+  why it stopped here rather than picking a resolution unreviewed - see `US-55`'s own Status
+  section and `solution-design.adoc`'s `D-26` for where it was left.
 | The two id scenarios, including the dangerous one: `/facts --session api` then a bare
   `/delete $3` retracts the *current* session's `$3`; a qualified id naming a session the command
-  was not addressed at is refused, never followed.
-| Ids qualify when and only when more than one session is live.
+  was not addressed at is refused, never followed. *Not proved - no code exists to prove.*
+| Ids qualify when and only when more than one session is live. *Not done - every id remains
+  unqualified, exactly as `1.1.0`.*
 
 | T-7
 | *Completion over session names,* and the address stripped before per-command argument completion
@@ -250,17 +262,22 @@ green under both engine profiles at the end of every one.
 | ✓ | Check
 
 | ☐ | Every `US-55` scenario has an acceptance test that was seen to fail for the intended reason
-      before it passed (`P-2`)
-| ☐ | A shell with one session is byte-identical to `1.1.0` - prompt, ids, and every outcome's
+      before it passed (`P-2`) - true for `T-3`/`T-4`'s own Gherkin scenarios; `T-5`/`T-7`
+      proved their own mechanism with unit tests instead (a pure `promptFor` overload, a
+      completer with no live driver to exercise it through yet), and `T-6` has no test because
+      it was not implemented - left unchecked for that reason, not forgotten
+| ✓ | A shell with one session is byte-identical to `1.1.0` - prompt, ids, and every outcome's
       wording - and no pre-existing acceptance expectation was edited
-| ☐ | No `Outcome` variant gained or lost a component
-| ☐ | No name in the tree uses the bare word "session" for a `KieSession`, and the one string that did is amended in `US-22`
-| ☐ | `mvn clean verify` green under both engine profiles at the end of every task, not only at the
+| ✓ | No `Outcome` variant gained or lost a component
+| ✓ | No name in the tree uses the bare word "session" for a `KieSession`, and the one string that did is amended in `US-22`
+| ✓ | `mvn clean verify` green under both engine profiles at the end of every task, not only at the
       end of the plan
-| ☐ | The <<d-verbatim>> deviation is named in the commit that introduces it, with what would have
+| ✓ | The <<d-verbatim>> deviation is named in the commit that introduces it, with what would have
       to be true to comply
-| ☐ | A closed session's rule base is released, and nothing holds a reference into it (`C-21`)
-| ☐ | `drlshell-cli` still compiles with no Drools on its compile classpath
-| ☐ | `docs/solution-design.adoc` carries `D-26`, and `CLAUDE.md` points at it
-| ☐ | The constitution's Part II checklist is satisfied for each commit; any deviation is named
+| ✓ | A closed session's rule base is released, and nothing holds a reference into it (`C-21`)
+| ✓ | `drlshell-cli` still compiles with no Drools on its compile classpath
+| ✓ | `docs/solution-design.adoc` carries `D-26`, and `CLAUDE.md` points at it
+| ✓ | The constitution's Part II checklist is satisfied for each commit; any deviation is named -
+      `T-6`'s own deviation (not implemented) is named in `US-55`'s Status section and in
+      `D-26`, not in a commit, since no commit claims to implement it
 |===

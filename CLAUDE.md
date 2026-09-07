@@ -123,6 +123,20 @@ snippet-submission pipeline too, which the plan named out of scope in its own wo
 rewrite of the engine"). `docs/tasks/M16/` may be deleted now that its lasting content is folded
 into `D-25` and into `ImportGuardTest`'s own module-scoped successor in `drlshell-cli`.
 
+**M17** is turning `Q-19`'s answer into `US-55`, against the ten-task plan in
+`docs/tasks/M17/us-55.adoc` — `solution-design.adoc`'s own `D-26` is the authority for what
+shipped. `T-0` through `T-5`, `T-7` and `T-8` are done: the vocabulary rename, `ShellContext`,
+`SessionRegistry`, `SessionRouter` (`/session` and `--session`), the target-naming prompt
+(proved as a pure function, not yet wired into the interactive loop), session-name completion,
+and script mode. **Two things are open, both deliberately, both worth knowing before reading
+further:** `T-6` — qualified ids (`api:$3`) — was set aside rather than guessed at, because the
+plan's own account of how a qualified id would be *parsed* disagrees with `D-7` ("nothing below
+`Shell.execute` sees the address"), and this is the one task the plan itself names as a
+`P-6`-shaped hazard; until it lands, every `$N`/snippet id anywhere in this shell is unqualified,
+exactly as `1.1.0` rendered and parsed it. And `DrlShell.runInteractive` still wires a bare
+`Shell`, not a `SessionRouter` — `/session`/`--session`/session-aware completion work from a
+script (`T-8`) but not yet from the interactive prompt.
+
 
 ## Before touching the input layer
 
@@ -202,6 +216,60 @@ work since M6 to touch JLine again, and it adds three collaborators around the o
   Tab-keypress scenario in that file, does so by calling `ShellCompleter.complete(...)` directly
   rather than simulating a keypress through this project's own fake terminal harness, which cannot
   reach an escape sequence (the same substitution `US-31`'s own history scenarios already needed).
+
+## Before touching the session layer
+
+M17's own new seam, above `Shell.execute` — `SessionRegistry`, `SessionRouter`,
+`SessionAwareCompleter`, `ShellContext` — worth reading before changing any of them, or before
+wiring a new driver-layer entry point to them:
+
+* **A session is a `Shell`, and `Shell` is never handed the registry.** `SessionRouter` is what
+  reads `SessionRegistry`; nothing below `Shell.execute` (`D-7`) may. This is why `/session`
+  cannot be an ordinary `ShellCommand` — a command only ever sees the one `Shell` it was built
+  for — and why a pending buffer or a pending confirmation in the current session can never
+  block a `/session` switch: the router decides before either ever reaches `Shell.execute`.
+* **`ShellContext` holds exactly four fields, and adding a fifth needs the same justification
+  the first four got** (`docs/tasks/M17/us-55.adoc`'s own measurement): `historyStore`,
+  `settings`, `editorInvoker`, `confirmationsDisabled` are shell-wide because nothing in
+  `Shell`'s own `replaceRuleBase`/`resetSession` ever touched them. `snippetStore`,
+  `factHandleRegistry`, the pending `SnippetBuffer` and the pending confirmation are *not* here
+  — they stay fields of `Shell` itself, which is what makes every per-session invariant hold by
+  construction rather than by discipline. Moving one of those four into `ShellContext` by
+  reflex, because "state" and "shell-wide" sound alike, reopens exactly the hazard `D-8` warns
+  about for `$N` — silently sharing what must stay per session.
+* **`--session <id|alias>` is recognized in first position only — the token immediately after
+  the command name — and `--` in that position ends address scanning outright.** This is what
+  keeps `/insert new Order("--session")` from being misread as an address: the router never
+  inspects argument text past the command name for the flag, so a value that merely *contains*
+  the words is never a candidate. Widening the check to scan anywhere in the argument string
+  would reopen this.
+* **The router strips the address before forwarding, and that is a named, permanent deviation
+  from this file's own input-layer rule** (`a line reaching Shell.execute must be the line the
+  author wrote`) — never extend the deviation to anything the router does *not* already do
+  (trimming, normalising, or stripping anything besides `--session <id|alias>` itself). The
+  compensation is `HistoryStore.replaceLastText`, called immediately after an addressed line
+  executes, and it is why `HistoryCommand`/`BangCommand` read `Shell.replayExecutor()` fresh on
+  every call rather than capturing `shell::execute` at construction — replaying a stored line
+  that named `--session` has to go back through the router to be re-addressed, not straight to
+  whichever `Shell` happens to own the command that asked.
+* **Scope is declared by the command, never kept in a second list.** `ShellCommand.scope()`
+  defaults `SESSION`; `HistoryCommand`, `BangCommand` and `SetCommand` override it `SHELL`. A
+  router-side table of shell-scoped command names would be the identical defect shape
+  `ScriptRunner`'s own note (below) already names for judging a line by inspecting its outcome
+  instead of its own shape — it goes stale the next time a command is added.
+* **Ids do not qualify yet.** `T-6` (`api:$3`) is open, named in `solution-design.adoc`'s `D-26`
+  and above. Nothing in `FactAddressing`, `PatternAddress`, or either renderer currently reads or
+  writes a qualified id — a bare `$N`/snippet id always means whichever session a command is
+  addressed at, and there is no way to type another session's id without switching or addressing
+  that session directly (`--session`). Do not add ad hoc qualification to one command's own
+  argument parsing to unblock a feature that needs it; that is exactly the piecemeal shape `D-8`
+  warns against.
+* **Interactive mode does not go through `SessionRouter`.** `DrlShell.runInteractive` still
+  builds `InteractiveDriver`/`ShellCompleter` around one bare `Shell` — `/session` and
+  `--session` are unreachable from the interactive prompt today, reachable only from a script
+  (`T-8`) or from a test that constructs a `SessionRouter` directly. Wiring the interactive loop
+  to the router is open work; until it lands, do not assume a scenario typed at the interactive
+  prompt can address a second session.
 
 ## Before touching the rule-base layer
 

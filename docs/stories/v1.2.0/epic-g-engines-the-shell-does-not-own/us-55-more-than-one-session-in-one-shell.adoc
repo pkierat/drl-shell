@@ -167,6 +167,29 @@ command.
 
 == Status
 
-Specified, not implemented. Carries the behaviour `Q-19` obliged; the nine design decisions behind
-it, the options considered for each, and the reasoning are in
-`docs/epic-g-q19-many-live-sessions.adoc`, which is working material rather than authority.
+Partly implemented, against the ten-task plan in `docs/tasks/M17/us-55.adoc`;
+`docs/solution-design.adoc`'s own `D-26` is the authority for what shipped. Done: the vocabulary
+rename, `SessionRegistry`/`SessionRouter` (`/session`, `--session`, `ShellCommand.scope()`), the
+target-naming prompt (`InteractiveDriver.promptFor(Shell, Optional<String>)`, proved as a pure
+function), session-name Tab completion, and script mode (a script can create a session and
+address either one with `--session`). A shell with one session remains byte-identical to
+`1.1.0` throughout - no pre-existing acceptance expectation was edited by any of this.
+
+Two things are open, both deliberately:
+
+* *Qualified ids (`api:$3`) are not implemented.* The task plan's own account of how a qualified
+  id would be parsed - accepted directly by `FactAddressing`/`PatternAddress` - turned out to
+  disagree with its own `D-7` (nothing below `Shell.execute` may see an address; those two
+  classes have no reachable path to the registry). Rather than guess at a mechanism for the one
+  task the plan itself names as a `P-6`-shaped hazard - a fact retracted in the wrong session
+  with nothing to show it happened - this was set aside, with the author, for a later pass. Every
+  `$N`/snippet id anywhere in this shell today is unqualified, exactly as `1.1.0` rendered and
+  parsed it, regardless of how many sessions are live.
+* *The interactive prompt does not yet reach `SessionRouter`.* `DrlShell.runInteractive`
+  still builds `InteractiveDriver`/`ShellCompleter` around one bare `Shell` - `/session` and
+  `--session` are reachable from a script or from code that builds a `SessionRouter` directly,
+  not yet from someone typing at the prompt. The task plan's own table never named this wiring
+  as a task of its own.
+
+The nine design decisions `Q-19` obliged, the options considered for each, and the reasoning are
+in `docs/epic-g-q19-many-live-sessions.adoc`, which is working material rather than authority.
