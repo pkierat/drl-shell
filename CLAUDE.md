@@ -123,6 +123,16 @@ snippet-submission pipeline too, which the plan named out of scope in its own wo
 rewrite of the engine"). `docs/tasks/M16/` may be deleted now that its lasting content is folded
 into `D-25` and into `ImportGuardTest`'s own module-scoped successor in `drlshell-cli`.
 
+**M18 is planned, not started:** `US-42` and `US-43` - attaching to an engine the shell does not
+own, and the capability marking that says which half of the shell an author is holding - have a
+twelve-task plan in `docs/tasks/M18/us-42-us-43.adoc`. Read it before touching the SPI, the
+command surface's own declarations, or `SessionRegistry.create`. Two things in it are worth
+knowing even if you never open it: the JDI machinery is deliberately *not* in that milestone
+(both stories are provable against the fake connector `Q-14` obliges this repository to ship, and
+proving them that way first keeps the transport's difficulties from being mistaken for the
+shell's), and `Shell` builds its `RuleBase` eagerly in a field initialiser, which is the one
+place the current shape has to give before a session the shell did not build can exist.
+
 **M17** turned `Q-19`'s answer into `US-55`, against the ten-task plan in
 `docs/tasks/M17/us-55.adoc` — `solution-design.adoc`'s own `D-26` is the authority for what
 shipped. `T-0` through `T-5`, `T-7`, `T-8` and `T-10` are done: the vocabulary rename,

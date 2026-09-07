@@ -1,0 +1,363 @@
+= Task Plan: Attaching to an Engine the Shell Does Not Own (US-42, US-43)
+
+:doctype: book
+:toc: left
+:toclevels: 2
+:sectnums:
+:sectnumlevels: 2
+:icons: font
+:source-highlighter: rouge
+:revnumber: 1.0
+:revdate: 2026-09-07
+
+[abstract]
+--
+The work that turns `M17`'s many-sessions shell into one that can hold a session it did not
+build: a `Connector` SPI and its discovery, `/connect`, the read-only/read-write mode, the
+capability marking that tells an author which half of the shell they are holding, and the
+stale-reference reporting a process boundary makes routine.
+
+*This is behaviour, so `P-1` and `P-2` both bind.* `US-42` and `US-43` are the stories; every
+scenario in them gets a failing acceptance test *seen to fail for the intended reason* before the
+code that passes it.
+
+*And two rules govern every task below.* First, `M17`'s own rule survives intact: *a shell
+holding exactly one local session must behave, byte for byte, as `1.1.0` does* - the prompt,
+`$N`, snippet ids, `/help`'s own listing and every outcome's wording are unchanged until
+something is attached. An edit to an existing acceptance expectation is a *defect signal*, not a
+normal part of this work. Second, *nothing here may be proved against a connector this build has
+never seen* (`Q-14`): the fake connector this milestone ships as a test fixture proves the
+*shell* behaves against an SPI implementation, and proves nothing about any real one.
+
+This is working material, not authority. `docs/constitution.adoc` governs how work is done,
+`docs/stories/` what the shell does, `docs/solution-design.adoc` how it is built; where this plan
+disagrees with any of them, this plan is wrong. The decisions it implements are Epic G's,
+recorded in `docs/epic-g-engines-the-shell-does-not-own.adoc` (`Q-1`-`Q-19`), and `Q-19`'s own,
+in `docs/epic-g-q19-many-live-sessions.adoc`.
+--
+
+[#read]
+== What was read before any code, per `P-3`
+
+Counted from the shipped tree at `M17`, not estimated. Each of these is load-bearing for a task
+below, and several contradict what a reader would reasonably assume.
+
+* *`Shell` builds a local Drools rule base eagerly, in a field initialiser* - `Shell:104`,
+  `private RuleBase ruleBase = newRuleBase()`. So an attached session *cannot* be
+  `new Shell(context)` as that constructor stands: it would build, and hold open, a `KieSession`
+  nobody addresses. This is the single fact that shapes <<d-attached>>.
+* *`SessionRegistry.create` has exactly one shape of session:* `sessions.put(id, new Shell(context))`.
+  It is the only place a session is minted, and the only place this milestone has to change to
+  mint a second kind.
+* *The `Engine` SPI is complete and declines by default* - 18 primitives, one `Primitive`
+  constant each, every one a `default` method that answers empty/false/`List.of()` and throws
+  nothing. `LocalEngine.supports` returns `true` unconditionally, so a local session marks every
+  command available with no work at all (`US-43`'s last scenario, free).
+* *There is no `Connector` type in the SPI.* The package holds `Engine`, three
+  exceptions, the `Primitive` enum, the sealed `FireReport` and eleven records; nothing describes
+  attaching, an address, or a mode. `Q-12`'s `--connector`
+  option, `ServiceLoader` discovery and the child classloader are entirely unwritten.
+* *`Q-7`'s guarded call site does not exist.* `IncompatibleEngineException` is defined and
+  *never thrown and never caught anywhere in the tree*; `EngineUnavailableException` is never
+  caught; `EngineRefusedException` is caught in exactly two commands (`GlobalCommand:87`,
+  `UpdateCommand:151`). Everything else would reach `Shell.execute`'s generic
+  `catch (RuntimeException | StackOverflowError)` backstop and be rendered as an internal error -
+  precisely what `Q-7`'s second guard exists to prevent.
+* *Eight command classes read `shell.engine()`; ten read local-only accessors*
+  (`ruleBase()`, `ruleBaseInspector()`, `snippetStore()`, `sessionClassLoader()`), and
+  `GlobalCommand`/`GlobalsCommand` read both. 23 classes implement `ShellCommand`. That ten is
+  the real size of `US-43`'s "unavailable" list, and it is not derivable from `supports()` alone -
+  see <<d-requires>>.
+* *A stale reference is currently unrepresentable, and the conflation `US-42`'s last scenario
+  forbids is already shipped.* Four commands mint a `FactRef` with `engine.engineGeneration()`
+  read *at the moment of use* (`FactsCommand:141`, `DeleteCommand:102` and `:137`,
+  `UpdateCommand:146`), so an id is always paired with the current generation and can never be
+  stale; when the lookup then answers empty, `DeleteCommand:115` reports "these handles are
+  unknown or have been retracted" - one message for two different truths.
+* *`ShellCommand` already declares one thing about itself* - `scope()`, `default SESSION`,
+  overridden `SHELL` by three commands - and `CLAUDE.md` records why a router-side list of names
+  would be the wrong shape. Capability is the second such declaration, and takes the same form.
+* *`M17` left the prompt, `--session`, `/session`, completion and both drivers session-aware
+  already.* "The prompt names the target, since two are now live" (`US-42`'s first scenario) needs
+  no code in this milestone: attaching adds a session, and `InteractiveDriver.targetLabel`
+  already names one whenever more than one is live.
+
+[#not]
+== What this is not
+
+* *Not the JDI machinery.* `Q-14` as amended puts one machinery module per transport in this
+  build - attach, park at `endOperation`'s exit (`Q-18`), invoke, read fields. None of it is
+  here. `US-42` and `US-43` are both provable against a fake connector, and proving them that way
+  first is what stops the transport's difficulties from being mistaken for the shell's. *Trigger:*
+  the machinery module is the next milestone, and it needs `Q-18`'s park point pinned by a
+  characterization test the way `C-15` is.
+* *Not a concrete connector.* `Q-14` decided connectors live outside this repository. The fake
+  connector here is a *test fixture*, and no task below may make it look like a product.
+* *Not `US-44`.* Which scenarios an attached acceptance run excludes is `Q-15`, still deferred,
+  and it gates that story rather than this one.
+* *Not `US-54`* (copying an attached session's working memory into a local one). It needs this
+  milestone, `US-48` and `US-14`, and it is its own story.
+* *Not `T-6` of `M17`* - qualified ids (`api:$3`) are still open, still deliberately, and nothing
+  here may add ad hoc qualification to one command's own argument parsing (`D-8`).
+* *Not a rewrite of the local path.* `LocalEngine` answers `supports` true for everything, so
+  every gate and marking this milestone adds must be a no-op locally, provable by the existing
+  suite not moving.
+
+== The decisions this plan turns on
+
+[#d-attached]
+=== An attached session is a `Shell` with an `Engine` and no rule base
+
+`Q-19`'s `D-1` said a session *is* a `Shell`, and `M17` built `SessionRegistry`, `SessionRouter`,
+the prompt, completion and both drivers on that. Keeping it is what makes this milestone small:
+`/session`, `--session`, the prompt, replay and completion all keep working against an attachment
+with no change at all.
+
+So `Shell` gains a construction path that takes an `Engine` and builds *no* `RuleBase` - which is
+the one thing `Shell:104` does not currently allow. `ruleBase()` answers absent for such a
+session, and *no command may reach it*, which is exactly what <<d-requires>>'s gate guarantees:
+a command that needs locally owned content is refused above dispatch, before it runs.
+
+*Rejected: a `Session` interface with `LocalSession` and `AttachedSession` implementations.* It
+is the tidier object model and it would put every one of `M17`'s seams - the registry, the
+router, `ShellContext`, both drivers, the completer, the prompt - back into the diff for a
+distinction the capability data already carries. *Also rejected: building a local rule base for
+an attached session and never using it* - it holds a live `KieSession` nobody addresses, with
+`C-21`'s disposal duties attached to it, in exchange for a smaller diff.
+
+[#d-requires]
+=== Capability is declared by the command, computed from the engine, and enforced once
+
+`ShellCommand` gains a second self-declaration beside `scope()`: what the command needs to work.
+Two parts, because <<read>>'s count says one is not enough - eight commands are pure SPI, ten
+need content only a session the shell *built* has, and `supports()` cannot speak for the second
+group at all:
+
+* `Set<Primitive> requires()` - default empty. Available iff the engine supports all of them.
+* Whether the command needs *locally owned* content (`SnippetStore`, `RuleBase`,
+  `SessionClassLoader`). `/classpath`, `/save`, `/edit`, `/open` and `/reset` are the shape;
+  `US-42` already names refusing `/classpath add` remotely as the defensible default, and `C-18`
+  is why.
+
+*A router-side or help-side table of command names would be the identical defect shape*
+`ScriptRunner`'s own note and `M17`'s `scope()` decision already name: it goes stale the next
+time a command is added.
+
+*Enforcement is in one place* - the dispatch point in `Shell.execute`, above the command - so
+`P-6` holds by construction: an unavailable command never runs, so it cannot half-change
+anything. `US-43`'s "reports why, names what is available instead, and changes nothing" is one
+`Outcome`, produced in one place, never 23 guards.
+
+[#d-mode]
+=== The mode is data on the attachment; the connector enforces it through `supports`
+
+`Q-8`/`Q-9`: read-only or read-write is chosen when the connection is made, from the set the
+connector declares. A read-only attachment's `Engine` answers `supports(INSERT)` false - so the
+gate above needs no notion of mode to *refuse* correctly.
+
+*What it does need mode for is the reason.* `US-42`'s seventh scenario wants "naming what would
+permit it - reconnecting in read-write, where the connector offers it at all", and that is three
+different sentences depending on data the gate must hold: unsupported by this connector at all;
+unavailable *because* the attachment is read-only and read-write is on offer; unavailable because
+read-only is the only mode this connector has. So the attachment carries its mode and its
+connector's supported set, and the refusal is worded from those.
+
+*`--force` keeps its local meaning* (`D-21`, `US-27`: skipping a confirmation about losing
+facts). `Q-8`'s second obligation, pinned here before someone makes the two one word.
+
+[#d-detach]
+=== `/connect` makes an attachment; `/session close` ends one
+
+Attaching takes an address, a mode and optionally an alias, so it is its own command. *Ending* an
+attachment takes none of those and has to release a rule base or a connection depending on what
+the session is - which is `SessionRegistry.close`'s existing job, and `C-21`'s discipline is
+already stated there. A second verb (`/detach`) would be a second lifecycle for the same
+question, and `US-43`'s own "the sessions I did not detach are unaffected" scenario is about the
+survivors, not about the spelling.
+
+[#d-stale]
+=== A `$N` remembers the generation it was minted under
+
+`US-42`'s last scenario, and the one place <<read>> found an already-shipped conflation. The
+registry records, per id, the engine generation current when the id was issued; a command
+addressing that id passes *that* generation in the `FactRef`, not today's. The engine then
+answers absent for a genuinely stale reference exactly as it does for a retracted one - and the
+shell, which now knows which of the two it asked, reports them differently. `C-21` locally and "the
+server restarted" remotely are the same failure shape, which is why `FactRef` was given a
+generation in the first place.
+
+== Sub-tasks
+
+Ordered. Each names what proves it and what "done" means for that task alone. `mvn clean verify`
+green under both engine profiles at the end of every one, and the existing suite unmoved.
+
+[cols="1,3,3,2",options="header"]
+|===
+| # | Task | Proved by | Done when
+
+| T-1
+| *The guarded SPI boundary* (`Q-7`). One decorator every `Shell` wraps its `Engine` in:
+  `AbstractMethodError`/`NoSuchMethodError` become `IncompatibleEngineException`, and
+  `Shell.execute` gains arms for the three SPI exception types ahead of its generic backstop, so
+  a refusal, a dropped connection and a version mismatch each reach the author as themselves.
+| Unit tests against a fake `Engine` that throws each one, plus `US-42`'s "a dropped connection is
+  reported, not swallowed". The existing suite proves the local path is unaffected -
+  `LocalEngine` throws none of the three.
+| No SPI exception can reach the author as an internal error, and none can leave local state
+  claiming a change that did not happen (`P-6`).
+
+| T-2
+| *`ShellCommand.requires()` and the local-content declaration* (<<d-requires>>), with every one
+  of the 23 commands classified and nothing yet reading the declarations.
+| A unit test over the real `CommandRegistry`: against `LocalEngine` every command is available;
+  against an engine supporting nothing, the eight SPI commands are unavailable and the ten
+  local-content ones are refused for the other reason. No user-visible change.
+| Every command declares what it needs, and the classification is asserted rather than described.
+
+| T-3
+| *The gate:* an unavailable command is refused above dispatch, naming why, what is available
+  instead, and - once more than one session is live - which session refused it.
+| `US-43`'s first and fifth scenarios, written failing first, against a fake engine that supports
+  nothing.
+| No unavailable command ever runs, and a one-session local shell's wording is unchanged.
+
+| T-4
+| *`/help` marks available, reduced and unavailable, and takes `--session`* (`US-43`'s own
+  exception to the shell-scoped rule: the listing is the shell's, every marking on it belongs to
+  a session).
+| `US-43`'s third and fourth scenarios. `discover-commands.feature` is the regression: a
+  single local session's `/help` is byte-identical to `1.1.0`'s.
+| Help tells the truth about the session it was addressed at, and about no other.
+
+| T-5
+| *Reduced: `/facts <pattern>` filtered by the shell where the engine cannot match* (`Q-3`), the
+  answer saying so and naming what the filter cannot do; a *named* query stays full-semantics and
+  is never marked reduced.
+| `US-43`'s second and sixth scenarios.
+| A reduced answer is never mistakable for an ordinary one, and `/query` is not collateral damage.
+
+| T-6
+| *The `Connector` SPI and its discovery* (`Q-12`, `Q-7`'s third guard): connector, attachment,
+  mode; `--connector <path>`, a child `URLClassLoader` that is *never* `SessionClassLoader`,
+  `ServiceLoader` discovery with `ServiceConfigurationError` caught so one bad jar cannot stop
+  the shell starting. Ships the fake connector as a test fixture (`Q-14`).
+| Unit tests for discovery and for each guard; a `ShadedJarIT` case for `--connector`, per
+  `Q-12`'s own decision that the jar keeps its `java -jar` launch.
+| A connector jar can be discovered and refused safely, and nothing is attached yet.
+
+| T-7
+| *`/connect`, and attaching at startup* (`US-42` scenarios 1-4): the registry mints an attached
+  session (<<d-attached>>), the alias goes through `SessionRegistry`'s existing grammar, and the
+  session being worked in survives untouched.
+| Those four scenarios. The prompt scenario needs no new code - `M17`'s `targetLabel` already
+  names the target once two sessions are live - and asserting that is part of this task.
+| A second, attached session is live, addressable by `--session`, and independent.
+
+| T-8
+| *Mode at connect time, and the read-only refusal* (`US-42` scenarios 6-7, <<d-mode>>).
+| Those two scenarios, including the three different refusal wordings <<d-mode>> distinguishes.
+| A write against a read-only attachment changes nothing remotely and says what would permit it.
+
+| T-9
+| *The two refusals a service earns:* more than one user (`Q-1`'s funnel requirement, `US-42`
+  scenario 5) and a service too idle to offer a quiescent instant within a stated bound (`Q-10`'s
+  own new obligation, `US-42` scenario 8).
+| Those two scenarios, driven by a fake connector that reports each condition.
+| Neither reaches the author as a hang or as an internal error, and the idle bound is stated.
+
+| T-10
+| *Stale references reported as stale* (<<d-stale>>, `US-42` scenario 10) - the id remembers its
+  generation, and the four minting sites stop reading today's.
+| That scenario, plus a local test: `C-21`'s own discarded-session case must report the same way,
+  since it is the same failure.
+| "Retracted" and "from a session that no longer exists" are never the same message again.
+
+| T-11
+| *Completion never makes a round trip* (`US-42`'s own list, `US-33`). Completion against an
+  attachment reads a snapshot refreshed when an outcome says something changed, never
+  synchronously.
+| `tab-completion.feature`'s own "completion never blocks" shape, against a fake connector whose
+  reads are deliberately slow.
+| Tab is as fast against an attachment as it is locally, and still mutates nothing.
+
+| T-12
+| *Record what shipped.* `docs/solution-design.adoc` gains the attachment surface as a numbered
+  decision (`D-27`); `CLAUDE.md` gains what a reader must know before touching it; both stories
+  take whatever was measured.
+| n/a - documentation.
+| A reader learns this from the authority document, not from this plan.
+|===
+
+== Traps
+
+* *The registry must not grow an engine opinion.* `M17`'s own trap, and this is the milestone
+  that will strain it: a `switch` over "local or attached" anywhere above the SPI is the shape
+  that will need deleting. The distinction lives in capability data and in the attachment record,
+  never in a kind enum callers consult.
+* *Read-only is honest effort and never a security boundary* (`Q-8`, `Q-13`). It must not be
+  described as one in `/help`, in a refusal, or in any document this milestone touches. An open
+  JDWP port is a code-execution surface, and that is a property of the port.
+* *`--force` is not a way out of a read-only attachment* (<<d-mode>>).
+* *A one-session local shell is the regression suite.* Every task above can be checked against it
+  before its own scenarios are written; if the existing suite moves, the change is wrong before
+  the new behaviour is even in question.
+* *`P-6` is the service's promise once the rule base is the service's* (`US-42`). The shell may
+  report only what it was told (`P-7`), and must never render a local success for a remote change
+  it cannot confirm.
+* *Nothing may reach `ruleBase()` on an attached session.* <<d-attached>> makes it absent; the
+  gate is what keeps that safe. A command that quietly falls back to local content instead of
+  being refused is this milestone's own worst defect shape.
+* *`C-21` crosses the process boundary.* Closing an attachment must release the connection, and
+  nothing may hold a reference into a closed one - check the completer's snapshot, the replay
+  executor and any cached description before declaring `T-7` done.
+
+== Open, and to be settled inside the milestone
+
+[cols="1,6",options="header"]
+|===
+| # | Question
+
+| X1
+| *Where is `/insert`'s value expression evaluated?* `US-42` names this unresolved. The SPI
+  already answers it in shape - `Engine.insert(String expression)` takes the author's own text and
+  construction is the engine's business - so the assumption here is that the shell never evaluates
+  against local classes for an attached session, and `FactCodec` is not on that path at all. If
+  that is wrong, `T-8` is where it surfaces.
+| X2
+| *Does an attached session have a `SnippetStore` of its own?* `/list` against an attachment reads
+  `sourceOf`, and `Q-6` says a service built under the executable model has no source at all. The
+  assumption here is no local store and `SOURCE_OF` decides `/list`'s availability.
+| X3
+| *What does `/reset` mean remotely?* Assumed refused as local-content-only, on the same footing
+  as `/classpath`. Nobody has argued the other side, and doing so is a story.
+| X4
+| *Does an attachment survive a `/reset` of a different session, and what does `/exit` do to it?*
+  `/exit` closes every session already (`M17`); whether closing an attachment is distinguishable
+  from a dropped connection in what it reports is `T-7`'s to settle.
+|===
+
+== Definition of Done
+
+[cols="1,6",options="header"]
+|===
+| ✓ | Check
+
+| ☐ | Every `US-42` and `US-43` scenario has an acceptance test seen to fail for the intended
+      reason before it passed (`P-2`), or is named here as not covered and why
+| ☐ | A shell with one local session is byte-identical to `1.1.0` - prompt, ids, `/help`'s
+      listing and every outcome's wording - and no pre-existing acceptance expectation was edited
+| ☐ | No unavailable command can run: the gate is one place, above dispatch, and a test proves a
+      refused command changed nothing (`P-6`)
+| ☐ | No SPI exception reaches the author as an internal error, and `IncompatibleEngineException`
+      is thrown and caught by something rather than merely defined (`Q-7`)
+| ☐ | Read-only is nowhere described as a security boundary, in code, help text or documentation
+| ☐ | The connector classloader is never `SessionClassLoader`, and `/classpath add` is not the
+      plugin mechanism (`Q-12`, `C-18`)
+| ☐ | A stale reference and a retracted fact produce different messages, locally and remotely
+| ☐ | Completion against an attachment makes no synchronous SPI call (`US-33`)
+| ☐ | Closing an attachment releases its connection, and nothing holds a reference into it (`C-21`)
+| ☐ | `mvn clean verify` green under both engine profiles at the end of every task
+| ☐ | `drlshell-cli` still compiles with no Drools on its compile classpath
+| ☐ | `docs/solution-design.adoc` carries `D-27`, and `CLAUDE.md` points at it
+| ☐ | The constitution's Part II checklist is satisfied for each commit; any deviation is named
+|===

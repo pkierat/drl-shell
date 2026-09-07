@@ -140,6 +140,15 @@ safe.
 
 == Status
 
-Specified, not implemented. Accepted for `1.2.0` once the design questions in
+Specified, not implemented; planned. Accepted for `1.2.0` once the design questions in
 `docs/epic-g-engines-the-shell-does-not-own.adoc` were answered; that document is where the
 reasoning and the measurements live, and it is working material rather than authority.
+
+The task plan is `docs/tasks/M18/us-42-us-43.adoc`, which covers this story and `US-43` together
+- they share the capability machinery, and neither is provable without the other's half. Three
+things that plan settled before any code, worth knowing from here: an attached session is a
+`Shell` with an `Engine` and *no* rule base (`Shell` builds one eagerly today, which is the one
+place the shape had to give); the read-only/read-write mode is data on the attachment, enforced
+by the connector through `supports`, so the shell needs the mode only to word the refusal; and
+the JDI machinery (`Q-14` as amended) is deliberately *not* in that milestone - every scenario
+above is provable against the fake connector `Q-14` already obliges this repository to ship.
