@@ -3858,15 +3858,35 @@ writing:* `T-0` (vocabulary), `T-1` (`ShellContext`), `T-2` (the registry), `T-3
 `T-4` (the router's own `--session`/`scope()`), `T-5` (the prompt's own naming, proved as a pure
 function - `InteractiveDriver.promptFor(Shell, Optional<String>)`), `T-7` (completion) and
 `T-8` (script mode and startup composition) are done, as is `T-10` below - the interactive
-wiring the plan's own table never named. `T-6` - qualified ids (`api:$3`) - is
-*deliberately not implemented*: the task plan's own wording for how a qualified id would be
-*parsed* (accepted by `FactAddressing`/`PatternAddress`, which have no reachable path to the
-registry `D-7` keeps below them) turned out to disagree with the plan's own `D-7`, and the
-choice was made, with the author, to leave it open rather than guess at a mechanism for the one
-task the plan itself calls out as a `P-6`-shaped hazard - a fact retracted in the wrong session
-with nothing to show it happened. Until `T-6` lands, every `$N`/snippet id everywhere in this
-shell renders and parses exactly as `1.1.0` did - unqualified, always meaning whichever session
-a command is addressed at.
+wiring the plan's own table never named.
+
+*`T-6` - qualified ids (`api:$3`) - was designed and then dropped, 2026-09-08, and this is the
+decision rather than an outstanding task.* Every `$N`/snippet id everywhere in this shell renders
+and parses exactly as `1.1.0` did: unqualified, always meaning whichever session the command was
+addressed at. There is no spelling for another session's id, which is the invariant worth having -
+*an id cannot carry a command across a session boundary, because no id names a session.*
+
+`Q-19`'s `D-8` had chosen qualification on the strength of one claim, that it "makes the mistake
+unrepresentable rather than merely documented". The design pass written to implement it
+(`docs/tasks/M17/t-6-qualified-ids.adoc`) established that the claim is false: option (ii) leaves
+a bare `$3` legal and still meaning the addressed session, so `/facts --session api` followed by
+an unaddressed `/delete $1` retracts the *current* session's fact under qualification exactly as
+it does without it - measured, in eight lines, against the shipped jar. What qualification
+actually offered was paste safety and a more legible two-session transcript, against a grammar in
+seven argument parsers (`FactsCommand`, `DeleteCommand`, `UpdateCommand`, `ListCommand`,
+`DropCommand`, `EditCommand`, `SaveCommand` - not `FactAddressing`/`PatternAddress`, which parse
+no ids at all, and whose naming in the task plan is what stalled the task originally), a qualifier
+threaded through 27 rendering sites, a wrapper for the `/! n` path (which returns the replayed
+line's outcome unwrapped, so a label would name the wrong session), and `Shell` learning its own
+identity - the one thing `D-1` deliberately kept from it, and which `US-43`'s attribution seam
+(`CommandUnavailableAttribution`, called from the router) exists precisely to avoid needing.
+
+*The residual hazard is accepted and named,* which is `D-8`'s own option (i): a user who reads one
+session's listing and then types an unaddressed mutating command acts on the session they are
+addressing. The proposal that would actually close it - requiring an explicit `--session` for
+mutating id commands (`/delete`, `/update`, `/drop`) whenever more than one session is live, with
+reads left bare and no new grammar anywhere - is recorded in `US-55`'s own amendment as unbuilt
+and needing its own story (`P-1`), not folded in here.
 
 *Interactive mode reaches all of it (`T-10`, added after the plan's own table, which never
 named this wiring as a task).* `DrlShell.runInteractive` hands `InteractiveDriver` the

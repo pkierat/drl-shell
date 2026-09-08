@@ -14,7 +14,7 @@
 --
 The work that turns one shell holding one session into one shell holding many - local and, later,
 attached - with a current target, a `/session` command, a `--session` address, a target-naming
-prompt, aliases, qualified ids and completion over session names.
+prompt, aliases and completion over session names (qualified ids were dropped - `T-6`).
 
 *This is behaviour, so `P-1` and `P-2` both bind.* `US-55` is the story; every scenario in it gets
 a failing acceptance test *seen to fail for the intended reason* before the code that passes it.
@@ -35,10 +35,12 @@ in `docs/epic-g-q19-many-live-sessions.adoc`.
 `T-10` is not in the table below - it was added afterwards, because the table never named the
 one wiring that makes `T-3`-`T-5`/`T-7` reachable by typing: `DrlShell.runInteractive` now
 hands `InteractiveDriver` the `SessionRouter` and builds the `LineReader` with a
-`SessionAwareCompleter`. `T-6` was set aside deliberately - see its own row below and `US-55`'s
-own Status section - rather than implemented against a mechanism that turned out to disagree
-with this plan's own `D-7`. `docs/solution-design.adoc`'s `D-26` is the authority for what
-shipped; this plan is left in place, unlike M16's own task plans, because `T-6` is still open.*
+`SessionAwareCompleter`. `T-6` was designed out and *dropped* on 2026-09-08 rather than
+implemented - the design pass is `docs/tasks/M17/t-6-qualified-ids.adoc`, the argument is in
+`US-55`'s own amendment, and the decision is `docs/solution-design.adoc`'s `D-26`, which is the
+authority for what shipped. *M17 is therefore complete,* and this plan may be deleted along with
+the design pass beside it once a reader is satisfied both are folded into `D-26`, `US-55` and
+`CLAUDE.md`'s own session-layer section.*
 --
 
 [#read]
@@ -109,6 +111,15 @@ rule exists to prevent.
 [#d-render]
 === Qualification is rendering plus parsing, never an `Outcome` component
 
+*Superseded 2026-09-08: there are no qualified ids.* `T-6` was designed out and dropped - see
+`docs/tasks/M17/t-6-qualified-ids.adoc`, `US-55`'s own amendment, and `D-26`. Two claims below
+were also factually wrong about the tree, which is what stalled the task: `FactAddressing` and
+`PatternAddress` parse no `$N` at all (seven individual commands do), and `/! n` returns a
+replayed line's outcome unwrapped, so "told which session answered" would have named the wrong
+one for a replay. Kept in place, struck through rather than deleted, because it is what the
+plan was executed against.
+
+[.line-through]
 A qualified id (`api:$3`) is produced by the renderer, which is told which session answered and
 whether more than one is live, and is accepted by the two parsers that already read `$N`
 (`FactAddressing`, `PatternAddress`). No `Outcome` record grows a session field: 83 variants and
@@ -182,19 +193,14 @@ green under both engine profiles at the end of every one.
 | A one-session prompt is byte-identical to `1.1.0`'s.
 
 | T-6
-| *Not done - deliberately set aside.* *Qualified ids, rendering and parsing* (<<d-render>>), for
-  fact ids and snippet ids, in both `TextRenderer` and `JsonRenderer` (`US-35a`). <<d-render>>'s
-  own text says a qualified id is "accepted by the two parsers that already read `$N`
-  (`FactAddressing`, `PatternAddress`)" - but those two classes sit below `Shell.execute`, where
-  `D-7` says no address may be seen, and neither has any reachable path to `SessionRegistry` to
-  resolve a session label against. That contradiction, discovered while starting this task, is
-  why it stopped here rather than picking a resolution unreviewed - see `US-55`'s own Status
-  section and `solution-design.adoc`'s `D-26` for where it was left.
-| The two id scenarios, including the dangerous one: `/facts --session api` then a bare
-  `/delete $3` retracts the *current* session's `$3`; a qualified id naming a session the command
-  was not addressed at is refused, never followed. *Not proved - no code exists to prove.*
-| Ids qualify when and only when more than one session is live. *Not done - every id remains
-  unqualified, exactly as `1.1.0`.*
+| *Dropped 2026-09-08 - not deferred.* Qualified ids, rendering and parsing (<<d-render>>), were
+  designed out in `docs/tasks/M17/t-6-qualified-ids.adoc` and then rejected on their merits: the
+  benefit `D-8` accepted them for is not one they deliver. Two things this row got wrong survive
+  as measurements: `FactAddressing`/`PatternAddress` parse no ids at all (the seven parsers are
+  in individual commands), and <<d-render>> below is superseded with them.
+| The two id scenarios were struck from `US-55` by amendment; one scenario replaces them, saying
+  an id always means the session addressed and can never reach another's.
+| *Nothing.* Ids never qualify - `solution-design.adoc`'s `D-26`.
 
 | T-7
 | *Completion over session names,* and the address stripped before per-command argument completion
@@ -274,11 +280,13 @@ green under both engine profiles at the end of every one.
 |===
 | ✓ | Check
 
-| ☐ | Every `US-55` scenario has an acceptance test that was seen to fail for the intended reason
+| ✓ | Every `US-55` scenario has an acceptance test that was seen to fail for the intended reason
       before it passed (`P-2`) - true for `T-3`/`T-4`'s own Gherkin scenarios; `T-5`/`T-7`
       proved their own mechanism with unit tests instead (a pure `promptFor` overload, a
-      completer with no live driver to exercise it through yet), and `T-6` has no test because
-      it was not implemented - left unchecked for that reason, not forgotten
+      completer with no live driver to exercise it through yet). `T-6`'s two scenarios were
+      struck by amendment on 2026-09-08 and replaced by one - "an id always means the session the
+      command is addressed at" - which was seen failing with the `/delete` left un-addressed (the
+      other session's fact survived) before it passed addressed
 | ✓ | A shell with one session is byte-identical to `1.1.0` - prompt, ids, and every outcome's
       wording - and no pre-existing acceptance expectation was edited
 | ✓ | No `Outcome` variant gained or lost a component
@@ -290,7 +298,7 @@ green under both engine profiles at the end of every one.
 | ✓ | A closed session's rule base is released, and nothing holds a reference into it (`C-21`)
 | ✓ | `drlshell-cli` still compiles with no Drools on its compile classpath
 | ✓ | `docs/solution-design.adoc` carries `D-26`, and `CLAUDE.md` points at it
-| ✓ | The constitution's Part II checklist is satisfied for each commit; any deviation is named -
-      `T-6`'s own deviation (not implemented) is named in `US-55`'s Status section and in
-      `D-26`, not in a commit, since no commit claims to implement it
+| ✓ | The constitution's Part II checklist is satisfied for each commit; any deviation is named.
+      `T-6` is not a deviation any more: the behaviour it would have implemented was removed from
+      `US-55` by amendment (`P-1`), so there is nothing unimplemented left to name
 |===

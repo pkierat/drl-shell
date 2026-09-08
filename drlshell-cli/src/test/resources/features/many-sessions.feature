@@ -1,8 +1,10 @@
 # Acceptance criteria for US-55, transcribed from its story file under docs/stories/. This
 # feature proves the part provable with two local sessions and no connector - creation,
 # switching, closing and aliasing (T-3) - directly against SessionRouter, the seam above
-# Shell.execute Q-19's D-1 obliges. --session addressing (T-4), the prompt (T-5), qualified ids
-# (T-6) and completion (T-7) are proved where those tasks land.
+# Shell.execute Q-19's D-1 obliges. --session addressing (T-4), the prompt (T-5) and completion
+# (T-7) are proved where those tasks land. T-6 - qualified ids - was designed and dropped
+# (2026-09-08, see the story's own amendment and D-26); the scenario below is what replaced its
+# two, and it asserts the invariant that survived: an id can never reach another session.
 
 Feature: More than one session in one shell
   As a rule author I want to keep several sessions open at once, switch between them, and give
@@ -87,6 +89,13 @@ Feature: More than one session in one shell
     When I ask for "/history" addressed at the other session
     Then it is refused, saying the command is not addressed at a session
     And the command did not run
+
+  Scenario: An id always means the session the command is addressed at
+    Given a second local session exists
+    And a fact is live in each session, both under id $1
+    When I delete "$1" addressed at the other session
+    Then the other session's fact is gone
+    And the fact in the session I am addressing is untouched
 
   Scenario: A replayed history entry still reaches the session it originally named
     Given a second local session exists

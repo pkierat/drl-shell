@@ -97,8 +97,9 @@ below, and several contradict what a reader would reasonably assume.
   and it gates that story rather than this one.
 * *Not `US-54`* (copying an attached session's working memory into a local one). It needs this
   milestone, `US-48` and `US-14`, and it is its own story.
-* *Not `T-6` of `M17`* - qualified ids (`api:$3`) are still open, still deliberately, and nothing
-  here may add ad hoc qualification to one command's own argument parsing (`D-8`).
+* *Not `T-6` of `M17`* - qualified ids (`api:$3`) were open when this plan was written and were
+  *dropped* on 2026-09-08 (`D-26`). The guard-rail stands and is now permanent rather than
+  temporary: nothing may add qualification to one command's own argument parsing.
 * *Not a rewrite of the local path.* `LocalEngine` answers `supports` true for everything, so
   every gate and marking this milestone adds must be a no-op locally, provable by the existing
   suite not moving.

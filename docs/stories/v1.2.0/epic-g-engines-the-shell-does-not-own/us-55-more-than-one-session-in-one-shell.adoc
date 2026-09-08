@@ -70,17 +70,11 @@ Scenario: An ambiguous alias is refused when it is given
   Then it is refused, naming what is wrong with it
   And no session was created, renamed or attached
 
-Scenario: Fact ids and snippet ids say which session they belong to
+Scenario: An id always means the session the command is addressed at
   Given two live sessions
-  When I list the facts or the definitions of either one
-  Then each id is shown qualified by the session it belongs to
-  And a qualified id may be used wherever a bare id may be used
-
-Scenario: A bare id means the session addressed, never another one
-  Given two live sessions
-  When I use a bare fact id in a command addressed at one of them
-  Then it means that session's fact
-  And a qualified id naming a different session is refused rather than followed
+  When I use a fact id or a snippet id in a command addressed at one of them
+  Then it means that session's fact or definition
+  And it can never reach the other session's
 
 Scenario: A half-typed definition survives a switch
   Given a definition I have not finished typing in one session
@@ -112,12 +106,66 @@ Scenario: The last session cannot be closed
   Then it is refused, saying a shell always has a session
 ----
 
+== Amended 2026-09-08: ids never qualify
+
+*This story shipped without qualified ids (`api:$3`), and no longer asks for them.* Two
+scenarios above were replaced by one, and the "ids qualify only when they must" rule became "ids
+never qualify". The reason is not cost - it is that the thing qualification was accepted to buy,
+it does not buy.
+
+`Q-19`'s `D-8` chose qualification over two alternatives on the strength of one sentence: that it
+"makes the mistake unrepresentable rather than merely documented". *That sentence is false, and
+the design pass that set out to implement it is what established so.* Under `D-8`'s own option
+(ii) a bare `$3` stays legal and still means the session addressed, so the sequence it was
+chosen to prevent survives it untouched:
+
+[source]
+----
+/facts --session api      # id   type     fact
+                          # $1   Person   Person(name="Bo", age=20)
+/delete $1                # Retracted $1  Person(name="Ann", age=30)   <- the *current* session
+----
+
+Measured 2026-09-08 against the shipped jar, and reproducible in eight lines. Qualified ids
+change nothing about it: they help only the user who *copies* a rendered id rather than reading
+one and retyping it. What was actually on offer was paste safety and a more legible two-session
+transcript - worth something, but not worth a grammar in seven argument parsers, a qualifier
+threaded through twenty-seven rendering sites, a wrapper for the history-replay path, and
+`Shell` learning its own identity, which `D-1` had deliberately kept from it.
+
+*What is kept instead is the invariant, which was always the valuable half:* an id belongs to
+one session's id space and there is no spelling that reaches another's. A command cannot be
+talked across a session boundary by an id, because no id names a session. The residual hazard -
+reading one session's listing and typing an unaddressed command at another - is *accepted and
+named*, which is `D-8`'s own option (i). It is a mistake a user can make, in the way that
+`rm` in the wrong directory is; it is not a way for the shell to act on a session the author
+did not name.
+
+*Rejected alongside qualification, and worth recording as rejected:* refusing every bare `$N`
+while more than one session is live (`D-8`'s option (iii) - most typing, and it makes a
+two-session shell feel unlike a one-session shell for every fact command), and a narrower
+version of the same idea - requiring an explicit `--session` for *mutating* id commands only
+(`/delete`, `/update`, `/drop`) while reads stay bare. That last one would genuinely close the
+hazard rather than illustrate it, and it needs no new grammar, *but it was rejected on
+2026-09-08 for defeating the concept of a current session*: a shell whose default target cannot
+be used for the commands that matter has no default target.
+
+*What was accepted instead is `US-56`,* which asks before a mutation on a session *attached to an
+engine this shell does not own* - a different axis from this story's, and one that leaves the
+purely local hazard above exactly where this amendment leaves it: accepted, with the user assumed
+to know their own sessions. `--ask=all` is what a user who wants the local case covered too
+types.
+
+The long-form design pass - what is parsed where, the four options, the measurements, and the
+history-replay hole it found - is `docs/tasks/M17/t-6-qualified-ids.adoc`. `docs/solution-design.adoc`'s
+`D-26` carries the decision itself.
+
 == Why this is a story of its own
 
 `Q-19` closed on 2026-09-07 with "every session stays live, and there may be many of each kind".
 Most of what that answer obliges is not about attachment at all: a *second local session* is
-behaviour the shell has never had, and switching, addressing, aliasing, id qualification and
-completion are all fully exercisable with two local sessions and no connector in sight.
+behaviour the shell has never had, and switching, addressing, aliasing and completion are all
+fully exercisable with two local sessions and no connector in sight.
 
 *That is the point of separating it.* This story can be implemented and accepted before any JDI
 code exists, and doing it that way proves the whole addressing scheme against an engine whose
@@ -132,11 +180,12 @@ process boundary at the same time. `US-42` then adds one more way to create a se
   the existing acceptance suite meaningful as a regression suite rather than something to be
   updated wholesale - and an update to any of those expectations is the signal that this rule was
   broken.
-* *Ids qualify only when they must.* `api:$3` appears when more than one session is live and never
-  otherwise; a bare id always means the session the command was addressed at. The dangerous case
-  is `/facts --session api` followed by a bare `/delete $3`, which must retract the *current*
-  session's `$3` and be readable as having done so - or be refused. `P-6` shape: the wrong fact
-  retracted in the wrong session leaves no trace of the mistake.
+* *Ids never qualify, and an id can never leave its own session.* A `$N` or a snippet id means
+  whichever session the command was addressed at, always - there is no spelling for another
+  session's id, so no command can be made to act across a session boundary by an id alone
+  (amended 2026-09-08, below). The residual hazard this leaves is named and accepted there:
+  `/facts --session api` followed by a bare `/delete $3` retracts the *current* session's `$3`,
+  which is correct by this rule and is still a mistake a user can make.
 * *An address is not an argument.* `--session` is recognised immediately after the command name
   and only when it names a live session, so a value expression that happens to contain the word is
   untouched (`/insert new Order("--session")`). `--` after the command name ends address scanning.
@@ -167,8 +216,8 @@ command.
 
 == Status
 
-Implemented but for qualified ids, against the ten-task plan in `docs/tasks/M17/us-55.adoc` plus
-the interactive wiring (`T-10`) that plan never named; `docs/solution-design.adoc`'s own `D-26`
+*Implemented, in full,* against the ten-task plan in `docs/tasks/M17/us-55.adoc` plus the
+interactive wiring (`T-10`) that plan never named; `docs/solution-design.adoc`'s own `D-26`
 is the authority for what shipped. Done: the vocabulary rename,
 `SessionRegistry`/`SessionRouter` (`/session`, `--session`, `ShellCommand.scope()`), the
 target-naming prompt, session-name Tab completion, script mode (a script can create a session
@@ -176,16 +225,15 @@ and address either one with `--session`), and the interactive prompt, which reac
 those through the same router. A shell with one session remains byte-identical to
 `1.1.0` throughout - no pre-existing acceptance expectation was edited by any of this.
 
-One thing is open, deliberately:
-
-* *Qualified ids (`api:$3`) are not implemented.* The task plan's own account of how a qualified
-  id would be parsed - accepted directly by `FactAddressing`/`PatternAddress` - turned out to
-  disagree with its own `D-7` (nothing below `Shell.execute` may see an address; those two
-  classes have no reachable path to the registry). Rather than guess at a mechanism for the one
-  task the plan itself names as a `P-6`-shaped hazard - a fact retracted in the wrong session
-  with nothing to show it happened - this was set aside, with the author, for a later pass. Every
-  `$N`/snippet id anywhere in this shell today is unqualified, exactly as `1.1.0` rendered and
-  parsed it, regardless of how many sessions are live.
+*`T-6` - qualified ids - was designed and then dropped,* which is why this story asks for
+none: see the amendment above for the argument and `docs/tasks/M17/t-6-qualified-ids.adoc` for
+the pass behind it. Every `$N`/snippet id anywhere in this shell renders and parses exactly as
+`1.1.0` did, regardless of how many sessions are live, and that is now the design rather than a
+gap in it. Two things the pass measured are worth keeping even though nothing was built on them:
+`$N` is parsed in seven places, all inside individual commands and none in
+`FactAddressing`/`PatternAddress` (which the task plan named and which parse no ids at all), and
+`/! n` returns the replayed line's outcome *unwrapped*, so anything that ever tries to label
+output by session has to answer for a replayed line that named another one.
 
 The interactive prompt reaches the router as of `T-10`, a task added after the plan's own table,
 which never named this wiring: `DrlShell.runInteractive` hands `InteractiveDriver` the

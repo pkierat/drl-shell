@@ -80,7 +80,7 @@ that the session being worked in survives, and its startup scenario no longer pr
 unchanged prompt: a second live session is exactly when the prompt starts naming the target.
 
 *What this story does not carry:* switching, `--session`, the prompt's own format, id
-qualification and completion over session names are `US-55`, which is implementable against two
+and completion over session names are `US-55`, which is implementable against two
 local sessions with no connector at all. This story keeps only what attaching itself decides.
 
 == What the design settled before this was accepted
@@ -112,10 +112,10 @@ safe.
 
 == What it has to get right
 
-* *Fact identity is now two questions, not one.* `Q-19` made ids per session, so an id is
-  qualified (`api:$1`) whenever more than one session is live - that part is `US-55`'s. What stays
-  here is the harder half: even correctly qualified, an id can name a fact in a session that no
-  longer exists.
+* *Fact identity is now two questions, not one.* `Q-19` made ids per session, so a `$1` means
+  whichever session the command is addressed at - that part is `US-55`'s, which decided on
+  2026-09-08 that ids never qualify (`D-26`). What stays here is the harder half, untouched by
+  that: an id can name a fact in a session that no longer exists.
 * *Fact identity across a process boundary.* `$1` is a local registry entry pointing at a fact in
   a session that may not exist any more. `C-21` already says a handle from a discarded session is
   `null` to one session and fatal to another; over a connection, "the server restarted" is

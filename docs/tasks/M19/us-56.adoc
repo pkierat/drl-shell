@@ -1,0 +1,257 @@
+= Task Plan: Confirm a Mutation You May Not Mean (US-56)
+
+:doctype: book
+:toc: left
+:toclevels: 2
+:sectnums:
+:sectnumlevels: 2
+:icons: font
+:source-highlighter: rouge
+:revnumber: 1.0
+:revdate: 2026-09-08
+
+[abstract]
+--
+`/delete`, `/update` and `/drop` ask before they change a session attached to an engine this
+shell does not own. `--force` answers yes for one command; `--ask=(none|local|remote|all)` is the
+standing policy, defaulting to `remote`.
+
+*This is behaviour, so `P-1` and `P-2` both bind.* `US-56` is the story, accepted 2026-09-08;
+every scenario in it gets an acceptance test *seen to fail for the intended reason* before the
+code that passes it.
+
+*Two rules govern every task.* First, `M17`'s survives again: *a shell holding one local session
+behaves byte for byte as `1.1.0` does.* The default policy is `remote` and no shell before
+`1.2.0` could attach to anything, so nothing that works today begins asking - an edit to an
+existing acceptance expectation is a defect signal, not part of this work. Second, *the policy is
+read in exactly one place*; a command asks whether to confirm, it never decides.
+
+Working material, not authority. `docs/constitution.adoc` governs how work is done,
+`docs/stories/` what the shell does, `docs/solution-design.adoc` how it is built; where this plan
+disagrees with any of them, this plan is wrong.
+--
+
+[#read]
+== What was read before any code, per `P-3`
+
+Counted from the tree at `130d7d4`, not estimated. Each is load-bearing for a task below, and
+four of them make a task smaller than it looks.
+
+* *The confirmation mechanism exists and is complete.* `Shell.requestConfirmation(Supplier<Outcome>)`
+  parks a deferred action (`Shell:498`); `Shell.continueConfirmation` (`Shell:953`) answers it.
+  *`y` and `n` already work* - it accepts `yes`/`y`/`no`/`n`/`/cancel`, case-insensitively. Only
+  the rendered prompt says "Type 'yes' to proceed, 'no' or /cancel to abandon it."
+  (`TextRenderer:630`). The `y`/`n` half of the story is a *wording* task, not a parser task.
+* *Non-interactive already refuses rather than hangs.* `Shell.refuseIfNonInteractiveConfirmation`
+  (`Shell:1076`) turns any pending confirmation into `NonInteractiveConfirmationRefused` when
+  `context.confirmationsDisabled()`. A new confirmation inherits this with no code at all - the
+  work is a test and the refusal's own wording.
+* *`/drop` already confirms,* whenever dropping a type would retract live facts, and already
+  takes `--force` (`DropCommand:92`, `:122`). `/classpath remove` does the same
+  (`ClasspathCommand:143`). *Each parses `--force` itself,* accepting it as a prefix or a suffix -
+  two independent copies today, and this milestone would otherwise add a third and a fourth.
+* *`/delete` and `/update` confirm nothing and take no `--force`.* `DeleteCommand.execute`
+  branches `--all` / pattern / `$N` list; `UpdateCommand.execute` branches `--all` / `$N` /
+  pattern. Both branch on `trimmed.startsWith(...)` first, so a `--force` anywhere but the
+  documented positions would change how a pattern is read - see <<d-force>>.
+* *A session knows whether it is attached, and `Shell` reads it from one field.*
+  `Shell.hasLocalContent()` (`Shell:1021`) is `ruleBase != null` - "there is no second flag that
+  could drift from it", in its own Javadoc's words. `modeContext()` carries the read-only /
+  read-write data `d-mode` shipped. Nothing else has to be invented to tell the two kinds apart.
+* *A read-only attachment already refuses a mutation above dispatch.* `CommandAvailability`
+  (`Shell:999`) gates on the command's own `requires()`, so `/delete` on a read-only attachment
+  never reaches its own `execute` - the "refuses before it asks" scenario is a test of existing
+  behaviour, and the confirmation must not be introduced anywhere that would run first.
+* *`Settings` is already shell-wide, and already in `ShellContext`* (`D-26`'s four fields). It
+  holds three keys, each with a `ValueType` of `INT`, `STRING` or `BOOLEAN` (`Settings:46`), and
+  `set` validates per type. *So the policy needs no new `ShellContext` field* - which matters,
+  because `CLAUDE.md`'s own session-layer note says a sixth field needs the justification the
+  first five got.
+* *`Shell` does not know its own name* (`Q-19`'s `D-1`), and `T-6` was dropped rather than change
+  that. `Outcome.CommandUnavailable` is named by session through `Outcome.SessionAttributable`,
+  attributed by `SessionRouter` and gated on `registry.size() > 1`
+  (`CommandUnavailableAttribution`). *That is the mechanism this milestone reuses* - see
+  <<d-name>>.
+* *An attached session never exists alone.* `SessionRegistry`'s constructor mints session `#1`
+  local (`SessionRegistry:67`), `/connect` adds rather than replaces, and `close` refuses the last
+  session. So whenever anything is attached, `size() >= 2` and the attribution gate above is
+  always open in the case this story is about.
+* *A pending question can already be abandoned two ways* - `no`/`n`, and `Ctrl-C`, which the
+  driver's own `Signal.INT` handler turns into `/cancel` and which `continueConfirmation`
+  accepts. Nothing has to be added for a user to get out of a question. (A dedicated `<Esc>`
+  binding was in an earlier draft of `US-56` and was dropped: `ESC` prefixes every escape
+  sequence a terminal sends, so a bare binding is ambiguous, and the story now says so.)
+
+== Decisions this plan makes
+
+[#d-policy]
+=== `ask` is a setting, `--force` is an argument, and neither is the other
+
+The policy has four values (`none`, `local`, `remote`, `all`), lives in `Settings` under the key
+`ask`, defaults to `remote`, and is reachable two ways: `--ask[=<value>]` at startup (bare `--ask`
+means `all`) and `/set ask <value>` mid-session. `--force` stays exactly what `D-21` made it: a
+per-command flag meaning "skip this one question". `--ask=none` is not a synonym implemented
+twice - it is the policy value under which no question is ever asked, which has the effect of
+`--force` everywhere.
+
+*Not a `ShellContext` field, and not a `Shell` field:* `Settings` is already both shell-wide and
+per-`ShellContext`, so `/set ask remote` in one session governs every session, which is the
+intended scope - a policy about how careful the shell is, not about one rule base.
+
+[#d-ask-where]
+=== One decision point, called by three commands
+
+A single collaborator answers "run it, or ask first?" from four inputs: the policy, whether the
+session has local content (`Shell.hasLocalContent()`), whether `--force` was given, and whether
+the command has its own independent reason to ask (`/drop`'s live facts). Each of `/delete`,
+`/update` and `/drop` calls it and branches on the answer; none of them reads the policy.
+
+A per-command copy of the rule is the stale-table defect shape `ScriptRunner`'s own note in
+`CLAUDE.md` records, and it is the shape `CommandAvailability` and `ShellCommand.scope()` were
+both built to avoid. `/drop`'s existing rule composes rather than being replaced: it asks when
+facts would be retracted *or* when the policy says so.
+
+[#d-name]
+=== The question names the session through the attribution seam, not through `Shell`
+
+`Outcome.ConfirmationRequired` implements `Outcome.SessionAttributable`, and `SessionRouter`
+attributes it exactly as it already attributes `CommandUnavailable`. `Shell` still does not know
+its own name; the renderer prints one because the router put it there.
+
+*Consequence, stated rather than discovered later:* the existing gate is `registry.size() > 1`, so
+a question asked in a one-session shell names no session. That is correct and deliberate - it is
+the same rule `T-5`'s prompt follows, and there is no choice to name. It can only happen under
+`--ask=local` or `--ask=all`, since an attachment implies a second session (<<read>>).
+
+[#d-force]
+=== `--force` is stripped in one place, in the two positions already shipped
+
+One helper strips a leading or trailing `--force` from an argument string and reports whether it
+was present; `/drop` and `/classpath remove` move onto it, `/delete` and `/update` gain it. Four
+copies of the same six lines is what this avoids, and a shared helper is what keeps `/delete
+--force --all Person(age > 5)` and `/delete --all Person(age > 5) --force` meaning the same thing.
+
+*The flag is stripped before any branch decides what kind of argument this is,* or `--force`
+becomes part of a pattern and the compiler is asked to parse it.
+
+[#d-script]
+=== Script mode refuses, and says how to mean it
+
+Inherited free (<<read>>): a confirmation with no interactive session becomes
+`NonInteractiveConfirmationRefused`. The only work is the wording, which must name both ways out -
+`--force` on the command, or `--ask=none` for the run - because a script author hitting this needs
+the answer in the message, not in the manual.
+
+== Tasks
+
+Each row is one commit, with its own failing test first (`P-2`).
+
+[cols="1,3,3,2",options="header"]
+|===
+| Task | Change | Test seen failing first | Done when
+
+| T-1
+| *`Settings` gains `ask`.* A fourth key, with an enumerated value type - the first setting whose
+  validity is a fixed set rather than a parse - defaulting to `remote`. `/set ask nonsense` is
+  refused, naming the four recognised values.
+| `SettingsTest`: the default, each of the four values round-tripping, and an unrecognised value
+  refused with all four named.
+| `/set ask remote` works and `/set` lists it beside the other three.
+
+| T-2
+| *`--ask[=<value>]` at startup.* Picocli option, `arity="0..1"`, bare `--ask` falling back to
+  `all`; applied before any script line or startup option runs. An invalid value fails startup
+  with the same four names T-1 uses, from the same source.
+| `DrlShellTest`: `--ask` bare sets `all`; `--ask=local` sets `local`; `--ask=rubbish` exits
+  non-zero naming the four.
+| The policy can be set for a whole run without typing `/set`.
+
+| T-3
+| *The one decision point* (<<d-ask-where>>): policy + `hasLocalContent()` + `--force` +
+  the caller's own reason -> run now, or park and ask. No command reads the policy.
+| Unit tests over the whole matrix - four policy values x local/attached x force/no-force, plus
+  "the caller has its own reason to ask" - 20-odd cases, each asserting *which* of the two
+  branches was taken, not merely that nothing threw.
+| One place decides, and it is testable without a `Terminal`, a registry or a connector.
+
+| T-4
+| *`--force` stripped in one place* (<<d-force>>), leading or trailing; `/drop` and
+  `/classpath remove` move onto it, `/delete` and `/update` gain the flag, `syntax()`/`help()`
+  updated for both.
+| The two existing commands' `--force` tests re-pointed at the helper and still green, plus new
+  refusals: `/delete --force` with nothing else, and `--force` inside a pattern's own text left
+  untouched.
+| Four commands, one implementation, and no command reads `--force` out of the middle of a
+  pattern.
+
+| T-5
+| *`/delete`, `/update`, `/drop` route their mutation through T-3.* `/drop` keeps its own
+  live-facts reason, composed with the policy rather than replaced.
+| `US-56`'s first three scenarios plus "one question, not two", as acceptance tests against a
+  session attached through the `FakeConnector` (`Q-14`) - and, first, the byte-identity guard:
+  every existing `/delete`, `/update` and `/drop` scenario still passes untouched.
+| An attached session asks; a local one does not; answering `n` leaves the session exactly as it
+  was (`P-6`).
+
+| T-6
+| *The question names the session* (<<d-name>>): `ConfirmationRequired` implements
+  `SessionAttributable`; `SessionRouter` attributes it; `TextRenderer` prints the name.
+| A two-session test asserting the name appears, and a one-session test asserting the question is
+  byte-identical to what T-5 renders without it.
+| The question says *which* session, which is the half that makes it worth asking.
+
+| T-7
+| *Wording.* The prompt offers `y`/`n` (the parser already accepts both, <<read>>), and the
+  non-interactive refusal names `--force` and `--ask=none` (<<d-script>>).
+| Renderer tests for both strings; a script-mode acceptance test proving the refusal, and a
+  second proving `--force` completes the same script.
+| A script author hitting this learns the two ways out from the message itself.
+
+| T-8
+| *The acceptance suite:* `confirm-a-mutation.feature` with `US-56`'s scenarios transcribed,
+  including the policy `Scenario Outline`'s eight rows and the read-only attachment that refuses
+  before it asks.
+| The feature itself - each scenario seen failing before its own task's code, not retrofitted
+  after all of them.
+| Every scenario in `US-56` has a test, and the read-only case proves `CommandAvailability` still
+  runs first.
+
+| T-9
+| *Record what shipped.* A numbered decision in `docs/solution-design.adoc` (`D-28`), `US-56`'s
+  own Status section, and `CLAUDE.md` - the attachment-layer section gains the policy, since
+  "what asks before it mutates" is exactly what a reader touching that layer needs to know.
+| n/a - documentation.
+| A reader learns this from the authority documents, not from this plan.
+|===
+
+== Out of scope, deliberately
+
+* *`/reset` on an attachment.* What `/reset` even means remotely is one of `D-27`'s four recorded
+  open questions; it is not made to confirm here, and it is not answered here.
+* *`/classpath remove`'s existing confirmation* keeps its own trigger (facts would be lost). It is
+  local-only content by definition, so the policy has nothing to say about it beyond `--ask=none`.
+* *The local cross-session hazard.* `/facts --session api` followed by an unaddressed `/delete $1`
+  still acts on the addressed session with no question, under the default policy. Accepted in
+  `US-55`'s own amendment and restated in `US-56`; `--ask=all` is what a user who disagrees types.
+* *Qualified ids.* Dropped, `D-26`. Nothing here reintroduces them by another name: the question
+  names the *session*, in prose, in one rendered line - it does not qualify an id.
+
+== Compliance checklist (`P-2` Part II)
+
+[cols="1,6"]
+|===
+| ☐ | Every `US-56` scenario has an acceptance test seen to fail for the intended reason first
+| ☐ | A shell with one local session is byte-identical to `1.1.0` - no existing acceptance
+      expectation edited
+| ☐ | The policy is read in exactly one place; no command reads `Settings` for it
+| ☐ | `--force` has exactly one implementation across all four commands that take it
+| ☐ | `--force` and `--ask` are never a way out of a read-only attachment (`D-27`)
+| ☐ | A cancelled or refused question leaves the session byte-for-byte unchanged (`P-6`), proved
+      rather than asserted in prose
+| ☐ | `Shell` still does not know its own name (`D-1`) - the session is named by attribution
+| ☐ | `ShellContext` gains no field
+| ☐ | `mvn clean verify` green under both engine profiles at the end of every task
+| ☐ | Any deviation is named in the commit that introduces it, with what would have to be true to
+      comply
+| ☐ | `D-28` is written and `CLAUDE.md` points at it
+|===

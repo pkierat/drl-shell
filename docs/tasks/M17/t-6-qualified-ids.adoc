@@ -1,0 +1,337 @@
+= T-6 design pass: qualified ids (`api:$3`), and why they were dropped
+:toc: macro
+:toclevels: 2
+
+*Working material, not authority.* This is the design pass `docs/tasks/M17/us-55.adoc`'s own
+`T-6` row asked for and did not get. Dated 2026-09-08, against `130d7d4`.
+
+[IMPORTANT]
+====
+*Outcome: qualified ids are not being built, and `US-55` no longer asks for them.* This pass
+found a mechanism that works - Option B below - and then found that the thing the mechanism was
+for is not worth having. `Q-19`'s `D-8` accepted qualification on the claim that it "makes the
+mistake unrepresentable rather than merely documented"; the measurement in the next section shows
+that it does not. What was left on offer - paste safety and a more legible two-session transcript -
+does not pay for a grammar in seven argument parsers, a qualifier through 27 rendering sites, a
+wrapper for the `/! n` path, and `Shell` learning its own identity.
+
+The decision is `docs/solution-design.adoc`'s `D-26`; the argument is `US-55`'s own amendment of
+2026-09-08. *The sections below are kept as the record of what was examined and measured, not as a
+proposal.* Where they say "recommendation", read "would have been, had anything been built".
+====
+
+toc::[]
+
+== What the contradiction actually was
+
+`Q-19`'s `D-8` (`docs/epic-g-q19-many-live-sessions.adoc`) decided *option (ii)*: ids qualify
+when, and only when, more than one session is live; both `$3` and `api:$3` are accepted wherever
+an id is; a `--session` and a qualified id that disagree is a refusal, not a precedence rule.
+The task plan then wrote that a qualified id is "accepted by the two parsers that already read
+`$N` (`FactAddressing`, `PatternAddress`)".
+
+Both halves of that sentence are wrong about the shipped tree, which is why the task stopped:
+
+* *Neither class parses `$N` at all.* `PatternAddress` resolves DRL *patterns*;
+  `FactAddressing` only words the three refusals a pattern resolution can produce. `$N` is
+  parsed in seven places, all of them inside individual commands - `FactsCommand:95`/`:192`,
+  `DeleteCommand:205`, `UpdateCommand:105`/`:219` for fact ids, and `ListCommand:111`,
+  `DropCommand:157`, `EditCommand:156`, `SaveCommand:205` for snippet ids.
+* *Every one of those seven sits below `Shell.execute`,* where `D-7` says no address is ever
+  seen and where nothing has, or may have, a path to `SessionRegistry`.
+
+So the real question this pass has to answer is not "which parser gets a new grammar" but
+*who is allowed to recognize a session label, and with what knowledge*.
+
+== What is true today, measured
+
+Against `drlshell-dist/target/drlshell.jar` built from `130d7d4`, script mode:
+
+.The hazard `D-8` was created to close is live and reproduces in eight lines
+[source]
+----
+declare Person name : String age : int end      # in the initial session
+/insert new Person("Ann", 30)                   # $1  Person(name="Ann", age=30)
+/session new --alias api
+/session api
+declare Person name : String age : int end      # api's own rule base
+/insert new Person("Bo", 20)                    # $1  Person(name="Bo", age=20)
+/session local
+/facts --session api                            #  $1   Person   Person(name="Bo", age=20)
+/delete $1                                      # Retracted $1  Person(name="Ann", age=30)
+----
+
+Nothing is malformed and nothing is refused: the listing prints `$1`, and the very next
+`/delete $1` retracts the *other* session's `$1`. That transcript is the acceptance criterion
+this task exists for, and it is worth keeping as the first test written.
+
+Three more measurements, all from the same run:
+
+* `/delete api:$1` today answers `Rejected`: "these handles are unknown or have been
+  retracted: api:$1". *Safe, but misleading* - it says the fact was retracted when the truth is
+  that this shell has never understood the token.
+* `/list api:1` today answers "'api:1' is not a recognized /list argument".
+* `--format json` carries no session information at all: the envelope is `v`/`ok`/`kind`/
+  `message`, and ids appear only inside `message`'s rendered text. Adding a `session` field is
+  therefore *additive*, which is what `P-11` requires of machine-readable output.
+
+One measurement about branch order, from reading rather than running: `UpdateCommand:105`
+chooses the handle path by `trimmed.startsWith("$")` and otherwise falls through to
+`contains("(")`. A qualified `/update api:$1 new Person(...)` would fall into the *pattern*
+branch, because the value expression carries the parenthesis. Every one of the seven sites has
+to recognize a qualifier *before* its existing branches, not after.
+
+== The two halves are independent
+
+Recognizing `api:$3` on input and printing `api:$3` on output share a grammar and nothing else.
+They can be designed, and shipped, separately - though shipping only the rendering half would
+be worse than shipping neither, since it would print a form the shell then refuses.
+
+== Half one - who recognizes a qualifier
+
+=== Option A - the router recognizes it, above `Shell.execute`
+
+`SessionRouter` already rewrites one thing before forwarding (`--session <id|alias>`), so it
+could rewrite `api:$3` to `$3` and re-address the line at `api`, refusing a qualifier that
+disagrees with an explicit `--session`.
+
+*Rejected.* Three reasons, in increasing order of weight:
+
+. The router would have to scan argument *text*, which `CLAUDE.md` names as a permanent, closed
+  deviation: "never extend the deviation to anything the router does not already do". Its
+  first-position-only rule is precisely what keeps `/insert new Order("--session")` from being
+  misread, and ids are not in first position - `/delete $1 $2 $3` puts them in every position.
+. Defending the scan needs a masked view of the argument text (the `M10` `T1`/`T2` lesson), which
+  means a third independent copy of a masking algorithm this project has already got wrong once.
+. It puts session-label recognition on the path of commands that have no ids at all - `/insert`
+  and `/eval` take arbitrary Java, where `:` is ordinary syntax. A design where `/eval a ? b : c`
+  is *near* a rewriting rule is a design that will eventually rewrite it.
+
+=== Option B - the command recognizes it, against its own session's identity
+
+Each of the seven sites already parses an id. It gets a `SessionIdentity` - the session's own
+`SessionId` and its optional alias, nothing else - and reads a token in one of three ways:
+
+[cols="1,3",options="header"]
+|===
+| Reading | Meaning
+
+| Unqualified (`$3`, `3`)
+| Exactly what it means today: this session's id space. Unchanged, always.
+
+| Mine (`api:$3` in the session aliased `api`, `#2:$3` in session `#2`)
+| The qualifier names *this* session, so it is stripped and the bare id used.
+
+| Foreign (`main:$3` anywhere else)
+| Refused, naming the session the command is addressed at. Nothing runs.
+|===
+
+*The decisive property: a command never resolves a foreign qualifier, so it never needs the
+registry.* `US-55` says a qualified id naming a different session is *refused rather than
+followed* - which means the only question a command must answer is "is this me?", and that is
+answerable from its own identity. There is no code path from a fact id to another session's
+`FactHandleRegistry`, and none is created here: the registry stays unreachable below
+`Shell.execute`, exactly as `D-7` requires.
+
+A second property falls out for free: *"a `--session` and a qualified id that disagree is a
+refusal" needs no code of its own.* The command that runs is the addressed session's, so a
+qualifier naming anything else is Foreign by construction.
+
+*What it costs, and what has to be conceded.* `Shell` learns its own identity, which
+`SessionRouter`'s own Javadoc currently says it never does ("`Shell` never knows this about
+itself (`Q-19`'s `D-1`)"). That sentence is not in `D-1`; it is a property M17's implementation
+established, and this pass proposes narrowing it rather than keeping it whole:
+
+* `Shell` may *recognize* its own label when a command asks whether a token names it.
+* `Shell` may not *render* it. Attribution - naming a session in output - stays exactly where
+  `US-43` put it: `CommandUnavailableAttribution`, called from the router, gated on
+  `liveSessionCount <= 1`. Half two below keeps rendering above `Shell.execute` for the same
+  reason.
+
+The identity is *pushed* by `SessionRegistry`, never pulled: `createUnchecked` (which the
+registry's own constructor uses for the initial session), `attach`, and `rename` each hand the
+`Shell` a fresh immutable `SessionIdentity`. A `Shell` built any other way - the 29 pre-`1.2.0`
+call sites - has none, and a qualifier against a shell with no identity is Foreign. Pushing
+rather than supplying a `Supplier` that reads the registry matters: a supplier would put a live
+reference to `SessionRegistry` inside `Shell`, which is the foothold `D-7` exists to deny.
+
+=== Option C - refuse every qualified id, render bare ids only
+
+The honest "do nothing" option: the shell keeps `1.1.0`'s grammar and `US-55`'s two id
+scenarios are struck from the story by amendment.
+
+*Rejected on the measurement above* - the hazard is real, reproduces in eight lines, retracts
+the wrong fact silently, and `D-8` already weighed and rejected both "accept and document" and
+"refuse a bare `$N` whenever more than one session is live". Recording it here only so the
+rejection is on the page with the others.
+
+=== Which one, had anything been built
+
+*Option B* - it is the only one of the three that satisfies `D-8` without either scanning
+argument text or striking the story. It is also the one whose cost, laid out beside its benefit,
+is what ended the task: see the verdict at the head of this document.
+
+== Half two - how a qualified id gets printed
+
+Ids are emitted in about 27 places, all in `TextRenderer` (`"$" + handleId()`,
+`"[snippet " + snippetId() + "]"`, and the two table builders). Two helpers -
+`factId(options, id)` and `snippetId(options, id)` - replace all 27, and the qualifier lives on
+`TextRenderer.Options`, which is already the channel for everything the renderer must be *told*
+rather than read for itself.
+
+The real question is where `Options` gets the qualifier from, and the wrong answer is available
+and tempting: `InteractiveDriver:103` builds `Options` from a supplier that reads
+`currentShell()`. *An addressed line must not be qualified with the current session's label* -
+`/facts --session api` would print `local:$3` for api's facts, which is worse than printing
+`$3`, because it is a confident lie rather than an omission.
+
+=== Option R1 - every id-bearing outcome carries the label
+
+The `SessionAttributable` pattern `US-43` already ships, extended from one record to the
+eighteen-odd that carry an id.
+
+*Rejected on cost and blast radius*: eighteen records gain a component and a `withSession` copy,
+and the JSON structured subset would have to decide what to do with each. `P-4`.
+
+=== Option R2 - the router returns the label beside the outcome
+
+`SessionRouter` gains `Routed route(String line)` - the outcome plus
+`Optional<String> qualifier`, where the qualifier is the addressed session's alias (else `#N`)
+and is *empty whenever `registry.size() == 1`*, the identical gate
+`CommandUnavailableAttribution` already applies. `execute(String)` stays, delegating, so the
+replay executor and every existing test call site are untouched; the two drivers and
+`DrlShell`'s startup path move to `route`.
+
+This is cheap, explicit, and has one hole, which this pass found and which is the reason the
+section is not shorter:
+
+[#replay-hole]
+=== The replay hole
+
+`/! n` and `/history --rerun n` are `SHELL`-scoped, and `HistoryReplay:36` returns the replayed
+line's *inner* outcome unwrapped. `many-sessions.feature` already proves that a replayed
+`--session api` line reaches api. Under R2, the driver would render that inner outcome with the
+*outer* line's qualifier - the current session - and print `local:$1` for an api fact. The one
+failure mode qualification exists to prevent, reintroduced through the one path that crosses
+sessions without an address.
+
+Two ways to close it:
+
+* *A narrow wrapper.* `Outcome.Addressed(SessionId, Optional<String>, Outcome inner)`, applied
+  by the router only on the replay path, unwrapped at the top of both renderers, `isFailure()`
+  delegated to the inner outcome. Wrapping is idiomatic here - `WorkingMemoryRefreshed` and
+  `EditSubmitted` already wrap another outcome, and `JsonRenderer`'s own Javadoc names them.
+  Innermost wins: a wrapper is never applied over a wrapper.
+* *The same wrapper, applied to every forwarded line,* replacing `Routed` entirely - one
+  mechanism instead of two. Correct in the same way, at the cost of every consumer that
+  pattern-matches a router result having to unwrap first, which is most of the multi-session
+  tests and anything later reading `isFailure()` for an exit code.
+
+=== Recommendation
+
+*R2 for the mainline, plus the narrow wrapper for the replay path*, and the wrapper documented
+as belonging to that path alone. It keeps the common case free of a tax that would otherwise be
+paid forever by code that has nothing to do with sessions, and `P-4` is the tie-breaker: the
+second variant is one mechanism, but it is one mechanism everybody pays for.
+
+*JSON*: `JsonRenderer` takes the same qualifier (its `renderedMessage` builds its own `Options`
+today, at `:130`), so `message` carries qualified ids, and the envelope gains
+`"session": "api"` *only* when a qualifier is present. Additive, per `P-11`; single-session
+NDJSON stays byte-identical.
+
+== The grammar, stated exactly
+
+* A qualified id is `<label>:<id>` with no whitespace: `label` is a session alias or a session
+  id (`#2` or `2`, the same token forms `SessionRegistry.resolve` accepts), `id` is `$N` for a
+  fact and `N` for a snippet.
+* *There is no ambiguity to resolve.* `SessionRegistry`'s alias grammar is `[A-Za-z][\w-]*`
+  with `#$-/` refused as a first character, so `:` can appear in no alias, and the split is at
+  the first `:`. A DRL pattern (`Person(name == "a:b")`) fails the label grammar before the
+  colon; a type name has no colon at all.
+* *Qualifiers are recognized only where an id is already parsed* - the seven sites above, each
+  ahead of its own pattern/kind/type branch. `FireCommand:131` parses a *limit*, not an id, and
+  must not accept one.
+* A matching qualifier is accepted *whether or not* a second session is live. Only *rendering*
+  is gated on `size() > 1`. The asymmetry is deliberate: it makes a pasted `local:$1` work in a
+  one-session shell rather than producing a refusal whose explanation is "you no longer have two
+  sessions".
+* An unaliased session qualifies as `#2:$3`. `#` is already the session sigil and is refused as
+  an alias start character, so nothing else can produce that shape.
+
+== What this pass does not decide, and does not need to
+
+* *Completion of qualified ids.* `ShellCompleter` offers no ids today, qualified or otherwise;
+  `T-7` shipped session-name completion only. Out of scope.
+* *`$N` inside `/insert` and `/eval` expressions.* Neither takes an id today.
+* *Cross-session action.* Nothing here lets a command touch another session's fact - that is the
+  invariant, not a limitation to be lifted later. A user who wants api's `$3` addresses api.
+
+== Why none of it was built
+
+Laid out together, the two columns are what decided it:
+
+[cols="1,1",options="header"]
+|===
+| What qualification buys | What it costs
+
+| *Paste safety.* A rendered `api:$3`, copied into a command, either acts on api's fact or is
+  refused. It never silently hits the wrong session.
+| *A grammar in seven argument parsers,* each ahead of its own pattern/kind/type branch
+  (`UpdateCommand` would otherwise route `api:$1 new Person(...)` into the pattern path).
+
+| *Legibility.* A transcript in which every id says whose it is, which is worth something when
+  the whole point of two sessions is comparing them.
+| *A qualifier threaded to 27 emit sites,* plus `Routed`, both drivers, `DrlShell`'s startup
+  path and `JsonRenderer`.
+
+|
+| *A wrapper for the replay hole* (<<replay-hole>>) - found by this pass, and unavoidable for
+  anything that labels output by session.
+
+|
+| *`Shell` learning its own identity,* narrowing a property `D-1` established deliberately and
+  that `US-43`'s attribution seam exists to avoid needing.
+|===
+
+*And the column on the left is missing the entry `D-8` bought it for.* Qualification does not
+prevent the measured hazard - a bare `$3` stays legal and still means the addressed session, so
+`/facts --session api` followed by `/delete $1` retracts the current session's fact under
+qualification exactly as it does without it. It helps the user who copies; it does nothing for the
+user who reads an id and retypes it, which is the same user five seconds earlier.
+
+== What shipped instead
+
+*Nothing, in code.* `US-55`'s two id scenarios were replaced by one, which asserts the invariant
+that was always the valuable half and that already holds by construction:
+
+----
+Scenario: An id always means the session the command is addressed at
+  Given two live sessions
+  When I use a fact id or a snippet id in a command addressed at one of them
+  Then it means that session's fact or definition
+  And it can never reach the other session's
+----
+
+Proved in `many-sessions.feature`, and seen failing first in the way that matters: with the
+`/delete` left un-addressed, the other session's fact survives and the current session's does not -
+which is the hazard, reproduced inside the acceptance suite rather than only in a transcript.
+
+*The hazard itself is accepted and named,* which is `D-8`'s own option (i).
+
+== What was proposed after this, and what happened to it
+
+*Proposed:* requiring an explicit `--session` for *mutating* id commands - `/delete`, `/update`,
+`/drop` - whenever more than one session is live, with reads left bare. It is the only proposal
+examined here that makes the mistake genuinely unrepresentable, and it needs no new grammar
+anywhere.
+
+*Rejected, 2026-09-08:* it defeats the concept of a current session. A default target that cannot
+be used for the commands that actually matter is not a default target, and the cost lands on every
+two-session workflow rather than on the dangerous ones.
+
+*Accepted instead: `US-56`* - confirm a mutation when the session being mutated is *attached to an
+engine this shell does not own*, with `--force` per command and an `--ask=(none|local|remote|all)`
+policy whose default is `remote`. That is a different axis from anything examined in this pass:
+it asks about *whose engine* is being changed rather than *which of my sessions*, and it
+deliberately leaves the purely local hazard above accepted, on the ground that a user's own
+sessions are theirs to get wrong.

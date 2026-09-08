@@ -118,6 +118,7 @@ module and running a test harness.
 | US-42 | xref:v1.2.0/epic-g-engines-the-shell-does-not-own/us-42-point-the-shell-at-a-rule-base-it-does-not-own.adoc[Point the shell at a rule base it does not own] | Should | 1.2.0
 | US-43 | xref:v1.2.0/epic-g-engines-the-shell-does-not-own/us-43-know-what-an-attached-session-will-not-do.adoc[Know what an attached session will not do] | Must | 1.2.0
 | US-55 | xref:v1.2.0/epic-g-engines-the-shell-does-not-own/us-55-more-than-one-session-in-one-shell.adoc[More than one session in one shell] | Must | 1.2.0
+| US-56 | xref:v1.2.0/epic-g-engines-the-shell-does-not-own/us-56-confirm-a-mutation-you-may-not-mean.adoc[Confirm a mutation you may not mean] | Should | 1.2.0
 |===
 
 == Appendices

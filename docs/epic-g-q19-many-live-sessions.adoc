@@ -35,7 +35,7 @@ Five of the ten were put to the author directly; the rest stand as recommended u
 | <<d5>> | `drl(api)> ` when more than one session is live, with an `ro` marker for a read-only attachment; single-session prompts byte-identical to today. | Proposed
 | <<d6>> | *The pending buffer and the pending confirmation are per session.* Switching mid-snippet is legal and each session keeps its own half-typed definition and its own unanswered question. | *Decided*
 | <<d7>> | *One `/session` verb with subcommands*, per the table below - conditional on <<d4>>'s reserved-word validation, which is what makes the subcommand form unambiguous. | *Decided, conditionally*
-| <<d8>> | *Ids qualify (`api:$3`) when, and only when, more than one session is live.* Both forms accepted; a `--session` and a qualified id that disagree is a refusal. Applies to snippet ids too. | *Decided*
+| <<d8>> | *Reversed 2026-09-08 - ids never qualify.* Read as decided here (option (ii)); dropped when `T-6` was designed, because option (ii)'s stated benefit is not one it delivers. Option (i) - accept and document - is what shipped. | *Reversed*
 | <<d9>> | The address is stripped before per-command argument completion runs, and completion reads the *addressed* session without blocking. | Proposed
 | <<d10>> | *"Session" is the shell's; the engine's is the "working memory" (`KieSession` in code).* The one shipped string that meant the other thing is renamed. | *Decided*
 |===
@@ -270,6 +270,20 @@ a pure alias for the switch form only if the keystrokes prove annoying.
 *Recommendation: (ii).* It is the only one of the three that makes the mistake unrepresentable
 rather than merely documented, and it costs nothing in the single-session case. The same argument
 applies to snippet ids (`/list 3`, `/drop 3`), which should be qualified by the same rule.
+
+[NOTE]
+====
+*Correction, 2026-09-08: that recommendation was accepted, designed, and then reversed - the
+sentence justifying it is false.* Option (ii) does *not* make the mistake unrepresentable: a bare
+`$3` stays legal and still means the addressed session, so the transcript at the head of this
+entry does exactly the same thing with qualification as without it. Qualification helps only a
+user who *copies* a rendered id. Measured and reproduced 2026-09-08 against the shipped jar; the
+design pass is `docs/tasks/M17/t-6-qualified-ids.adoc`, the decision is `solution-design.adoc`'s
+`D-26`, and *option (i) - accept and document - is what shipped*. A fourth option nobody listed
+here is the only one that would close the hazard: require an explicit `--session` for *mutating*
+id commands while more than one session is live, leaving reads bare. It is unbuilt and would need
+its own story.
+====
 
 [#d9]
 === D-9 Completion

@@ -1057,8 +1057,10 @@ pleading, because two live sessions are the ordinary case rather than a hidden i
 detail.
 
 *What the answer costs, since it is not free.* Ids stop being global: `$N` and snippet ids belong
-to one session's space, so they qualify (`api:$3`) whenever more than one session is live - a
-single-session shell renders exactly as it does today. Capability becomes per target, which grows
+to one session's space. (This entry went on to say they *qualify* - `api:$3` - whenever more than
+one session is live. *Corrected 2026-09-08: they never qualify*; that half was designed and
+dropped, see `docs/tasks/M17/t-6-qualified-ids.adoc` and `solution-design.adoc`'s `D-26`. An id
+means the session addressed, and there is no spelling for another's.) Capability becomes per target, which grows
 `US-43` from "what an attached session will not do" to "which session am I talking to, and what
 will *it* not do". And a second *local* session is behaviour with no story at all, which is why
 this is not an amendment to `US-42` alone.
@@ -1099,5 +1101,5 @@ table is the index.
 | <<q18>> | 2026-09-05 | Park on `endOperation`, at *exit* rather than entry, because `opCounter` reads 0 there and the session is genuinely idle. Measured safe over 120 parks against a self-checking service: no fact-count violations, no exceptions, no perturbation. Read-only invocation only; mutating invocation is unmeasured and gates read-write mode. Needs a characterization test, since one method and one field of `drools-core` internals are now load-bearing.
 | <<q16>> | 2026-09-05 | The client side only: no server, no protocol, no security surface owned here. Makes the JDI connector the one shape that is complete without a second product, and makes <<q4>>'s "the local engine implements the SPI too" the thing that keeps the extraction inside `P-4` rather than outside it.
 | <<q15>> | 2026-09-06 | *Deferred,* with the half that shapes the build decided: the shell module tests the local path, each machinery module tests its own transport against a real JVM, and whoever owns a concrete connector tests that. Which scenarios an attached run skips is left to `US-44`, which cannot be written around it. Deriving the list from capability tags stays on the page as a proposal.
-| <<q19>> | 2026-09-07 | *Every session stays live, and there may be many of each kind.* One is the current target; `/session` switches it; `--session <id\|alias>` addresses one command elsewhere; the prompt names the target whenever more than one session is live. Rejects both "attaching replaces the addressed engine" shapes - comparison is the reason to attach, and it needs both sides addressable. Costs: `$N` and snippet ids qualify (`api:$3`) once a second session exists, and capability becomes per target. Carried by `US-55`, with `US-42`/`US-43` amended; the nine decisions behind it are in `docs/epic-g-q19-many-live-sessions.adoc`.
+| <<q19>> | 2026-09-07 | *Every session stays live, and there may be many of each kind.* One is the current target; `/session` switches it; `--session <id\|alias>` addresses one command elsewhere; the prompt names the target whenever more than one session is live. Rejects both "attaching replaces the addressed engine" shapes - comparison is the reason to attach, and it needs both sides addressable. Costs: `$N` and snippet ids become per session (qualification - `api:$3` - was accepted here, then designed and dropped 2026-09-08, `D-26`), and capability becomes per target. Carried by `US-55`, with `US-42`/`US-43` amended; the nine decisions behind it are in `docs/epic-g-q19-many-live-sessions.adoc`.
 |===

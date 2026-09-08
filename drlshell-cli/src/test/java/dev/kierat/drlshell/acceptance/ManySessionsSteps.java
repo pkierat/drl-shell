@@ -231,6 +231,34 @@ public class ManySessionsSteps {
         // no observable side effect a refused run could have left behind to check against.
     }
 
+    @Given("a fact is live in each session, both under id $1")
+    public void aFactIsLiveInEachSessionBothUnderIdOne() {
+        fixture.submit("/insert java.util.List.of(\"mine\")");
+        fixture.submit("/insert --session " + otherId.value() + " java.util.List.of(\"theirs\")");
+    }
+
+    /**
+     * Addressed in first position, never appended - {@code /delete $1 --session #2} is not an
+     * address at all ({@code D-2}), which is why this cannot reuse the {@code "I ask for {string}
+     * addressed at"} step above.
+     */
+    @When("I delete {string} addressed at the other session")
+    public void iDeleteAddressedAtTheOtherSession(String id) {
+        fixture.submit("/delete --session " + otherId.value() + " " + id);
+    }
+
+    @Then("the other session's fact is gone")
+    public void theOtherSessionsFactIsGone() {
+        assertThat(fixture.lastOutcome()).isInstanceOf(Outcome.Retracted.class);
+        Shell other = fixture.registry().shellOf(otherId).orElseThrow();
+        assertThat(other.ruleBase().session().getFactCount()).isZero();
+    }
+
+    @Then("the fact in the session I am addressing is untouched")
+    public void theFactInTheSessionIAmAddressingIsUntouched() {
+        assertThat(fixture.registry().currentShell().ruleBase().session().getFactCount()).isEqualTo(1);
+    }
+
     @When("I replay that same history entry by number")
     public void iReplayThatSameHistoryEntryByNumber() {
         fixture.submit("/! " + lastHistorySequenceNumber);

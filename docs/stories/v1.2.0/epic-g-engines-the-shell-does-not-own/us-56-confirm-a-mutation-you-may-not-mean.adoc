@@ -1,0 +1,141 @@
+= US-56 Confirm a mutation you may not mean
+:icons: font
+:source-highlighter: rouge
+
+Epic G: Engines the Shell Does Not Own | Priority: Should | Release: 1.2.0
+
+
+[quote]
+____
+*As a* rule author with a shell attached to somebody else's running engine, *I want* to be asked
+before I change that engine's working memory, *so that* a command I typed for my own scratch
+session cannot quietly take effect on a live service.
+____
+
+[source,gherkin]
+----
+Scenario: Mutating an attached session asks first
+  Given the session I am addressing is attached to an engine this shell does not own
+  When I delete, update or drop something in it
+  Then I am asked to confirm, and told which session and what will change
+  And nothing has changed until I answer
+
+Scenario: Mutating a local session does not ask
+  Given the session I am addressing is a local one
+  When I delete, update or drop something in it
+  Then it happens immediately, exactly as it did before this story
+
+Scenario: Answering no leaves everything as it was
+  Given I have been asked to confirm a mutation
+  When I answer "n"
+  Then nothing was deleted, updated or dropped
+  And the session is exactly as it was before I typed the command
+
+Scenario: --force answers yes without asking
+  Given the session I am addressing is attached
+  When I delete, update or drop something with "--force"
+  Then it happens without a question
+
+Scenario Outline: --ask sets which mutations are confirmed
+  Given a shell started with "<policy>"
+  When I mutate a <kind> session
+  Then I am <asked> to confirm
+
+  Examples:
+    | policy       | kind   | asked      |
+    | --ask=none   | local  | not asked  |
+    | --ask=none   | remote | not asked  |
+    | --ask=local  | local  | asked      |
+    | --ask=local  | remote | not asked  |
+    | --ask=remote | local  | not asked  |
+    | --ask=remote | remote | asked      |
+    | --ask=all    | local  | asked      |
+    | --ask=all    | remote | asked      |
+
+Scenario: The policy can be changed without restarting
+  Given a running shell
+  When I set the confirmation policy to another value
+  Then the next mutation follows the new policy
+  And an unrecognised value is refused, naming the four that are recognised
+
+Scenario: A script that would be asked is refused, not hung
+  Given a script mutating a session whose mutations would be confirmed
+  When it runs non-interactively
+  Then the command does not run and the script is told why
+  And running it with "--force" or "--ask=none" completes normally
+
+Scenario: One question, not two
+  Given the session I am addressing is attached
+  When I drop a definition whose facts would also be retracted
+  Then I am asked once, and the question names both what is dropped and what is retracted
+
+Scenario: A read-only attachment refuses before it asks
+  Given the session I am addressing is attached read-only
+  When I try to delete, update or drop something in it
+  Then it is refused for being read-only, exactly as it is today
+  And no confirmation was ever asked
+----
+
+== What it has to get right
+
+* *The question names the session and the object, never just the verb.* "You are about to delete
+  an object. Are you sure?" teaches a user to type `y` without reading; `Retract $1
+  Person(name="Ann", age=30) in api (#2, attached)?` is the only form that catches the mistake
+  this story exists for. The session's name is the load-bearing half.
+* *The policy lives in one place, not in each command.* `/delete`, `/update` and `/drop` ask
+  whether a confirmation is required; they do not each decide. A per-command copy of the rule is
+  the stale-table defect shape `ScriptRunner`'s own note in `CLAUDE.md` records, and this one
+  would go stale the next time a mutating command is added.
+* *"Confirmation" already means two things in this shell, and this story must not blur them.*
+  `--quiet` suppresses a rendered *success line* (`TextRenderer`'s own `confirmation(...)`); this
+  story is about the `y`/`n` *question* (`Outcome.ConfirmationRequired`, `Shell.requestConfirmation`).
+  The setting is therefore `ask`, not `confirm`, and `--quiet` neither suppresses a question nor
+  answers one.
+* *`--force` is per command; `--ask` is the policy.* `--force` keeps meaning exactly what `D-21`
+  gave it - skip this one command's question and proceed - and gains nothing new. `--ask` is a
+  standing policy with four values (`none`, `local`, `remote`, `all`); bare `--ask` means `all`,
+  and `--ask=none` has the effect of `--force` everywhere. *`--force` never becomes a way out of a
+  read-only attachment* (`D-27`), and neither does any value of `--ask`.
+* *The default is `remote`,* which is what keeps every existing transcript, script and acceptance
+  expectation valid: no shell before `1.2.0` could attach to anything, so nothing that works today
+  begins asking.
+* *`y`/`n` already work,* and nothing new is needed to abandon a question.
+  `Shell.continueConfirmation` accepts `yes`/`y`/`no`/`n`/`/cancel` today; only the prompt's own
+  wording says "Type 'yes'", so that is a wording change. `Ctrl-C` abandons too, since the
+  driver's own interrupt handler runs `/cancel`. *A dedicated `<Esc>` key binding was considered
+  and dropped* (2026-09-08): `ESC` prefixes every escape sequence a terminal sends, so binding it
+  bare is ambiguous, and three ways to say no is two more than this question needs.
+* *A cancelled or refused question leaves the session byte-for-byte as it was* (`P-6`) - which the
+  existing mechanism already gives, since the action is a deferred `Supplier<Outcome>` that simply
+  never runs.
+* *Non-interactive refuses rather than assumes* (`P-9`), which is what every confirmation in this
+  shell already does: no human is present, so `NonInteractiveConfirmationRefused` says what was
+  not run and why. `--force` and `--ask=none` are the two ways a script says it meant it.
+
+== What this story does not do
+
+*It does not close the cross-session hazard `US-55` names and accepts.* Two *local* sessions,
+`/facts --session api` followed by an unaddressed `/delete $1`, still retracts the addressed
+session's `$1` with no question asked - because under the default policy neither session is
+remote. That is deliberate: the author's position, recorded here so it is not rediscovered as an
+oversight, is that a local session is the user's own to get wrong, and that forcing an address on
+every local mutation would defeat the point of having a current session at all. `--ask=all` is
+what a user who disagrees types.
+
+== Status
+
+*Accepted 2026-09-08, not implemented.* Arrived at while deciding what to do about `US-55`'s
+measured hazard, after both qualified ids (dropped, see `US-55`'s own amendment) and a mandatory
+`--session` for mutating commands (rejected: it defeats the concept of a current session) were
+considered and rejected.
+
+*Settled 2026-09-08:* `--ask` is a *shell-level policy* - a startup option plus a `/set` key, so
+it can be changed mid-session - and `--force` stays the per-command flag `D-21` already defines.
+`--ask=<value>` is not accepted on an individual command; a one-line override is spelled
+`--force`.
+
+The task breakdown is `docs/tasks/M19/us-56.adoc`, which also records what was read from the
+shipped tree first: `y`/`n` already parse, script mode already refuses rather than hangs, `/drop`
+already confirms and already takes `--force`, and an attached session never exists alone - so the
+session can be named through the attribution seam `US-43` already ships, without `Shell` learning
+its own identity (`D-1`).

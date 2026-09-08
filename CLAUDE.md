@@ -90,8 +90,9 @@ does.
 **a shell holds many live sessions, local and attached** — one of them the *current target*,
 switched with `/session`, addressed for a single command with `--session <id|alias>`, named in the
 prompt whenever more than one is live, and optionally aliased. Two consequences bite anything
-written before it: **`$N` fact ids and snippet ids are per session**, so they qualify (`api:$3`)
-once a second session exists and never before, and **capability is per session**, which is what
+written before it: **`$N` fact ids and snippet ids are per session** (that answer's own `D-8`
+went on to say they *qualify* — `api:$3` — once a second session exists; that half was designed
+and dropped on 2026-09-08, see `D-26`), and **capability is per session**, which is what
 grew `US-43`. Most of it needs no connector at all — `US-55` is implementable against two *local*
 sessions, which is why it is the cheapest way to prove the addressing scheme before any JDI code
 exists. The nine design decisions that answer obliged, and the options rejected for each, are in
@@ -154,12 +155,15 @@ shipped. `T-0` through `T-5`, `T-7`, `T-8` and `T-10` are done: the vocabulary r
 `ShellContext`, `SessionRegistry`, `SessionRouter` (`/session` and `--session`), the
 target-naming prompt, session-name completion, script mode, and the interactive wiring (`T-10`,
 a task the plan's own table never named) that makes all of it reachable by typing.
-**One thing is open, deliberately, and worth knowing before reading further:** `T-6` — qualified
-ids (`api:$3`) — was set aside rather than guessed at, because the
-plan's own account of how a qualified id would be *parsed* disagrees with `D-7` ("nothing below
-`Shell.execute` sees the address"), and this is the one task the plan itself names as a
-`P-6`-shaped hazard; until it lands, every `$N`/snippet id anywhere in this shell is unqualified,
-exactly as `1.1.0` rendered and parsed it.
+**`T-6` — qualified ids (`api:$3`) — was designed and then dropped (2026-09-08), so M17 is
+complete and this is not an outstanding task.** Every `$N`/snippet id anywhere in this shell is
+unqualified, exactly as `1.1.0` rendered and parsed it, however many sessions are live. `D-8`
+had accepted qualification on the claim that it makes the wrong-session mistake *unrepresentable*;
+the design pass written to build it (`docs/tasks/M17/t-6-qualified-ids.adoc`) measured that it
+does not — a bare `$3` stays legal and still means the addressed session either way — so what was
+left on offer was paste safety, priced at a grammar in seven argument parsers, 27 rendering sites,
+a wrapper for `/! n`, and `Shell` learning its own identity. `D-26` carries the decision and
+`US-55`'s own amendment carries the argument.
 
 
 **M27** turned `US-71` into a sixth reactor module, `drlshell-maven-plugin`, whose one goal
@@ -316,13 +320,18 @@ wiring a new driver-layer entry point to them:
   router-side table of shell-scoped command names would be the identical defect shape
   `ScriptRunner`'s own note (below) already names for judging a line by inspecting its outcome
   instead of its own shape — it goes stale the next time a command is added.
-* **Ids do not qualify yet.** `T-6` (`api:$3`) is open, named in `solution-design.adoc`'s `D-26`
-  and above. Nothing in `FactAddressing`, `PatternAddress`, or either renderer currently reads or
-  writes a qualified id — a bare `$N`/snippet id always means whichever session a command is
-  addressed at, and there is no way to type another session's id without switching or addressing
-  that session directly (`--session`). Do not add ad hoc qualification to one command's own
-  argument parsing to unblock a feature that needs it; that is exactly the piecemeal shape `D-8`
-  warns against.
+* **Ids never qualify, and that is the design** (`D-26`, decided 2026-09-08 — `T-6` was
+  designed and dropped, not deferred). A bare `$N`/snippet id always means whichever session the
+  command is addressed at, and **there is no spelling for another session's id at all**, which is
+  the invariant worth protecting: no id can carry a command across a session boundary, because no
+  id names a session. Do not add qualification to one command's own argument parsing — not as a
+  convenience, and not to unblock a feature that seems to need it. The known residual is that
+  reading one session's listing and then typing an unaddressed `/delete $3` acts on the session
+  you are addressing; that is accepted and named in `US-55`. Requiring an explicit `--session` for
+  mutating id commands was considered and **rejected** — it defeats the concept of a current
+  session — and what was accepted instead is `US-56`, which asks for confirmation before a
+  mutation on a session **attached to an engine this shell does not own**, on a different axis
+  entirely (whose engine, not which of my sessions). The local case stays unguarded by design.
 * **Both drivers go through `SessionRouter`, and neither may hold a `Shell` in a field.**
   `InteractiveDriver` (`T-10`) and `ScriptDriver` (`T-8`) each take the router and resolve
   `registry.currentShell()` fresh on every read — prompt, renderer settings, history mirror,
