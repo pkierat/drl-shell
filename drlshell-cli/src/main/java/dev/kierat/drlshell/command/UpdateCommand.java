@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import dev.kierat.drlshell.Outcome;
@@ -21,10 +22,11 @@ import dev.kierat.drlshell.spi.FactSnapshot;
 import dev.kierat.drlshell.spi.Primitive;
 
 /**
- * {@code /update $N <value> | <pattern> <value> | --all <pattern> <value>}: replaces the object
- * behind an existing handle, so the engine sees a genuine modification rather than a retraction
- * and a re-insertion. The handle and its id are unaffected, because the engine's update
- * preserves handle identity, so a single-target update never touches the fact-handle registry.
+ * {@code /update [--force] $N <value> | <pattern> <value> | --all <pattern> <value>}: replaces
+ * the object behind an existing handle, so the engine sees a genuine modification rather than a
+ * retraction and a re-insertion. The handle and its id are unaffected, because the engine's
+ * update preserves handle identity, so a single-target update never touches the fact-handle
+ * registry.
  *
  * <p>A pattern is resolved to entries elsewhere ({@link PatternAddress}, flipped to the SPI in
  * M16's own T-9). One match runs through the same single-target path an explicit id uses. Under
@@ -40,7 +42,11 @@ import dev.kierat.drlshell.spi.Primitive;
  * them is found by scanning for the end of the leading call shape.
  *
  * <p>Every read - resolving the target, constructing the new value, both guards - happens before
- * any mutation, so a rejection at any point leaves the session exactly as it was.
+ * any mutation, so a rejection at any point leaves the session exactly as it was. {@code
+ * US-56}'s own confirmation is one more such read: every branch previews the current value(s)
+ * before deciding, through {@link ConfirmationGate#shouldAsk}, whether to run now or park the
+ * preview behind a "yes"/"no" question - {@code /update} has no reason of its own to ask beyond
+ * the standing policy.
  *
  * <p>Two mandatory guards, both enforced by {@link Engine#update} for the single-target path: a
  * type-changing update is refused outright, because the engine does not refuse one; and an
@@ -57,6 +63,10 @@ final class UpdateCommand implements ShellCommand {
     // PatternAddress.resolve, which takes the RuleBase itself and resolves its session inline.
     private final Supplier<RuleBase> ruleBaseSupplier;
     private final Supplier<RuleBase.Preamble> preambleSupplier;
+    // US-56: the one decision point (ConfirmationGate) reads these two, never Settings directly.
+    private final Supplier<Boolean> hasLocalContent;
+    private final Supplier<String> askPolicy;
+    private final Consumer<Supplier<Outcome>> requestConfirmation;
 
     UpdateCommand(Shell shell) {
         this.engine = shell.engine();
@@ -64,6 +74,9 @@ final class UpdateCommand implements ShellCommand {
         this.factHandleRegistry = shell.factHandleRegistry();
         this.ruleBaseSupplier = shell::ruleBase;
         this.preambleSupplier = shell::rulePreamble;
+        this.hasLocalContent = shell::hasLocalContent;
+        this.askPolicy = shell::askPolicy;
+        this.requestConfirmation = shell::requestConfirmation;
     }
 
     @Override
@@ -73,7 +86,7 @@ final class UpdateCommand implements ShellCommand {
 
     @Override
     public String syntax() {
-        return "/update <$id> <value> | <pattern> <value> | --all <pattern> <value>";
+        return "/update [--force] <$id> <value> | <pattern> <value> | --all <pattern> <value>";
     }
 
     @Override
@@ -98,20 +111,22 @@ final class UpdateCommand implements ShellCommand {
 
     @Override
     public Outcome execute(String arguments) {
-        String trimmed = arguments.strip();
+        ForceFlag.Stripped stripped = ForceFlag.strip(arguments.strip());
+        String trimmed = stripped.remaining();
+        boolean force = stripped.forced();
         if (trimmed.startsWith("--all")) {
-            return updateByPattern(trimmed.substring("--all".length()).strip(), true);
+            return updateByPattern(trimmed.substring("--all".length()).strip(), true, force);
         }
         if (trimmed.startsWith("$")) {
-            return updateByHandle(trimmed);
+            return updateByHandle(trimmed, force);
         }
         if (trimmed.contains("(")) {
-            return updateByPattern(trimmed, false);
+            return updateByPattern(trimmed, false, force);
         }
         return new Outcome.NoOp("/update requires a handle id or pattern, and a value");
     }
 
-    private Outcome updateByHandle(String trimmed) {
+    private Outcome updateByHandle(String trimmed, boolean force) {
         String[] tokens = trimmed.split("\\s+", 2);
         if (tokens.length < 2 || tokens[0].isEmpty()) {
             return new Outcome.NoOp("/update requires a handle id and a value");
@@ -123,10 +138,10 @@ final class UpdateCommand implements ShellCommand {
         if (handleId.isEmpty()) {
             return Outcome.Rejected.of("the handle " + token + " is unknown or has been retracted", valueText);
         }
-        return updateOne(handleId.get(), valueText);
+        return confirmUpdateOne(handleId.get(), valueText, force);
     }
 
-    private Outcome updateByPattern(String rest, boolean all) {
+    private Outcome updateByPattern(String rest, boolean all, boolean force) {
         int boundary = ValueText.leadingCallShapeEnd(rest);
         String pattern = boundary < 0 ? rest : rest.substring(0, boundary);
         String valueText = boundary < 0 ? "" : rest.substring(boundary).strip();
@@ -143,9 +158,18 @@ final class UpdateCommand implements ShellCommand {
                     FactAddressing.ambiguous(pattern, matchingIds);
             case PatternAddress.Resolution.Invalid(var message) -> FactAddressing.invalid(message, pattern);
             case PatternAddress.Resolution.Resolved(var entries) -> all
-                    ? updateAllOf(entries, valueText)
-                    : updateOne(entries.get(0).id(), valueText);
+                    ? confirmUpdateAllOf(entries, valueText, force)
+                    : confirmUpdateOne(entries.get(0).id(), valueText, force);
         };
+    }
+
+    /** The single-target path both an explicit id and a one-match pattern share, previewed before it asks. */
+    private Outcome confirmUpdateOne(int handleId, String valueText, boolean force) {
+        long generation = factHandleRegistry.generationOf("$" + handleId).orElse(engine.engineGeneration().orElse(0));
+        List<Outcome.FactRow> rows = engine.fact(new FactRef(handleId, generation))
+                .map(snapshot -> List.of(rowOf(snapshot)))
+                .orElseGet(List::of);
+        return maybeAsk(force, rows, () -> updateOne(handleId, valueText));
     }
 
     /** The single-target path both an explicit id and a one-match pattern share, with both guards. */
@@ -160,6 +184,17 @@ final class UpdateCommand implements ShellCommand {
         } catch (EngineRefusedException e) {
             return Outcome.Rejected.of(e.getMessage(), valueText);
         }
+    }
+
+    private Outcome confirmUpdateAllOf(List<FactHandleRegistry.Entry> entries, String valueText, boolean force) {
+        List<Outcome.FactRow> rows = new ArrayList<>();
+        for (FactHandleRegistry.Entry entry : entries) {
+            Object current = ruleBaseSupplier.get().session().getObject(entry.handle());
+            if (current != null) {
+                rows.add(new Outcome.FactRow(entry.id(), current.getClass().getSimpleName(), fieldValuesOf(current)));
+            }
+        }
+        return maybeAsk(force, rows, () -> updateAllOf(entries, valueText));
     }
 
     /**
@@ -201,18 +236,47 @@ final class UpdateCommand implements ShellCommand {
         return results.size() == 1 ? results.get(0) : new Outcome.FactReplacedMany(results);
     }
 
+    /**
+     * {@code US-56}'s {@code d-ask-where}: {@code /update} has no reason of its own to ask - only
+     * the standing policy can - so {@code ownReason} is always {@code false} here, unlike
+     * {@code DropCommand}'s live-facts case.
+     */
+    private Outcome maybeAsk(boolean force, List<Outcome.FactRow> rows, Supplier<Outcome> commit) {
+        boolean ask = ConfirmationGate.shouldAsk(
+                ConfirmationGate.parse(askPolicy.get()), hasLocalContent.get(), force, false);
+        if (!ask) {
+            return commit.get();
+        }
+        requestConfirmation.accept(commit);
+        return new Outcome.ConfirmationRequired(updateAction(rows.size()), rows);
+    }
+
+    private static String updateAction(int count) {
+        return "update " + count + " fact" + (count == 1 ? "" : "s");
+    }
+
     private Outcome.FactReplaced replaced(FactSnapshot snapshot) {
-        List<Outcome.FieldValue> fields = snapshot.fields().stream()
-                .map(field -> new Outcome.FieldValue(field.name(), field.renderedValue()))
-                .toList();
-        return new Outcome.FactReplaced(snapshot.ref().id(), snapshot.typeName(), fields);
+        return new Outcome.FactReplaced(snapshot.ref().id(), snapshot.typeName(), fieldsOf(snapshot));
     }
 
     private Outcome.FactReplaced replacedFromLive(int handleId, Object updated) {
-        List<Outcome.FieldValue> fields = factCodec.fieldsOf(updated).stream()
+        return new Outcome.FactReplaced(handleId, updated.getClass().getSimpleName(), fieldValuesOf(updated));
+    }
+
+    private static Outcome.FactRow rowOf(FactSnapshot snapshot) {
+        return new Outcome.FactRow(snapshot.ref().id(), snapshot.typeName(), fieldsOf(snapshot));
+    }
+
+    private static List<Outcome.FieldValue> fieldsOf(FactSnapshot snapshot) {
+        return snapshot.fields().stream()
                 .map(field -> new Outcome.FieldValue(field.name(), field.renderedValue()))
                 .toList();
-        return new Outcome.FactReplaced(handleId, updated.getClass().getSimpleName(), fields);
+    }
+
+    private List<Outcome.FieldValue> fieldValuesOf(Object updated) {
+        return factCodec.fieldsOf(updated).stream()
+                .map(field -> new Outcome.FieldValue(field.name(), field.renderedValue()))
+                .toList();
     }
 
     private static Optional<Integer> parseHandleId(String token) {

@@ -164,6 +164,62 @@ class ScriptDriverTest {
                     .contains("Declared type Person");
             assertThat(Files.readString(target)).isEqualTo("original content");
         }
+
+        @Test
+        @DisplayName("US-56 d-script: a /delete needing confirmation under --ask=all is refused, "
+                + "naming both --force and --ask=none as the ways out")
+        void aPolicyDrivenConfirmationIsRefusedNamingBothWaysOut() {
+            ScriptDriver driver = new ScriptDriver(router, "script.dsh", List.of(
+                    "/set ask all",
+                    "declare Person",
+                    "    age : int",
+                    "end",
+                    "/insert Person(age = 30)",
+                    "/delete $1"), true, out, err, false);
+
+            int exitCode = driver.run();
+
+            assertThat(exitCode).isNotZero();
+            assertThat(errBuffer.toString()).contains("needs confirmation")
+                    .contains("--force").contains("--ask=none");
+            assertThat(shell.ruleBase().session().getFactCount())
+                    .as("nothing was deleted - the confirmation never ran")
+                    .isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("US-56 d-script: running the same script with --force on the command completes it")
+        void forceOnTheCommandCompletesTheSameScript() {
+            ScriptDriver driver = new ScriptDriver(router, "script.dsh", List.of(
+                    "/set ask all",
+                    "declare Person",
+                    "    age : int",
+                    "end",
+                    "/insert Person(age = 30)",
+                    "/delete --force $1"), true, out, err, false);
+
+            int exitCode = driver.run();
+
+            assertThat(exitCode).isZero();
+            assertThat(shell.ruleBase().session().getFactCount()).isZero();
+        }
+
+        @Test
+        @DisplayName("US-56 d-script: running the same script with --ask=none for the whole run completes it")
+        void askEqualsNoneForTheRunCompletesTheSameScript() {
+            ScriptDriver driver = new ScriptDriver(router, "script.dsh", List.of(
+                    "/set ask none",
+                    "declare Person",
+                    "    age : int",
+                    "end",
+                    "/insert Person(age = 30)",
+                    "/delete $1"), true, out, err, false);
+
+            int exitCode = driver.run();
+
+            assertThat(exitCode).isZero();
+            assertThat(shell.ruleBase().session().getFactCount()).isZero();
+        }
     }
 
     @Test

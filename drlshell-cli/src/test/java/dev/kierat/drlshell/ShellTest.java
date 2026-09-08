@@ -4606,7 +4606,8 @@ class ShellTest {
             assertThat(result).isEqualTo(new Outcome.SettingsListed(List.of(
                     new Outcome.SettingRow("table.max-width", "80", "80"),
                     new Outcome.SettingRow("package", "rules", "rules"),
-                    new Outcome.SettingRow("fire.stack-trace", "false", "false"))));
+                    new Outcome.SettingRow("fire.stack-trace", "false", "false"),
+                    new Outcome.SettingRow("ask", "remote", "remote"))));
         }
 
         @Test
@@ -4620,7 +4621,8 @@ class ShellTest {
             assertThat(listed).isEqualTo(new Outcome.SettingsListed(List.of(
                     new Outcome.SettingRow("table.max-width", "120", "80"),
                     new Outcome.SettingRow("package", "rules", "rules"),
-                    new Outcome.SettingRow("fire.stack-trace", "false", "false"))));
+                    new Outcome.SettingRow("fire.stack-trace", "false", "false"),
+                    new Outcome.SettingRow("ask", "remote", "remote"))));
         }
 
         @Test
@@ -4638,7 +4640,8 @@ class ShellTest {
             assertThat(shell.execute("/set").orElseThrow()).isEqualTo(new Outcome.SettingsListed(List.of(
                     new Outcome.SettingRow("table.max-width", "120", "80"),
                     new Outcome.SettingRow("package", "rules", "rules"),
-                    new Outcome.SettingRow("fire.stack-trace", "false", "false"))));
+                    new Outcome.SettingRow("fire.stack-trace", "false", "false"),
+                    new Outcome.SettingRow("ask", "remote", "remote"))));
         }
 
         @Test
@@ -4647,7 +4650,7 @@ class ShellTest {
             Outcome result = shell.execute("/set bogus 1").orElseThrow();
 
             assertThat(result).isEqualTo(new Outcome.UnknownSetting("bogus",
-                    List.of("table.max-width", "package", "fire.stack-trace")));
+                    List.of("table.max-width", "package", "fire.stack-trace", "ask")));
         }
 
         @Test
@@ -4660,7 +4663,8 @@ class ShellTest {
             assertThat(shell.execute("/set").orElseThrow()).isEqualTo(new Outcome.SettingsListed(List.of(
                     new Outcome.SettingRow("table.max-width", "80", "80"),
                     new Outcome.SettingRow("package", "rules", "rules"),
-                    new Outcome.SettingRow("fire.stack-trace", "false", "false"))));
+                    new Outcome.SettingRow("fire.stack-trace", "false", "false"),
+                    new Outcome.SettingRow("ask", "remote", "remote"))));
         }
 
         @Test
@@ -4677,7 +4681,8 @@ class ShellTest {
             assertThat(shell.execute("/set").orElseThrow()).isEqualTo(new Outcome.SettingsListed(List.of(
                     new Outcome.SettingRow("table.max-width", "80", "80"),
                     new Outcome.SettingRow("package", "rules", "rules"),
-                    new Outcome.SettingRow("fire.stack-trace", "false", "false"))));
+                    new Outcome.SettingRow("fire.stack-trace", "false", "false"),
+                    new Outcome.SettingRow("ask", "remote", "remote"))));
         }
 
         @Test

@@ -6,6 +6,7 @@ import dev.kierat.drlshell.Outcome;
 import dev.kierat.drlshell.SessionRegistry;
 import dev.kierat.drlshell.SessionRouter;
 import dev.kierat.drlshell.Shell;
+import dev.kierat.drlshell.spi.Connector;
 
 /**
  * State shared between step classes for {@code features/many-sessions.feature} - the
@@ -26,6 +27,11 @@ public class SessionRouterFixture {
 
     public void submit(String line) {
         lastOutcome = router.execute(line);
+    }
+
+    /** {@code US-56}'s own steps need a {@code FakeConnector} - {@link SessionRouter}'s own public seam for it. */
+    public void registerConnector(Connector connector) {
+        router.registerConnector(connector);
     }
 
     public Outcome lastOutcome() {

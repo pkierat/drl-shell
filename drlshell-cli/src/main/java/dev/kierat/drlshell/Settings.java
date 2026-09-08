@@ -30,6 +30,8 @@ final class Settings {
     static final String TABLE_MAX_WIDTH = "table.max-width";
     static final String PACKAGE = "package";
     static final String STACK_TRACE = "fire.stack-trace";
+    /** {@code US-56}: the standing confirmation policy - a mutation on a session matching this is asked about. */
+    static final String ASK = "ask";
 
     private static final String DEFAULT_TABLE_MAX_WIDTH = "80";
     /**
@@ -42,23 +44,42 @@ final class Settings {
     /** The documented default - distinct from {@code "shell"}, this project's internal package name. */
     private static final String DEFAULT_PACKAGE = "rules";
     private static final String DEFAULT_STACK_TRACE = "false";
+    /**
+     * {@code US-56}'s own default: no shell before {@code 1.2.0} could attach to anything, so a
+     * local-only shell asks nothing extra under this value - the {@code M17} survival rule
+     * ("a shell holding one local session behaves byte for byte as {@code 1.1.0} does").
+     */
+    private static final String DEFAULT_ASK = "remote";
+    /**
+     * {@code US-56}'s four recognised values, exposed package-wide so {@code DrlShell}'s own
+     * {@code --ask} startup validation names exactly these - from this one source, never a second,
+     * independently typed list.
+     */
+    static final List<String> ASK_VALUES = List.of("none", "local", "remote", "all");
 
-    private enum ValueType { INT, STRING, BOOLEAN }
+    private enum ValueType { INT, STRING, BOOLEAN, ENUM }
 
     private final Map<String, ValueType> types = new LinkedHashMap<>();
     private final Map<String, String> defaults = new LinkedHashMap<>();
     private final Map<String, String> values = new LinkedHashMap<>();
+    private final Map<String, List<String>> enumValues = new LinkedHashMap<>();
 
     Settings() {
         register(TABLE_MAX_WIDTH, ValueType.INT, DEFAULT_TABLE_MAX_WIDTH);
         register(PACKAGE, ValueType.STRING, DEFAULT_PACKAGE);
         register(STACK_TRACE, ValueType.BOOLEAN, DEFAULT_STACK_TRACE);
+        registerEnum(ASK, ASK_VALUES, DEFAULT_ASK);
     }
 
     private void register(String name, ValueType type, String defaultValue) {
         types.put(name, type);
         defaults.put(name, defaultValue);
         values.put(name, defaultValue);
+    }
+
+    private void registerEnum(String name, List<String> allowed, String defaultValue) {
+        register(name, ValueType.ENUM, defaultValue);
+        enumValues.put(name, List.copyOf(allowed));
     }
 
     List<String> names() {
@@ -89,6 +110,11 @@ final class Settings {
     /** Whether `/fire`'s own failure report includes the thrown exception's stack trace. */
     boolean stackTraceOnRequest() {
         return Boolean.parseBoolean(values.get(STACK_TRACE));
+    }
+
+    /** {@code US-56}'s standing confirmation policy - one of {@link #ASK_VALUES}, never anything else. */
+    String askPolicy() {
+        return values.get(ASK);
     }
 
     /**
@@ -133,6 +159,15 @@ final class Settings {
             case STRING -> {
                 values.put(name, stripped);
                 yield Optional.empty();
+            }
+            case ENUM -> {
+                String lower = stripped.toLowerCase(Locale.ROOT);
+                List<String> allowed = enumValues.get(name);
+                if (allowed.contains(lower)) {
+                    values.put(name, lower);
+                    yield Optional.empty();
+                }
+                yield Optional.of("'" + rawValue + "' is not one of: " + String.join(", ", allowed));
             }
         };
     }

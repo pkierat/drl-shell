@@ -124,10 +124,10 @@ what a user who disagrees types.
 
 == Status
 
-*Accepted 2026-09-08, not implemented.* Arrived at while deciding what to do about `US-55`'s
-measured hazard, after both qualified ids (dropped, see `US-55`'s own amendment) and a mandatory
-`--session` for mutating commands (rejected: it defeats the concept of a current session) were
-considered and rejected.
+*Accepted 2026-09-08, implemented 2026-09-08 (M19).* Arrived at while deciding what to do about
+`US-55`'s measured hazard, after both qualified ids (dropped, see `US-55`'s own amendment) and a
+mandatory `--session` for mutating commands (rejected: it defeats the concept of a current
+session) were considered and rejected.
 
 *Settled 2026-09-08:* `--ask` is a *shell-level policy* - a startup option plus a `/set` key, so
 it can be changed mid-session - and `--force` stays the per-command flag `D-21` already defines.
@@ -138,4 +138,13 @@ The task breakdown is `docs/tasks/M19/us-56.adoc`, which also records what was r
 shipped tree first: `y`/`n` already parse, script mode already refuses rather than hangs, `/drop`
 already confirms and already takes `--force`, and an attached session never exists alone - so the
 session can be named through the attribution seam `US-43` already ships, without `Shell` learning
-its own identity (`D-1`).
+its own identity (`D-1`). `docs/solution-design.adoc`'s own `D-28` is the authority for what
+shipped.
+
+*One scenario is satisfied on a deliberate deviation, named in `D-28`, not silently narrowed:*
+`/drop` always declares `needsLocalContent()` (`D-27`), so it can never reach an attached session
+at all - `CommandAvailability`'s gate refuses it above dispatch before any confirmation could ever
+be asked. Every "mutating an attached session" scenario is therefore proved against `/delete`/
+`/update` instead, both SPI-only commands that genuinely reach an attachment; `/drop` is exercised
+only for "one question, not two," against a local session's own `DECLARE`. The acceptance suite is
+`confirm-a-mutation.feature`.

@@ -8,8 +8,8 @@ authority, not this file.
 | Document | Authority |
 | --- | --- |
 | [`docs/constitution.adoc`](docs/constitution.adoc) | **How** work is done. 17 binding principles, a compliance checklist, and the amendment procedure. |
-| [`docs/stories/index.adoc`](docs/stories/index.adoc) | **What** the shell does. Stories `US-01`–`US-55` and `US-71` with Gherkin acceptance criteria (`US-56`–`US-70` live on the unmerged branch `t-6-dropped-us-56-accepted`), plus open technical questions in Appendix C. |
-| [`docs/solution-design.adoc`](docs/solution-design.adoc) | **How** it is built. Components, decisions `D-1`–`D-27` and `D-34` (`D-28`–`D-33` are on that same branch), and — most importantly — the constraints `C-1`–`C-26` that the Drools engine imposes and that were established by running it. |
+| [`docs/stories/index.adoc`](docs/stories/index.adoc) | **What** the shell does. Stories `US-01`–`US-56` with Gherkin acceptance criteria, plus open technical questions in Appendix C. |
+| [`docs/solution-design.adoc`](docs/solution-design.adoc) | **How** it is built. Components, decisions `D-1`–`D-24`, and — most importantly — the constraints `C-1`–`C-26` that the Drools engine imposes and that were established by running it. |
 
 The constitution binds human and AI authors equally. Reporting a change as done asserts
 that its compliance checklist (Part II) is satisfied.
@@ -123,6 +123,27 @@ M16 never moved behind the SPI — doing so would have meant moving `Shell`'s en
 snippet-submission pipeline too, which the plan named out of scope in its own words ("Not a
 rewrite of the engine"). `docs/tasks/M16/` may be deleted now that its lasting content is folded
 into `D-25` and into `ImportGuardTest`'s own module-scoped successor in `drlshell-cli`.
+
+**M19** turned `US-56` into shipped code, against the nine-task plan in `docs/tasks/M19/us-56.adoc`
+— `solution-design.adoc`'s own `D-28` is the authority for what shipped, and `docs/tasks/M19/` may
+be deleted now that its lasting content is folded there. `/delete`, `/update` and `/drop` all ask
+before they change a session under the standing `ask` policy (`none`/`local`/`remote`/`all`,
+defaulting `remote` — the value under which no shell before `1.2.0` could have begun asking, since
+none could attach to anything) — reachable as `--ask[=<value>]` at startup or `/set ask <value>`
+mid-session — or skip the question outright on `--force`, the identical per-command flag `D-21`
+already defined. One collaborator, `ConfirmationGate.shouldAsk` (in the `command` package beside
+`CommandAvailability`), is the only place that decides; no command reads the policy itself.
+`/drop`'s own reason to ask (a `DECLARE`'s live facts) composes with the policy rather than being
+replaced by it — one question, not two, since `--ask=none`/`--force` both skip everything a
+command would otherwise have asked, and every other policy value still asks when either says to.
+`Outcome.ConfirmationRequired` now implements `Outcome.SessionAttributable`, reusing `US-43`'s own
+attribution seam in `SessionRouter` unchanged, so a confirmation names which session is asking
+once more than one is live, without `Shell` learning its own identity (`D-1`). **`/drop` can never
+be asked about on an attached session at all** — it declares `needsLocalContent()` (`D-27`), so
+`CommandAvailability`'s gate refuses it above dispatch before any confirmation could be reached —
+which is why the acceptance suite (`confirm-a-mutation.feature`) proves every "attached session
+asks" scenario through `/delete`/`/update` instead, a deliberate, named deviation from the story's
+own generic wording, not a gap.
 
 **M18** turned `US-42`/`US-43` into shipped code, against the twelve-task plan in
 `docs/tasks/M18/us-42-us-43.adoc` — `solution-design.adoc`'s own `D-27` is the authority for what

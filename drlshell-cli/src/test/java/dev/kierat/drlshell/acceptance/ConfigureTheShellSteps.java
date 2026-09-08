@@ -30,7 +30,8 @@ public class ConfigureTheShellSteps {
         assertThat(fixture.lastOutcome()).isEqualTo(new Outcome.SettingsListed(List.of(
                 new Outcome.SettingRow("table.max-width", "80", "80"),
                 new Outcome.SettingRow("package", "rules", "rules"),
-                new Outcome.SettingRow("fire.stack-trace", "false", "false"))));
+                new Outcome.SettingRow("fire.stack-trace", "false", "false"),
+                new Outcome.SettingRow("ask", "remote", "remote"))));
     }
 
     @Then("the setting takes effect immediately and is confirmed")
@@ -44,7 +45,8 @@ public class ConfigureTheShellSteps {
         assertThat(fixture.lastOutcome()).isEqualTo(new Outcome.SettingsListed(List.of(
                 new Outcome.SettingRow("table.max-width", "120", "80"),
                 new Outcome.SettingRow("package", "rules", "rules"),
-                new Outcome.SettingRow("fire.stack-trace", "false", "false"))));
+                new Outcome.SettingRow("fire.stack-trace", "false", "false"),
+                new Outcome.SettingRow("ask", "remote", "remote"))));
     }
 
     @Given("a shell setting has been changed and a global has been assigned")
@@ -65,7 +67,8 @@ public class ConfigureTheShellSteps {
         assertThat(fixture.lastOutcome()).isEqualTo(new Outcome.SettingsListed(List.of(
                 new Outcome.SettingRow("table.max-width", "120", "80"),
                 new Outcome.SettingRow("package", "rules", "rules"),
-                new Outcome.SettingRow("fire.stack-trace", "false", "false"))));
+                new Outcome.SettingRow("fire.stack-trace", "false", "false"),
+                new Outcome.SettingRow("ask", "remote", "remote"))));
     }
 
     @Then("the global is gone with the rest of the rule base")
@@ -82,7 +85,7 @@ public class ConfigureTheShellSteps {
     @Then("an error lists the settings that do")
     public void anErrorListsTheSettingsThatDo() {
         assertThat(fixture.lastOutcome()).isEqualTo(new Outcome.UnknownSetting("bogus",
-                List.of("table.max-width", "package", "fire.stack-trace")));
+                List.of("table.max-width", "package", "fire.stack-trace", "ask")));
 
         // The story's own "an error", never suppressed by --quiet - UnknownCommand's own
         // treatment, checked directly against TextRenderer since ShellFixture never renders.

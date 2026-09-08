@@ -18,8 +18,8 @@ import dev.kierat.drlshell.spi.FactSnapshot;
 import dev.kierat.drlshell.spi.Primitive;
 
 /**
- * {@code /delete $N [$M ...] | <pattern> | --all [<pattern>]}: the one command that removes an
- * entry from the fact-handle registry rather than only ever adding one.
+ * {@code /delete [--force] $N [$M ...] | <pattern> | --all [<pattern>]}: the one command that
+ * removes an entry from the fact-handle registry rather than only ever adding one.
  *
  * <p>A multi-id delete resolves every token first, read-only, and retracts nothing until every
  * one resolves: one unknown handle among several rejects the whole command and retracts none of
@@ -32,8 +32,14 @@ import dev.kierat.drlshell.spi.Primitive;
  * command and lists the matching ids.
  *
  * <p>Each fact's fields are read <em>before</em> the delete: a handle's object cannot be read
- * back once retracted. {@code --all}, alone or scoped to a pattern, reports only the count, and
+ * back once retracted - which is also what {@code US-56}'s own confirmation shows, before
+ * anything is committed. {@code --all}, alone or scoped to a pattern, reports only the count, and
  * never touches a definition.
+ *
+ * <p><b>{@code US-56}'s {@code d-ask-where}:</b> every branch reads what it is about to retract,
+ * then asks {@link ConfirmationGate#shouldAsk} - never the policy itself - whether to run now or
+ * park the read-only preview behind a confirmation. {@code /delete} has no reason of its own to
+ * ask beyond the standing policy, unlike {@code /drop}'s live facts.
  *
  * <p>Bare {@code --all} keeps reading {@link FactHandleRegistry} directly rather than through
  * {@link Engine#facts}: it releases <em>every</em> id, dead or alive, so a stale mapping never
@@ -51,12 +57,19 @@ final class DeleteCommand implements ShellCommand {
     // PatternAddress.resolve, which takes the RuleBase itself and resolves its session inline.
     private final Supplier<RuleBase> ruleBaseSupplier;
     private final Supplier<RuleBase.Preamble> preambleSupplier;
+    // US-56: the one decision point (ConfirmationGate) reads these two, never Settings directly.
+    private final Supplier<Boolean> hasLocalContent;
+    private final Supplier<String> askPolicy;
+    private final java.util.function.Consumer<Supplier<Outcome>> requestConfirmation;
 
     DeleteCommand(Shell shell) {
         this.engine = shell.engine();
         this.factHandleRegistry = shell.factHandleRegistry();
         this.ruleBaseSupplier = shell::ruleBase;
         this.preambleSupplier = shell::rulePreamble;
+        this.hasLocalContent = shell::hasLocalContent;
+        this.askPolicy = shell::askPolicy;
+        this.requestConfirmation = shell::requestConfirmation;
     }
 
     @Override
@@ -66,7 +79,7 @@ final class DeleteCommand implements ShellCommand {
 
     @Override
     public String syntax() {
-        return "/delete <$id> [<$id> ...] | <pattern> | --all [<pattern>]";
+        return "/delete [--force] <$id> [<$id> ...] | <pattern> | --all [<pattern>]";
     }
 
     @Override
@@ -91,16 +104,18 @@ final class DeleteCommand implements ShellCommand {
 
     @Override
     public Outcome execute(String arguments) {
-        String trimmed = arguments.strip();
+        ForceFlag.Stripped stripped = ForceFlag.strip(arguments.strip());
+        String trimmed = stripped.remaining();
+        boolean force = stripped.forced();
         if (trimmed.isEmpty()) {
             return new Outcome.NoOp("/delete requires at least one handle id, a pattern, or --all");
         }
         if (trimmed.startsWith("--all")) {
             String rest = trimmed.substring("--all".length()).strip();
-            return rest.isEmpty() ? deleteAll() : deleteByPattern(rest, true);
+            return rest.isEmpty() ? deleteAll(force) : deleteByPattern(rest, true, force);
         }
         if (trimmed.contains("(")) {
-            return deleteByPattern(trimmed, false);
+            return deleteByPattern(trimmed, false, force);
         }
 
         List<String> tokens = new ArrayList<>(new LinkedHashSet<>(List.of(trimmed.split("\\s+"))));
@@ -124,11 +139,13 @@ final class DeleteCommand implements ShellCommand {
                     + String.join(", ", unresolved), trimmed);
         }
 
-        List<Outcome.Retracted> retracted = snapshots.stream().map(this::retractOne).toList();
-        return retracted.size() == 1 ? retracted.getFirst() : new Outcome.RetractedMany(retracted);
+        return maybeAsk(force, rowsOf(snapshots), () -> {
+            List<Outcome.Retracted> retracted = snapshots.stream().map(this::retractOne).toList();
+            return retracted.size() == 1 ? retracted.getFirst() : new Outcome.RetractedMany(retracted);
+        });
     }
 
-    private Outcome deleteByPattern(String pattern, boolean all) {
+    private Outcome deleteByPattern(String pattern, boolean all, boolean force) {
         PatternAddress.Resolution resolution = PatternAddress.resolve(ruleBaseSupplier.get(),
                 preambleSupplier, factHandleRegistry, pattern, all,
                 "/delete's argument");
@@ -137,9 +154,19 @@ final class DeleteCommand implements ShellCommand {
             case PatternAddress.Resolution.Ambiguous(var matchingIds) ->
                     FactAddressing.ambiguous(pattern, matchingIds);
             case PatternAddress.Resolution.Invalid(var message) -> FactAddressing.invalid(message, pattern);
-            case PatternAddress.Resolution.Resolved(var entries) ->
-                    all ? retractAllOf(entries) : retractOne(snapshotOf(entries.getFirst().id()));
+            case PatternAddress.Resolution.Resolved(var entries) -> all
+                    ? confirmRetractAllOf(entries, force)
+                    : confirmRetractOne(snapshotOf(entries.getFirst().id()), force);
         };
+    }
+
+    private Outcome confirmRetractOne(FactSnapshot snapshot, boolean force) {
+        return maybeAsk(force, List.of(rowOf(snapshot)), () -> retractOne(snapshot));
+    }
+
+    private Outcome confirmRetractAllOf(List<FactHandleRegistry.Entry> entries, boolean force) {
+        List<FactSnapshot> snapshots = entries.stream().map(e -> snapshotOf(e.id())).toList();
+        return maybeAsk(force, rowsOf(snapshots), () -> retractAllOf(entries));
     }
 
     private FactSnapshot snapshotOf(int id) {
@@ -151,11 +178,8 @@ final class DeleteCommand implements ShellCommand {
     }
 
     private Outcome.Retracted retractOne(FactSnapshot snapshot) {
-        List<Outcome.FieldValue> fields = snapshot.fields().stream()
-                .map(field -> new Outcome.FieldValue(field.name(), field.renderedValue()))
-                .toList();
         engine.delete(snapshot.ref());
-        return new Outcome.Retracted(snapshot.ref().id(), snapshot.typeName(), fields);
+        return new Outcome.Retracted(snapshot.ref().id(), snapshot.typeName(), fieldsOf(snapshot));
     }
 
     /**
@@ -187,8 +211,18 @@ final class DeleteCommand implements ShellCommand {
      *
      * <p>Every id is released either way: an entry whose fact is already gone has nothing left
      * to name, so keeping it would only preserve the trap the liveness check exists to catch.
+     *
+     * <p>{@code US-56}: the registry is reconciled once, read-only, before the question is even
+     * asked, so the preview names what is actually live - the mutation itself (another
+     * reconcile, then {@code releaseAll}/session deletes) happens only in the deferred commit.
      */
-    private Outcome deleteAll() {
+    private Outcome deleteAll(boolean force) {
+        factHandleRegistry.reconcile(ruleBaseSupplier.get().session().getFactHandles());
+        List<Outcome.FactRow> rows = liveRowsOf(factHandleRegistry.entries());
+        return maybeAsk(force, rows, this::commitDeleteAll);
+    }
+
+    private Outcome commitDeleteAll() {
         factHandleRegistry.reconcile(ruleBaseSupplier.get().session().getFactHandles());
         List<FactHandleRegistry.Entry> entries = factHandleRegistry.releaseAll();
         int retracted = 0;
@@ -199,6 +233,49 @@ final class DeleteCommand implements ShellCommand {
             }
         }
         return new Outcome.AllRetracted(retracted);
+    }
+
+    private List<Outcome.FactRow> liveRowsOf(List<FactHandleRegistry.Entry> entries) {
+        List<Outcome.FactRow> rows = new ArrayList<>();
+        for (FactHandleRegistry.Entry entry : entries) {
+            long generation = factHandleRegistry.generationOf("$" + entry.id())
+                    .orElse(engine.engineGeneration().orElse(0));
+            engine.fact(new FactRef(entry.id(), generation)).ifPresent(snapshot -> rows.add(rowOf(snapshot)));
+        }
+        return rows;
+    }
+
+    /**
+     * {@code US-56}'s {@code d-ask-where}: {@code /delete} has no reason of its own to ask - only
+     * the standing policy can - so {@code ownReason} is always {@code false} here, unlike
+     * {@code DropCommand}'s live-facts case.
+     */
+    private Outcome maybeAsk(boolean force, List<Outcome.FactRow> rows, Supplier<Outcome> commit) {
+        boolean ask = ConfirmationGate.shouldAsk(
+                ConfirmationGate.parse(askPolicy.get()), hasLocalContent.get(), force, false);
+        if (!ask) {
+            return commit.get();
+        }
+        requestConfirmation.accept(commit);
+        return new Outcome.ConfirmationRequired(deleteAction(rows.size()), rows);
+    }
+
+    private static String deleteAction(int count) {
+        return "delete " + count + " fact" + (count == 1 ? "" : "s");
+    }
+
+    private static List<Outcome.FactRow> rowsOf(List<FactSnapshot> snapshots) {
+        return snapshots.stream().map(DeleteCommand::rowOf).toList();
+    }
+
+    private static Outcome.FactRow rowOf(FactSnapshot snapshot) {
+        return new Outcome.FactRow(snapshot.ref().id(), snapshot.typeName(), fieldsOf(snapshot));
+    }
+
+    private static List<Outcome.FieldValue> fieldsOf(FactSnapshot snapshot) {
+        return snapshot.fields().stream()
+                .map(field -> new Outcome.FieldValue(field.name(), field.renderedValue()))
+                .toList();
     }
 
     private static Optional<Integer> parseHandleId(String token) {

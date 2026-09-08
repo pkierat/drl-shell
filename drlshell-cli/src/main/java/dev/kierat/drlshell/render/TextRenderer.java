@@ -622,12 +622,18 @@ public final class TextRenderer {
     }
 
     /**
-     * {@code /drop}: the action being confirmed, then each fact that will be retracted in the
-     * same notation {@link #factLiteral} always uses, then a fixed trailer. Never suppressed
-     * by {@code --quiet}: a question, not a confirmation of a mutation that already happened.
+     * {@code /drop}, {@code /delete} or {@code /update}: the action being confirmed - naming
+     * which session it addresses once {@code US-56}'s own attribution has filled that in, the
+     * identical no-op-until-more-than-one-session-is-live gate {@link #commandUnavailable}
+     * already uses - then each fact the mutation affects in the same notation {@link
+     * #factLiteral} always uses, then a fixed trailer. Never suppressed by {@code --quiet}: a
+     * question, not a confirmation of a mutation that already happened.
      */
     private static String confirmationRequired(Outcome.ConfirmationRequired confirmation) {
-        StringBuilder text = new StringBuilder(confirmation.action()).append('\n');
+        StringBuilder text = new StringBuilder(confirmation.action());
+        confirmation.sessionAlias().or(() -> confirmation.session().map(Object::toString))
+                .ifPresent(name -> text.append(" (session ").append(name).append(')'));
+        text.append('\n');
         for (Outcome.FactRow row : confirmation.factsToRetract()) {
             text.append("  $").append(row.handleId()).append("  ")
                     .append(factLiteral(row.typeName(), row.fields())).append('\n');
@@ -713,8 +719,18 @@ public final class TextRenderer {
         return "Could not open " + refused.path() + ": " + refused.reason();
     }
 
+    /**
+     * {@code US-56}'s {@code d-script}: names both ways out of a policy-driven confirmation a
+     * script hit - {@code --force} on the command, or {@code --ask=none} for the whole run -
+     * since a script author needs the answer in the message, not in the manual. A non-policy
+     * confirmation ({@code /save}'s own overwrite question) names only {@code --force}, the one
+     * way out it actually has.
+     */
     private static String nonInteractiveConfirmationRefused(Outcome.NonInteractiveConfirmationRefused refused) {
-        return refused.question() + " needs confirmation, but no interactive session is available. Not run.";
+        String waysOut = refused.policyDriven()
+                ? " Use --force on the command, or --ask=none for the run, to answer without asking."
+                : " Use --force on the command to answer without asking.";
+        return refused.question() + " needs confirmation, but no interactive session is available. Not run." + waysOut;
     }
 
     /** {@code import ...}: {@code Imported com.acme.pricing.Order}. */

@@ -93,6 +93,11 @@ public final class DrlShell implements Callable<Integer> {
             description = "Suppress per-command confirmations.")
     private boolean quiet;
 
+    @Option(names = "--ask", paramLabel = "<policy>", arity = "0..1", fallbackValue = "all",
+            description = "US-56: confirm a mutation on a none|local|remote|all session before it runs "
+                    + "(defaults to remote; bare --ask means all).")
+    private String askOption;
+
     @Option(names = "--format", paramLabel = "<format>", defaultValue = "text",
             description = "Output format: text (default) or json, for downstream tooling.")
     private String formatOption;
@@ -119,6 +124,16 @@ public final class DrlShell implements Callable<Integer> {
         };
         if (format == null) {
             System.err.println("--format must be 'text' or 'json', not '" + formatOption + "'");
+            return 2;
+        }
+
+        // The identical "cheapest possible startup validation" discipline --format's own check
+        // just above uses - Settings.ASK_VALUES is the one source of the four recognised names,
+        // read here rather than duplicated, so this message and /set ask's own refusal can never
+        // name a different set of values.
+        if (askOption != null && !Settings.ASK_VALUES.contains(askOption)) {
+            System.err.println("--ask must be one of " + String.join(", ", Settings.ASK_VALUES)
+                    + ", not '" + askOption + "'");
             return 2;
         }
 
@@ -185,6 +200,13 @@ public final class DrlShell implements Callable<Integer> {
             // for a script with no unterminated definition in it at all. Shell-wide (T-1), so it
             // reaches every session a startup-composed script goes on to create too.
             shell.disableConfirmations();
+            // Applied before any script line or startup option runs (US-56's own d-policy) -
+            // already validated above, so this always succeeds; changeSetting is called directly
+            // rather than routed through /set, since only one session exists yet and this is
+            // shell-wide state (Settings) regardless of which session happens to be current.
+            if (askOption != null) {
+                shell.changeSetting(Settings.ASK, askOption);
+            }
             Optional<Integer> startupFailure = applyStartupOptions(router);
             if (startupFailure.isPresent()) {
                 return startupFailure.get();

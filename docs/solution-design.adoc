@@ -4046,6 +4046,81 @@ and what distinguishes a closed attachment from a merely dropped connection (`X4
 close` already releases via `Shell.close()`/`Engine.close()` uniformly; nothing in this milestone
 needed the distinction). None of the four blocks `US-42`/`US-43`'s own acceptance.
 
+=== D-28 A mutation asks through one policy-reading gate; `--force` and `--ask` are never the same thing
+
+*Built by M19's own nine-task plan (`docs/tasks/M19/us-56.adoc`), turning `US-56` into shipped
+code.* Almost every mechanism it needed already existed - the confirmation pause
+(`Shell.requestConfirmation`/`continueConfirmation`), the non-interactive refusal
+(`Shell.refuseIfNonInteractiveConfirmation`), `/drop`'s own `--force`, and `SessionRouter`'s
+attribution seam (`Outcome.SessionAttributable`) - so this decision is mostly about where the four
+new pieces attach, not about inventing new machinery.
+
+*`ask` is a `Settings` key with an enumerated value, the first of its kind.* `Settings.ValueType`
+gained `ENUM`, backed by a second map (`name -> allowed values`) alongside the existing
+`type`/`default`/`current` ones - `INT`/`STRING`/`BOOLEAN` needed no such thing, since each already
+had exactly one way to be invalid. `ask` defaults `"remote"` and accepts `none`/`local`/`remote`/
+`all`, refusing anything else by naming all four - the identical wording `--ask`'s own startup
+validation reuses from `Settings.ASK_VALUES`, never a second, independently typed list. Reachable
+two ways: `/set ask <value>` mid-session (through the existing `SetCommand`, unmodified), and
+`--ask[=<value>]` at startup (`DrlShell`, `arity="0..1"`, bare `--ask` falling back to `"all"`
+via picocli's own `fallbackValue`) - applied once, directly through `Shell.changeSetting`, before
+`--classpath`/`--drl`/`--connect` compose anything. Neither is a sixth `ShellContext` field:
+`Settings` is already shell-wide (`Q-19`), so one policy governs every session a registry holds,
+local or attached, exactly as intended.
+
+*`ConfirmationGate.shouldAsk`, in the `command` package beside `CommandAvailability`, is the one
+place "run it, or ask first?" is decided.* Four inputs - the policy, `Shell.hasLocalContent()`,
+whether `--force` was given, and whether the caller has its own independent reason (`/drop`'s live
+facts) - one boolean answer. `--force` and `policy == NONE` both short-circuit to "never ask,"
+checked before the caller's own reason, which is what makes `--ask=none` behave exactly like
+`--force` everywhere, including composed with `/drop`'s own trigger, rather than merely at the
+policy's own layer. `/delete`, `/update` and `/drop` each call it and branch on the answer; none of
+them parses a policy value or reads `Settings` - `ConfirmationGate.parse(String)` is the one
+translation from a validated setting value to the `Policy` enum.
+
+*`ForceFlag.strip`, beside it, is the one `--force` implementation four commands now share.*
+`/drop` and `/classpath remove` moved onto it from their own independent parses; `/delete` and
+`/update` gained the flag through it rather than a third and fourth copy. Strips a leading
+(`--force <rest>`) or trailing (`<rest> --force`) token before anything decides what kind of
+argument the remainder is - `--force` embedded in a pattern's own quoted text is never touched,
+since neither position matches a value that merely contains the substring.
+
+*`/delete` and `/update` both read-before-they-ask, exactly as `/drop` and `/classpath remove`
+already did.* Every branch (an explicit `$N` list, a resolved pattern, `--all`) builds the
+`Outcome.FactRow`s a mutation would produce, or reads the current value a replace would overwrite,
+*before* deciding whether to ask - the read is what the confirmation shows, and it is also exactly
+what the deferred commit closure (`Shell.requestConfirmation`) re-reads and applies if the answer
+is "yes." Neither command has a reason of its own to ask (unlike `/drop`'s live facts), so their
+own call passes `ownReason = false` always - only the standing policy can ask on their behalf.
+Bare `/delete --all` previews from a read-only pass over `FactHandleRegistry.entries()` before the
+deferred commit reconciles and releases for real, which is what keeps the preview from mutating
+the registry itself.
+
+*`d-name`: `Outcome.ConfirmationRequired` implements `SessionAttributable`, reusing `US-43`'s own
+seam rather than inventing a second one.* `SessionRouter`'s existing `attributeSession` - an
+`instanceof SessionAttributable` check, already generic over `CommandUnavailable` - attributes it
+identically, so no change was needed in `SessionRouter` itself, only in the outcome's own shape.
+`TextRenderer.confirmationRequired` prints `sessionAlias().or(() -> session().map(...))` the same
+way `commandUnavailable` already does; a one-session shell attributes nothing, so its rendering is
+byte-identical to what `1.1.0` never had to word at all.
+
+*A deliberate, named deviation from the story's own "delete, update or drop" wording:* `/drop`
+declares `needsLocalContent() = true` unconditionally (`D-27`), so `CommandAvailability`'s gate
+refuses it above dispatch on every attached session before any confirmation could be asked -
+dropping a definition on an engine this shell does not own is not merely unconfirmed, it is
+unreachable. The acceptance suite (`confirm-a-mutation.feature`) therefore mutates through
+`/delete`/`/update`, both SPI-only commands that genuinely reach an attachment, for every
+"attached" scenario; `/drop` appears only in "one question, not two," which is inherently about a
+local `DECLARE`'s own live facts. This is not a gap `US-56` leaves open - it is `D-27`'s own
+boundary, unchanged by this milestone, restated here because the story's prose does not
+distinguish it.
+
+*Non-interactive wording names both ways out, but only where both exist.*
+`Outcome.NonInteractiveConfirmationRefused` gained a second component, `policyDriven` - `true`
+exactly for a refused `ConfirmationRequired`, `false` for `/save`'s own `OverwriteConfirmationRequired`
+(which `--ask` has nothing to say about, being `--force`-only). `TextRenderer` names `--ask=none`
+alongside `--force` only in the first case - a script author hitting the refusal learns both exits
+from the message itself, never a wording that dangles a knob that would not have helped.
 [#d34]
 === D-34 The Maven plugin forks the shaded jar and never compiles against the shell
 

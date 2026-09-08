@@ -133,20 +133,11 @@ public final class ClasspathCommand implements ShellCommand {
                 + "expected nothing, 'add <path>', or 'remove <path> [--force]'");
     }
 
-    /**
-     * The same {@code --force} parse {@code DropCommand} performs, in both the positions its own
-     * advertised syntax allows.
-     */
+    /** {@code US-56}'s {@code d-force}: the one {@code --force} implementation every command that takes it shares. */
     private Outcome remove(String rawArguments) {
-        String trimmed = rawArguments;
-        boolean force = false;
-        if (trimmed.startsWith("--force")) {
-            force = true;
-            trimmed = trimmed.substring("--force".length()).strip();
-        } else if (trimmed.endsWith(" --force")) {
-            force = true;
-            trimmed = trimmed.substring(0, trimmed.length() - " --force".length()).strip();
-        }
+        ForceFlag.Stripped stripped = ForceFlag.strip(rawArguments);
+        String trimmed = stripped.remaining();
+        boolean force = stripped.forced();
         if (trimmed.isEmpty()) {
             return new Outcome.NoOp("/classpath remove needs a path - /classpath remove ./target/classes");
         }

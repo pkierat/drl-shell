@@ -45,6 +45,9 @@ final class DropCommand implements ShellCommand {
     // dependency check, because a rule depends on the copy of the declaration embedded in its
     // own preamble rather than on the global's resource.
     private final Function<Snippet, Outcome> dropGlobal;
+    // US-56: the one decision point (ConfirmationGate) reads these two, never Settings directly.
+    private final Supplier<Boolean> hasLocalContent;
+    private final Supplier<String> askPolicy;
 
     DropCommand(Shell shell) {
         this.snippetStore = shell.snippetStore();
@@ -53,6 +56,8 @@ final class DropCommand implements ShellCommand {
         this.retractByIds = shell::retractByIds;
         this.requestConfirmation = shell::requestConfirmation;
         this.dropGlobal = shell::dropGlobal;
+        this.hasLocalContent = shell::hasLocalContent;
+        this.askPolicy = shell::askPolicy;
     }
 
     @Override
@@ -87,15 +92,9 @@ final class DropCommand implements ShellCommand {
 
     @Override
     public Outcome execute(String arguments) {
-        String trimmed = arguments.strip();
-        boolean force = false;
-        if (trimmed.equals("--force")) {
-            force = true;
-            trimmed = "";
-        } else if (trimmed.endsWith(" --force")) {
-            force = true;
-            trimmed = trimmed.substring(0, trimmed.length() - " --force".length()).strip();
-        }
+        ForceFlag.Stripped stripped = ForceFlag.strip(arguments.strip());
+        String trimmed = stripped.remaining();
+        boolean force = stripped.forced();
 
         if (trimmed.isEmpty()) {
             return new Outcome.NoOp("/drop requires a snippet id or <kind> <name>");
@@ -111,16 +110,29 @@ final class DropCommand implements ShellCommand {
             return dropGlobal.apply(snippet);
         }
         if (snippet.kind() != SnippetKind.DECLARE) {
-            return finishDrop(snippet, List.of());
+            return askThenDrop(snippet, List.of(), force,
+                    "drop " + snippet.kind().label() + " \"" + snippet.definedName() + "\"");
         }
 
         List<Outcome.FactRow> rows = factsOfType.apply(snippet.definedName());
-        if (rows.isEmpty() || force) {
+        return askThenDrop(snippet, rows, force, "drop type \"" + snippet.definedName() + "\"");
+    }
+
+    /**
+     * {@code US-56}'s {@code d-ask-where}: {@code /drop} composes its own reason to ask (live
+     * facts a {@code DECLARE} removal would retract) with the standing policy, through the one
+     * decision point every mutating command calls - it never reads the policy itself. A rule,
+     * query, function or import removal has no facts of its own, so its own reason is always
+     * {@code false}; only the policy can still ask about it.
+     */
+    private Outcome askThenDrop(Snippet snippet, List<Outcome.FactRow> rows, boolean force, String action) {
+        boolean ownReason = !rows.isEmpty();
+        if (!ConfirmationGate.shouldAsk(ConfirmationGate.parse(askPolicy.get()), hasLocalContent.get(),
+                force, ownReason)) {
             return finishDrop(snippet, rows);
         }
-
         requestConfirmation.accept(() -> finishDrop(snippet, rows));
-        return new Outcome.ConfirmationRequired("drop type \"" + snippet.definedName() + "\"", rows);
+        return new Outcome.ConfirmationRequired(action, rows);
     }
 
     private Optional<Snippet> resolve(String spec) {

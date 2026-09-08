@@ -809,6 +809,17 @@ public final class Shell implements AutoCloseable {
         return context.settings().stackTraceOnRequest();
     }
 
+    /**
+     * {@code US-56}'s standing confirmation policy, read fresh on every call - the same
+     * "read through, never capture" discipline {@link #tableMaxWidth} already establishes, so a
+     * {@code /set ask} typed mid-session reaches the very next mutating command. {@code
+     * ConfirmationGate} is the one place this raw value becomes a {@code Policy}; nothing else
+     * parses it.
+     */
+    public String askPolicy() {
+        return context.settings().askPolicy();
+    }
+
     /** {@code /set} with no argument: every shell setting, current value and default. */
     public Outcome listSettings() {
         Settings settings = context.settings();
@@ -1107,7 +1118,11 @@ public final class Shell implements AutoCloseable {
             case Outcome.OverwriteConfirmationRequired(var path) -> "overwrite " + path;
             default -> "this action";
         };
-        return new Outcome.NonInteractiveConfirmationRefused(question);
+        // US-56's d-script: only a ConfirmationRequired is governed by the ask policy - /save's
+        // own OverwriteConfirmationRequired takes --force alone, so --ask=none is not a second
+        // way out for it and must not be named as though it were.
+        boolean policyDriven = outcome instanceof Outcome.ConfirmationRequired;
+        return new Outcome.NonInteractiveConfirmationRefused(question, policyDriven);
     }
 
     /** The token right after the leading {@code /}, up to the first space - {@code CommandRegistry}'s key. */

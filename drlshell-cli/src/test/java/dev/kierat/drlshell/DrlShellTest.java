@@ -2,7 +2,12 @@ package dev.kierat.drlshell;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.PrintStream;
+import java.lang.reflect.Field;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -18,6 +23,8 @@ import org.jline.terminal.TerminalBuilder;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+
+import picocli.CommandLine;
 
 import dev.kierat.drlshell.render.TextRenderer;
 
@@ -78,6 +85,50 @@ class DrlShellTest {
     @DisplayName("the engine version is resolvable from the packaged kie-api")
     void droolsVersionIsResolvable() {
         assertThat(DrlShell.droolsVersion()).isNotEqualTo("unknown").startsWith("10.");
+    }
+
+    @Test
+    @DisplayName("US-56 T-2: bare --ask falls back to 'all'")
+    void bareAskFallsBackToAll() throws Exception {
+        assertThat(askOptionField("--ask")).isEqualTo("all");
+    }
+
+    @Test
+    @DisplayName("US-56 T-2: --ask=local sets 'local'")
+    void askEqualsLocalSetsLocal() throws Exception {
+        assertThat(askOptionField("--ask=local")).isEqualTo("local");
+    }
+
+    @Test
+    @DisplayName("US-56 T-2: --ask=rubbish exits non-zero naming the four recognised values, "
+            + "from the same source as /set ask's own refusal")
+    void askEqualsRubbishExitsNonZeroNamingTheFour() throws IOException {
+        Path script = tempDir.resolve("empty.txt");
+        Files.writeString(script, "");
+
+        ByteArrayOutputStream captured = new ByteArrayOutputStream();
+        PrintStream originalErr = System.err;
+        int exitCode;
+        try {
+            System.setErr(new PrintStream(captured, true, StandardCharsets.UTF_8));
+            exitCode = new CommandLine(new DrlShell())
+                    .execute("-f", script.toString(), "--ask=rubbish");
+        } finally {
+            System.setErr(originalErr);
+        }
+
+        assertThat(exitCode).isNotZero();
+        String message = captured.toString(StandardCharsets.UTF_8);
+        assertThat(message).contains("none").contains("local").contains("remote").contains("all");
+    }
+
+    /** Parses {@code args} and reads the private {@code askOption} field - no terminal needed. */
+    private static String askOptionField(String... args) throws Exception {
+        DrlShell shell = new DrlShell();
+        new CommandLine(shell).parseArgs(args);
+        Field field = DrlShell.class.getDeclaredField("askOption");
+        field.setAccessible(true);
+        return (String) field.get(shell);
     }
 
     @Test

@@ -647,16 +647,34 @@ public sealed interface Outcome {
     enum TypeOrigin { DECLARED, IMPORTED }
 
     /**
-     * {@code /drop}: asks whether to proceed - a type's live facts would otherwise be
-     * silently affected. {@code factsToRetract} is never empty when this is constructed;
-     * confirmation is only ever asked when there is something to warn about. Carries no
-     * callback - the deferred action lives in {@code Shell}'s own {@code pendingConfirmation}
-     * field, resolved by the next call to {@code Shell.execute}, never part of this record, so
-     * this stays ordinary, comparable data.
+     * A mutating command ({@code /drop}, and since {@code US-56}, {@code /delete}/{@code
+     * /update}) asks whether to proceed - either because the command has its own reason to
+     * (a type's live facts a {@code /drop} would retract), or because {@code ConfirmationGate}
+     * says the standing {@code ask} policy requires it for this session. {@code factsToRetract}
+     * is never empty when this is constructed - the facts or values the mutation is about to
+     * affect, whichever command built it. Carries no callback - the deferred action lives in
+     * {@code Shell}'s own {@code pendingConfirmation} field, resolved by the next call to
+     * {@link Shell#execute}, never part of this record, so this stays ordinary, comparable data.
+     *
+     * <p>{@code US-56}'s {@code d-name}: implements {@link SessionAttributable} so {@code
+     * SessionRouter} can name which session is asking, exactly as it already does for {@link
+     * CommandUnavailable} - {@code Shell} still does not know its own name ({@code D-1}).
+     * {@code session}/{@code sessionAlias} are empty until attributed, which is a no-op in a
+     * one-session shell (the identical gate {@link CommandUnavailable} already uses).
      */
-    record ConfirmationRequired(String action, List<FactRow> factsToRetract) implements Outcome {
+    record ConfirmationRequired(String action, List<FactRow> factsToRetract,
+            Optional<SessionId> session, Optional<String> sessionAlias) implements SessionAttributable {
         public ConfirmationRequired {
             factsToRetract = List.copyOf(factsToRetract);
+        }
+
+        /** The un-attributed form every confirming command builds - {@code SessionRouter} attributes it later. */
+        public ConfirmationRequired(String action, List<FactRow> factsToRetract) {
+            this(action, factsToRetract, Optional.empty(), Optional.empty());
+        }
+
+        @Override public ConfirmationRequired withSession(SessionId session, Optional<String> alias) {
+            return new ConfirmationRequired(action, factsToRetract, Optional.of(session), alias);
         }
     }
 
@@ -723,7 +741,20 @@ public sealed interface Outcome {
      * constructed - this type replaces that outcome, it does not wrap it, so neither command
      * needs to know non-interactive mode exists.
      */
-    record NonInteractiveConfirmationRefused(String question) implements Outcome {
+    /**
+     * {@code US-56}'s {@code d-script}: {@code policyDriven} is {@code true} exactly when the
+     * refused question came from {@link ConfirmationRequired} (a {@code /delete}/{@code /update}/
+     * {@code /drop} mutation, governed by the {@code ask} policy) rather than {@link
+     * OverwriteConfirmationRequired} (an {@code /save} overwrite, {@code --force}-only) - it is
+     * what tells {@code TextRenderer} whether to name {@code --ask=none} as a second way out
+     * alongside {@code --force}, since the policy has nothing to say about the latter.
+     */
+    record NonInteractiveConfirmationRefused(String question, boolean policyDriven) implements Outcome {
+        /** The pre-{@code US-56} form every non-policy-driven confirmation (e.g. {@code /save}'s overwrite) still uses. */
+        public NonInteractiveConfirmationRefused(String question) {
+            this(question, false);
+        }
+
         @Override public boolean isFailure() {
             return true;
         }

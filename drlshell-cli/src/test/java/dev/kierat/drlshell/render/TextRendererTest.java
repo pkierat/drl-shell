@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import dev.kierat.drlshell.Outcome;
+import dev.kierat.drlshell.SessionId;
 import dev.kierat.drlshell.engine.SnippetId;
 import dev.kierat.drlshell.definitions.SnippetKind;
 import dev.kierat.drlshell.definitions.SnippetStatus;
@@ -1463,6 +1464,33 @@ class TextRendererTest {
 
             assertThat(TextRenderer.render(confirmation, quiet)).isPresent();
         }
+
+        @Test
+        @DisplayName("US-56 T-6: once attributed, names which session is asking")
+        void namesTheSessionOnceAttributed() {
+            Outcome.ConfirmationRequired confirmation = new Outcome.ConfirmationRequired(
+                    "drop type \"Person\"",
+                    List.of(new Outcome.FactRow(1, "Person", List.of())))
+                    .withSession(new SessionId(2), Optional.of("api"));
+
+            String rendered = TextRenderer.render(confirmation, PLAIN).orElseThrow();
+
+            assertThat(rendered).contains("api");
+        }
+
+        @Test
+        @DisplayName("US-56 T-6: with no session attributed, the rendering is byte-identical "
+                + "to what a one-session shell already produced")
+        void unattributedRenderingIsByteIdenticalToBefore() {
+            Outcome.ConfirmationRequired confirmation = new Outcome.ConfirmationRequired(
+                    "drop type \"Person\"",
+                    List.of(new Outcome.FactRow(1, "Person", List.of(new Outcome.FieldValue("name", "\"Ann\"")))));
+
+            String rendered = TextRenderer.render(confirmation, PLAIN).orElseThrow();
+
+            assertThat(rendered).isEqualTo("drop type \"Person\"\n  $1  Person(name=\"Ann\")\n"
+                    + "Type 'yes' to proceed, 'no' or /cancel to abandon it.");
+        }
     }
 
     @Nested
@@ -1643,6 +1671,28 @@ class TextRendererTest {
             TextRenderer.Options quiet = new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH);
 
             assertThat(TextRenderer.render(refused, quiet)).isPresent();
+        }
+
+        @Test
+        @DisplayName("US-56 T-7: a policy-driven refusal names both --force and --ask=none")
+        void policyDrivenRefusalNamesBothWaysOut() {
+            Outcome.NonInteractiveConfirmationRefused refused =
+                    new Outcome.NonInteractiveConfirmationRefused("delete 1 fact", true);
+
+            String rendered = TextRenderer.render(refused, PLAIN).orElseThrow();
+
+            assertThat(rendered).contains("--force").contains("--ask=none");
+        }
+
+        @Test
+        @DisplayName("US-56 T-7: a non-policy refusal (/save's overwrite) names only --force")
+        void nonPolicyRefusalNamesOnlyForce() {
+            Outcome.NonInteractiveConfirmationRefused refused =
+                    new Outcome.NonInteractiveConfirmationRefused("overwrite rules.drl");
+
+            String rendered = TextRenderer.render(refused, PLAIN).orElseThrow();
+
+            assertThat(rendered).contains("--force").doesNotContain("--ask=none");
         }
     }
 

@@ -51,6 +51,17 @@ public final class SessionRouter implements AutoCloseable {
         return registry;
     }
 
+    /**
+     * Registers {@code connector}, exactly as {@code DrlShell}'s own {@code --connector}
+     * discovery does at startup ({@code registry.context().registerConnector(connector)}) - a
+     * public seam for a caller that cannot reach {@link SessionRegistry#context()} directly
+     * because it lives outside this package, e.g. an acceptance step under {@code
+     * dev.kierat.drlshell.acceptance} that needs a {@code FakeConnector}.
+     */
+    public void registerConnector(Connector connector) {
+        registry.context().registerConnector(connector);
+    }
+
     public Optional<Outcome> execute(String line) {
         Optional<String> sessionArgs = sessionArguments(line);
         if (sessionArgs.isPresent()) {
