@@ -5,6 +5,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.Set;
 
 import com.sun.jdi.BooleanValue;
 import com.sun.jdi.IntegerValue;
@@ -22,6 +23,7 @@ import dev.kierat.drlshell.spi.FactSnapshot;
 import dev.kierat.drlshell.spi.FieldDescriptor;
 import dev.kierat.drlshell.spi.GlobalDescriptor;
 import dev.kierat.drlshell.spi.PendingActivation;
+import dev.kierat.drlshell.spi.Primitive;
 import dev.kierat.drlshell.spi.QueryDescriptor;
 import dev.kierat.drlshell.spi.RuleDescriptor;
 import dev.kierat.drlshell.spi.TypeDescriptor;
@@ -54,9 +56,26 @@ public final class JdiEngine implements Engine {
 
     private final JdiAttachment attachment;
     private final FactIdRegistry factIds = new FactIdRegistry();
+    private final Set<Primitive> declared;
+    private final Capability.Mode mode;
 
-    public JdiEngine(JdiAttachment attachment) {
+    /**
+     * {@code declared} is the connector's own business ({@code d-capability}); {@code mode} is
+     * what the connector attached under. {@code threadSafe} is not a parameter here - {@link
+     * JdiAttachment#attach} already refuses any attachment whose session reports {@code
+     * isThreadSafe()=false} before a {@link JdiAttachment} can exist at all, so it is always
+     * {@code true} for the whole life of any {@code JdiEngine} - narrowing {@link Capability}'s
+     * own third axis structurally rather than by a flag this class would have to keep in sync.
+     */
+    public JdiEngine(JdiAttachment attachment, Set<Primitive> declared, Capability.Mode mode) {
         this.attachment = attachment;
+        this.declared = Set.copyOf(declared);
+        this.mode = mode;
+    }
+
+    @Override
+    public boolean supports(Primitive primitive) {
+        return Capability.supports(declared, mode, true, primitive);
     }
 
     @Override

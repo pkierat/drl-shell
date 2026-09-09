@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Duration;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
@@ -14,6 +15,7 @@ import dev.kierat.drlshell.jdi.fixture.FixtureServiceHandle;
 import dev.kierat.drlshell.spi.EngineStaleReferenceException;
 import dev.kierat.drlshell.spi.FactRef;
 import dev.kierat.drlshell.spi.FactSnapshot;
+import dev.kierat.drlshell.spi.Primitive;
 
 /**
  * {@code T-7} / {@code d-ids}: a {@code $N} is an object identity in the target, and a
@@ -32,7 +34,7 @@ class IdsAndGenerationsIT {
             AttachOutcome outcome = JdiAttachment.attach("127.0.0.1", firstHandle.port(), Duration.ofSeconds(10));
             assertThat(outcome).isInstanceOf(AttachOutcome.Attached.class);
             JdiAttachment attachment = ((AttachOutcome.Attached) outcome).attachment();
-            JdiEngine engine = new JdiEngine(attachment);
+            JdiEngine engine = new JdiEngine(attachment, EnumSet.allOf(Primitive.class), Capability.Mode.READ_WRITE);
             try {
                 List<FactSnapshot> facts = engine.facts(null);
                 assertThat(facts).isNotEmpty();
@@ -46,7 +48,7 @@ class IdsAndGenerationsIT {
             AttachOutcome outcome = JdiAttachment.attach("127.0.0.1", secondHandle.port(), Duration.ofSeconds(10));
             assertThat(outcome).isInstanceOf(AttachOutcome.Attached.class);
             JdiAttachment attachment = ((AttachOutcome.Attached) outcome).attachment();
-            JdiEngine engine = new JdiEngine(attachment);
+            JdiEngine engine = new JdiEngine(attachment, EnumSet.allOf(Primitive.class), Capability.Mode.READ_WRITE);
             try {
                 assertThatThrownBy(() -> engine.fact(staleRef)).isInstanceOf(EngineStaleReferenceException.class);
             } finally {
@@ -61,7 +63,7 @@ class IdsAndGenerationsIT {
             AttachOutcome outcome = JdiAttachment.attach("127.0.0.1", handle.port(), Duration.ofSeconds(10));
             assertThat(outcome).isInstanceOf(AttachOutcome.Attached.class);
             JdiAttachment attachment = ((AttachOutcome.Attached) outcome).attachment();
-            JdiEngine engine = new JdiEngine(attachment);
+            JdiEngine engine = new JdiEngine(attachment, EnumSet.allOf(Primitive.class), Capability.Mode.READ_WRITE);
             try {
                 FactRef neverMinted = new FactRef(Integer.MAX_VALUE, engine.engineGeneration().orElseThrow());
                 assertThat(engine.fact(neverMinted)).isEmpty();

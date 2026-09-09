@@ -3,6 +3,7 @@ package dev.kierat.drlshell.jdi;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
@@ -21,6 +22,7 @@ import dev.kierat.drlshell.spi.FactRef;
 import dev.kierat.drlshell.spi.FactSnapshot;
 import dev.kierat.drlshell.spi.GlobalDescriptor;
 import dev.kierat.drlshell.spi.PendingActivation;
+import dev.kierat.drlshell.spi.Primitive;
 import dev.kierat.drlshell.spi.QueryDescriptor;
 import dev.kierat.drlshell.spi.RuleDescriptor;
 import dev.kierat.drlshell.spi.TypeDescriptor;
@@ -42,7 +44,7 @@ class JdiEngineIT {
         AttachOutcome outcome = JdiAttachment.attach("127.0.0.1", handle.port(), Duration.ofSeconds(10));
         assertThat(outcome).isInstanceOf(AttachOutcome.Attached.class);
         attachment = ((AttachOutcome.Attached) outcome).attachment();
-        engine = new JdiEngine(attachment);
+        engine = new JdiEngine(attachment, EnumSet.allOf(Primitive.class), Capability.Mode.READ_WRITE);
     }
 
     @AfterEach
