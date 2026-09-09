@@ -1057,6 +1057,54 @@ a Drools upgrade, exactly as `C-15`'s `RuleImpl` read does - and unlike the stru
 
 *Status:* Decided.
 
+[#q18-mutating]
+==== Measured again, 2026-09-09: M20 T-9's own mutating-invocation spike
+
+This entry's own "what this rests on" caveat named the gap: every number above is a read,
+`getFactCount()`, and "mutating invocation at a park is unmeasured and must be measured before
+read-write mode is built" was left as `<<q8>>`'s own obligation. `docs/tasks/M20/jdi-machinery.adoc`
+gates every write primitive behind exactly this spike, and it has now run.
+
+*Fifty rounds of construct-insert-fire against the fixture service, each one a single park:* a
+new `Person` built target-side (`ClassType.newInstance`), its fields written structurally
+(`ObjectReference.setValue` - no invocation needed for a plain field write), then
+`session.insert(person)` and `session.fireAllRules()` invoked on the identical suspended thread
+the park already holds. Every round's own `getFactCount()` read back exactly the expected running
+total - `startingCount + roundNumber`, asserted per round - so nothing was lost, duplicated, or
+torn across fifty consecutive mutations. Mean hold: *51.02 ms* per round (construct + two field
+writes + insert + fire + one more read, all inside one park) - an order of magnitude past
+`<<q18-safety>>`'s own *2.4-3.4 ms* read-only holds, and the difference is real work: each
+inserted `Person` has `age=99`, which matches the fixture's own `"grownups"` rule, so every
+`insert` also propagates through the RETE network and creates a pending activation, exactly the
+kind of author-visible side effect a read never has to pay for.
+
+*Safety: yes, by the same construction `<<q1-cooperative>>`'s own funnel argument already made,*
+now with a mutation actually run through it rather than assumed. The write happens on the one
+thread the session is exclusively owned by for the duration of the park, so there is nothing else
+that could observe a half-finished insert - not a new property earned by this measurement, but
+the first time the argument was tested against code that actually changes the session rather than
+only reading it.
+
+*The unbounded-block hazard - deliberately not re-measured with a second live demonstration.*
+`<<q18>>`'s own second caveat already produced one, first-hand, while `M20`'s `T-2` was written:
+enabling the event request and then invoking hung the debugger JVM forever, confirmed via
+`jstack` - `ObjectReference.invokeMethod` blocked with no exception and no timeout, found by a
+real deadlock rather than gone looking for one. `T-9` reasons from that evidence rather than
+reproducing it a second time with a synthetic hang: doing so safely would mean invoking from a
+background thread while the park's own resume/disable bookkeeping proceeds on the caller's
+thread, concurrently touching the same suspended target thread - a real hazard to the test suite's
+own stability, for a symptom already on record. The conclusion stands unchanged from `<<q1>>`'s
+own reasoning: `invokeMethod` blocks until the invoked code returns, and nothing in JDI can time
+one out, so a real connector's write path needs its own external bound (a watchdog thread the
+connector runs, since none exists at the transport level) before it invokes anything whose
+blocking behaviour it does not control - which is exactly what a rule's own consequence code is.
+
+*Decided, 2026-09-09: write-side work is unblocked, on ordinary mutating invocation.* `insert`
+and `fireAllRules` are safe to build primitives on, at the hold-time cost measured above.
+`docs/tasks/M20/jdi-machinery.adoc`'s own `T-10` is what moves them from measured-safe to
+shipped, subject to the identical external-bound obligation this entry names for the
+unbounded-block hazard, which no measurement here removes.
+
 [#q19]
 === Q-19 When both a local session and an attachment exist, what does a command address?
 
