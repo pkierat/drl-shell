@@ -3798,11 +3798,12 @@ reviewing a nullable reference applies the rule above at that point, rather than
 promising an exhaustive audit it did not perform.
 
 [#d25]
-=== D-25 The build is five Maven modules, with one named departure from the layout that obliged it
+=== D-25 The build is six Maven modules, with one named departure from the layout that obliged it
 
 *Built by M16's own SPI extraction plan (`docs/tasks/M16/spi-extraction.adoc`), completing the
-layout `docs/epic-g-engines-the-shell-does-not-own.adoc` obliged once Epic G was accepted.* A
-reactor parent (`pom.xml`) and four children:
+layout `docs/epic-g-engines-the-shell-does-not-own.adoc` obliged once Epic G was accepted; `M20`
+added a fifth child, `<<d29,D-29>>`'s own `drlshell-jdi`.* A reactor parent (`pom.xml`) and
+five children:
 
 *Amended 2026-10-07 (M27, `<<d34>>`): there is a fifth child now, `drlshell-maven-plugin`, after `drlshell-dist`, so the reactor is six poms and "five modules" in this heading counts the build as `1.1.0`'s M16 left it. The table below is not extended: the new module depends on `drlshell-dist` for its jar only and never on `cli`, `engine` or `spi`, which is what keeps this decision's account of those three true.*
 
@@ -3832,6 +3833,12 @@ reactor parent (`pom.xml`) and four children:
 | `Shell`, `Outcome`, `InputClassifier`, the command objects, the renderers, the drivers, and
   the `definitions` package (`SnippetStore`, `Snippet`, `DrlWriter`, `DiagnosticMapper`). The
   acceptance suite lives here, local pass only, until `US-44` exists.
+
+| `drlshell-jdi`
+| Added by `M20` (`<<d29,D-29>>`): the JDI transport machinery a connector to an engine in
+  another process is assembled from. Depends on `drlshell-spi` alone - never `kie-api` or
+  `drools-core` - and ships in no connector and no `drlshell-dist` dependency; a shell built
+  from this milestone behaves byte for byte as `1.1.0`'s did.
 
 | `drlshell-dist`
 | No source of its own - only `drlshell-cli`'s full dependency graph, shaded together.
@@ -4474,6 +4481,88 @@ under failsafe, which the plugin's pom hands the locations by system property.
   else that orphans the shell still can.
 * *Whether the plugin is released at the shell's version* is assumed (one reactor, one version),
   and decides nothing until release.
+
+[#d29]
+=== D-29 The JDI machinery is a sixth module, never loaded from this repository's own dist
+
+*Built by M20's own thirteen-task plan (`docs/tasks/M20/jdi-machinery.adoc`), completing step 6
+of the ordering `docs/epic-g-engines-the-shell-does-not-own.adoc` set for Epic G.* One more reactor
+child, added to `D-25`'s own table:
+
+[cols="1,3",options="header"]
+|===
+| Module | Holds
+
+| `drlshell-jdi`
+| The transport machinery a JDI-based connector is assembled from: `JdiAttachment` (attach,
+  preflight, disconnect), `Park` (the one park point every read/write primitive shares),
+  `JdiInvoke` (the one place `ObjectReference.invokeMethod`/`ClassType.newInstance` is called
+  from), `WorkingMemoryReader` and `LiteralExpression` (the batched read and the literal-only
+  write construction), `Capability` (`declared ∩ possible`), `FactIdRegistry` (`d-ids`), and
+  `JdiEngine` itself - the local implementation's `Engine` counterpart, backed by a live JVM
+  instead of an in-process `RuleBase`. Depends on `drlshell-spi` and `jspecify` only - never
+  `drlshell-engine`, `drlshell-cli`, `kie-api` or `drools-core` - and carries an
+  `Automatic-Module-Name` (`dev.kierat.drlshell.jdi`) for the identical reason
+  `drlshell-spi` does.
+|===
+
+*No connector ships from this module or this repository* (`Q-14`), and `drlshell-dist` gains
+no dependency on it - a shell built from this milestone behaves byte for byte as `1.1.0`'s did,
+which is why the milestone needed no story (`P-1`) of its own. `DroolsInternals` is the one file
+carrying every Drools-coupling string (`endOperation`, `opCounter`, `isThreadSafe`, and every
+`kie-api`/`drools-core` method name `T-6`-`T-10` reach by name); `ImportGuardTest` enforces that
+nothing else in `src/main/java` names `org.drools`/`org.kie` at all, and
+`DroolsInternalsCharacterizationIT` pins the shape those three names have, failing loudly rather
+than hanging or misreporting when a Drools upgrade moves one.
+
+*Every read/write primitive parks once, through `JdiAttachment.park`* (`d-park`) - including the
+four rule-base-metadata reads (`types`/`rules`/`queries`/`globals`) `d-park`'s own ideal describes
+as unparked and cached. That property was not built: walking `KieBase`'s internal package/rule/
+type graph by field rather than by method would have meant the same depth of reverse engineering
+`Q-1`'s own facts probe needed, and nothing measured suggested the metadata path is hot enough to
+earn it. Every primitive is correct and parks safely regardless; the "free" property is named,
+deferred future work, not a silent gap.
+
+*Ids are the target's own object identity; generations are minted locally, not read from it*
+(`d-ids`) - a correction mid-milestone, not the original plan. `ObjectReference.uniqueID()` is
+unique only within one target VM, not across separate VM instances, so two independent fixture
+restarts measured identical during `T-7` minted the identical session `uniqueID()` - reusing it as
+the generation would have made a restart invisible. `JdiAttachment.generation()` is a per-attachment
+value from a static `AtomicLong`, assigned once at construction, distinct for every `attach()` this
+process ever makes regardless of what the target's own object ids are.
+
+*Writes are unblocked, on ordinary mutating invocation, not on every hazard `Q-1` named* - `T-9`'s
+own spike measured fifty rounds of construct-insert-fire safe (the exact expected fact count after
+every round, nothing lost or torn) at a mean hold of *51.02 ms*, an order of magnitude past
+`Q-18`'s own *2.4-3.4 ms* read-only holds. The unbounded-block hazard (invoked code blocking on a
+monitor another thread holds, with no JDI-level timeout) was not re-measured with a second live
+demonstration - `T-2`'s own deadlock, hit first-hand and confirmed via `jstack`, already is one -
+and the conclusion is reasoned from it: a real connector's write path needs its own external bound
+before invoking anything whose blocking behaviour it does not control. `insert`/`update`/`delete`/
+`setGlobal`/`fire`/`fireAgendaGroup` ship; `install`/`remove` and `runQuery` do not - never named
+in the plan's own T-10 row, and `sourceOf` stays declared-unsupported (`Q-6`) as it already was.
+
+*Two things this milestone found that no earlier one had reason to.* JDI does not autobox: a
+method parameter declared `Object` refuses a bare primitive `Value` argument
+(`InvalidTypeException: Can't assign primitive value to object`), so `JdiInvoke.box` invokes the
+wrapper class's own static `valueOf` - and picking the right overload needs the primitive's own
+type name, not merely an argument count, since `Integer.valueOf` alone has two single-argument
+overloads. And `Process.destroy()` (SIGTERM) does not reliably reach a child JVM's own shutdown
+hook in every environment this project's tests run in, confirmed by direct comparison against a
+raw `kill -TERM` on the identical process, which worked every time; `FixtureService` (test-only)
+now watches its own stdin for EOF instead, and `FixtureServiceHandle.stopAndAwaitReport` closes
+the child's stdin rather than signalling it - sidestepping OS signal delivery entirely rather than
+chasing the discrepancy further.
+
+*Composition is proved, not assumed* (`d-nodist`, `T-11`): a real, external-package connector,
+built on this module's own public types and loaded exactly the way `ConnectorDiscovery` builds its
+child `URLClassLoader`, resolves `Connector`/`Engine` to the parent's copy even when its own
+classpath duplicates them (the shape a shaded connector jar takes by accident) - and fails loudly,
+`ServiceConfigurationError: ... not a subtype`, under the one construction mistake that matters:
+a child loader built without the shell's own loader as parent. Building that connector is what
+found `Capability` was package-private while `JdiEngine`'s own public constructor took a
+`Capability.Mode` - uncallable from outside this package, invisible until something outside the
+package actually tried.
 
 == Design Patterns
 

@@ -145,6 +145,53 @@ which is why the acceptance suite (`confirm-a-mutation.feature`) proves every "a
 asks" scenario through `/delete`/`/update` instead, a deliberate, named deviation from the story's
 own generic wording, not a gap.
 
+**M20** turned Epic G's own step 6 into shipped code, against the thirteen-task plan in
+`docs/tasks/M20/jdi-machinery.adoc` — `solution-design.adoc`'s own `D-29` is the authority for
+what shipped, and `docs/tasks/M20/` may be deleted now that its lasting content is folded there
+and into `docs/epic-g-engines-the-shell-does-not-own.adoc`'s own `Q-1`/`Q-18` entries (`T-5`'s and
+`T-9`'s measurements). A sixth reactor module, `drlshell-jdi`, depending on `drlshell-spi`
+alone — never `kie-api` or `drools-core`, every Drools name it touches held as a string in one
+file, `DroolsInternals`, pinned by `DroolsInternalsCharacterizationIT` so an upgrade fails that
+test by name rather than hanging or misreporting. **No connector ships from this repository** and
+`drlshell-dist` gains no dependency on the new module, so a shell built from this milestone
+behaves byte for byte as `1.1.0`'s did — which is why it needed no story (`P-1`) of its own.
+
+Every read and write primitive parks once, through `JdiAttachment.park` — including the four
+rule-base-metadata reads (`types`/`rules`/`queries`/`globals`) the plan's own `d-park` ideal
+describes as unparked and cached; that property is a named, deferred gap, not built, since the
+structural path would need the same depth of internal-shape reverse engineering the facts probe
+did and nothing measured showed it was worth it. `pendingActivations()` has no point-in-time
+`kie-api` query at all — this project's own local engine tracks matches with a persistent
+`AgendaEventListener`, which a stateless remote reader cannot install — so it walks
+`session.getAgenda()`'s own internal `RuleAgendaItem`/`TupleList` structure by name instead,
+found by reflecting a throwaway session before any JDI code was written. **Ids are the target's
+own object identity** (`ObjectReference.uniqueID()`) **but generations are minted locally, never
+read from the target** — measured mid-milestone that `uniqueID()` is unique only within one
+target VM, so two independent restarts regularly mint the identical session id, which would have
+made a restart invisible to `d-ids`' own staleness check.
+
+**Writes are unblocked on ordinary mutating invocation, not on every hazard `Q-1` named.** `T-9`'s
+own spike measured fifty rounds of construct-insert-fire safe at a mean hold of *51.02 ms*; the
+unbounded-block hazard (invoked code blocking on a monitor another thread holds, with no
+JDI-level timeout) was reasoned from `T-2`'s own deadlock — hit first-hand while writing
+`JdiAttachment.attach`, confirmed via `jstack` — rather than re-measured with a second live
+demonstration, which would have meant invoking from a background thread while the park's own
+resume/disable bookkeeping ran concurrently on the caller's thread. `insert`/`update`/`delete`/
+`setGlobal`/`fire`/`fireAgendaGroup` ship, each constructing the author's value text target-side
+for a literal-only subset (a quoted string, a number, `true`/`false`, `null`) — anything else is
+refused, naming the limit, since the module depends on nothing that could evaluate a general
+expression. `install`/`remove` and `runQuery` do not ship; neither was ever in the plan's own
+scope.
+
+**Composition is proved, not assumed** (`T-11`): a real, external-package connector, built on
+this module's own public types and loaded exactly the way `ConnectorDiscovery` builds its child
+`URLClassLoader`, resolves `Connector`/`Engine` to the parent's copy even when its own classpath
+duplicates them — the shape a shaded connector jar takes by accident — and fails loudly under the
+one construction mistake that matters: a child loader built without the shell's own loader as
+parent. Building that connector is what found `Capability` was package-private while `JdiEngine`'s
+own public constructor took a `Capability.Mode` — uncallable from outside the package, invisible
+until something outside it actually tried; both are public now.
+
 **The post-M19 whole-tree review (2026-09-09, revisions 1.42 and 1.43)** — the eighth, and the
 first since M13 — found nine things across everything M15–M19 shipped, and **all nine are now
 closed**, two of them by new stories that shipped in the same round. The repairs worth knowing
@@ -463,6 +510,52 @@ them, or before adding a command that touches `Engine` or local content:
   ever handed (`D-7`). An `--alias` is validated *before* `Connector.attach` is ever called, so a
   doomed alias never spends a real attach attempt — validating only after a successful attach
   would mean a refused alias leaves a connection open with nothing addressing it.
+
+## Before touching the JDI transport layer
+
+`drlshell-jdi` (`D-29`) is the machinery a JDI-based `Connector` is assembled from — no
+connector ships from this repository, so nothing in `drlshell-cli` or `drlshell-dist`
+depends on this module yet. Worth reading before extending it or writing the first real connector
+against it:
+
+* **Every Drools name is a string in `DroolsInternals`, and nowhere else.** The module never
+  imports `org.drools`/`org.kie` (`ImportGuardTest` enforces it structurally), because every
+  engine type it touches lives in another process and arrives as a JDI mirror looked up by name.
+  A new primitive that needs a new method or field name adds the string there, not inline at the
+  call site — `DroolsInternalsCharacterizationIT` is what fails, by name, the day a Drools
+  upgrade moves `endOperation`/`opCounter`/`isThreadSafe`.
+* **One park, through `JdiAttachment.park`, and everything expensive resolved before it.** The
+  request is disabled the instant a park's own callback needs to invoke anything — enabled during
+  an invocation is a deadlock with no exception and no timeout, measured first-hand while writing
+  `T-2` and never worth re-proving live a second time. A new read or write adds one `park` call
+  and does every lookup (`vm.classesByName`, `methodsByName`, `kiePackages()` navigation) inside
+  it, batched (`WorkingMemoryReader`, `d-batch`) — never a second park for what one already
+  suspended thread can answer.
+* **JDI does not autobox.** A method parameter declared `Object` refuses a bare primitive `Value`
+  argument outright (`InvalidTypeException`). `JdiInvoke.box` is the one place a primitive is
+  turned into its wrapper before being passed anywhere — matched to the parameter's own type
+  name, not merely its argument count, since more than one wrapper class overloads `valueOf`.
+* **A generation is minted locally, in `JdiAttachment`, never read from the target.**
+  `ObjectReference.uniqueID()` is unique only within one target VM; two independent restarts
+  regularly mint the identical session id, which would make `d-ids`' own staleness check
+  meaningless if reused as the generation. `FactIdRegistry` mints the shell-facing `$N` the
+  identical way, keyed by the target's own `uniqueID()`, but per-attachment, never across one.
+* **Capability is `declared ∩ possible`, computed in one pure function (`Capability`), never
+  hardcoded on `JdiEngine`.** `possible` excludes every write primitive in every mode today —
+  `T-9`'s spike cleared ordinary mutating invocation, but nothing wider — so adding a ninth write
+  primitive means adding it to `Capability.WRITES_IMPLEMENTED` deliberately, not merely
+  implementing it on `JdiEngine` and assuming `supports()` follows.
+* **A connector is loaded through a classloader with the shell's own loader as parent, never
+  without one.** `T-11`'s own composition test is the worked example: a connector jar bundling
+  its own copy of `drlshell-spi` resolves correctly when the child loader is built the right
+  way, and fails with `ServiceConfigurationError: ... not a subtype` under the one construction
+  mistake — proof, not assumption, that `ConnectorDiscovery`'s own parent-passing is load-bearing.
+* **`FixtureService` (test-only) watches its own stdin for EOF, not a signal.** `Process.destroy()`
+  does not reliably reach a child JVM's own shutdown hook in every environment this project's
+  tests run in — measured directly against the identical process, where a raw `kill -TERM` worked
+  and `Process.destroy()` did not. A new fixture-based test stops the process by closing its
+  stdin (`FixtureServiceHandle.stopAndAwaitReport`), never by expecting a signal-driven shutdown
+  hook to run.
 
 ## Before touching the Maven plugin
 
