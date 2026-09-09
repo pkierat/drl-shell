@@ -16,6 +16,7 @@ import com.sun.jdi.Value;
 import org.jspecify.annotations.Nullable;
 
 import dev.kierat.drlshell.spi.Engine;
+import dev.kierat.drlshell.spi.EngineStaleReferenceException;
 import dev.kierat.drlshell.spi.FactRef;
 import dev.kierat.drlshell.spi.FactSnapshot;
 import dev.kierat.drlshell.spi.FieldDescriptor;
@@ -37,9 +38,17 @@ import dev.kierat.drlshell.spi.TypeDescriptor;
  * need it. Every one of these primitives is still correct and parks safely; only the "free"
  * unparked-and-cached property is deferred, tracked as future work rather than silently dropped.
  *
- * <p>Ids are minted by a {@link FactIdRegistry} this class owns - one per {@code JdiEngine},
- * matching one per attachment. {@code T-7} is what adds the generation-staleness check on top;
- * this class's own {@link #fact} only ever answers "known and live" or "unknown", never "stale".
+ * <p><b>{@code T-7} / {@code d-ids}:</b> ids are minted by a {@link FactIdRegistry} this class
+ * owns - one per {@code JdiEngine}, matching one per attachment - keyed by the target's own
+ * {@code ObjectReference.uniqueID()}. The generation is {@link JdiAttachment#generation()},
+ * minted locally rather than read from the target: {@code ObjectReference.uniqueID()} is unique
+ * only <em>within</em> one target VM, not across separate VM instances, so two independent
+ * fixture restarts measured identical during this task minted the identical session uniqueID -
+ * reusing it as the generation would have made a restart invisible, exactly the hazard {@code
+ * d-ids} exists to name. {@link #fact} checks a reference's generation before its id, so a
+ * {@code $N} minted by an engine this one has never heard of is reported stale rather than
+ * absent - {@code US-42}'s tenth scenario, {@code Y10}'s own shape, now proved on the transport
+ * side too.
  */
 public final class JdiEngine implements Engine {
 
@@ -52,12 +61,12 @@ public final class JdiEngine implements Engine {
 
     @Override
     public Optional<Description> describe() {
-        return Optional.of(new Description("Drools (attached)", attachment.sessionUniqueId()));
+        return Optional.of(new Description("Drools (attached)", attachment.generation()));
     }
 
     @Override
     public OptionalLong engineGeneration() {
-        return OptionalLong.of(attachment.sessionUniqueId());
+        return OptionalLong.of(attachment.generation());
     }
 
     @Override
@@ -72,6 +81,16 @@ public final class JdiEngine implements Engine {
 
     @Override
     public Optional<FactSnapshot> fact(FactRef ref) {
+        // d-ids / T-7, US-42's tenth scenario: a reference minted under a generation this engine
+        // no longer holds is reported stale, never as an ordinary "not found" - C-21 locally,
+        // "the service restarted" here, the same failure shape either way. Checked before the id
+        // registry lookup: a fresh JdiEngine after reattachment has an empty FactIdRegistry of
+        // its own, so an unminted-here id would otherwise read as an innocent decline instead of
+        // naming what actually happened.
+        if (ref.engineGeneration() != attachment.generation()) {
+            throw new EngineStaleReferenceException(
+                    "$" + ref.id() + " is from a generation this engine no longer holds");
+        }
         OptionalLong uniqueId = factIds.uniqueIdFor(ref.id());
         if (uniqueId.isEmpty()) {
             return Optional.empty();
@@ -163,7 +182,7 @@ public final class JdiEngine implements Engine {
                 .map(entry -> new FactSnapshot.Field(entry.getKey().name(), simpleNameOf(entry.getKey().typeName()),
                         ValueRendering.render(entry.getValue(), thread)))
                 .toList();
-        return new FactSnapshot(new FactRef(id, attachment.sessionUniqueId()), typeName, fields);
+        return new FactSnapshot(new FactRef(id, attachment.generation()), typeName, fields);
     }
 
     // -------------------------------------------------------------------- rules / queries

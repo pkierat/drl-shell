@@ -39,10 +39,23 @@ public final class JdiAttachment implements AutoCloseable {
     /** {@code d-bounds}: the default wait for a quiescent instant - never unbounded. */
     public static final Duration DEFAULT_PARK_TIMEOUT = Duration.ofMillis(2000);
 
+    /**
+     * {@code d-ids}' own generation source - measured, not assumed: {@code
+     * ObjectReference.uniqueID()} is unique only <em>within</em> one target VM, not across
+     * separate VM instances, so two independent fixture processes minted the identical session
+     * uniqueID in the IT this class's own T-7 test first wrote, defeating the staleness check
+     * entirely. A generation is minted here instead, locally, once per successful {@link #attach}
+     * - guaranteed distinct for every attachment this process ever makes, regardless of what the
+     * target's own object ids happen to be.
+     */
+    private static final java.util.concurrent.atomic.AtomicLong NEXT_GENERATION =
+            new java.util.concurrent.atomic.AtomicLong(1);
+
     private final VirtualMachine vm;
     private final ReferenceType sessionType;
     private final ObjectReference sessionInstance;
     private final Park park;
+    private final long generation;
 
     private JdiAttachment(VirtualMachine vm, ReferenceType sessionType, ObjectReference sessionInstance,
             Park park) {
@@ -50,6 +63,7 @@ public final class JdiAttachment implements AutoCloseable {
         this.sessionType = sessionType;
         this.sessionInstance = sessionInstance;
         this.park = park;
+        this.generation = NEXT_GENERATION.getAndIncrement();
     }
 
     /**
@@ -167,13 +181,13 @@ public final class JdiAttachment implements AutoCloseable {
         }
     }
 
-    /** The session's own JDI object identity - {@code d-ids}' own foundation, from {@code T-7}. */
-    long sessionUniqueId() {
-        try {
-            return sessionInstance.uniqueID();
-        } catch (VMDisconnectedException e) {
-            throw new EngineUnavailableException("the target disconnected: " + e.getMessage(), e);
-        }
+    /**
+     * The generation this attachment mints {@link dev.kierat.drlshell.spi.FactRef}s
+     * under - {@code d-ids}, minted locally at construction (see {@link #NEXT_GENERATION}'s own
+     * note for why the target's own object identity cannot be reused for this).
+     */
+    long generation() {
+        return generation;
     }
 
     ReferenceType sessionType() {
