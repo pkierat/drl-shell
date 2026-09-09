@@ -70,17 +70,40 @@ public final class FixtureService {
 
         KieServices kieServices = KieServices.get();
         KieFileSystem fileSystem = kieServices.newKieFileSystem();
+        // T-6's own oracle: one rule (with non-default salience and no-loop, and an agenda group
+        // it is never given focus for - so it matches but never fires, keeping every consequence
+        // out of the fixture's own invariant checks entirely), one query, one global. All three
+        // exist purely so JdiEngine's rules()/queries()/globals()/pendingActivations() have a
+        // real, non-empty value to read - the fixture is the oracle for what those primitives
+        // ought to answer, the same discipline T-5's own facts already followed.
         fileSystem.write("src/main/resources/fixture/person.drl", """
                 package fixture;
+
+                global String label;
 
                 declare Person
                     name : String
                     age  : int
                 end
+
+                rule "grownups"
+                    salience 5
+                    no-loop true
+                    agenda-group "reporting"
+                when
+                    $p : Person(age >= 18)
+                then
+                    // never fires: "reporting" is never given focus - a pending activation only
+                end
+
+                query "adults"
+                    $p : Person(age >= 18)
+                end
                 """);
         kieServices.newKieBuilder(fileSystem).buildAll();
         KieContainer container = kieServices.newKieContainer(kieServices.getRepository().getDefaultReleaseId());
         this.session = container.newKieSession();
+        this.session.setGlobal("label", "fixture");
         this.personType = session.getKieBase().getFactType(DRL_PACKAGE, "Person");
 
         // Started here, not as a field initializer: buildAll()/newKieSession() above can itself

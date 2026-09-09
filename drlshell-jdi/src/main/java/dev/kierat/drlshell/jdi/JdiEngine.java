@@ -1,0 +1,330 @@
+package dev.kierat.drlshell.jdi;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Optional;
+import java.util.OptionalLong;
+
+import com.sun.jdi.BooleanValue;
+import com.sun.jdi.IntegerValue;
+import com.sun.jdi.ObjectReference;
+import com.sun.jdi.StringReference;
+import com.sun.jdi.ThreadReference;
+import com.sun.jdi.Value;
+
+import org.jspecify.annotations.Nullable;
+
+import dev.kierat.drlshell.spi.Engine;
+import dev.kierat.drlshell.spi.FactRef;
+import dev.kierat.drlshell.spi.FactSnapshot;
+import dev.kierat.drlshell.spi.FieldDescriptor;
+import dev.kierat.drlshell.spi.GlobalDescriptor;
+import dev.kierat.drlshell.spi.PendingActivation;
+import dev.kierat.drlshell.spi.QueryDescriptor;
+import dev.kierat.drlshell.spi.RuleDescriptor;
+import dev.kierat.drlshell.spi.TypeDescriptor;
+
+/**
+ * {@code T-6} of {@code docs/tasks/M20/jdi-machinery.adoc}: {@link Engine}, backed by one {@link
+ * JdiAttachment}. Every read primitive parks ({@code d-park}) - including the rule-base metadata
+ * ones ({@code types}/{@code rules}/{@code queries}/{@code globals}), which {@code d-park}'s own
+ * ideal has unparked and cached. <b>That is a named, deliberate deviation from the plan, not an
+ * oversight:</b> building the genuinely structural (invocation-free) path for {@code KieBase}
+ * navigation would mean walking {@code drools-core}'s internal package/rule/type graph by field
+ * rather than by method, the same depth of reverse engineering {@code Q-1}'s own facts probe
+ * needed - and unlike facts, nothing measured here suggested the metadata path is hot enough to
+ * need it. Every one of these primitives is still correct and parks safely; only the "free"
+ * unparked-and-cached property is deferred, tracked as future work rather than silently dropped.
+ *
+ * <p>Ids are minted by a {@link FactIdRegistry} this class owns - one per {@code JdiEngine},
+ * matching one per attachment. {@code T-7} is what adds the generation-staleness check on top;
+ * this class's own {@link #fact} only ever answers "known and live" or "unknown", never "stale".
+ */
+public final class JdiEngine implements Engine {
+
+    private final JdiAttachment attachment;
+    private final FactIdRegistry factIds = new FactIdRegistry();
+
+    public JdiEngine(JdiAttachment attachment) {
+        this.attachment = attachment;
+    }
+
+    @Override
+    public Optional<Description> describe() {
+        return Optional.of(new Description("Drools (attached)", attachment.sessionUniqueId()));
+    }
+
+    @Override
+    public OptionalLong engineGeneration() {
+        return OptionalLong.of(attachment.sessionUniqueId());
+    }
+
+    @Override
+    public List<TypeDescriptor> types() {
+        return attachment.park(this::readTypes);
+    }
+
+    @Override
+    public List<FactSnapshot> facts(@Nullable String typeName) {
+        return attachment.park(thread -> readFacts(thread, typeName));
+    }
+
+    @Override
+    public Optional<FactSnapshot> fact(FactRef ref) {
+        OptionalLong uniqueId = factIds.uniqueIdFor(ref.id());
+        if (uniqueId.isEmpty()) {
+            return Optional.empty();
+        }
+        return attachment.park(thread -> readOneFact(thread, uniqueId.getAsLong()));
+    }
+
+    @Override
+    public List<RuleDescriptor> rules() {
+        return attachment.park(this::readRules);
+    }
+
+    @Override
+    public List<QueryDescriptor> queries() {
+        return attachment.park(this::readQueries);
+    }
+
+    @Override
+    public List<GlobalDescriptor> globals() {
+        return attachment.park(this::readGlobals);
+    }
+
+    @Override
+    public List<PendingActivation> pendingActivations() {
+        return attachment.park(this::readPendingActivations);
+    }
+
+    // -------------------------------------------------------------------- types
+
+    private List<TypeDescriptor> readTypes(ThreadReference thread) {
+        List<TypeDescriptor> result = new ArrayList<>();
+        for (ObjectReference kiePackage : kiePackages(thread)) {
+            for (Value factTypeValue : collectionOf(kiePackage, DroolsInternals.GET_FACT_TYPES_METHOD, thread)) {
+                result.add(toTypeDescriptor((ObjectReference) factTypeValue, thread));
+            }
+        }
+        return result.stream().sorted(Comparator.comparing(TypeDescriptor::name)).toList();
+    }
+
+    private TypeDescriptor toTypeDescriptor(ObjectReference factType, ThreadReference thread) {
+        String name = stringOf(JdiInvoke.invokeNoArg(factType, thread, DroolsInternals.GET_SIMPLE_NAME_METHOD));
+        List<FieldDescriptor> fields = new ArrayList<>();
+        for (Value fieldValue : collectionOf(factType, DroolsInternals.GET_FIELDS_METHOD, thread)) {
+            ObjectReference field = (ObjectReference) fieldValue;
+            String fieldName = stringOf(JdiInvoke.invokeNoArg(field, thread, DroolsInternals.GET_NAME_METHOD));
+            String fieldType = classSimpleName(field, thread);
+            fields.add(new FieldDescriptor(fieldName, fieldType));
+        }
+        return new TypeDescriptor(name, fields);
+    }
+
+    private String classSimpleName(ObjectReference declaring, ThreadReference thread) {
+        Value classValue = JdiInvoke.invokeNoArg(declaring, thread, DroolsInternals.GET_TYPE_METHOD);
+        Value simpleName = JdiInvoke.invokeNoArg((ObjectReference) classValue, thread,
+                DroolsInternals.GET_SIMPLE_NAME_METHOD);
+        return stringOf(simpleName);
+    }
+
+    // -------------------------------------------------------------------- facts
+
+    private List<FactSnapshot> readFacts(ThreadReference thread, @Nullable String typeName) {
+        List<ObjectReference> facts = WorkingMemoryReader.readAllFactReferences(attachment.sessionInstance(),
+                attachment.sessionType(), thread, WorkingMemoryReader.DEFAULT_MAX_FACTS_PER_READ);
+        List<FactSnapshot> result = new ArrayList<>();
+        for (ObjectReference fact : facts) {
+            FactSnapshot snapshot = toSnapshot(fact, thread);
+            if (typeName == null || typeName.equals(snapshot.typeName())) {
+                result.add(snapshot);
+            }
+        }
+        return result;
+    }
+
+    private Optional<FactSnapshot> readOneFact(ThreadReference thread, long uniqueId) {
+        List<ObjectReference> facts = WorkingMemoryReader.readAllFactReferences(attachment.sessionInstance(),
+                attachment.sessionType(), thread, WorkingMemoryReader.DEFAULT_MAX_FACTS_PER_READ);
+        for (ObjectReference fact : facts) {
+            if (fact.uniqueID() == uniqueId) {
+                return Optional.of(toSnapshot(fact, thread));
+            }
+        }
+        return Optional.empty();
+    }
+
+    private FactSnapshot toSnapshot(ObjectReference fact, ThreadReference thread) {
+        int id = factIds.idFor(fact.uniqueID());
+        String typeName = simpleNameOf(fact.referenceType().name());
+        List<FactSnapshot.Field> fields = WorkingMemoryReader.readAllFields(fact).entrySet().stream()
+                .map(entry -> new FactSnapshot.Field(entry.getKey().name(), simpleNameOf(entry.getKey().typeName()),
+                        ValueRendering.render(entry.getValue(), thread)))
+                .toList();
+        return new FactSnapshot(new FactRef(id, attachment.sessionUniqueId()), typeName, fields);
+    }
+
+    // -------------------------------------------------------------------- rules / queries
+
+    private List<RuleDescriptor> readRules(ThreadReference thread) {
+        List<RuleDescriptor> result = new ArrayList<>();
+        for (ObjectReference kiePackage : kiePackages(thread)) {
+            for (Value ruleValue : collectionOf(kiePackage, DroolsInternals.GET_RULES_METHOD, thread)) {
+                ObjectReference rule = (ObjectReference) ruleValue;
+                if (isOrdinaryRule(rule, thread)) {
+                    result.add(toRuleDescriptor(rule, thread));
+                }
+            }
+        }
+        return result;
+    }
+
+    /** {@code C-15}: {@code KiePackage.getRules()} silently includes queries too. */
+    private boolean isOrdinaryRule(ObjectReference rule, ThreadReference thread) {
+        Value knowledgeType = JdiInvoke.invokeNoArg(rule, thread, DroolsInternals.GET_KNOWLEDGE_TYPE_METHOD);
+        Value name = JdiInvoke.invokeNoArg((ObjectReference) knowledgeType, thread, DroolsInternals.ENUM_NAME_METHOD);
+        return DroolsInternals.KNOWLEDGE_TYPE_RULE.equals(stringOf(name));
+    }
+
+    private RuleDescriptor toRuleDescriptor(ObjectReference rule, ThreadReference thread) {
+        String name = stringOf(JdiInvoke.invokeNoArg(rule, thread, DroolsInternals.GET_NAME_METHOD));
+        int salience = intOf(JdiInvoke.invokeNoArg(rule, thread, DroolsInternals.GET_SALIENCE_VALUE_METHOD));
+        boolean mainAgendaGroup =
+                boolOf(JdiInvoke.invokeNoArg(rule, thread, DroolsInternals.IS_MAIN_AGENDA_GROUP_METHOD));
+        String agendaGroup = mainAgendaGroup ? null
+                : stringOf(JdiInvoke.invokeNoArg(rule, thread, DroolsInternals.GET_AGENDA_GROUP_METHOD));
+        boolean noLoop = boolOf(JdiInvoke.invokeNoArg(rule, thread, DroolsInternals.IS_NO_LOOP_METHOD));
+        boolean lockOnActive = boolOf(JdiInvoke.invokeNoArg(rule, thread, DroolsInternals.IS_LOCK_ON_ACTIVE_METHOD));
+        String dialect = stringOf(JdiInvoke.invokeNoArg(rule, thread, DroolsInternals.GET_DIALECT_METHOD));
+        return new RuleDescriptor(name, salience, agendaGroup, noLoop, lockOnActive, dialect);
+    }
+
+    private List<QueryDescriptor> readQueries(ThreadReference thread) {
+        List<QueryDescriptor> result = new ArrayList<>();
+        for (ObjectReference kiePackage : kiePackages(thread)) {
+            for (Value queryValue : collectionOf(kiePackage, DroolsInternals.GET_QUERIES_METHOD, thread)) {
+                String name = stringOf(
+                        JdiInvoke.invokeNoArg((ObjectReference) queryValue, thread, DroolsInternals.GET_NAME_METHOD));
+                result.add(new QueryDescriptor(name));
+            }
+        }
+        return result;
+    }
+
+    // -------------------------------------------------------------------- globals
+
+    private List<GlobalDescriptor> readGlobals(ThreadReference thread) {
+        ObjectReference globals =
+                (ObjectReference) JdiInvoke.invokeNoArg(attachment.sessionInstance(), thread,
+                        DroolsInternals.GET_GLOBALS_METHOD);
+        List<GlobalDescriptor> result = new ArrayList<>();
+        for (ObjectReference kiePackage : kiePackages(thread)) {
+            for (Value globalValue : collectionOf(kiePackage, DroolsInternals.GET_GLOBAL_VARIABLES_METHOD, thread)) {
+                ObjectReference global = (ObjectReference) globalValue;
+                String name = stringOf(JdiInvoke.invokeNoArg(global, thread, DroolsInternals.GET_NAME_METHOD));
+                // Global.getType() already answers a String (the fully-qualified type name) -
+                // measured directly, unlike FactField.getType(), which answers a Class and needs
+                // classSimpleName's own extra invocation.
+                String type = simpleNameOf(stringOf(JdiInvoke.invokeNoArg(global, thread,
+                        DroolsInternals.GET_TYPE_METHOD)));
+                Value value = JdiInvoke.invoke(globals, thread, DroolsInternals.GLOBALS_GET_METHOD, 1,
+                        List.of(attachment.virtualMachine().mirrorOf(name)));
+                result.add(new GlobalDescriptor(name, type, ValueRendering.render(value, thread)));
+            }
+        }
+        return result;
+    }
+
+    // -------------------------------------------------------------------- pending activations
+
+    private List<PendingActivation> readPendingActivations(ThreadReference thread) {
+        ObjectReference agenda =
+                (ObjectReference) JdiInvoke.invokeNoArg(attachment.sessionInstance(), thread,
+                        DroolsInternals.GET_AGENDA_METHOD);
+        ObjectReference groupsManager =
+                (ObjectReference) JdiInvoke.invokeNoArg(agenda, thread, DroolsInternals.GET_AGENDA_GROUPS_MANAGER_METHOD);
+        Value groupsArrayValue =
+                JdiInvoke.invokeNoArg(groupsManager, thread, DroolsInternals.GET_AGENDA_GROUPS_METHOD);
+        List<Value> groups = ((com.sun.jdi.ArrayReference) groupsArrayValue).getValues();
+
+        List<PendingActivation> result = new ArrayList<>();
+        for (Value groupValue : groups) {
+            ObjectReference group = (ObjectReference) groupValue;
+            for (Value itemValue : collectionOf(group, DroolsInternals.GET_ACTIVATIONS_METHOD, thread)) {
+                result.addAll(readActivationsOf((ObjectReference) itemValue, thread));
+            }
+        }
+        return result;
+    }
+
+    private List<PendingActivation> readActivationsOf(ObjectReference ruleAgendaItem, ThreadReference thread) {
+        ObjectReference executor =
+                (ObjectReference) JdiInvoke.invokeNoArg(ruleAgendaItem, thread, DroolsInternals.GET_RULE_EXECUTOR_METHOD);
+        ObjectReference activeMatches =
+                (ObjectReference) JdiInvoke.invokeNoArg(executor, thread, DroolsInternals.GET_ACTIVE_MATCHES_METHOD);
+
+        List<PendingActivation> result = new ArrayList<>();
+        Value node = JdiInvoke.invokeNoArg(activeMatches, thread, DroolsInternals.GET_FIRST_METHOD);
+        while (node instanceof ObjectReference tuple) {
+            result.add(toPendingActivation(tuple, thread));
+            node = JdiInvoke.invokeNoArg(tuple, thread, DroolsInternals.GET_NEXT_METHOD);
+        }
+        return result;
+    }
+
+    private PendingActivation toPendingActivation(ObjectReference tuple, ThreadReference thread) {
+        ObjectReference rule = (ObjectReference) JdiInvoke.invokeNoArg(tuple, thread, DroolsInternals.GET_RULE_METHOD);
+        String ruleName = stringOf(JdiInvoke.invokeNoArg(rule, thread, DroolsInternals.GET_NAME_METHOD));
+        int salience = intOf(JdiInvoke.invokeNoArg(tuple, thread, DroolsInternals.GET_SALIENCE_METHOD));
+        ObjectReference objects =
+                (ObjectReference) JdiInvoke.invokeNoArg(tuple, thread, DroolsInternals.GET_OBJECTS_METHOD);
+        List<String> matchedFacts = collectionOf(objects, thread).stream()
+                .map(value -> ValueRendering.render(value, thread))
+                .toList();
+        return new PendingActivation(ruleName, salience, matchedFacts);
+    }
+
+    // -------------------------------------------------------------------- shared navigation
+
+    private List<ObjectReference> kiePackages(ThreadReference thread) {
+        ObjectReference kieBase =
+                (ObjectReference) JdiInvoke.invokeNoArg(attachment.sessionInstance(), thread,
+                        DroolsInternals.GET_KIE_BASE_METHOD);
+        return collectionOf(kieBase, DroolsInternals.GET_KIE_PACKAGES_METHOD, thread).stream()
+                .map(value -> (ObjectReference) value)
+                .toList();
+    }
+
+    private static List<Value> collectionOf(ObjectReference target, String methodName, ThreadReference thread) {
+        ObjectReference collection = (ObjectReference) JdiInvoke.invokeNoArg(target, thread, methodName);
+        return collectionOf(collection, thread);
+    }
+
+    private static List<Value> collectionOf(ObjectReference collection, ThreadReference thread) {
+        return JdiInvoke.collectionElements(collection, thread);
+    }
+
+    private static String stringOf(Value value) {
+        return value instanceof StringReference stringReference ? stringReference.value() : String.valueOf(value);
+    }
+
+    private static int intOf(Value value) {
+        return ((IntegerValue) value).value();
+    }
+
+    private static boolean boolOf(Value value) {
+        return ((BooleanValue) value).value();
+    }
+
+    private static String simpleNameOf(String fullyQualifiedName) {
+        int dot = fullyQualifiedName.lastIndexOf('.');
+        return dot < 0 ? fullyQualifiedName : fullyQualifiedName.substring(dot + 1);
+    }
+
+    @Override
+    public void close() {
+        attachment.close();
+    }
+}

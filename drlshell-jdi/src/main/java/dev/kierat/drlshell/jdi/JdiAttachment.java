@@ -7,11 +7,6 @@ import java.util.Map;
 
 import com.sun.jdi.Bootstrap;
 import com.sun.jdi.BooleanValue;
-import com.sun.jdi.ClassNotLoadedException;
-import com.sun.jdi.IncompatibleThreadStateException;
-import com.sun.jdi.InvalidTypeException;
-import com.sun.jdi.InvocationException;
-import com.sun.jdi.Method;
 import com.sun.jdi.ObjectReference;
 import com.sun.jdi.ReferenceType;
 import com.sun.jdi.ThreadReference;
@@ -103,7 +98,7 @@ public final class JdiAttachment implements AutoCloseable {
             Park park = new Park(vm, sessionType);
 
             boolean threadSafe = park.run(PREFLIGHT_PARK_TIMEOUT,
-                    thread -> invokeIsThreadSafe(sessionType, sessionInstance, thread));
+                    thread -> invokeIsThreadSafe(sessionInstance, thread));
             if (!threadSafe) {
                 vm.dispose();
                 return new AttachOutcome.Refused(
@@ -133,29 +128,9 @@ public final class JdiAttachment implements AutoCloseable {
         return connector.attach(args);
     }
 
-    private static boolean invokeIsThreadSafe(ReferenceType sessionType, ObjectReference sessionInstance,
-            ThreadReference thread) {
-        Value result = invoke(sessionInstance, soleMethod(sessionType, DroolsInternals.IS_THREAD_SAFE_METHOD),
-                thread);
+    private static boolean invokeIsThreadSafe(ObjectReference sessionInstance, ThreadReference thread) {
+        Value result = JdiInvoke.invokeNoArg(sessionInstance, thread, DroolsInternals.IS_THREAD_SAFE_METHOD);
         return result instanceof BooleanValue booleanValue && booleanValue.value();
-    }
-
-    private static Value invoke(ObjectReference target, Method method, ThreadReference thread) {
-        try {
-            return target.invokeMethod(thread, method, List.of(), ObjectReference.INVOKE_SINGLE_THREADED);
-        } catch (InvalidTypeException | ClassNotLoadedException | IncompatibleThreadStateException
-                | InvocationException e) {
-            throw new IllegalStateException("could not invoke " + method.name(), e);
-        }
-    }
-
-    private static Method soleMethod(ReferenceType type, String name) {
-        List<Method> methods = type.methodsByName(name);
-        if (methods.isEmpty()) {
-            throw new IllegalStateException(type.name() + " has no method named " + name
-                    + " - the engine's internals changed underneath this machinery");
-        }
-        return methods.get(0);
     }
 
     /**

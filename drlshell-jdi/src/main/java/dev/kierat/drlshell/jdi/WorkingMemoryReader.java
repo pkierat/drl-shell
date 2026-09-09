@@ -2,14 +2,10 @@ package dev.kierat.drlshell.jdi;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import com.sun.jdi.ArrayReference;
-import com.sun.jdi.ClassNotLoadedException;
 import com.sun.jdi.Field;
-import com.sun.jdi.IncompatibleThreadStateException;
-import com.sun.jdi.InvalidTypeException;
-import com.sun.jdi.InvocationException;
-import com.sun.jdi.Method;
 import com.sun.jdi.ObjectReference;
 import com.sun.jdi.ReferenceType;
 import com.sun.jdi.ThreadReference;
@@ -56,12 +52,10 @@ final class WorkingMemoryReader {
      */
     static List<ObjectReference> readAllFactReferences(ObjectReference sessionInstance, ReferenceType sessionType,
             ThreadReference thread, int maxFacts) {
-        Method getObjects = soleMethod(sessionType, "getObjects", 0);
-        Value objectsResult = invoke(sessionInstance, getObjects, thread);
+        Value objectsResult = JdiInvoke.invokeNoArg(sessionInstance, thread, DroolsInternals.GET_OBJECTS_METHOD);
         ObjectReference objectStore = (ObjectReference) objectsResult;
 
-        Method toArray = soleMethod(objectStore.referenceType(), "toArray", 0);
-        Value arrayResult = invoke(objectStore, toArray, thread);
+        Value arrayResult = JdiInvoke.invokeNoArg(objectStore, thread, DroolsInternals.TO_ARRAY_METHOD);
         ArrayReference array = (ArrayReference) arrayResult;
 
         int length = array.length();
@@ -84,28 +78,8 @@ final class WorkingMemoryReader {
      * the per-fact half of {@code d-batch}. {@code fact.referenceType().fields()} is metadata
      * already resolved locally once a class is known to JDI, not a further round trip.
      */
-    static java.util.Map<Field, Value> readAllFields(ObjectReference fact) {
+    static Map<Field, Value> readAllFields(ObjectReference fact) {
         List<Field> fields = fact.referenceType().fields();
         return fact.getValues(fields);
-    }
-
-    private static Value invoke(ObjectReference target, Method method, ThreadReference thread) {
-        try {
-            return target.invokeMethod(thread, method, List.of(), ObjectReference.INVOKE_SINGLE_THREADED);
-        } catch (InvalidTypeException | ClassNotLoadedException | IncompatibleThreadStateException
-                | InvocationException e) {
-            throw new IllegalStateException("could not invoke " + method.name(), e);
-        }
-    }
-
-    private static Method soleMethod(ReferenceType type, String name, int argumentCount) {
-        List<Method> candidates = type.methodsByName(name).stream()
-                .filter(m -> m.argumentTypeNames().size() == argumentCount)
-                .toList();
-        if (candidates.isEmpty()) {
-            throw new IllegalStateException(type.name() + " has no " + argumentCount + "-argument method named "
-                    + name + " - the engine's internals changed underneath this machinery");
-        }
-        return candidates.get(0);
     }
 }
