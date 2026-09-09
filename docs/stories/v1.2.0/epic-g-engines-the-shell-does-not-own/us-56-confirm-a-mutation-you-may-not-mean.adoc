@@ -141,6 +141,21 @@ session can be named through the attribution seam `US-43` already ships, without
 its own identity (`D-1`). `docs/solution-design.adoc`'s own `D-28` is the authority for what
 shipped.
 
+*Amended 2026-09-09 by the post-M19 whole-tree review.* Two things this story asked for were
+missing from what shipped, and are now in: the question *says "attached"* where it is
+(`Outcome.ConfirmationRequired.attached`, set by the asking command from its own
+`hasLocalContent()`, never attributed later) - this story's own example question is
+`Retract $1 Person(…) in api (#2, attached)?`, and without that half a local question under
+`--ask=all` and a remote one were word-for-word identical; and the outcome's fact list is now
+called `affectedFacts` rather than `factsToRetract`, since `/update` fills it with what a
+replacement is about to overwrite. A local session's question is unchanged, byte for byte.
+
+*And one thing this story does not cover is now `US-57`.* The review measured that the policy
+reaches two of the engine's eight write primitives: `/insert`, `/fire` and `/global` all change
+an attached engine with no question asked under any value of `--ask`. That is inside this story's
+own Gherkin ("delete, update or drop") and outside its own narrative ("before I change that
+engine's working memory"), which is why it is a separate story rather than a defect here.
+
 *One scenario is satisfied on a deliberate deviation, named in `D-28`, not silently narrowed:*
 `/drop` always declares `needsLocalContent()` (`D-27`), so it can never reach an attached session
 at all - `CommandAvailability`'s gate refuses it above dispatch before any confirmation could ever

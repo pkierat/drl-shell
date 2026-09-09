@@ -97,14 +97,16 @@ public final class TextRenderer {
                     .map(TextRenderer::inserted)
                     .collect(Collectors.joining("\n")));
             case Outcome.FactReplaced replaced -> confirmation(options, factReplaced(replaced));
-            case Outcome.FactReplacedMany(var replaced) -> confirmation(options, replaced.stream()
-                    .map(TextRenderer::factReplaced)
-                    .collect(Collectors.joining("\n")));
+            case Outcome.FactReplacedMany(var replaced, var reducedNote) -> confirmation(options,
+                    withReducedNote(replaced.stream()
+                            .map(TextRenderer::factReplaced)
+                            .collect(Collectors.joining("\n")), reducedNote));
             case Outcome.Retracted retracted -> confirmation(options, retracted(retracted));
             case Outcome.RetractedMany(var retracted) -> confirmation(options, retracted.stream()
                     .map(TextRenderer::retracted)
                     .collect(Collectors.joining("\n")));
-            case Outcome.AllRetracted(var count, var ignored) -> confirmation(options, "Retracted " + count + " fact(s).");
+            case Outcome.AllRetracted(var count, var ignored, var reducedNote) -> confirmation(options,
+                    withReducedNote("Retracted " + count + " fact(s).", reducedNote));
             // Neither is a confirmation of a mutation - each is the command's entire answer,
             // so neither goes through confirmation()/--quiet: there is nothing here for
             // --quiet to suppress that isn't the very thing /facts was asked for.
@@ -290,7 +292,19 @@ public final class TextRenderer {
      * {@code FactCodec.fieldsOf}, read by {@code UpdateCommand} from the new value.
      */
     private static String factReplaced(Outcome.FactReplaced replaced) {
-        return "$" + replaced.handleId() + "  " + factLiteral(replaced.typeName(), replaced.fields());
+        return withReducedNote("$" + replaced.handleId() + "  "
+                + factLiteral(replaced.typeName(), replaced.fields()), replaced.reducedNote());
+    }
+
+    /**
+     * The one place {@code US-43}'s "matched here, not by the engine" caveat is appended, in the
+     * identical {@code " (…)"} shape {@link #factsListed} already renders it in - added by the
+     * post-M19 review ({@code Y1}) when {@code /delete}/{@code /update} gained the same reduced
+     * pattern path {@code /facts} already had. Empty for every local mutation, so a local
+     * rendering is byte-identical to what {@code 1.1.0} produced.
+     */
+    private static String withReducedNote(String text, Optional<String> reducedNote) {
+        return text + reducedNote.map(note -> " (" + note + ")").orElse("");
     }
 
     /**
@@ -300,7 +314,8 @@ public final class TextRenderer {
      * read by {@code DeleteCommand} before the handle was retracted.
      */
     private static String retracted(Outcome.Retracted retracted) {
-        return "Retracted $" + retracted.handleId() + "  " + factLiteral(retracted.typeName(), retracted.fields());
+        return withReducedNote("Retracted $" + retracted.handleId() + "  "
+                + factLiteral(retracted.typeName(), retracted.fields()), retracted.reducedNote());
     }
 
     /**
@@ -631,10 +646,15 @@ public final class TextRenderer {
      */
     private static String confirmationRequired(Outcome.ConfirmationRequired confirmation) {
         StringBuilder text = new StringBuilder(confirmation.action());
+        // Post-M19 review (Y8): "attached" is the half of US-56's own example question that says
+        // why it is being asked - a local question in a two-session shell and a remote one were
+        // otherwise word-for-word identical. Rendered only when there is a session name to hang
+        // it on, and never for a local session, so 1.1.0's own wording is untouched.
         confirmation.sessionAlias().or(() -> confirmation.session().map(Object::toString))
-                .ifPresent(name -> text.append(" (session ").append(name).append(')'));
+                .ifPresent(name -> text.append(" (session ").append(name)
+                        .append(confirmation.attached() ? ", attached)" : ")"));
         text.append('\n');
-        for (Outcome.FactRow row : confirmation.factsToRetract()) {
+        for (Outcome.FactRow row : confirmation.affectedFacts()) {
             text.append("  $").append(row.handleId()).append("  ")
                     .append(factLiteral(row.typeName(), row.fields())).append('\n');
         }

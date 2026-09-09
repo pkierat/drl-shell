@@ -932,7 +932,7 @@ class ShellTest {
 
             assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.CommandDetailed.class, detailed -> {
                 assertThat(detailed.name()).isEqualTo("insert");
-                assertThat(detailed.syntax()).isEqualTo("/insert <value>[; <value>]");
+                assertThat(detailed.syntax()).isEqualTo("/insert [--force] <value>[; <value>]");
                 assertThat(detailed.example()).isNotBlank();
             });
         }
@@ -1299,7 +1299,7 @@ class ShellTest {
             Optional<Outcome> result = shell.execute("/drop 1");
 
             assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.ConfirmationRequired.class,
-                    confirmation -> assertThat(confirmation.factsToRetract()).hasSize(2));
+                    confirmation -> assertThat(confirmation.affectedFacts()).hasSize(2));
             assertThat(shell.ruleBase().session().getFactCount()).isEqualTo(2);
             assertThat(shell.ruleBase().factType("Person").orElse(null)).isNotNull();
         }

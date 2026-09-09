@@ -40,24 +40,21 @@ final class DropCommand implements ShellCommand {
     private final Supplier<RuleBase> ruleBaseSupplier;
     private final Function<String, List<Outcome.FactRow>> factsOfType;
     private final Consumer<List<Integer>> retractByIds;
-    private final Consumer<Supplier<Outcome>> requestConfirmation;
+    // US-57: the shared plumbing around ConfirmationGate, replacing this command's own copy.
+    private final Confirmations confirmations;
     // A global needs its own drop path. The rule base's rejection cannot serve as its
     // dependency check, because a rule depends on the copy of the declaration embedded in its
     // own preamble rather than on the global's resource.
     private final Function<Snippet, Outcome> dropGlobal;
     // US-56: the one decision point (ConfirmationGate) reads these two, never Settings directly.
-    private final Supplier<Boolean> hasLocalContent;
-    private final Supplier<String> askPolicy;
 
     DropCommand(Shell shell) {
         this.snippetStore = shell.snippetStore();
         this.ruleBaseSupplier = shell::ruleBase;
         this.factsOfType = shell::factsOfType;
         this.retractByIds = shell::retractByIds;
-        this.requestConfirmation = shell::requestConfirmation;
+        this.confirmations = Confirmations.of(shell);
         this.dropGlobal = shell::dropGlobal;
-        this.hasLocalContent = shell::hasLocalContent;
-        this.askPolicy = shell::askPolicy;
     }
 
     @Override
@@ -127,12 +124,7 @@ final class DropCommand implements ShellCommand {
      */
     private Outcome askThenDrop(Snippet snippet, List<Outcome.FactRow> rows, boolean force, String action) {
         boolean ownReason = !rows.isEmpty();
-        if (!ConfirmationGate.shouldAsk(ConfirmationGate.parse(askPolicy.get()), hasLocalContent.get(),
-                force, ownReason)) {
-            return finishDrop(snippet, rows);
-        }
-        requestConfirmation.accept(() -> finishDrop(snippet, rows));
-        return new Outcome.ConfirmationRequired(action, rows);
+        return confirmations.maybeAsk(force, ownReason, action, rows, () -> finishDrop(snippet, rows));
     }
 
     private Optional<Snippet> resolve(String spec) {

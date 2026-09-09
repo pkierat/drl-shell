@@ -11,24 +11,23 @@
 | `/exit`                                   | Dispose every session and quit            | US-02, US-55
 | `/reset [--facts]`                        | Clear everything, or only working memory  | US-03
 | `/classpath [add <path>\|remove <path> [--force]]` | Show, extend or narrow the session classpath | US-04, US-52
-| `/connect <address> [--alias <name>]`      | Attach to a rule engine in another process    | US-42
-| `/disconnect [<id\|alias>]`                | Detach one attachment                         | US-42, US-55
-| `/session [<id\|alias>\|new\|close\|rename]`  | List, switch, create, close or rename a session | US-55
+| `/connect <address> --mode read-only\|read-write [--alias <name>] [--connector <name>]` | Attach to a rule engine in another process | US-42, US-58
+| `/session [<id\|alias>\|new\|close\|rename]`  | List, switch, create, close or rename a session | US-55, US-58
 | `/cancel`                                 | Discard the pending snippet               | US-12
 | `/edit [id]`                              | Open a snippet in `$EDITOR`               | US-13
 | `/eval <expression>`                      | Evaluate an expression; session untouched | US-09
-| `/global <name> = <expr>`                 | Assign a declared global                  | US-11
+| `/global [--force] <name> = <expr>`       | Assign a declared global                  | US-11, US-57
 | `/globals`                                | List globals with their values            | US-11
-| `/set [<name> <value>]`                   | List or change a shell setting             | US-11a
-| `/insert <value>[; <value>]`              | Construct and insert facts                | US-16
-| `/update <id\|pattern> <value>`           | Replace a fact and notify the engine      | US-17, US-19
-| `/delete <id...\|pattern> [--all]`        | Retract facts                             | US-18, US-19
+| `/set [<name> <value>]`                   | List or change a shell setting             | US-11a, US-56
+| `/insert [--force] <value>[; <value>]`    | Construct and insert facts                | US-16, US-57
+| `/update [--force] <id\|pattern> <value>` | Replace a fact and notify the engine      | US-17, US-19, US-56
+| `/delete [--force] <id...\|pattern> [--all]` | Retract facts                          | US-18, US-19, US-56
 | `/facts [id\|type\|pattern]`              | Inspect working memory                    | US-20
-| `/fire [n] \| --agenda-group <g>`          | Run the engine                            | US-21, US-22
+| `/fire [--force] [n] \| --agenda-group <g>` | Run the engine                          | US-21, US-22, US-57
 | `/agenda`                                 | List pending activations                  | US-22
 | `/query <name>(args) \| <patterns>`       | Named or ad-hoc query                     | US-23, US-24
 | `/list [--all\|kind\|id]`                 | List snippets                             | US-26
-| `/drop <id\|name>`                        | Remove a definition                       | US-27
+| `/drop <id\|name> [--force]`              | Remove a definition                       | US-27, US-56
 | `/rules [name]`, `/types`                 | Inspect the rule base                     | US-28
 | `/save <file> [ids...] [--force]`         | Export definitions as DRL                 | US-29
 | `/open <file>`                            | Load a `.drl` or a shell script           | US-30
@@ -37,6 +36,7 @@
 
 *One option is not a command's own.* `--session <id\|alias>`, written immediately after the command
 name, addresses that single invocation at another live session instead of the current one
-(`US-55`). Every command in this table accepts it except `/history`, `/!`, `/set` and `/session`
-itself, which belong to the shell rather than to a session and refuse it rather than ignoring it.
+(`US-55`). Every command in this table accepts it except `/history`, `/!`, `/set`, `/session` and
+`/connect`, which belong to the shell rather than to a session and refuse it rather than ignoring
+it.
 A DRL definition cannot be addressed this way - it always goes to the current session.

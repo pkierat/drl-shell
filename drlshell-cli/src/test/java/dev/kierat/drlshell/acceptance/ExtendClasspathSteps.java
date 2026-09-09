@@ -499,7 +499,7 @@ public class ExtendClasspathSteps {
         Outcome.ConfirmationRequired required =
                 fixture.lastOutcomeOfType(Outcome.ConfirmationRequired.class);
         assertThat(required.action()).contains(resolvedSecondEntry());
-        assertThat(required.factsToRetract())
+        assertThat(required.affectedFacts())
                 .isNotEmpty()
                 .allSatisfy(row -> assertThat(row.fields()).isNotEmpty());
     }

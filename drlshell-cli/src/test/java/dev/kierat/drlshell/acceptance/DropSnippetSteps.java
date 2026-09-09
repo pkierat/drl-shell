@@ -72,7 +72,7 @@ public class DropSnippetSteps {
     @Then("the shell warns which facts will be retracted")
     public void theShellWarnsWhichFactsWillBeRetracted() {
         assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.ConfirmationRequired.class,
-                confirmation -> assertThat(confirmation.factsToRetract()).isNotEmpty());
+                confirmation -> assertThat(confirmation.affectedFacts()).isNotEmpty());
     }
 
     @Then("requires confirmation, or \"--force\", before proceeding")

@@ -65,8 +65,8 @@ final class UpdateCommand implements ShellCommand {
     private final Supplier<RuleBase.Preamble> preambleSupplier;
     // US-56: the one decision point (ConfirmationGate) reads these two, never Settings directly.
     private final Supplier<Boolean> hasLocalContent;
-    private final Supplier<String> askPolicy;
-    private final Consumer<Supplier<Outcome>> requestConfirmation;
+    // US-57: the shared plumbing around ConfirmationGate, replacing this command's own copy.
+    private final Confirmations confirmations;
 
     UpdateCommand(Shell shell) {
         this.engine = shell.engine();
@@ -75,8 +75,7 @@ final class UpdateCommand implements ShellCommand {
         this.ruleBaseSupplier = shell::ruleBase;
         this.preambleSupplier = shell::rulePreamble;
         this.hasLocalContent = shell::hasLocalContent;
-        this.askPolicy = shell::askPolicy;
-        this.requestConfirmation = shell::requestConfirmation;
+        this.confirmations = Confirmations.of(shell);
     }
 
     @Override
@@ -107,6 +106,16 @@ final class UpdateCommand implements ShellCommand {
     @Override
     public Set<Primitive> requires() {
         return Set.of(Primitive.UPDATE);
+    }
+
+    /**
+     * {@code US-43}'s third state ({@code Y1}, post-M19 review), for {@code DeleteCommand}'s own
+     * reason: {@code $N} is exact against an attachment, {@code <pattern>} is matched by this
+     * shell rather than by the engine.
+     */
+    @Override
+    public boolean reducedWithoutLocalContent() {
+        return true;
     }
 
     @Override
@@ -149,6 +158,9 @@ final class UpdateCommand implements ShellCommand {
             return new Outcome.NoOp("/update requires a pattern and a value");
         }
 
+        if (!hasLocalContent.get()) {
+            return updateByReducedPattern(pattern, valueText, all, force);
+        }
         PatternAddress.Resolution resolution = PatternAddress.resolve(ruleBaseSupplier.get(),
                 preambleSupplier, factHandleRegistry, pattern, all,
                 "/update's pattern argument");
@@ -161,6 +173,54 @@ final class UpdateCommand implements ShellCommand {
                     ? confirmUpdateAllOf(entries, valueText, force)
                     : confirmUpdateOne(entries.get(0).id(), valueText, force);
         };
+    }
+
+    /**
+     * {@code US-43}'s third state for {@code /update}, added by the post-M19 review ({@code Y1}),
+     * exactly as {@code DeleteCommand.deleteByReducedPattern} is: with no local rule base to
+     * build a transient query against, the pattern is matched here over {@link Engine#facts}'s
+     * own enumeration ({@link ReducedPatternAddress}), and every replacement then goes through
+     * {@link Engine#update} - which constructs the new value against the attachment's own
+     * classes, since that is the SPI's own contract and the only thing this side could honour.
+     * No local type guard here for the same reason: {@link Engine#update} enforces it, and this
+     * shell has no class to compare against.
+     */
+    private Outcome updateByReducedPattern(String pattern, String valueText, boolean all, boolean force) {
+        ReducedPatternAddress.Resolution resolution = ReducedPatternAddress.resolve(engine, pattern, all);
+        return switch (resolution) {
+            case ReducedPatternAddress.Resolution.NoMatches ignored -> FactAddressing.noMatches(pattern);
+            case ReducedPatternAddress.Resolution.Ambiguous(var matchingIds) ->
+                    FactAddressing.ambiguous(pattern, matchingIds);
+            case ReducedPatternAddress.Resolution.Invalid(var message) ->
+                    FactAddressing.invalid(message, pattern);
+            case ReducedPatternAddress.Resolution.Resolved(var matches) -> maybeAsk(force,
+                    matches.stream().map(UpdateCommand::rowOf).toList(),
+                    () -> updateReduced(matches, valueText));
+        };
+    }
+
+    private Outcome updateReduced(List<FactSnapshot> matches, String valueText) {
+        try {
+            List<Outcome.FactReplaced> results = new ArrayList<>();
+            for (FactSnapshot match : matches) {
+                engine.update(match.ref(), valueText)
+                        .map(this::replaced)
+                        .ifPresent(results::add);
+            }
+            Optional<String> note = Optional.of(ReducedPatternAddress.NOTE);
+            if (results.isEmpty()) {
+                // Every match answered "unchanged" - the same no-op /update $N reports, since
+                // Engine#update's own contract makes an equal value indistinguishable from one.
+                return new Outcome.NoOp(matches.size() == 1
+                        ? "$" + matches.getFirst().ref().id() + " is unchanged"
+                        : "every matched fact is unchanged");
+            }
+            return results.size() == 1
+                    ? results.getFirst().withReducedNote(note)
+                    : new Outcome.FactReplacedMany(results, note);
+        } catch (EngineRefusedException e) {
+            return Outcome.Rejected.of(e.getMessage(), valueText);
+        }
     }
 
     /** The single-target path both an explicit id and a one-match pattern share, previewed before it asks. */
@@ -242,13 +302,7 @@ final class UpdateCommand implements ShellCommand {
      * {@code DropCommand}'s live-facts case.
      */
     private Outcome maybeAsk(boolean force, List<Outcome.FactRow> rows, Supplier<Outcome> commit) {
-        boolean ask = ConfirmationGate.shouldAsk(
-                ConfirmationGate.parse(askPolicy.get()), hasLocalContent.get(), force, false);
-        if (!ask) {
-            return commit.get();
-        }
-        requestConfirmation.accept(commit);
-        return new Outcome.ConfirmationRequired(updateAction(rows.size()), rows);
+        return confirmations.maybeAsk(force, false, updateAction(rows.size()), rows, commit);
     }
 
     private static String updateAction(int count) {

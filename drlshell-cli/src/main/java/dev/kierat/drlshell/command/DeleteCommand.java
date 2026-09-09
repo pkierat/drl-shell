@@ -59,8 +59,8 @@ final class DeleteCommand implements ShellCommand {
     private final Supplier<RuleBase.Preamble> preambleSupplier;
     // US-56: the one decision point (ConfirmationGate) reads these two, never Settings directly.
     private final Supplier<Boolean> hasLocalContent;
-    private final Supplier<String> askPolicy;
-    private final java.util.function.Consumer<Supplier<Outcome>> requestConfirmation;
+    // US-57: the shared plumbing around ConfirmationGate, replacing this command's own copy.
+    private final Confirmations confirmations;
 
     DeleteCommand(Shell shell) {
         this.engine = shell.engine();
@@ -68,8 +68,7 @@ final class DeleteCommand implements ShellCommand {
         this.ruleBaseSupplier = shell::ruleBase;
         this.preambleSupplier = shell::rulePreamble;
         this.hasLocalContent = shell::hasLocalContent;
-        this.askPolicy = shell::askPolicy;
-        this.requestConfirmation = shell::requestConfirmation;
+        this.confirmations = Confirmations.of(shell);
     }
 
     @Override
@@ -100,6 +99,17 @@ final class DeleteCommand implements ShellCommand {
     @Override
     public Set<Primitive> requires() {
         return Set.of(Primitive.FACT, Primitive.DELETE);
+    }
+
+    /**
+     * {@code US-43}'s third state ({@code Y1}, post-M19 review): every {@code $N} form is exact
+     * against an attachment, and every {@code <pattern>} form is matched by this shell rather
+     * than by the engine - the identical standing {@code /facts} already declares, and for the
+     * identical reason.
+     */
+    @Override
+    public boolean reducedWithoutLocalContent() {
+        return true;
     }
 
     @Override
@@ -146,6 +156,9 @@ final class DeleteCommand implements ShellCommand {
     }
 
     private Outcome deleteByPattern(String pattern, boolean all, boolean force) {
+        if (!hasLocalContent.get()) {
+            return deleteByReducedPattern(pattern, all, force);
+        }
         PatternAddress.Resolution resolution = PatternAddress.resolve(ruleBaseSupplier.get(),
                 preambleSupplier, factHandleRegistry, pattern, all,
                 "/delete's argument");
@@ -158,6 +171,62 @@ final class DeleteCommand implements ShellCommand {
                     ? confirmRetractAllOf(entries, force)
                     : confirmRetractOne(snapshotOf(entries.getFirst().id()), force);
         };
+    }
+
+    /**
+     * {@code US-43}'s third state for {@code /delete}, added by the post-M19 review ({@code Y1}):
+     * with no local rule base to build a transient query against, the pattern is matched here,
+     * over {@link Engine#facts}'s own enumeration ({@link ReducedPatternAddress}) - the identical
+     * degradation {@code /facts <pattern>} shipped with in {@code M18}, and the identical
+     * single-addressable rule the local path applies. Every retraction still goes through
+     * {@link Engine#delete}, so nothing here needs a {@code RuleBase} - which is exactly what
+     * this path exists to stop reaching for.
+     */
+    private Outcome deleteByReducedPattern(String pattern, boolean all, boolean force) {
+        ReducedPatternAddress.Resolution resolution = ReducedPatternAddress.resolve(engine, pattern, all);
+        return switch (resolution) {
+            case ReducedPatternAddress.Resolution.NoMatches ignored -> FactAddressing.noMatches(pattern);
+            case ReducedPatternAddress.Resolution.Ambiguous(var matchingIds) ->
+                    FactAddressing.ambiguous(pattern, matchingIds);
+            case ReducedPatternAddress.Resolution.Invalid(var message) ->
+                    FactAddressing.invalid(message, pattern);
+            case ReducedPatternAddress.Resolution.Resolved(var matches) ->
+                    maybeAsk(force, rowsOf(matches), () -> retractReduced(matches, all));
+        };
+    }
+
+    private Outcome retractReduced(List<FactSnapshot> matches, boolean all) {
+        if (!all) {
+            return retractOne(matches.getFirst()).withReducedNote(Optional.of(ReducedPatternAddress.NOTE));
+        }
+        int retracted = 0;
+        for (FactSnapshot snapshot : matches) {
+            if (engine.delete(snapshot.ref())) {
+                retracted++;
+            }
+        }
+        // false, for retractAllOf's own reason: a pattern-scoped --all never empties working
+        // memory, so it must not clear the pending-work marker.
+        return new Outcome.AllRetracted(retracted, false, Optional.of(ReducedPatternAddress.NOTE));
+    }
+
+    /**
+     * Bare {@code --all} against a session with no local content: the engine's own enumeration
+     * is the authority on what working memory holds, exactly as {@code RuleBase.session()} is
+     * for the local path - and no {@link FactHandleRegistry} is involved at all, since an
+     * attachment's {@code $N} ids are the engine's own. No reduced note: nothing was matched
+     * here, so there is no filtering to disclose (post-M19 review, {@code Y1}).
+     */
+    private Outcome deleteAllReduced(boolean force) {
+        return maybeAsk(force, rowsOf(engine.facts(null)), () -> {
+            int retracted = 0;
+            for (FactSnapshot snapshot : engine.facts(null)) {
+                if (engine.delete(snapshot.ref())) {
+                    retracted++;
+                }
+            }
+            return new Outcome.AllRetracted(retracted);
+        });
     }
 
     private Outcome confirmRetractOne(FactSnapshot snapshot, boolean force) {
@@ -217,6 +286,9 @@ final class DeleteCommand implements ShellCommand {
      * reconcile, then {@code releaseAll}/session deletes) happens only in the deferred commit.
      */
     private Outcome deleteAll(boolean force) {
+        if (!hasLocalContent.get()) {
+            return deleteAllReduced(force);
+        }
         factHandleRegistry.reconcile(ruleBaseSupplier.get().session().getFactHandles());
         List<Outcome.FactRow> rows = liveRowsOf(factHandleRegistry.entries());
         return maybeAsk(force, rows, this::commitDeleteAll);
@@ -251,13 +323,7 @@ final class DeleteCommand implements ShellCommand {
      * {@code DropCommand}'s live-facts case.
      */
     private Outcome maybeAsk(boolean force, List<Outcome.FactRow> rows, Supplier<Outcome> commit) {
-        boolean ask = ConfirmationGate.shouldAsk(
-                ConfirmationGate.parse(askPolicy.get()), hasLocalContent.get(), force, false);
-        if (!ask) {
-            return commit.get();
-        }
-        requestConfirmation.accept(commit);
-        return new Outcome.ConfirmationRequired(deleteAction(rows.size()), rows);
+        return confirmations.maybeAsk(force, false, deleteAction(rows.size()), rows, commit);
     }
 
     private static String deleteAction(int count) {

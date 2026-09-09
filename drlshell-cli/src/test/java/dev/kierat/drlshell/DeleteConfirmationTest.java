@@ -130,7 +130,9 @@ class DeleteConfirmationTest {
     void aLocalSessionDoesNotAskUnderTheDefaultPolicy() {
         try (Shell shell = new Shell()) {
             shell.execute("declare Person\n    name : String\n    age : int\nend");
-            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+            // --force on the setup insert: US-57 made /insert answer to the same standing
+            // policy, and what this test is about is the question the command under test asks.
+            shell.execute("/insert --force Person(name = \"Ann\", age = 30)");
 
             Outcome outcome = shell.execute("/delete $1").orElseThrow();
 
@@ -145,7 +147,9 @@ class DeleteConfirmationTest {
         try (Shell shell = new Shell()) {
             shell.changeSetting("ask", "all");
             shell.execute("declare Person\n    name : String\n    age : int\nend");
-            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+            // --force on the setup insert: US-57 made /insert answer to the same standing
+            // policy, and what this test is about is the question the command under test asks.
+            shell.execute("/insert --force Person(name = \"Ann\", age = 30)");
 
             Outcome outcome = shell.execute("/delete $1").orElseThrow();
 

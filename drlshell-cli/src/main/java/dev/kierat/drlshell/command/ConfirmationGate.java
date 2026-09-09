@@ -37,13 +37,17 @@ public final class ConfirmationGate {
 
     /**
      * Whether a mutation on the addressed session must pause for a "yes"/"no" answer before it
-     * runs. {@code --force} always wins outright - {@code D-21}'s "skip this one question," which
-     * {@code US-56} extends to every mutating command rather than narrowing it. Short of that, the
-     * command's own reason to ask (facts a {@code /drop} would retract) is asked regardless of
-     * policy - composed with the policy, never replaced by it, so {@code --ask=none} still cannot
-     * silently discard facts the command itself flagged as worth a second look... except that it
-     * can: {@code --ask=none} is defined to have the effect of {@code --force} everywhere, so it
-     * is checked first, ahead of the command's own reason, exactly as {@code --force} is.
+     * runs.
+     *
+     * <p>Two ways out are checked first and win outright: {@code --force} ({@code D-21}'s "skip
+     * this one question", which {@code US-56} extends to every mutating command rather than
+     * narrowing it) and {@code --ask=none}, which {@code US-56} defines as having the effect of
+     * {@code --force} everywhere. Both therefore skip the command's <em>own</em> reason to ask
+     * (the facts a {@code /drop} would retract) as well as the policy's.
+     *
+     * <p>Short of those two, the command's own reason is asked regardless of which policy value
+     * is set - composed with the policy rather than replaced by it, which is what makes
+     * {@code /drop} on a local session ask exactly once under {@code --ask=all} instead of twice.
      */
     public static boolean shouldAsk(Policy policy, boolean hasLocalContent, boolean force, boolean ownReason) {
         if (force || policy == Policy.NONE) {

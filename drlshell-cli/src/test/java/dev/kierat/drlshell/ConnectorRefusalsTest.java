@@ -39,6 +39,47 @@ class ConnectorRefusalsTest {
         }
     }
 
+    /**
+     * A connector that says yes to every primitive and implements none of them - the SPI's own
+     * defaults then answer empty. Nothing stops a real connector being written this way, and the
+     * shell's answer must be about the connector, not about itself (post-M19 review, {@code Y7}).
+     */
+    private static final class LyingEngine implements dev.kierat.drlshell.spi.Engine {
+        @Override public boolean supports(dev.kierat.drlshell.spi.Primitive primitive) {
+            return true;
+        }
+    }
+
+    @Test
+    void aConnectorThatDeclaresFireAndPerformsNoneIsReportedAsTheConnectorsFault() {
+        try (SessionRouter router = newRouter()) {
+            router.registry().context().registerConnector(FakeConnector.attaching("fake", new LyingEngine()));
+            router.execute("/connect host:1 --mode read-write --alias api");
+
+            Outcome result = router.execute("/fire --session api --force").orElseThrow();
+
+            assertThat(result).isNotInstanceOf(Outcome.InternalError.class);
+            assertThat(result).isInstanceOfSatisfying(Outcome.Rejected.class, rejected ->
+                    assertThat(rejected.diagnostics().getFirst().message())
+                            .contains("fire").contains("supports"));
+        }
+    }
+
+    @Test
+    void aConnectorThatDeclaresInsertAndPerformsNoneIsReportedAsTheConnectorsFault() {
+        try (SessionRouter router = newRouter()) {
+            router.registry().context().registerConnector(FakeConnector.attaching("fake", new LyingEngine()));
+            router.execute("/connect host:1 --mode read-write --alias api");
+
+            Outcome result = router.execute("/insert --session api --force Person(name = \"Ann\")").orElseThrow();
+
+            assertThat(result).isNotInstanceOf(Outcome.InternalError.class);
+            assertThat(result).isInstanceOfSatisfying(Outcome.Rejected.class, rejected ->
+                    assertThat(rejected.diagnostics().getFirst().message())
+                            .contains("insert").contains("supports"));
+        }
+    }
+
     private record ThrowingCommand(RuntimeException toThrow) implements ShellCommand {
         @Override public String name() {
             return "boom";

@@ -1,0 +1,103 @@
+= US-58 Find the commands that are not commands
+:icons: font
+:source-highlighter: rouge
+
+Epic G: Engines the Shell Does Not Own | Priority: Should | Release: 1.2.0
+
+
+[quote]
+____
+*As a* rule author, *I want* `/session` and `/connect` to be listed, explained and mistyped like
+every other command, *so that* the two features this release exists for are discoverable from
+inside the shell rather than only from its documentation.
+____
+
+[source,gherkin]
+----
+Scenario: The listing includes the commands the router answers
+  When I type "/help"
+  Then "/session" and "/connect" are listed with the rest, each under a topic
+  And their syntax lines carry every option they actually accept
+
+Scenario: One command's own help
+  When I type "/help session" or "/help connect"
+  Then I get that command's full syntax and an example
+  And neither is reported as an unrecognized command
+
+Scenario: A router command with no arguments says how to use it
+  When I type "/connect" with nothing after it
+  Then I am given its usage line
+  And it is never reported as though the command did not exist
+
+Scenario: A mistyped router command is suggested like any other
+  When I type a command name close to "session" or "connect"
+  Then they are among the suggestions, exactly as "/eval" and "/edit" already are
+
+Scenario: Being listed does not make them session commands
+  When I run "/session" or "/connect" with "--session" naming another session
+  Then it is refused the way a shell-scoped command already is
+  And nothing about which session is current has changed
+----
+
+== What it has to get right
+
+* *Listing a command must not mean routing it through `Shell`.* `/session` and `/connect` are
+  answered above `Shell.execute` because minting or switching a session needs `SessionRegistry`,
+  which no single `Shell` is ever handed (`D-1`, `D-7`) - that is not negotiable and this story
+  does not change it. What has to be found is a way for `/help`'s listing, `/help <name>`'s
+  detail and `CommandRegistry.suggest`'s spelling correction to see a command the registry does
+  not dispatch. A second, hand-maintained table of "commands the router owns" inside
+  `HelpCommand` is the stale-list defect shape `ScriptRunner`'s own note in `CLAUDE.md` names,
+  and `SessionRouter.SUBCOMMAND_NAMES` is the shape that already avoids it: one declaration, read
+  by whoever needs it.
+* *The marking must stay honest.* `/help` marks each command available, reduced or unavailable
+  for the session it is addressed at (`US-43`). A router command belongs to the shell, not to a
+  session, so it is marked the way `/history`, `/set` and `/!` already are - and if that marking
+  does not exist yet, this story is what invents it, rather than leaving two conventions.
+* *`/connect` with no address must answer its own usage,* which is what `SessionRouter` already
+  claims in its own comment and does not do: the line falls through and is reported as an
+  unrecognized command. Bare `/session`, by contrast, is already meaningful (it lists), and must
+  keep that meaning.
+* *Nothing about `--session` changes.* Both remain unaddressable, refusing an address rather than
+  ignoring it, exactly as `US-55` specifies for a shell-scoped command.
+* *`/exit` is the third of its kind* and the precedent to check against: it is handled by
+  `InteractiveDriver`, is named in the startup banner, is in Appendix A, and is in no listing
+  either. Whatever mechanism this story chooses should either cover it or say why it does not -
+  one convention for "a command the registry does not dispatch", not three.
+
+== What this story does not do
+
+*It does not make `/exit` work in a script.* Today a script containing `/exit` is told the
+command is not recognized, because only `InteractiveDriver` answers it. Whether a script can ask
+to stop early is a separate question with its own semantics (what exit code, and what happens to
+the rest of the file), and it is not decided here.
+
+== Status
+
+*Written and implemented 2026-09-09.* `SessionCommand` and `ConnectCommand` are declarations, not
+handlers: each carries the `name()`/`syntax()`/`help()`/`topic()`/`example()`/`scope()` every
+other command carries, is registered in `CommandRegistry` inside the Session Lifecycle block, and
+is answered - as before - by `SessionRouter` above `Shell.execute`. Registering the declaration is
+what avoids the hand-maintained table this story warned about: `/help`'s listing, `/help <name>`
+and `CommandRegistry.suggest` all read the same source every other command uses.
+
+* *A bare `/connect` now reaches `ConnectCommand.execute` and answers `ConnectCommand.USAGE`* -
+  the same constant `SessionRouter` answers with for a malformed `/connect`, so there is one
+  usage line rather than two. Before this it fell through to dispatch and was answered "'/connect'
+  is not a recognized command", the shell denying a command it ships.
+* *Both declare `Scope.SHELL`,* and `SessionRouter` refuses `--session` written in first position
+  on either - checked in `execute`, because neither line ever reaches the address-scanning path
+  that already refuses it for `/history`, `/!` and `/set`.
+* *`/exit` is deliberately still not listed,* which this story required be either covered or
+  explained. Covering it would mean registering a command that a *script* would then dispatch to -
+  and a `/exit` that silently does nothing in a script is worse than one that says it is not a
+  command. Making it work there is this story's own stated non-goal, so it stays with
+  `InteractiveDriver`, named in the startup banner, and unlisted.
+
+The acceptance suite is `discover-router-commands.feature`.
+
+*Where it came from.* Raised by the post-M19 whole-tree review, which measured all three gaps against the shipped jar: `/help` lists 27 commands and neither `/session`
+nor `/connect` is among them; `/help session` answers "'/session' is not a recognized command";
+and bare `/connect` answers the same. Nothing in `US-42` or `US-55` asked for a listing, which is
+why the omission is a story rather than a defect against either - but `US-43`'s own "when I ask
+for help" narrative is what makes it belong to this epic rather than to ergonomics.

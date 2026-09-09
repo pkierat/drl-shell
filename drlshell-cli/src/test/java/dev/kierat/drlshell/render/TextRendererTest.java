@@ -1479,6 +1479,35 @@ class TextRendererTest {
         }
 
         @Test
+        @DisplayName("post-M19 review (Y8): an attached session's question says so - US-56's own "
+                + "example form names the attachment, and it is the half that says why the "
+                + "question is being asked at all")
+        void namesTheAttachmentNotOnlyTheSession() {
+            Outcome.ConfirmationRequired attached = new Outcome.ConfirmationRequired(
+                    "retract 1 fact",
+                    List.of(new Outcome.FactRow(1, "Person", List.of())), true)
+                    .withSession(new SessionId(2), Optional.of("api"));
+
+            String rendered = TextRenderer.render(attached, PLAIN).orElseThrow();
+
+            assertThat(rendered).contains("api").contains("attached");
+        }
+
+        @Test
+        @DisplayName("post-M19 review (Y8): a local session's question is unchanged - naming "
+                + "an attachment must not leak into the case that has none")
+        void aLocalSessionsQuestionSaysNothingAboutAttachment() {
+            Outcome.ConfirmationRequired local = new Outcome.ConfirmationRequired(
+                    "retract 1 fact",
+                    List.of(new Outcome.FactRow(1, "Person", List.of())))
+                    .withSession(new SessionId(2), Optional.of("scratch"));
+
+            String rendered = TextRenderer.render(local, PLAIN).orElseThrow();
+
+            assertThat(rendered).contains("scratch").doesNotContain("attached");
+        }
+
+        @Test
         @DisplayName("US-56 T-6: with no session attributed, the rendering is byte-identical "
                 + "to what a one-session shell already produced")
         void unattributedRenderingIsByteIdenticalToBefore() {

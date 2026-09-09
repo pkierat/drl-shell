@@ -39,10 +39,44 @@ import dev.kierat.drlshell.spi.TypeDescriptor;
  */
 final class GuardedEngine implements Engine {
 
+    /**
+     * Told the generation of every {@link FactSnapshot} this engine hands back - {@code Y10}
+     * (post-M19 review). Only an <em>attached</em> session supplies one: its {@code $N} ids are
+     * the engine's own, so the only record of which incarnation of the service an id belongs to
+     * is the one that arrives with the snapshot. A local session supplies none, because {@code
+     * FactHandleRegistry.assign} already recorded that at minting time and a later read must not
+     * overwrite it ({@code d-stale}'s orphan detection depends on it not being overwritten).
+     */
+    interface GenerationObserver {
+        void seen(int id, long generation);
+    }
+
     private final Engine delegate;
+    private final @Nullable GenerationObserver generationObserver;
 
     GuardedEngine(Engine delegate) {
+        this(delegate, null);
+    }
+
+    GuardedEngine(Engine delegate, @Nullable GenerationObserver generationObserver) {
         this.delegate = delegate;
+        this.generationObserver = generationObserver;
+    }
+
+    private Optional<FactSnapshot> observed(Optional<FactSnapshot> snapshot) {
+        snapshot.ifPresent(this::observe);
+        return snapshot;
+    }
+
+    private List<FactSnapshot> observed(List<FactSnapshot> snapshots) {
+        snapshots.forEach(this::observe);
+        return snapshots;
+    }
+
+    private void observe(FactSnapshot snapshot) {
+        if (generationObserver != null) {
+            generationObserver.seen(snapshot.ref().id(), snapshot.ref().engineGeneration());
+        }
     }
 
     private <T> T guarded(String primitive, Supplier<T> call) {
@@ -76,12 +110,12 @@ final class GuardedEngine implements Engine {
 
     @Override
     public List<FactSnapshot> facts(@Nullable String typeName) {
-        return guarded("facts", () -> delegate.facts(typeName));
+        return observed(guarded("facts", () -> delegate.facts(typeName)));
     }
 
     @Override
     public Optional<FactSnapshot> fact(FactRef ref) {
-        return guarded("fact", () -> delegate.fact(ref));
+        return observed(guarded("fact", () -> delegate.fact(ref)));
     }
 
     @Override
@@ -116,12 +150,12 @@ final class GuardedEngine implements Engine {
 
     @Override
     public Optional<FactSnapshot> insert(String expression) {
-        return guarded("insert", () -> delegate.insert(expression));
+        return observed(guarded("insert", () -> delegate.insert(expression)));
     }
 
     @Override
     public Optional<FactSnapshot> update(FactRef ref, String expression) {
-        return guarded("update", () -> delegate.update(ref, expression));
+        return observed(guarded("update", () -> delegate.update(ref, expression)));
     }
 
     @Override

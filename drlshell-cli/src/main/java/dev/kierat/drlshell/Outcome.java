@@ -243,11 +243,26 @@ public sealed interface Outcome {
      * A fact named by {@code $N} was replaced in place: the object behind the handle changed,
      * but the handle and its id did not - {@code KieSession.update} preserves handle identity.
      * {@code fields} are the fact's complete new value, rendered exactly as {@link Inserted}
-     * renders one, so a field dropped by mistake is visible on the next line.
+     * renders one, so a field dropped by mistake is visible on the next line.     *
+     * <p>{@code reducedNote}, when present, is {@code US-43}'s third state showing through: the
+     * facts this acted on were matched <em>here</em>, by {@link
+     * dev.kierat.drlshell.command} 's own reduced filter over an attached engine's
+     * enumeration, not by the engine's own DRL semantics. Empty for every local mutation, and
+     * empty for a bare {@code --all}, which matched nothing at all (post-M19 review, {@code Y1}).
      */
-    record FactReplaced(int handleId, String typeName, List<FieldValue> fields) implements Outcome {
+    record FactReplaced(int handleId, String typeName, List<FieldValue> fields,
+            Optional<String> reducedNote) implements Outcome {
         public FactReplaced {
             fields = List.copyOf(fields);
+        }
+
+        /** The full-semantics form every local call site uses. */
+        public FactReplaced(int handleId, String typeName, List<FieldValue> fields) {
+            this(handleId, typeName, fields, Optional.empty());
+        }
+
+        public FactReplaced withReducedNote(Optional<String> note) {
+            return new FactReplaced(handleId, typeName, fields, note);
         }
     }
 
@@ -259,9 +274,14 @@ public sealed interface Outcome {
      * explicit instruction to act on every match, not a single deliberate edit the ordinary
      * no-op guard exists to protect.
      */
-    record FactReplacedMany(List<FactReplaced> replaced) implements Outcome {
+    record FactReplacedMany(List<FactReplaced> replaced, Optional<String> reducedNote) implements Outcome {
         public FactReplacedMany {
             replaced = List.copyOf(replaced);
+        }
+
+        /** The full-semantics form every local call site uses. */
+        public FactReplacedMany(List<FactReplaced> replaced) {
+            this(replaced, Optional.empty());
         }
     }
 
@@ -269,11 +289,26 @@ public sealed interface Outcome {
      * A fact named by {@code $N} was retracted from working memory; {@code fields} are its
      * value at the moment of deletion, read through {@code FactCodec.fieldsOf} <em>before</em>
      * the session-level delete - a handle's object cannot be read back once retracted.
-     * Definitions are never touched by a {@code /delete}.
+     * Definitions are never touched by a {@code /delete}.     *
+     * <p>{@code reducedNote}, when present, is {@code US-43}'s third state showing through: the
+     * facts this acted on were matched <em>here</em>, by {@link
+     * dev.kierat.drlshell.command} 's own reduced filter over an attached engine's
+     * enumeration, not by the engine's own DRL semantics. Empty for every local mutation, and
+     * empty for a bare {@code --all}, which matched nothing at all (post-M19 review, {@code Y1}).
      */
-    record Retracted(int handleId, String typeName, List<FieldValue> fields) implements Outcome {
+    record Retracted(int handleId, String typeName, List<FieldValue> fields,
+            Optional<String> reducedNote) implements Outcome {
         public Retracted {
             fields = List.copyOf(fields);
+        }
+
+        /** The full-semantics form every local call site uses. */
+        public Retracted(int handleId, String typeName, List<FieldValue> fields) {
+            this(handleId, typeName, fields, Optional.empty());
+        }
+
+        public Retracted withReducedNote(Optional<String> note) {
+            return new Retracted(handleId, typeName, fields, note);
         }
     }
 
@@ -299,13 +334,19 @@ public sealed interface Outcome {
      * marker even when an unrelated, still-pending activation was left untouched. A scoped delete
      * is not the same claim as an unscoped one, even though both render the identical line.
      */
-    record AllRetracted(int count, boolean workingMemoryFullyCleared) implements Outcome {
+    record AllRetracted(int count, boolean workingMemoryFullyCleared,
+            Optional<String> reducedNote) implements Outcome {
         /** {@code workingMemoryFullyCleared} defaults {@code true} - every pre-existing call
          * site (a genuine {@code /delete --all} or {@code /reset --facts}) keeps meaning
          * exactly what it always meant; only {@code /delete --all <pattern>} passes
          * {@code false} explicitly. */
         public AllRetracted(int count) {
-            this(count, true);
+            this(count, true, Optional.empty());
+        }
+
+        /** The full-semantics scoped form - a local {@code /delete --all <pattern>}. */
+        public AllRetracted(int count, boolean workingMemoryFullyCleared) {
+            this(count, workingMemoryFullyCleared, Optional.empty());
         }
     }
 
@@ -650,31 +691,48 @@ public sealed interface Outcome {
      * A mutating command ({@code /drop}, and since {@code US-56}, {@code /delete}/{@code
      * /update}) asks whether to proceed - either because the command has its own reason to
      * (a type's live facts a {@code /drop} would retract), or because {@code ConfirmationGate}
-     * says the standing {@code ask} policy requires it for this session. {@code factsToRetract}
-     * is never empty when this is constructed - the facts or values the mutation is about to
-     * affect, whichever command built it. Carries no callback - the deferred action lives in
-     * {@code Shell}'s own {@code pendingConfirmation} field, resolved by the next call to
-     * {@link Shell#execute}, never part of this record, so this stays ordinary, comparable data.
+     * says the standing {@code ask} policy requires it for this session. {@code affectedFacts}
+     * holds the facts the mutation is about to affect, whichever command built it - it is not
+     * "facts to retract", since {@code /update} fills it with what a replacement is about to
+     * overwrite (renamed by the post-M19 review, Y8). <b>It is empty where a command genuinely
+     * has none to show</b> ({@code US-57}): {@code /insert}'s value does not exist yet, and
+     * {@code /fire}'s effect is whatever the engine's own rules do. In both cases the whole
+     * question is in {@code action}, which is why that field, not this one, is what {@code
+     * Shell.refuseIfNonInteractiveConfirmation} quotes. Carries no callback - the deferred action lives in {@code Shell}'s own
+     * {@code pendingConfirmation} field, resolved by the next call to {@link Shell#execute},
+     * never part of this record, so this stays ordinary, comparable data.
      *
      * <p>{@code US-56}'s {@code d-name}: implements {@link SessionAttributable} so {@code
      * SessionRouter} can name which session is asking, exactly as it already does for {@link
      * CommandUnavailable} - {@code Shell} still does not know its own name ({@code D-1}).
      * {@code session}/{@code sessionAlias} are empty until attributed, which is a no-op in a
      * one-session shell (the identical gate {@link CommandUnavailable} already uses).
+     *
+     * <p>{@code attached} is the command's own {@code !hasLocalContent()} at the moment it
+     * asked - not something {@code SessionRouter} fills in later, because the session that
+     * answers the question is the one that built this, and it already knows (post-M19 review,
+     * Y8: {@code US-56}'s own example question names the attachment, which is the half that says
+     * why the question is being asked at all). {@code false} for every local session, which is
+     * what keeps a local rendering byte-identical to what {@code 1.1.0} produced.
      */
-    record ConfirmationRequired(String action, List<FactRow> factsToRetract,
+    record ConfirmationRequired(String action, List<FactRow> affectedFacts, boolean attached,
             Optional<SessionId> session, Optional<String> sessionAlias) implements SessionAttributable {
         public ConfirmationRequired {
-            factsToRetract = List.copyOf(factsToRetract);
+            affectedFacts = List.copyOf(affectedFacts);
         }
 
         /** The un-attributed form every confirming command builds - {@code SessionRouter} attributes it later. */
-        public ConfirmationRequired(String action, List<FactRow> factsToRetract) {
-            this(action, factsToRetract, Optional.empty(), Optional.empty());
+        public ConfirmationRequired(String action, List<FactRow> affectedFacts, boolean attached) {
+            this(action, affectedFacts, attached, Optional.empty(), Optional.empty());
+        }
+
+        /** The local form - {@code /drop}'s own, which can never reach an attached session ({@code D-27}). */
+        public ConfirmationRequired(String action, List<FactRow> affectedFacts) {
+            this(action, affectedFacts, false);
         }
 
         @Override public ConfirmationRequired withSession(SessionId session, Optional<String> alias) {
-            return new ConfirmationRequired(action, factsToRetract, Optional.of(session), alias);
+            return new ConfirmationRequired(action, affectedFacts, attached, Optional.of(session), alias);
         }
     }
 
@@ -725,7 +783,7 @@ public sealed interface Outcome {
     /**
      * {@code /save}: {@code path} already exists and {@code --force} was not given. A
      * dedicated shape, not a reuse of {@link ConfirmationRequired} - that record's {@code
-     * factsToRetract} is never empty by its own contract, and an overwrite has no facts to
+     * affectedFacts} is never empty by its own contract, and an overwrite has no facts to
      * list at all. Never suppressed by {@code --quiet} - a question, not a confirmation of a
      * mutation that already happened.
      */

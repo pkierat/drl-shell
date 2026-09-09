@@ -1,6 +1,8 @@
 package dev.kierat.drlshell.command;
 
 import java.util.Set;
+import java.util.List;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -38,10 +40,18 @@ final class GlobalCommand implements ShellCommand {
     private final Engine engine;
     // Never a Supplier, unlike the rule base: the snippet store is never replaced.
     private final SnippetStore snippetStore;
+    // US-57: /global declares Primitive.SET_GLOBAL, so the standing ask policy governs it.
+    private final Confirmations confirmations;
+    // Post-M19 review: the snippet store is this shell's own record of what it declared, so an
+    // attached session's store is empty and the "is this global active?" guard below has to ask
+    // the engine instead - otherwise every /global against an attachment is refused as unexpected.
+    private final Supplier<Boolean> hasLocalContent;
 
     GlobalCommand(Shell shell) {
         this.engine = shell.engine();
         this.snippetStore = shell.snippetStore();
+        this.confirmations = Confirmations.of(shell);
+        this.hasLocalContent = shell::hasLocalContent;
     }
 
     @Override
@@ -51,7 +61,7 @@ final class GlobalCommand implements ShellCommand {
 
     @Override
     public String syntax() {
-        return "/global <name> = <expr>";
+        return "/global [--force] <name> = <expr>";
     }
 
     @Override
@@ -76,7 +86,9 @@ final class GlobalCommand implements ShellCommand {
 
     @Override
     public Outcome execute(String arguments) {
-        Matcher matcher = ASSIGNMENT.matcher(arguments);
+        ForceFlag.Stripped stripped = ForceFlag.strip(arguments.strip());
+        boolean force = stripped.forced();
+        Matcher matcher = ASSIGNMENT.matcher(stripped.remaining());
         if (!matcher.matches() || matcher.group(2).isBlank()) {
             return new Outcome.NoOp("/global requires '<name> = <expr>'");
         }
@@ -87,16 +99,35 @@ final class GlobalCommand implements ShellCommand {
             return rejected(name, expression, "Unexpected global [" + name + "]");
         }
 
+        return confirmations.maybeAsk(force, false, "set global " + name + " = " + expression,
+                List.of(), () -> assign(name, expression));
+    }
+
+    private Outcome assign(String name, String expression) {
         try {
-            String renderedValue = engine.setGlobal(name, expression).orElseThrow(() -> new IllegalStateException(
-                    "the local engine always supports setGlobal - unreachable"));
+            // Post-M19 review (Y7), FireCommand.contradiction's own reason: setGlobal answers
+            // empty only for "unsupported", and the gate above dispatch was told otherwise.
+            String renderedValue = engine.setGlobal(name, expression).orElseThrow(
+                    () -> new EngineRefusedException("this engine declares it supports set_global and then "
+                            + "performed none - its supports() and setGlobal() disagree, which is the "
+                            + "connector's own defect"));
             return new Outcome.GlobalAssigned(name, renderedValue);
         } catch (EngineRefusedException e) {
             return rejected(name, expression, e.getMessage());
         }
     }
 
+    /**
+     * Whether {@code name} is a global this session can assign to. A session this shell built
+     * knows from its own {@code SnippetStore}, which is the authority there ({@code C-22}: the
+     * engine's own listing keeps reporting a global whose resource is gone). An attached session
+     * has no store of its own, so the engine's own listing is the only authority available - and
+     * is the right one, since nothing this shell did declared those globals.
+     */
     private boolean isActiveGlobal(String name) {
+        if (!hasLocalContent.get()) {
+            return engine.globals().stream().anyMatch(global -> global.name().equals(name));
+        }
         return snippetStore.activeByKind(SnippetKind.GLOBAL).stream()
                 .anyMatch(snippet -> snippet.definedName().equals(name));
     }

@@ -174,7 +174,9 @@ class ScriptDriverTest {
                     "declare Person",
                     "    age : int",
                     "end",
-                    "/insert Person(age = 30)",
+                    // --force: US-57 made /insert answer to the policy this script sets, and
+                    // what these two scenarios prove is /delete's own refusal.
+                    "/insert --force Person(age = 30)",
                     "/delete $1"), true, out, err, false);
 
             int exitCode = driver.run();
@@ -195,7 +197,7 @@ class ScriptDriverTest {
                     "declare Person",
                     "    age : int",
                     "end",
-                    "/insert Person(age = 30)",
+                    "/insert --force Person(age = 30)",
                     "/delete --force $1"), true, out, err, false);
 
             int exitCode = driver.run();
@@ -212,7 +214,9 @@ class ScriptDriverTest {
                     "declare Person",
                     "    age : int",
                     "end",
-                    "/insert Person(age = 30)",
+                    // --force: US-57 made /insert answer to the policy this script sets, and
+                    // what these two scenarios prove is /delete's own refusal.
+                    "/insert --force Person(age = 30)",
                     "/delete $1"), true, out, err, false);
 
             int exitCode = driver.run();

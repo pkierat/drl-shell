@@ -1,0 +1,136 @@
+= US-57 Ask before every write to an engine I do not own
+:icons: font
+:source-highlighter: rouge
+
+Epic G: Engines the Shell Does Not Own | Priority: Should | Release: 1.2.0
+
+
+[quote]
+____
+*As a* rule author with a shell attached to somebody else's running engine, *I want* every
+command that writes to that engine to go through the same standing question `/delete` and
+`/update` already ask, *so that* what I am protected from is decided by *what the command does to
+the engine*, not by which three commands happened to be in the story that introduced the policy.
+____
+
+[source,gherkin]
+----
+Scenario: Inserting into an attached session asks first
+  Given the session I am addressing is attached to an engine this shell does not own
+  When I insert a fact into it
+  Then I am asked to confirm, naming the session and the value about to be inserted
+  And nothing has been inserted until I answer
+
+Scenario: Firing an attached session asks first
+  Given the session I am addressing is attached
+  When I run "/fire", bounded or unbounded, or "/fire --agenda-group <g>"
+  Then I am asked to confirm, naming the session and what is about to fire
+  And no activation has fired until I answer
+
+Scenario: Assigning a global on an attached session asks first
+  Given the session I am addressing is attached
+  When I assign a value to a global
+  Then I am asked to confirm, naming the session, the global and the value
+  And the global still holds its previous value until I answer
+
+Scenario: The gate is the primitive, not the command name
+  Given a command that declares any of the engine's write primitives
+  When it runs against a session the standing policy would have it confirm
+  Then it asks, without that command being named anywhere in the policy's own code
+
+Scenario: A read-only command never asks
+  Given the session I am addressing is attached
+  When I run "/facts", "/globals", "/agenda" or "/help"
+  Then nothing is asked, exactly as it is today
+
+Scenario: Every existing way out still works
+  Given a mutating command that would be confirmed
+  When I run it with "--force", or under "--ask=none"
+  Then it runs without a question, exactly as "/delete" and "/update" already do
+
+Scenario: A local session is unchanged
+  Given the session I am addressing is a local one
+  When I insert, fire or assign a global under the default policy
+  Then it happens immediately, exactly as it did before this story
+----
+
+== What it has to get right
+
+* *The policy reads a primitive, never a command name.* `CommandAvailability` already enumerates
+  the eight writes - `INSERT`, `UPDATE`, `DELETE`, `FIRE`, `FIRE_AGENDA_GROUP`, `INSTALL`,
+  `REMOVE`, `SET_GLOBAL` - to word `d-mode`'s read-only refusal. That set, and not a second list
+  beside it, is what decides whether a command is a mutation for `ConfirmationGate`'s purposes.
+  Two enumerations of "what writes" is the stale-table shape `ScriptRunner`'s own note in
+  `CLAUDE.md` records, and `US-56` shipped with exactly the hazard it warns about: the gate was
+  wired at three call sites by hand, so the five other write primitives were never covered and
+  nothing failed to say so.
+* *A command still calls the gate; the gate does not call the command.* `ConfirmationGate.
+  shouldAsk` stays pure, and stays the only place the policy is read (`D-28`). What this story
+  changes is *which* commands consult it and on what evidence - `requires()` intersected with the
+  write set - not where the decision lives. Whether the intersection is computed in the command
+  or handed to it by the dispatch gate is an implementation choice this story does not make.
+* *The question has to name what changes, not just the verb* (`US-56`'s own rule). For `/insert`
+  that is the value text; for `/global` the name and the value; for `/fire` it is the honest
+  admission that *what* will change cannot be previewed - the question names the session and the
+  bound, and says the effect is whatever the engine's own rules do.
+* *`/fire` is the one that cannot preview,* and it is also the most dangerous of the three: on a
+  live service it runs somebody else's rules against somebody else's working memory. It must ask
+  under `remote`/`all` regardless of the fact that its preview is empty - a command that cannot
+  say what it will do is not a reason to skip the question.
+* *No new way out.* `--force` and `--ask=none` keep their exact `D-21`/`D-28` meanings. Neither
+  becomes a way past a read-only attachment (`D-27`), and `CommandAvailability`'s refusal still
+  runs first, before any confirmation could be reached.
+* *A local session must stay byte-identical* under the default policy, exactly as `US-56` kept
+  it - the default is still `remote`, and every existing script, transcript and acceptance
+  expectation must be untouched.
+
+== What this story does not do
+
+*It does not extend the policy to definitions.* `INSTALL` and `REMOVE` are in the write set, but
+no command reaches them against an attached session today: every command that submits or drops a
+definition declares `needsLocalContent()` (`D-27`), so `CommandAvailability` refuses it above
+dispatch and there is nothing to confirm. When a story makes definitions submittable to an
+attached engine, the primitive is already in the set and the question comes with it.
+
+== Status
+
+*Written and implemented 2026-09-09.* `ConfirmationGate.shouldAsk` is unchanged - it was already
+the one decision point (`D-28`) - and what changed is which commands consult it and how the
+plumbing around it is spelled:
+
+* *`Confirmations` (new, `command` package)* holds the three suppliers every mutating command
+  needs and does the park-and-ask dance once. `/delete`, `/update` and `/drop` moved onto it from
+  their own copies, and `/insert`, `/fire` and `/global` reached it without growing a fourth,
+  fifth and sixth. Six copies of one rule is what this story's own "the policy lives in one
+  place" was written against, and the decision being centralized never made the *wiring* so.
+* *`CommandAvailability.WRITE_PRIMITIVES` is now public,* and is the one answer to both "is this
+  a write for read-only mode's purposes?" and "is this a mutation the policy governs?" - never a
+  second list. The last scenario is proved by enumerating `CommandRegistry` and requiring a
+  representative invocation for every command whose `requires()` intersects that set, so a
+  mutating command added later fails the test by name rather than escaping the policy silently.
+* *`/insert`, `/fire` and `/global` gained `--force`,* through the identical `ForceFlag.strip`
+  the other four already shared, and their `syntax()` lines say so.
+* *`/fire`'s question says what it cannot say:* "fire every pending activation - what changes is
+  whatever this engine's own rules do". Its `affectedFacts` is empty, which is what obliged
+  `Outcome.ConfirmationRequired` to stop promising a non-empty list; the whole question for
+  `/insert`, `/fire` and `/global` lives in the action text.
+* *One defect fixed on the way through:* `/global` decided whether a name was an assignable
+  global by reading its own `SnippetStore`, which an attached session never fills - so *every*
+  `/global` against an attachment was refused as "Unexpected global" and the question this story
+  asks for could never have been reached. It now reads `Engine.globals()` when there is no local
+  content, and the snippet store (`C-22`'s own authority) when there is.
+
+The acceptance suite is `confirm-every-write.feature`. `mvn clean verify` green under both engine
+profiles; every pre-existing scenario still passes, with two setup lines gaining `--force`
+because `/insert` now answers to the policy those scenarios themselves set.
+
+*Where it came from.* Raised by the post-M19 whole-tree review, which found
+that `US-56`'s policy covers two of the engine's eight write primitives: `/insert`, `/fire` and
+`/global` all reach an attached engine and change it with no question asked under any value of
+`--ask`. `US-56`'s own Gherkin says "delete, update or drop", so this is not a defect against
+that story's letter - it is the gap between its letter and its own narrative ("before I change
+that engine's working memory"), which is why it is a story rather than a fix.
+
+`/insert`'s own reachability against an attachment was separately broken until the post-M19
+review - see `US-42`'s implementation notes for the `d-degrade` repair - so the question this
+story asks for it could not have been reached before that landed.

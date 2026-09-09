@@ -76,8 +76,14 @@ public final class CommandAvailability {
      * Primitive#FIRE}'s own sibling. Never derived from a command's {@link ShellCommand#requires()}
      * - a command can declare a mix of read and write primitives, and only the write ones are
      * mode's own business.
+     *
+     * <p><b>Public since {@code US-57}:</b> this set is also the answer to "is this command a
+     * mutation?", which is what decides whether the standing {@code ask} policy has anything to
+     * say about it. Deliberately the same set for both questions - a second enumeration of "what
+     * writes" is the stale-table shape this codebase has been bitten by before, and the two
+     * questions have never disagreed about a primitive.
      */
-    private static final Set<Primitive> WRITE_PRIMITIVES = Set.of(Primitive.INSERT, Primitive.UPDATE,
+    public static final Set<Primitive> WRITE_PRIMITIVES = Set.of(Primitive.INSERT, Primitive.UPDATE,
             Primitive.DELETE, Primitive.FIRE, Primitive.FIRE_AGENDA_GROUP, Primitive.INSTALL,
             Primitive.REMOVE, Primitive.SET_GLOBAL);
 

@@ -92,12 +92,14 @@ public class ConfirmAMutationSteps {
     }
 
     @Given("a fact is live in it")
+    // --force on both setup inserts (US-57): /insert now answers to the same standing policy
+    // these scenarios set, and a Given that stopped to ask would be proving the wrong command.
     public void aFactIsLiveInIt() {
         if (attachedEngine != null) {
             factId = attachedEngine.addFact("Ann");
         } else {
             fixture.submit("declare Person\n    name : String\nend");
-            fixture.submit("/insert Person(name = \"Ann\")");
+            fixture.submit("/insert --force Person(name = \"Ann\")");
             factId = 1;
         }
     }
@@ -146,7 +148,7 @@ public class ConfirmAMutationSteps {
     @Given("a type with a live fact exists")
     public void aTypeWithALiveFactExists() {
         fixture.submit("declare Person\n    name : String\nend");
-        fixture.submit("/insert Person(name = \"Ann\")");
+        fixture.submit("/insert --force Person(name = \"Ann\")");
     }
 
     @When("I drop the type")
@@ -201,7 +203,7 @@ public class ConfirmAMutationSteps {
         assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.ConfirmationRequired.class,
                 confirmation -> {
                     assertThat(confirmation.action()).contains("Person");
-                    assertThat(confirmation.factsToRetract()).hasSize(1);
+                    assertThat(confirmation.affectedFacts()).hasSize(1);
                 });
     }
 

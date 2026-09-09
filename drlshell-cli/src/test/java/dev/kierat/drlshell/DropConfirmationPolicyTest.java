@@ -48,7 +48,9 @@ class DropConfirmationPolicyTest {
         try (Shell shell = new Shell()) {
             shell.changeSetting("ask", "all");
             shell.execute("declare Person\n    name : String\n    age : int\nend");
-            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+            // --force on the setup insert: US-57 made /insert answer to the same standing
+            // policy, and what this test is about is the question the command under test asks.
+            shell.execute("/insert --force Person(name = \"Ann\", age = 30)");
 
             // Own reason (live facts) and the policy would each ask on their own - exactly one
             // question is actually asked, and it names both what is dropped and what is
@@ -58,7 +60,7 @@ class DropConfirmationPolicyTest {
             assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.ConfirmationRequired.class,
                     confirmation -> {
                         assertThat(confirmation.action()).contains("Person");
-                        assertThat(confirmation.factsToRetract()).hasSize(1);
+                        assertThat(confirmation.affectedFacts()).hasSize(1);
                     });
 
             Optional<Outcome> next = shell.execute("yes");
@@ -71,7 +73,9 @@ class DropConfirmationPolicyTest {
         try (Shell shell = new Shell()) {
             shell.changeSetting("ask", "none");
             shell.execute("declare Person\n    name : String\n    age : int\nend");
-            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+            // --force on the setup insert: US-57 made /insert answer to the same standing
+            // policy, and what this test is about is the question the command under test asks.
+            shell.execute("/insert --force Person(name = \"Ann\", age = 30)");
 
             Outcome result = shell.execute("/drop 1").orElseThrow();
 

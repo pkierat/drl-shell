@@ -238,9 +238,19 @@ public final class Shell implements AutoCloseable {
      * #hasLocalContent()} answers {@code false}; {@link #submit} refuses every bare DRL
      * construct before touching the null field. Nothing above this constructor may special-case
      * "attached" - {@link CommandAvailability}'s gate (T-3) is what keeps every one of the ten
-     * local-content commands from ever calling in, and everything else (the eight SPI commands,
-     * {@code /help}, {@code /history}, {@code /!}, {@code /set}) works exactly as it does on a
-     * local session, addressing {@link #engine} the identical way.
+     * local-content commands from ever calling in.
+     *
+     * <p><b>Corrected by the post-M19 review ({@code Y1}).</b> This once said that everything
+     * else - the eight SPI commands, {@code /help}, {@code /history}, {@code /!}, {@code /set} -
+     * "works exactly as it does on a local session, addressing {@link #engine} the identical
+     * way". That was not true of four of them: {@code /insert} constructed its value through a
+     * {@link dev.kierat.drlshell.memory.FactCodec} bound to this field, and
+     * {@code /delete}/{@code /update}'s {@code <pattern>} and {@code --all} forms resolved
+     * through {@code PatternAddress}, which takes a {@code RuleBase} - so each reached {@link
+     * #ruleBase()} and answered {@code Outcome.InternalError}. They now degrade instead
+     * ({@code d-degrade}): a pattern is matched by this shell over {@code Engine#facts}, and a
+     * value is constructed by {@code Engine#insert}. A command declaring only SPI primitives may
+     * not read local content on <em>any</em> of its branches - the gate cannot see a branch.
      */
     Shell(ShellContext context, Engine engineOverride) {
         this(context, engineOverride, CommandAvailability.ModeContext.NONE);
@@ -257,7 +267,14 @@ public final class Shell implements AutoCloseable {
     Shell(ShellContext context, Engine engineOverride, CommandAvailability.ModeContext modeContext) {
         this.context = context;
         this.ruleBaseInspector = new RuleBaseInspector(() -> ruleBase().kiePackage());
-        this.engine = new GuardedEngine(engineOverride);
+        // Y10 (post-M19 review): an attached session's $N ids are the engine's own, so the
+        // generation each was seen under arrives with the snapshot and is kept here - otherwise
+        // every FactRef this shell builds for a typed $N reads engineGeneration() fresh, always
+        // looks current, and a restarted service answers "no such fact" where US-42's tenth
+        // scenario requires "belongs to a session that no longer exists". A local session passes
+        // no observer: FactHandleRegistry.assign already records that, and a read must not
+        // overwrite it (d-stale's own orphan detection).
+        this.engine = new GuardedEngine(engineOverride, factHandleRegistry::rememberGeneration);
         this.commandRegistry = new CommandRegistry(this);
         this.modeContext = modeContext;
     }
@@ -434,7 +451,7 @@ public final class Shell implements AutoCloseable {
             // empty so the marker really can clear, apart from a pattern-scoped /delete --all,
             // where only the matched facts were retracted and an unrelated, still-pending
             // activation elsewhere must not be reported as settled.
-            case Outcome.AllRetracted(var ignored, boolean workingMemoryFullyCleared) -> {
+            case Outcome.AllRetracted(var ignored, boolean workingMemoryFullyCleared, var ignoredNote) -> {
                 if (workingMemoryFullyCleared) {
                     factsChangedSincePriorFire = false;
                 }
@@ -1086,7 +1103,17 @@ public final class Shell implements AutoCloseable {
      * refresh trigger exists yet either.
      */
     void refreshCompletionSnapshot() {
-        completionTypesSnapshot = engine.types();
+        // Post-M19 review (Y9's own first find): this runs inside SessionRouter.handleConnect,
+        // above Shell.execute and therefore outside every catch that turns an SPI exception into
+        // an Outcome - so a service that is idle or unreachable at exactly this moment used to
+        // throw EngineIdleException/EngineUnavailableException straight past the router and out
+        // of the shell. It is a cache for completion and nothing else: failing to fill it costs
+        // the author some Tab candidates, and must never cost them the attachment.
+        try {
+            completionTypesSnapshot = engine.types();
+        } catch (RuntimeException e) {
+            completionTypesSnapshot = List.of();
+        }
     }
 
     /**

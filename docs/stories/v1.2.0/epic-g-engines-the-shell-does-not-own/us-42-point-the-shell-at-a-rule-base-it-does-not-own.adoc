@@ -138,6 +138,51 @@ safe.
   `US-33`'s "completion never blocks" would quietly stop being true. Completion reads a cached
   snapshot refreshed on outcome, never synchronously.
 
+== Amendment: what an attachment could not actually do (post-M19 review, 2026-09-09)
+
+*Four command branches answered `Outcome.InternalError` on every attached session,* found by the
+post-M19 whole-tree review (`Y1`) and reproduced against the fake connector before any code was
+written: `/insert <value>`, `/delete <pattern>`, `/delete --all` (bare and pattern-scoped), and
+`/update <pattern>`/`--all`. Each declares only SPI primitives, so `CommandAvailability` passed
+it; each then read local content anyway - `/insert` through a `FactCodec` bound to the rule base,
+the others through `PatternAddress`, which takes a `RuleBase` - and reached `Shell.ruleBase()`'s
+own `IllegalStateException`. The author was told "an internal error occurred … this is a bug,
+please report it", by the shell, for typing an ordinary command at the feature this story exists
+for.
+
+*This story's fourth and sixth scenarios were what should have caught it,* and did not, because
+`US-42` was proved entirely by JUnit tests over hand-written `Engine` doubles - there was no
+acceptance feature for this story at all (the review's own `Y9`), and every test written drove
+`$N`-shaped commands, which were the branches that worked. **`attach-to-an-engine.feature` now
+exists,** transcribing all ten scenarios above and driving them through one scripted service that
+holds facts, can be read-only, can go idle or unreachable, and can restart. Its own header names
+the two substitutions it makes, in the same style `tab-completion.feature` already uses.
+
+*Writing it found two more defects the JUnit tests could not have* - which is the whole argument
+for having it:
+
+* *An SPI call outside every guard.* `SessionRouter.handleConnect` calls
+  `Shell.refreshCompletionSnapshot()` right after a successful attach, and that call runs *above*
+  `Shell.execute` - outside every `catch` that turns an SPI exception into an `Outcome`. A service
+  that was idle or unreachable at exactly that moment threw straight past the router and out of
+  the shell. The snapshot is a completion cache: failing to fill it now costs some Tab candidates
+  and nothing else.
+* *`Y10`: a restarted service was indistinguishable from a retracted fact* - the exact thing this
+  story's tenth scenario forbids. Every `FactRef` the shell built for an attached `$N` read
+  `Engine.engineGeneration()` fresh, so it always looked current and the connector had nothing to
+  refuse. The generation an id was *seen* under now travels back on the snapshot and is kept
+  (`GuardedEngine`'s generation observer, into `FactHandleRegistry.rememberGeneration`), so a
+  later `$1` carries the generation it actually belongs to and a restarted service can say so. A
+  local session passes no observer: `assign` already records that, and overwriting it from a read
+  would defeat `d-stale`'s own orphan detection.
+
+*The repair is `d-degrade`,* recorded in `docs/solution-design.adoc`'s `D-27`: a pattern is
+matched by this shell over `Engine.facts` (`ReducedPatternAddress`, the same third state
+`/facts <pattern>` already had), and `/insert` hands its value text to `Engine.insert` so the
+attachment's own classes construct it. That last half answers `D-27`'s own open question `X1`
+("is `/insert`'s value expression ever evaluated against an attachment's own classes?") by
+measurement: it is, because it is the only thing this side can honour.
+
 == Status
 
 Implemented, M18, against the twelve-task plan in `docs/tasks/M18/us-42-us-43.adoc` (which covers

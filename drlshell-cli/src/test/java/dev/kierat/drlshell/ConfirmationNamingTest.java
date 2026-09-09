@@ -69,11 +69,40 @@ class ConfirmationNamingTest {
     }
 
     @Test
+    void anAttachedSessionsQuestionSaysItIsAttached() {
+        try (SessionRouter router = newRouter()) {
+            MutableEngine engine = new MutableEngine();
+            engine.insert(1, "Ann");
+            router.registry().context().registerConnector(FakeConnector.attaching("fake", engine));
+            router.execute("/connect host:1 --mode read-write --alias api");
+
+            Outcome result = router.execute("/delete --session api $1").orElseThrow();
+
+            assertThat(result).isInstanceOfSatisfying(Outcome.ConfirmationRequired.class,
+                    confirmation -> assertThat(confirmation.attached()).isTrue());
+        }
+    }
+
+    @Test
+    void aLocalSessionsQuestionIsNotMarkedAttached() {
+        try (SessionRouter router = newRouter()) {
+            router.execute("/set ask all");
+            router.execute("declare Person\n    name : String\nend");
+            router.execute("/insert --force Person(name = \"Ann\")");
+
+            Outcome result = router.execute("/delete $1").orElseThrow();
+
+            assertThat(result).isInstanceOfSatisfying(Outcome.ConfirmationRequired.class,
+                    confirmation -> assertThat(confirmation.attached()).isFalse());
+        }
+    }
+
+    @Test
     void withOneSessionOnlyTheQuestionNamesNoSession() {
         try (SessionRouter router = newRouter()) {
             router.execute("/set ask all");
             router.execute("declare Person\n    name : String\nend");
-            router.execute("/insert Person(name = \"Ann\")");
+            router.execute("/insert --force Person(name = \"Ann\")");
 
             Outcome result = router.execute("/delete $1").orElseThrow();
 

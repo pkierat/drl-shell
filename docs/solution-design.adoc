@@ -38,6 +38,118 @@ running it - see <<constraints>>. Nothing in that section is inference.
   number skips `D-28`-`D-33` for one reason: both are taken on the unmerged branch
   `t-6-dropped-us-56-accepted`.
 
+| 1.43 | 2026-09-09
+| **The post-M19 review's remaining four items close: `US-57` and `US-58` ship, `Y7` and `Y9` are
+  repaired, and `Y9` finds two more defects on its way in.**
+  **`US-57`** (`confirm-every-write.feature`): the standing `ask` policy now governs every command
+  that declares one of the engine's eight write primitives, not the three `US-56` happened to
+  name - `/insert`, `/fire` and `/global` join `/delete`, `/update` and `/drop`, each gaining
+  `--force` through the same `ForceFlag.strip`. `ConfirmationGate.shouldAsk` is untouched;
+  what is new is `Confirmations`, one collaborator holding the park-and-ask plumbing all six
+  share instead of six copies, and `CommandAvailability.WRITE_PRIMITIVES` becoming public so one
+  set answers both "is this a write for read-only mode?" and "is this a mutation the policy
+  governs?". The last scenario enumerates `CommandRegistry` and demands a representative
+  invocation per mutating command, so a seventh cannot escape the policy silently. `/fire`'s
+  question says what it cannot preview; `Outcome.ConfirmationRequired.affectedFacts` may now be
+  empty, because for `/insert`, `/fire` and `/global` the whole question is the action text. One
+  defect fixed on the way: `/global` gated assignment on its own `SnippetStore`, which an
+  attachment never fills, so every `/global` against one was refused as "Unexpected global" - it
+  reads `Engine.globals()` where there is no local content now.
+  **`US-58`** (`discover-router-commands.feature`): `/session` and `/connect` declare themselves
+  to `CommandRegistry` (`SessionCommand`, `ConnectCommand` - declarations, not handlers;
+  `SessionRouter` still answers both above `Shell.execute`), so `/help`, `/help <name>` and
+  spelling correction see them without a second table. A bare `/connect` now answers
+  `ConnectCommand.USAGE` instead of "not a recognized command", and both refuse `--session` the
+  way every shell-scoped command does. `/exit` stays unlisted, deliberately and for a stated
+  reason - see that story.
+  **`Y7`:** a connector that declares a primitive supported and then answers empty is now an
+  engine refusal naming the contradiction, in `/fire`, `/insert` and `/global` - not
+  `Outcome.InternalError` via an `IllegalStateException` whose own message ("the local engine
+  always supports fire - unreachable") predated there being a second `Engine` implementation.
+  **`Y9`:** `US-42` and `US-43` have acceptance suites at last - `attach-to-an-engine.feature`
+  (ten scenarios) and `know-what-an-attached-session-will-not-do.feature` (seven), driving one
+  scripted service that holds facts, can be read-only, can go idle or unreachable, and can
+  restart. **Writing them found two defects five JUnit classes had not:** an SPI call outside
+  every guard (`Shell.refreshCompletionSnapshot`, called by `SessionRouter.handleConnect` *above*
+  `Shell.execute`, threw an idle or unreachable service's exception straight out of the shell -
+  it is a completion cache and now fails quietly), and **`Y10`**, a restarted service being
+  reported as a retracted fact, which is exactly what `US-42`'s tenth scenario forbids: every
+  `FactRef` built for an attached `$N` read `engineGeneration()` fresh and so always looked
+  current. `GuardedEngine` now observes the generation of every `FactSnapshot` an *attached*
+  engine returns, into `FactHandleRegistry.rememberGeneration`, so a typed `$1` carries the
+  generation it belongs to. A local session passes no observer - `assign` already records that,
+  and a read overwriting it would defeat `d-stale`'s orphan detection.
+  `mvn clean verify` green under both engine profiles: 950 unit tests, **246 Cucumber scenarios**
+  (213 before this round; the 33 new ones are the four suites above), 28 failsafe tests including
+  `ShadedJarIT`. No new engine constraint.
+
+| 1.42 | 2026-09-09
+| **The post-M19 whole-tree code review - the eighth, and the first since M13 (revision 1.38),
+  covering everything `1.1.0`, the SPI extraction, the session layer, the attachment layer and
+  the confirmation policy shipped in between.** Nine findings, `Y1`-`Y9`; five repaired here,
+  two became stories, two are recorded and open.
+  **`Y1` (the one that mattered): four command branches answered `Outcome.InternalError` on every
+  attached session** - `/insert`, `/delete <pattern>`, `/delete --all` (bare and pattern-scoped)
+  and `/update <pattern>`/`--all`, each declaring only SPI primitives and each reaching
+  `Shell.ruleBase()` anyway, which `d-requires`' own gate cannot see because it guards a command
+  and these are branches. Repaired by degrading them the way `/facts <pattern>` already degraded
+  (`US-43`'s third state): `ReducedPatternAddress` is new, `/delete`/`/update` declare
+  `reducedWithoutLocalContent()`, four outcomes carry an optional reduced note, and `/insert`
+  hands its value text to `Engine.insert` as that primitive's contract always said it should -
+  which answers `<<d27>>`'s own `X1` by measurement. See `<<d27>>`'s `d-degrade` amendment.
+  **`Y5`:** `--ask=ALL` exited 2 at startup while `/set ask ALL` was accepted and stored as
+  `all` - one setting, two entry points, two answers about what is valid; `DrlShell` now
+  normalizes exactly as `Settings.set`'s own `ENUM` arm does. **`Y6`:** `FactHandleRegistry.
+  release`/`releaseAll` cleared `byId` and left `generationById` populated, so a released id went
+  on reporting a generation; both maps now move together on every removal path, which is what
+  `<<d27>>`'s `d-stale` always claimed. **`Y8`:** `ConfirmationGate.shouldAsk`'s Javadoc
+  contradicted itself mid-sentence; `Outcome.ConfirmationRequired.factsToRetract` was renamed
+  `affectedFacts` (an `/update` preview is not a retraction); and the question now says
+  *attached* where it is - `US-56`'s own example question named it, and without it a local
+  question under `--ask=all` and a remote one were word-for-word identical. **`Y4`:** Appendix A
+  documented a `/disconnect` that has never existed, gave `/connect` without the `--mode` it
+  requires, and predated `US-56`'s `--force` on `/delete`/`/update`/`/drop`.
+  **Two findings became stories rather than fixes (`P-1`):** `US-57` (the policy covers two of the
+  engine's eight write primitives - `/insert`, `/fire` and `/global` change an attached engine
+  with no question under any `--ask` value) and `US-58` (`/session` and `/connect` are in no
+  listing, `/help session` answers "not a recognized command", and so does a bare `/connect`).
+  **`Y7` and `Y9` are closed by revision 1.43 below,** along with the two stories. `mvn clean
+  verify` green under both engine profiles at this revision (931 unit tests, 213 Cucumber
+  scenarios - byte-for-byte unchanged, which is the local-session byte-identity guard - and 28
+  failsafe tests including `ShadedJarIT`). No new engine constraint.
+
+| 1.41 | 2026-09-08
+| **`US-56` ships: `/delete`, `/update` and `/drop` ask before they change a session, under a
+  standing `ask` policy** (`<<d28>>`, M19's own nine-task plan, `docs/tasks/M19/us-56.adoc`).
+  `Settings` gains a fourth key, `ask` - the first whose validity is a fixed set rather than a
+  parse (`ValueType.ENUM`, backed by a second `name -> allowed values` map) - accepting
+  `none`/`local`/`remote`/`all` and defaulting `remote`, the value under which no shell before
+  `1.2.0` could have begun asking, since none could attach to anything. It is reachable as
+  `--ask[=<value>]` at startup (picocli `arity="0..1"`, bare `--ask` falling back to `all`,
+  applied before any startup option composes anything) and as `/set ask <value>` mid-session
+  through the existing `SetCommand`, unmodified; it is *not* a sixth `ShellContext` field, since
+  `Settings` is already shell-wide (`Q-19`) and one policy governs every session a registry holds.
+  `ConfirmationGate.shouldAsk`, in the `command` package beside `CommandAvailability`, is the one
+  place "run it, or ask first?" is decided - policy, `Shell.hasLocalContent()`, `--force` and
+  whether the caller has its own reason in, one boolean answer out - and no command reads the
+  policy itself. `/drop`'s own reason to ask (a local `DECLARE`'s live facts) composes with the policy
+  rather than being replaced by it, so exactly one question is asked where both would fire, and
+  `--force`/`--ask=none` both short-circuit ahead of the caller's own reason rather than merely at
+  the policy's own layer. `ForceFlag.strip` is the one `--force` parse `/drop`, `/classpath
+  remove`, `/delete` and `/update` now share, leading or trailing, never touching the flag's own
+  text inside a pattern. `Outcome.ConfirmationRequired` implements `Outcome.SessionAttributable`,
+  so `US-43`'s existing attribution seam in `SessionRouter` names which session is asking with no
+  change to the router at all; `Outcome.NonInteractiveConfirmationRefused` gains `policyDriven`,
+  which is what lets the script-mode refusal name `--ask=none` beside `--force` only where both
+  would have helped. **A deliberate, named deviation from the story's own generic wording:**
+  `/drop` declares `needsLocalContent()` unconditionally (`<<d27>>`), so `CommandAvailability`'s
+  gate refuses it on an attached session above dispatch before any confirmation could be reached -
+  `confirm-a-mutation.feature` therefore proves every "attached session asks" scenario through
+  `/delete`/`/update`, and exercises `/drop` only for the local "one question, not two" case. See
+  `<<d28>>` for the full account. `mvn clean verify` green under both engine profiles (914 unit
+  tests, 213 Cucumber scenarios, 28 failsafe tests including `ShadedJarIT`). No new engine
+  constraint.
+
 | 1.40 | 2026-09-07
 | **`US-42`/`US-43` ship: the shell can attach to a rule engine in another process** (`<<d27>>`,
   M18's own twelve-task plan, `docs/tasks/M18/us-42-us-43.adoc`), against the fake connector
@@ -4046,6 +4158,75 @@ and what distinguishes a closed attachment from a merely dropped connection (`X4
 close` already releases via `Shell.close()`/`Engine.close()` uniformly; nothing in this milestone
 needed the distinction). None of the four blocks `US-42`/`US-43`'s own acceptance.
 
+*Amended 2026-09-09 by the post-M19 whole-tree review (`d-degrade`, finding `Y1`): the gate
+guards a command, and a command has branches it cannot see.* Four command branches shipped in
+M18 reading local content while declaring only SPI primitives, so `CommandAvailability` passed
+them and each reached `Shell.ruleBase()`'s own `IllegalStateException` - answered to the author
+as `Outcome.InternalError`, "this is a bug, please report it", on every attached session:
+`/insert <value>` (constructing through a `FactCodec` bound to the rule base), `/delete
+<pattern>`, `/delete --all` (bare, reconciling through `RuleBase.session()`), `/delete --all
+<pattern>`, and `/update <pattern>`/`--all` (resolving through `PatternAddress`, which takes a
+`RuleBase`). `/facts <pattern>` was the one command M18 degraded (`ReducedPatternFilter`), and
+that is precisely why the others were not noticed: the guard existed, on one path, and the three
+sibling paths were written by copying the shape around it - the first of the five recurring
+defect shapes this document records, found for the sixth time.
+
+*What the repair is.* The same third state (`US-43`), reached the same way. `ReducedPatternAddress`
+(new, in the `command` package beside `ReducedPatternFilter`) resolves a pattern over
+`Engine.facts`'s own enumeration and applies `PatternAddress`'s own single-addressable rule - one
+match acts, several without `--all` are refused and listed, none is "0 facts". `/delete` and
+`/update` now declare `reducedWithoutLocalContent()` exactly as `/facts` does, branch on
+`Shell.hasLocalContent()` at each pattern entry point, and mutate through `Engine.delete`/
+`Engine.update` only. `Retracted`, `AllRetracted`, `FactReplaced` and `FactReplacedMany` gained
+an `Optional<String> reducedNote` - empty at every local call site through a compact secondary
+constructor, so a local rendering is byte-identical - and `ReducedPatternAddress.NOTE` is the one
+wording all four share with `/facts`, never a second copy of the same claim.
+
+*`/insert` is not reduced, and that distinction is the point.* It stops constructing the value
+locally and hands the text to `Engine.insert`, which is what that primitive's own contract
+already required ("construction against session classes is this engine's own business, never
+something a caller above this boundary performs itself") - so an attachment's values are built
+against the attachment's own classes, which is `X1`'s own question, answered by measurement
+rather than left open. One genuine behavioural difference remains and is reported rather than
+hidden: the local path validates every value of a multi-value `/insert` before inserting any, and
+this path cannot, so a refusal after a success names the ids that were already inserted and
+remain, in the refusal's own message.
+
+*Amended again 2026-09-09, by the acceptance suites `Y9` obliged (`attach-to-an-engine.feature`,
+`know-what-an-attached-session-will-not-do.feature`).* Writing them found two defects five JUnit
+classes had not, both of which are notes for anyone extending this layer:
+
+* *An SPI call made outside `Shell.execute` is outside every guard.* `SessionRouter.handleConnect`
+  calls `Shell.refreshCompletionSnapshot()` after a successful attach - above `Shell.execute`, so
+  no `catch` there turns an SPI exception into an `Outcome`, and an idle or unreachable service
+  threw straight past the router and out of the shell. It is a completion cache: it now fails
+  quietly and leaves the snapshot empty. Any future router-level call into an `Engine` needs the
+  same treatment or its own mapping - there is no ambient one up there.
+* *`Y10`: an attached `$N` needs the generation it was seen under, not today's.* `d-stale` (above)
+  is about a *local* generation swap, where `FactHandleRegistry.assign` records the generation at
+  minting time. An attachment mints nothing - the ids are the engine's - so every `FactRef` the
+  shell built read `Engine.engineGeneration()` fresh, always matched, and a restarted service was
+  reported as a retracted fact, which `US-42`'s tenth scenario explicitly forbids. `GuardedEngine`
+  now carries an optional generation observer, supplied *only* by the attached constructor, that
+  records the generation of every `FactSnapshot` the engine hands back
+  (`FactHandleRegistry.rememberGeneration`). A local session supplies none on purpose: overwriting
+  an orphaned id's recorded generation from a later read is exactly what would defeat `d-stale`.
+
+*`Y7`, the same round: a connector that contradicts itself is a refusal, not an internal error.*
+`Engine.fire`, `Engine.insert` and `Engine.setGlobal` answer empty only for "unsupported", and
+`CommandAvailability` has already asked `supports()` and been told otherwise - so the two
+disagree, which is the connector's defect. All three call sites threw `IllegalStateException`
+("the local engine always supports fire - unreachable"), an assumption written before a second
+`Engine` implementation was possible, and the author saw "this is a bug, please report it". They
+throw `EngineRefusedException` naming the contradiction now.
+
+*The rule this leaves behind, stated once:* `ruleBase()` throwing is still the safety net and
+never the mechanism (above) - but the gate can only see a command, so *a command declaring only
+SPI primitives must reach no local content on any branch*, and a new branch that needs a pattern
+resolved is `ReducedPatternAddress`'s caller, not `PatternAddress`'s. `bare /delete --all` takes
+no note: nothing was matched here, so there is nothing to disclose.
+
+[#d28]
 === D-28 A mutation asks through one policy-reading gate; `--force` and `--ask` are never the same thing
 
 *Built by M19's own nine-task plan (`docs/tasks/M19/us-56.adoc`), turning `US-56` into shipped
@@ -4114,6 +4295,22 @@ unreachable. The acceptance suite (`confirm-a-mutation.feature`) therefore mutat
 local `DECLARE`'s own live facts. This is not a gap `US-56` leaves open - it is `D-27`'s own
 boundary, unchanged by this milestone, restated here because the story's prose does not
 distinguish it.
+
+*Amended 2026-09-09 by `US-57`: the policy reaches every write primitive, and the plumbing is
+shared.* `US-56` wired `shouldAsk` at three call sites by hand, which covered `DELETE` and
+`UPDATE` of the eight writes `CommandAvailability.WRITE_PRIMITIVES` already enumerated - so
+`/insert`, `/fire` and `/global` changed an attached engine with no question under any `--ask`
+value. The decision point is unchanged; three things around it are. `Confirmations` (in the
+`command` package beside the gate) is the one copy of "read the policy, ask the gate, park the
+commit, hand back the question" that all six mutating commands now share - the *decision* being
+in one place never made the *wiring* so, and six copies is what this was heading for.
+`WRITE_PRIMITIVES` is public, and is deliberately the same set for "is this a write for
+read-only mode?" and "is this a mutation the policy governs?": two enumerations of what writes is
+the stale-table shape this document's own recurring-shapes table already names twice.
+`Outcome.ConfirmationRequired.affectedFacts` may now be empty - `/insert`'s value does not exist
+yet and `/fire`'s effect cannot be previewed at all, so for those the whole question is the
+action text, and `/fire`'s says so in as many words ("what changes is whatever this engine's own
+rules do"). *The question a command cannot answer is not a reason to skip it.*
 
 *Non-interactive wording names both ways out, but only where both exist.*
 `Outcome.NonInteractiveConfirmationRefused` gained a second component, `policyDriven` - `true`
@@ -4804,7 +5001,7 @@ built too, for `US-03`; the swap itself is not, and stays its own story.
 [#recurring-shapes]
 == Recurring Defect Shapes
 
-Seven whole-tree code reviews found fifty-six defects between them. Five shapes account for
+Eight whole-tree code reviews found sixty-five defects between them. Five shapes account for
 most, and each was found more than once - so each is worth looking for first when reading this
 code with fresh eyes.
 
@@ -4816,9 +5013,14 @@ code with fresh eyes.
 | Two callers reach one engine operation. The first one built gets the guard; the second is
   written by copying the surrounding pattern, which does not include the guard. Nothing throws
   and no test fails, because the second path was never the one the guard's test drove.
-| Five rounds running. The two global-invalidation methods drifted apart three separate times
+| Six rounds running. The two global-invalidation methods drifted apart three separate times
   this way; a type guard checked only the first match of a pattern; a dependency check was
-  structurally blind for one construct kind.
+  structurally blind for one construct kind. *And the post-M19 review's own `Y1`, the largest
+  instance yet:* `/facts <pattern>` was degraded for an attached session and the three sibling
+  paths that resolve the identical pattern - `/delete`, `/delete --all`, `/update` - were not,
+  so each answered an internal error on every attachment. The guard was one branch of one
+  command; nothing enumerates branches, which is why `d-requires`' own command-level gate could
+  not have caught it.
 
 | An enumeration that stopped tracking the type it enumerates
 | A `switch` or a hand-written list over a growing sealed hierarchy or enum. A new variant is

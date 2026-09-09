@@ -7,6 +7,7 @@ import java.util.Set;
 import dev.kierat.drlshell.Outcome;
 import dev.kierat.drlshell.Shell;
 import dev.kierat.drlshell.spi.Engine;
+import dev.kierat.drlshell.spi.EngineRefusedException;
 import dev.kierat.drlshell.spi.FireReport;
 import dev.kierat.drlshell.spi.Primitive;
 
@@ -35,9 +36,14 @@ final class FireCommand implements ShellCommand {
     private static final String AGENDA_GROUP_FLAG = "--agenda-group";
 
     private final Engine engine;
+    // US-57: /fire declares Primitive.FIRE and FIRE_AGENDA_GROUP - on somebody else's engine it
+    // runs their rules against their working memory, which is the write the standing policy has
+    // most reason to ask about, and the one whose effect cannot be previewed at all.
+    private final Confirmations confirmations;
 
     FireCommand(Shell shell) {
         this.engine = shell.engine();
+        this.confirmations = Confirmations.of(shell);
     }
 
     @Override
@@ -47,7 +53,7 @@ final class FireCommand implements ShellCommand {
 
     @Override
     public String syntax() {
-        return "/fire [n] | --agenda-group <g>";
+        return "/fire [--force] [n] | --agenda-group <g>";
     }
 
     @Override
@@ -72,9 +78,16 @@ final class FireCommand implements ShellCommand {
 
     @Override
     public Outcome execute(String arguments) {
-        String trimmed = arguments.strip();
+        ForceFlag.Stripped stripped = ForceFlag.strip(arguments.strip());
+        boolean force = stripped.forced();
+        String trimmed = stripped.remaining();
         if (trimmed.equals(AGENDA_GROUP_FLAG) || trimmed.startsWith(AGENDA_GROUP_FLAG + " ")) {
-            return fireAgendaGroup(unquote(trimmed.substring(AGENDA_GROUP_FLAG.length()).strip()));
+            String group = unquote(trimmed.substring(AGENDA_GROUP_FLAG.length()).strip());
+            if (group.isEmpty()) {
+                return new Outcome.NoOp(AGENDA_GROUP_FLAG + " requires a group name");
+            }
+            return confirmations.maybeAsk(force, false, "fire agenda group \"" + group + "\"" + UNPREVIEWABLE,
+                    List.of(), () -> fireAgendaGroup(group));
         }
 
         int bound = -1;
@@ -87,8 +100,27 @@ final class FireCommand implements ShellCommand {
             bound = parsed.get();
         }
 
-        FireReport result = engine.fire(bound).orElseThrow(() -> new IllegalStateException(
-                "the local engine always supports fire - unreachable"));
+        int firing = bound;
+        return confirmations.maybeAsk(force, false, fireAction(firing) + UNPREVIEWABLE, List.of(),
+                () -> fireBounded(firing));
+    }
+
+    /**
+     * {@code US-57}: {@code /fire} is the write that cannot say what it will change - only that
+     * it will run the engine's own rules. The question says exactly that rather than implying a
+     * preview it does not have; a command that cannot describe its effect is not a reason to skip
+     * the question, it is a reason the question matters.
+     */
+    private static final String UNPREVIEWABLE =
+            " - what changes is whatever this engine's own rules do";
+
+    private static String fireAction(int bound) {
+        return bound < 0 ? "fire every pending activation"
+                : "fire at most " + bound + " activation" + (bound == 1 ? "" : "s");
+    }
+
+    private Outcome fireBounded(int bound) {
+        FireReport result = engine.fire(bound).orElseThrow(FireCommand::contradiction);
         return switch (result) {
             case FireReport.Completed(int total, List<FireReport.RuleFiring> byRule, boolean limitReached,
                     String consequenceOutput) ->
@@ -100,10 +132,21 @@ final class FireCommand implements ShellCommand {
         };
     }
 
+    /**
+     * {@code Q-7}'s vocabulary, applied to a connector that contradicts itself: {@link
+     * Engine#fire} answers empty only for "unsupported", and {@code CommandAvailability}'s gate
+     * has already asked {@link Engine#supports} and been told otherwise, so the two disagree.
+     * That is the connector's defect, and it is reported as an engine refusal rather than as this
+     * shell's own internal error, which is what it used to be (post-M19 review, {@code Y7}) -
+     * the message said "the local engine always supports fire - unreachable", an assumption from
+     * before a second {@code Engine} implementation was possible.
+     */
+    private static EngineRefusedException contradiction() {
+        return new EngineRefusedException("this engine declares it supports fire and then performed "
+                + "none - its supports() and fire() disagree, which is the connector's own defect");
+    }
+
     private Outcome fireAgendaGroup(String group) {
-        if (group.isEmpty()) {
-            return new Outcome.NoOp(AGENDA_GROUP_FLAG + " requires a group name");
-        }
         Optional<FireReport> result = engine.fireAgendaGroup(group);
         if (result.isEmpty()) {
             return new Outcome.NoOp("no rule declares agenda group \"" + group + "\" - nothing fires");

@@ -6,6 +6,7 @@ import java.util.Optional;
 import java.util.Set;
 
 import dev.kierat.drlshell.command.CommandAvailability;
+import dev.kierat.drlshell.command.ConnectCommand;
 import dev.kierat.drlshell.command.ShellCommand;
 import dev.kierat.drlshell.spi.Connector;
 
@@ -65,13 +66,27 @@ public final class SessionRouter implements AutoCloseable {
     public Optional<Outcome> execute(String line) {
         Optional<String> sessionArgs = sessionArguments(line);
         if (sessionArgs.isPresent()) {
-            return Optional.of(handleSession(sessionArgs.get()));
+            return Optional.of(addressed(sessionArgs.get())
+                    ? new Outcome.CommandNotSessionScoped("session")
+                    : handleSession(sessionArgs.get()));
         }
         Optional<String> connectArgs = connectArguments(line);
         if (connectArgs.isPresent()) {
-            return Optional.of(handleConnect(connectArgs.get()));
+            return Optional.of(addressed(connectArgs.get())
+                    ? new Outcome.CommandNotSessionScoped("connect")
+                    : handleConnect(connectArgs.get()));
         }
         return executeAddressed(line);
+    }
+
+    /**
+     * {@code US-58}: both commands this router answers are shell-scoped, so {@code --session}
+     * written where an address would go is refused rather than being read as an argument -
+     * the same answer {@link #executeAddressed} gives for {@code /history}, {@code /!} and
+     * {@code /set}. Checked here because these two lines never reach that method at all.
+     */
+    private static boolean addressed(String arguments) {
+        return arguments.equals(SESSION_FLAG) || arguments.startsWith(SESSION_FLAG + " ");
     }
 
     /**
@@ -212,9 +227,6 @@ public final class SessionRouter implements AutoCloseable {
         };
     }
 
-    private static final String USAGE_CONNECT =
-            "usage: /connect <address> --mode read-only|read-write [--alias <name>] [--connector <name>]";
-
     /**
      * {@code T-7}, {@code US-42}'s first four scenarios. The alias, when given, is validated
      * before {@link Connector#attach} is ever called ({@code US-42}'s fourth scenario: "no
@@ -225,7 +237,7 @@ public final class SessionRouter implements AutoCloseable {
     private Outcome handleConnect(String arguments) {
         String[] tokens = arguments.isBlank() ? new String[0] : arguments.split("\\s+");
         if (tokens.length == 0) {
-            return new Outcome.NoOp(USAGE_CONNECT);
+            return new Outcome.NoOp(ConnectCommand.USAGE);
         }
         String address = tokens[0];
         String modeToken = null;
@@ -241,7 +253,7 @@ public final class SessionRouter implements AutoCloseable {
             } else if (flag.equals("--connector") && hasValue) {
                 connectorName = tokens[++i];
             } else {
-                return new Outcome.NoOp(USAGE_CONNECT);
+                return new Outcome.NoOp(ConnectCommand.USAGE);
             }
         }
         if (modeToken == null) {

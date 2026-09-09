@@ -58,10 +58,11 @@ public final class FactHandleRegistry {
 
     private final Map<Integer, FactHandle> byId = new LinkedHashMap<>();
     // T-10, M18 (d-stale): the generation current when each id was minted, kept separately from
-    // byId because the two are cleared on different occasions - reset() empties both, but
-    // remapAfterEngineReplacement leaves an orphaned (already-retracted-before-the-swap) id's
-    // entry in byId untouched while this map is what lets a later lookup see that its generation
-    // no longer matches. Never read directly by a caller outside generationOf/bumpGeneration -
+    // byId because remapAfterEngineReplacement needs the two to diverge - it leaves an orphaned
+    // (already-retracted-before-the-swap) id's entry in byId untouched while this map is what
+    // lets a later lookup see that its generation no longer matches. Every *removal* path clears
+    // both together (reset, release, releaseAll - the last two corrected by the post-M19 review,
+    // Y6): an id that no longer resolves must not still report a generation. Never read directly by a caller outside generationOf/bumpGeneration -
     // every $N-minting call site asks this registry, never engine.engineGeneration() fresh,
     // which is the defect US-42's fourth scenario names ("an id is always paired with the
     // current generation and can never be stale").
@@ -91,6 +92,26 @@ public final class FactHandleRegistry {
         }
         Long generation = generationById.get(parsed.getAsInt());
         return generation == null ? OptionalLong.empty() : OptionalLong.of(generation);
+    }
+
+    /**
+     * Records the generation an id was <em>seen</em> under, for an id this registry never minted -
+     * an attached session's {@code $N} belongs to the engine, not to this map's own {@code byId}.
+     *
+     * <p><b>Added by the post-M19 review ({@code Y10}, found by {@code Y9}'s own new acceptance
+     * suite).</b> Without it, every {@code FactRef} the shell built for an attached session read
+     * {@code Engine.engineGeneration()} fresh and therefore always looked current - so a service
+     * that restarted answered "no such fact $1" instead of "$1 belongs to a session that no longer
+     * exists", which is exactly the distinction {@code US-42}'s tenth scenario exists to make.
+     * The generation travels back out on every {@link dev.kierat.drlshell.spi.FactSnapshot}
+     * the engine returns; this is where it is kept, so {@link #generationOf} can answer with the
+     * generation the author's id actually belongs to.
+     *
+     * <p>Never called for a local session: {@link #assign} already records the generation there,
+     * and overwriting it from a later read would defeat {@code d-stale}'s own orphan detection.
+     */
+    public void rememberGeneration(int id, long generation) {
+        generationById.put(id, generation);
     }
 
     /**
@@ -193,7 +214,15 @@ public final class FactHandleRegistry {
      */
     public Optional<FactHandle> release(String id) {
         OptionalInt parsed = parseId(id);
-        return parsed.isPresent() ? Optional.ofNullable(byId.remove(parsed.getAsInt())) : Optional.empty();
+        if (parsed.isEmpty()) {
+            return Optional.empty();
+        }
+        // Post-M19 review (Y6): the generation record goes with the handle. An id that no longer
+        // resolves must not still answer generationOf - the two maps are separate because
+        // remapAfterEngineReplacement needs them to diverge for an *orphaned* id, never because a
+        // removal may leave one of them behind.
+        generationById.remove(parsed.getAsInt());
+        return Optional.ofNullable(byId.remove(parsed.getAsInt()));
     }
 
     /**
@@ -205,6 +234,9 @@ public final class FactHandleRegistry {
     public List<Entry> releaseAll() {
         List<Entry> released = entries();
         byId.clear();
+        // Post-M19 review (Y6), for release()'s own reason: every id released here stops
+        // resolving, so none of them may keep answering generationOf either.
+        generationById.clear();
         return released;
     }
 

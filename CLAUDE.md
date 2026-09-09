@@ -8,7 +8,7 @@ authority, not this file.
 | Document | Authority |
 | --- | --- |
 | [`docs/constitution.adoc`](docs/constitution.adoc) | **How** work is done. 17 binding principles, a compliance checklist, and the amendment procedure. |
-| [`docs/stories/index.adoc`](docs/stories/index.adoc) | **What** the shell does. Stories `US-01`–`US-56` with Gherkin acceptance criteria, plus open technical questions in Appendix C. |
+| [`docs/stories/index.adoc`](docs/stories/index.adoc) | **What** the shell does. Stories `US-01`–`US-58` with Gherkin acceptance criteria, plus open technical questions in Appendix C. |
 | [`docs/solution-design.adoc`](docs/solution-design.adoc) | **How** it is built. Components, decisions `D-1`–`D-24`, and — most importantly — the constraints `C-1`–`C-26` that the Drools engine imposes and that were established by running it. |
 
 The constitution binds human and AI authors equally. Reporting a change as done asserts
@@ -144,6 +144,18 @@ be asked about on an attached session at all** — it declares `needsLocalConten
 which is why the acceptance suite (`confirm-a-mutation.feature`) proves every "attached session
 asks" scenario through `/delete`/`/update` instead, a deliberate, named deviation from the story's
 own generic wording, not a gap.
+
+**The post-M19 whole-tree review (2026-09-09, revisions 1.42 and 1.43)** — the eighth, and the
+first since M13 — found nine things across everything M15–M19 shipped, and **all nine are now
+closed**, two of them by new stories that shipped in the same round. The repairs worth knowing
+about as rules rather than as history: `Y1` (four attached-session `InternalError` branches — see
+the attachment-layer section below), `Y7` (a connector that declares a primitive supported and
+then answers empty is an engine refusal, never an internal error), `Y9` (`US-42` and `US-43` have
+acceptance suites at last), and `Y10` — found *by* those suites — an attached `$N` now carries the
+generation it was **seen** under, so a restarted service is reported as such rather than as a
+retracted fact. **`US-57`** put every write primitive under the standing `ask` policy, not the
+three `US-56` named, and **`US-58`** made `/session` and `/connect` visible to `/help`. `D-27`
+and `D-28` carry the full account; the smaller ones (`Y4`–`Y6`, `Y8`) are in revision 1.42.
 
 **M18** turned `US-42`/`US-43` into shipped code, against the twelve-task plan in
 `docs/tasks/M18/us-42-us-43.adoc` — `solution-design.adoc`'s own `D-27` is the authority for what
@@ -381,6 +393,19 @@ them, or before adding a command that touches `Engine` or local content:
   `CommandRegistry` at all, so the gate cannot see it either — `Shell.submit`'s own `null` check,
   first thing in the method, is what actually protects that path, and it is not optional cover
   for the same reason.
+* **The gate guards a command; a command has branches, and nothing guards those.** A command
+  declaring only SPI primitives (`/insert`, `/delete`, `/update`, `/facts`, `/fire`, `/global`,
+  `/globals`, `/agenda`) is *available* on every attachment, so **not one of its branches may
+  read local content** — no `ruleBase()`, no `factCodec()`, no `PatternAddress`, no
+  `snippetStore()` read that assumes content. Four branches shipped in M18 violating this and
+  answered `Outcome.InternalError` on every attached session until the post-M19 review found
+  them (`D-27`'s own `d-degrade` amendment, finding `Y1`): `/insert`, `/delete <pattern>`,
+  `/delete --all`, `/update <pattern>`. **A new branch that needs a pattern resolved calls
+  `ReducedPatternAddress`, never `PatternAddress`,** and branches on `Shell.hasLocalContent()`
+  to choose between them — `ReducedPatternAddress.NOTE` is the one wording for "this shell
+  matched it, the engine did not", shared by `/facts`, `/delete` and `/update` rather than
+  copied. **A value is constructed by `Engine.insert`/`Engine.update`, never by a local
+  `FactCodec`,** which is what the SPI's own contract already said.
 * **A command declares what it needs; nothing outside the command declares it for that
   command.** `requires()` (SPI primitives), `needsLocalContent()` (a `RuleBase`/`SnippetStore`/
   session classloader this shell itself built) and `reducedWithoutLocalContent()` (still
@@ -414,6 +439,20 @@ them, or before adding a command that touches `Engine` or local content:
   refreshes at a similar, explicit, non-completion-triggered point — never a call to `Engine`
   from inside `ShellCompleter.complete` itself, which is the one thing `US-33`'s "never blocks"
   promise cannot survive against a real connector's own network latency.
+* **A mutating command calls `Confirmations`, and nothing else does the asking.** `US-57` put all
+  eight write primitives under the standing `ask` policy, so `/insert`, `/fire` and `/global` ask
+  alongside `/delete`, `/update` and `/drop`. `ConfirmationGate.shouldAsk` is still the only place
+  the policy is *read* (`D-28`); `Confirmations` is the only place the park-and-ask is *wired*.
+  **A new mutating command declares its write primitive, calls `Confirmations.maybeAsk`, and
+  accepts `--force` through `ForceFlag.strip` — never a fourth spelling of any of the three.**
+  `CommandAvailability.WRITE_PRIMITIVES` is the one set answering both "is this a write for
+  read-only mode?" and "is this a mutation the policy governs?", and a registry-enumerating test
+  fails by name if a mutating command is added without a representative invocation.
+* **An `Engine` call made above `Shell.execute` is outside every guard.** `Shell.execute`'s own
+  catches are what turn `EngineIdleException`/`EngineUnavailableException`/`EngineRefusedException`
+  into outcomes; `SessionRouter` has no such ambient mapping, which is why
+  `refreshCompletionSnapshot` (its one such call) swallows and leaves the cache empty. Adding a
+  second router-level engine call means giving it its own mapping, deliberately.
 * **The child classloader `--connector` builds is never `SessionClassLoader`, and
   `ConnectorDiscovery` drives `ServiceLoader`'s iterator by hand.** `hasNext()`/`next()` are
   called individually inside their own `try`/`catch (ServiceConfigurationError)`, never wrapped

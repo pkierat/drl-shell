@@ -143,18 +143,20 @@ final class FactsCommand implements ShellCommand {
      * answer {@link #listByPattern} gives when local content exists.
      */
     private Outcome listByReducedPattern(String pattern) {
-        ReducedPatternFilter.Parsed parsed = ReducedPatternFilter.parse(pattern);
-        if (parsed instanceof ReducedPatternFilter.Parsed.Invalid(var message)) {
-            return FactAddressing.invalid(message, pattern);
-        }
-        ReducedPatternFilter.Parsed.Ok ok = (ReducedPatternFilter.Parsed.Ok) parsed;
-        List<Outcome.FactRow> rows = engine.facts(ok.typeName()).stream()
-                .filter(snapshot -> ReducedPatternFilter.matches(snapshot, ok.constraints()))
-                .map(FactsCommand::toFactRow)
-                .toList();
-        return new Outcome.FactsListed(rows, Optional.of("matched here, by this shell, not by the "
-                + "engine - no joins, no eval, no bound variables, and this shell's own coercion, "
-                + "never DRL's"));
+        // all=true, for listByPattern's own reason: a listing has no "ambiguous, ask for --all"
+        // concept, so it always acts on every match and Ambiguous is unreachable from here.
+        ReducedPatternAddress.Resolution resolution = ReducedPatternAddress.resolve(engine, pattern, true);
+        return switch (resolution) {
+            case ReducedPatternAddress.Resolution.Invalid(var message) ->
+                    FactAddressing.invalid(message, pattern);
+            case ReducedPatternAddress.Resolution.NoMatches ignored ->
+                    new Outcome.FactsListed(List.of(), Optional.of(ReducedPatternAddress.NOTE));
+            case ReducedPatternAddress.Resolution.Resolved(var matches) -> new Outcome.FactsListed(
+                    matches.stream().map(FactsCommand::toFactRow).toList(),
+                    Optional.of(ReducedPatternAddress.NOTE));
+            case ReducedPatternAddress.Resolution.Ambiguous ignored -> throw new IllegalStateException(
+                    "ReducedPatternAddress.Ambiguous is unreachable: /facts always resolves with all=true");
+        };
     }
 
     private Outcome listAll(@Nullable String typeFilter) {

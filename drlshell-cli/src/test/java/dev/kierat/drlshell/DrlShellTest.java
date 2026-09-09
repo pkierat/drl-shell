@@ -122,6 +122,32 @@ class DrlShellTest {
         assertThat(message).contains("none").contains("local").contains("remote").contains("all");
     }
 
+    @Test
+    @DisplayName("post-M19 review (Y5): --ask is case-insensitive, exactly as /set ask already "
+            + "is - one setting, two entry points, one answer about what is valid")
+    void askOptionIsCaseInsensitiveLikeSetAsk() throws IOException {
+        Path script = tempDir.resolve("show-settings.txt");
+        Files.writeString(script, "/set\n");
+
+        ByteArrayOutputStream capturedOut = new ByteArrayOutputStream();
+        ByteArrayOutputStream capturedErr = new ByteArrayOutputStream();
+        PrintStream originalOut = System.out;
+        PrintStream originalErr = System.err;
+        int exitCode;
+        try {
+            System.setOut(new PrintStream(capturedOut, true, StandardCharsets.UTF_8));
+            System.setErr(new PrintStream(capturedErr, true, StandardCharsets.UTF_8));
+            exitCode = new CommandLine(new DrlShell()).execute("-f", script.toString(), "--ask=ALL");
+        } finally {
+            System.setOut(originalOut);
+            System.setErr(originalErr);
+        }
+
+        assertThat(exitCode).isZero();
+        assertThat(capturedErr.toString(StandardCharsets.UTF_8)).doesNotContain("--ask must be one of");
+        assertThat(capturedOut.toString(StandardCharsets.UTF_8)).containsPattern("ask\\s+all");
+    }
+
     /** Parses {@code args} and reads the private {@code askOption} field - no terminal needed. */
     private static String askOptionField(String... args) throws Exception {
         DrlShell shell = new DrlShell();

@@ -429,6 +429,35 @@ class FactHandleRegistryTest {
     }
 
     @Test
+    @DisplayName("post-M19 review (Y6): release() drops the released id's generation with its "
+            + "handle - the two maps move together on every removal path, not only on reset()")
+    void releaseClearsTheRecordedGeneration() {
+        FactHandleRegistry registry = new FactHandleRegistry();
+        FactHandle handle = shell.ruleBase().session().insert("ann");
+        int id = registry.assign(handle);
+        assertThat(registry.generationOf("$" + id)).isPresent();
+
+        registry.release("$" + id);
+
+        assertThat(registry.resolve("$" + id)).isEmpty();
+        assertThat(registry.generationOf("$" + id)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("post-M19 review (Y6): releaseAll() drops every released id's generation too - "
+            + "/delete --all leaves no half-entry behind")
+    void releaseAllClearsEveryRecordedGeneration() {
+        FactHandleRegistry registry = new FactHandleRegistry();
+        int first = registry.assign(shell.ruleBase().session().insert("ann"));
+        int second = registry.assign(shell.ruleBase().session().insert("bo"));
+
+        registry.releaseAll();
+
+        assertThat(registry.generationOf("$" + first)).isEmpty();
+        assertThat(registry.generationOf("$" + second)).isEmpty();
+    }
+
+    @Test
     @DisplayName("T-10 (M18): reset() clears the generation record along with the id map, so a "
             + "reissued id starts fresh rather than carrying a stale tag forward")
     void resetClearsRecordedGenerations() {

@@ -93,6 +93,34 @@ reduced filter cannot express what somebody means.
   not failed; the shell has asked for something this attachment does not offer, which is
   ordinary. It must not reach the author as an internal error inviting a bug report.
 
+== Amendment: the third state has three commands, not one (post-M19 review, 2026-09-09)
+
+*`/facts <pattern>` was the only command degraded when M18 shipped, and that was not a scoping
+decision - it was a gap.* `/delete <pattern>`, `/delete --all` and `/update <pattern>` resolve
+the identical pattern through the identical machinery, and all three reached `Shell.ruleBase()`
+against a session that has none, answering `Outcome.InternalError` (the review's own `Y1`; see
+`US-42`'s own amendment and `D-27`'s `d-degrade`). All three now degrade the way this story's
+second scenario describes, through one shared `ReducedPatternAddress`, and all three say so in
+their answer - `Retracted`, `AllRetracted`, `FactReplaced` and `FactReplacedMany` carry the same
+note `FactsListed` already carried, worded once and shared.
+
+*Which makes this story's second scenario read differently than it did:* "a command that works
+differently says so when it answers" is no longer about one command. `/delete` and `/update` now
+declare `reducedWithoutLocalContent()` too, so this story's third scenario - `/help` marking each
+command available, reduced or unavailable - marks them reduced against an attachment, which it
+previously did not.
+
+*And this story now has an acceptance suite of its own* -
+`know-what-an-attached-session-will-not-do.feature`, added by the same review finding (`Y9`) that
+gave `US-42` one. It asserts the three states through `/help`'s own marking and through what a
+command answers, which are the two readers `CommandAvailability` serves in the shipped code, so a
+divergence between them fails there.
+
+*One command that is deliberately not marked reduced:* `/insert`. It stops constructing values
+locally and lets `Engine.insert` do it, which is the engine's own full semantics against the
+engine's own classes - better than the local path, not a degraded version of it. Marking it
+reduced would claim a loss of fidelity that does not happen.
+
 == Status
 
 Implemented, M18, against `docs/tasks/M18/us-42-us-43.adoc`, together with `US-42` -
