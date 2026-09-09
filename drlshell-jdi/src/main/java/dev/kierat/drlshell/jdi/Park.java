@@ -2,6 +2,9 @@ package dev.kierat.drlshell.jdi;
 
 import java.time.Duration;
 
+import com.sun.jdi.Field;
+import com.sun.jdi.IntegerValue;
+import com.sun.jdi.ObjectReference;
 import com.sun.jdi.ReferenceType;
 import com.sun.jdi.ThreadReference;
 import com.sun.jdi.VirtualMachine;
@@ -37,18 +40,36 @@ import dev.kierat.drlshell.spi.EngineIdleException;
  * suspending the invoking thread again with the call never returning. {@code work} may invoke as
  * many times as it needs against the one suspended {@code thread} it is handed - {@code d-batch}'s
  * own batching happens entirely inside one {@link #run} call, never by parking again per field.
+ *
+ * <p><b>A matching event name and class are not enough - {@code opCounter} must also read 0.</b>
+ * {@code endOperation} is declared as an empty {@code default} on {@code ReteEvaluator}, and
+ * exactly two classes give it a real body: the session itself, and {@code
+ * StatefulKnowledgeSessionForRHS} - the wrapper a rule's own consequence sees - whose own
+ * override is a pure delegate (`delegate.endOperation(...)`). A consequence that calls back into
+ * the session (an {@code insert}/{@code update}/{@code delete} from inside a {@code then} block)
+ * therefore raises a <em>second</em>, nested exit of the identical method, on the identical
+ * class, while the outer {@code fireAllRules} operation is still in progress -
+ * {@code opCounter} reads something other than {@code 0} there, exactly the "entry, not exit"
+ * shape {@code Q-18} names as unsafe. Never reachable by this module's own tests before a rule
+ * with a real consequence existed to trigger it - {@link #isGenuinelyQuiescent} is what tells the
+ * two apart, and a non-quiescent match is treated exactly like a non-match: the event is resumed
+ * and the wait continues.
  */
 final class Park {
 
     private final VirtualMachine vm;
     private final MethodExitRequest request;
+    private final ObjectReference sessionInstance;
+    private final Field opCounterField;
 
-    Park(VirtualMachine vm, ReferenceType sessionType) {
+    Park(VirtualMachine vm, ReferenceType sessionType, ObjectReference sessionInstance) {
         this.vm = vm;
+        this.sessionInstance = sessionInstance;
         EventRequestManager eventRequestManager = vm.eventRequestManager();
         this.request = eventRequestManager.createMethodExitRequest();
         this.request.addClassFilter(sessionType);
         this.request.setSuspendPolicy(EventRequest.SUSPEND_EVENT_THREAD);
+        this.opCounterField = sessionType.fieldByName(DroolsInternals.OP_COUNTER_FIELD);
     }
 
     /**
@@ -82,7 +103,8 @@ final class Park {
             try {
                 for (Event event : events) {
                     if (event instanceof MethodExitEvent exitEvent
-                            && exitEvent.method().name().equals(DroolsInternals.END_OPERATION_METHOD)) {
+                            && exitEvent.method().name().equals(DroolsInternals.END_OPERATION_METHOD)
+                            && isGenuinelyQuiescent()) {
                         return runAtQuiescence(exitEvent.thread(), work);
                     }
                 }
@@ -90,6 +112,21 @@ final class Park {
                 events.resume();
             }
         }
+    }
+
+    /**
+     * {@code opCounter} read structurally (no invocation, no suspension needed beyond what the
+     * matching event already holds) - {@code 0} means the outermost operation genuinely finished;
+     * anything else means this exit is nested inside one still in progress (the class Javadoc's
+     * own note). {@code opCounter} is a {@code java.util.concurrent.atomic.AtomicInteger}, not a
+     * raw {@code int} (measured in {@code d-pin}'s own characterization test), so reading it
+     * needs one more hop into the boxed value - a JDK field name, not a Drools one, so it stays
+     * local here rather than in {@link DroolsInternals}.
+     */
+    private boolean isGenuinelyQuiescent() {
+        ObjectReference atomicInteger = (ObjectReference) sessionInstance.getValue(opCounterField);
+        Field valueField = atomicInteger.referenceType().fieldByName("value");
+        return ((IntegerValue) atomicInteger.getValue(valueField)).value() == 0;
     }
 
     private <T> T runAtQuiescence(ThreadReference thread, ParkedWork<T> work) {

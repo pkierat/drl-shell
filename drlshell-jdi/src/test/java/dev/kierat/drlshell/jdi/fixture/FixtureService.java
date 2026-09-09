@@ -119,6 +119,24 @@ public final class FixtureService {
                 query "adults"
                     $p : Person(age >= 18)
                 end
+
+                rule "echo"
+                    no-loop true
+                when
+                    $p : Person(name == "echo-trigger")
+                then
+                    // Park's own d-pin regression oracle. Deliberately in the *default* agenda
+                    // group - fired automatically by the fixture's own independent
+                    // fireAllRules() tick, never by anything a test explicitly invokes, since an
+                    // event this module's own invocation causes is generated (if at all) only
+                    // after the invoking park's own request is re-enabled - too late to be
+                    // mistaken for anything. update() from inside a consequence brackets its own
+                    // startOperation/endOperation, nested inside the tick's own fireAllRules()
+                    // call - the exact StatefulKnowledgeSessionForRHS delegate path a rule's own
+                    // consequence reaches. Never changes the Person window, so it never touches
+                    // the fixture's own invariant.
+                    update($p);
+                end
                 """);
         kieServices.newKieBuilder(fileSystem).buildAll();
         KieContainer container = kieServices.newKieContainer(kieServices.getRepository().getDefaultReleaseId());

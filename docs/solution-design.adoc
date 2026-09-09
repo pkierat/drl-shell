@@ -4564,6 +4564,42 @@ found `Capability` was package-private while `JdiEngine`'s own public constructo
 `Capability.Mode` - uncallable from outside this package, invisible until something outside the
 package actually tried.
 
+*Amended 2026-09-09, found by question rather than by review: a matching event name and class are
+not enough - `opCounter` must also read `0`.* `endOperation` is declared as an empty `default` on
+`ReteEvaluator`, and exactly two classes give it a real body: the session itself, and
+`StatefulKnowledgeSessionForRHS` - the object a rule's own consequence sees - whose own override
+is a pure delegate (`delegate.endOperation(...)`). A consequence that calls back into the session (an
+`insert`/`update`/`delete` from inside a `then` block) therefore raises a *second*, nested exit of
+the identical method on the identical class while the outer `fireAllRules` is still in progress -
+`opCounter` reads something other than `0` there, the "entry, not exit" shape `Q-18` already names
+as unsafe, and `Park`'s own filter (class and method name alone) could not tell the two apart.
+Never reachable by any test written before this fix, because no rule with a real consequence
+existed to trigger it - `d-pin`'s own fixture rules were deliberately inert. `Park.isGenuinelyQuiescent`
+closes it: `opCounter` is read structurally (no invocation, no extra round trip) at the instant a
+matching exit arrives, and anything other than `0` is treated exactly like a non-match, resuming
+the event and continuing to wait. `NestedOperationParkIT` is the regression: an "echo" rule in the
+fixture's own *default* agenda group, so its nested `update()` is raised by the target's own
+independent activity, never by anything this module invokes itself - invoking suppresses its own
+nested events for the reason `T-2`'s deadlock already established, so a test that tried to trigger
+the hazard by invoking `fireAllRules` itself could never observe it, and did not, on a first
+attempt. Seen failing first with the check removed (`opCounter` read `1`, not `0`, within the
+first round), passing again with it restored, stable across repeated runs.
+
+*The same investigation asked whether the session reference itself could come from a park's own
+`this`, rather than the heap scan (`instances()`) `T-2` already does - and it can, confirmed
+directly: `ThreadReference.frame(0).thisObject()` at a matching exit answers the identical object
+the heap scan found.* It does not replace the heap scan, though - `instances()`'s own job is not
+"find a reference", it is "prove exactly one session exists", which guards against a strictly
+worse hazard (two genuinely live, independently funnelled sessions) that a park-derived reference
+cannot detect at all: it would simply bind to whichever thread happened to answer first, with no
+refusal. What the park's own `this` is good for is a freshness cross-check on top of the heap
+scan, closing a real if narrow TOCTOU window between "the scan found instance X" and "the
+attachment is about to trust X for its whole life" - `instances()` alone costs tens of
+milliseconds, and the preflight park can wait up to five seconds, during which the target could
+legitimately have disposed X and created a replacement. `JdiAttachment.attach` now reads both
+during the identical preflight park it already ran (no second one) and refuses attachment if they
+disagree, rather than silently trusting a reference that may already be stale.
+
 == Design Patterns
 
 Named because they are load-bearing, not for decoration.

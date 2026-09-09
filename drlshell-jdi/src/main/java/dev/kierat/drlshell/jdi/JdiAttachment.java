@@ -7,6 +7,7 @@ import java.util.Map;
 
 import com.sun.jdi.Bootstrap;
 import com.sun.jdi.BooleanValue;
+import com.sun.jdi.IncompatibleThreadStateException;
 import com.sun.jdi.ObjectReference;
 import com.sun.jdi.ReferenceType;
 import com.sun.jdi.ThreadReference;
@@ -109,15 +110,29 @@ public final class JdiAttachment implements AutoCloseable {
                         + " instance, found " + instances.size());
             }
             ObjectReference sessionInstance = instances.get(0);
-            Park park = new Park(vm, sessionType);
+            Park park = new Park(vm, sessionType, sessionInstance);
 
-            boolean threadSafe = park.run(PREFLIGHT_PARK_TIMEOUT,
-                    thread -> invokeIsThreadSafe(sessionInstance, thread));
-            if (!threadSafe) {
+            PreflightCheck preflight = park.run(PREFLIGHT_PARK_TIMEOUT,
+                    thread -> checkPreflight(sessionInstance, thread));
+            if (!preflight.threadSafe()) {
                 vm.dispose();
                 return new AttachOutcome.Refused(
                         "the session reports isThreadSafe()=false; opCounter is not maintained and the "
                                 + "quiescent-instant this machinery relies on would be meaningless");
+            }
+            // The heap scan (instances(), above) and the funnel thread's own live view of "this"
+            // (read from the very park just run, for free) must name the identical object. They
+            // can legitimately disagree if the target disposed this session and created another
+            // in the narrow window between the two - a real TOCTOU, not a hypothetical one, since
+            // instances() alone measures tens of milliseconds and the preflight park can wait up
+            // to PREFLIGHT_PARK_TIMEOUT. Trusting the heap-scanned reference anyway would silently
+            // attach to a session already gone.
+            if (!sessionInstance.equals(preflight.observedFromFrame())) {
+                vm.dispose();
+                return new AttachOutcome.Refused(
+                        "the session changed identity while attaching - found one instance, but the "
+                                + "funnel thread was already operating on a different one by the time "
+                                + "preflight ran; attach again to pick up whichever is current");
             }
 
             return new AttachOutcome.Attached(new JdiAttachment(vm, sessionType, sessionInstance, park));
@@ -142,9 +157,32 @@ public final class JdiAttachment implements AutoCloseable {
         return connector.attach(args);
     }
 
+    /** {@code isThreadSafe()}'s own answer, plus a free look at what {@code this} the parked thread actually holds. */
+    private record PreflightCheck(boolean threadSafe, ObjectReference observedFromFrame) {}
+
+    private static PreflightCheck checkPreflight(ObjectReference sessionInstance, ThreadReference thread) {
+        boolean threadSafe = invokeIsThreadSafe(sessionInstance, thread);
+        // Structural - no invocation, no extra round trip beyond what the park already paid for.
+        // This is genuinely "the session", not an assumption: the class filter that got us this
+        // thread is scoped to the concrete session class, and its own endOperation is a real
+        // override, not merely inherited from ReteEvaluator's empty default, so `this` can only
+        // ever be a live instance of that class.
+        ObjectReference observed = frameThisObject(thread);
+        return new PreflightCheck(threadSafe, observed);
+    }
+
     private static boolean invokeIsThreadSafe(ObjectReference sessionInstance, ThreadReference thread) {
         Value result = JdiInvoke.invokeNoArg(sessionInstance, thread, DroolsInternals.IS_THREAD_SAFE_METHOD);
         return result instanceof BooleanValue booleanValue && booleanValue.value();
+    }
+
+    private static ObjectReference frameThisObject(ThreadReference thread) {
+        try {
+            return thread.frame(0).thisObject();
+        } catch (IncompatibleThreadStateException e) {
+            throw new IllegalStateException(
+                    "could not read the parked thread's own suspended frame", e);
+        }
     }
 
     /**
