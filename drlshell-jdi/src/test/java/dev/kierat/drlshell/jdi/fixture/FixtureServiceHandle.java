@@ -58,6 +58,18 @@ public final class FixtureServiceHandle implements AutoCloseable {
     }
 
     public static FixtureServiceHandle start(long periodMillis, int windowSize) throws IOException {
+        return start(periodMillis, windowSize, Long.MAX_VALUE);
+    }
+
+    /**
+     * As {@link #start(long, int)}, but the fixture stops doing units of work once
+     * {@code activeForMillis} has elapsed since its own start - active long enough to satisfy
+     * attach's preflight, quiescing on purpose afterward. What {@code T-4}'s own "an idle service
+     * is reported, not hung on" scenario needs: a fixture indistinguishable from a working one
+     * until the moment it deliberately stops being one.
+     */
+    public static FixtureServiceHandle start(long periodMillis, int windowSize, long activeForMillis)
+            throws IOException {
         String javaBin = System.getProperty("java.home") + File.separator + "bin" + File.separator + "java";
         String classpath = System.getProperty("java.class.path");
 
@@ -65,7 +77,7 @@ public final class FixtureServiceHandle implements AutoCloseable {
                 "-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=127.0.0.1:0",
                 "-cp", classpath,
                 FixtureService.class.getName(),
-                String.valueOf(periodMillis), String.valueOf(windowSize));
+                String.valueOf(periodMillis), String.valueOf(windowSize), String.valueOf(activeForMillis));
         builder.redirectErrorStream(true);
         Process process = builder.start();
         BufferedReader reader = new BufferedReader(

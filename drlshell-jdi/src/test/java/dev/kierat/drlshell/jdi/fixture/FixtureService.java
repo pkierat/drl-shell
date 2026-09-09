@@ -15,7 +15,7 @@ import org.kie.api.runtime.KieSession;
  * {@code T-1} of {@code docs/tasks/M20/jdi-machinery.adoc}: a test-only program holding one
  * {@link KieSession}, used by exactly one thread, doing a fixed-period unit of work and checking
  * its own invariant - the working-memory fact count matches this class's own idea of what is
- * live - after every one. Never started directly by a build step; {@link FixtureServiceProcess}
+ * live - after every one. Never started directly by a build step; {@link FixtureServiceHandle}
  * launches it under {@code -agentlib:jdwp} and every later task in this module attaches to the
  * instance it starts.
  *
@@ -30,12 +30,15 @@ public final class FixtureService {
     private static final String DRL_PACKAGE = "fixture";
     private static final int DEFAULT_WINDOW = 50;
     private static final long DEFAULT_PERIOD_MILLIS = 20;
+    private static final long DEFAULT_ACTIVE_FOR_MILLIS = Long.MAX_VALUE;
 
     private final KieSession session;
     private final FactType personType;
     private final Deque<Object> window = new ArrayDeque<>();
     private final int windowSize;
     private final long periodMillis;
+    private final long activeForMillis;
+    private final long startNanos = System.nanoTime();
     private final Random random = new Random(42);
 
     private final AtomicLong unitsCompleted = new AtomicLong();
@@ -46,8 +49,9 @@ public final class FixtureService {
     public static void main(String[] args) throws Exception {
         long periodMillis = args.length > 0 ? Long.parseLong(args[0]) : DEFAULT_PERIOD_MILLIS;
         int windowSize = args.length > 1 ? Integer.parseInt(args[1]) : DEFAULT_WINDOW;
+        long activeForMillis = args.length > 2 ? Long.parseLong(args[2]) : DEFAULT_ACTIVE_FOR_MILLIS;
 
-        FixtureService service = new FixtureService(periodMillis, windowSize);
+        FixtureService service = new FixtureService(periodMillis, windowSize, activeForMillis);
         Runtime.getRuntime().addShutdownHook(new Thread(service::reportFinalState));
         Runtime.getRuntime().addShutdownHook(new Thread(() -> service.stopRequested = true));
 
@@ -56,9 +60,10 @@ public final class FixtureService {
         service.runForever();
     }
 
-    private FixtureService(long periodMillis, int windowSize) {
+    private FixtureService(long periodMillis, int windowSize, long activeForMillis) {
         this.periodMillis = periodMillis;
         this.windowSize = windowSize;
+        this.activeForMillis = activeForMillis;
 
         KieServices kieServices = KieServices.get();
         KieFileSystem fileSystem = kieServices.newKieFileSystem();
@@ -76,7 +81,13 @@ public final class FixtureService {
         this.personType = session.getKieBase().getFactType(DRL_PACKAGE, "Person");
     }
 
-    /** The unit of work {@code Q-18}'s own safety measurement used, promoted to a fixture. */
+    /**
+     * The unit of work {@code Q-18}'s own safety measurement used, promoted to a fixture.
+     * {@code activeForMillis} lets a test drive a fixture that quiesces on purpose after an
+     * initial active window - long enough to satisfy attach's own preflight, short enough that
+     * the test does not wait forever for {@code T-4}'s own "an idle service is reported, not
+     * hung on" scenario. Every fixture is active forever by default.
+     */
     private void runForever() {
         while (!stopRequested) {
             try {
@@ -85,8 +96,14 @@ public final class FixtureService {
                 Thread.currentThread().interrupt();
                 return;
             }
-            doOneUnitOfWork();
+            if (elapsedMillis() < activeForMillis) {
+                doOneUnitOfWork();
+            }
         }
+    }
+
+    private long elapsedMillis() {
+        return (System.nanoTime() - startNanos) / 1_000_000;
     }
 
     private void doOneUnitOfWork() {

@@ -7,6 +7,10 @@ import java.util.Map;
 
 import com.sun.jdi.Bootstrap;
 import com.sun.jdi.BooleanValue;
+import com.sun.jdi.ClassNotLoadedException;
+import com.sun.jdi.IncompatibleThreadStateException;
+import com.sun.jdi.InvalidTypeException;
+import com.sun.jdi.InvocationException;
 import com.sun.jdi.Method;
 import com.sun.jdi.ObjectReference;
 import com.sun.jdi.ReferenceType;
@@ -14,20 +18,9 @@ import com.sun.jdi.ThreadReference;
 import com.sun.jdi.VMDisconnectedException;
 import com.sun.jdi.Value;
 import com.sun.jdi.VirtualMachine;
-import com.sun.jdi.ClassNotLoadedException;
-import com.sun.jdi.IncompatibleThreadStateException;
-import com.sun.jdi.InvalidTypeException;
-import com.sun.jdi.InvocationException;
 import com.sun.jdi.connect.AttachingConnector;
 import com.sun.jdi.connect.Connector;
 import com.sun.jdi.connect.IllegalConnectorArgumentsException;
-import com.sun.jdi.event.Event;
-import com.sun.jdi.event.EventQueue;
-import com.sun.jdi.event.EventSet;
-import com.sun.jdi.event.MethodExitEvent;
-import com.sun.jdi.request.EventRequest;
-import com.sun.jdi.request.EventRequestManager;
-import com.sun.jdi.request.MethodExitRequest;
 
 import dev.kierat.drlshell.spi.EngineIdleException;
 import dev.kierat.drlshell.spi.EngineUnavailableException;
@@ -39,25 +32,29 @@ import dev.kierat.drlshell.spi.EngineUnavailableException;
  * attachment - a target can be attachable and still useless in ways worth refusing up front
  * rather than failing confusingly three commands later.
  *
- * <p><b>The preflight's last check, {@code isThreadSafe()}, needs a value invoked from the target
- * - not merely read structurally - and invocation needs a thread suspended by an event, not by
- * {@code vm.suspend()} ({@code Q-1}, measured).</b> This class therefore performs one minimal,
- * self-contained park purely to answer that one question, before any of {@code T-4}'s general
- * park machinery exists to reuse; {@code T-4}'s own commit replaces this method's body with a
- * call onto that shared machinery once it exists, changing nothing this class promises.
+ * <p><b>{@code T-4}:</b> {@link #park} is the one entry point every read/write primitive built on
+ * this class uses to reach a quiescent instant ({@code d-park}) - the same {@link Park} the
+ * preflight's own {@code isThreadSafe()} check uses, constructed once, right after the session is
+ * located and before {@link #attach} even knows whether the attachment will succeed.
  */
 public final class JdiAttachment implements AutoCloseable {
 
     private static final Duration PREFLIGHT_PARK_TIMEOUT = Duration.ofSeconds(5);
 
+    /** {@code d-bounds}: the default wait for a quiescent instant - never unbounded. */
+    public static final Duration DEFAULT_PARK_TIMEOUT = Duration.ofMillis(2000);
+
     private final VirtualMachine vm;
     private final ReferenceType sessionType;
     private final ObjectReference sessionInstance;
+    private final Park park;
 
-    private JdiAttachment(VirtualMachine vm, ReferenceType sessionType, ObjectReference sessionInstance) {
+    private JdiAttachment(VirtualMachine vm, ReferenceType sessionType, ObjectReference sessionInstance,
+            Park park) {
         this.vm = vm;
         this.sessionType = sessionType;
         this.sessionInstance = sessionInstance;
+        this.park = park;
     }
 
     /**
@@ -103,8 +100,10 @@ public final class JdiAttachment implements AutoCloseable {
                         + " instance, found " + instances.size());
             }
             ObjectReference sessionInstance = instances.get(0);
+            Park park = new Park(vm, sessionType);
 
-            boolean threadSafe = readIsThreadSafePreflight(vm, sessionType, sessionInstance);
+            boolean threadSafe = park.run(PREFLIGHT_PARK_TIMEOUT,
+                    thread -> invokeIsThreadSafe(sessionType, sessionInstance, thread));
             if (!threadSafe) {
                 vm.dispose();
                 return new AttachOutcome.Refused(
@@ -112,7 +111,7 @@ public final class JdiAttachment implements AutoCloseable {
                                 + "quiescent-instant this machinery relies on would be meaningless");
             }
 
-            return new AttachOutcome.Attached(new JdiAttachment(vm, sessionType, sessionInstance));
+            return new AttachOutcome.Attached(new JdiAttachment(vm, sessionType, sessionInstance, park));
         } catch (EngineIdleException e) {
             vm.dispose();
             return new AttachOutcome.Refused("the service never quiesced during preflight: " + e.getMessage());
@@ -134,74 +133,19 @@ public final class JdiAttachment implements AutoCloseable {
         return connector.attach(args);
     }
 
-    /**
-     * The one-shot park {@code T-4} generalizes: enable a {@code MethodExitRequest} on {@code
-     * endOperation}, wait for it (bounded - a quiet service never offers one, {@code Q-10}),
-     * invoke {@code isThreadSafe()} on the event's own suspended thread, disable the request
-     * before invoking is not needed here since invocation happens from inside the very event that
-     * suspended the thread - and resume.
-     */
-    private static boolean readIsThreadSafePreflight(VirtualMachine vm, ReferenceType sessionType,
-            ObjectReference sessionInstance) {
-        EventRequestManager erm = vm.eventRequestManager();
-        MethodExitRequest request = erm.createMethodExitRequest();
-        request.addClassFilter(sessionType);
-        request.setSuspendPolicy(EventRequest.SUSPEND_EVENT_THREAD);
-        request.enable();
-        try {
-            EventQueue queue = vm.eventQueue();
-            long deadlineNanos = System.nanoTime() + PREFLIGHT_PARK_TIMEOUT.toNanos();
-            while (true) {
-                long remainingMillis = Duration.ofNanos(deadlineNanos - System.nanoTime()).toMillis();
-                if (remainingMillis <= 0) {
-                    throw new EngineIdleException(
-                            "no quiescent instant observed within " + PREFLIGHT_PARK_TIMEOUT
-                                    + " while checking isThreadSafe()");
-                }
-                EventSet events = waitForEvents(queue, remainingMillis);
-                if (events == null) {
-                    continue;
-                }
-                try {
-                    for (Event event : events) {
-                        if (event instanceof MethodExitEvent exitEvent
-                                && exitEvent.method().name().equals(DroolsInternals.END_OPERATION_METHOD)) {
-                            // Q-18's measured hazard: invoking with this request still enabled
-                            // raises a nested exit event for isThreadSafe() itself (it is a
-                            // method of the same class), which suspends the invoking thread
-                            // again and the call never returns. Must be disabled first.
-                            request.disable();
-                            return invokeIsThreadSafe(sessionType, sessionInstance, exitEvent.thread());
-                        }
-                    }
-                } finally {
-                    events.resume();
-                }
-            }
-        } finally {
-            request.disable();
-        }
-    }
-
-    private static EventSet waitForEvents(EventQueue queue, long timeoutMillis) {
-        try {
-            return queue.remove(timeoutMillis);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new EngineIdleException("interrupted while waiting for a quiescent instant");
-        }
-    }
-
     private static boolean invokeIsThreadSafe(ReferenceType sessionType, ObjectReference sessionInstance,
             ThreadReference thread) {
-        Method isThreadSafe = soleMethod(sessionType, DroolsInternals.IS_THREAD_SAFE_METHOD);
+        Value result = invoke(sessionInstance, soleMethod(sessionType, DroolsInternals.IS_THREAD_SAFE_METHOD),
+                thread);
+        return result instanceof BooleanValue booleanValue && booleanValue.value();
+    }
+
+    private static Value invoke(ObjectReference target, Method method, ThreadReference thread) {
         try {
-            Value result = sessionInstance.invokeMethod(thread, isThreadSafe, List.of(),
-                    ObjectReference.INVOKE_SINGLE_THREADED);
-            return result instanceof BooleanValue booleanValue && booleanValue.value();
+            return target.invokeMethod(thread, method, List.of(), ObjectReference.INVOKE_SINGLE_THREADED);
         } catch (InvalidTypeException | ClassNotLoadedException | IncompatibleThreadStateException
                 | InvocationException e) {
-            throw new IllegalStateException("could not invoke " + DroolsInternals.IS_THREAD_SAFE_METHOD, e);
+            throw new IllegalStateException("could not invoke " + method.name(), e);
         }
     }
 
@@ -212,6 +156,25 @@ public final class JdiAttachment implements AutoCloseable {
                     + " - the engine's internals changed underneath this machinery");
         }
         return methods.get(0);
+    }
+
+    /**
+     * The one entry point every read/write primitive parks through ({@code d-park}). {@code
+     * work} runs against the suspended session thread and may invoke as many times as it needs
+     * ({@code d-batch}) before returning; every {@link VMDisconnectedException} it lets escape,
+     * and every one this call itself hits while waiting, becomes {@link EngineUnavailableException}
+     * rather than a raw JDI type crossing this module's own boundary.
+     */
+    <T> T park(Duration waitBound, Park.ParkedWork<T> work) {
+        try {
+            return park.run(waitBound, work);
+        } catch (VMDisconnectedException e) {
+            throw new EngineUnavailableException("the target disconnected: " + e.getMessage(), e);
+        }
+    }
+
+    <T> T park(Park.ParkedWork<T> work) {
+        return park(DEFAULT_PARK_TIMEOUT, work);
     }
 
     /**
