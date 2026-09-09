@@ -20,8 +20,14 @@ import dev.kierat.drlshell.spi.Primitive;
  * bound excludes all eight write primitives whatever a connector declares, exactly as {@code
  * CLAUDE.md}'s own M20 section promises. {@code T-10} is what moves some of them into {@link
  * #WRITES_IMPLEMENTED}, gated on that spike's own answer.
+ *
+ * <p><b>Public, not package-private</b> - found by {@code T-11} while building a real,
+ * external-package connector against this module's own public surface: {@link JdiEngine}'s
+ * public constructor already took a {@link Mode}, but a package-private {@code Capability} made
+ * that constructor uncallable from any connector outside this package. Composition, proved
+ * rather than assumed, is what caught it.
  */
-final class Capability {
+public final class Capability {
 
     private static final Set<Primitive> READS = EnumSet.of(
             Primitive.DESCRIBE, Primitive.TYPES, Primitive.FACTS, Primitive.FACT,
@@ -34,7 +40,7 @@ final class Capability {
     }
 
     /** {@code d-capability}: read-only or read-write, chosen when the connection is made. */
-    enum Mode { READ_ONLY, READ_WRITE }
+    public enum Mode { READ_ONLY, READ_WRITE }
 
     /**
      * This machinery's own upper bound for one attachment - never widened by what a connector
