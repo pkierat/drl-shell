@@ -29,6 +29,7 @@
     <module>drlshell-spi</module>
     <module>drlshell-engine</module>
     <module>drlshell-cli</module>
+    <module>drlshell-jdi</module>
     <module>drlshell-dist</module>
     <module>drlshell-maven-plugin</module>
   </modules>
