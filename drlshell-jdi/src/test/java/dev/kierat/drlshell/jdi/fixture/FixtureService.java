@@ -38,7 +38,8 @@ public final class FixtureService {
     private final int windowSize;
     private final long periodMillis;
     private final long activeForMillis;
-    private final long startNanos = System.nanoTime();
+    private final boolean tickWhenQuiescent;
+    private long activeWindowStartNanos;
     private final Random random = new Random(42);
 
     private final AtomicLong unitsCompleted = new AtomicLong();
@@ -50,8 +51,9 @@ public final class FixtureService {
         long periodMillis = args.length > 0 ? Long.parseLong(args[0]) : DEFAULT_PERIOD_MILLIS;
         int windowSize = args.length > 1 ? Integer.parseInt(args[1]) : DEFAULT_WINDOW;
         long activeForMillis = args.length > 2 ? Long.parseLong(args[2]) : DEFAULT_ACTIVE_FOR_MILLIS;
+        boolean tickWhenQuiescent = args.length > 3 && Boolean.parseBoolean(args[3]);
 
-        FixtureService service = new FixtureService(periodMillis, windowSize, activeForMillis);
+        FixtureService service = new FixtureService(periodMillis, windowSize, activeForMillis, tickWhenQuiescent);
         Runtime.getRuntime().addShutdownHook(new Thread(service::reportFinalState));
         Runtime.getRuntime().addShutdownHook(new Thread(() -> service.stopRequested = true));
 
@@ -60,10 +62,11 @@ public final class FixtureService {
         service.runForever();
     }
 
-    private FixtureService(long periodMillis, int windowSize, long activeForMillis) {
+    private FixtureService(long periodMillis, int windowSize, long activeForMillis, boolean tickWhenQuiescent) {
         this.periodMillis = periodMillis;
         this.windowSize = windowSize;
         this.activeForMillis = activeForMillis;
+        this.tickWhenQuiescent = tickWhenQuiescent;
 
         KieServices kieServices = KieServices.get();
         KieFileSystem fileSystem = kieServices.newKieFileSystem();
@@ -79,6 +82,12 @@ public final class FixtureService {
         KieContainer container = kieServices.newKieContainer(kieServices.getRepository().getDefaultReleaseId());
         this.session = container.newKieSession();
         this.personType = session.getKieBase().getFactType(DRL_PACKAGE, "Person");
+
+        // Started here, not as a field initializer: buildAll()/newKieSession() above can itself
+        // take a second or more (compiler warmup), and a short activeForMillis measured from
+        // before that would elapse before the first unit of work ever ran - measured first-hand,
+        // as attach() refusing every short-activeForMillis fixture with "never quiesced".
+        this.activeWindowStartNanos = System.nanoTime();
     }
 
     /**
@@ -87,6 +96,20 @@ public final class FixtureService {
      * initial active window - long enough to satisfy attach's own preflight, short enough that
      * the test does not wait forever for {@code T-4}'s own "an idle service is reported, not
      * hung on" scenario. Every fixture is active forever by default.
+     *
+     * <p>Past that window, {@code tickWhenQuiescent} decides what "quiescent" means: {@code
+     * false} (the default) stops calling any session method at all, which is what {@code T-4}'s
+     * own idle scenario needs - a genuinely silent target offers no park, ever again, since there
+     * is no further {@code endOperation} exit to catch. {@code true} keeps calling {@code
+     * fireAllRules()} on the same period forever instead - this fixture declares no rules, so it
+     * fires nothing and mutates nothing, but it is a top-level operation ({@code FIRE}) that
+     * still brackets {@code startOperation}/{@code endOperation} and so still offers a park.
+     * <b>{@code getFactCount()} was tried first and does not work for this</b> - measured
+     * directly against {@code drools-kiesession}'s own sources: it reads {@code
+     * getObjectStore().size()} directly, with no operation bracket at all, so calling it
+     * repeatedly from this loop never raises a single {@code endOperation} exit event. Not every
+     * session method offers a park - only the ones that call {@code startOperation}/{@code
+     * endOperation} do, and that is a fact about each method, not about how often it is called.
      */
     private void runForever() {
         while (!stopRequested) {
@@ -98,12 +121,14 @@ public final class FixtureService {
             }
             if (elapsedMillis() < activeForMillis) {
                 doOneUnitOfWork();
+            } else if (tickWhenQuiescent) {
+                session.fireAllRules();
             }
         }
     }
 
     private long elapsedMillis() {
-        return (System.nanoTime() - startNanos) / 1_000_000;
+        return (System.nanoTime() - activeWindowStartNanos) / 1_000_000;
     }
 
     private void doOneUnitOfWork() {

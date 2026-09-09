@@ -319,6 +319,50 @@ out not to need a dedicated method at all - see <<q18>>.
 
 *Status:* Decided.
 
+[#q1-batched]
+==== Measured again, 2026-09-09: M20 T-5's own batched read
+
+`docs/tasks/M20/jdi-machinery.adoc`'s own `d-batch` bet was that one aggregate accessor plus one
+`getValues` per fact (`N + 3` round trips for `N` facts) keeps the hold well inside what an
+author waits for, even at sizes this project's other fixtures never approach. Measured against
+the real fixture service (`drlshell-jdi`'s own `FixtureService`), a sliding window of exactly
+`N` `Person` facts, quiesced before the read so the count is stable:
+
+.Hold time for one `WorkingMemoryReader` read, by fact count
+[cols="1,1,1",options="header"]
+|===
+| Facts | Round trips | Held
+
+| 1 | 4 | 6.06 ms
+| 20 | 23 | 7.54 ms
+| 200 | 203 | 15.11 ms
+| 2000 | 2003 | 89.89 ms
+|===
+
+Growth is roughly linear, and even 2000 facts stays an order of magnitude under `<<q10>>`'s own
+idle-wait bound (2000 ms) - which is why `WorkingMemoryReader.DEFAULT_MAX_FACTS_PER_READ` is set
+to 2000: the largest size actually measured, not a round number guessed past it. A connector
+serving a deployment that tolerates a longer hold may configure a larger budget; this default is
+what the machinery ships with unconfigured.
+
+*`X1` answered: `KieSession.getObjects()`, not a `drools-core` object-store field.* The aggregate
+accessor candidate this entry's own `q1-measured` subsection walked by hand -
+`entryPointsManager` -> `defaultEntryPoint` -> `objectStore` -> `concreteStores` ... - would
+still work, but `getObjects()` is the identical trade `endOperation`/`opCounter` already make
+(reached by name, but the name is a published `kie-api` contract) one layer shallower. `T-5`
+measured no cost that reaching past `kie-api` would have recovered, so the shallower, more
+stable name won.
+
+*A fact worth recording for anyone building a "keep-alive" tick against this machinery:* not
+every session method offers a park. `getFactCount()` looked like the obvious harmless choice for
+"call something repeatedly without mutating anything" and does not work for it - its own
+implementation (`drools-kiesession`'s sources) is `return getObjectStore().size();`, with no
+`startOperation`/`endOperation` bracket at all, so calling it in a loop raises no `endOperation`
+exit event, ever. `fireAllRules()` does bracket (`FIRE`), and against a session with no rules
+declared it fires nothing - which is what this project's own test fixture ended up using once the
+first attempt silently never parked. Whether a method offers a park is a fact about that method,
+not about how often or how urgently it is called.
+
 [#q2]
 === Q-2 A consistent read or an unblocked service - which is the default?
 
