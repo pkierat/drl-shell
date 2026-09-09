@@ -13,14 +13,17 @@ import com.sun.jdi.ObjectReference;
 import com.sun.jdi.StringReference;
 import com.sun.jdi.ThreadReference;
 import com.sun.jdi.Value;
+import com.sun.jdi.VirtualMachine;
 
 import org.jspecify.annotations.Nullable;
 
 import dev.kierat.drlshell.spi.Engine;
+import dev.kierat.drlshell.spi.EngineRefusedException;
 import dev.kierat.drlshell.spi.EngineStaleReferenceException;
 import dev.kierat.drlshell.spi.FactRef;
 import dev.kierat.drlshell.spi.FactSnapshot;
 import dev.kierat.drlshell.spi.FieldDescriptor;
+import dev.kierat.drlshell.spi.FireReport;
 import dev.kierat.drlshell.spi.GlobalDescriptor;
 import dev.kierat.drlshell.spi.PendingActivation;
 import dev.kierat.drlshell.spi.Primitive;
@@ -106,10 +109,7 @@ public final class JdiEngine implements Engine {
         // registry lookup: a fresh JdiEngine after reattachment has an empty FactIdRegistry of
         // its own, so an unminted-here id would otherwise read as an innocent decline instead of
         // naming what actually happened.
-        if (ref.engineGeneration() != attachment.generation()) {
-            throw new EngineStaleReferenceException(
-                    "$" + ref.id() + " is from a generation this engine no longer holds");
-        }
+        requireCurrentGeneration(ref);
         OptionalLong uniqueId = factIds.uniqueIdFor(ref.id());
         if (uniqueId.isEmpty()) {
             return Optional.empty();
@@ -322,6 +322,292 @@ public final class JdiEngine implements Engine {
                 .map(value -> ValueRendering.render(value, thread))
                 .toList();
         return new PendingActivation(ruleName, salience, matchedFacts);
+    }
+
+    // -------------------------------------------------------------------- writes (T-10)
+
+    @Override
+    public Optional<FactSnapshot> insert(String expression) {
+        LiteralExpression.Parsed parsed = LiteralExpression.parse(expression);
+        return attachment.park(thread -> doInsert(thread, parsed));
+    }
+
+    private Optional<FactSnapshot> doInsert(ThreadReference thread, LiteralExpression.Parsed parsed) {
+        ObjectReference factType = requireFactType(thread, parsed.typeName());
+        ObjectReference instance = construct(thread, factType, parsed);
+        JdiInvoke.invoke(attachment.sessionInstance(), thread, DroolsInternals.INSERT_METHOD, 1, List.of(instance));
+        return Optional.of(toSnapshot(instance, thread));
+    }
+
+    @Override
+    public Optional<FactSnapshot> update(FactRef ref, String expression) {
+        requireCurrentGeneration(ref);
+        LiteralExpression.Parsed parsed = LiteralExpression.parse(expression);
+        return attachment.park(thread -> doUpdate(thread, ref, parsed));
+    }
+
+    private Optional<FactSnapshot> doUpdate(ThreadReference thread, FactRef ref, LiteralExpression.Parsed parsed) {
+        ObjectReference current = requireLiveFact(thread, ref);
+        String currentTypeName = simpleNameOf(current.referenceType().name());
+        if (!currentTypeName.equals(parsed.typeName())) {
+            throw new EngineRefusedException("an update may not change a fact's type (found "
+                    + currentTypeName + ", got " + parsed.typeName() + ") - use delete then insert instead");
+        }
+        ObjectReference factType = requireFactType(thread, parsed.typeName());
+        ObjectReference updated = construct(thread, factType, parsed);
+        if (fieldsEqual(current, updated, thread)) {
+            return Optional.empty();
+        }
+        Value handle = factHandleOf(current, thread);
+        JdiInvoke.invoke(attachment.sessionInstance(), thread, DroolsInternals.UPDATE_METHOD, 2,
+                List.of(handle, updated));
+        return Optional.of(toSnapshot(updated, thread));
+    }
+
+    private boolean fieldsEqual(ObjectReference left, ObjectReference right, ThreadReference thread) {
+        var leftFields = WorkingMemoryReader.readAllFields(left);
+        var rightFields = WorkingMemoryReader.readAllFields(right);
+        if (leftFields.size() != rightFields.size()) {
+            return false;
+        }
+        for (var entry : leftFields.entrySet()) {
+            Value rightValue = rightFields.get(right.referenceType().fieldByName(entry.getKey().name()));
+            String leftRendered = ValueRendering.render(entry.getValue(), thread);
+            String rightRendered = ValueRendering.render(rightValue, thread);
+            if (!leftRendered.equals(rightRendered)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    @Override
+    public boolean delete(FactRef ref) {
+        requireCurrentGeneration(ref);
+        return attachment.park(thread -> doDelete(thread, ref));
+    }
+
+    private boolean doDelete(ThreadReference thread, FactRef ref) {
+        OptionalLong uniqueId = factIds.uniqueIdFor(ref.id());
+        if (uniqueId.isEmpty()) {
+            return false;
+        }
+        ObjectReference fact = findFactByUniqueId(thread, uniqueId.getAsLong());
+        if (fact == null) {
+            return false;
+        }
+        Value handle = factHandleOf(fact, thread);
+        JdiInvoke.invoke(attachment.sessionInstance(), thread, DroolsInternals.DELETE_METHOD, 1, List.of(handle));
+        return true;
+    }
+
+    @Override
+    public Optional<String> setGlobal(String name, String expression) {
+        LiteralExpression.LiteralValue literal = LiteralExpression.parseBareLiteral(expression);
+        return attachment.park(thread -> doSetGlobal(thread, name, literal));
+    }
+
+    private Optional<String> doSetGlobal(ThreadReference thread, String name, LiteralExpression.LiteralValue literal) {
+        String declaredType = declaredGlobalType(thread, name);
+        if (declaredType == null) {
+            throw new EngineRefusedException("no declared global named " + name);
+        }
+        Value value = coerce(literal, declaredType, thread);
+        // Arrays.asList, not List.of: value is null for a literal null, and List.of rejects it.
+        JdiInvoke.invoke(attachment.sessionInstance(), thread, DroolsInternals.SET_GLOBAL_METHOD, 2,
+                java.util.Arrays.asList(attachment.virtualMachine().mirrorOf(name), value));
+        Value current = JdiInvoke.invoke(globalsOf(thread), thread, DroolsInternals.GLOBALS_GET_METHOD, 1,
+                List.of(attachment.virtualMachine().mirrorOf(name)));
+        return Optional.of(ValueRendering.render(current, thread));
+    }
+
+    private ObjectReference globalsOf(ThreadReference thread) {
+        return (ObjectReference) JdiInvoke.invokeNoArg(attachment.sessionInstance(), thread,
+                DroolsInternals.GET_GLOBALS_METHOD);
+    }
+
+    private @Nullable String declaredGlobalType(ThreadReference thread, String name) {
+        for (ObjectReference kiePackage : kiePackages(thread)) {
+            for (Value globalValue : collectionOf(kiePackage, DroolsInternals.GET_GLOBAL_VARIABLES_METHOD, thread)) {
+                ObjectReference global = (ObjectReference) globalValue;
+                if (name.equals(stringOf(JdiInvoke.invokeNoArg(global, thread, DroolsInternals.GET_NAME_METHOD)))) {
+                    return stringOf(JdiInvoke.invokeNoArg(global, thread, DroolsInternals.GET_TYPE_METHOD));
+                }
+            }
+        }
+        return null;
+    }
+
+    @Override
+    public Optional<FireReport> fire(int bound) {
+        return attachment.park(thread -> doFire(thread, bound));
+    }
+
+    private Optional<FireReport> doFire(ThreadReference thread, int bound) {
+        Value totalFired = bound < 0
+                ? JdiInvoke.invokeNoArg(attachment.sessionInstance(), thread, DroolsInternals.FIRE_ALL_RULES_METHOD)
+                : JdiInvoke.invoke(attachment.sessionInstance(), thread, DroolsInternals.FIRE_ALL_RULES_METHOD, 1,
+                        List.of(attachment.virtualMachine().mirrorOf(bound)));
+        // T-10's own named simplification: the machinery has no remote AgendaEventListener to
+        // build a per-rule breakdown from (the same reason pendingActivations() walks the agenda
+        // directly rather than tracking matches) - total only, matching FireReport's own shape
+        // for "nothing to report beyond the count".
+        return Optional.of(new FireReport.Completed(intOf(totalFired), List.of(), false, ""));
+    }
+
+    @Override
+    public Optional<FireReport> fireAgendaGroup(String group) {
+        return attachment.park(thread -> doFireAgendaGroup(thread, group));
+    }
+
+    private Optional<FireReport> doFireAgendaGroup(ThreadReference thread, String group) {
+        ObjectReference agendaGroup = findAgendaGroup(thread, group);
+        if (agendaGroup == null) {
+            return Optional.empty();
+        }
+        JdiInvoke.invokeNoArg(agendaGroup, thread, DroolsInternals.SET_FOCUS_METHOD);
+
+        int totalFired = 0;
+        // Fires one activation at a time, checking after each whether the group still has a
+        // pending match - the identical discipline LocalEngine.fireGroupOnly follows, so this
+        // never drains whatever the focus stack holds beneath the group once it empties.
+        while (anyPendingActivationInGroup(thread, group)) {
+            Value fired = JdiInvoke.invoke(attachment.sessionInstance(), thread, DroolsInternals.FIRE_ALL_RULES_METHOD,
+                    1, List.of(attachment.virtualMachine().mirrorOf(1)));
+            int firedCount = intOf(fired);
+            if (firedCount == 0) {
+                break;
+            }
+            totalFired += firedCount;
+        }
+        return Optional.of(new FireReport.Completed(totalFired, List.of(), false, ""));
+    }
+
+    private boolean anyPendingActivationInGroup(ThreadReference thread, String group) {
+        return !readPendingActivationsOfGroup(thread, group).isEmpty();
+    }
+
+    private List<PendingActivation> readPendingActivationsOfGroup(ThreadReference thread, String group) {
+        ObjectReference agendaGroup = findAgendaGroup(thread, group);
+        if (agendaGroup == null) {
+            return List.of();
+        }
+        List<PendingActivation> result = new ArrayList<>();
+        for (Value itemValue : collectionOf(agendaGroup, DroolsInternals.GET_ACTIVATIONS_METHOD, thread)) {
+            result.addAll(readActivationsOf((ObjectReference) itemValue, thread));
+        }
+        return result;
+    }
+
+    private @Nullable ObjectReference findAgendaGroup(ThreadReference thread, String group) {
+        ObjectReference agenda = (ObjectReference) JdiInvoke.invokeNoArg(attachment.sessionInstance(), thread,
+                DroolsInternals.GET_AGENDA_METHOD);
+        ObjectReference groupsManager = (ObjectReference) JdiInvoke.invokeNoArg(agenda, thread,
+                DroolsInternals.GET_AGENDA_GROUPS_MANAGER_METHOD);
+        Value groupsArrayValue = JdiInvoke.invokeNoArg(groupsManager, thread, DroolsInternals.GET_AGENDA_GROUPS_METHOD);
+        for (Value groupValue : ((com.sun.jdi.ArrayReference) groupsArrayValue).getValues()) {
+            ObjectReference candidate = (ObjectReference) groupValue;
+            if (group.equals(stringOf(JdiInvoke.invokeNoArg(candidate, thread, DroolsInternals.GET_NAME_METHOD)))) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    // -------------------------------------------------------------------- write helpers
+
+    private ObjectReference requireFactType(ThreadReference thread, String typeName) {
+        for (ObjectReference kiePackage : kiePackages(thread)) {
+            for (Value factTypeValue : collectionOf(kiePackage, DroolsInternals.GET_FACT_TYPES_METHOD, thread)) {
+                ObjectReference factType = (ObjectReference) factTypeValue;
+                if (typeName.equals(
+                        stringOf(JdiInvoke.invokeNoArg(factType, thread, DroolsInternals.GET_SIMPLE_NAME_METHOD)))) {
+                    return factType;
+                }
+            }
+        }
+        throw new EngineRefusedException("no declared type named " + typeName);
+    }
+
+    private ObjectReference construct(ThreadReference thread, ObjectReference factType,
+            LiteralExpression.Parsed parsed) {
+        ObjectReference instance = (ObjectReference) JdiInvoke.invokeNoArg(factType, thread,
+                DroolsInternals.NEW_INSTANCE_METHOD);
+        for (LiteralExpression.FieldAssignment assignment : parsed.fields()) {
+            Value fieldMirror = JdiInvoke.invoke(factType, thread, DroolsInternals.GET_FIELD_METHOD, 1,
+                    List.of(attachment.virtualMachine().mirrorOf(assignment.name())));
+            if (!(fieldMirror instanceof ObjectReference field)) {
+                throw new EngineRefusedException(
+                        parsed.typeName() + " has no field named " + assignment.name());
+            }
+            String declaredType = classSimpleName(field, thread);
+            Value value = coerce(assignment.value(), declaredType, thread);
+            JdiInvoke.invoke(factType, thread, DroolsInternals.SET_METHOD, 3,
+                    java.util.Arrays.asList(instance, attachment.virtualMachine().mirrorOf(assignment.name()), value));
+        }
+        return instance;
+    }
+
+    /**
+     * {@code value}'s own parameter on both {@code FactType.set(Object, String, Object)} and
+     * {@code KieSession.setGlobal(String, Object)} is declared {@code Object} - and JDI does not
+     * autobox ({@link JdiInvoke#box}'s own note) - so every primitive literal is boxed before
+     * this method returns, never left for the invocation itself to convert.
+     */
+    private Value coerce(LiteralExpression.LiteralValue literal, @Nullable String declaredType,
+            ThreadReference thread) {
+        VirtualMachine vm = attachment.virtualMachine();
+        Value raw = switch (literal) {
+            case LiteralExpression.LiteralValue.NullLiteral ignored -> null;
+            case LiteralExpression.LiteralValue.StringLiteral(var s) -> vm.mirrorOf(s);
+            case LiteralExpression.LiteralValue.BooleanLiteral(var b) -> vm.mirrorOf(b);
+            case LiteralExpression.LiteralValue.LongLiteral(var l) -> switch (String.valueOf(declaredType)) {
+                case "int", "Integer" -> vm.mirrorOf((int) l);
+                case "short", "Short" -> vm.mirrorOf((short) l);
+                case "byte", "Byte" -> vm.mirrorOf((byte) l);
+                case "double", "Double" -> vm.mirrorOf((double) l);
+                case "float", "Float" -> vm.mirrorOf((float) l);
+                default -> vm.mirrorOf(l);
+            };
+            case LiteralExpression.LiteralValue.DoubleLiteral(var d) -> "float".equals(declaredType)
+                    || "Float".equals(declaredType) ? vm.mirrorOf((float) d) : vm.mirrorOf(d);
+        };
+        return JdiInvoke.box(vm, thread, raw);
+    }
+
+    private ObjectReference requireLiveFact(ThreadReference thread, FactRef ref) {
+        OptionalLong uniqueId = factIds.uniqueIdFor(ref.id());
+        if (uniqueId.isEmpty()) {
+            throw new EngineRefusedException("the handle $" + ref.id() + " is unknown or has been retracted");
+        }
+        ObjectReference fact = findFactByUniqueId(thread, uniqueId.getAsLong());
+        if (fact == null) {
+            throw new EngineRefusedException("the handle $" + ref.id() + " is unknown or has been retracted");
+        }
+        return fact;
+    }
+
+    private @Nullable ObjectReference findFactByUniqueId(ThreadReference thread, long uniqueId) {
+        List<ObjectReference> facts = WorkingMemoryReader.readAllFactReferences(attachment.sessionInstance(),
+                attachment.sessionType(), thread, WorkingMemoryReader.DEFAULT_MAX_FACTS_PER_READ);
+        for (ObjectReference fact : facts) {
+            if (fact.uniqueID() == uniqueId) {
+                return fact;
+            }
+        }
+        return null;
+    }
+
+    private Value factHandleOf(ObjectReference fact, ThreadReference thread) {
+        return JdiInvoke.invoke(attachment.sessionInstance(), thread, DroolsInternals.GET_FACT_HANDLE_METHOD, 1,
+                List.of(fact));
+    }
+
+    private void requireCurrentGeneration(FactRef ref) {
+        if (ref.engineGeneration() != attachment.generation()) {
+            throw new EngineStaleReferenceException(
+                    "$" + ref.id() + " is from a generation this engine no longer holds");
+        }
     }
 
     // -------------------------------------------------------------------- shared navigation

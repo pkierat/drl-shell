@@ -202,7 +202,14 @@ public final class FixtureServiceHandle implements AutoCloseable {
      * other order, which is what {@link #violations()} depends on.
      */
     public void stopAndAwaitReport() {
-        process.destroy();
+        // Closing stdin, not Process.destroy() (SIGTERM): measured directly that destroy() does
+        // not reliably reach this fixture's own shutdown hook in every environment - FixtureService's
+        // own class Javadoc carries the finding. Stdin closing is what it actually watches for.
+        try {
+            process.getOutputStream().close();
+        } catch (java.io.IOException e) {
+            // already gone - destroyForcibly() below is the fallback either way
+        }
         try {
             if (!process.waitFor(5, TimeUnit.SECONDS)) {
                 process.destroyForcibly();

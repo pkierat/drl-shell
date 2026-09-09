@@ -55,7 +55,27 @@ public final class FixtureService {
 
         FixtureService service = new FixtureService(periodMillis, windowSize, activeForMillis, tickWhenQuiescent);
         Runtime.getRuntime().addShutdownHook(new Thread(service::reportFinalState));
-        Runtime.getRuntime().addShutdownHook(new Thread(() -> service.stopRequested = true));
+
+        // Stopped by stdin closing (EOF), not by a signal: measured directly that
+        // Process.destroy() (SIGTERM) does not reliably reach this JVM's own shutdown hooks in
+        // every environment this fixture runs in, even though a raw `kill -TERM` against the
+        // identical process does - a real, unexplained discrepancy between the two, not a bug in
+        // shutdown-hook registration. Watching stdin sidesteps OS signal delivery entirely: the
+        // harness closes the child's stdin to ask this process to stop, main() returns normally
+        // once it does, and the JVM's own ordinary (non-signal) shutdown path runs the hook
+        // above every time.
+        Thread stdinWatcher = new Thread(() -> {
+            try {
+                while (System.in.read() >= 0) {
+                    // keep draining until EOF; any byte or the stream closing both mean "stop"
+                }
+            } catch (java.io.IOException e) {
+                // the pipe is gone - same as EOF for this purpose
+            }
+            service.stopRequested = true;
+        });
+        stdinWatcher.setDaemon(true);
+        stdinWatcher.start();
 
         System.out.println("fixture-ready pid=" + ProcessHandle.current().pid());
         System.out.flush();

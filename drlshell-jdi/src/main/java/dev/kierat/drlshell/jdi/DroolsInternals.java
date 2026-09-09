@@ -124,6 +124,22 @@ public final class DroolsInternals {
     // A match's own getObjects() shares GET_OBJECTS_METHOD's name with KieSession.getObjects() -
     // genuinely the same text, not a second constant for it.
 
+    // T-10: writes. FactType.newInstance()/set()/getField() are the identical kie-api surface
+    // FactCodec already uses locally; KieSession.insert()/update()/delete()/getFactHandle()/
+    // setGlobal()/fireAllRules() are the same published methods every read primitive already
+    // reaches through GET_OBJECTS_METHOD/GET_GLOBALS_METHOD.
+
+    public static final String NEW_INSTANCE_METHOD = "newInstance";
+    public static final String SET_METHOD = "set";
+    public static final String GET_FIELD_METHOD = "getField";
+    public static final String INSERT_METHOD = "insert";
+    public static final String UPDATE_METHOD = "update";
+    public static final String DELETE_METHOD = "delete";
+    public static final String GET_FACT_HANDLE_METHOD = "getFactHandle";
+    public static final String SET_GLOBAL_METHOD = "setGlobal";
+    public static final String FIRE_ALL_RULES_METHOD = "fireAllRules";
+    public static final String SET_FOCUS_METHOD = "setFocus";
+
     private DroolsInternals() {
     }
 }
