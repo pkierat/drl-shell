@@ -18,6 +18,7 @@ import com.sun.jdi.VirtualMachine;
 import org.jspecify.annotations.Nullable;
 
 import dev.kierat.drlshell.spi.Engine;
+import dev.kierat.drlshell.spi.EngineIdleException;
 import dev.kierat.drlshell.spi.EngineRefusedException;
 import dev.kierat.drlshell.spi.EngineStaleReferenceException;
 import dev.kierat.drlshell.spi.FactRef;
@@ -61,6 +62,7 @@ public final class JdiEngine implements Engine {
     private final FactIdRegistry factIds = new FactIdRegistry();
     private final Set<Primitive> declared;
     private final Capability.Mode mode;
+    private final MetadataCache metadataCache;
 
     /**
      * {@code declared} is the connector's own business ({@code d-capability}); {@code mode} is
@@ -69,11 +71,36 @@ public final class JdiEngine implements Engine {
      * isThreadSafe()=false} before a {@link JdiAttachment} can exist at all, so it is always
      * {@code true} for the whole life of any {@code JdiEngine} - narrowing {@link Capability}'s
      * own third axis structurally rather than by a flag this class would have to keep in sync.
+     *
+     * <p>{@code M21} / {@code d-metadata}: {@code types}/{@code rules}/{@code queries}/{@code
+     * globals} are read exactly once, here, and cached for this engine's whole life -
+     * {@code D-29}'s own deferred {@code d-park} ideal, delivered because a rule base changes
+     * only when someone updates it and this transport never offers a way to. A target already
+     * idle at construction leaves the cache empty rather than failing the attachment over it -
+     * the identical "declined empty" shape every unsupported primitive already answers with.
      */
     public JdiEngine(JdiAttachment attachment, Set<Primitive> declared, Capability.Mode mode) {
         this.attachment = attachment;
         this.declared = Set.copyOf(declared);
         this.mode = mode;
+        this.metadataCache = cacheMetadata();
+    }
+
+    private MetadataCache cacheMetadata() {
+        try {
+            return attachment.park(this::readMetadata);
+        } catch (EngineIdleException e) {
+            return MetadataCache.EMPTY;
+        }
+    }
+
+    private MetadataCache readMetadata(ThreadReference thread) {
+        return new MetadataCache(readTypes(thread), readRules(thread), readQueries(thread), readGlobals(thread));
+    }
+
+    private record MetadataCache(List<TypeDescriptor> types, List<RuleDescriptor> rules,
+            List<QueryDescriptor> queries, List<GlobalDescriptor> globals) {
+        static final MetadataCache EMPTY = new MetadataCache(List.of(), List.of(), List.of(), List.of());
     }
 
     @Override
@@ -93,7 +120,7 @@ public final class JdiEngine implements Engine {
 
     @Override
     public List<TypeDescriptor> types() {
-        return attachment.park(this::readTypes);
+        return metadataCache.types();
     }
 
     @Override
@@ -119,17 +146,17 @@ public final class JdiEngine implements Engine {
 
     @Override
     public List<RuleDescriptor> rules() {
-        return attachment.park(this::readRules);
+        return metadataCache.rules();
     }
 
     @Override
     public List<QueryDescriptor> queries() {
-        return attachment.park(this::readQueries);
+        return metadataCache.queries();
     }
 
     @Override
     public List<GlobalDescriptor> globals() {
-        return attachment.park(this::readGlobals);
+        return metadataCache.globals();
     }
 
     @Override
