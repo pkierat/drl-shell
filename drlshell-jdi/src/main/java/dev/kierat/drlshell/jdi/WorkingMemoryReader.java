@@ -6,6 +6,7 @@ import java.util.Map;
 
 import com.sun.jdi.ArrayReference;
 import com.sun.jdi.Field;
+import com.sun.jdi.IntegerValue;
 import com.sun.jdi.ObjectReference;
 import com.sun.jdi.ReferenceType;
 import com.sun.jdi.ThreadReference;
@@ -81,5 +82,91 @@ final class WorkingMemoryReader {
     static Map<Field, Value> readAllFields(ObjectReference fact) {
         List<Field> fields = fact.referenceType().fields();
         return fact.getValues(fields);
+    }
+
+    /**
+     * {@code M21} / {@code Q-20}'s own measured path / {@code T-4}: every live fact, gathered by
+     * field walk alone, never by invocation - the frozen-read counterpart to {@link
+     * #readAllFactReferences}, callable with no thread at all because nothing here calls a
+     * method. {@code d-budget} applies at the identical point: the object store's own {@code
+     * size} field is read first, and a listing that would exceed {@code maxFacts} is refused
+     * before a single concrete class store is walked.
+     *
+     * <p>The path: {@code session.entryPointsManager -> .defaultEntryPoint -> .objectStore ->
+     * .concreteStores} (a {@code CopyOnWriteArrayList}, walked through its own JDK-named {@code
+     * array} field, which may hold {@code null}s - {@code idle-reads.adoc}'s own Traps section)
+     * {@code -> } each store's {@code .identityMap.facts} - a plain {@code IdentityHashMap},
+     * walked through its own JDK-named {@code table} field, a flat array whose <b>even</b> slots
+     * are the fact objects and whose empty slots are {@code null} (never a legitimate {@code
+     * null} key - {@code IdentityHashMap} forbids one).
+     */
+    static List<ObjectReference> readAllFactReferencesFrozen(ObjectReference sessionInstance, int maxFacts) {
+        ObjectReference entryPointsManager =
+                asObject(structField(sessionInstance, DroolsInternals.ENTRY_POINTS_MANAGER_FIELD));
+        ObjectReference defaultEntryPoint =
+                asObject(structField(entryPointsManager, DroolsInternals.DEFAULT_ENTRY_POINT_FIELD));
+        ObjectReference objectStore = asObject(structField(defaultEntryPoint, DroolsInternals.OBJECT_STORE_FIELD));
+
+        Field sizeField = requiredField(objectStore.referenceType(), DroolsInternals.OBJECT_STORE_SIZE_FIELD);
+        int size = ((IntegerValue) objectStore.getValue(sizeField)).value();
+        if (size > maxFacts) {
+            throw new EngineRefusedException("listing " + size + " facts exceeds this machinery's own "
+                    + "per-park budget of " + maxFacts + " round trips - refused rather than holding the "
+                    + "service thread for it");
+        }
+
+        ObjectReference concreteStores = asObject(structField(objectStore, DroolsInternals.CONCRETE_STORES_FIELD));
+        List<ObjectReference> facts = new ArrayList<>();
+        for (Value storeValue : copyOnWriteArrayListElements(concreteStores)) {
+            if (storeValue == null) {
+                // A CopyOnWriteArrayList.array slot can be null between a remove and its own
+                // compaction - the measured Trap idle-reads.adoc names.
+                continue;
+            }
+            ObjectReference store = (ObjectReference) storeValue;
+            ObjectReference identityMap = asObject(structField(store, DroolsInternals.IDENTITY_MAP_FIELD));
+            ObjectReference factsMap = asObject(structField(identityMap, DroolsInternals.FACTS_FIELD));
+            facts.addAll(identityHashMapKeys(factsMap));
+        }
+        return facts;
+    }
+
+    private static Value structField(ObjectReference owner, String fieldName) {
+        return owner.getValue(requiredField(owner.referenceType(), fieldName));
+    }
+
+    private static Field requiredField(ReferenceType type, String fieldName) {
+        Field field = type.fieldByName(fieldName);
+        if (field == null) {
+            throw new IllegalStateException(type.name() + " has no field named " + fieldName
+                    + " - the engine's internals changed underneath this machinery");
+        }
+        return field;
+    }
+
+    private static ObjectReference asObject(Value value) {
+        return (ObjectReference) value;
+    }
+
+    /** {@code CopyOnWriteArrayList}'s own {@code array} - a JDK name, never a {@link DroolsInternals} one. */
+    private static List<Value> copyOnWriteArrayListElements(ObjectReference copyOnWriteArrayList) {
+        Field arrayField = requiredField(copyOnWriteArrayList.referenceType(), "array");
+        ArrayReference array = (ArrayReference) copyOnWriteArrayList.getValue(arrayField);
+        return array.getValues();
+    }
+
+    /** {@code IdentityHashMap}'s own {@code table} - a JDK name, never a {@link DroolsInternals} one. */
+    private static List<ObjectReference> identityHashMapKeys(ObjectReference identityHashMap) {
+        Field tableField = requiredField(identityHashMap.referenceType(), "table");
+        ArrayReference table = (ArrayReference) identityHashMap.getValue(tableField);
+        List<Value> slots = table.getValues();
+        List<ObjectReference> keys = new ArrayList<>();
+        for (int i = 0; i < slots.size(); i += 2) {
+            Value key = slots.get(i);
+            if (key != null) {
+                keys.add((ObjectReference) key);
+            }
+        }
+        return keys;
     }
 }
