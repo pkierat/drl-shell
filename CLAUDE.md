@@ -259,7 +259,7 @@ twelve tasks are done: the `d-requires` gate (`ShellCommand.requires()`/`needsLo
 `Shell.execute`'s dispatch and read again by `/help`'s own marking), `Shell`'s attached
 construction path (an `Engine`, no `RuleBase` — `ruleBase()` throws rather than returning
 `null`), the `Connector` SPI and its `ServiceLoader` discovery over a child classloader
-(`--connector`, never `SessionClassLoader`), `/connect` (handled in `SessionRouter`, exactly the
+(`--connector-path`, never `SessionClassLoader`), `/connect` (handled in `SessionRouter`, exactly the
 way `/session` already is), `d-mode` (the mode is data on the attachment, worded from
 `Connector.supportedModes()`), the two connector-earned refusals (`EngineIdleException`, and an
 ordinary `Connector.AttachResult.Refused` for "more than one user"), `d-stale`
@@ -547,8 +547,15 @@ them, or before adding a command that touches `Engine` or local content:
   into outcomes; `SessionRouter` has no such ambient mapping, which is why
   `refreshCompletionSnapshot` (its one such call) swallows and leaves the cache empty. Adding a
   second router-level engine call means giving it its own mapping, deliberately.
-* **The child classloader `--connector` builds is never `SessionClassLoader`, and
-  `ConnectorDiscovery` drives `ServiceLoader`'s iterator by hand.** `hasNext()`/`next()` are
+* **The child classloader `--connector-path` builds is never `SessionClassLoader`, and
+  `ConnectorDiscovery` drives `ServiceLoader`'s iterator by hand.** The option is a
+  colon-separated search path (`US-42`, amended 2026-09-14), split exactly as `--classpath` is,
+  and every entry on it goes into **one** loader rather than one loader per entry — a connector
+  jar must be able to resolve a class from a sibling jar, which is the shape a real connector
+  ships in. A bad *entry* is refused by name before any loader is built; "nothing registered" is
+  a judgement about the path as a whole, since an entry carrying only dependencies registers
+  nothing and is not an error. Do not confuse it with `/connect`'s own `--connector <name>`,
+  which selects among what was discovered and is unchanged. `hasNext()`/`next()` are
   called individually inside their own `try`/`catch (ServiceConfigurationError)`, never wrapped
   in one `forEach` around the whole iteration — the latter abandons every provider after the
   first bad one, defeating `Q-7`'s own "one bad connector must not stop the shell starting."

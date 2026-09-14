@@ -160,7 +160,7 @@ running it - see <<constraints>>. Nothing in that section is inference.
   marking, never two independent judgments. `Shell` gains a construction path with an `Engine`
   and no `RuleBase` (`ruleBase()` throws rather than returning `null`); every bare DRL construct
   is refused before reaching the field, since `d-requires`'s gate cannot see a line that never
-  passes through `CommandRegistry`. The `Connector` SPI, `--connector`'s `ServiceLoader`
+  passes through `CommandRegistry`. The `Connector` SPI, `--connector-path`'s `ServiceLoader`
   discovery over a child classloader (never `SessionClassLoader`), and `/connect` (handled in
   `SessionRouter`, minting a session via `SessionRegistry.attach` exactly as `/session new`
   does) are new; so is `d-mode` (the mode is data on the attachment, worded from `Connector.
@@ -4090,17 +4090,33 @@ connector.ConnectorDiscovery`, `drlshell-cli`).* `Connector` declares `name()`,
 `supportedModes()` and `attach(String address, Mode mode)`, answering a sealed `AttachResult` -
 `Attached(Engine, Mode)` or `Refused(String reason)`, the one vocabulary that also carries `US-
 42`'s fifth scenario (a service with more than one user) and its seventh (a mode the connector
-does not offer), both ordinary refusals, nothing new. `--connector <path>` builds a child
-`URLClassLoader` - parented at this shell's own loader, *never* `SessionClassLoader` (`Q-12`,
-`C-18`: `/classpath add` is not the plugin mechanism) - and drives `ServiceLoader.load(Connector.
-class, loader)`'s iterator by hand, catching `ServiceConfigurationError` *per element* rather
-than around one `forEach`, so one bad provider on the path never stops discovery of the rest
-(`Q-7`'s third guard). Discovered connectors are registered into `ShellContext` - a fifth field,
+does not offer), both ordinary refusals, nothing new. `--connector-path <path>[:<path>...]`
+builds a child `URLClassLoader` - parented at this shell's own loader, *never*
+`SessionClassLoader` (`Q-12`, `C-18`: `/classpath add` is not the plugin mechanism) - and drives
+`ServiceLoader.load(Connector.class, loader)`'s iterator by hand, catching
+`ServiceConfigurationError` *per element* rather than around one `forEach`, so one bad provider
+on the path never stops discovery of the rest (`Q-7`'s third guard).
+
+*Amended 2026-09-14 (`US-42`'s own amendment of the same date): `--connector` is now
+`--connector-path`, and it is a colon-separated search path, split exactly as `--classpath` is.*
+Two things were called `--connector` - a path at startup and a connector *name* on a `/connect`
+line - and they appear together precisely when more than one connector was discovered, which is
+when confusing them costs the most; `-path` says which one takes a file. Every entry is joined
+into *one* child `URLClassLoader`, never one loader per entry, because a real connector arrives
+as a jar with its dependencies beside it and must be able to resolve a class from a sibling
+entry; `ServiceLoader`'s own de-duplication is what keeps a provider listed twice on one path
+from being instantiated twice. Each entry is checked for existence and readability before any
+classloader is built, and the refusal names the entry at fault; "no `Connector` implementation
+found" stays a claim about the path as a whole, since an entry carrying only a connector's
+dependencies registers nothing and is not an error. `/connect`'s own `--connector <name>` is
+unchanged. Discovered connectors are registered into `ShellContext` - a fifth field,
 alongside `Q-19`'s own four, justified the identical way: discovered once at startup, reachable
 by `/connect` from whichever session happens to be current, untouched by `replaceRuleBase`/
 `resetSession`. `ShadedJarIT` gained a case compiling a fixture connector into a directory at
-test time and pointing `--connector` at it through the real packaged jar, per `Q-12`'s own
-decision that the shaded jar keeps its `java -jar` launch.
+test time and pointing `--connector-path` at it through the real packaged jar, per `Q-12`'s own
+decision that the shaded jar keeps its `java -jar` launch - and a second case, from the 2026-09-14
+amendment, launching the packaged jar with two directories colon-joined and expecting both
+connectors named.
 
 *`/connect <address> --mode read-only|read-write [--alias <name>] [--connector <name>]`,
 handled in `SessionRouter`, never as a `ShellCommand`* - the identical reason `/session` is not

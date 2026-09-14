@@ -53,7 +53,7 @@ public final class SessionRouter implements AutoCloseable {
     }
 
     /**
-     * Registers {@code connector}, exactly as {@code DrlShell}'s own {@code --connector}
+     * Registers {@code connector}, exactly as {@code DrlShell}'s own {@code --connector-path}
      * discovery does at startup ({@code registry.context().registerConnector(connector)}) - a
      * public seam for a caller that cannot reach {@link SessionRegistry#context()} directly
      * because it lives outside this package, e.g. an acceptance step under {@code
@@ -287,7 +287,7 @@ public final class SessionRouter implements AutoCloseable {
         } else if (discovered.size() == 1) {
             connector = discovered.get(0);
         } else if (discovered.isEmpty()) {
-            return new Outcome.NoOp("no connector discovered - pass --connector <path> at startup");
+            return new Outcome.NoOp("no connector discovered - pass --connector-path <path> at startup");
         } else {
             return new Outcome.NoOp("more than one connector discovered - name one with "
                     + "--connector: " + names(discovered));

@@ -6,7 +6,7 @@ import java.util.Set;
  * What attaches an {@link Engine} to a rule engine's session running somewhere this shell did
  * not build it - {@code Q-12}'s own decision: a connector is somebody else's jar, discovered
  * through {@link java.util.ServiceLoader} over a child classloader this shell builds for the
- * purpose ({@code --connector <path>}, never {@code SessionClassLoader} - {@code C-18}'s own
+ * purpose ({@code --connector-path <path>[:<path>...]}, never {@code SessionClassLoader} - {@code C-18}'s own
  * append-only domain classpath is not the plugin mechanism).
  *
  * <p><b>This repository ships no concrete connector</b> ({@code Q-14}): the JDI machinery that

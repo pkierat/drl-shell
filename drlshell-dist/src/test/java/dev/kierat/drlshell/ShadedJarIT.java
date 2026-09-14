@@ -536,7 +536,7 @@ class ShadedJarIT {
     }
 
     @Test
-    @DisplayName("--connector discovers a Connector implementation through a child classloader and "
+    @DisplayName("--connector-path discovers a Connector implementation through a child classloader and "
             + "reports it, without attaching (T-6, M18) - Q-12's own decision that the shaded jar keeps "
             + "its java -jar launch")
     void connectorDiscoversAndReportsWithoutAttaching() throws Exception {
@@ -557,19 +557,53 @@ class ShadedJarIT {
         Files.createDirectories(serviceFile.getParent());
         Files.writeString(serviceFile, "com.example.FixtureConnector\n");
 
-        SplitResult result = launchSplit("", "--connector", classes.toString());
+        SplitResult result = launchSplit("", "--connector-path", classes.toString());
 
         assertThat(result.exitCode()).isZero();
         assertThat(result.stdout()).contains("Discovered connector(s): fixture");
     }
 
     @Test
-    @DisplayName("--connector at a path with no registered Connector fails cleanly, before any driver runs")
+    @DisplayName("--connector-path with no registered Connector anywhere on it fails cleanly, before any driver runs")
     void connectorWithNothingRegisteredFailsCleanly() throws Exception {
-        SplitResult result = launchSplit("", "--connector", tempDir.toString());
+        SplitResult result = launchSplit("", "--connector-path", tempDir.toString());
 
         assertThat(result.exitCode()).isNotZero();
         assertThat(result.stderr()).contains("no Connector implementation found");
+    }
+
+    @Test
+    @DisplayName("--connector-path is a colon-separated search path: every entry is searched, and "
+            + "every connector found on any of them is reported (US-42, amended 2026-09-14)")
+    void connectorPathSearchesEveryEntry() throws Exception {
+        Path first = fixtureConnectorDirectory("FirstConnector", "first");
+        Path second = fixtureConnectorDirectory("SecondConnector", "second");
+
+        SplitResult result = launchSplit("", "--connector-path", first + ":" + second);
+
+        assertThat(result.exitCode()).isZero();
+        assertThat(result.stdout()).contains("Discovered connector(s): first, second");
+    }
+
+    /** A connector compiled into its own directory under {@link #tempDir}, with its service file. */
+    private Path fixtureConnectorDirectory(String simpleName, String connectorName) throws Exception {
+        Path classes = CompiledClasses.intoDirectory(tempDir, "path-" + simpleName, List.of(
+                new CompiledClasses.Unit("com.example." + simpleName, """
+                package com.example;
+                import java.util.Set;
+                import dev.kierat.drlshell.spi.Connector;
+                public final class %s implements Connector {
+                    @Override public String name() { return "%s"; }
+                    @Override public Set<Mode> supportedModes() { return Set.of(Mode.READ_ONLY); }
+                    @Override public AttachResult attach(String address, Mode mode) {
+                        return new AttachResult.Refused("fixture never attaches for real");
+                    }
+                }
+                """.formatted(simpleName, connectorName))));
+        Path serviceFile = classes.resolve("META-INF/services/dev.kierat.drlshell.spi.Connector");
+        Files.createDirectories(serviceFile.getParent());
+        Files.writeString(serviceFile, "com.example." + simpleName + "\n");
+        return classes;
     }
 
     @Test
@@ -594,7 +628,7 @@ class ShadedJarIT {
         Files.createDirectories(serviceFile.getParent());
         Files.writeString(serviceFile, "com.example.StartupConnector\n");
 
-        SplitResult result = launchSplit("", "--connector", classes.toString(),
+        SplitResult result = launchSplit("", "--connector-path", classes.toString(),
                 "--connect", "host:1234", "--mode", "read-only");
 
         assertThat(result.exitCode()).isZero();

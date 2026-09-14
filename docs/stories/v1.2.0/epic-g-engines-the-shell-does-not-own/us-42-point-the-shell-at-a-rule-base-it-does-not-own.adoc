@@ -19,6 +19,12 @@ Scenario: Attach at startup
   Then the shell reports what it attached to and in which mode
   And the prompt names the session my commands are addressed at, since two are now live
 
+Scenario: Connectors are discovered from a search path, not from one place
+  When I launch with more than one jar or directory on the connector path
+  Then every connector any entry on it registers is available to attach through
+  And a connector can reach a class that lives on another entry of the same path
+  And an entry that is not there is reported by name, before any connector loads
+
 Scenario: Attach in the middle of a session
   Given a running shell
   When I type "/connect" with an address
@@ -121,6 +127,37 @@ place.
 *Where the mechanism lives:* entirely inside `drlshell-jdi` (`M21`), which nothing that ships
 depends on. No line of `drlshell-cli` changes, which is why this is an amendment to an
 accepted story rather than a story of its own.
+
+== Amended 2026-09-14: connectors come from a search path, not from one path
+
+`--connector <path>` is now `--connector-path <path>[:<path>...]`, spelled and split exactly the
+way `--classpath` already is, and the four entries of the story's own attach scenarios are
+unchanged by it: nothing here is attached by the option alone, and `/connect` still chooses among
+what was discovered.
+
+*Why the rename.* Two different things were called `--connector`: a *path* at startup and a
+connector *name* on a `/connect` line (`/connect <address> ... [--connector <name>]`). The second
+only exists because the first can discover more than one connector, so the two were guaranteed to
+appear together in exactly the situation where confusing them costs the most. `-path` says which
+one takes a file.
+
+*Why a list, and why one classloader over all of it.* A real connector arrives as a jar with
+dependencies beside it, which is a path, not a path entry. The entries are therefore joined into
+one child `URLClassLoader` - not one loader per entry - so a connector can resolve a class from a
+sibling jar; discovery is a single `ServiceLoader` pass over that loader, and `Q-7`'s per-provider
+guard is unchanged by the widening. `ServiceLoader`'s own de-duplication is what keeps a provider
+named twice on one path from being instantiated twice.
+
+*What is refused, and when.* Every entry is checked for existence and readability *before* any
+classloader is built, and the refusal names the offending entry rather than the whole path - the
+same "fail cleanly, nothing to dispose of" discipline `--drl`/`--classpath`/`-f` already use. An
+entry that exists and registers nothing is not a refusal; a path that, taken as a whole, registers
+nothing still is.
+
+*The known residual.* Two connectors answering the same `name()` still resolve last-registration-
+wins in `ShellContext`, which makes the earlier one unaddressable by `/connect --connector
+<name>`. That was already reachable from a single jar declaring both, so this change neither
+introduces nor closes it; it is recorded here because a search path makes it likelier to be met.
 
 == What the design settled before this was accepted
 

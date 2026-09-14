@@ -29,7 +29,7 @@ import dev.kierat.drlshell.spi.Connector;
  * many sessions are live.
  *
  * <p>A fifth field, {@code connectors} (T-7, M18), joins the four {@code Q-19} measured: a
- * connector is discovered once, at startup ({@code --connector}, {@code Q-12}), and every
+ * connector is discovered once, at startup ({@code --connector-path}, {@code Q-12}), and every
  * session {@code /connect} ever attaches is attached through one of these same instances - it is
  * exactly as shell-wide as the history or the settings, never touched by {@code
  * replaceRuleBase}/{@code resetSession}, and reachable by every session regardless of which one
@@ -93,11 +93,12 @@ public final class ShellContext {
     }
 
     /**
-     * Registers a connector discovered at startup ({@code --connector}), addressable by {@code
-     * connector.name()} from then on. Last registration wins for a repeated name - discovery
-     * happening more than once (a future multi-{@code --connector} option) is not this
-     * milestone's concern, and silently keeping the first would be a stranger surprise than
-     * replacing it.
+     * Registers a connector discovered at startup ({@code --connector-path}), addressable by
+     * {@code connector.name()} from then on. Last registration wins for a repeated name - two
+     * connectors answering the same {@code name()} leave the earlier one unaddressable by
+     * {@code /connect --connector <name>}, a residual recorded in {@code US-42}'s own
+     * 2026-09-14 amendment: it was always reachable from one jar declaring both, and silently
+     * keeping the first would be a stranger surprise than replacing it.
      */
     void registerConnector(Connector connector) {
         connectors.put(connector.name(), connector);

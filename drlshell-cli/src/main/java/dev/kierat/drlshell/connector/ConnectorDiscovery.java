@@ -14,11 +14,17 @@ import java.util.ServiceLoader;
 import dev.kierat.drlshell.spi.Connector;
 
 /**
- * {@code --connector <path>} ({@code Q-12}): a child {@link URLClassLoader} over {@code path},
- * parented at this class's own loader - never {@code SessionClassLoader}, the author's own
- * append-only domain classpath ({@code C-18}), which {@code /classpath add} is not the plugin
- * mechanism for - and {@link ServiceLoader} discovery of {@link Connector} implementations over
- * it.
+ * {@code --connector-path <path>[:<path>...]} ({@code Q-12}; {@code US-42}, amended
+ * 2026-09-14): a child {@link URLClassLoader} over <em>every</em> entry on that path, parented
+ * at this class's own loader - never {@code SessionClassLoader}, the author's own append-only
+ * domain classpath ({@code C-18}), which {@code /classpath add} is not the plugin mechanism for
+ * - and {@link ServiceLoader} discovery of {@link Connector} implementations over it.
+ *
+ * <p><b>One loader over the whole path, never one per entry.</b> A connector arrives as a jar
+ * with its dependencies beside it, so an entry must be able to resolve a class from a sibling
+ * entry; separate loaders would make the commonest shape of a real connector undiscoverable.
+ * {@link ServiceLoader}'s own de-duplication is what keeps a provider listed on two entries from
+ * being instantiated twice.
  *
  * <p><b>{@code Q-7}'s third guard: one bad provider must not take down discovery of the rest.</b>
  * {@link ServiceLoader#load} is lazy - a {@link ServiceConfigurationError} for a malformed
@@ -46,24 +52,33 @@ public final class ConnectorDiscovery {
     }
 
     /**
-     * {@code path} is a directory or a jar, exactly what {@link URLClassLoader} already accepts
-     * for either shape - no unzipping, no special-casing between the two.
+     * Each entry of {@code path} is a directory or a jar, exactly what {@link URLClassLoader}
+     * already accepts for either shape - no unzipping, no special-casing between the two.
+     *
+     * <p>Every entry is checked before any classloader is built, and the refusal names the
+     * entry at fault rather than the whole path: the same "fail cleanly, with nothing yet
+     * constructed to dispose of" discipline {@code --drl}/{@code --classpath}/{@code -f} already
+     * use. An entry that exists and registers nothing is not a refusal - an empty
+     * {@link Result.Discovered} is a legitimate answer for the path as a whole.
      */
-    public static Result discover(Path path) {
-        if (!Files.exists(path)) {
-            return new Result.Refused("no such path: " + path);
-        }
-        if (!Files.isReadable(path)) {
-            return new Result.Refused("not readable: " + path);
-        }
-        URL url;
-        try {
-            url = path.toUri().toURL();
-        } catch (MalformedURLException e) {
-            return new Result.Refused("not a usable connector path: " + path + " (" + e.getMessage() + ")");
+    public static Result discover(List<Path> path) {
+        URL[] urls = new URL[path.size()];
+        for (int i = 0; i < path.size(); i++) {
+            Path entry = path.get(i);
+            if (!Files.exists(entry)) {
+                return new Result.Refused("no such path: " + entry);
+            }
+            if (!Files.isReadable(entry)) {
+                return new Result.Refused("not readable: " + entry);
+            }
+            try {
+                urls[i] = entry.toUri().toURL();
+            } catch (MalformedURLException e) {
+                return new Result.Refused("not a usable connector path: " + entry + " (" + e.getMessage() + ")");
+            }
         }
 
-        URLClassLoader loader = new URLClassLoader(new URL[] {url}, ConnectorDiscovery.class.getClassLoader());
+        URLClassLoader loader = new URLClassLoader(urls, ConnectorDiscovery.class.getClassLoader());
         List<Connector> connectors = new ArrayList<>();
         List<String> skipped = new ArrayList<>();
         Iterator<Connector> providers = ServiceLoader.load(Connector.class, loader).iterator();

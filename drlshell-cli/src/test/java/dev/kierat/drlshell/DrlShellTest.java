@@ -26,6 +26,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import picocli.CommandLine;
 
+import dev.kierat.drlshell.fixtures.CompiledClasses;
 import dev.kierat.drlshell.render.TextRenderer;
 
 class DrlShellTest {
@@ -146,6 +147,96 @@ class DrlShellTest {
         assertThat(exitCode).isZero();
         assertThat(capturedErr.toString(StandardCharsets.UTF_8)).doesNotContain("--ask must be one of");
         assertThat(capturedOut.toString(StandardCharsets.UTF_8)).containsPattern("ask\\s+all");
+    }
+
+    @Test
+    @DisplayName("--connector-path splits on ':' exactly as --classpath does, so a connector jar "
+            + "can be named beside the jars it needs")
+    void connectorPathSplitsOnColon() throws Exception {
+        DrlShell shell = new DrlShell();
+        new CommandLine(shell).parseArgs("--connector-path", "/one/first.jar:/two/second.jar");
+
+        Field field = DrlShell.class.getDeclaredField("connectorPath");
+        field.setAccessible(true);
+        assertThat((Path[]) field.get(shell))
+                .containsExactly(Path.of("/one/first.jar"), Path.of("/two/second.jar"));
+    }
+
+    @Test
+    @DisplayName("every entry on --connector-path is searched, and every connector any of them "
+            + "registers is reported before any driver runs")
+    void connectorsFromEveryEntryOnThePathAreDiscovered() throws Exception {
+        Path alpha = fixtureConnector("AlphaConnector", "alpha");
+        Path beta = fixtureConnector("BetaConnector", "beta");
+        Path script = tempDir.resolve("empty.txt");
+        Files.writeString(script, "");
+
+        Launch launch = launch("-f", script.toString(),
+                "--connector-path", alpha + ":" + beta, "--quiet");
+
+        assertThat(launch.exitCode()).isZero();
+        assertThat(launch.out()).contains("Discovered connector(s): alpha, beta");
+    }
+
+    @Test
+    @DisplayName("an entry that is not there is reported by name and exits 2, before any "
+            + "connector on the rest of the path is loaded")
+    void aMissingEntryOnTheConnectorPathIsReportedByName() throws Exception {
+        Path alpha = fixtureConnector("AlphaConnector", "alpha");
+        Path missing = tempDir.resolve("no-such-path");
+        Path script = tempDir.resolve("empty.txt");
+        Files.writeString(script, "");
+
+        Launch launch = launch("-f", script.toString(),
+                "--connector-path", alpha + ":" + missing, "--quiet");
+
+        assertThat(launch.exitCode()).isEqualTo(2);
+        assertThat(launch.err()).contains("--connector-path").contains("no such path")
+                .contains(missing.toString());
+        assertThat(launch.out()).doesNotContain("Discovered connector(s)");
+    }
+
+    /** A connector compiled into its own directory under {@link #tempDir}, with its service file. */
+    private Path fixtureConnector(String simpleName, String connectorName) throws IOException {
+        Path classes = CompiledClasses.intoDirectory(tempDir, "connector-" + simpleName, List.of(
+                new CompiledClasses.Unit("com.example." + simpleName, """
+                        package com.example;
+                        import java.util.Set;
+                        import dev.kierat.drlshell.spi.Connector;
+                        public final class %s implements Connector {
+                            @Override public String name() { return "%s"; }
+                            @Override public Set<Mode> supportedModes() { return Set.of(Mode.READ_ONLY); }
+                            @Override public AttachResult attach(String address, Mode mode) {
+                                return new AttachResult.Refused("fixture never attaches for real");
+                            }
+                        }
+                        """.formatted(simpleName, connectorName))));
+        Path serviceFile = classes.resolve("META-INF/services/dev.kierat.drlshell.spi.Connector");
+        Files.createDirectories(serviceFile.getParent());
+        Files.writeString(serviceFile, "com.example." + simpleName + "\n");
+        return classes;
+    }
+
+    /** What one in-process {@code CommandLine.execute} answered, with both streams captured. */
+    private record Launch(int exitCode, String out, String err) {
+    }
+
+    private static Launch launch(String... args) {
+        ByteArrayOutputStream capturedOut = new ByteArrayOutputStream();
+        ByteArrayOutputStream capturedErr = new ByteArrayOutputStream();
+        PrintStream originalOut = System.out;
+        PrintStream originalErr = System.err;
+        int exitCode;
+        try {
+            System.setOut(new PrintStream(capturedOut, true, StandardCharsets.UTF_8));
+            System.setErr(new PrintStream(capturedErr, true, StandardCharsets.UTF_8));
+            exitCode = new CommandLine(new DrlShell()).execute(args);
+        } finally {
+            System.setOut(originalOut);
+            System.setErr(originalErr);
+        }
+        return new Launch(exitCode, capturedOut.toString(StandardCharsets.UTF_8),
+                capturedErr.toString(StandardCharsets.UTF_8));
     }
 
     /** Parses {@code args} and reads the private {@code askOption} field - no terminal needed. */

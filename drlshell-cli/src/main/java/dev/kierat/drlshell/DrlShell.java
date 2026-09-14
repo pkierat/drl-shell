@@ -68,14 +68,15 @@ public final class DrlShell implements Callable<Integer> {
             description = "Entries to add to the session classpath, separated as for java -classpath.")
     private List<String> classpathOptions = new ArrayList<>();
 
-    @Option(names = "--connector", paramLabel = "<path>",
-            description = "A jar or directory to discover Connector implementations from (Q-12) - "
-                    + "never SessionClassLoader, and nothing is attached by this option alone; use /connect.")
-    private Path connectorPath;
+    @Option(names = "--connector-path", paramLabel = "<path>", split = ":",
+            description = "Jars or directories to discover Connector implementations from (Q-12), "
+                    + "colon-separated like --classpath - never SessionClassLoader, and nothing is "
+                    + "attached by this option alone; use /connect.")
+    private Path[] connectorPath = new Path[0];
 
     @Option(names = "--connect", paramLabel = "<address>",
             description = "Attach to <address> at startup (US-42's first scenario) - requires "
-                    + "--connector and --mode.")
+                    + "--connector-path and --mode.")
     private String connectAddress;
 
     @Option(names = "--mode", paramLabel = "<mode>",
@@ -160,24 +161,31 @@ public final class DrlShell implements Callable<Integer> {
         }
 
         // T-6, M18: discovery only - registered below, once a registry exists to hold them
-        // (ShellContext, T-7); nothing is attached by --connector alone (that is /connect's own
-        // job). Checked before any Shell exists, the same "fail cleanly, nothing to dispose of"
-        // discipline --classpath/--drl/-f's own missing-file checks already use.
+        // (ShellContext, T-7); nothing is attached by --connector-path alone (that is /connect's
+        // own job). Checked before any Shell exists, the same "fail cleanly, nothing to dispose
+        // of" discipline --classpath/--drl/-f's own missing-file checks already use.
+        //
+        // Every entry is one search path, not several independent discoveries (US-42, amended
+        // 2026-09-14): a refusal names the entry at fault, but "nothing registered" is a claim
+        // about the path as a whole, since an entry carrying only a connector's dependencies is
+        // exactly what a well-formed path looks like.
         List<Connector> discoveredConnectors = List.of();
-        if (connectorPath != null) {
-            ConnectorDiscovery.Result discovery = ConnectorDiscovery.discover(connectorPath);
+        if (connectorPath.length > 0) {
+            List<Path> entries = List.of(connectorPath);
+            String joined = entries.stream().map(Path::toString).collect(Collectors.joining(":"));
+            ConnectorDiscovery.Result discovery = ConnectorDiscovery.discover(entries);
             switch (discovery) {
                 case ConnectorDiscovery.Result.Refused(var reason) -> {
-                    System.err.println("--connector " + connectorPath + ": " + reason);
+                    System.err.println("--connector-path: " + reason);
                     return 2;
                 }
                 case ConnectorDiscovery.Result.Discovered(var connectors, var skipped) -> {
                     if (connectors.isEmpty()) {
-                        System.err.println("--connector " + connectorPath + ": no Connector implementation found");
+                        System.err.println("--connector-path " + joined + ": no Connector implementation found");
                         return 2;
                     }
                     for (String reason : skipped) {
-                        System.err.println("--connector " + connectorPath + ": skipped a provider - " + reason);
+                        System.err.println("--connector-path " + joined + ": skipped a provider - " + reason);
                     }
                     System.out.println("Discovered connector(s): " + connectors.stream()
                             .map(Connector::name).collect(Collectors.joining(", ")));
@@ -186,7 +194,7 @@ public final class DrlShell implements Callable<Integer> {
             }
         }
         if (connectAddress != null && discoveredConnectors.isEmpty()) {
-            System.err.println("--connect requires --connector to have discovered something to attach through");
+            System.err.println("--connect requires --connector-path to have discovered something to attach through");
             return 2;
         }
 
