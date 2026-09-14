@@ -140,6 +140,47 @@ public final class DroolsInternals {
     public static final String FIRE_ALL_RULES_METHOD = "fireAllRules";
     public static final String SET_FOCUS_METHOD = "setFocus";
 
+    // M21 (docs/tasks/M21/idle-reads.adoc), d-names/T-1: the frozen-read path - a walk of
+    // drools-core's own object store, entirely by field, so it works against a target with no
+    // thread available to run code at all. Confirmed by javap/sources against drools-core and
+    // drools-kiesession 10.2.0 before any code was written, the same discipline T-6/T-10 already
+    // followed for a method name. The chain: session.entryPointsManager (NamedEntryPointsManager)
+    // -> .defaultEntryPoint (NamedEntryPoint, declared InternalWorkingMemoryEntryPoint) ->
+    // .objectStore (ClassAwareObjectStore, declared ObjectStore) -> .concreteStores (a
+    // CopyOnWriteArrayList, declared List) -> each element's .identityMap (FactHandleMap) ->
+    // .facts (an IdentityHashMap for the identity behaviour every declared type uses by default,
+    // declared Map) -> .table (a JDK name, stays local to the reader, not here). Two more,
+    // independent of that chain: .size on the object store itself, and .threadSafe, reached via
+    // session.ruleSessionConfig - a ninth name the plan's own count of eight did not list
+    // separately, found while building on it rather than assumed from the design document alone.
+
+    /** The session's own field holding its {@code NamedEntryPointsManager}. */
+    public static final String ENTRY_POINTS_MANAGER_FIELD = "entryPointsManager";
+
+    /** {@code NamedEntryPointsManager}'s own field holding the default entry point. */
+    public static final String DEFAULT_ENTRY_POINT_FIELD = "defaultEntryPoint";
+
+    /** {@code NamedEntryPoint}'s own field holding its {@code ClassAwareObjectStore}. */
+    public static final String OBJECT_STORE_FIELD = "objectStore";
+
+    /** {@code ClassAwareObjectStore}'s own field holding one store per concrete class seen. */
+    public static final String CONCRETE_STORES_FIELD = "concreteStores";
+
+    /** Each concrete class store's own field holding its identity-keyed {@code FactHandleMap}. */
+    public static final String IDENTITY_MAP_FIELD = "identityMap";
+
+    /** {@code FactHandleMap}'s own field - an {@code IdentityHashMap} keyed by the fact itself. */
+    public static final String FACTS_FIELD = "facts";
+
+    /** {@code ClassAwareObjectStore}'s own fact count - one round trip, no walk. */
+    public static final String OBJECT_STORE_SIZE_FIELD = "size";
+
+    /** The session's own field holding its {@code RuleSessionConfiguration}. */
+    public static final String RULE_SESSION_CONFIG_FIELD = "ruleSessionConfig";
+
+    /** {@code RuleSessionConfiguration}'s own field - {@code d-preflight}'s structural read. */
+    public static final String THREAD_SAFE_FIELD = "threadSafe";
+
     private DroolsInternals() {
     }
 }

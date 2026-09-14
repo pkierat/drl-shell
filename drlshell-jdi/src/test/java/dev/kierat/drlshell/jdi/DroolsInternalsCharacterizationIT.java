@@ -75,6 +75,107 @@ class DroolsInternalsCharacterizationIT {
         }
     }
 
+    /**
+     * {@code M21} / {@code d-names} / {@code T-1}: the nine field names the frozen-read path
+     * (`docs/tasks/M21/idle-reads.adoc`) relies on, pinned the identical way the test above
+     * already pins {@code endOperation}/{@code opCounter}/{@code isThreadSafe} - asserting each
+     * field exists on the runtime type it is actually read from, with the declared type the
+     * reader assumes. <b>When this fails, the engine changed and the design needs
+     * revisiting</b> - a Drools upgrade that renames or retypes any of the nine fails this test
+     * by name, never as a silently empty listing three commands later.
+     */
+    @Test
+    void theFrozenReadPathFieldNamesHaveTheShapeThisMachineryReliesOn(FixtureServiceHandle handle) {
+        AttachOutcome outcome = JdiAttachment.attach("127.0.0.1", handle.port(), Duration.ofSeconds(5));
+        assertThat(outcome).isInstanceOf(AttachOutcome.Attached.class);
+        JdiAttachment attachment = ((AttachOutcome.Attached) outcome).attachment();
+
+        try {
+            attachment.park(Duration.ofSeconds(5), thread -> {
+                assertFrozenReadPathShape(attachment);
+                return null;
+            });
+        } finally {
+            attachment.close();
+        }
+    }
+
+    private static void assertFrozenReadPathShape(JdiAttachment attachment) {
+        ObjectReference sessionInstance = attachment.sessionInstance();
+        ReferenceType sessionType = attachment.sessionType();
+
+        ObjectReference entryPointsManager = fieldOfType(sessionInstance, sessionType,
+                DroolsInternals.ENTRY_POINTS_MANAGER_FIELD, null);
+        ObjectReference defaultEntryPoint = fieldOfType(entryPointsManager, entryPointsManager.referenceType(),
+                DroolsInternals.DEFAULT_ENTRY_POINT_FIELD, "org.drools.core.common.InternalWorkingMemoryEntryPoint");
+        ObjectReference objectStore = fieldOfType(defaultEntryPoint, defaultEntryPoint.referenceType(),
+                DroolsInternals.OBJECT_STORE_FIELD, "org.drools.core.common.ObjectStore");
+
+        Field sizeField = requireField(objectStore.referenceType(), DroolsInternals.OBJECT_STORE_SIZE_FIELD, "int");
+        assertThat(objectStore.getValue(sizeField)).as("%s.%s", objectStore.referenceType().name(),
+                DroolsInternals.OBJECT_STORE_SIZE_FIELD).isInstanceOf(IntegerValue.class);
+
+        Field concreteStoresField = requireField(objectStore.referenceType(), DroolsInternals.CONCRETE_STORES_FIELD,
+                "java.util.List");
+        ObjectReference concreteStores = (ObjectReference) objectStore.getValue(concreteStoresField);
+        assertThat(concreteStores).as("%s must have at least one concrete class store to walk into",
+                DroolsInternals.CONCRETE_STORES_FIELD).isNotNull();
+
+        ObjectReference firstConcreteStore = firstConcreteStore(concreteStores);
+        ObjectReference identityMap = fieldOfType(firstConcreteStore, firstConcreteStore.referenceType(),
+                DroolsInternals.IDENTITY_MAP_FIELD, null);
+        Field factsField = requireField(identityMap.referenceType(), DroolsInternals.FACTS_FIELD, "java.util.Map");
+        assertThat(identityMap.getValue(factsField)).as("%s.%s", identityMap.referenceType().name(),
+                DroolsInternals.FACTS_FIELD).isNotNull();
+
+        ObjectReference ruleSessionConfig = fieldOfType(sessionInstance, sessionType,
+                DroolsInternals.RULE_SESSION_CONFIG_FIELD, "org.drools.core.RuleSessionConfiguration");
+        Field threadSafeField = requireField(ruleSessionConfig.referenceType(), DroolsInternals.THREAD_SAFE_FIELD,
+                "boolean");
+        assertThat(ruleSessionConfig.getValue(threadSafeField)).as("%s.%s", ruleSessionConfig.referenceType().name(),
+                DroolsInternals.THREAD_SAFE_FIELD).isInstanceOf(com.sun.jdi.BooleanValue.class);
+    }
+
+    /**
+     * This module never reaches {@code CopyOnWriteArrayList} through a class name - only through
+     * the JDK's own {@code array} field, read structurally by {@code T-4}'s reader. Here, for the
+     * one purpose of finding a concrete class store to assert {@code identityMap}'s own shape
+     * against, the array is walked the identical way.
+     */
+    private static ObjectReference firstConcreteStore(ObjectReference concreteStores) {
+        Field arrayField = requireField(concreteStores.referenceType(), "array", null);
+        com.sun.jdi.ArrayReference array = (com.sun.jdi.ArrayReference) concreteStores.getValue(arrayField);
+        assertThat(array).as("CopyOnWriteArrayList.array").isNotNull();
+        assertThat(array.length()).as("at least one concrete class store must exist - the fixture inserts facts")
+                .isGreaterThan(0);
+        return (ObjectReference) array.getValue(0);
+    }
+
+    /**
+     * Reads {@code fieldName} off {@code owner}, asserting first that {@code declaringType}
+     * declares a field by that name with the declared type {@code expectedDeclaredTypeName} (when
+     * given), then returning the value as an {@link ObjectReference} - the shape every hop in this
+     * walk shares.
+     */
+    private static ObjectReference fieldOfType(ObjectReference owner, ReferenceType declaringType, String fieldName,
+            String expectedDeclaredTypeName) {
+        Field field = requireField(declaringType, fieldName, expectedDeclaredTypeName);
+        Object value = owner.getValue(field);
+        assertThat(value).as("%s.%s must not be null on a live session", declaringType.name(), fieldName)
+                .isInstanceOf(ObjectReference.class);
+        return (ObjectReference) value;
+    }
+
+    private static Field requireField(ReferenceType type, String fieldName, String expectedDeclaredTypeName) {
+        Field field = type.fieldByName(fieldName);
+        assertThat(field).as("%s must declare a field named %s", type.name(), fieldName).isNotNull();
+        if (expectedDeclaredTypeName != null) {
+            assertThat(field.typeName()).as("%s.%s's own declared type", type.name(), fieldName)
+                    .isEqualTo(expectedDeclaredTypeName);
+        }
+        return field;
+    }
+
     private record OpCounterAtEntryAndExit(int atEntry, int atExit) {}
 
     /**
