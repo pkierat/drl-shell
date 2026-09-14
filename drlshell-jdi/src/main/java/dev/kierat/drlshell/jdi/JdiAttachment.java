@@ -205,6 +205,34 @@ public final class JdiAttachment implements AutoCloseable {
     }
 
     /**
+     * {@code M21} / {@code d-freeze} (T-2): the frozen read's own entry point, one sibling to
+     * {@link #park} with the identical release discipline - {@code vm.suspend()}, the work, {@code
+     * vm.resume()} on every path including a thrown one. {@code work} takes no thread and invokes
+     * nothing: everything a frozen read does is a field walk, and {@link JdiInvoke#invoke} would
+     * throw against a fully suspended target anyway ({@code d-nowrites} - there is no "suspend it
+     * and ask" mode). Every {@link VMDisconnectedException} becomes {@link
+     * EngineUnavailableException}, exactly as {@link #park} already maps it.
+     */
+    <T> T frozen(FrozenWork<T> work) {
+        try {
+            vm.suspend();
+            try {
+                return work.run();
+            } finally {
+                vm.resume();
+            }
+        } catch (VMDisconnectedException e) {
+            throw new EngineUnavailableException("the target disconnected: " + e.getMessage(), e);
+        }
+    }
+
+    /** The work one frozen read does - a field walk, against a fully suspended target. */
+    @FunctionalInterface
+    interface FrozenWork<T> {
+        T run();
+    }
+
+    /**
      * A real round trip to the target - {@code Q-2}'s own structural walk, at the cheapest
      * granularity that still proves the connection is alive: re-counting instances of the
      * session class. Every {@code VMDisconnectedException} from here or anything built on this
