@@ -243,6 +243,10 @@ public final class JdiAttachment implements AutoCloseable {
      * Park#run}'s own timeout does - a service too busy to offer a consistent frozen view is
      * reported, never waited on unboundedly.
      */
+    <T> T frozenAtQuiescence(FrozenWork<T> work) {
+        return frozenAtQuiescence(DEFAULT_FROZEN_QUIESCENCE_TIMEOUT, work);
+    }
+
     <T> T frozenAtQuiescence(Duration waitBound, FrozenWork<T> work) {
         long deadlineNanos = System.nanoTime() + waitBound.toNanos();
         while (true) {

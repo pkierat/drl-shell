@@ -37,6 +37,28 @@ final class ValueRendering {
         return String.valueOf(value);
     }
 
+    /**
+     * {@code M21} / {@code T-7}: the frozen read's own counterpart to {@link #render} - callable
+     * with no thread because nothing here invokes anything, which is also its limit. {@code
+     * null}/{@code String}/primitive values render identically either way; a genuine object value
+     * cannot render its own {@code toString()} while the target is frozen ({@code d-nowrites}:
+     * there is no "suspend it and ask" mode), so it is refused rather than silently rendered as
+     * something else.
+     */
+    static String renderStructural(Value value) {
+        if (value == null) {
+            return "null";
+        }
+        if (value instanceof StringReference stringReference) {
+            return quote(stringReference.value());
+        }
+        if (value instanceof PrimitiveValue primitiveValue) {
+            return primitiveValue.toString();
+        }
+        throw new IllegalStateException("cannot render " + value + " without invoking toString(), and the "
+                + "target is frozen for a consistency read");
+    }
+
     private static String quote(String value) {
         StringBuilder sb = new StringBuilder(value.length() + 2).append('"');
         for (int i = 0; i < value.length(); i++) {

@@ -125,7 +125,14 @@ public final class JdiEngine implements Engine {
 
     @Override
     public List<FactSnapshot> facts(@Nullable String typeName) {
-        return attachment.park(thread -> readFacts(thread, typeName));
+        // M21 / d-order: park first, frozen second, never the other way round - a working
+        // service answers through the shallower kie-api coupling, and only a target that could
+        // not offer a park at all falls all the way to a walk of drools-core's own object store.
+        try {
+            return attachment.park(thread -> readFacts(thread, typeName));
+        } catch (EngineIdleException e) {
+            return attachment.frozenAtQuiescence(() -> readFactsFrozen(typeName));
+        }
     }
 
     @Override
@@ -141,7 +148,11 @@ public final class JdiEngine implements Engine {
         if (uniqueId.isEmpty()) {
             return Optional.empty();
         }
-        return attachment.park(thread -> readOneFact(thread, uniqueId.getAsLong()));
+        try {
+            return attachment.park(thread -> readOneFact(thread, uniqueId.getAsLong()));
+        } catch (EngineIdleException e) {
+            return attachment.frozenAtQuiescence(() -> readOneFactFrozen(uniqueId.getAsLong()));
+        }
     }
 
     @Override
@@ -222,11 +233,45 @@ public final class JdiEngine implements Engine {
     }
 
     private FactSnapshot toSnapshot(ObjectReference fact, ThreadReference thread) {
+        return toSnapshot(fact, value -> ValueRendering.render(value, thread));
+    }
+
+    // -------------------------------------------------------------------- facts (frozen, T-7)
+
+    private List<FactSnapshot> readFactsFrozen(@Nullable String typeName) {
+        List<ObjectReference> facts = WorkingMemoryReader.readAllFactReferencesFrozen(attachment.sessionInstance(),
+                WorkingMemoryReader.DEFAULT_MAX_FACTS_PER_READ);
+        List<FactSnapshot> result = new ArrayList<>();
+        for (ObjectReference fact : facts) {
+            FactSnapshot snapshot = toSnapshotFrozen(fact);
+            if (typeName == null || typeName.equals(snapshot.typeName())) {
+                result.add(snapshot);
+            }
+        }
+        return result;
+    }
+
+    private Optional<FactSnapshot> readOneFactFrozen(long uniqueId) {
+        List<ObjectReference> facts = WorkingMemoryReader.readAllFactReferencesFrozen(attachment.sessionInstance(),
+                WorkingMemoryReader.DEFAULT_MAX_FACTS_PER_READ);
+        for (ObjectReference fact : facts) {
+            if (fact.uniqueID() == uniqueId) {
+                return Optional.of(toSnapshotFrozen(fact));
+            }
+        }
+        return Optional.empty();
+    }
+
+    private FactSnapshot toSnapshotFrozen(ObjectReference fact) {
+        return toSnapshot(fact, ValueRendering::renderStructural);
+    }
+
+    private FactSnapshot toSnapshot(ObjectReference fact, java.util.function.Function<Value, String> renderer) {
         int id = factIds.idFor(fact.uniqueID());
         String typeName = simpleNameOf(fact.referenceType().name());
         List<FactSnapshot.Field> fields = WorkingMemoryReader.readAllFields(fact).entrySet().stream()
                 .map(entry -> new FactSnapshot.Field(entry.getKey().name(), simpleNameOf(entry.getKey().typeName()),
-                        ValueRendering.render(entry.getValue(), thread)))
+                        renderer.apply(entry.getValue())))
                 .toList();
         return new FactSnapshot(new FactRef(id, attachment.generation()), typeName, fields);
     }
