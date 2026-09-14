@@ -8,17 +8,16 @@ import java.util.Map;
 import com.sun.jdi.Bootstrap;
 import com.sun.jdi.BooleanValue;
 import com.sun.jdi.Field;
-import com.sun.jdi.IncompatibleThreadStateException;
 import com.sun.jdi.IntegerValue;
 import com.sun.jdi.ObjectReference;
 import com.sun.jdi.ReferenceType;
-import com.sun.jdi.ThreadReference;
 import com.sun.jdi.VMDisconnectedException;
-import com.sun.jdi.Value;
 import com.sun.jdi.VirtualMachine;
 import com.sun.jdi.connect.AttachingConnector;
 import com.sun.jdi.connect.Connector;
 import com.sun.jdi.connect.IllegalConnectorArgumentsException;
+
+import org.jspecify.annotations.Nullable;
 
 import dev.kierat.drlshell.spi.EngineIdleException;
 import dev.kierat.drlshell.spi.EngineUnavailableException;
@@ -36,8 +35,6 @@ import dev.kierat.drlshell.spi.EngineUnavailableException;
  * located and before {@link #attach} even knows whether the attachment will succeed.
  */
 public final class JdiAttachment implements AutoCloseable {
-
-    private static final Duration PREFLIGHT_PARK_TIMEOUT = Duration.ofSeconds(5);
 
     /** {@code d-bounds}: the default wait for a quiescent instant - never unbounded. */
     public static final Duration DEFAULT_PARK_TIMEOUT = Duration.ofMillis(2000);
@@ -114,33 +111,29 @@ public final class JdiAttachment implements AutoCloseable {
             ObjectReference sessionInstance = instances.get(0);
             Park park = new Park(vm, sessionType, sessionInstance);
 
-            PreflightCheck preflight = park.run(PREFLIGHT_PARK_TIMEOUT,
-                    thread -> checkPreflight(sessionInstance, thread));
+            PreflightCheck preflight = runPreflightFrozen(vm, sessionType, sessionInstance);
             if (!preflight.threadSafe()) {
                 vm.dispose();
                 return new AttachOutcome.Refused(
                         "the session reports isThreadSafe()=false; opCounter is not maintained and the "
                                 + "quiescent-instant this machinery relies on would be meaningless");
             }
-            // The heap scan (instances(), above) and the funnel thread's own live view of "this"
-            // (read from the very park just run, for free) must name the identical object. They
-            // can legitimately disagree if the target disposed this session and created another
-            // in the narrow window between the two - a real TOCTOU, not a hypothetical one, since
-            // instances() alone measures tens of milliseconds and the preflight park can wait up
-            // to PREFLIGHT_PARK_TIMEOUT. Trusting the heap-scanned reference anyway would silently
-            // attach to a session already gone.
-            if (!sessionInstance.equals(preflight.observedFromFrame())) {
+            // The heap scan (instances(), above) and this identical scan, re-run while the whole
+            // target is suspended, must name the identical object. Under a full suspension there
+            // is no window for the target to swap sessions between the two - unlike a park, which
+            // only ever held one thread - but the two scans are still not the same JDWP round
+            // trip, and the target disposing this session in the (short) gap before vm.suspend()
+            // took effect is real, not hypothetical. Trusting the first scan anyway would
+            // silently attach to a session already gone.
+            if (!sessionInstance.equals(preflight.reconfirmedInstance())) {
                 vm.dispose();
                 return new AttachOutcome.Refused(
-                        "the session changed identity while attaching - found one instance, but the "
-                                + "funnel thread was already operating on a different one by the time "
-                                + "preflight ran; attach again to pick up whichever is current");
+                        "the session changed identity while attaching - found one instance, but a "
+                                + "second look while frozen found a different one (or none); attach again "
+                                + "to pick up whichever is current");
             }
 
             return new AttachOutcome.Attached(new JdiAttachment(vm, sessionType, sessionInstance, park));
-        } catch (EngineIdleException e) {
-            vm.dispose();
-            return new AttachOutcome.Refused("the service never quiesced during preflight: " + e.getMessage());
         } catch (VMDisconnectedException e) {
             return new AttachOutcome.Refused("the target disconnected during preflight: " + e.getMessage());
         }
@@ -159,32 +152,34 @@ public final class JdiAttachment implements AutoCloseable {
         return connector.attach(args);
     }
 
-    /** {@code isThreadSafe()}'s own answer, plus a free look at what {@code this} the parked thread actually holds. */
-    private record PreflightCheck(boolean threadSafe, ObjectReference observedFromFrame) {}
+    /** {@code threadSafe}'s own answer, plus a second look at the session while frozen ({@code d-preflight}). */
+    private record PreflightCheck(boolean threadSafe, @Nullable ObjectReference reconfirmedInstance) {}
 
-    private static PreflightCheck checkPreflight(ObjectReference sessionInstance, ThreadReference thread) {
-        boolean threadSafe = invokeIsThreadSafe(sessionInstance, thread);
-        // Structural - no invocation, no extra round trip beyond what the park already paid for.
-        // This is genuinely "the session", not an assumption: the class filter that got us this
-        // thread is scoped to the concrete session class, and its own endOperation is a real
-        // override, not merely inherited from ReteEvaluator's empty default, so `this` can only
-        // ever be a live instance of that class.
-        ObjectReference observed = frameThisObject(thread);
-        return new PreflightCheck(threadSafe, observed);
-    }
-
-    private static boolean invokeIsThreadSafe(ObjectReference sessionInstance, ThreadReference thread) {
-        Value result = JdiInvoke.invokeNoArg(sessionInstance, thread, DroolsInternals.IS_THREAD_SAFE_METHOD);
-        return result instanceof BooleanValue booleanValue && booleanValue.value();
-    }
-
-    private static ObjectReference frameThisObject(ThreadReference thread) {
+    /**
+     * {@code M21} / {@code d-preflight} (T-5): the whole preflight, structural - {@code
+     * threadSafe} read off {@code session.ruleSessionConfig} with no invocation, and the TOCTOU
+     * re-scan run while every thread in the target is frozen, so there is no window for the
+     * target to swap sessions between the two reads. {@code attach} contains no park at all;
+     * this is what makes an already-idle service attachable rather than refused.
+     */
+    private static PreflightCheck runPreflightFrozen(VirtualMachine vm, ReferenceType sessionType,
+            ObjectReference sessionInstance) {
+        vm.suspend();
         try {
-            return thread.frame(0).thisObject();
-        } catch (IncompatibleThreadStateException e) {
-            throw new IllegalStateException(
-                    "could not read the parked thread's own suspended frame", e);
+            boolean threadSafe = readThreadSafeStructurally(sessionInstance);
+            List<ObjectReference> reconfirmed = sessionType.instances(0);
+            ObjectReference reconfirmedInstance = reconfirmed.size() == 1 ? reconfirmed.get(0) : null;
+            return new PreflightCheck(threadSafe, reconfirmedInstance);
+        } finally {
+            vm.resume();
         }
+    }
+
+    private static boolean readThreadSafeStructurally(ObjectReference sessionInstance) {
+        Field configField = sessionInstance.referenceType().fieldByName(DroolsInternals.RULE_SESSION_CONFIG_FIELD);
+        ObjectReference config = (ObjectReference) sessionInstance.getValue(configField);
+        Field threadSafeField = config.referenceType().fieldByName(DroolsInternals.THREAD_SAFE_FIELD);
+        return ((BooleanValue) config.getValue(threadSafeField)).value();
     }
 
     /**
