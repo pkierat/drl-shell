@@ -863,7 +863,32 @@ an attachment, not of a transport - the same JDI machinery serves a service that
 and one that does not - so the declaration belongs to the connector instance and the machinery
 only carries it.
 
-*Status:* Decided, as amended.
+[#q14-builtin]
+==== Amended, 2026-09-14 by `US-59`: one *generic* connector ships here after all
+
+The two amendments above draw the same line twice - *who knows the service*. Applying it a third
+time gives a case neither had considered: a connector that knows *nothing* about the service, and
+declares exactly that.
+
+`JdiConnector` (in `drlshell-jdi`, registered in that module's own `META-INF/services`)
+declares every primitive and lets `Capability`'s own `declared ∩ possible` narrow the claim to
+what the transport can perform. It reads `host:port` and nothing else, and passes every preflight
+refusal through verbatim. So an author attaches by naming this module's jar on
+`--connector-path`, with no connector to write, build or package.
+
+*What stays true.* A connector with service knowledge - this service must never be written to,
+its session is reachable only through a tunnel, its addresses come from a registry - is still
+somebody else's jar, and is still why the SPI exists. `drlshell-dist` still does not depend
+on `drlshell-jdi`, so the shaded artifact is unchanged and a shell that never names a
+connector path still loads no JDI code.
+
+*What changes about this answer's own second consequence.* "The SPI becomes published API with no
+in-repository production consumer" is now half false: `Connector` has a local consumer that breaks
+at compile time. Only half, and the remaining half is the one that mattered - a *generic*
+consumer never exercises the service-specific half of the contract, so <<q7>>'s runtime guards
+stay load-bearing exactly where they were.
+
+*Status:* Decided, as amended twice.
 
 [#q15]
 === Q-15 Which scenarios does `US-44` actually exclude?
@@ -1545,7 +1570,7 @@ table is the index.
 | <<q11>> | 2026-09-05 | Stateful sessions only; reaching one is the connector's job. A service that builds a session per request is not attachable, and `US-42` carries that as a stated precondition.
 | <<q12>> | 2026-09-05 | A `--connector` option and a child classloader, so `java -jar` and `ShadedJarIT` survive; plus a `/connect` command for mid-session attach. Opens <<q19>>, and notes a candidate `US-54` - copy an attached session into the local one - which shares its mechanism with `US-48` and `US-14`.
 | <<q13>> | 2026-09-05 | Assume the port is open: local and test environments, not production. Must be written where users read it, since an open JDWP port is a code-execution surface whatever the shell's read-only mode says. Retires most of `JEP 451` from the critical path.
-| <<q14>> | 2026-09-05, amended 2026-09-06 | Concrete connectors stay outside this repository, because only they know what a given service supports. *Amended:* the transport *machinery* they are built from - for JDI, attach, park, invoke, read - becomes a module here alongside the shell and the SPI. So the transport-facing half of the SPI gains a consumer that breaks at compile time; the capability-declaring half does not, and <<q7>>'s guards stay load-bearing for exactly that half. Makes the build a reactor; which module owns the shaded artifact is left to whoever does it.
+| <<q14>> | 2026-09-05, amended 2026-09-06 and 2026-09-14 | Concrete connectors stay outside this repository, because only they know what a given service supports. *Amended:* the transport *machinery* they are built from - for JDI, attach, park, invoke, read - becomes a module here alongside the shell and the SPI. So the transport-facing half of the SPI gains a consumer that breaks at compile time; the capability-declaring half does not, and <<q7>>'s guards stay load-bearing for exactly that half. Makes the build a reactor; which module owns the shaded artifact is left to whoever does it. *Amended again 2026-09-14 (`US-59`):* one connector ships here, a *generic* one - `JdiConnector`, which declares everything and lets `Capability` narrow it - so attaching costs a `--connector-path` rather than a project. Service-specific connectors stay outside, and `drlshell-dist` still gains no dependency on the module.
 | <<q17>> | 2026-09-05, amended 2026-09-09 | *Deferred:* a connector's transport is its own business. What this repository owes instead is that nothing presumes an answer - no transport type crosses the SPI, failures arrive in the SPI's vocabulary, no retry or timeout policy beyond <<q10>>'s two bounds, and `P-5` stays paid at zero here. *Amended:* JMX is priced against JDI in the entry - it retires the park, answers on an idle service, can enforce read-only at the mechanism, and needs no write spike, but it is a server-half transport like gRPC and HTTP and so does not displace JDI as the one buildable from this side. Drools' own MBeans were measured and are a monitoring surface, not an inspection one: one primitive and two-thirds of a second, so none of it comes for free.
 | <<q18>> | 2026-09-05 | Park on `endOperation`, at *exit* rather than entry, because `opCounter` reads 0 there and the session is genuinely idle. Measured safe over 120 parks against a self-checking service: no fact-count violations, no exceptions, no perturbation. Read-only invocation only; mutating invocation is unmeasured and gates read-write mode. Needs a characterization test, since one method and one field of `drools-core` internals are now load-bearing.
 | <<q16>> | 2026-09-05 | The client side only: no server, no protocol, no security surface owned here. Makes the JDI connector the one shape that is complete without a second product, and makes <<q4>>'s "the local engine implements the SPI too" the thing that keeps the extraction inside `P-4` rather than outside it.

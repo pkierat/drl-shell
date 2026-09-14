@@ -15,11 +15,15 @@ import dev.kierat.drlshell.spi.Primitive;
  * by {@code threadSafe} (false means {@code opCounter} is not maintained, so nothing needing a
  * quiescent instant is offered).
  *
- * <p><b>Every write primitive is outside {@code possible} today, in every mode</b> - {@code T-9}'s
- * own spike (mutating invocation at a park) has not run, so the machinery's capability upper
- * bound excludes all eight write primitives whatever a connector declares, exactly as {@code
- * CLAUDE.md}'s own M20 section promises. {@code T-10} is what moves some of them into {@link
- * #WRITES_IMPLEMENTED}, gated on that spike's own answer.
+ * <p><b>{@code possible} carries the six writes this machinery implements, and only in
+ * read-write.</b> {@code T-9}'s own spike measured mutating invocation at a park safe (fifty
+ * rounds of construct-insert-fire, 51.02 ms mean hold) and {@code T-10} shipped {@code insert},
+ * {@code update}, {@code delete}, {@code setGlobal}, {@code fire} and {@code fireAgendaGroup} on
+ * {@link JdiEngine} - but this set was left empty in that milestone, so {@code supports} denied
+ * every one of them in both modes. Nothing noticed until {@code US-59} shipped a connector and
+ * something finally asked. {@code INSTALL} and {@code REMOVE} stay out because they were never
+ * implemented at all: a primitive belongs here when the machinery can perform it, never when it
+ * merely has a method for it.
  *
  * <p><b>Public, not package-private</b> - found by {@code T-11} while building a real,
  * external-package connector against this module's own public surface: {@link JdiEngine}'s
@@ -33,8 +37,15 @@ public final class Capability {
             Primitive.DESCRIBE, Primitive.TYPES, Primitive.FACTS, Primitive.FACT,
             Primitive.RULES, Primitive.QUERIES, Primitive.GLOBALS, Primitive.PENDING_ACTIVATIONS);
 
-    /** Empty until {@code T-9}'s spike answers and {@code T-10} implements what it allows. */
-    private static final Set<Primitive> WRITES_IMPLEMENTED = EnumSet.noneOf(Primitive.class);
+    /**
+     * Exactly what {@link JdiEngine} can actually perform against a target - {@code M20}'s own
+     * {@code T-10}, each pinned by its own IT against a real JVM. Adding a name here is a
+     * deliberate widening of this machinery's upper bound, never a consequence of implementing a
+     * method: {@code INSTALL} and {@code REMOVE} are absent because no implementation exists.
+     */
+    private static final Set<Primitive> WRITES_IMPLEMENTED = EnumSet.of(
+            Primitive.INSERT, Primitive.UPDATE, Primitive.DELETE,
+            Primitive.SET_GLOBAL, Primitive.FIRE, Primitive.FIRE_AGENDA_GROUP);
 
     private Capability() {
     }

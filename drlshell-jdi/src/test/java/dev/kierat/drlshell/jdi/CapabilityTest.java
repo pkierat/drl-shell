@@ -28,14 +28,31 @@ class CapabilityTest {
         assertThat(Capability.supports(declared, Capability.Mode.READ_WRITE, true, Primitive.FACTS)).isTrue();
     }
 
+    /**
+     * {@code US-59}: the six {@code M20}'s own {@code T-10} implemented, after {@code T-9}'s
+     * spike cleared mutating invocation at a park. They were implemented on {@link JdiEngine}
+     * and never added to {@code possible}, so {@code supports} denied them in both modes until a
+     * connector shipped and something finally asked.
+     */
     @Test
-    void everyWritePrimitiveIsUnsupportedRegardlessOfWhatIsDeclaredOrTheMode() {
+    void aWritePrimitiveThisMachineryImplementsIsOfferedInReadWriteAndNeverInReadOnly() {
         Set<Primitive> declaredEverything = EnumSet.allOf(Primitive.class);
-        Set<Primitive> writePrimitives = Set.of(Primitive.INSERT, Primitive.UPDATE, Primitive.DELETE,
-                Primitive.FIRE, Primitive.FIRE_AGENDA_GROUP, Primitive.SET_GLOBAL, Primitive.INSTALL,
-                Primitive.REMOVE);
+        Set<Primitive> implemented = Set.of(Primitive.INSERT, Primitive.UPDATE, Primitive.DELETE,
+                Primitive.FIRE, Primitive.FIRE_AGENDA_GROUP, Primitive.SET_GLOBAL);
 
-        for (Primitive write : writePrimitives) {
+        for (Primitive write : implemented) {
+            assertThat(Capability.supports(declaredEverything, Capability.Mode.READ_WRITE, true, write))
+                    .as("%s in READ_WRITE mode, declared", write).isTrue();
+            assertThat(Capability.supports(declaredEverything, Capability.Mode.READ_ONLY, true, write))
+                    .as("%s in READ_ONLY mode, declared", write).isFalse();
+        }
+    }
+
+    @Test
+    void aWritePrimitiveThisMachineryNeverImplementedIsOfferedInNoModeAtAll() {
+        Set<Primitive> declaredEverything = EnumSet.allOf(Primitive.class);
+
+        for (Primitive write : Set.of(Primitive.INSTALL, Primitive.REMOVE)) {
             assertThat(Capability.supports(declaredEverything, Capability.Mode.READ_WRITE, true, write))
                     .as("%s in READ_WRITE mode, declared", write).isFalse();
             assertThat(Capability.supports(declaredEverything, Capability.Mode.READ_ONLY, true, write))
@@ -63,7 +80,7 @@ class CapabilityTest {
         assertThat(Capability.supports(generousConnector, Capability.Mode.READ_WRITE, true, Primitive.TYPES))
                 .isTrue();
         // Neither can offer what the transport cannot do, however generous its own declaration:
-        assertThat(Capability.supports(generousConnector, Capability.Mode.READ_WRITE, true, Primitive.INSERT))
+        assertThat(Capability.supports(generousConnector, Capability.Mode.READ_WRITE, true, Primitive.INSTALL))
                 .isFalse();
     }
 }

@@ -167,7 +167,20 @@ public final class JdiEngine implements Engine {
 
     @Override
     public List<GlobalDescriptor> globals() {
-        return metadataCache.globals();
+        // US-59: read live, with the cached snapshot as the idle fallback - the one departure
+        // from d-metadata's own "cache it once" treatment of the other three, and for a reason
+        // that only applies here. That argument is "a rule base changes only when someone
+        // updates it and this transport never offers a way to", which is true of types, rules
+        // and queries and false of a global's *value*: setGlobal ships (T-10), so this engine
+        // itself can change what a cached answer would go on reporting. Found by WritesIT, which
+        // wrote "reassigned" and read back the value cached at construction. The shape is
+        // d-order's, deliberately: park first, fall back second, so a service too idle to offer
+        // a park still answers from the snapshot rather than failing outright.
+        try {
+            return attachment.park(this::readGlobals);
+        } catch (EngineIdleException e) {
+            return metadataCache.globals();
+        }
     }
 
     @Override

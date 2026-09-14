@@ -1,0 +1,140 @@
+= US-59 Attach over JDI without writing a connector
+:icons: font
+:source-highlighter: rouge
+
+Epic G: Engines the Shell Does Not Own | Priority: Should | Release: 1.2.0
+
+
+[quote]
+____
+*As a* rule author with a Drools service already running under `-agentlib:jdwp`, *I want* to
+attach to it without writing and building a connector of my own, *so that* looking at a live
+session costs me a command line rather than a project.
+____
+
+[source,gherkin]
+----
+Scenario: A connector I did not have to write
+  Given a service running under "-agentlib:jdwp" with one Drools session in it
+  When I put the shipped JDI machinery on the connector path and attach to "host:port"
+  Then the shell attaches, names the connector, the address and the mode
+  And I did not write, build or package any connector of my own
+
+Scenario: An address that is not a host and a port
+  When I attach to an address the built-in connector cannot read as "host:port"
+  Then it is refused, naming what the address should look like
+  And no connection was opened
+
+Scenario: What a generic connector may claim
+  When I attach through the built-in connector
+  Then it offers every primitive the JDI machinery itself can perform, and no more
+  And a read-only attachment offers no write at all
+
+Scenario: A service that this transport cannot serve
+  When the address answers but the target holds no Drools session, holds more than one,
+       or reports "isThreadSafe()" false
+  Then the attachment is refused, naming which of those it was
+  And no session is added to the shell
+----
+
+== Why this does not contradict `Q-14`
+
+`Q-14` decided, on 2026-09-05, that *connectors are not part of this repository*, and its 2026-09-06
+amendment drew the line at *who knows the service*: a connector answers "does this attachment
+support inserting a fact", which is service-specific knowledge that cannot be written here.
+
+That line is unmoved. What this story adds is a connector that knows *nothing* service-specific and
+says so: it declares every primitive and lets `Capability`'s own `declared ∩ possible` narrow the
+claim to what the transport can actually do. A connector with service knowledge - one that knows
+this particular service must never be written to, or that its session is reachable only through a
+tunnel - is still somebody else's jar, and is still the reason the SPI exists.
+
+*What is given up, stated rather than glossed.* `Q-14`'s second consequence - "the SPI becomes
+published API with no in-repository production consumer" - is now only half true, and the half that
+remains is the important one: this connector consumes `Connector`, so that interface finally has a
+local compiler watching it, but it is a *generic* consumer, so the service-specific half of the
+contract stays unproven here exactly as `Q-14` said. `Q-7`'s runtime guards remain load-bearing.
+
+== Where it ships, and where it does not
+
+In `drlshell-jdi`, discovered by `ServiceLoader` from that module's own jar:
+
+[source,console]
+----
+java -jar drlshell.jar --connector-path /path/to/drlshell-jdi-1.1.0.jar
+drl> /connect localhost:8000 --mode read-only
+----
+
+*`drlshell-dist` still does not depend on `drlshell-jdi`* (`D-29`'s own `d-nodist`): the
+shaded jar this project ships is byte for byte what it was, and a shell that never names the
+connector path never loads a line of JDI code. Naming one jar is the price of that, and it is the
+price this story deliberately pays.
+
+== The capability gap this story closed on its way in
+
+`M20`'s own `T-10` shipped six write primitives on `JdiEngine` - `insert`, `update`, `delete`,
+`setGlobal`, `fire`, `fireAgendaGroup`, each with an IT against a real JVM - after `T-9`'s spike
+measured mutating invocation at a park safe (fifty rounds, 51.02 ms mean hold). But
+`Capability.WRITES_IMPLEMENTED`, the set `T-8` built for exactly this purpose, was left empty, so
+`JdiEngine.supports` answered `false` for every write in *both* modes. Nothing noticed: `WritesIT`
+calls the primitives directly, and `CapabilityIT` asserted the empty state as though it were the
+intent.
+
+Invisible until a connector shipped, because until then nothing asked `supports()` at all - the
+shell had no way to reach this machinery. The six are in the set now, `INSTALL` and `REMOVE` stay
+out (never implemented, `M20`'s own scope), and `CapabilityIT`'s stale assertion is corrected rather
+than deleted.
+
+== The second defect this found: a global read back from a cache
+
+`M21`'s own `d-metadata` caches `types`/`rules`/`queries`/`globals` once, at `JdiEngine`
+construction, on the argument that "a rule base changes only when someone updates it and this
+transport never offers a way to". That is true of the first three and false of the fourth: a
+global's *value* changes whenever `setGlobal` is called, and `setGlobal` shipped with `M20`'s
+`T-10`.
+
+`WritesIT.setGlobalAssignsAndReadsBackTheNewValue` had been red since `M21` because of it - the
+write succeeded and rendered `"reassigned"`, and the very next `globals()` answered `"fixture"`,
+the value cached at attach time. It went unrepaired because nothing connected a failing write test
+to a caching decision made for reads.
+
+*What it means for this story:* until now no shell could reach `setGlobal` at all, since
+`supports()` denied it. Putting the six writes into `Capability` makes `/global` reachable on an
+attached session, which would have made a stale `/globals` listing a user-visible defect on the
+first day this connector shipped.
+
+*The repair:* `globals()` parks and reads live, falling back to the cached snapshot on
+`EngineIdleException` - `d-order`'s own park-then-fall-back shape, so
+`MetadataCachedAtAttachIT`'s guarantee that an idle service still answers survives untouched. The
+other three stay cached, their argument intact.
+
+== Implementation notes
+
+=== What shipped
+
+`JdiConnector` in `dev.kierat.drlshell.jdi`, registered in that module's own
+`META-INF/services/dev.kierat.drlshell.spi.Connector`:
+
+* `name()` is `jdi` - what `/connect` reports, and what `--connector jdi` selects once a second
+  connector is on the path.
+* `supportedModes()` is both, since the machinery can now do reads in either and writes in
+  read-write.
+* `attach(address, mode)` reads `address` as `host:port`, or as a bare `port` meaning
+  `127.0.0.1` - the two shapes a JDWP socket transport actually listens on. Anything else is an
+  ordinary `Refused` naming the expected form, never an exception.
+* Every `AttachOutcome.Refused` the machinery's own preflight produces - no session class, more
+  than one instance, `isThreadSafe()` false, a connection that cannot be modified - is passed
+  through verbatim. The connector adds no wording of its own, because the transport is what knows
+  why it said no.
+* `declared` is every `Primitive`, deliberately: a generic connector has no service knowledge to
+  narrow with, and `Capability` is what turns that into an honest answer. This is the *only*
+  honest maximal declaration - a connector that knew something would declare less.
+
+=== Why the address grammar is this small
+
+A JDI `SocketAttachingConnector` takes a hostname and a port, and that is the whole of what
+`JdiAttachment.attach` accepts. Process attach by pid (`ProcessAttachingConnector`) and shared
+memory are different JDI connectors with different arguments; supporting them is new transport
+machinery, not new connector code, and no measurement in this project has been run against either.
+Refusing an address this connector cannot read - rather than guessing at it - is what keeps that
+honest.

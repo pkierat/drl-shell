@@ -169,11 +169,15 @@ silently reaching the frozen path. `attach` itself stops parking (`d-preflight`)
 read structurally off `session.ruleSessionConfig.threadSafe` instead of invoked, so an
 already-idle service is attachable, with a narrower capability set, rather than refused outright
 with "the service never quiesced during preflight" — closing the one gap `M20` had left an idle
-service worse off than merely reduced. `types`/`rules`/`queries`/`globals` are now read exactly
+service worse off than merely reduced. `types`/`rules`/`queries` are now read exactly
 once, at `JdiEngine` construction, and served from a cache for the attachment's whole life
 (`d-metadata`) — delivering `D-29`'s own deferred `d-park` ideal, since a rule base changes only
 when someone updates it and this transport never offers a way to; a target already idle at
-construction leaves the cache empty rather than failing the attachment over it.
+construction leaves the cache empty rather than failing the attachment over it. **`globals` was
+cached alongside them and is not any more** (corrected by `US-59`): that argument is false for a
+global's *value*, since `setGlobal` ships — so it parks and reads live, falling back to the
+snapshot on `EngineIdleException` (`d-order`'s own shape). `WritesIT` had been red since `M21`
+for precisely this.
 `pendingActivations` is deliberately not covered, since it is genuinely dynamic and every step of
 walking it invokes. Nine more names join `DroolsInternals` — `entryPointsManager`,
 `defaultEntryPoint`, `objectStore`, `concreteStores`, `identityMap`, `facts`, `size`,
@@ -199,9 +203,11 @@ and into `docs/epic-g-engines-the-shell-does-not-own.adoc`'s own `Q-1`/`Q-18` en
 `T-9`'s measurements). A sixth reactor module, `drlshell-jdi`, depending on `drlshell-spi`
 alone — never `kie-api` or `drools-core`, every Drools name it touches held as a string in one
 file, `DroolsInternals`, pinned by `DroolsInternalsCharacterizationIT` so an upgrade fails that
-test by name rather than hanging or misreporting. **No connector ships from this repository** and
-`drlshell-dist` gains no dependency on the new module, so a shell built from this milestone
-behaves byte for byte as `1.1.0`'s did — which is why it needed no story (`P-1`) of its own.
+test by name rather than hanging or misreporting. No connector shipped from this repository at
+`M20`, and `drlshell-dist` gains no dependency on the new module, so a shell built from that
+milestone behaves byte for byte as `1.1.0`'s did — which is why it needed no story (`P-1`) of its
+own. **One connector ships from this module now** — `US-59`'s generic `JdiConnector`, below — and
+`drlshell-dist` still does not depend on it.
 
 Every read and write primitive parks once, through `JdiAttachment.park` — including the four
 rule-base-metadata reads (`types`/`rules`/`queries`/`globals`) the plan's own `d-park` ideal
@@ -567,10 +573,33 @@ them, or before adding a command that touches `Engine` or local content:
 
 ## Before touching the JDI transport layer
 
-`drlshell-jdi` (`D-29`) is the machinery a JDI-based `Connector` is assembled from — no
-connector ships from this repository, so nothing in `drlshell-cli` or `drlshell-dist`
-depends on this module yet. Worth reading before extending it or writing the first real connector
-against it:
+`drlshell-jdi` (`D-29`) is the machinery a JDI-based `Connector` is assembled from, plus
+`US-59`'s one **generic** connector built on it. Nothing in `drlshell-cli` or
+`drlshell-dist` depends on this module: a shell reaches the connector by naming this module's
+own jar on `--connector-path`, never by the dist bundling it. Worth reading before extending it or
+writing a service-specific connector against it:
+
+* **`JdiConnector` is generic, and that is the whole of why it may live here** (`US-59`, narrowing
+  `Q-14`). It knows nothing about any service: it declares every `Primitive` and lets
+  `Capability`'s own `declared ∩ possible` reduce that to what the transport can do; it reads
+  `host:port` (or a bare port meaning `127.0.0.1` — all `JdiAttachment.attach` accepts) and
+  refuses anything else rather than guessing; it passes every preflight refusal through verbatim,
+  because the transport is what knows why it said no. **A connector that knows something about the
+  service it attaches to does not belong in this repository** — that is `Q-14`'s line, unmoved.
+  Its registration lives in this module's own `META-INF/services`, pinned *in the built jar* by
+  `ConnectorPackagingIT`, since the jar is all a shell ever sees.
+* **`Capability.WRITES_IMPLEMENTED` is the set that decides what a write-capable attachment
+  offers, and implementing a primitive on `JdiEngine` does not add it.** It held nothing at all
+  from `M20` until `US-59`, though `T-10` had shipped six writes with ITs behind them — so every
+  write was denied in both modes and nothing noticed, because `WritesIT` calls the primitives
+  directly and no connector existed to ask `supports()`. Adding a primitive here is a deliberate
+  widening of this machinery's upper bound; `INSTALL`/`REMOVE` stay out because no implementation
+  exists.
+* **A JDWP agent accepts one debugger connection per process lifetime.** After a detach it stops
+  listening, so an attach against a fixture that has already been attached to fails with
+  "connection refused" — measured. A test needing two attachments needs two fixture processes,
+  which is why `JdiConnectorIT` splits its two modes across two test methods rather than
+  attaching twice in one.
 
 * **Every Drools name is a string in `DroolsInternals`, and nowhere else.** The module never
   imports `org.drools`/`org.kie` (`ImportGuardTest` enforces it structurally), because every

@@ -9,10 +9,14 @@ import java.util.Set;
  * purpose ({@code --connector-path <path>[:<path>...]}, never {@code SessionClassLoader} - {@code C-18}'s own
  * append-only domain classpath is not the plugin mechanism).
  *
- * <p><b>This repository ships no concrete connector</b> ({@code Q-14}): the JDI machinery that
- * would attach to a real JVM is a separate module for a later milestone. What exists here is the
- * shape a connector takes, and a fake implementation as a test fixture, which proves this shell
- * behaves correctly against <em>an</em> SPI implementation and nothing about any real one.
+ * <p><b>This repository ships one connector, and it is deliberately generic</b> ({@code Q-14} as
+ * amended by {@code US-59}): {@code JdiConnector}, in {@code drlshell-jdi}, attaches over JDI
+ * to any target it can read as {@code host:port} and declares every {@link Primitive}, leaving
+ * that module's own capability computation to narrow the claim. A connector that knows something
+ * about the <em>service</em> - that it must never be written to, that it sits behind a tunnel -
+ * is still somebody else's jar, which is what this interface is for. The acceptance suites here
+ * still run against a fake connector, which proves this shell behaves correctly against
+ * <em>an</em> SPI implementation and nothing about any real one.
  *
  * <p>Every method here mirrors {@link Engine}'s own guarded-call discipline ({@code Q-7}): no
  * version handshake, an old connector simply fails when this shell calls a primitive whose

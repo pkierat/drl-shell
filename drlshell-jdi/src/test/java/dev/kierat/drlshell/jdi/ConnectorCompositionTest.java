@@ -89,9 +89,16 @@ class ConnectorCompositionTest {
                 .map(ServiceLoader.Provider::get)
                 .toList();
 
-        assertThat(connectors).hasSize(1);
-        Connector connector = connectors.get(0);
-        assertThat(connector.name()).isEqualTo("test-fixture");
+        // Two providers now, not one: this module's own built-in connector (US-59) is registered
+        // in the parent, and ServiceLoader over a child loader sees the parent's providers too.
+        // What this test is about is the external one, so it is selected by name rather than by
+        // position - a count assertion here would only ever pin how many connectors happen to
+        // exist, which is not this test's claim.
+        assertThat(connectors).extracting(Connector::name).contains("jdi", "test-fixture");
+        Connector connector = connectors.stream()
+                .filter(candidate -> "test-fixture".equals(candidate.name()))
+                .findFirst()
+                .orElseThrow();
         assertThat(connector.getClass().getClassLoader()).isEqualTo(child);
         // The whole point: the loaded provider's own Connector supertype is this test's own
         // Connector.class, from the parent - not the duplicated copy sitting in the child's own

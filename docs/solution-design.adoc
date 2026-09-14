@@ -4524,7 +4524,41 @@ child, added to `D-25`'s own table:
 
 *No connector ships from this module or this repository* (`Q-14`), and `drlshell-dist` gains
 no dependency on it - a shell built from this milestone behaves byte for byte as `1.1.0`'s did,
-which is why the milestone needed no story (`P-1`) of its own. `DroolsInternals` is the one file
+which is why the milestone needed no story (`P-1`) of its own.
+
+[[d29-builtin]]
+*Amended 2026-09-14 by `US-59`: one connector ships from this module - a generic one - and
+`drlshell-dist` still does not depend on it.* `JdiConnector` implements `Connector` over this
+module's own machinery and is registered in this module's own `META-INF/services`, so an author
+attaches by naming this jar on `--connector-path` rather than by building a connector first:
+
+[source,console]
+----
+java -jar drlshell.jar --connector-path /path/to/drlshell-jdi-1.1.0.jar
+drl> /connect localhost:8000 --mode read-only
+----
+
+`Q-14` is narrowed, not reversed, and its own line is what decides where: a connector that knows
+*the service* - that this one must never be written to, that its session is behind a tunnel -
+stays somebody else's jar. `JdiConnector` knows nothing of the kind, declares every `Primitive`,
+and lets `Capability`'s `declared ∩ possible` reduce that to what the transport can do. It reads
+`host:port`, or a bare port meaning `127.0.0.1` - the whole of what `JdiAttachment.attach`
+accepts - and refuses anything else as an ordinary `Refused` rather than guessing; every
+preflight refusal passes through verbatim, since the transport is what knows why it said no.
+`ConnectorPackagingIT` asserts the registration is *in the built jar*, because that artifact is
+all a shell ever sees, and `ConnectorCompositionTest` now finds two providers rather than one
+(`jdi` plus its own external fixture), which is the shape every later composition test should
+expect.
+
+*What it found on its way in: `Capability.WRITES_IMPLEMENTED` had been left empty.* `T-9`'s spike
+cleared mutating invocation at a park and `T-10` shipped six write primitives on `JdiEngine`, each
+with its own IT - but the set `T-8` built to carry that answer was never filled in, so
+`JdiEngine.supports` denied every write in *both* modes. Nothing noticed, because `WritesIT` calls
+the primitives directly and no connector existed to ask `supports()` at all. The six
+(`INSERT`, `UPDATE`, `DELETE`, `SET_GLOBAL`, `FIRE`, `FIRE_AGENDA_GROUP`) are in the set now;
+`INSTALL` and `REMOVE` stay out, never having been implemented. `CapabilityIT`'s own assertion
+that a read-write attachment declines every write "until the spike ships them" was pinning the
+oversight as though it were the intent, and is corrected rather than deleted. `DroolsInternals` is the one file
 carrying every Drools-coupling string (`endOperation`, `opCounter`, `isThreadSafe`, and every
 `kie-api`/`drools-core` method name `T-6`-`T-10` reach by name); `ImportGuardTest` enforces that
 nothing else in `src/main/java` names `org.drools`/`org.kie` at all, and
@@ -4679,6 +4713,18 @@ answer cannot go stale by anything this shell does. A target already idle at con
 the cache empty rather than failing the attachment over it - the identical "declined empty" shape
 every unsupported primitive already answers with. `pendingActivations` is deliberately not
 covered: it is genuinely dynamic, and every step of walking it invokes.
+
+*Corrected 2026-09-14 (`US-59`): `globals` is read live, with the cached snapshot as its idle
+fallback; the other three stay cached.* The argument above - "a rule base changes only when
+someone updates it, and this transport never offers a way to" - is true of types, rules and
+queries and *false of a global's value*: `setGlobal` shipped with `T-10`, so this engine itself
+can change what a cached answer goes on reporting. `WritesIT` had been red since `M21` for exactly
+this - it wrote `"reassigned"`, read back the value cached at construction, and nobody connected
+the failure to the caching decision that caused it. `globals()` now parks and reads, falling back
+to the snapshot on `EngineIdleException`, which is `d-order`'s own shape and keeps
+`MetadataCachedAtAttachIT`'s idle guarantee intact. The general hazard the correction does *not*
+remove: a target that changes its own globals from its own code was never visible to a cached
+read either, and now is.
 
 *Nine more names in `DroolsInternals`, all pinned* (`d-names`) - `entryPointsManager`,
 `defaultEntryPoint`, `objectStore`, `concreteStores`, `identityMap`, `facts`, `size`, plus

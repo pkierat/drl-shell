@@ -43,8 +43,15 @@ class CapabilityIT {
         }
     }
 
+    /**
+     * Corrected by {@code US-59}. This test asserted that a read-write attachment declines every
+     * write "until the spike ships them" - but {@code T-9}'s spike had already run and {@code
+     * T-10} had already shipped six of them on {@link JdiEngine}; only {@link Capability}'s own
+     * set was never filled in. The assertion was pinning an oversight as though it were the
+     * intent, which is what a test over this machinery's own capability must never do.
+     */
     @Test
-    void aReadWriteAttachmentStillDeclinesEveryWriteUntilTheSpikeShipsThem(FixtureServiceHandle handle) {
+    void aReadWriteAttachmentOffersTheWritesThisMachineryImplementsAndNoOthers(FixtureServiceHandle handle) {
         AttachOutcome outcome = JdiAttachment.attach("127.0.0.1", handle.port(), Duration.ofSeconds(10));
         assertThat(outcome).isInstanceOf(AttachOutcome.Attached.class);
         JdiAttachment attachment = ((AttachOutcome.Attached) outcome).attachment();
@@ -52,13 +59,22 @@ class CapabilityIT {
             Set<Primitive> declaredEverything = EnumSet.allOf(Primitive.class);
             JdiEngine readWrite = new JdiEngine(attachment, declaredEverything, Capability.Mode.READ_WRITE);
 
-            for (Primitive write : writePrimitives()) {
-                assertThat(readWrite.supports(write)).as("%s under READ_WRITE, T-9/T-10 not yet shipped", write)
+            for (Primitive write : implementedWritePrimitives()) {
+                assertThat(readWrite.supports(write)).as("%s under READ_WRITE, shipped by T-10", write)
+                        .isTrue();
+            }
+            for (Primitive never : Set.of(Primitive.INSTALL, Primitive.REMOVE)) {
+                assertThat(readWrite.supports(never)).as("%s, never implemented by this machinery", never)
                         .isFalse();
             }
         } finally {
             attachment.close();
         }
+    }
+
+    private static Set<Primitive> implementedWritePrimitives() {
+        return Set.of(Primitive.INSERT, Primitive.UPDATE, Primitive.DELETE, Primitive.FIRE,
+                Primitive.FIRE_AGENDA_GROUP, Primitive.SET_GLOBAL);
     }
 
     private static Set<Primitive> writePrimitives() {
