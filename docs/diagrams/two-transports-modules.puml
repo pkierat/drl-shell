@@ -1,0 +1,37 @@
+@startuml
+skinparam shadowing false
+skinparam componentStyle rectangle
+
+package "shipped today (D-25, D-29)" #F6F6F6 {
+  component "drlshell-spi" as SPI
+  component "drlshell-engine" as ENG
+  component "drlshell-cli" as CLI
+  component "drlshell-jdi" as JDI
+  component "drlshell-dist" as DIST
+}
+
+package "proposed" #EFF6FF {
+  component "drlshell-agent\n(runs in the service)" as AGENT
+  component "drlshell-agent-connector\n(loaded by the shell)" as ACONN
+}
+
+ENG -up-> SPI
+CLI -up-> SPI
+CLI -left-> ENG
+JDI -up-> SPI
+DIST -up-> CLI
+AGENT -up-> SPI
+ACONN -up-> SPI
+
+note right of DIST
+  **dist depends on neither**
+  transport module - D-29's own
+  rule, extended unchanged
+end note
+
+note bottom of AGENT
+  never bundles Drools;
+  binds against whatever the
+  service already loaded
+end note
+@enduml

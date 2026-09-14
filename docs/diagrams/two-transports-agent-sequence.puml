@@ -1,0 +1,42 @@
+@startuml
+skinparam shadowing false
+autonumber
+
+participant "Shell" as SH
+participant "agent-connector\n(shell JVM)" as CONN
+participant "agent dispatcher\n(service JVM)" as DISP
+participant "the service's\nown executor" as EXEC
+participant "KieSession" as KS
+
+== /insert new Order("ACME", 42) ==
+
+SH -> CONN : Engine.insert(text)
+activate CONN
+CONN -> DISP : one request, loopback socket
+activate DISP
+note right of DISP
+  read-only mode refuses here,
+  at the mechanism - not by a
+  client-side policy (Q-8)
+end note
+DISP -> EXEC : submit(work)
+activate EXEC
+EXEC -> KS : FactType.newInstance()\nset(..) x N\ninsert(..)
+activate KS
+KS --> EXEC
+deactivate KS
+EXEC --> DISP : FactRef
+deactivate EXEC
+DISP --> CONN : one response
+deactivate DISP
+CONN --> SH : FactRef
+deactivate CONN
+
+note over DISP, KS
+  no park, no suspension, no opCounter.
+  **works identically on a service doing nothing** -
+  the agent is always there to answer.
+  The author's value text is evaluated against
+  the service's own classes, so no literal-only limit.
+end note
+@enduml

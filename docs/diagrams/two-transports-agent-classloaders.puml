@@ -1,0 +1,35 @@
+@startuml
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam nodesep 12
+skinparam ranksep 22
+
+title Measured against Spring Boot 4.0.8 + Drools 10.2.0, 2026-09-10
+
+package "bootstrap / platform" as BOOT {
+}
+
+package "AppClassLoader\n(where -javaagent lands)" as APP {
+  component "drlshell-agent.jar\n  premain\n  SessionRegistry\n  the reader seam (an interface)" as AGENTJAR
+}
+
+package "the application's own loader\n(Spring Boot LaunchedClassLoader)" as LCL {
+  component "BOOT-INF/lib/**\nkie-api, drools-core, ..." as DROOLS
+  component "BOOT-INF/classes/**\nthe service's own code" as APPCODE
+}
+
+package "child URLClassLoader\n(built by the agent at runtime)" as CHILD {
+  component "the typed reader\ncompiled against kie-api" as READER
+}
+
+APP -up-> BOOT : parent
+LCL -up-> APP : parent
+CHILD -up-> LCL : parent
+
+AGENTJAR .right.> DROOLS : **cannot see** - measured:\nKieSession, FactType and\nClassAwareObjectStore all\nfail to resolve from here
+
+DROOLS .up.> AGENTJAR : the **injected** register() call\nresolves upward and works
+
+READER .up.> DROOLS : sees kie-api through its parent
+READER .up.> AGENTJAR : resolves the seam interface to the\n**same class object** the agent holds
+@enduml

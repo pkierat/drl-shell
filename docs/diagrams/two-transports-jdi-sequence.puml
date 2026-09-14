@@ -1,0 +1,59 @@
+@startuml
+skinparam shadowing false
+
+participant "Shell" as SH
+participant "drlshell-jdi" as JDI
+participant "target VM\n(JDWP)" as VM
+participant "the service's\nown thread" as TH
+participant "KieSession" as KS
+
+== /facts ==
+
+SH -> JDI : Engine.facts(null)
+
+alt the service is doing work
+
+  JDI -> VM : enable MethodExitRequest\n(endOperation, SUSPEND_EVENT_THREAD)
+  TH -> KS : some ordinary operation
+  KS --> TH
+  VM --> JDI : exit event, opCounter == 0
+  JDI -> VM : disable request
+  note right of JDI
+    **must** disable before invoking, or the
+    invoked method raises its own nested exit
+    event and the call never returns (Q-18)
+  end note
+  JDI -> KS : invoke getObjects(), toArray()
+  KS --> JDI : N fact references
+  JDI -> VM : batched getValues() per fact
+  VM --> JDI
+  JDI -> VM : resume the parked thread
+  note left of TH : held 6-90 ms\n(T-5, by fact count)
+
+else the service is idle - no exit event ever comes
+
+  JDI -> VM : wait, bounded (2000 ms)
+  VM --> JDI : nothing
+  note right of JDI
+    today: EngineIdleException, and that
+    is the whole answer. Q-20 proposes
+    the branch below instead.
+  end note
+  JDI -> VM : vm.suspend()
+  JDI -> VM : read opCounter structurally
+  VM --> JDI : 0 - no thread inside a session operation
+  JDI -> VM : field walk to the object store,\nthen batched getValues() per fact
+  VM --> JDI : the same N facts, exactly
+  JDI -> VM : vm.resume()
+  note left of VM : whole VM frozen\n0-139 ms (Q-20, by fact count)
+
+end
+
+JDI --> SH : List<FactSnapshot>
+
+note over VM, KS
+  writes are **not** in the idle branch, and that is the design:
+  every write invokes, invocation needs an event-suspended thread,
+  an event needs work.
+end note
+@enduml

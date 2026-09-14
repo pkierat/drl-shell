@@ -1,0 +1,38 @@
+@startuml
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam nodesep 20
+skinparam ranksep 30
+
+package "T-A - the agent transport" {
+  node "Shell JVM" as SH1 {
+    component "drlshell.jar" as SHELL1
+    component "agent-connector.jar" as CONN1
+  }
+  node "Service JVM\n(-javaagent, JDWP closed)" as SVC1 {
+    component "drlshell-agent.jar" as AGENT
+    component "the service's own code" as APP1
+    database "KieSession" as KS1
+  }
+  SHELL1 --> CONN1 : Engine SPI
+  CONN1 --> AGENT : agent protocol\n(loopback socket)
+  AGENT --> KS1 : ordinary kie-api calls
+  APP1 --> KS1
+}
+
+package "T-J - the JDI transport" {
+  node "Shell JVM " as SH2 {
+    component "drlshell.jar " as SHELL2
+    component "jdi-connector.jar" as CONN2
+    component "drlshell-jdi" as JDI
+  }
+  node "Service JVM\n(JDWP open, nothing installed)" as SVC2 {
+    component "the service's own code " as APP2
+    database "KieSession " as KS2
+  }
+  SHELL2 --> CONN2 : Engine SPI
+  CONN2 --> JDI
+  JDI --> KS2 : JDWP - every Drools type\narrives as a mirror\nlooked up by name
+  APP2 --> KS2
+}
+@enduml

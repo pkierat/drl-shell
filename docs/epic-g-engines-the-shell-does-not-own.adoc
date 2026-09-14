@@ -7,8 +7,8 @@
 :sectnumlevels: 2
 :icons: font
 :source-highlighter: rouge
-:revnumber: 1.0
-:revdate: 2026-09-06
+:revnumber: 1.3
+:revdate: 2026-09-10
 
 [abstract]
 --
@@ -929,6 +929,13 @@ tests.
 security surface is owned here. What this repository would ship for Epic G is an SPI, a discovery
 mechanism, the local engine re-expressed through that SPI, and a fake connector to test against.
 
+*Reopened, 2026-09-10, by <<q21>>.* A `-javaagent` is a server half, so this decision is what
+stands in its way - but it is a server half of a kind this entry did not price: one launch flag,
+no source change, no operations for the service's authors to implement or version, and
+installable on a service whose source this project does not own. The argument for reopening, and
+what survives of this decision either way (the shell still owns no protocol, and `P-4` stays
+satisfied for the identical reason given below), is in `docs/epic-g-two-transports.adoc`.
+
 *Which makes one connector shape special, and it is worth saying why.* Every transport that needs
 a server needs somebody to build that server: a gRPC or HTTP connector is half a product, and the
 other half is out of scope by this decision. The JDI connector is the only shape that is
@@ -975,7 +982,148 @@ to make sure nothing in the architecture presumes an answer.
   depends on nothing new - and JDI's own measurement stands: `jdk.jdi` is in JDK 21's default
   root module set, so even the reference connector adds no runtime dependency.
 
+[#q17-jmx]
+==== JMX priced against JDI, 2026-09-09
+
+Raised while M20 is planned but not started, so that the second machinery module its own plan
+already anticipates in one line - "the SPI is what a future JMX or HTTP machinery would implement,
+unchanged" - is priced against the first before either is finished rather than after. *This entry
+decides nothing.* <<q16>> still puts concrete connectors outside this repository, and this
+question stays deferred; what follows is a candidate priced against a plan, and a measurement
+that answers the one factual question the pricing turned on.
+
+*What a JMX connector would buy, against what M20's plan actually costs.*
+
+. *The park disappears, and most of `docs/tasks/M20/jdi-machinery.adoc` with it.* Nearly
+  everything hard in that plan is a consequence of <<q18>>'s park rather than of remoting:
+  parking at `endOperation`'s *exit* because `opCounter` reads zero there, disabling the event
+  request before invoking or the shell hangs with no diagnostic, `isThreadSafe()` gating the
+  whole quiescent-instant argument, and a characterization test pinning one method and one field
+  of `drools-core` internals. An MBean operation is an ordinary call: the service marshals it onto
+  whatever already guards its `fireAllRules`, and *can implement a timeout*, which
+  `invokeMethod` cannot - <<q1>>'s unbounded-block hazard, reasoned rather than measured there
+  and still unmeasured now.
+. *An idle service answers.* <<q1>> measured that a park is reached by *work*, not by time, which
+  is why <<q10>> had to bound the wait and invent `EngineIdleException` to report a quiet service
+  honestly. A quiet service is exactly when an author most wants to look at one, and JMX has no
+  equivalent failure mode.
+. *Read-only stops being honest effort.* <<q8>>'s first obligation is that over JDWP read-only is
+  advisory - whoever holds the connector can bypass it - and <<q13>> concedes production outright,
+  because an open JDWP port is a code-execution surface whatever the shell does. A JMX surface is
+  the operations the MBean declares and nothing else, with authentication and TLS in front of it,
+  and the measurement below shows the MBean server refusing a write at the mechanism level rather
+  than by a client-side policy. That is the one difference that could move this epic off "local
+  and test environments only", and it gives <<q9>> its third option for real: the *server* grants
+  the write capability, enforced where the risk is.
+. *Writes need no spike.* M20 gates every write behind a measurement that has not been taken -
+  mutating invocation at a park - so the machinery's capability upper bound excludes all eight
+  write primitives whatever a connector declares. Over JMX that question does not arise, and
+  `US-56`/`US-57`'s ask-policy machinery is already shipped and waiting for something to govern.
+. *`supports()` becomes computable rather than declared.* M20's own trap list says the funnel
+  cannot be verified from the shell side, so single-user is the connector's declaration and the
+  service's truthfulness. `MBeanInfo` is a machine-readable operation list, so `declared ∩
+  possible` can be computed from what the target actually exposes - <<q7>>'s guards applied at
+  the transport rather than trusted across it.
+. *No `drools-core` internals cross the boundary.* <<q2>> priced structural reads as a standing
+  dependency on the shape of classes this project does not control, with no compiler watching
+  them; even M20's cooperative module keeps every Drools name as strings in one file. An MBean is
+  compiled on the service side against the Drools version that service actually runs, which moves
+  the drift surface to where a compiler sees it.
+. *`P-5` stays paid at zero here,* on the same test `jdk.jdi` passed: `java.management` is a JDK
+  module.
+
+*What it does not buy, and this is the whole of the difference.* <<q16>>'s "half a product". JDI
+was the shape chosen first because it is *complete* from this side - parking on `endOperation`
+asks nothing of the service at all - whereas a JMX connector is worth nothing until somebody
+writes and deploys the MBean. So this does not displace JDI as the transport that can be built
+first; it is the one whose server half is *smallest*. No protocol to design or version, no
+codegen, one interface and one registration, against gRPC's protobuf tree.
+
+*Three costs worth naming rather than discovering.*
+
+* *RMI's own transport pain.* The platform connector's dual-port behaviour and
+  `java.rmi.server.hostname` are a real tax behind NAT or in a container. JMXMP avoids it and is
+  not in the JDK, which would spend <<q17>>'s zero.
+* *The exchange types are a decision, not a detail.* MBean operations must carry types the client
+  can deserialise - open types, or the SPI's own records. `drlshell-spi` already has no Drools
+  dependency, so the interesting option is that the MBean interface *is* `Engine` and the server
+  half is `LocalEngine`-shaped code in the service; it would oblige those records to be
+  serialisable or open-type shaped, which they are not today.
+* *It shares JDI's limits where those are not transport problems.* <<q6>> (sources), <<q11>>
+  (per-request sessions are not attachable) and <<q3>> (semantics stay the shell's) are unchanged.
+
+[#q17-jmx-measured]
+==== Measured, 2026-09-09: what Drools 10.2.0's own MBeans answer
+
+The pricing above turned on one factual question worth settling before anyone builds on it:
+Drools has shipped optional management MBeans for years, so *if they expose enough, a partial read
+mode exists with zero service code* - which is exactly the accurate-and-cheap thing <<q2>>
+rejected the structural JDI mode for failing to be. Measured rather than assumed, against Drools
+10.2.0 on JDK 21.0.12 (Temurin), the same pair <<q1>> was measured on. The probe is scratch, not
+repository code - nothing here is accepted, so there is no story to hang a test on (`P-1`) - and
+the method is written down in enough detail to re-run.
+
+*The machinery is all still shipped:* `org.drools.core.management` (`DroolsManagementAgent`,
+`KnowledgeBaseMonitoring`, `ObjectTypeNodeMonitor`), `org.drools.kiesession.management`,
+`org.drools.compiler.management.KieContainerMonitor`, and the `org.kie.api.management` MXBean
+interfaces. None of it is dead code in 10.2.0.
+
+*The property is `kie.mbeans`, not `drools.mbeans`* - `MBeansOption.PROPERTY_NAME`, read by
+`KieContainerImpl.isMBeanOptionEnabled()` as `System.getProperty("kie.mbeans", "disabled")`.
+Setting `drools.mbeans` has no effect whatever, on the command line or in code, and the
+difference is silent: zero beans register and nothing is logged. Worth recording because the old
+name is what a decade of documentation and memory both supply, and it costs an afternoon.
+
+*With `-Dkie.mbeans=enabled` it registers on the ordinary path* - `newKieContainer` plus a bare
+`newKieSession()`, no `kmodule.xml`, no named session model - producing three beans: the
+container, the KieBase, and the stateful session.
+
+.What the registered MBeans can answer, against the SPI's own primitives
+[cols="2,1,4",options="header"]
+|===
+| Primitive | Answerable | What is actually there
+
+| `DESCRIBE` | yes | `kbaseId`, `ksessionName`, and the container's configured and resolved release ids.
+| `GLOBALS` | partly | `Globals` is a `TabularData` of `name` + declaring `class`, complete for every declared global - two of `GlobalDescriptor`'s three fields. `renderedValue` is absent, and it is the one an author reads.
+| `TYPES` | no | Type *names* only, and only after invoking `startInternalMBeans`, which registers one bean per ObjectTypeNode. A declared type no rule matches on has no node and never appears; engine-internal types (`InitialFactImpl`, `DroolsQuery`) do. There are no field names or types anywhere, so `TypeDescriptor` cannot be built at all.
+| `FACTS`, `FACT` | no | `TotalFactCount` is a count. There is no enumeration and no fact contents.
+| `RULES` | no | `StatsByRule` is keyed by rule name but holds only rules that have *fired* - a rule written to match nothing was absent from a session where the other rule had fired twice. It is a firing statistic, not a listing, and it carries neither salience nor agenda group.
+| `QUERIES`, `RUN_QUERY`, `PENDING_ACTIVATIONS`, `SOURCE_OF` | no | Nothing exposes any of them.
+| the eight writes | no | Every attribute is read-only. `setAttribute` is refused by the MBean server itself: `AttributeNotFoundException: Read-only attribute: TotalFactCount`. The only operations are `reset`, `getStatsForRule`, `getStatsForProcess`, `startInternalMBeans`, `stopInternalMBeans`.
+|===
+
+*So the hypothesis is disconfirmed, and in the direction that matters.* The standard MBeans are a
+*monitoring* surface - counts, timings, configuration - not an inspection surface. They supply one
+primitive and two-thirds of a second, which is not a connector and could not be grown into one
+without the service registering an MBean of its own. Every benefit priced in <<q17-jmx>> therefore
+rests on the server half, exactly as `gRPC` and `HTTP` do; JMX's advantage over those is the size
+of that half, and *not* that any of it comes for free.
+
+*Two findings worth keeping even so.*
+
+* *Read-only is enforced by the mechanism.* The refusal above comes from the MBean server, not
+  from a client-side policy, which is the concrete support for <<q17-jmx>>'s third bullet and the
+  one place a JMX attachment differs from JDWP in kind rather than in degree.
+* *The beans outlive the session.* After `session.dispose()` both the session bean and the KieBase
+  bean were still registered and still answering. That is the `C-22` shape again - a registration
+  that survives what it describes - and it means a JMX connector must not read liveness from the
+  presence of a bean. It bears directly on `d-stale`: an attached `$N` carries the generation it
+  was *seen* under (`Y10`), and a bean that answers for a disposed session would defeat that as
+  surely as a re-minted generation does.
+
+*How to re-run it.* Build any rule base through `KieServices`, insert facts, fire, then enumerate
+`ManagementFactory.getPlatformMBeanServer().queryNames(...)` filtered to the `org.kie` domain and
+read every attribute of every bean; invoke `startInternalMBeans` on the KieBase bean to get the
+per-node beans. The whole probe is two files of about 200 lines against
+`drlshell-engine`'s own test classpath, run with `-Dkie.mbeans=enabled`. What makes it worth
+re-running on a Drools upgrade is the property name and the read-only refusal, neither of which is
+API and both of which this entry now depends on.
+
 *Status:* Deferred - to be answered by whoever writes the first connector, and by <<q16>>.
+
+JMX was priced against JDI on 2026-09-09 (<<q17-jmx>>) and measured
+(<<q17-jmx-measured>>); neither closes this question, and the pricing is an argument about
+a transport rather than a choice of one.
 
 == Questions the decisions opened
 
@@ -1166,6 +1314,215 @@ of it that touch attachment by amendments to `US-42` and `US-43`.
 
 *Status:* Decided.
 
+[#q20]
+=== Q-20 What does an idle service owe, and must the shell wait for it?
+
+Raised 2026-09-10, after M20 shipped: the park is reached by *work*, not by time (<<q1>>), and
+`JdiEngine` routes **every** primitive - all eight reads and all six shipped writes - through
+`JdiAttachment.park`. So a service that stops working stops answering, entirely, one
+`EngineIdleException` per command at a 2000 ms cost each. `attach` is worse than reduced: its own
+preflight parks (5 s) to invoke `isThreadSafe()`, so an idle service is not attachable at all.
+
+*Why it matters:* the service that has stopped doing anything is exactly the one an author most
+wants to look at. `<<q10>>`'s bound made the failure *honest* - "the service is idle" rather than
+a hang - and honest is where the design stopped. It is also the sharpest argument in
+`<<q17-jmx>>`'s own pricing against JDI.
+
+[#q20-measured]
+==== Measured, 2026-09-10
+
+Same fixture (`FixtureService`, started with `tickWhenQuiescent=false` so it goes genuinely
+silent), same JDK 21 / Drools 10.2.0, over a real socket. The probes are scratch, deleted after
+the numbers were taken - the same discipline `<<q1-measured>>` records.
+
+*The failure reproduces exactly as designed.* Park against a silent target: `EngineIdleException`
+at 2000-2003 ms, every time.
+
+*<<q1>>'s invocation rule re-confirmed on this JDK:* `invokeMethod` against a fully
+`vm.suspend()`-ed target still throws. There is still no "suspend it and ask" mode.
+
+*But the working-memory read does not need invocation at all, and freezing an idle target is
+free.* `vm.suspend()` and `vm.resume()` each measured *0 ms*; with the session's `opCounter` read
+structurally as `0`, the whole of working memory is reachable by field walk:
+
+.One full working-memory read on an *idle* target, frozen, against the same read at a park
+[cols="1,1,1,1,1",options="header"]
+|===
+| Facts | Round trips | Park (`T-5`) | Frozen, cold | Frozen, warm
+
+| 1 | 8 | 6.06 ms | 3 ms | 0 ms
+| 20 | 27 | 7.54 ms | 4 ms | 1 ms
+| 200 | 207 | 15.11 ms | 16 ms | 4-5 ms
+| 2000 | 2007 | 89.89 ms | 139 ms | 42-62 ms
+|===
+
+*The path, and it is shallower than <<q1-measured>>'s own 2026-09-05 walk.* `session
+.entryPointsManager` -> `.defaultEntryPoint` -> `.objectStore` (`ClassAwareObjectStore`) ->
+`.concreteStores` (a `CopyOnWriteArrayList`) `.array` -> each concrete store's `.identityMap`
+(`ClassAwareObjectStore$FactHandleMap`) -> `.facts`, which is a plain `java.util.IdentityHashMap`
+-> `.table`, a flat `Object[]` whose **even slots are the fact objects themselves**. One batched
+`getValues()` covers the whole table, so the walk is `N + 7` round trips against the parked
+path's `N + 3` - the same order, not the three-orders-of-magnitude gap <<q2>> priced.
+
+*And the rendering half needs no new code.* `WorkingMemoryReader` already splits exactly where
+this proposal needs it to: `readAllFactReferences` is the only invoking half (`getObjects()`,
+`toArray()`), and `readAllFields` - one batched `ObjectReference.getValues(fields)` per fact - is
+already structural, already batched, and invokes nothing. A frozen read replaces two invocations
+and reuses everything else.
+
+*Two free reads found on the way, each of which closes something on its own.*
+
+* `ClassAwareObjectStore.size` is a plain `int` field, read `20` against a 20-fact session. The
+  *fact count* costs one round trip, no park, no invocation.
+* `RuleSessionConfiguration.threadSafe` is a plain `boolean` field, read `true`. That is
+  `<<q18>>`'s third caveat, and the only thing `attach`'s preflight actually invokes for - so the
+  one reason an idle service cannot be attached today has a structural equivalent.
+
+[#q20-q2-corrected]
+==== <<q2>>'s numbers corrected, and its dilemma dissolved
+
+<<q2>> rejected the structural mode on two grounds and both need amending for the idle case.
+
+*The 620 ms is not what this path costs.* That figure was a deep object-graph traversal of a
+*running* target, walking thousands of objects. The store-to-`IdentityHashMap`-table path plus one
+batched `getValues` per fact is *5 ms* for a comparably sized session. The slowness that made
+"`US-33`'s completion never blocks is unreachable from here by three orders of magnitude" true is
+an artefact of *how* that probe walked, not of structural reads.
+
+*Tearing was measured as a rate phenomenon, and under `vm.suspend()` the rate is zero by
+construction.* Which is the real point: **<<q2>>'s "a consistent read or an unblocked service" is
+not a dilemma on an idle service, because suspending a service that is doing nothing blocks
+nothing.**
+
+*It is also safe on a busy one, which matters because "idle" is inferred from a timeout rather
+than proved.* Twenty frozen reads against a fixture running a 1 ms unit period over a 200-fact
+sliding window: `opCounter` read `0` on the first suspension *every* time (zero retries needed),
+`objectStore.size` and the walked count agreed exactly 20/20 times, no malformed object in any
+round, hold 7.3-12.3 ms. The fixture completed *2,373* units of work while being frozen twenty
+times and reported *0* invariant violations - the same self-checking oracle `<<q18-safety>>`
+used, giving the same answer.
+
+*And the consistency argument runs the other way from what it looks like.* Today's park is
+`SUSPEND_EVENT_THREAD`: the session's own thread is held, and every other thread in the target
+keeps running. A frozen read is `vm.suspend()` plus `opCounter == 0`: no thread in the target can
+move, and no thread is inside a session operation. **The frozen read is strictly more consistent
+than the park it falls back from.** What it is *not* is cheaper in coupling - see the cost below.
+
+[#q20-proposal]
+==== Proposed, 2026-09-10: three layers, and two earlier decisions change
+
+*L1 - `attach` stops requiring a park.* Preflight reads `RuleSessionConfiguration.threadSafe`
+structurally instead of invoking `isThreadSafe()`. An idle service becomes *attachable, with a
+narrower capability set*, rather than refused. `<<q18>>`'s third caveat is satisfied by a cheaper
+mechanism, not abandoned. The TOCTOU check `attach` currently does against the parked frame's own
+`this` gets simpler rather than harder: under a full suspension there is no window for the target
+to swap sessions between the heap scan and the check.
+
+*L2 - reads fall back to a frozen read, disclosed rather than silent.* `JdiAttachment` gains a
+sibling to `park` - `frozen` - with the identical shape and the identical release discipline. A
+read primitive tries the park at its ordinary bound and, on `EngineIdleException`, freezes
+instead. `P-7`/`P-8` oblige the shell to say which it used; note carefully *what* is being
+disclosed, because it is not approximation. The answer is exact. What the author is being told is
+that it was obtained through a deeper dependency on engine internals.
+
+*L3 - writes stay unavailable on an idle service, and that is the right answer, not a gap.* Every
+write primitive constructs a value and invokes; invocation needs an event-suspended thread; an
+event needs work. `EngineIdleException` survives, scoped to the eight write primitives.
+`Capability.possible` grows a fourth axis - is a quiescent *park* reachable, as distinct from a
+quiescent *instant* - and `CommandAvailability.reasonFor` already knows how to word a refusal
+that names what is missing and what would restore it.
+
+*What it costs, and none of this is free.*
+
+. *`DroolsInternals` roughly doubles its genuine-internal surface* - six field names
+  (`entryPointsManager`, `defaultEntryPoint`, `objectStore`, `concreteStores`, `identityMap`,
+  `facts`), against the one internal field and three internal methods it names today. Every one
+  must be pinned by `DroolsInternalsCharacterizationIT`. That *is* the decision being changed:
+  <<q2>>'s standing cost, admitted deliberately and bounded to one file and one test, rather than
+  avoided.
+. *Rule-base metadata and the agenda are not covered by this measurement.* `types`, `rules`,
+  `queries`, `globals` and `pendingActivations` still invoke, so they still need a park. They are
+  plausibly reachable the same way - `d-park`'s own unparked-and-cached ideal, already a named
+  deferred gap in `D-29` - but nothing here proves it. *The cheaper answer is to cache them at
+  attach time*, since a rule base only changes when someone updates it and an attached shell
+  cannot; that delivers the deferred ideal and covers the idle case in one move.
+. *The retry loop is load-bearing and must be bounded.* Freeze, read `opCounter`, and if it is not
+  `0`, resume, back off, retry. Measured never needed in twenty rounds against a 1 ms-period
+  fixture - but a genuinely hot service will need it, and an unbounded retry is the hang this
+  whole question exists to avoid.
+. *A leaked `vm.suspend()` freezes the target permanently, with no diagnostic* - the same failure
+  shape as a leaked `MethodExitRequest`, and the same reason `Park.run` puts `request.disable()`
+  in a `finally`. It belongs in one method beside `park`, never at a call site.
+
+*What it does not solve, stated plainly.* An idle service still cannot be written to, still cannot
+run a query, and a frozen read renders *fields* rather than the author's own `toString()` - for a
+`declare`d type those are the same information, for an arbitrary domain class they are not. And
+`<<q17-jmx>>`'s second bullet is weakened rather than retired: JMX answers *everything* on an idle
+service, writes included.
+
+*Status:* Proposed.
+
+[#q21]
+=== Q-21 Is there a second transport, and what is JDI for once there is?
+
+Raised 2026-09-10, out of <<q20>>. That question closed one gap - an idle service can still be
+read - but the closing argument generalises uncomfortably: nearly everything JDI cannot do is
+downstream of one fact, that the shell is outside the process. The park, `opCounter`,
+`DroolsInternals`, tearing, the literal-only write subset and the idle problem itself are not
+separate gaps to be closed one at a time; they are the standing price of inspection from outside.
+
+*The question:* if the service can be *started* with something of ours - a `-javaagent`, alongside
+or instead of JDWP - none of those prices are paid. Is that a second transport this project
+should have, and if so, what is JDI's job once it exists?
+
+*Why it matters:* it decides whether the JDI machinery's remaining gaps are obligations or
+non-goals. `runQuery`, `install`/`remove`, general expression evaluation for writes, and any
+further widening of `Capability.WRITES_IMPLEMENTED` are all currently tracked as things not yet
+done. Under a two-transport answer they stop being that transport's job at all, and the effort
+they would cost is what pays for the other one.
+
+*Proposed, 2026-09-10, and it reopens <<q16>>:* two transports, answering different questions
+rather than competing.
+
+*T-A, the agent transport*:: This project's own code running inside the service, started with it.
+Full primitive set, expressions evaluated against the service's own classes, read-only
+enforceable at the mechanism rather than advisory, and no idle failure mode at all. The price is
+that somebody had to launch the service with it.
+
+*T-J, the JDI transport, narrowed*:: Nothing on the far side but an open debug port. Read-mostly
+and deliberately not growing, but it works on a service nobody prepared - including one that has
+stopped responding, which <<q20>> is what makes true.
+
+*What that does to <<q20>>:* its three layers stop being improvements and become the transport's
+main path. `L1` (attaching without a park) and metadata cached at attach become mandatory, since a
+forensically attached service is disproportionately likely to be quiet; `L3` (no writes while
+idle) becomes a design statement rather than a limitation awaiting closure.
+
+*What it costs:* <<q16>>'s "client side only" is reopened, because an agent is a server half - the
+cheapest one available, needing one launch flag and no source change, but a server half
+nonetheless, and one with a security surface (`X3` in the design document) that <<q16>>
+explicitly declined to own. <<q13>>'s "local and test environments, not production" becomes
+revisitable for the first time, and deliberately is not revisited yet.
+
+*The design, the two module additions it obliges, the capability table by transport, six
+diagrams and six open questions are in `docs/epic-g-two-transports.adoc`* - working material, not
+authority.
+
+*`X1` - the question that could have sunk it - was measured on 2026-09-10 and passes.* Against a
+Spring Boot 4.0.8 fat jar holding a live `KieSession`, an agent that instruments the session
+class's constructors captures it, and reads it back correctly against the application's own
+oracle: `getFactCount()` = 7 for 7. Two things that measurement found are worth knowing outside
+the design document. **`Instrumentation.getAllLoadedClasses()` is not a route to a session** -
+there is no heap query in `java.lang.instrument` at all, and from its own loader the agent cannot
+even *name* the session class. And **an agent cannot compile against `kie-api`**: in a fat jar
+Drools is two classloaders below where a `-javaagent` lands, so the engine-facing half is either
+fully reflective - `DroolsInternals`' own discipline, shared with this transport rather than
+duplicated - or a typed reader loaded into a child of the target's own loader, which is `T-11`'s
+composition shape one level further in. Both were measured working. Everything else about T-A
+remains unmeasured, and `X1` itself is still open for a WAR and for OSGi.
+
+*Status:* Proposed.
+
 [#log]
 == Resolution log
 
@@ -1189,7 +1546,7 @@ table is the index.
 | <<q12>> | 2026-09-05 | A `--connector` option and a child classloader, so `java -jar` and `ShadedJarIT` survive; plus a `/connect` command for mid-session attach. Opens <<q19>>, and notes a candidate `US-54` - copy an attached session into the local one - which shares its mechanism with `US-48` and `US-14`.
 | <<q13>> | 2026-09-05 | Assume the port is open: local and test environments, not production. Must be written where users read it, since an open JDWP port is a code-execution surface whatever the shell's read-only mode says. Retires most of `JEP 451` from the critical path.
 | <<q14>> | 2026-09-05, amended 2026-09-06 | Concrete connectors stay outside this repository, because only they know what a given service supports. *Amended:* the transport *machinery* they are built from - for JDI, attach, park, invoke, read - becomes a module here alongside the shell and the SPI. So the transport-facing half of the SPI gains a consumer that breaks at compile time; the capability-declaring half does not, and <<q7>>'s guards stay load-bearing for exactly that half. Makes the build a reactor; which module owns the shaded artifact is left to whoever does it.
-| <<q17>> | 2026-09-05 | *Deferred:* a connector's transport is its own business. What this repository owes instead is that nothing presumes an answer - no transport type crosses the SPI, failures arrive in the SPI's vocabulary, no retry or timeout policy beyond <<q10>>'s two bounds, and `P-5` stays paid at zero here.
+| <<q17>> | 2026-09-05, amended 2026-09-09 | *Deferred:* a connector's transport is its own business. What this repository owes instead is that nothing presumes an answer - no transport type crosses the SPI, failures arrive in the SPI's vocabulary, no retry or timeout policy beyond <<q10>>'s two bounds, and `P-5` stays paid at zero here. *Amended:* JMX is priced against JDI in the entry - it retires the park, answers on an idle service, can enforce read-only at the mechanism, and needs no write spike, but it is a server-half transport like gRPC and HTTP and so does not displace JDI as the one buildable from this side. Drools' own MBeans were measured and are a monitoring surface, not an inspection one: one primitive and two-thirds of a second, so none of it comes for free.
 | <<q18>> | 2026-09-05 | Park on `endOperation`, at *exit* rather than entry, because `opCounter` reads 0 there and the session is genuinely idle. Measured safe over 120 parks against a self-checking service: no fact-count violations, no exceptions, no perturbation. Read-only invocation only; mutating invocation is unmeasured and gates read-write mode. Needs a characterization test, since one method and one field of `drools-core` internals are now load-bearing.
 | <<q16>> | 2026-09-05 | The client side only: no server, no protocol, no security surface owned here. Makes the JDI connector the one shape that is complete without a second product, and makes <<q4>>'s "the local engine implements the SPI too" the thing that keeps the extraction inside `P-4` rather than outside it.
 | <<q15>> | 2026-09-06 | *Deferred,* with the half that shapes the build decided: the shell module tests the local path, each machinery module tests its own transport against a real JVM, and whoever owns a concrete connector tests that. Which scenarios an attached run skips is left to `US-44`, which cannot be written around it. Deriving the list from capability tags stays on the page as a proposal.

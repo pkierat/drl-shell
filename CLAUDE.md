@@ -145,6 +145,53 @@ which is why the acceptance suite (`confirm-a-mutation.feature`) proves every "a
 asks" scenario through `/delete`/`/update` instead, a deliberate, named deviation from the story's
 own generic wording, not a gap.
 
+**M21** turned `Q-20`'s answer into shipped code, against the nine-task plan in
+`docs/tasks/M21/idle-reads.adoc` — `solution-design.adoc`'s own `D-30` is the authority for what
+shipped, and `docs/tasks/M21/` may be deleted now that its lasting content is folded there and
+into `docs/epic-g-engines-the-shell-does-not-own.adoc`'s own `Q-20` entry. All nine tasks are
+done, entirely inside `drlshell-jdi` — no line of `drlshell-cli` changes, and
+`drlshell-dist` gains no new dependency, so a shell built from this milestone behaves byte for
+byte as `M20`'s did, which is why (the identical argument `M20` itself made) it needed no story of
+its own; the one accepted acceptance criterion this milestone touches is amended in `US-42`
+instead. **A frozen read is now the JDI transport's main path for an idle service, not a fallback
+of last resort:** `JdiAttachment.frozen` (`vm.suspend()`, the work, `vm.resume()` in a `finally`
+that runs even on a throw) and `JdiAttachment.frozenAtQuiescence` (the same, gated on `opCounter
+== 0` read structurally, retried with a bounded backoff) sit beside `park`, never replacing it —
+`JdiEngine.facts`/`fact` try the ordinary park first and only freeze on `EngineIdleException`
+(`d-order`), because a working service answers through the shallower `kie-api` coupling and only
+a target that could never offer a park needs the deeper one. **No write, and no
+`pendingActivations`, ever takes the frozen path** (`d-nowrites`) — not a scope decision, `Q-1`'s
+own measurement re-confirmed on this JDK: `invokeMethod` against a fully suspended target still
+throws, so there is no "suspend it and ask" mode. `JdiEngine`'s own write dispatch is exhaustive
+by construction, not by discipline: a switch over every `Primitive` with no `default` branch, so
+a ninth write primitive added without a matching case fails the *build*, by name, rather than
+silently reaching the frozen path. `attach` itself stops parking (`d-preflight`): `threadSafe` is
+read structurally off `session.ruleSessionConfig.threadSafe` instead of invoked, so an
+already-idle service is attachable, with a narrower capability set, rather than refused outright
+with "the service never quiesced during preflight" — closing the one gap `M20` had left an idle
+service worse off than merely reduced. `types`/`rules`/`queries`/`globals` are now read exactly
+once, at `JdiEngine` construction, and served from a cache for the attachment's whole life
+(`d-metadata`) — delivering `D-29`'s own deferred `d-park` ideal, since a rule base changes only
+when someone updates it and this transport never offers a way to; a target already idle at
+construction leaves the cache empty rather than failing the attachment over it.
+`pendingActivations` is deliberately not covered, since it is genuinely dynamic and every step of
+walking it invokes. Nine more names join `DroolsInternals` — `entryPointsManager`,
+`defaultEntryPoint`, `objectStore`, `concreteStores`, `identityMap`, `facts`, `size`,
+`ruleSessionConfig` and `threadSafe` — the ninth (`ruleSessionConfig`) found while building on the
+plan's own count of eight, not assumed from it; `IdentityHashMap.table` and
+`CopyOnWriteArrayList.array` are JDK names and stay local to the reader rather than joining this
+list, the same treatment `Park`'s own `AtomicInteger.value` hop already got, and every one of the
+nine is pinned by `DroolsInternalsCharacterizationIT` the identical way the M20 names already
+were. **What a frozen read cannot render:** `ValueRendering.renderStructural` renders
+`null`/`String`/primitive fields identically to the parked path, and refuses — rather than
+silently misrendering — a field whose value is a genuine object, since rendering it would need
+`toString()` and invoking is exactly what a frozen target cannot do; unmeasured in practice, since
+every fixture and scenario this milestone proves reads a type with only `String`/primitive
+fields. The numbers `Q-20` recorded from scratch probes are now reproducible by running one test
+(`T-8`): a frozen read of 1/20/200/2000 facts against a generous bound, and twenty frozen reads
+against a target genuinely busy (not idle), each agreeing with `ClassAwareObjectStore.size` and
+none perturbing the fixture's own self-checked invariant.
+
 **M20** turned Epic G's own step 6 into shipped code, against the thirteen-task plan in
 `docs/tasks/M20/jdi-machinery.adoc` — `solution-design.adoc`'s own `D-29` is the authority for
 what shipped, and `docs/tasks/M20/` may be deleted now that its lasting content is folded there
@@ -531,6 +578,25 @@ against it:
   and does every lookup (`vm.classesByName`, `methodsByName`, `kiePackages()` navigation) inside
   it, batched (`WorkingMemoryReader`, `d-batch`) — never a second park for what one already
   suspended thread can answer.
+* **`JdiAttachment.frozen`/`frozenAtQuiescence` (`M21`, `D-30`) are `park`'s sibling, not its
+  replacement, and the containment discipline is identical: `vm.suspend()`, the work, `vm.resume()`
+  in one `finally` that runs on every path including a thrown one — a leaked suspend has no
+  diagnostic and freezes the target forever, the same failure shape a leaked `MethodExitRequest`
+  already had. `frozenAtQuiescence` layers the one precondition a frozen walk needs — `opCounter
+  == 0`, read structurally — with a bounded retry; never add a second suspend call site instead of
+  extending this one method, for the identical reason there is only ever one `park`.** Reads fall
+  back park-then-frozen (`JdiEngine.facts`/`fact`, on `EngineIdleException`, `d-order`) and nothing
+  else does: no write, and no `pendingActivations`, ever reaches `frozen` (`d-nowrites` — `Q-1`'s
+  own measurement, invocation needs an event-suspended thread a fully frozen target cannot offer),
+  which is why `JdiEngine`'s write dispatch switches over every `Primitive` with no `default`
+  branch — a new write primitive without a case there fails the *build*, not merely a test.
+  `WorkingMemoryReader.readAllFactReferencesFrozen` walks `ClassAwareObjectStore`'s own internals
+  by field (`session.entryPointsManager -> .defaultEntryPoint -> .objectStore -> .concreteStores ->`
+  each store's `.identityMap.facts`) — `concreteStores`' own JDK-named `array` field can hold
+  `null`s between a removal and its own compaction, and `facts`' own JDK-named `table` field is
+  key/value-interleaved with **even** slots the facts, so skip both kinds of gap or double-count or
+  crash. `ValueRendering.renderStructural` cannot render a genuine object field at all — no
+  `toString()` without invoking — and refuses rather than silently misrendering one.
 * **JDI does not autobox.** A method parameter declared `Object` refuses a bare primitive `Value`
   argument outright (`InvalidTypeException`). `JdiInvoke.box` is the one place a primitive is
   turned into its wrapper before being passed anywhere — matched to the parameter's own type

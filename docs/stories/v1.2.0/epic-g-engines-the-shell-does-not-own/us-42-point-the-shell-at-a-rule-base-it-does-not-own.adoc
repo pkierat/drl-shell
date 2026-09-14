@@ -56,8 +56,15 @@ Scenario: A write against a read-only attachment is refused
 
 Scenario: A quiet service is reported, never waited on forever
   Given an attachment to a service that is doing no work
-  When I type a command that needs the session to be quiescent
+  When I type a command the service must run code for
   Then the shell gives up after a stated bound and reports that the service is idle
+
+Scenario: A quiet service can still be read, where the transport can manage it
+  Given an attachment to a service that is doing no work
+  When I ask what is in its working memory
+  Then a connector that can answer without the service running code answers
+  And one that cannot reports the service idle, exactly as above
+  And neither answer is qualified as approximate, because neither is
 
 Scenario: A dropped connection is reported, not swallowed
   When the endpoint becomes unreachable mid-session
@@ -82,6 +89,38 @@ unchanged prompt: a second live session is exactly when the prompt starts naming
 *What this story does not carry:* switching, `--session`, the prompt's own format, id
 and completion over session names are `US-55`, which is implementable against two
 local sessions with no connector at all. This story keeps only what attaching itself decides.
+
+== Amended 2026-09-10: a quiet service is not the same as an unreadable one
+
+`Q-20` measured, after this story shipped, that a service doing no work can still be *read* -
+by freezing the target and walking its object store rather than waiting for it to offer a
+quiescent instant. `docs/epic-g-two-transports.adoc` then decided that doing so is not a fallback
+but the JDI transport's main path, since a service being looked at forensically is
+disproportionately likely to be the quiet one.
+
+*What was wrong with the criterion, and it is a level-of-abstraction mistake rather than a
+mis-statement.* The scenario is proved against `FakeConnector`, so what it actually pins is the
+*shell's* contract - when an engine reports idle, the shell says so rather than hanging - and that
+is still exactly true and still worth pinning. Its `Given`, though, is about the world. After
+`Q-20` a service doing no work no longer implies that `Then` for a read, so the criterion as
+written would have made a true statement about the shell into a false one about the world.
+
+*What changed:* the `When` now names what actually costs quiescence - a command the service must
+**run code** for, which is every write and the pending-activation listing. A companion scenario
+carries the other half, and deliberately allows both answers: whether a given transport can read a
+quiet service is that transport's own business (`US-43`'s axis, not this story's), and a connector
+that cannot is not failing this story.
+
+*Why neither answer is qualified as approximate.* `Q-2` had priced the unsuspended structural read
+as torn and slow, which is why the design first rejected it. `Q-20` measured that under a full
+suspension it is neither: nothing in the target can move, so the read is exact - measurably *more*
+consistent than the parked read, which stops one thread and lets the rest run. `P-8` was checked
+and does not oblige a disclosure here; what it does oblige, the per-listing budget, was already in
+place.
+
+*Where the mechanism lives:* entirely inside `drlshell-jdi` (`M21`), which nothing that ships
+depends on. No line of `drlshell-cli` changes, which is why this is an amendment to an
+accepted story rather than a story of its own.
 
 == What the design settled before this was accepted
 

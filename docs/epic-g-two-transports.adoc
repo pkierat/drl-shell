@@ -1,0 +1,478 @@
+= Epic G: two transports, and what each one is for
+:toc: left
+:toclevels: 3
+:sectanchors:
+:sectlinks:
+:sectnums:
+:sectnumlevels: 2
+:icons: font
+:source-highlighter: rouge
+:revnumber: 1.1
+:revdate: 2026-09-10
+
+[abstract]
+--
+*Working material, not authority.* Nothing here binds. `docs/constitution.adoc` governs how work
+is done, `docs/stories/index.adoc` what the shell does, and `docs/solution-design.adoc` how it is
+built; when any of those disagrees with this document, they win.
+
+This is the design behind one sentence: *there are two transports for Epic G, they answer
+different questions, and neither is a degraded version of the other.* It follows from
+`docs/epic-g-engines-the-shell-does-not-own.adoc`'s own `Q-20` (an idle service can still be
+read) and from the question that came after it - what changes if we can start the service
+ourselves.
+
+*What is measured and what is not, stated up front, because the two halves are very different.*
+Everything about the JDI transport below rests on measurements taken against a real JVM over a
+real socket and recorded in the epic document's own `Q-1`, `Q-2`, `Q-18` and `Q-20` entries. *The
+agent transport was entirely unmeasured when this document was written, and is now measured in one
+place only:* `X1` - whether an agent can capture and use the live session at all - was run against
+Spring Boot on 2026-09-10 and passes, correcting one claim in this document on the way
+(<<agent-measured>>, <<agent-classloaders>>). Everything else about T-A is still reasoned from JVM
+mechanisms that certainly exist, with not one line of it run. The remaining `X`-numbered questions
+in <<open>> are what would have to be measured before the rest is believed.
+
+Diagrams are PlantUML; rendering them needs `asciidoctor-diagram` and Graphviz, and the source
+is meant to be readable without either.
+--
+
+[#why]
+== Why this document exists
+
+Until now Epic G had one transport and a growing list of things it could not do: no queries, no
+general expressions for writes, metadata only at a park, and - `Q-20`'s subject - no answer at
+all from a service that had gone quiet. Each was tracked honestly as a gap, and the implicit plan
+was to close them one at a time.
+
+They do not close one at a time. Every one of them is downstream of a single fact: *the shell is
+outside the process.* The park, `endOperation`, `opCounter`, `DroolsInternals` and the
+characterization test that pins it, tearing, `ObjectCollectedException`, the literal-only write
+subset - none of these are Drools problems or shell problems. They are the price of inspecting a
+JVM from outside it.
+
+Which means there are exactly two strategies, not a spectrum:
+
+*T-A - the agent transport.* Code this project ships, running *inside* the service, started with
+it. Rich, fast, complete, and enforceable. Needs the service to have been launched a particular
+way.
+
+*T-J - the JDI transport.* Nothing on the far side but an open debug port. Limited and
+read-mostly, and it works on a service nobody prepared - including one that has stopped
+responding.
+
+They are not competitors. They answer different questions:
+
+* T-A answers *"I run this service and I want to work with its rule engine."*
+* T-J answers *"that service is misbehaving right now and nobody planned for this."*
+
+[#reopens]
+== What this reopens, and the argument for reopening it
+
+`Q-16` decided, 2026-09-05, that this project is *the client side only* - no server, no protocol,
+no security surface owned here. T-A is a server half. **That decision has to be reopened rather
+than cited around,** and the argument is three points.
+
+. *A `-javaagent` is the cheapest server half there is, and cheaper in kind than the ones `Q-16`
+  priced.* `Q-16`'s reasoning was that "a gRPC or HTTP connector is half a product, and the other
+  half is out of scope" - and that is right about a *protocol implementation*, where somebody has
+  to write, version and support one operation per primitive. An agent is not that. It is one flag
+  on a command line. No source change, no operations to implement, nothing for the service's
+  authors to version, and it is installable on a service whose source this project does not own.
+  That last property is what no other server-half transport has.
+. *T-J is not actually free on the far side either, and `Q-20` is what showed it.* `Q-18` shrank
+  the service-side contract to three things: the session is used by one thread at a time, the
+  process runs with JDWP open, and *the service does some work*. `Q-20` measured that the third
+  is not always payable, and cannot be made payable from this side. T-A trades three implicit
+  requirements - one of them unverifiable, one of them unsatisfiable - for a single explicit flag.
+. *`P-4` stays satisfied, for exactly the reason `Q-16` already gave.* "No abstraction for a
+  caller that does not exist" is met because `Q-4` made the *local* engine an implementation of
+  the same SPI, exercised by the whole acceptance suite on every build. T-A adds a second real
+  implementation rather than a second speculative one.
+
+*What stays true from `Q-16`, and it is most of it.* The shell still owns no protocol: the agent's
+wire format is private between the agent and its own connector - two halves of one artifact pair,
+released together, and it never crosses the SPI. `Q-17`'s "no transport type crosses the SPI"
+is untouched. What genuinely changes is that this repository would ship something that runs in
+somebody else's process, with everything that implies (<<security>>).
+
+[#shape]
+== The two, side by side
+
+plantuml::diagrams/two-transports.puml[format=svg]
+
+*Where the boundary falls is the whole difference.*
+
+* *T-A*: the boundary is between two halves of this project's own code, over a channel it defines.
+  On the far side the engine is *used* rather than inspected - though "ordinary Java against
+  `kie-api`", as this bullet first put it, is measured false without one more classloader:
+  see <<agent-classloaders>>.
+* *T-J*: the boundary is the JVM's debug interface, and the far side is somebody else's memory.
+  Every Drools type arrives as a mirror looked up by name (`DroolsInternals`, `d-strings`). The
+  engine is *inspected*, and never used.
+
+Everything below - the capability tables, the coupling, the failure modes, the security posture -
+falls out of that one distinction.
+
+[#capability]
+== Capability, by transport
+
+`Engine.supports(Primitive)` already makes this a question about data rather than about calling
+an operation to find out (`Q-4`), and `US-43` already renders the answer. So this table is not a
+new mechanism; it is what the existing one would report.
+
+[cols="2,1,1,1,1",options="header"]
+|===
+| Primitive | Local | T-A | T-J, working | T-J, idle
+
+| `DESCRIBE` | yes | yes | yes | yes
+| `TYPES`, `RULES`, `QUERIES`, `GLOBALS` | yes | yes | yes (parked) | cached at attach [1]
+| `FACTS`, `FACT` | yes | yes | yes (parked) | yes (frozen, `Q-20`)
+| `PENDING_ACTIVATIONS` | yes | yes | yes (parked) | no [2]
+| `RUN_QUERY` | yes | yes | no [3] | no
+| `SOURCE_OF` | yes | open (`X6`) | no | no
+| `INSERT`, `UPDATE`, `SET_GLOBAL` | yes | yes, *real expressions* | yes, *literals only* [4] | no [5]
+| `DELETE`, `FIRE`, `FIRE_AGENDA_GROUP` | yes | yes | yes | no [5]
+| `INSTALL`, `REMOVE` | yes | open (`X2`) | no | no
+|===
+
+[1] Proposed by `Q-20` and not yet built: a rule base only changes when somebody updates it, and
+an attached shell cannot, so reading it once at attach time is both correct and the delivery of
+`D-29`'s own deferred `d-park` ideal.
+
+[2] The agenda walk invokes at every step (`getAgenda`, `getActivations`, `getRuleExecutor`,
+and a `TupleList` walked node by node). A structural equivalent is plausible and unproven; until
+someone measures it, an idle service has no agenda listing.
+
+[3] `runQuery` was never in `M20`'s scope, and under this design it never enters it - see
+<<narrowed>>.
+
+[4] `D-29`, shipped and measured (`T-9`): a quoted string, a number, `true`/`false`, `null`.
+Anything else is refused naming the limit, because the module depends on nothing that could
+evaluate a general expression.
+
+[5] Not a gap. Every write invokes; invocation needs a thread suspended *by an event*; an event
+needs the service to do work. This is the one place where "the service is idle" is the complete
+and correct answer.
+
+[#agent]
+== T-A - the agent transport
+
+[#agent-shape]
+=== Shape: two artifacts, one version
+
+plantuml::diagrams/two-transports-modules.puml[format=svg]
+
+`drlshell-agent`:: The jar the service is launched with (`-javaagent:`). Carries a `premain`.
+Depends on `drlshell-spi` for the value types and on *nothing else this project ships*. **It
+never bundles Drools** - it binds against whatever `kie-api`/`drools-core` the service already
+loaded, which is the only way its answers can be about the service's real engine.
+
+`drlshell-agent-connector`:: The jar the shell loads through `--connector`. Implements
+`Connector` and `Engine`, and speaks the agent's protocol. Depends on `drlshell-spi`.
+
+Neither is a dependency of `drlshell-dist`, which is `D-29`'s own `d-nodist` rule extended
+unchanged: a shell built from a milestone that adds these behaves byte for byte as one built
+without them.
+
+The two are released as a pair and share a wire format that is nobody else's business - but they
+do not necessarily *run* as a pair, which is `X5`.
+
+[#agent-finding]
+=== Finding the session: the hard part, and T-J's easiest
+
+This is the one place where being inside the process is *worse*, and it deserves to be named
+first rather than discovered later.
+
+T-J locates the session with `ReferenceType.instances(0)` - a heap query that is entirely
+classloader-agnostic. It costs 61.8 ms (`Q-1`) and it always works. An agent has no heap query at
+all, and the service's Drools is routinely *not* in the system classloader: a WAR, a Spring Boot
+fat jar and an OSGi bundle each put it somewhere the agent's own loader cannot see.
+
+Three candidate mechanisms, increasingly intrusive:
+
+. *`Instrumentation.getAllLoadedClasses()`.* Finds the session *class* in whatever loader holds
+  it. **Insufficient on its own** - it yields no instance, and there is no in-process equivalent
+  of a heap query. Worth stating explicitly because it is the obvious first idea.
+. *A transformer that records instances.* Retransform the session class's constructor (or
+  `KieContainer.newKieSession`) so every session registers itself in a weak set the agent owns.
+  This is the mechanism that actually works. It costs a bytecode transform and a dependency on
+  one class name - the identical trade `DroolsInternals` already makes, and it fails at service
+  startup, loudly, rather than silently answering about nothing.
+. *The service registers explicitly*, in one line of its own code. Cheapest to build and the most
+  robust, but it spends the "no source change" property that is T-A's whole argument in
+  <<reopens>>.
+
+*Proposed:* (2), with (3) available as a documented override for deployments where a transform is
+unwelcome. *And this is `X1`* - the measurement that has to happen before anything else in this
+document is worth building, because if instance capture cannot be made reliable across the
+container layouts that matter, T-A does not have a story.
+
+[#agent-measured]
+=== Measured, 2026-09-10: `X1` on Spring Boot
+
+The question that could sink T-A, answered for the layout most likely to matter first. A
+throwaway Spring Boot 4.0.8 application holding one long-lived `KieSession` with seven facts of a
+`declare`d type, packaged as a fat jar so `kie-api` and `drools-core` load from `BOOT-INF/lib`
+under Spring Boot's own `LaunchedClassLoader`, run under a scratch `-javaagent` against Drools
+10.2.0 and JDK 21. *The application knows nothing about the agent* - it is an ordinary Spring Boot
+program, which is the whole point. The probes are scratch, deleted after the numbers were taken,
+the same discipline `Q-20` followed.
+
+*Mechanism (1) is insufficient, by a wider margin than <<agent-finding>> guessed.*
+`Instrumentation.getAllLoadedClasses()` does find the session class - but the agent cannot even
+*name* it: `Class.forName` for that class against the agent's own loader fails. There is no heap
+query anywhere in `java.lang.instrument`, so mechanism (1) can never answer "which session is
+live" on its own. Now confirmed rather than reasoned.
+
+*Mechanism (2) works, end to end.* The transformer fires for a class being defined by
+`LaunchedClassLoader`; the constructor instrumentation applies cleanly; and - the load-bearing
+part - the *injected* call to the agent's own registry resolves at runtime from inside Drools'
+own classloader, because `LaunchedClassLoader`'s parent chain reaches the `AppClassLoader` where
+a `-javaagent` jar lands. The captured session read back: `getFactCount()` = 7 against the
+application's own oracle of 7, `getObjects()` = 7 real facts, `getKiePackages()` = 1.
+
+*One detail to carry into any implementation:* `register` was called **twice** for one session,
+because that class's constructors chain into one another. Deduplication by object identity is
+mandatory rather than tidy - a naive list reports two sessions where there is one.
+
+[#agent-classloaders]
+=== The correction `X1` forced: an agent cannot compile against `kie-api`
+
+<<shape>> first said that on the far side of T-A's boundary is "ordinary Java against `kie-api`".
+**Measured false, and it is the most consequential thing `X1` found.** From the agent's own
+loader, `org.kie.api.runtime.KieSession`, `org.kie.api.definition.type.FactType` and
+`org.drools.core.common.ClassAwareObjectStore` all fail to resolve. A `-javaagent` jar lands on
+the system classpath, and in a fat jar Drools sits two loaders *below* it. The agent may hold the
+session only as an `Object`.
+
+So T-A's engine-facing half has two possible shapes, and it is a real fork rather than a
+preference. Both were measured working.
+
+*Fully reflective.* Every Drools name held as a string, reached through `Method`/`Field`.
+Measured: `FactType.getFields()` plus `FactType.get(fact, name)` rendered `{ name=boot-2 age=22 }`
+- exactly what `/facts` needs. **This is `DroolsInternals`'s own discipline again**, over a
+different access mechanism: JDI mirrors there, reflection here, one file of names either way. The
+two transports would share it, which makes the total surface smaller than it looks.
+
+*A typed reader in a child classloader.* The agent builds a `URLClassLoader` over its own reader
+jar *with the target's own loader as parent*, so the reader sees `kie-api` normally and is
+written as ordinary typed Java. Measured: the reader returned `typed getFactCount()=7  first fact
+{ name=boot-2 age=22 }` with no reflection in it at all, and the seam interface between the two
+halves resolved to the **identical class object** on both sides.
+
+plantuml::diagrams/two-transports-agent-classloaders.puml[format=svg]
+
+*The second shape is what makes <<why>>'s claimed opportunity real.* "The agent could reuse the
+local reading code rather than reimplement it" holds only if that code can be typed, and it can
+only be typed inside a loader that sees Drools. Notice the shape it takes: an interface in the
+parent, an implementation in a child `URLClassLoader` built deliberately with the right parent,
+failing loudly when built wrong. **That is exactly `T-11`'s composition test, one level further
+in** - the same construction, the same failure mode, already proved once in this project.
+
+*Recommended:* the typed-reader shape, with the reflective one as the fallback for whatever the
+reader cannot be handed. It costs one extra classloader and buys the code reuse that was T-A's
+argument in the first place.
+
+[#agent-threading]
+=== The threading contract, verified rather than declared
+
+`Q-1` requires the funnel: the session has one user at a time, because `KieSession` is not
+thread-safe and the shell must not become a second concurrent one. Over T-J that requirement is
+*declared* by the connector and unverifiable from the shell - `M20`'s own trap list says so.
+
+An agent cannot *create* a funnel that the service does not have. But it can do two things T-J
+cannot:
+
+* *Verify.* Observe session entry and detect concurrent use, refusing honestly at attach time
+  instead of trusting a declaration.
+* *Join.* Where the service marshals through its own executor, submit to that executor rather
+  than calling the session directly, so the shell's work is serialised by the same mechanism the
+  service's own work is.
+
+That is a real improvement and it should be claimed as exactly that much: T-A can verify a
+contract it cannot create.
+
+[#agent-sequence]
+=== One command, end to end
+
+plantuml::diagrams/two-transports-agent-sequence.puml[format=svg]
+
+Three things in that diagram are the point of the whole transport: there is no park, the refusal
+in read-only mode happens at the mechanism, and the author's value text is evaluated against the
+service's own classes - so `D-29`'s literal-only subset is a T-J limitation, not an SPI one.
+
+[#agent-rules]
+=== What the agent must not do
+
+These are constraints on the artifact, not preferences, and each answers a failure this project
+or this conversation has already identified.
+
+. *Never bundle Drools.* It binds to the service's own.
+. *Never open a non-loopback port by default,* and never any port without an explicit flag.
+. *Never be invisible.* A named thread, a startup line in the service's own log, and a
+  recognisable name in any thread dump. An unexplained thread in somebody's production process is
+  worse than an explained one; "nobody knows about it except us" is the problem, not the feature.
+. *Never outlive the service's own lifecycle,* and never keep a channel open with no client.
+. *Never evaluate an arbitrary expression in read-only mode,* since expression evaluation is
+  code execution and read-only would otherwise be advisory again.
+
+[#security]
+=== Read-only, enforceable at last - and the price
+
+`Q-8` conceded that read-only over JDWP is *honest effort and never a security boundary*, because
+whoever holds the connector can bypass it; `Q-13` conceded production outright for the same
+reason, since an open JDWP port is a code-execution surface whatever the shell does.
+
+With T-A, and *with JDWP closed*, the agent's protocol is the entire surface. Read-only becomes a
+property of the mechanism rather than a client-side policy. `Q-17`'s own JMX pricing identified
+this as "the one difference that could move this epic off local and test environments only" - and
+T-A gets it without the service implementing a single operation.
+
+*The price, stated plainly, because it is the real cost of reopening `Q-16`:* a channel into a
+running rule engine needs authentication and transport security, or it is a worse hole than the
+JDWP port it replaced. That is precisely the security surface `Q-16` declined to own. Whether
+this repository owns it is `X3`, and it is a genuine question, not a formality - the answer
+"loopback only, no authentication, and say so" is defensible for a first version and indefensible
+as a destination.
+
+[#narrowed]
+== T-J - the JDI transport, narrowed on purpose
+
+[#narrowed-stop]
+=== What it stops trying to do
+
+Under this design T-J stops chasing parity with the local engine. It does not grow:
+
+* general expression evaluation for writes - impossible by construction, since the module depends
+  on nothing that could evaluate one, and that is not an accident to be fixed;
+* `runQuery`, `install`, `remove` - none were ever in `M20`'s scope, and none enters it;
+* any further widening of `Capability.WRITES_IMPLEMENTED` beyond what `T-9` measured.
+
+Each of those was previously a gap with an implied obligation to close it. Under a two-transport
+design they are simply *not this transport's job*, and the effort they would have cost is what
+pays for T-A.
+
+[#narrowed-forensic]
+=== Which makes `Q-20` the centrepiece rather than a fallback
+
+If T-J's role is forensic - a service nobody prepared, being looked at because something is wrong
+- then the service is *disproportionately likely* to be quiet or wedged. A transport whose every
+primitive requires the target to be doing work is close to useless in its own primary scenario.
+
+So `Q-20`'s three layers change status:
+
+[cols="1,3,2",options="header"]
+|===
+| Layer | What it does | Status under this design
+
+| `L1`
+| `attach` reads `threadSafe` structurally instead of invoking `isThreadSafe()`, so an idle
+  service is *attachable* rather than refused
+| **Mandatory.** Without it the forensic case cannot even begin.
+
+| `L2`
+| Reads fall back from the park to a frozen structural read, disclosed
+| **Mandatory,** and the transport's main path rather than its exception.
+
+| `L3`
+| Writes stay unavailable while idle
+| **A design statement,** not a limitation to be closed later.
+
+| (new)
+| Rule-base metadata cached at attach time
+| **Mandatory,** and it delivers `D-29`'s deferred `d-park` ideal on the way.
+|===
+
+plantuml::diagrams/two-transports-jdi-sequence.puml[format=svg]
+
+[#narrowed-keeps]
+=== What it keeps
+
+Everything `M20` shipped. Writes at a park in the literal-only subset stay, because they are
+already built, already measured (`T-9`, fifty rounds at a mean hold of 51.02 ms) and genuinely
+useful on a service that *is* working. Narrowing the transport's ambition removes nothing that
+exists.
+
+[#choosing]
+== Choosing between them
+
+plantuml::diagrams/two-transports-decision.puml[format=svg]
+
+The question is never "which transport is better". It is *"did anyone prepare this service"*, and
+the author usually knows the answer before they start typing.
+
+[#obliges]
+== What this obliges
+
+*Modules.* Two new, both depending on `drlshell-spi` alone, neither reachable from
+`drlshell-dist`. `D-25` grows two rows; `D-29`'s `d-nodist` rule is extended verbatim rather
+than restated.
+
+*The SPI.* **No change expected, and that expectation is this design's own test.** `Q-4`'s
+vocabulary was chosen so that a second transport would need nothing new; if T-A turns out to need
+an SPI change for anything other than `SOURCE_OF` and `INSTALL`/`REMOVE` (both already open
+questions rather than settled primitives), then the vocabulary was wrong and that is worth
+knowing early. One piece of existing vocabulary does become dead for T-A - `EngineIdleException`
+has no meaning for a transport that is always there to answer - which is `X4`.
+
+*Stories (`P-1`).* Most of this needs none. `US-42`, `US-43`, `US-55`, `US-56` and `US-57` are all
+written in terms of attachment, capability and the `ask` policy, and none of them names a
+transport. What is genuinely new behaviour, and therefore needs a story before it is built: the
+agent's own startup and handshake as the author experiences it, and any wording that would follow
+from revisiting `Q-13`'s "local and test environments, not production".
+
+*Questions.* `Q-16` is reopened by <<reopens>>. `Q-13` becomes revisitable, and is deliberately
+not revisited here - it depends entirely on `X3`.
+
+[#open]
+== Open questions
+
+[cols="1,4",options="header"]
+|===
+| # | Question
+
+| `X1`
+| *Can the agent reliably capture the live session across the classloader layouts that matter?*
+  **Spring Boot fat jar: measured 2026-09-10, and it passes** (<<agent-measured>>) - the
+  constructor transform fires under `LaunchedClassLoader`, the injected call resolves, and the
+  captured session reads back against the application's own oracle. **Still open for WAR in a
+  servlet container and for OSGi,** the two layouts with the least ordinary delegation and so the
+  likeliest to break the "injected call resolves upward" property this result rests on. Plain
+  `java -jar` is strictly easier than Spring Boot and is not worth a separate run.
+
+| `X2`
+| *Should T-A support `INSTALL`/`REMOVE`* - compiling and installing DRL into somebody's running
+  engine? Mechanically it is no harder than the writes it already does. It is a far larger
+  capability than any of them, and it would need gating well beyond the `ask` policy `US-56`
+  and `US-57` established.
+
+| `X3`
+| *Does this repository own authentication for the agent's channel?* `Q-16` said no security
+  surface is owned here. <<security>> is where that decision actually costs something.
+
+| `X4`
+| *Does anything in the shell assume every attachment can be idle?* `EngineIdleException` and
+  `Outcome.EngineIdle` become unreachable for T-A. Unreachable is fine; *assumed reachable* would
+  not be.
+
+| `X5`
+| *Version skew between an agent and its connector.* They ship as a pair, but a long-lived service
+  may run an agent from a much older release than the shell attaching to it. `Q-7` settled "no
+  handshake, exceptions are the signal" for the shell/connector pair; agent/connector is a third
+  pair and `Q-7`'s reasoning does not automatically transfer, because both halves are this
+  project's own.
+
+| `X6`
+| *Can T-A answer `SOURCE_OF`?* `Q-6` measured DRL sources reachable locally but file-shaped
+  rather than definition-shaped, and an executable-model service may have no DRL at all. In-process
+  the same two routes exist; whether they survive being someone else's deployment is unmeasured.
+|===
+
+[#status]
+== Status
+
+*Proposed.* Nothing here is decided and nothing is built. `X1` - the question that could have sunk
+T-A - is measured and passes on Spring Boot, and corrected this document's own account of what an
+agent can compile against on the way. What remains unmeasured is everything else about T-A; the
+next things worth running are `X1` on a WAR and on OSGi, since both weaken the parent delegation
+the Spring Boot result rests on.

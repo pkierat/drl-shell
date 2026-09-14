@@ -4521,7 +4521,9 @@ as unparked and cached. That property was not built: walking `KieBase`'s interna
 type graph by field rather than by method would have meant the same depth of reverse engineering
 `Q-1`'s own facts probe needed, and nothing measured suggested the metadata path is hot enough to
 earn it. Every primitive is correct and parks safely regardless; the "free" property is named,
-deferred future work, not a silent gap.
+deferred future work, not a silent gap. *Delivered by `M21` (`<<d30,D-30>>`),* which caches these
+four at `JdiEngine` construction rather than walking `KieBase`'s internals - the deferral above
+is no longer outstanding.
 
 *Ids are the target's own object identity; generations are minted locally, not read from it*
 (`d-ids`) - a correction mid-milestone, not the original plan. `ObjectReference.uniqueID()` is
@@ -4599,6 +4601,93 @@ milliseconds, and the preflight park can wait up to five seconds, during which t
 legitimately have disposed X and created a replacement. `JdiAttachment.attach` now reads both
 during the identical preflight park it already ran (no second one) and refuses attachment if they
 disagree, rather than silently trusting a reference that may already be stale.
+
+*Superseded by `M21` (`<<d30,D-30>>`): the preflight no longer parks at all, so the TOCTOU check
+above no longer has a park-derived frame to compare against.* `attach` now suspends the whole
+target once, reads `threadSafe` structurally off `session.ruleSessionConfig.threadSafe`, and
+re-runs the identical heap scan (`instances()`) while every thread is frozen - simpler than the
+mechanism this paragraph describes, since a full suspension leaves no window for the target to
+swap sessions between the two reads at all, where a park only ever held the one thread. The
+motivation stands unchanged: an idle service was previously unattachable outright, because this
+preflight's own park (invoking `isThreadSafe()`) was the one place `attach` could time out.
+
+[#d30]
+=== D-30 A frozen read is the JDI transport's main path for an idle service, not a fallback of last resort
+
+*Built by `M21`'s own nine-task plan (`docs/tasks/M21/idle-reads.adoc`), closing the gap `Q-20`
+found in `D-29`: every primitive parked, so a service that stopped working stopped answering,
+entirely, and `attach`'s own preflight parked too, so an idle service could not even be attached.*
+`docs/epic-g-two-transports.adoc` decided that reading a quiescent target by freezing it and
+walking its object store is not a degraded fallback but this transport's main path, since a
+service being looked at forensically is disproportionately likely to be the quiet one.
+
+*`JdiAttachment.frozen`* (`d-freeze`) is one sibling to `park`, with the identical release
+discipline: `vm.suspend()`, the work, `vm.resume()` in a `finally` that runs on every path
+including a thrown one - a leaked `vm.suspend()` has no diagnostic of its own and freezes the
+target permanently, the same failure shape a leaked `MethodExitRequest` already had, and the same
+reason it gets the same containment. `JdiAttachment.frozenAtQuiescence` layers the one precondition
+a walk of the object store actually needs on top of it - `opCounter == 0`, read structurally, no
+invocation - retrying with a short backoff on a non-quiescent instant, bounded: exhausting the
+wait raises `EngineIdleException` exactly as `Park.run`'s own timeout does. Never measured to
+fire in twenty rounds against a 1 ms-period fixture, but an unbounded retry would be the exact
+hang this design exists to avoid, so it is bounded regardless of what was measured.
+
+*Reads fall back, park then frozen, never the other order* (`d-order`): `JdiEngine.facts`/`fact`
+try the ordinary park first and only freeze on `EngineIdleException`, because a working service
+answers through the shallower `kie-api` coupling (`getObjects()`), and only a target that could
+never offer a park at all needs the deeper one - a walk of `ClassAwareObjectStore`'s own internals
+by field: `session.entryPointsManager -> .defaultEntryPoint -> .objectStore -> .concreteStores`
+(a `CopyOnWriteArrayList`, walked through its own JDK-named `array` field, which can hold `null`s
+between a removal and its own compaction) `-> ` each store's `.identityMap.facts` - a plain
+`IdentityHashMap`, walked through its own JDK-named `table` field, whose *even* slots are the fact
+objects and whose empty slots are `null` (never a legitimate `null` key - `IdentityHashMap` forbids
+one). `WorkingMemoryReader.readAllFields`, already structural and already batched since `M20`,
+needed no change at all; only the reference-gathering half is new. `d-budget` applies at the
+identical point either way: the object store's own `size` field is read first, and a listing that
+would exceed the budget is refused before a single concrete class store is walked.
+
+*No write, and no `pendingActivations`, ever takes the frozen path* (`d-nowrites`) - not a scope
+decision, `Q-1`'s own measurement re-confirmed by `Q-20` on this JDK: `invokeMethod` against a
+fully suspended target still throws, because invocation needs an event-suspended thread and an
+event needs the target to run code. Every write still just parks, and an idle target still
+raises `EngineIdleException` from there, exactly as before this milestone. `JdiEngine`'s own
+dispatch is what makes this true by construction rather than by discipline: the routing switches
+over every `Primitive` with no `default` branch, so a ninth write primitive added without a
+matching case fails the build, by name, rather than silently reaching the frozen path the day
+someone adds one.
+
+*Rule-base metadata is read once, at `JdiEngine` construction, and cached for the attachment's
+whole life* (`d-metadata`) - delivering the `d-park` deferral `D-29` named above. A rule base
+changes only when someone updates it, and this transport never offers a way to, so the cached
+answer cannot go stale by anything this shell does. A target already idle at construction leaves
+the cache empty rather than failing the attachment over it - the identical "declined empty" shape
+every unsupported primitive already answers with. `pendingActivations` is deliberately not
+covered: it is genuinely dynamic, and every step of walking it invokes.
+
+*Nine more names in `DroolsInternals`, all pinned* (`d-names`) - `entryPointsManager`,
+`defaultEntryPoint`, `objectStore`, `concreteStores`, `identityMap`, `facts`, `size`, plus
+`ruleSessionConfig` and `threadSafe` for the preflight's own structural read. The ninth
+(`ruleSessionConfig`, the field that actually holds the `RuleSessionConfiguration` `threadSafe`
+lives on) is one the plan's own count of eight did not list separately - found while building on
+it, not assumed from the design document alone. `IdentityHashMap.table` and
+`CopyOnWriteArrayList.array` are JDK names, not Drools ones, and stay local to the reader rather
+than joining this list, the same treatment `Park`'s own `AtomicInteger.value` hop already got.
+`DroolsInternalsCharacterizationIT` pins all nine the identical way it already pinned
+`endOperation`/`opCounter`/`isThreadSafe` - walking the live chain and asserting each field exists
+on the runtime type it is read from, with the declared type the reader assumes.
+
+*What a frozen read cannot render.* `ValueRendering.renderStructural` renders `null`/`String`/
+primitive fields identically to the parked path's own `render`, and refuses - rather than
+silently misrendering - a field whose value is a genuine object, since only `toString()` could
+answer it and invoking is exactly what a frozen target cannot do. Unmeasured in practice, since
+every fixture and every scenario this milestone proves reads a type with only `String`/primitive
+fields; named here rather than discovered by a future caller.
+
+*Composition of the numbers, reproducible rather than merely recorded* (`T-8`): a frozen read of
+1/20/200/2000 facts, measured inside the build against a generous, environment-tolerant bound - the
+same discipline `ReadStrategyMeasurementIT` already follows for the parked path - and twenty
+frozen reads against a target genuinely busy (a 1 ms period, a 200-fact window), each agreeing
+with `ClassAwareObjectStore.size` and none perturbing the fixture's own self-checked invariant.
 
 == Design Patterns
 
