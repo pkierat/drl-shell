@@ -7,7 +7,9 @@ import java.util.Map;
 
 import com.sun.jdi.Bootstrap;
 import com.sun.jdi.BooleanValue;
+import com.sun.jdi.Field;
 import com.sun.jdi.IncompatibleThreadStateException;
+import com.sun.jdi.IntegerValue;
 import com.sun.jdi.ObjectReference;
 import com.sun.jdi.ReferenceType;
 import com.sun.jdi.ThreadReference;
@@ -230,6 +232,67 @@ public final class JdiAttachment implements AutoCloseable {
     @FunctionalInterface
     interface FrozenWork<T> {
         T run();
+    }
+
+    /** {@code d-quiescent}'s own default bound - the frozen path's own, never shared with park's. */
+    static final Duration DEFAULT_FROZEN_QUIESCENCE_TIMEOUT = Duration.ofSeconds(2);
+
+    private static final Duration FROZEN_RETRY_BACKOFF = Duration.ofMillis(5);
+
+    /**
+     * {@code M21} / {@code d-quiescent} (T-3): {@link #frozen}, plus the one precondition a walk
+     * of the object store actually needs - {@code opCounter == 0}, read structurally, so that no
+     * thread is left mid-operation while the store is walked. On a non-quiescent instant the
+     * suspension is released ({@link #frozen}'s own {@code finally}) and retried after a short
+     * backoff; exhausting {@code waitBound} raises {@link EngineIdleException} exactly as {@link
+     * Park#run}'s own timeout does - a service too busy to offer a consistent frozen view is
+     * reported, never waited on unboundedly.
+     */
+    <T> T frozenAtQuiescence(Duration waitBound, FrozenWork<T> work) {
+        long deadlineNanos = System.nanoTime() + waitBound.toNanos();
+        while (true) {
+            QuiescentAttempt<T> attempt = frozen(() -> attemptAtQuiescence(work));
+            if (attempt.quiescent()) {
+                return attempt.result();
+            }
+            if (System.nanoTime() >= deadlineNanos) {
+                throw new EngineIdleException("no quiescent instant observed within " + waitBound
+                        + " while frozen - the service is too busy for a consistent frozen read");
+            }
+            sleepBriefly(FROZEN_RETRY_BACKOFF);
+        }
+    }
+
+    private <T> QuiescentAttempt<T> attemptAtQuiescence(FrozenWork<T> work) {
+        if (!isGenuinelyQuiescentWhileFrozen()) {
+            return new QuiescentAttempt<>(false, null);
+        }
+        return new QuiescentAttempt<>(true, work.run());
+    }
+
+    /**
+     * {@code opCounter} read structurally, the identical field {@link Park#isGenuinelyQuiescent}
+     * reads at a matching event - independently here, since a frozen read has no event to read it
+     * at, only a wall-clock instant. {@code 0} means no thread is inside a bracketed session
+     * operation; the store cannot change while every thread in the target is suspended, so this
+     * one read is the whole precondition.
+     */
+    private boolean isGenuinelyQuiescentWhileFrozen() {
+        Field opCounterField = sessionType.fieldByName(DroolsInternals.OP_COUNTER_FIELD);
+        ObjectReference atomicInteger = (ObjectReference) sessionInstance.getValue(opCounterField);
+        Field valueField = atomicInteger.referenceType().fieldByName("value");
+        return ((IntegerValue) atomicInteger.getValue(valueField)).value() == 0;
+    }
+
+    private record QuiescentAttempt<T>(boolean quiescent, T result) {}
+
+    private static void sleepBriefly(Duration duration) {
+        try {
+            Thread.sleep(duration.toMillis());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new EngineIdleException("interrupted while waiting for a quiescent instant while frozen");
+        }
     }
 
     /**
