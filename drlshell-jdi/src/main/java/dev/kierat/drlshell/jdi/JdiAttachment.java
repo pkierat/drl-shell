@@ -2,6 +2,7 @@ package dev.kierat.drlshell.jdi;
 
 import java.io.IOException;
 import java.time.Duration;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.List;
 import java.util.Map;
 
@@ -19,6 +20,7 @@ import com.sun.jdi.connect.IllegalConnectorArgumentsException;
 
 import org.jspecify.annotations.Nullable;
 
+import dev.kierat.drlshell.spi.EngineCancelledException;
 import dev.kierat.drlshell.spi.EngineIdleException;
 import dev.kierat.drlshell.spi.EngineUnavailableException;
 
@@ -40,6 +42,24 @@ public final class JdiAttachment implements AutoCloseable {
     public static final Duration DEFAULT_PARK_TIMEOUT = Duration.ofMillis(2000);
 
     /**
+     * The bound for a read that has somewhere to go when the park fails - {@code d-order}'s own
+     * park-then-frozen fallback ({@code JdiEngine.facts}/{@code fact}/{@code globals}).
+     *
+     * <p><b>Why it is not {@link #DEFAULT_PARK_TIMEOUT}.</b> For those reads the park's timeout is
+     * not an answer, it is a detour: against an idle service the whole bound elapses before the
+     * frozen read that was always going to succeed even starts, so every read of a stopped service
+     * costs two seconds of nothing. A working service offers a park in 6.8-7.8 ms ({@code Q-1}),
+     * so this is two orders of magnitude of headroom over the case it is protecting - and the
+     * service that misses it is, by construction, one a frozen read serves better anyway
+     * ({@code Q-20}: a frozen read is <em>more</em> consistent than the park it falls back from,
+     * measured safe against a busy target over twenty reads with no invariant violation).
+     *
+     * <p>Every primitive with no fallback - every write, and {@code pendingActivations} - keeps
+     * {@link #DEFAULT_PARK_TIMEOUT}, because there the timeout genuinely is the answer.
+     */
+    public static final Duration FALLBACK_PARK_TIMEOUT = Duration.ofMillis(250);
+
+    /**
      * {@code d-ids}' own generation source - measured, not assumed: {@code
      * ObjectReference.uniqueID()} is unique only <em>within</em> one target VM, not across
      * separate VM instances, so two independent fixture processes minted the identical session
@@ -57,12 +77,20 @@ public final class JdiAttachment implements AutoCloseable {
     private final Park park;
     private final long generation;
 
+    /**
+     * Shared with this attachment's own {@link Park}, which is built before the attachment exists
+     * and so cannot read it back off one - see {@link #requestCancellation()} for why the flag is
+     * explicit rather than {@code Thread.interrupt()}.
+     */
+    private final AtomicBoolean cancellationRequested;
+
     private JdiAttachment(VirtualMachine vm, ReferenceType sessionType, ObjectReference sessionInstance,
-            Park park) {
+            Park park, AtomicBoolean cancellationRequested) {
         this.vm = vm;
         this.sessionType = sessionType;
         this.sessionInstance = sessionInstance;
         this.park = park;
+        this.cancellationRequested = cancellationRequested;
         this.generation = NEXT_GENERATION.getAndIncrement();
     }
 
@@ -109,7 +137,8 @@ public final class JdiAttachment implements AutoCloseable {
                         + " instance, found " + instances.size());
             }
             ObjectReference sessionInstance = instances.get(0);
-            Park park = new Park(vm, sessionType, sessionInstance);
+            AtomicBoolean cancellationRequested = new AtomicBoolean();
+            Park park = new Park(vm, sessionType, sessionInstance, cancellationRequested::get);
 
             PreflightCheck preflight = runPreflightFrozen(vm, sessionType, sessionInstance);
             if (!preflight.threadSafe()) {
@@ -133,7 +162,7 @@ public final class JdiAttachment implements AutoCloseable {
                                 + "to pick up whichever is current");
             }
 
-            return new AttachOutcome.Attached(new JdiAttachment(vm, sessionType, sessionInstance, park));
+            return new AttachOutcome.Attached(new JdiAttachment(vm, sessionType, sessionInstance, park, cancellationRequested));
         } catch (VMDisconnectedException e) {
             return new AttachOutcome.Refused("the target disconnected during preflight: " + e.getMessage());
         }
@@ -190,6 +219,10 @@ public final class JdiAttachment implements AutoCloseable {
      * rather than a raw JDI type crossing this module's own boundary.
      */
     <T> T park(Duration waitBound, Park.ParkedWork<T> work) {
+        // Cleared once per command, here, so a cancellation nobody consumed cannot kill the next
+        // command instead of the one it was aimed at. Every read reaches this before it can reach
+        // frozenAtQuiescence (d-order), so one clear per command covers both paths.
+        cancellationRequested.set(false);
         try {
             return park.run(waitBound, work);
         } catch (VMDisconnectedException e) {
@@ -199,6 +232,22 @@ public final class JdiAttachment implements AutoCloseable {
 
     <T> T park(Park.ParkedWork<T> work) {
         return park(DEFAULT_PARK_TIMEOUT, work);
+    }
+
+    /**
+     * Asks whatever wait is in progress on this attachment to give up, from another thread -
+     * a Ctrl-C handler, typically, which never runs on the thread doing the waiting.
+     *
+     * <p><b>Why this exists rather than {@code Thread.interrupt()}.</b> Measured, and both halves
+     * are pinned by {@code CancellationIT}: {@code EventQueue.remove} does not throw {@link
+     * InterruptedException} when the waiting thread's flag is already set, and JDI silently
+     * <em>clears</em> that flag on any call that round-trips to the target. Interruption is
+     * simply not a cancellation mechanism on this transport, so the transport owns an explicit
+     * one. The flag is consumed by the next {@link #park}, so a cancellation that arrives with
+     * nothing waiting is discarded rather than saved up for a later command.
+     */
+    public void requestCancellation() {
+        cancellationRequested.set(true);
     }
 
     /**
@@ -250,6 +299,13 @@ public final class JdiAttachment implements AutoCloseable {
     <T> T frozenAtQuiescence(Duration waitBound, FrozenWork<T> work) {
         long deadlineNanos = System.nanoTime() + waitBound.toNanos();
         while (true) {
+            // Checked before suspending, not only between retries: a read reached here after its
+            // own park was cancelled must not go on to stop the world anyway. Deliberately not
+            // cleared here - park() is what clears, once per command, so a cancellation arriving
+            // during the park-to-frozen handover in JdiEngine.facts is still honoured.
+            if (cancellationRequested.get()) {
+                throw new EngineCancelledException("the wait for a quiescent instant while frozen was cancelled");
+            }
             QuiescentAttempt<T> attempt = frozen(() -> attemptAtQuiescence(work));
             if (attempt.quiescent()) {
                 return attempt.result();
@@ -285,12 +341,17 @@ public final class JdiAttachment implements AutoCloseable {
 
     private record QuiescentAttempt<T>(boolean quiescent, T result) {}
 
+    /**
+     * A cancellation, never {@link EngineIdleException} - the same distinction {@link
+     * Park#waitForEvents} draws, for the same reason: this retry loop is already <em>inside</em>
+     * {@code d-order}'s fallback, and answering "idle" here would leave a cancelled read
+     * retrying suspensions of the target it was asked to stop bothering.
+     */
     private static void sleepBriefly(Duration duration) {
         try {
             Thread.sleep(duration.toMillis());
         } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new EngineIdleException("interrupted while waiting for a quiescent instant while frozen");
+            throw new EngineCancelledException("the wait for a quiescent instant while frozen was cancelled");
         }
     }
 

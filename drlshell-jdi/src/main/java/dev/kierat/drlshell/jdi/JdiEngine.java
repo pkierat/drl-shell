@@ -129,7 +129,7 @@ public final class JdiEngine implements Engine {
         // service answers through the shallower kie-api coupling, and only a target that could
         // not offer a park at all falls all the way to a walk of drools-core's own object store.
         try {
-            return attachment.park(thread -> readFacts(thread, typeName));
+            return attachment.park(JdiAttachment.FALLBACK_PARK_TIMEOUT, thread -> readFacts(thread, typeName));
         } catch (EngineIdleException e) {
             return attachment.frozenAtQuiescence(() -> readFactsFrozen(typeName));
         }
@@ -149,7 +149,8 @@ public final class JdiEngine implements Engine {
             return Optional.empty();
         }
         try {
-            return attachment.park(thread -> readOneFact(thread, uniqueId.getAsLong()));
+            return attachment.park(JdiAttachment.FALLBACK_PARK_TIMEOUT,
+                    thread -> readOneFact(thread, uniqueId.getAsLong()));
         } catch (EngineIdleException e) {
             return attachment.frozenAtQuiescence(() -> readOneFactFrozen(uniqueId.getAsLong()));
         }
@@ -177,7 +178,7 @@ public final class JdiEngine implements Engine {
         // d-order's, deliberately: park first, fall back second, so a service too idle to offer
         // a park still answers from the snapshot rather than failing outright.
         try {
-            return attachment.park(this::readGlobals);
+            return attachment.park(JdiAttachment.FALLBACK_PARK_TIMEOUT, this::readGlobals);
         } catch (EngineIdleException e) {
             return metadataCache.globals();
         }

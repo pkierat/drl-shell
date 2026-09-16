@@ -1,0 +1,197 @@
+= M23: waiting for a service that is not doing anything yet
+:icons: font
+:source-highlighter: rouge
+
+Epic G, and `Q-22`. `M20` built the JDI machinery, `M21` made it answer about a service that has
+*stopped* working. This milestone is about the case neither covered: a service that is *between*
+pieces of work, where the author is about to make it do something and wants the shell watching
+when it does.
+
+*What this milestone builds so far:* the transport corrections the measurement obliged - a
+cancellation vocabulary, a park that cannot leave the target suspended, and a read path that stops
+spending two seconds discovering what it already knows. *What it does not build yet:* the
+interactive indefinite wait, `--wait`, or the before/after actions - each needs a story, and
+`Q-22` is where the design for them lives.
+
+[#p1]
+== Why the shipped part needs no story (`P-1`)
+
+The `M20`/`M21`/`M22` argument, applied a fourth time. Every line changed so far is in
+`drlshell-jdi` or is a `catch` clause in `Shell.execute` for an exception nothing in the
+shipped shell can yet throw. `drlshell-dist` depends on neither the JDI module nor anything
+new, `ServiceLoader` finds nothing it did not find before, and a shell built from this milestone
+behaves byte for byte as `M21`'s did.
+
+*The gate, stated so it is not left to memory:* **the moment a task makes a wait in the shipped
+shell behave differently - waiting longer, waiting forever, being interruptible, or accepting a
+`--wait` - stop and write the story.** That is user-visible behaviour on the one axis this
+milestone is about, and `P-1` binds it.
+
+== T-1 (done) What each way of waiting costs the service it is waiting on
+
+`ArmedRequestCostMeasurementIT`. The hypothesis under test was that holding a park's own
+`MethodExitRequest` armed - which is what "wait indefinitely" means today - is a throughput
+incident on somebody's running service. It is, and the measurement also found the cheaper trigger
+and two defects.
+
+Same fixture (`FixtureService`), same JDK 21 / Drools 10.2.0, over a real socket, five-second
+samples, throughput read from the fixture's own `unitsCompleted` counter structurally so the
+measurement perturbs nothing it measures. Every condition ran with zero invariant violations.
+
+.At ~196 units/s - an ordinary service's rate, and the case that decides the design
+[cols="3,1,1,2",options="header"]
+|===
+| Condition | units/s | vs base | events drained
+
+| attached, nothing armed | 195.6 | 100% | -
+| `MethodExitRequest` armed and drained (today's park) | 94.4 | *48%* | 23,138 (47 per unit)
+| `BreakpointRequest` at the same instant, instance-filtered | 183.7 | *94%* | 2,748 (2.9 per unit)
+| nothing armed, `opCounter` polled structurally every 5 ms | 195.6 | *100%* | -
+|===
+
+.At ~1.1 M units/s - a benchmark's rate, included because it is what made the first reading wrong
+[cols="3,1,1",options="header"]
+|===
+| Condition | units/s | vs base
+
+| attached, nothing armed | 1,127,392 | 100%
+| `MethodExitRequest` armed and drained | 44,536 | 3.9%
+| `BreakpointRequest` at the same instant | 47,968 | 4.3%
+| nothing armed, `opCounter` polled | 1,108,880 | 98.4%
+|===
+
+*Read the second table alone and the breakpoint looks worthless.* It is not: at a saturated event
+rate both mechanisms queue behind the same wire, so they converge, and the difference that matters
+is invisible. The first table is the one to design from, and there the breakpoint keeps *94%* of
+the service's throughput where the method-exit request keeps *48%*.
+
+*Why, and it is not subtle.* A `MethodExitRequest` can only be filtered *by class*, so it fires on
+every method exit of `StatefulKnowledgeSessionImpl` - `getRuleSessionConfiguration` (3,618),
+`getNodeMemory` (1,552), `insert`, `delete`, `isAlive`, `checkAlive`, `startOperation` (1,385
+each) - and `Park` throws all of them away in code after the VM has already paid for them.
+`endOperation`, the only one it wants, is *1,350 of 23,138 events: 5.8%*. A `BreakpointRequest` at
+`endOperation`'s own last line location fires only there, and can carry an *instance* filter a
+method-exit request cannot express, so a target holding several sessions costs nothing for the
+ones this attachment is not attached to.
+
+*The instant is the same one.* `endOperation`'s last line location is past the `opCounter`
+decrement, so quiescence reads there exactly as it does at method exit - the park's own
+`isGenuinelyQuiescent` is unchanged by the switch.
+
+*Structural polling is free, and is a presence detector rather than an event catcher.* At ~196
+units/s it saw the counter non-zero 6 times in 951 polls; at ~1.1 M units/s, 479 in 970. So it
+reliably answers "is this service alive and working?" and does not reliably catch any *particular*
+operation. That is the right shape for deciding when to arm, and the wrong shape for a trigger.
+
+== T-2 (done) A park that times out must leave nothing suspended
+
+`ParkTimeoutSuspensionIT`, and it is a defect in shipped code, found by `T-1` rather than reasoned:
+the condition measured immediately after an armed wait read *zero* units of work.
+
+`Park.run` disables its request in a `finally`, which its own class Javadoc promises - but
+**"disabled" is not "nothing is still suspended"**. Between the wait loop's last
+`EventQueue.remove` returning and `disable()` taking effect, the target can raise one more event;
+with `SUSPEND_EVENT_THREAD` that suspends the service's own thread and lands in a queue this park
+is about to stop reading. Nothing ever resumes it. **The service stops - silently, permanently,
+with no diagnostic on either side.**
+
+Reproduced at *60 timed-out parks against a busy fixture, after which it completed 0 units of work
+in a full second*. The timeout path is where it bites, because it is the only path that stops
+reading the queue while the request is still armed, and a busy target is what reproduces it, since
+a quiet one raises nothing to abandon.
+
+*Fixed* by `Park.disableAndReleaseAbandonedEvents`: disable first, then drain the queue to empty,
+resuming every set found. It costs the shell and never the service - every set the wait loop
+pulled was already resumed by its own `finally` before this runs - which is what lets the probe be
+generous enough (25 ms) to cover a real network hop rather than only a loopback one.
+
+*This raises the price of today's 2000 ms bound rather than only of an indefinite one:* the
+failure needs a busy service and a timeout, and `T-1` shows a busy enough service saturates the
+event channel, which is exactly how a park times out against one.
+
+== T-3 (done) Cancelling a wait is not discovering that the service is idle
+
+`CancellationIT`. `Park.waitForEvents` turned `InterruptedException` into `EngineIdleException` -
+the one exception `JdiEngine.facts`/`fact` treat as permission to fall through to a *frozen* read,
+which calls `vm.suspend()`. So the keystroke meaning "stop bothering the service" would have
+stop-the-worlded it, and then answered with facts as though nothing had happened. Latent, because
+nothing interrupts the shell's thread today; live the moment `Q-22`'s first proposal ships, which
+is why it is closed before anything can reach it.
+
+`EngineCancelledException` joins the SPI as a fourth failure - deliberately not one of `Q-5`'s
+three, because it is not something the engine did at all - and `Shell.execute` maps it.
+
+*Two things measured on the way, and together they change the mechanism.*
+
+. **`EventQueue.remove` does not throw `InterruptedException` when the calling thread's interrupt
+  flag is already set.** A park with the flag set served out its whole 5 s bound and then reported
+  the service idle.
+. **JDI silently *clears* the calling thread's interrupt flag** on any call that round-trips to
+  the target (`allThreads()`, `getValue()`), while a call answered from its own caches leaves it
+  alone - which is what makes it so easy to miss. Its packet layer waits for a reply and swallows
+  the `InterruptedException`.
+
+*So thread interruption is not a cancellation mechanism on this transport, however standard it is
+everywhere else.* `JdiAttachment.requestCancellation()` is an explicit flag instead, set from
+another thread (where a Ctrl-C handler actually runs), checked by the wait every 25 ms, and
+consumed by the next `park` so a cancellation nobody was waiting for cannot kill the following
+command. `jdiSilentlyClearsTheCallingThreadsInterruptFlag` pins the finding, because nothing else
+in this project would notice if a future JDK changed it.
+
+== T-4 (done) A read's park stops spending two seconds discovering what it already knows
+
+`JdiAttachment.FALLBACK_PARK_TIMEOUT` (250 ms) for the three reads that have somewhere to go when
+the park fails - `facts`, `fact`, `globals`, `d-order`'s own park-then-frozen fallback. For those,
+the park's timeout was never an answer, only a detour: against an idle service the whole 2000 ms
+elapsed before the frozen read that was always going to succeed even started.
+
+A working service offers a park in 6.8-7.8 ms (`Q-1`), so 250 ms is two orders of magnitude of
+headroom over the case it protects - and the service that misses it is, by construction, one a
+frozen read serves better anyway (`Q-20`: a frozen read is *more* consistent than the park it
+falls back from, measured safe against a busy target over twenty reads).
+
+Every primitive with no fallback - every write, and `pendingActivations` - keeps
+`DEFAULT_PARK_TIMEOUT`, because there the timeout genuinely is the answer.
+
+== T-5 (deferred, and the reason is worth keeping) A measurement helper that throttles what it measures
+
+`FrozenReadMeasurementIT.awaitFactCount` waits for a busy fixture's window to fill by *parking in
+a loop* - which, per `T-1`, costs that fixture around half its throughput. The helper is
+throttling the very thing it is waiting for, and it failed under load in a full-module run while
+passing in isolation, the classic shape. Reading `objectStore.size` structurally instead costs one
+round trip, no park, and nothing owed by the target.
+
+*It is not in this milestone, because making it correct in isolation is not possible.* Removing
+the park also removes an **accidental stabiliser**: the parked loop held the fixture nearly still,
+so the twenty frozen reads that follow all observed the same settled count, and the test's
+assertion of *exactly* `windowSize` held. Unthrottled, the fixture oscillates through
+`windowSize + 1` on every unit of work - it inserts and evicts as two separate session operations
+- and the assertion fails at round 1. The right companion change is to assert `windowSize` *or one
+past it*, which is a separate, already-written correction to this test; this one lands on top of
+that, not before it.
+
+*The finding stands either way, and generalises:* a measurement that parks in a loop is measuring
+a target it has itself slowed down. `ReadStrategyMeasurementIT`'s own copy of the helper is a
+different case and is left alone - its fixture is deliberately quiescent by the time it runs.
+
+== Not built, and each needs a story
+
+`Q-22` carries the design and the argument for all three.
+
+* *The interactive indefinite wait,* and `InteractiveDriver`'s Ctrl-C reaching
+  `requestCancellation()` through the SPI - today `Shell.haltFiring()` is a no-op for an attached
+  session, so Ctrl-C reaches nothing at all.
+* *`--wait <duration|forever>` and `/set wait`,* and the ambient deadline that carries it to a
+  connector without putting a timeout parameter on every `Engine` signature.
+* *Before/after actions on an operation* - the await/resume SPI pair, the held-park mode
+  `JdiAttachment` needs so several commands can run inside one suspension, and the hold budget
+  that keeps a human's typing speed off a production thread.
+
+== Definition of done, for the part that shipped
+
+* `mvn clean verify` green across all six modules, with this milestone's changes alone in the
+  tree - proved by setting every other uncommitted change aside and building. *Done* - 2026-09-16.
+* A shell built from this milestone behaves byte for byte as `M21`'s: `drlshell-dist` gains
+  no dependency, and no shipped command can reach `EngineCancelledException`. *Done.*
+* Every new finding is pinned by a test that fails by name if the JDK or Drools changes it -
+  `ParkTimeoutSuspensionIT`, `CancellationIT`, `ArmedRequestCostMeasurementIT`. *Done.*

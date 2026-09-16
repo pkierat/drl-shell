@@ -1,6 +1,7 @@
 package dev.kierat.drlshell.jdi;
 
 import java.time.Duration;
+import java.util.function.BooleanSupplier;
 
 import com.sun.jdi.Field;
 import com.sun.jdi.IntegerValue;
@@ -16,6 +17,7 @@ import com.sun.jdi.request.EventRequest;
 import com.sun.jdi.request.EventRequestManager;
 import com.sun.jdi.request.MethodExitRequest;
 
+import dev.kierat.drlshell.spi.EngineCancelledException;
 import dev.kierat.drlshell.spi.EngineIdleException;
 
 /**
@@ -57,14 +59,32 @@ import dev.kierat.drlshell.spi.EngineIdleException;
  */
 final class Park {
 
+    /**
+     * How long to wait for an event already in flight when the wait ends - long enough to cover
+     * a real network hop, not merely a loopback one. Paid by the shell, not by the service; see
+     * {@link #disableAndReleaseAbandonedEvents()}.
+     */
+    private static final Duration DRAIN_PROBE = Duration.ofMillis(25);
+
+    /**
+     * How often a wait looks at the cancellation flag - the upper bound on how long a Ctrl-C
+     * takes to be noticed. Short, because it is user-visible latency and costs nothing: each
+     * slice that finds no event is a local timed wait on JDI's own queue, never a round trip.
+     * It must also stay comfortably inside {@link JdiAttachment#FALLBACK_PARK_TIMEOUT}, or a
+     * cancellation aimed at a read would arrive after that read's park had already given up.
+     */
+    private static final Duration CANCELLATION_CHECK = Duration.ofMillis(25);
+
     private final VirtualMachine vm;
     private final MethodExitRequest request;
     private final ObjectReference sessionInstance;
     private final Field opCounterField;
+    private final BooleanSupplier cancelled;
 
-    Park(VirtualMachine vm, ReferenceType sessionType, ObjectReference sessionInstance) {
+    Park(VirtualMachine vm, ReferenceType sessionType, ObjectReference sessionInstance, BooleanSupplier cancelled) {
         this.vm = vm;
         this.sessionInstance = sessionInstance;
+        this.cancelled = cancelled;
         EventRequestManager eventRequestManager = vm.eventRequestManager();
         this.request = eventRequestManager.createMethodExitRequest();
         this.request.addClassFilter(sessionType);
@@ -83,7 +103,46 @@ final class Park {
         try {
             return waitAndRun(waitBound, work);
         } finally {
-            request.disable();
+            disableAndReleaseAbandonedEvents();
+        }
+    }
+
+    /**
+     * <b>Disabling the request is not enough: "disabled" is not "nothing is still suspended".</b>
+     * Between the wait loop's last {@link EventQueue#remove(long)} returning and {@code disable()}
+     * taking effect in the target, one more {@code endOperation} exit can be raised. With {@code
+     * SUSPEND_EVENT_THREAD} that event suspends the service's own thread and lands in a queue
+     * this park is about to stop reading - so the suspension is never released and <b>the service
+     * stops, permanently, with no diagnostic on either side.</b> Measured, not reasoned:
+     * {@code ParkTimeoutSuspensionIT} pins it, and {@code ArmedRequestCostMeasurementIT} is what
+     * found it, by measuring zero units of work in the condition following an armed wait.
+     *
+     * <p>The timeout path is where it bites, because that is the only path that stops reading the
+     * queue while the request is still armed - and a busy target is what reproduces it, since a
+     * quiet one raises nothing to abandon.
+     *
+     * <p><b>This costs the shell, never the service.</b> Every set the wait loop pulled was
+     * already resumed by its own {@code finally} before this runs, so the drain below extends
+     * only this shell's own command latency, never the hold on the target's thread - which is why
+     * {@link #DRAIN_PROBE} can be generous enough to cover socket latency to a real host rather
+     * than only to {@code 127.0.0.1}. Once {@code disable()} has returned, the agent generates no
+     * further events, so a probe that comes back empty means the queue is genuinely drained.
+     */
+    private void disableAndReleaseAbandonedEvents() {
+        request.disable();
+        EventQueue queue = vm.eventQueue();
+        while (true) {
+            EventSet abandoned;
+            try {
+                abandoned = queue.remove(DRAIN_PROBE.toMillis());
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+            if (abandoned == null) {
+                return;
+            }
+            abandoned.resume();
         }
     }
 
@@ -91,12 +150,26 @@ final class Park {
         EventQueue queue = vm.eventQueue();
         long deadlineNanos = System.nanoTime() + waitBound.toNanos();
         while (true) {
+            // An explicit flag, never Thread.interrupt(). Two things were measured on the way to
+            // that (CancellationIT pins both). EventQueue.remove does not throw
+            // InterruptedException when the calling thread's flag is already set - a park with
+            // the flag set served out its whole 5 s bound and then reported the service idle. And
+            // JDI *silently clears* the flag on any call that round-trips to the target
+            // (allThreads(), getValue()), so a flag set before a park is usually gone by the time
+            // the wait begins. Thread interruption is therefore not a cancellation mechanism for
+            // anything reached through JDI, however standard it is everywhere else.
+            if (cancelled.getAsBoolean()) {
+                throw new EngineCancelledException("the wait for a quiescent instant was cancelled");
+            }
             long remainingMillis = Duration.ofNanos(deadlineNanos - System.nanoTime()).toMillis();
             if (remainingMillis <= 0) {
                 throw new EngineIdleException(
                         "no quiescent instant observed within " + waitBound + " - the service looks idle");
             }
-            EventSet events = waitForEvents(queue, remainingMillis);
+            // Sliced, so the check above runs regularly rather than once per whole bound: a
+            // single remove() for all the time remaining would leave a cancellation unnoticed
+            // until the wait it was meant to cut short had elapsed anyway.
+            EventSet events = waitForEvents(queue, Math.min(remainingMillis, CANCELLATION_CHECK.toMillis()));
             if (events == null) {
                 continue;
             }
@@ -137,12 +210,19 @@ final class Park {
         return work.run(thread);
     }
 
+    /**
+     * The {@link InterruptedException} branch is kept even though this JDK's own {@code
+     * EventQueue} was measured never to take it with a pre-set flag - a queue implementation that
+     * does throw must land on the same answer as the flag check in {@link #waitAndRun}, not on
+     * the opposite one. It is a cancellation either way, never {@link EngineIdleException}: the
+     * two are opposite claims, and {@code JdiEngine.facts} treats only the latter as permission
+     * to suspend the whole target ({@code d-order}).
+     */
     private static EventSet waitForEvents(EventQueue queue, long timeoutMillis) {
         try {
             return queue.remove(timeoutMillis);
         } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new EngineIdleException("interrupted while waiting for a quiescent instant");
+            throw new EngineCancelledException("the wait for a quiescent instant was cancelled");
         }
     }
 

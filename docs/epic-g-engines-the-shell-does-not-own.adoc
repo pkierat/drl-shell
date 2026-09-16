@@ -1548,6 +1548,158 @@ remains unmeasured, and `X1` itself is still open for a WAR and for OSGi.
 
 *Status:* Proposed.
 
+[#q22]
+=== Q-22 What should the shell do while the service has not done anything yet?
+
+Raised 2026-09-15, from use rather than from design: *throwing an error after two seconds of
+waiting makes little sense given what JDI is for.* A debugger's normal posture is to wait as long
+as the person watching wants to wait. `<<q10>>`'s bound made the failure honest, and `<<q20>>`
+made an idle service readable anyway - but neither addressed the case that is neither working nor
+stopped: a service **between** pieces of work, where the author is about to trigger something
+through a REST call or a UI and wants the shell watching when it lands.
+
+*Three proposals, which turn out to be one mechanism.*
+
+. *Interactively, wait indefinitely and let the author interrupt.*
+. *In a script, take the bound as an option* - `--wait <duration>` with a reasonable default,
+  probably available interactively too - long enough for the author to go and trigger something.
+. *Let the author attach actions before and after a kind of operation* - a conditional breakpoint
+  on `startOperation`/`endOperation` filtered by `InternalOperationType`. The shell arms it and
+  blocks; the author triggers their API or UI; the shell runs the actions and shows the result.
+  "Before firing, check this state or insert this fact; after firing, query for the facts I
+  expect."
+
+*Why it matters, and why 3 subsumes 1.* "Wait indefinitely for a park" *is* "block until the
+service does something, then act" - the degenerate case of 3, with the trigger being any operation
+and the action list being the one command that was typed. Designing 3 properly yields 1 for free;
+designing them separately builds two waiting mechanisms.
+
+[#q22-measured]
+==== Measured, 2026-09-15, and it found two defects as well as the answer
+
+`ArmedRequestCostMeasurementIT` (`M23`'s own `T-1`), in the build rather than as a scratch probe -
+so the numbers below are reproducible by running one test. Full tables in
+`docs/tasks/M23/waiting-for-a-service.adoc`; the shape of the answer:
+
+.At ~196 units/s, the rate an ordinary service runs at
+[cols="3,1,1,2",options="header"]
+|===
+| Waiting this way | units/s | vs base | events drained
+
+| not at all (attached, nothing armed) | 195.6 | 100% | -
+| `MethodExitRequest` armed and drained - *today's park* | 94.4 | *48%* | 23,138 (47 per unit)
+| `BreakpointRequest` at the same instant, instance-filtered | 183.7 | *94%* | 2,748 (2.9 per unit)
+| `opCounter` polled structurally, nothing armed | 195.6 | *100%* | -
+|===
+
+*So "wait indefinitely" as the code stands today would halve a live service's throughput for as
+long as the author stared at the prompt.* That is the finding that shapes everything else: the fix
+is to change the trigger, not to raise the bound.
+
+*The trigger is cheap when it is filtered properly.* A `MethodExitRequest` can only be filtered by
+*class*, so it fires on every method exit of `StatefulKnowledgeSessionImpl` and `Park` discards
+94% of them in code after the VM has paid for them - `endOperation` is *5.8%* of what arrives. A
+breakpoint at `endOperation`'s own last line location fires only there, past the `opCounter`
+decrement so quiescence reads identically, and carries an *instance* filter a method-exit request
+cannot express.
+
+*Measure at the wrong rate and this is invisible.* Against a fixture running flat out (~1.1 M
+units/s) both mechanisms sit at ~4% of baseline, because both queue behind the same saturated
+event channel. The first reading of this measurement was taken there and concluded the breakpoint
+was worthless. It is not; the saturated case simply cannot see the difference.
+
+*Structural polling is free and is a presence detector, not an event catcher.* It costs the target
+nothing measurable and answers "alive and working?" reliably; it catches no *particular* operation
+(6 detections in 951 polls at ~196 units/s). Right for deciding when to arm, wrong as a trigger.
+
+*Two defects in shipped code, both found by the measurement rather than reasoned, both now fixed
+and pinned.*
+
+* **A park that times out could suspend the target permanently.** `Park` disables its request in a
+  `finally`, but disabling does not resume what the request has already suspended: an event raised
+  in the window before `disable()` takes effect leaves the service's own thread suspended with
+  nobody left reading the queue. Reproduced at 60 timed-out parks, after which the fixture
+  completed *0* units of work in a full second. It needs a busy service and a timeout - which is
+  precisely how a busy service fails, since saturating the event channel is what makes a park time
+  out against one.
+* **A cancellation was reported as idleness,** which under `<<q20>>`'s own `d-order` is permission
+  to `vm.suspend()` the whole target. A Ctrl-C would have stop-the-worlded the service it was
+  asking the shell to stop bothering, then answered as though nothing had happened.
+
+*And thread interruption does not work on this transport at all.* Two measurements, together
+decisive: `EventQueue.remove` does not throw `InterruptedException` when the waiting thread's flag
+is already set (a park with the flag set served out its whole 5 s bound, then reported the service
+idle), and **JDI silently clears the flag** on any call that round-trips to the target, while
+leaving it alone on calls answered from its own caches. Cancellation has to be an explicit flag
+the transport owns - `JdiAttachment.requestCancellation()` - and `Q-1`'s standing lesson about
+this transport gains a sibling: the ordinary Java reflex is not merely expensive here, it silently
+does nothing.
+
+[#q22-proposal]
+==== Proposed, 2026-09-15: four layers, and the SPI grows one pair
+
+*`L0` - the transport corrections, which need no story and have shipped* (`M23`, `T-2`-`T-5`):
+`EngineCancelledException`; a park that cannot leave the target suspended; a 250 ms
+`FALLBACK_PARK_TIMEOUT` for the three reads that fall through to a frozen read, so reading an idle
+service stops costing two seconds of nothing.
+
+*`L1` - the park's trigger becomes a `BreakpointRequest`.* Same instant, same quiescence check,
+8.4x fewer events, 94% of the service's throughput retained instead of 48%. It pays for itself at
+today's 2000 ms bound and is the precondition for any longer one. One more Drools-internal fact
+joins `DroolsInternals`' own contract - that `endOperation` carries line information at all -
+which `DroolsInternalsCharacterizationIT` must pin the way it pins the names.
+
+*`L2` - the wait becomes poll-then-arm, and unbounded interactively.* Poll `opCounter`
+structurally (free) until the service shows signs of life, then arm the breakpoint to catch the
+real quiescent instant. On an idle service an indefinite interactive wait then costs the service
+*nothing at all* until the moment the author triggers something - which is exactly the posture
+proposal 1 asks for. Ctrl-C reaches `requestCancellation()`; `Shell.haltFiring()` being a no-op
+for an attached session is what has to change, and it is behaviour, so it needs the story.
+
+*`L3` - `--wait <duration|forever>` and `/set wait`,* mirroring the standing-policy-plus-per-command-escape
+shape `ask`/`--force` already has (`D-28`). The obstacle is that `Engine` has no timeout parameter
+on any primitive and should not grow one - most connectors have no park concept, and it would touch
+every signature. **An ambient deadline** set by the shell around dispatch and consulted by a
+connector that cares keeps the signatures unchanged and the feature opt-in per transport (Java 21
+here, so a `ThreadLocal`, not a `ScopedValue`).
+
+*`L4` - before/after actions.* *Decided 2026-09-15:* **the SPI gains an await/resume pair and the
+shell owns the action list.** A connector cannot own the list - it is made of shell commands, and
+`drlshell-jdi` depends on nothing that knows what a command is - and the shell cannot own the
+trigger, which is transport-specific. So: `await(trigger, bound)` blocks and returns with the
+target *still suspended*; the shell runs its action list as ordinary commands; `resume()` releases
+it.
+
+The implementation crux is that several commands must run inside *one* suspension.
+`JdiAttachment` gains a held-park mode - `park(work)` reuses the current `ThreadReference` when one
+is held rather than arming a second request - which preserves "one park, released in a `finally`"
+while letting `/facts`, `/insert` and `/query` all run in the window. It also makes `L2`'s waiting
+problem vanish inside a hook, since the park is already held.
+
+*Three things this obliges, named now rather than discovered later.*
+
+* *Hold time stops being ours.* Everything shipped holds a service's thread 0.7-3.4 ms. A hook
+  holds it until the action list finishes, possibly until a human finishes typing, *inside an
+  operation bracket on a production thread*. It needs a hold budget with automatic resume, a loud
+  banner, and an arm-count limit - a hook on `INSERT` in a real service fires on every request.
+* *`opCounter != 0` at a hook point, deliberately.* The park's quiescence precondition is its whole
+  safety story, and a hook drops it. Defensible because the invocation runs on the very thread
+  holding the bracket - re-entrant if `threadSafe`, the only thread if not - but that is a new
+  invariant and needs a characterization test, not an argument.
+* *A "before" hook that inserts a fact changes what the service is about to do,* at a moment the
+  service's owner did not choose. It belongs under the `ask` policy, and arguably wants a policy
+  value of its own.
+
+*The trigger vocabulary, read off the artifact rather than remembered* (`P-3`): in Drools 10.2.0 it
+is a *nested* enum, `org.drools.core.common.ReteEvaluator$InternalOperationType`, with exactly five
+constants - `FIRE`, `INSERT`, `UPDATE`, `DELETE`, `SET_GLOBAL`. **There is no `QUERY`**, so a
+"before/after a query" hook has no operation to hang on and would need a different anchor. Both
+`startOperation` and `endOperation` take it, so a breakpoint there can read it off
+`frame.getArgumentValues()`.
+
+*Status:* `L0` shipped; `L1` proposed and costed; `L2`-`L4` proposed and each needs a story
+(`P-1`).
+
 [#log]
 == Resolution log
 
@@ -1576,4 +1728,5 @@ table is the index.
 | <<q16>> | 2026-09-05 | The client side only: no server, no protocol, no security surface owned here. Makes the JDI connector the one shape that is complete without a second product, and makes <<q4>>'s "the local engine implements the SPI too" the thing that keeps the extraction inside `P-4` rather than outside it.
 | <<q15>> | 2026-09-06 | *Deferred,* with the half that shapes the build decided: the shell module tests the local path, each machinery module tests its own transport against a real JVM, and whoever owns a concrete connector tests that. Which scenarios an attached run skips is left to `US-44`, which cannot be written around it. Deriving the list from capability tags stays on the page as a proposal.
 | <<q19>> | 2026-09-07 | *Every session stays live, and there may be many of each kind.* One is the current target; `/session` switches it; `--session <id\|alias>` addresses one command elsewhere; the prompt names the target whenever more than one session is live. Rejects both "attaching replaces the addressed engine" shapes - comparison is the reason to attach, and it needs both sides addressable. Costs: `$N` and snippet ids become per session (qualification - `api:$3` - was accepted here, then designed and dropped 2026-09-08, `D-26`), and capability becomes per target. Carried by `US-55`, with `US-42`/`US-43` amended; the nine decisions behind it are in `docs/epic-g-q19-many-live-sessions.adoc`.
+| <<q22>> | 2026-09-15 (partly) | *Waiting is the feature, not the failure.* Measured that holding a park's own `MethodExitRequest` armed costs an ordinary service *half its throughput* (48% at ~196 units/s), that a `BreakpointRequest` at the identical instant keeps *94%* for 8.4x fewer events, and that structural polling is free. So an indefinite wait is affordable - by changing the trigger, never by raising the bound. Found two defects in shipped code on the way: a timed-out park could suspend the target permanently (0 units of work after 60 of them), and a cancellation reported as idleness would have `vm.suspend()`-ed the service a Ctrl-C was asking the shell to leave alone. Also measured that **thread interruption does nothing on this transport** - JDI silently clears the flag. `L0` shipped (`M23`); the interactive indefinite wait, `--wait`, and before/after actions each need a story, and the SPI gains an await/resume pair while the shell owns the action list.
 |===

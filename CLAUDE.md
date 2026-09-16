@@ -145,6 +145,26 @@ which is why the acceptance suite (`confirm-a-mutation.feature`) proves every "a
 asks" scenario through `/delete`/`/update` instead, a deliberate, named deviation from the story's
 own generic wording, not a gap.
 
+**M23** is `Q-22` — *waiting for a service that is not doing anything yet* — against the plan in
+`docs/tasks/M23/waiting-for-a-service.adoc`; `D-30`'s own amendment of 2026-09-15 is the authority
+for what shipped. The question came from use: **throwing an error after two seconds makes little
+sense given that JDI is for debugging**, and the case neither `M20` nor `M21` covered is a service
+that is neither working nor stopped, but *between* pieces of work, about to be poked through a REST
+call or a UI. Only the transport corrections have shipped (`T-2`–`T-5`, all inside
+`drlshell-jdi` plus one `catch` in `Shell.execute` for an exception no shipped command can
+throw, so a shell built from it behaves byte for byte as `M21`'s and needs no story): a park that
+can no longer leave the target suspended, `EngineCancelledException`, and a 250 ms park bound for
+the reads that fall through to a frozen read. **The three things the question actually asked for —
+an indefinite interactive wait, `--wait <duration|forever>`, and before/after actions on an
+operation — are designed in `Q-22` and each needs a story;** the plan's own gate says to stop and
+write it the moment a wait in the shipped shell behaves differently. Two decisions worth knowing
+before touching any of it: *waiting indefinitely is affordable only by changing the trigger* (see
+the JDI section below), and **the SPI gains an `await`/`resume` pair while the shell owns the
+action list** — a connector cannot own a list made of shell commands, and the shell cannot own a
+transport-specific trigger. The `InternalOperationType` a hook would filter on is a *nested* enum
+(`org.drools.core.common.ReteEvaluator$InternalOperationType`) with exactly five constants —
+`FIRE`, `INSERT`, `UPDATE`, `DELETE`, `SET_GLOBAL`, and **no `QUERY`**.
+
 **M21** turned `Q-20`'s answer into shipped code, against the nine-task plan in
 `docs/tasks/M21/idle-reads.adoc` — `solution-design.adoc`'s own `D-30` is the authority for what
 shipped, and `docs/tasks/M21/` may be deleted now that its lasting content is folded there and
@@ -614,6 +634,43 @@ writing a service-specific connector against it:
   and does every lookup (`vm.classesByName`, `methodsByName`, `kiePackages()` navigation) inside
   it, batched (`WorkingMemoryReader`, `d-batch`) — never a second park for what one already
   suspended thread can answer.
+* **A wait is not free, and the cost is the trigger, not the bound** (`M23`, `Q-22`, measured by
+  `ArmedRequestCostMeasurementIT`). Holding a park's own `MethodExitRequest` armed and drained
+  costs an ordinary service (~196 units/s) **half its throughput**, because such a request can
+  only be filtered *by class* and so fires on every method exit of `StatefulKnowledgeSessionImpl`
+  — `endOperation`, the only one `Park` wants, is **5.8%** of what arrives. A `BreakpointRequest`
+  at `endOperation`'s own last line location is the same instant (past the `opCounter` decrement,
+  so quiescence reads identically), fires 8.4× less often, keeps **94%**, and carries an
+  *instance* filter a method-exit request cannot express. **Measure this at an ordinary rate, not
+  a saturated one:** against a fixture running flat out both mechanisms sit at ~4% of baseline
+  because both queue behind the same wire, and the difference that decides the design is
+  invisible — the first reading of that measurement was taken there and concluded the wrong thing.
+  Structural `opCounter` polling costs nothing measurable and is a *presence* detector, never an
+  event catcher (6 detections in 951 polls at ~196 units/s).
+* **Disabling an event request does not resume what it has already suspended.** `Park` disables in
+  a `finally`, and that was not enough: an event raised in the window before `disable()` took
+  effect left the service's own thread suspended with nobody reading the queue — **the service
+  stops, silently and permanently.** Measured at 60 timed-out parks followed by *zero* units of
+  work in a full second, and reachable in practice, since saturating the event channel is exactly
+  how a park times out against a busy service. `Park.disableAndReleaseAbandonedEvents` (disable,
+  then drain to empty, resuming every set) is the fix; **any new wait that stops reading the queue
+  while a request is armed needs the same ending**, and it costs the shell rather than the
+  service, so the drain probe can be generous.
+* **Thread interruption does nothing on this transport, so cancellation is an explicit flag.**
+  Two measurements, together decisive (`CancellationIT` pins both): `EventQueue.remove` does *not*
+  throw `InterruptedException` when the calling thread's flag is already set — a park with the
+  flag set served out its whole 5 s bound and then reported the service idle — and **JDI silently
+  *clears* the flag** on any call that round-trips to the target, while leaving it alone on calls
+  answered from its own caches, which is what makes it so easy to miss. Use
+  `JdiAttachment.requestCancellation()`, set from another thread, never `Thread.interrupt()`.
+  **A cancellation is `EngineCancelledException`, never `EngineIdleException`** — `d-order` treats
+  the latter as permission to `vm.suspend()` the whole target, so confusing them turns a Ctrl-C
+  into a stop-the-world of the service it was asking the shell to leave alone.
+* **A read's park is bounded at `FALLBACK_PARK_TIMEOUT` (250 ms), not `DEFAULT_PARK_TIMEOUT`.**
+  For `facts`/`fact`/`globals` the park's timeout is a detour, not an answer — `d-order` always had
+  a frozen read waiting behind it, and the old bound spent two seconds reaching it. A working
+  service parks in 6.8–7.8 ms (`Q-1`). Everything with no fallback — every write, and
+  `pendingActivations` — keeps the 2000 ms bound, because there the timeout *is* the answer.
 * **`JdiAttachment.frozen`/`frozenAtQuiescence` (`M21`, `D-30`) are `park`'s sibling, not its
   replacement, and the containment discipline is identical: `vm.suspend()`, the work, `vm.resume()`
   in one `finally` that runs on every path including a thrown one — a leaked suspend has no

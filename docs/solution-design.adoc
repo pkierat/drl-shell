@@ -38,6 +38,21 @@ running it - see <<constraints>>. Nothing in that section is inference.
   number skips `D-28`-`D-33` for one reason: both are taken on the unmerged branch
   `t-6-dropped-us-56-accepted`.
 
+| 1.44 | 2026-09-15
+| **`Q-22`, and what a wait costs: `D-30` gains an amendment and two defects in shipped code are
+  closed.** Measured that holding a park's own `MethodExitRequest` armed costs an ordinary service
+  half its throughput, and that a `BreakpointRequest` at the identical instant keeps 94% for 8.4x
+  fewer events - so an indefinite wait is affordable by changing the trigger, never by raising the
+  bound. On the way: a park that timed out could suspend the target *permanently* (fixed,
+  `ParkTimeoutSuspensionIT`), a cancellation reported as idleness would have let `d-order`
+  `vm.suspend()` a service a Ctrl-C was asking the shell to leave alone (fixed,
+  `EngineCancelledException`, `CancellationIT`), and thread interruption turns out to do nothing
+  at all on this transport because JDI silently clears the flag. A read's park is bounded at
+  250 ms now rather than 2000, since it has a frozen read to fall through to. Confined to
+  `drlshell-jdi`, so no shipped behaviour changes (`P-1`); the parts that would - an
+  indefinite interactive wait, `--wait`, before/after actions - are designed in `Q-22` and gated
+  in `docs/tasks/M23/waiting-for-a-service.adoc`.
+
 | 1.43 | 2026-09-09
 | **The post-M19 review's remaining four items close: `US-57` and `US-58` ship, `Y7` and `Y9` are
   repaired, and `Y9` finds two more defects on its way in.**
@@ -4750,6 +4765,51 @@ fields; named here rather than discovered by a future caller.
 same discipline `ReadStrategyMeasurementIT` already follows for the parked path - and twenty
 frozen reads against a target genuinely busy (a 1 ms period, a 200-fact window), each agreeing
 with `ClassAwareObjectStore.size` and none perturbing the fixture's own self-checked invariant.
+
+
+[#d30-amended]
+==== Amended 2026-09-15 (`M23`, `Q-22`): what a wait costs, and two defects it was hiding
+
+`Q-22` asked the shell to wait *longer* rather than fail faster, and measuring what a wait costs
+(`ArmedRequestCostMeasurementIT`) corrected three things this decision and `D-29` both assumed.
+
+*A park is not free while it waits.* Holding its `MethodExitRequest` armed and drained costs an
+ordinary service (~196 units/s) **half its throughput** - 94.4 units/s against a 195.6 baseline.
+The request can only be filtered by *class*, so it fires on every method exit of
+`StatefulKnowledgeSessionImpl` and `Park` discards them by name afterward: `endOperation` is
+**5.8%** of what arrives (1,350 of 23,138). A `BreakpointRequest` at `endOperation`'s own last
+line location - the same instant, past the `opCounter` decrement, and carrying an *instance*
+filter a method-exit request cannot express - fires 8.4x less often and keeps **94%** of the
+service's throughput. Switching the trigger is `Q-22`'s `L1`, proposed and costed, not yet built.
+
+*A park that timed out could suspend the target permanently* - a defect, not a cost. Disabling the
+request does not resume what it has already suspended, so an event raised in the window before
+`disable()` took effect left the service's own thread suspended with nobody reading the queue.
+Measured at 60 timed-out parks followed by *0* units of work in a full second, and reachable in
+practice, since saturating the event channel is exactly how a park times out against a busy
+service. Fixed by `Park.disableAndReleaseAbandonedEvents` (disable, then drain to empty, resuming
+every set), pinned by `ParkTimeoutSuspensionIT`. It costs the shell and never the service: every
+set the wait loop pulled was already resumed before the drain runs.
+
+*A cancellation is not idleness, and thread interruption does not work here.*
+`EngineCancelledException` joins the SPI as a fourth failure - deliberately outside `Q-5`'s three,
+because it is not something the engine did. Reporting it as `EngineIdleException` would have made
+`d-order` treat a Ctrl-C as permission to `vm.suspend()` the whole target. Latent only because
+nothing interrupts the shell's thread today. Two measurements made the mechanism explicit rather
+than interrupt-based: `EventQueue.remove` does not throw on a pre-set interrupt flag, and **JDI
+silently clears that flag** on any call that round-trips to the target. `JdiAttachment
+.requestCancellation()` is the flag instead, checked every 25 ms and consumed by the next `park`.
+
+*A read's park is bounded at 250 ms now, not 2000* (`JdiAttachment.FALLBACK_PARK_TIMEOUT`), for
+the three primitives that fall through to a frozen read. For those the timeout was never an
+answer, only a detour before the read that was always going to succeed. A working service parks in
+6.8-7.8 ms (`Q-1`); a service that misses 250 ms is one a frozen read serves better anyway
+(`Q-20`). Every primitive with no fallback keeps `DEFAULT_PARK_TIMEOUT`.
+
+*None of this is behaviour a shipped shell can see* (`P-1`): it is confined to `drlshell-jdi`
+plus one `catch` in `Shell.execute` for an exception no shipped command can throw.
+`docs/tasks/M23/waiting-for-a-service.adoc` carries the plan and the gate for the parts that
+*would* be behaviour - an indefinite interactive wait, `--wait`, and before/after actions.
 
 == Design Patterns
 

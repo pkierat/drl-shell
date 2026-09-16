@@ -34,6 +34,7 @@ import dev.kierat.drlshell.memory.FactCodec;
 import dev.kierat.drlshell.memory.FactHandleRegistry;
 import dev.kierat.drlshell.spi.Engine;
 import dev.kierat.drlshell.spi.TypeDescriptor;
+import dev.kierat.drlshell.spi.EngineCancelledException;
 import dev.kierat.drlshell.spi.EngineIdleException;
 import dev.kierat.drlshell.spi.EngineRefusedException;
 import dev.kierat.drlshell.spi.EngineStaleReferenceException;
@@ -388,6 +389,14 @@ public final class Shell implements AutoCloseable {
             result = Optional.of(new Outcome.EngineUnavailable(e.getMessage()));
         } catch (IncompatibleEngineException e) {
             result = Optional.of(new Outcome.IncompatibleEngine(e.getMessage()));
+        } catch (EngineCancelledException e) {
+            // The author asked to stop waiting, which is neither the engine refusing nor the
+            // service being idle - and must not reach the backstop below and be reported as a
+            // shell bug. Rendered as an ordinary rejection for now, deliberately: no command in
+            // this shell can yet *cause* one (nothing calls a connector's own cancellation), so
+            // inventing an Outcome for it would be behaviour with no story behind it (P-1). The
+            // wording belongs to whichever story makes an interactive wait interruptible.
+            result = Optional.of(Outcome.Rejected.of(e.getMessage(), line.strip()));
         } catch (EngineIdleException e) {
             result = Optional.of(new Outcome.EngineIdle(e.getMessage()));
         } catch (EngineStaleReferenceException e) {
