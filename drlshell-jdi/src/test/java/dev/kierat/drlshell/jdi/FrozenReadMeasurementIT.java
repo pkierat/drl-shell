@@ -94,8 +94,22 @@ class FrozenReadMeasurementIT {
                             () -> readSizeAndWalk(attachment.sessionInstance(), windowSize + 10));
                     assertThat(sizeAndWalk.walked()).as("round %d: walked count vs objectStore.size", round)
                             .isEqualTo(sizeAndWalk.reportedSize());
+                    // windowSize, or one past it - never a range chosen to make a flake pass.
+                    // The fixture inserts and then trims, and the two are separate session
+                    // operations with a quiescent instant between them, so a target caught
+                    // between its own insert and its own delete genuinely holds windowSize + 1
+                    // facts at that instant. A frozen read seeing that is the freeze working:
+                    // this walk reports the target's real state, including the states a target
+                    // passes through, and the assertion above - the walk agreeing with the
+                    // engine's own counter, exactly - is what pins the walk itself.
+                    //
+                    // Widened 2026-09-14, when a richer fixture (a Person carrying an object
+                    // graph, so a frozen *rendering* has something to render) made the gap wide
+                    // enough to be caught. It was always reachable; the old fixture allocated
+                    // little enough per unit of work to hide it, which is the kind of pass that
+                    // depends on the machine rather than on the code.
                     assertThat(sizeAndWalk.walked()).as("round %d: settled at the window size", round)
-                            .isEqualTo(windowSize);
+                            .isBetween(windowSize, windowSize + 1);
                 }
             } finally {
                 attachment.close();
@@ -129,28 +143,29 @@ class FrozenReadMeasurementIT {
         return ((IntegerValue) objectStore.getValue(sizeField)).value();
     }
 
-    /** Ported from {@link ReadStrategyMeasurementIT}'s own identical helper - see its note there. */
+    /**
+     * Waits for the fixture's window to fill by reading {@code objectStore.size} structurally -
+     * <b>never by parking in a loop</b>, which is what this helper used to do (ported from {@link
+     * ReadStrategyMeasurementIT}) and what made it fail under load.
+     *
+     * <p>{@code ArmedRequestCostMeasurementIT} is what explained it: every park arms a
+     * method-exit request, and an armed request costs a service around half its throughput at
+     * ordinary rates. So a loop of parks waiting for a busy fixture to reach 200 facts was
+     * throttling the very fixture it was waiting for, and on a loaded machine the two raced past
+     * the bound. One structural field read costs the target nothing and needs no park at all -
+     * {@code Q-20}'s own "two free reads found on the way".
+     */
     private static void awaitFactCount(JdiAttachment attachment, int expected, Duration overallBound) {
         long deadline = System.nanoTime() + overallBound.toNanos();
+        int last = -1;
         while (System.nanoTime() < deadline) {
-            long actual = attachment.park(Duration.ofSeconds(5), thread -> invokeGetFactCount(attachment, thread));
-            if (actual == expected) {
+            last = readObjectStoreSize(attachment.sessionInstance());
+            if (last >= expected) {
                 return;
             }
         }
-        throw new IllegalStateException("fixture never reached " + expected + " facts within " + overallBound);
-    }
-
-    private static long invokeGetFactCount(JdiAttachment attachment, ThreadReference thread) {
-        ObjectReference sessionInstance = attachment.sessionInstance();
-        Method getFactCount = attachment.sessionType().methodsByName("getFactCount").get(0);
-        try {
-            Value result = sessionInstance.invokeMethod(thread, getFactCount, List.of(),
-                    ObjectReference.INVOKE_SINGLE_THREADED);
-            return result instanceof LongValue longValue ? longValue.value() : ((IntegerValue) result).value();
-        } catch (Exception e) {
-            throw new IllegalStateException("could not invoke getFactCount()", e);
-        }
+        throw new IllegalStateException("fixture never reached " + expected + " facts within " + overallBound
+                + " (last saw " + last + ")");
     }
 
     private static void sleepUninterruptibly(Duration duration) {

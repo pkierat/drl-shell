@@ -135,10 +135,20 @@ final class WorkingMemoryReader {
         return owner.getValue(requiredField(owner.referenceType(), fieldName));
     }
 
+    /**
+     * An {@link EngineRefusedException} rather than an {@code IllegalStateException}, which is
+     * what this threw until 2026-09-14, and the distinction is the post-{@code M19} review's own
+     * {@code Y7}: a transport that cannot answer is the engine refusing, never this shell
+     * failing. {@code Shell.execute} maps a refusal to an ordinary rejection and maps nothing at
+     * all to {@code Outcome.InternalError} ("this is a bug, please report it"), so the old shape
+     * told an author whose Drools had moved underneath this machinery to report a shell defect.
+     * {@code DroolsInternalsCharacterizationIT} is what is meant to catch this at build time;
+     * reaching here at all means it did not.
+     */
     private static Field requiredField(ReferenceType type, String fieldName) {
         Field field = type.fieldByName(fieldName);
         if (field == null) {
-            throw new IllegalStateException(type.name() + " has no field named " + fieldName
+            throw new EngineRefusedException(type.name() + " has no field named " + fieldName
                     + " - the engine's internals changed underneath this machinery");
         }
         return field;

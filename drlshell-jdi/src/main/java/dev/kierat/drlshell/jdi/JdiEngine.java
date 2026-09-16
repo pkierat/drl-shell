@@ -277,7 +277,11 @@ public final class JdiEngine implements Engine {
     }
 
     private FactSnapshot toSnapshotFrozen(ObjectReference fact) {
-        return toSnapshot(fact, ValueRendering::renderStructural);
+        // The fact itself is passed as the root of the walk, not merely as the thing whose
+        // fields are being read: a domain model whose value object points back at its owner
+        // (measured 2026-09-14 - it is the ordinary shape, not an exotic one) would otherwise
+        // render the whole fact a second time inside one of its own fields.
+        return toSnapshot(fact, ValueRendering.frozenRenderer(fact));
     }
 
     private FactSnapshot toSnapshot(ObjectReference fact, java.util.function.Function<Value, String> renderer) {

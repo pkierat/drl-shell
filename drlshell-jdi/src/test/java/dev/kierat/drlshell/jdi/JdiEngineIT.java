@@ -71,7 +71,8 @@ class JdiEngineIT {
 
         assertThat(types).extracting(TypeDescriptor::name).contains("Person");
         TypeDescriptor person = types.stream().filter(t -> "Person".equals(t.name())).findFirst().orElseThrow();
-        assertThat(person.fields()).extracting("name").containsExactlyInAnyOrder("name", "age");
+        assertThat(person.fields()).extracting("name")
+                .containsExactlyInAnyOrder("name", "age", "score", "day", "id");
     }
 
     @Test
@@ -81,7 +82,8 @@ class JdiEngineIT {
         assertThat(facts).isNotEmpty();
         assertThat(facts).allSatisfy(fact -> {
             assertThat(fact.typeName()).isEqualTo("Person");
-            assertThat(fact.fields()).extracting("name").containsExactlyInAnyOrder("name", "age");
+            assertThat(fact.fields()).extracting("name")
+                    .containsExactlyInAnyOrder("name", "age", "score", "day", "id");
         });
     }
 

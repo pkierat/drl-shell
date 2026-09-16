@@ -1,5 +1,6 @@
 package dev.kierat.drlshell.jdi.fixture;
 
+import java.time.DayOfWeek;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.Random;
@@ -32,8 +33,13 @@ public final class FixtureService {
     private static final long DEFAULT_PERIOD_MILLIS = 20;
     private static final long DEFAULT_ACTIVE_FOR_MILLIS = Long.MAX_VALUE;
 
+    /** Constant, so a test reading a frozen fact back has an oracle it can name literally. */
+    private static final int SCORE = 42;
+    private static final DayOfWeek DAY = DayOfWeek.MONDAY;
+
     private final KieSession session;
     private final FactType personType;
+    private final FactType personIdType;
     private final Deque<Object> window = new ArrayDeque<>();
     private final int windowSize;
     private final long periodMillis;
@@ -99,11 +105,29 @@ public final class FixtureService {
         fileSystem.write("src/main/resources/fixture/person.drl", """
                 package fixture;
 
+                import java.time.DayOfWeek;
+
                 global String label;
 
+                // Person carries a field of every shape a frozen read has to render, because
+                // renderStructural is reached with no thread and so cannot invoke toString() on
+                // any of them: a String, a primitive, a *boxed* primitive, an enum constant, and
+                // a genuine object. `id` closes a cycle back to the Person that owns it - the
+                // one shape a depth bound alone would render twice over rather than name. None
+                // of this changes the fixture's own invariant: a PersonId is referenced by a
+                // fact and never inserted as one, so getFactCount() still counts Persons alone.
                 declare Person
-                    name : String
-                    age  : int
+                    name  : String
+                    age   : int
+                    score : Integer
+                    day   : DayOfWeek
+                    id    : PersonId
+                end
+
+                declare PersonId
+                    value  : String
+                    owner  : Person
+                    parent : PersonId
                 end
 
                 rule "grownups"
@@ -143,6 +167,7 @@ public final class FixtureService {
         this.session = container.newKieSession();
         this.session.setGlobal("label", "fixture");
         this.personType = session.getKieBase().getFactType(DRL_PACKAGE, "Person");
+        this.personIdType = session.getKieBase().getFactType(DRL_PACKAGE, "PersonId");
 
         // Started here, not as a field initializer: buildAll()/newKieSession() above can itself
         // take a second or more (compiler warmup), and a short activeForMillis measured from
@@ -195,8 +220,24 @@ public final class FixtureService {
     private void doOneUnitOfWork() {
         try {
             Object person = personType.newInstance();
-            personType.set(person, "name", "p" + unitsCompleted.get());
+            String name = "p" + unitsCompleted.get();
+            personType.set(person, "name", name);
             personType.set(person, "age", random.nextInt(100));
+            personType.set(person, "score", SCORE);
+            personType.set(person, "day", DAY);
+            // Three deep on purpose: the frozen renderer expands a bounded number of levels
+            // and names the rest rather than walking a domain model forever, so the fixture has
+            // to be deeper than that bound for a test to see where it stops.
+            Object grandparent = personIdType.newInstance();
+            personIdType.set(grandparent, "value", "id-" + name + "^2");
+            Object parent = personIdType.newInstance();
+            personIdType.set(parent, "value", "id-" + name + "^1");
+            personIdType.set(parent, "parent", grandparent);
+            Object id = personIdType.newInstance();
+            personIdType.set(id, "value", "id-" + name);
+            personIdType.set(id, "owner", person);
+            personIdType.set(id, "parent", parent);
+            personType.set(person, "id", id);
             session.insert(person);
             window.addLast(person);
             while (window.size() > windowSize) {

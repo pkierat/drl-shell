@@ -68,7 +68,7 @@ class ReadStrategyMeasurementIT {
                 long heldNanos = System.nanoTime() - startNanos;
 
                 assertThat(facts).hasSize(factCount);
-                assertThat(facts).allSatisfy(fact -> assertThat(fact.fields()).hasSize(2));
+                assertThat(facts).allSatisfy(fact -> assertThat(fact.fields()).hasSize(5));
                 assertThat(Duration.ofNanos(heldNanos)).as("hold time for %d facts", factCount)
                         .isLessThan(GENEROUS_HOLD_BOUND);
 

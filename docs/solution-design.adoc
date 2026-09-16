@@ -4753,12 +4753,47 @@ than joining this list, the same treatment `Park`'s own `AtomicInteger.value` ho
 `endOperation`/`opCounter`/`isThreadSafe` - walking the live chain and asserting each field exists
 on the runtime type it is read from, with the declared type the reader assumes.
 
-*What a frozen read cannot render.* `ValueRendering.renderStructural` renders `null`/`String`/
-primitive fields identically to the parked path's own `render`, and refuses - rather than
-silently misrendering - a field whose value is a genuine object, since only `toString()` could
-answer it and invoking is exactly what a frozen target cannot do. Unmeasured in practice, since
-every fixture and every scenario this milestone proves reads a type with only `String`/primitive
-fields; named here rather than discovered by a future caller.
+*What a frozen read renders, and how it says so.* `ValueRendering.renderStructural` renders
+`null`/`String`/primitive fields identically to the parked path's own `render`, and an object
+value as its type and its own fields - `PersonId{value="id-p12" owner=<cycle>}` - since reading a
+field is precisely what a frozen target does well.
+
+*Corrected 2026-09-14, by a real service, and the correction is a repair rather than a widening.*
+This paragraph used to say that a field whose value was a genuine object is *refused* rather than
+misrendered, "since only `toString()` could answer it and invoking is exactly what a frozen target
+cannot do", and it said so while admitting the case was unmeasured - every fixture and every
+scenario `M21` proved read a type with only `String`/primitive fields. Measured against an
+ordinary domain model the design was wrong twice over. **The premise was false:** `toString()` is
+not the only thing that can answer an object, its own fields can, and those are readable frozen.
+**And the consequence was not the reduced answer the wording implies:** the refusal threw out of
+the whole listing, so one value-object field made `/facts` answer nothing at all - and threw an
+`IllegalStateException` that nothing maps, so the author was told their shell had a bug (`Outcome.
+InternalError`, "this is a bug, please report it") rather than that this transport had a limit.
+`WorkingMemoryReader.requiredField` threw the same unmapped shape for the same reason and is now
+an `EngineRefusedException`, which is the post-`M19` review's own `Y7` applied where `Y7` had not
+looked: a transport that cannot answer is the engine refusing, never this shell failing.
+
+*Three bounds, and what each is for.* `MAX_DEPTH` (2) bounds how deep a walk goes - a fact's own
+field, and one level inside it - because past that a listing reads as a heap dump. `MAX_EXPANSIONS`
+(48) is the bound that actually protects `d-bounds`' own budget, since depth bounds depth and not
+*width*: forty object-valued fields whose values have forty more is two levels deep and sixteen
+hundred round trips with the whole target suspended. A cycle back onto the path being rendered -
+the ordinary shape of a domain model, not an exotic one, since a value object pointing at its
+owner is how most of them are built - is named `<cycle>` rather than expanded into a second copy
+of the fact, which is why `JdiEngine.toSnapshotFrozen` passes the fact itself as the root of the
+walk and not merely as the thing whose fields are being read.
+
+*The two paths do not agree, and the syntax is what says so.* `Type{f=v}` is deliberately nothing
+`toString()` would produce, because it is not what `toString()` produced: a domain object with a
+hand-written `toString()` renders one way parked and another frozen, and an author copying a value
+out of a listing has to be able to see which they are looking at. `Type{...}` says the same thing
+about a value past a bound. Two shapes *do* agree across both paths and are special-cased to keep
+it that way: a boxed primitive renders as `42` rather than `Integer{value=42}`, and an enum
+constant as `MONDAY` rather than its `name`/`ordinal` internals - both read structurally, neither
+needing an invocation. **A JDK collection is not special-cased** and renders as the JDK's own
+field names (`ArrayList{elementData=[...] size=2 ...}`), which is honest and ugly; it is the
+obvious next thing to add and nothing has yet measured that it is worth the shape-by-shape
+knowledge of `java.util` internals it would cost.
 
 *Composition of the numbers, reproducible rather than merely recorded* (`T-8`): a frozen read of
 1/20/200/2000 facts, measured inside the build against a generous, environment-tolerant bound - the

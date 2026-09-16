@@ -206,12 +206,12 @@ plan's own count of eight, not assumed from it; `IdentityHashMap.table` and
 `CopyOnWriteArrayList.array` are JDK names and stay local to the reader rather than joining this
 list, the same treatment `Park`'s own `AtomicInteger.value` hop already got, and every one of the
 nine is pinned by `DroolsInternalsCharacterizationIT` the identical way the M20 names already
-were. **What a frozen read cannot render:** `ValueRendering.renderStructural` renders
-`null`/`String`/primitive fields identically to the parked path, and refuses — rather than
-silently misrendering — a field whose value is a genuine object, since rendering it would need
-`toString()` and invoking is exactly what a frozen target cannot do; unmeasured in practice, since
-every fixture and scenario this milestone proves reads a type with only `String`/primitive
-fields. The numbers `Q-20` recorded from scratch probes are now reproducible by running one test
+were. **What a frozen read renders** (corrected 2026-09-14 — see the JDI section below, and
+`D-30`): `ValueRendering.renderStructural` renders `null`/`String`/primitive fields identically to
+the parked path and an object value as its own fields, bounded. It used to *refuse* an object
+field, on a premise that turned out to be false and with a consequence worse than the wording
+implied — `M21` shipped that limit unmeasured, because every fixture and scenario it proves reads
+a type with only `String`/primitive fields, and a real service found it. The numbers `Q-20` recorded from scratch probes are now reproducible by running one test
 (`T-8`): a frozen read of 1/20/200/2000 facts against a generous bound, and twenty frozen reads
 against a target genuinely busy (not idle), each agreeing with `ClassAwareObjectStore.size` and
 none perturbing the fixture's own self-checked invariant.
@@ -688,8 +688,22 @@ writing a service-specific connector against it:
   each store's `.identityMap.facts`) — `concreteStores`' own JDK-named `array` field can hold
   `null`s between a removal and its own compaction, and `facts`' own JDK-named `table` field is
   key/value-interleaved with **even** slots the facts, so skip both kinds of gap or double-count or
-  crash. `ValueRendering.renderStructural` cannot render a genuine object field at all — no
-  `toString()` without invoking — and refuses rather than silently misrendering one.
+  crash.
+* **The two read paths render an object differently, and the spelling is the contract**
+  (corrected 2026-09-14, by a real service, after `M21` shipped the limit unmeasured). Parked,
+  `ValueRendering.render` asks the object (`toString()`); frozen, `renderStructural` reads its
+  fields and renders `Type{f=v}` — bounded by `MAX_DEPTH` (2 levels), `MAX_EXPANSIONS` (48
+  objects, the bound that protects `d-bounds` against *width*, which depth does not), `Type{...}`
+  past a bound and `<cycle>` for a value already on the path being walked. **Do not make the two
+  spellings converge:** they are different answers, and an author copying a value out of a listing
+  has to be able to tell which one they have. A boxed primitive (`42`) and an enum constant
+  (`MONDAY`) are the two deliberate exceptions, special-cased so they agree across both paths; a
+  JDK collection is not special-cased and renders as the JDK's own internals. **A frozen read's
+  own failure is an `EngineRefusedException`, never an `IllegalStateException`** — `Y7`'s rule,
+  which is exactly what the old refusal broke: `Shell.execute` maps a refusal to a plain rejection
+  and maps nothing else to `Outcome.InternalError`, so an unmapped throw tells the author to
+  report a shell bug for what is this transport's own limit. `WorkingMemoryReader.requiredField`
+  had the same shape and is fixed with it.
 * **JDI does not autobox.** A method parameter declared `Object` refuses a bare primitive `Value`
   argument outright (`InvalidTypeException`). `JdiInvoke.box` is the one place a primitive is
   turned into its wrapper before being passed anywhere — matched to the parameter's own type

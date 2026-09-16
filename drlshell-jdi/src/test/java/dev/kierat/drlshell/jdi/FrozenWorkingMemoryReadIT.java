@@ -48,7 +48,7 @@ class FrozenWorkingMemoryReadIT {
                 assertThat(facts).hasSize(factCount);
                 for (ObjectReference fact : facts) {
                     Map<Field, Value> fields = WorkingMemoryReader.readAllFields(fact);
-                    assertThat(fields).hasSize(2);
+                    assertThat(fields).hasSize(5);
                 }
             } finally {
                 attachment.close();

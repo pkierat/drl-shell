@@ -259,6 +259,76 @@ attachment's own classes construct it. That last half answers `D-27`'s own open 
 ("is `/insert`'s value expression ever evaluated against an attachment's own classes?") by
 measurement: it is, because it is the only thing this side can honour.
 
+== Defect found in use, 2026-09-14: a quiet service answered nothing at all
+
+The first use of this story's own "a quiet service can still be read" scenario against a real
+service - a shell attached over `US-59`'s JDI connector, `/facts` on the attached session - answered:
+
+----
+Error: an internal error occurred processing: /facts (IllegalStateException: cannot render
+instance of pl.azimuthit.util.basetypes.vo.core.flight.FlightID(id=117) without invoking
+toString(), and the target is frozen for a consistency read) - this is a bug, please report it.
+----
+
+*What the scenario promised and what it did.* The service was idle, so `d-order` fell from a park
+to a frozen walk exactly as designed, and the walk found every fact. Rendering them is where it
+stopped: `M21` had decided that a field whose value is a genuine object is *refused* frozen, since
+only `toString()` could answer it, and recorded that decision while stating it was unmeasured -
+every fixture and scenario in that milestone reads a type with only `String`/primitive fields. A
+real domain model has value objects in almost every fact, so the refusal was not the reduced
+answer the wording implies. It threw out of the whole listing.
+
+*Both halves are repaired in `drlshell-jdi`, and `D-30` carries the correction.* An object now
+renders as its own fields (`FlightID{id=117}`), bounded by depth, by a total expansion budget and
+by a cycle guard, because reading a field is the one thing a frozen target does well - the premise
+that only `toString()` could answer an object was simply false. And a frozen read that genuinely
+cannot answer now says so as an engine refusal rather than as an `IllegalStateException` nothing
+maps, which is the post-`M19` review's own `Y7` applied where `Y7` had not looked.
+
+*Why this story carries the note and no story was written* (`P-1`): the repair is confined to
+`drlshell-jdi`. `drlshell-cli` is untouched, `drlshell-dist` depends on neither the
+module nor the connector, and a shell built from this tree behaves byte for byte as it did unless
+an author points `--connector-path` at that jar themselves - the identical argument `M20` and
+`M21` each made, and the same treatment: the accepted criterion this touches is amended here
+rather than given a story of its own.
+
+*The criterion it touches, and it survives* - "And neither answer is qualified as approximate,
+because neither is". Still true, and worth being precise about what it covers: the set of facts a
+frozen read returns and the values of their fields are exact, not sampled and not estimated. What
+is bounded is the *rendering* of a nested object, and where a bound is reached the listing says so
+in the output (`Type{...}`, `<cycle>`) rather than quietly truncating - which is the opposite of
+an unqualified approximation. The rendering differing between the parked and frozen paths is
+likewise deliberate and visible: `Type{f=v}` is spelled so it cannot be mistaken for a
+`toString()`.
+
+*Measured, not merely fixed* (`P-2`/`P-3`): `FrozenValueRenderingIT` is five scenarios against a
+fixture whose `Person` now carries a `String`, a primitive, a boxed primitive, an enum constant
+and a three-deep object graph closing a cycle back onto the fact - seen failing first with the
+identical exception above, on the boxed `Integer`, before the field it was reported for was ever
+reached.
+
+*One half of the repair is not pinned by a test, and this is the statement of that deviation from
+`P-2`.* The rendering half is: five scenarios, seen red. The `Y7` half - `WorkingMemoryReader.
+requiredField` answering a refusal rather than an unmapped `IllegalStateException` - is reached
+only when a Drools upgrade moves a field this machinery reads by name, which is a state no fixture
+in this repository can be put into without shipping a second, deliberately-wrong copy of
+`DroolsInternals`. What would have to be true to comply: a fixture built against an engine whose
+internals differ from the one the module names. `DroolsInternalsCharacterizationIT` covers the
+case that matters more - the names being wrong is meant to fail the build, not to be handled
+gracefully at runtime - and the change is a one-line substitution of the thrown type on a path
+that is otherwise untouched.
+
+*Also widened, and it belongs in the record because it is a test assertion getting weaker:*
+`FrozenReadMeasurementIT`'s busy-target round now accepts `windowSize` or `windowSize + 1` rather
+than `windowSize` exactly. The fixture inserts and then trims, and those are two session
+operations with a quiescent instant between them, so a target caught between its own insert and
+its own delete really does hold one extra fact at that instant - a frozen read seeing it is the
+freeze reporting the truth. It was always reachable; the richer fixture allocates enough per unit
+of work to reach it (measured: green four runs out of four before, red two out of four after),
+which is to say the old assertion passed because of the machine rather than because of the code.
+The exact assertion that pins the walk itself - the walked count equalling `ClassAwareObjectStore.
+size` read independently - is untouched.
+
 == Status
 
 Implemented, M18, against the twelve-task plan in `docs/tasks/M18/us-42-us-43.adoc` (which covers
