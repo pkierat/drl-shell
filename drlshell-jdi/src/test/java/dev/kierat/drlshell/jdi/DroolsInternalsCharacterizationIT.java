@@ -76,6 +76,38 @@ class DroolsInternalsCharacterizationIT {
     }
 
     /**
+     * {@code M24} {@code T-1} of {@code docs/tasks/M24/waiting-and-watching.adoc}: the one new
+     * fact {@code Park} makes load-bearing by moving from a {@code MethodExitRequest} to a
+     * {@code BreakpointRequest} - that {@code endOperation}'s own concrete override carries line
+     * information at all. A breakpoint needs a {@link com.sun.jdi.Location} to name; a jar built
+     * without debug info (e.g. a stripped production build) has none, and {@code Park}'s own
+     * constructor throws rather than silently falling back to a more expensive trigger. This test
+     * fails by name the day that stops being true, exactly the way the test above already fails
+     * by name if the class/method/field themselves go missing.
+     */
+    @Test
+    void endOperationCarriesLineInformation(FixtureServiceHandle handle) throws Exception {
+        AttachOutcome outcome = JdiAttachment.attach("127.0.0.1", handle.port(), Duration.ofSeconds(5));
+        assertThat(outcome).isInstanceOf(AttachOutcome.Attached.class);
+        JdiAttachment attachment = ((AttachOutcome.Attached) outcome).attachment();
+        try {
+            ReferenceType sessionType = attachment.sessionType();
+            Method endOperation = sessionType.methodsByName(DroolsInternals.END_OPERATION_METHOD).stream()
+                    .filter(method -> !method.isAbstract() && !method.isBridge())
+                    .findFirst()
+                    .orElseThrow(() -> new IllegalStateException(
+                            "no concrete " + DroolsInternals.END_OPERATION_METHOD + " on " + sessionType.name()));
+
+            List<com.sun.jdi.Location> locations = endOperation.allLineLocations();
+
+            assertThat(locations).as("%s.%s must carry line information for a breakpoint to name",
+                    DroolsInternals.SESSION_CLASS, DroolsInternals.END_OPERATION_METHOD).isNotEmpty();
+        } finally {
+            attachment.close();
+        }
+    }
+
+    /**
      * {@code M21} / {@code d-names} / {@code T-1}: the nine field names the frozen-read path
      * (`docs/tasks/M21/idle-reads.adoc`) relies on, pinned the identical way the test above
      * already pins {@code endOperation}/{@code opCounter}/{@code isThreadSafe} - asserting each
