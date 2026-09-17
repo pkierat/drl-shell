@@ -32,6 +32,8 @@ final class Settings {
     static final String STACK_TRACE = "fire.stack-trace";
     /** {@code US-56}: the standing confirmation policy - a mutation on a session matching this is asked about. */
     static final String ASK = "ask";
+    /** {@code M24 T-3}: the standing {@code --wait} default - a duration, {@code "forever"}, or unset. */
+    static final String WAIT = "wait";
 
     private static final String DEFAULT_TABLE_MAX_WIDTH = "80";
     /**
@@ -56,8 +58,15 @@ final class Settings {
      * independently typed list.
      */
     static final List<String> ASK_VALUES = List.of("none", "local", "remote", "all");
+    /**
+     * {@code M24 T-3}: unset, stored as-is rather than run through {@link WaitValue#parse} -
+     * {@link #set} never accepts it as an author-typed value, so it can only ever be this
+     * registration's own default. {@code Waits} reads a blank value as "no standing override";
+     * see its own class Javadoc for what that means interactively versus in a script.
+     */
+    private static final String DEFAULT_WAIT = "";
 
-    private enum ValueType { INT, STRING, BOOLEAN, ENUM }
+    private enum ValueType { INT, STRING, BOOLEAN, ENUM, WAIT }
 
     private final Map<String, ValueType> types = new LinkedHashMap<>();
     private final Map<String, String> defaults = new LinkedHashMap<>();
@@ -69,6 +78,7 @@ final class Settings {
         register(PACKAGE, ValueType.STRING, DEFAULT_PACKAGE);
         register(STACK_TRACE, ValueType.BOOLEAN, DEFAULT_STACK_TRACE);
         registerEnum(ASK, ASK_VALUES, DEFAULT_ASK);
+        register(WAIT, ValueType.WAIT, DEFAULT_WAIT);
     }
 
     private void register(String name, ValueType type, String defaultValue) {
@@ -115,6 +125,14 @@ final class Settings {
     /** {@code US-56}'s standing confirmation policy - one of {@link #ASK_VALUES}, never anything else. */
     String askPolicy() {
         return values.get(ASK);
+    }
+
+    /**
+     * {@code M24 T-3}'s standing {@code --wait} default - a duration, {@code "forever"}, or
+     * blank when nothing was ever set. {@code Waits} is the one reader; nothing else parses it.
+     */
+    String waitSetting() {
+        return values.get(WAIT);
     }
 
     /**
@@ -168,6 +186,14 @@ final class Settings {
                     yield Optional.empty();
                 }
                 yield Optional.of("'" + rawValue + "' is not one of: " + String.join(", ", allowed));
+            }
+            case WAIT -> {
+                if (WaitValue.parse(stripped).isEmpty()) {
+                    yield Optional.of("'" + rawValue
+                            + "' is not a valid wait value - expected a duration ('30s', '5m', '2h') or 'forever'");
+                }
+                values.put(name, stripped.toLowerCase(Locale.ROOT));
+                yield Optional.empty();
             }
         };
     }

@@ -67,6 +67,7 @@ final class UpdateCommand implements ShellCommand {
     private final Supplier<Boolean> hasLocalContent;
     // US-57: the shared plumbing around ConfirmationGate, replacing this command's own copy.
     private final Confirmations confirmations;
+    private final Waits waits;
 
     UpdateCommand(Shell shell) {
         this.engine = shell.engine();
@@ -76,6 +77,7 @@ final class UpdateCommand implements ShellCommand {
         this.preambleSupplier = shell::rulePreamble;
         this.hasLocalContent = shell::hasLocalContent;
         this.confirmations = Confirmations.of(shell);
+        this.waits = Waits.of(shell);
     }
 
     @Override
@@ -85,7 +87,8 @@ final class UpdateCommand implements ShellCommand {
 
     @Override
     public String syntax() {
-        return "/update [--force] <$id> <value> | <pattern> <value> | --all <pattern> <value>";
+        return "/update [--force] [--wait <duration|forever>] <$id> <value> | <pattern> <value> "
+                + "| --all <pattern> <value>";
     }
 
     @Override
@@ -121,8 +124,19 @@ final class UpdateCommand implements ShellCommand {
     @Override
     public Outcome execute(String arguments) {
         ForceFlag.Stripped stripped = ForceFlag.strip(arguments.strip());
-        String trimmed = stripped.remaining();
         boolean force = stripped.forced();
+        WaitFlag.Stripped waited = WaitFlag.strip(stripped.remaining());
+        if (waited.error().isPresent()) {
+            return new Outcome.NoOp(waited.error().get());
+        }
+        Waits.Resolution resolution = waits.resolve(waited.waitValue());
+        if (resolution instanceof Waits.Refused(String reason)) {
+            return new Outcome.NoOp(reason);
+        }
+        return waits.applying(((Waits.Bound) resolution).deadline(), () -> dispatch(waited.remaining(), force));
+    }
+
+    private Outcome dispatch(String trimmed, boolean force) {
         if (trimmed.startsWith("--all")) {
             return updateByPattern(trimmed.substring("--all".length()).strip(), true, force);
         }

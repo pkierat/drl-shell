@@ -46,12 +46,14 @@ final class GlobalCommand implements ShellCommand {
     // attached session's store is empty and the "is this global active?" guard below has to ask
     // the engine instead - otherwise every /global against an attachment is refused as unexpected.
     private final Supplier<Boolean> hasLocalContent;
+    private final Waits waits;
 
     GlobalCommand(Shell shell) {
         this.engine = shell.engine();
         this.snippetStore = shell.snippetStore();
         this.confirmations = Confirmations.of(shell);
         this.hasLocalContent = shell::hasLocalContent;
+        this.waits = Waits.of(shell);
     }
 
     @Override
@@ -61,7 +63,7 @@ final class GlobalCommand implements ShellCommand {
 
     @Override
     public String syntax() {
-        return "/global [--force] <name> = <expr>";
+        return "/global [--force] [--wait <duration|forever>] <name> = <expr>";
     }
 
     @Override
@@ -88,7 +90,19 @@ final class GlobalCommand implements ShellCommand {
     public Outcome execute(String arguments) {
         ForceFlag.Stripped stripped = ForceFlag.strip(arguments.strip());
         boolean force = stripped.forced();
-        Matcher matcher = ASSIGNMENT.matcher(stripped.remaining());
+        WaitFlag.Stripped waited = WaitFlag.strip(stripped.remaining());
+        if (waited.error().isPresent()) {
+            return new Outcome.NoOp(waited.error().get());
+        }
+        Waits.Resolution resolution = waits.resolve(waited.waitValue());
+        if (resolution instanceof Waits.Refused(String reason)) {
+            return new Outcome.NoOp(reason);
+        }
+        return waits.applying(((Waits.Bound) resolution).deadline(), () -> doAssign(waited.remaining(), force));
+    }
+
+    private Outcome doAssign(String remaining, boolean force) {
+        Matcher matcher = ASSIGNMENT.matcher(remaining);
         if (!matcher.matches() || matcher.group(2).isBlank()) {
             return new Outcome.NoOp("/global requires '<name> = <expr>'");
         }

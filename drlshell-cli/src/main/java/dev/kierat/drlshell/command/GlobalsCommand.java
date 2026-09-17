@@ -33,10 +33,12 @@ final class GlobalsCommand implements ShellCommand {
     private final Engine engine;
     // Never a Supplier, unlike the rule base: the snippet store is never replaced.
     private final SnippetStore snippetStore;
+    private final Waits waits;
 
     GlobalsCommand(Shell shell) {
         this.engine = shell.engine();
         this.snippetStore = shell.snippetStore();
+        this.waits = Waits.of(shell);
     }
 
     @Override
@@ -46,7 +48,7 @@ final class GlobalsCommand implements ShellCommand {
 
     @Override
     public String syntax() {
-        return "/globals";
+        return "/globals [--wait <duration|forever>]";
     }
 
     @Override
@@ -71,6 +73,18 @@ final class GlobalsCommand implements ShellCommand {
 
     @Override
     public Outcome execute(String arguments) {
+        WaitFlag.Stripped waited = WaitFlag.strip(arguments.strip());
+        if (waited.error().isPresent()) {
+            return new Outcome.NoOp(waited.error().get());
+        }
+        Waits.Resolution resolution = waits.resolve(waited.waitValue());
+        if (resolution instanceof Waits.Refused(String reason)) {
+            return new Outcome.NoOp(reason);
+        }
+        return waits.applying(((Waits.Bound) resolution).deadline(), this::listGlobals);
+    }
+
+    private Outcome listGlobals() {
         Set<String> activeNames = snippetStore.activeByKind(SnippetKind.GLOBAL).stream()
                 .map(snippet -> snippet.definedName())
                 .collect(Collectors.toSet());

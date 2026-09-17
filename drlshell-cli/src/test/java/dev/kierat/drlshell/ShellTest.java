@@ -932,7 +932,7 @@ class ShellTest {
 
             assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.CommandDetailed.class, detailed -> {
                 assertThat(detailed.name()).isEqualTo("insert");
-                assertThat(detailed.syntax()).isEqualTo("/insert [--force] <value>[; <value>]");
+                assertThat(detailed.syntax()).isEqualTo("/insert [--force] [--wait <duration|forever>] <value>[; <value>]");
                 assertThat(detailed.example()).isNotBlank();
             });
         }
@@ -4607,7 +4607,8 @@ class ShellTest {
                     new Outcome.SettingRow("table.max-width", "80", "80"),
                     new Outcome.SettingRow("package", "rules", "rules"),
                     new Outcome.SettingRow("fire.stack-trace", "false", "false"),
-                    new Outcome.SettingRow("ask", "remote", "remote"))));
+                    new Outcome.SettingRow("ask", "remote", "remote"),
+                    new Outcome.SettingRow("wait", "", "")))); // M24 T-3
         }
 
         @Test
@@ -4622,7 +4623,8 @@ class ShellTest {
                     new Outcome.SettingRow("table.max-width", "120", "80"),
                     new Outcome.SettingRow("package", "rules", "rules"),
                     new Outcome.SettingRow("fire.stack-trace", "false", "false"),
-                    new Outcome.SettingRow("ask", "remote", "remote"))));
+                    new Outcome.SettingRow("ask", "remote", "remote"),
+                    new Outcome.SettingRow("wait", "", "")))); // M24 T-3
         }
 
         @Test
@@ -4641,7 +4643,8 @@ class ShellTest {
                     new Outcome.SettingRow("table.max-width", "120", "80"),
                     new Outcome.SettingRow("package", "rules", "rules"),
                     new Outcome.SettingRow("fire.stack-trace", "false", "false"),
-                    new Outcome.SettingRow("ask", "remote", "remote"))));
+                    new Outcome.SettingRow("ask", "remote", "remote"),
+                    new Outcome.SettingRow("wait", "", "")))); // M24 T-3
         }
 
         @Test
@@ -4650,7 +4653,7 @@ class ShellTest {
             Outcome result = shell.execute("/set bogus 1").orElseThrow();
 
             assertThat(result).isEqualTo(new Outcome.UnknownSetting("bogus",
-                    List.of("table.max-width", "package", "fire.stack-trace", "ask")));
+                    List.of("table.max-width", "package", "fire.stack-trace", "ask", "wait"))); // M24 T-3
         }
 
         @Test
@@ -4664,7 +4667,8 @@ class ShellTest {
                     new Outcome.SettingRow("table.max-width", "80", "80"),
                     new Outcome.SettingRow("package", "rules", "rules"),
                     new Outcome.SettingRow("fire.stack-trace", "false", "false"),
-                    new Outcome.SettingRow("ask", "remote", "remote"))));
+                    new Outcome.SettingRow("ask", "remote", "remote"),
+                    new Outcome.SettingRow("wait", "", "")))); // M24 T-3
         }
 
         @Test
@@ -4682,7 +4686,8 @@ class ShellTest {
                     new Outcome.SettingRow("table.max-width", "80", "80"),
                     new Outcome.SettingRow("package", "rules", "rules"),
                     new Outcome.SettingRow("fire.stack-trace", "false", "false"),
-                    new Outcome.SettingRow("ask", "remote", "remote"))));
+                    new Outcome.SettingRow("ask", "remote", "remote"),
+                    new Outcome.SettingRow("wait", "", "")))); // M24 T-3
         }
 
         @Test

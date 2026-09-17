@@ -850,6 +850,21 @@ public final class Shell implements AutoCloseable {
         return context.settings().askPolicy();
     }
 
+    /** {@code M24 T-3}'s standing {@code --wait} default, read fresh on every call - {@link #askPolicy()}'s own reason. */
+    public String waitSetting() {
+        return context.settings().waitSetting();
+    }
+
+    /**
+     * {@code M24 T-3}'s {@code d-forever} predicate: whether a human is currently able to answer
+     * a Ctrl-C - true once an interactive prompt has been reached and startup commands have
+     * finished, false in a script and false during startup composition. {@code Waits} is the one
+     * reader outside this class and {@link #refuseIfNonInteractiveConfirmation}.
+     */
+    public boolean confirmationsDisabled() {
+        return context.confirmationsDisabled();
+    }
+
     /** {@code /set} with no argument: every shell setting, current value and default. */
     public Outcome listSettings() {
         Settings settings = context.settings();
@@ -870,6 +885,15 @@ public final class Shell implements AutoCloseable {
         Settings settings = context.settings();
         if (!settings.has(name)) {
             return new Outcome.UnknownSetting(name, settings.names());
+        }
+        // M24 T-3 / d-forever: checked before Settings.set ever stores it - a standing default of
+        // "forever" is exactly as unanswerable as a --wait forever on one command, and the same
+        // predicate refuses both. Settings itself stays free of this: it validates shape, not
+        // who is present to answer a Ctrl-C.
+        if (name.equals(Settings.WAIT) && value.strip().equalsIgnoreCase("forever")
+                && context.confirmationsDisabled()) {
+            return new Outcome.NoOp(
+                    "'/set wait forever' is refused - nobody is present to interrupt an unbounded wait here");
         }
         Optional<String> error = settings.set(name, value);
         if (error.isPresent()) {

@@ -48,7 +48,7 @@ public class DiscoverCommandsSteps {
             // US-57 gave /insert the same --force every other mutating command has; the
             // syntax line is generated from the command itself, so this expectation moves
             // with it. The claim being proved - "the full syntax is shown" - is unchanged.
-            assertThat(detailed.syntax()).isEqualTo("/insert [--force] <value>[; <value>]");
+            assertThat(detailed.syntax()).isEqualTo("/insert [--force] [--wait <duration|forever>] <value>[; <value>]");
             assertThat(detailed.example()).isNotBlank();
         });
     }

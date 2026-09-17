@@ -1,5 +1,6 @@
 package dev.kierat.drlshell.jdi;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -31,6 +32,7 @@ import dev.kierat.drlshell.spi.Primitive;
 import dev.kierat.drlshell.spi.QueryDescriptor;
 import dev.kierat.drlshell.spi.RuleDescriptor;
 import dev.kierat.drlshell.spi.TypeDescriptor;
+import dev.kierat.drlshell.spi.WaitDeadline;
 
 /**
  * {@code T-6} of {@code docs/tasks/M20/jdi-machinery.adoc}: {@link Engine}, backed by one {@link
@@ -94,6 +96,17 @@ public final class JdiEngine implements Engine {
         }
     }
 
+    /**
+     * {@code M24 T-3}: the bound a read or write actually parks with - the ambient {@link
+     * WaitDeadline} when a command set one, {@code fallback} (this primitive's own standing
+     * bound) when nothing overrode it. Every write keeps {@code DEFAULT_PARK_TIMEOUT} as its own
+     * fallback today, exactly as before this milestone - only an explicit {@code --wait} changes
+     * that, including for the writes that had no fallback of their own to fall through to at all.
+     */
+    private static Duration effectiveBound(Duration fallback) {
+        return WaitDeadline.current().orElse(fallback);
+    }
+
     private MetadataCache readMetadata(ThreadReference thread) {
         return new MetadataCache(readTypes(thread), readRules(thread), readQueries(thread), readGlobals(thread));
     }
@@ -129,9 +142,11 @@ public final class JdiEngine implements Engine {
         // service answers through the shallower kie-api coupling, and only a target that could
         // not offer a park at all falls all the way to a walk of drools-core's own object store.
         try {
-            return attachment.park(JdiAttachment.FALLBACK_PARK_TIMEOUT, thread -> readFacts(thread, typeName));
+            return attachment.park(effectiveBound(JdiAttachment.FALLBACK_PARK_TIMEOUT),
+                    thread -> readFacts(thread, typeName));
         } catch (EngineIdleException e) {
-            return attachment.frozenAtQuiescence(() -> readFactsFrozen(typeName));
+            return attachment.frozenAtQuiescence(effectiveBound(JdiAttachment.DEFAULT_FROZEN_QUIESCENCE_TIMEOUT),
+                    () -> readFactsFrozen(typeName));
         }
     }
 
@@ -149,10 +164,11 @@ public final class JdiEngine implements Engine {
             return Optional.empty();
         }
         try {
-            return attachment.park(JdiAttachment.FALLBACK_PARK_TIMEOUT,
+            return attachment.park(effectiveBound(JdiAttachment.FALLBACK_PARK_TIMEOUT),
                     thread -> readOneFact(thread, uniqueId.getAsLong()));
         } catch (EngineIdleException e) {
-            return attachment.frozenAtQuiescence(() -> readOneFactFrozen(uniqueId.getAsLong()));
+            return attachment.frozenAtQuiescence(effectiveBound(JdiAttachment.DEFAULT_FROZEN_QUIESCENCE_TIMEOUT),
+                    () -> readOneFactFrozen(uniqueId.getAsLong()));
         }
     }
 
@@ -178,7 +194,7 @@ public final class JdiEngine implements Engine {
         // d-order's, deliberately: park first, fall back second, so a service too idle to offer
         // a park still answers from the snapshot rather than failing outright.
         try {
-            return attachment.park(JdiAttachment.FALLBACK_PARK_TIMEOUT, this::readGlobals);
+            return attachment.park(effectiveBound(JdiAttachment.FALLBACK_PARK_TIMEOUT), this::readGlobals);
         } catch (EngineIdleException e) {
             return metadataCache.globals();
         }
@@ -186,7 +202,7 @@ public final class JdiEngine implements Engine {
 
     @Override
     public List<PendingActivation> pendingActivations() {
-        return attachment.park(this::readPendingActivations);
+        return attachment.park(effectiveBound(JdiAttachment.DEFAULT_PARK_TIMEOUT), this::readPendingActivations);
     }
 
     // -------------------------------------------------------------------- types
@@ -419,7 +435,7 @@ public final class JdiEngine implements Engine {
     @Override
     public Optional<FactSnapshot> insert(String expression) {
         LiteralExpression.Parsed parsed = LiteralExpression.parse(expression);
-        return attachment.park(thread -> doInsert(thread, parsed));
+        return attachment.park(effectiveBound(JdiAttachment.DEFAULT_PARK_TIMEOUT), thread -> doInsert(thread, parsed));
     }
 
     private Optional<FactSnapshot> doInsert(ThreadReference thread, LiteralExpression.Parsed parsed) {
@@ -433,7 +449,7 @@ public final class JdiEngine implements Engine {
     public Optional<FactSnapshot> update(FactRef ref, String expression) {
         requireCurrentGeneration(ref);
         LiteralExpression.Parsed parsed = LiteralExpression.parse(expression);
-        return attachment.park(thread -> doUpdate(thread, ref, parsed));
+        return attachment.park(effectiveBound(JdiAttachment.DEFAULT_PARK_TIMEOUT), thread -> doUpdate(thread, ref, parsed));
     }
 
     private Optional<FactSnapshot> doUpdate(ThreadReference thread, FactRef ref, LiteralExpression.Parsed parsed) {
@@ -474,7 +490,7 @@ public final class JdiEngine implements Engine {
     @Override
     public boolean delete(FactRef ref) {
         requireCurrentGeneration(ref);
-        return attachment.park(thread -> doDelete(thread, ref));
+        return attachment.park(effectiveBound(JdiAttachment.DEFAULT_PARK_TIMEOUT), thread -> doDelete(thread, ref));
     }
 
     private boolean doDelete(ThreadReference thread, FactRef ref) {
@@ -494,7 +510,7 @@ public final class JdiEngine implements Engine {
     @Override
     public Optional<String> setGlobal(String name, String expression) {
         LiteralExpression.LiteralValue literal = LiteralExpression.parseBareLiteral(expression);
-        return attachment.park(thread -> doSetGlobal(thread, name, literal));
+        return attachment.park(effectiveBound(JdiAttachment.DEFAULT_PARK_TIMEOUT), thread -> doSetGlobal(thread, name, literal));
     }
 
     private Optional<String> doSetGlobal(ThreadReference thread, String name, LiteralExpression.LiteralValue literal) {
@@ -530,7 +546,7 @@ public final class JdiEngine implements Engine {
 
     @Override
     public Optional<FireReport> fire(int bound) {
-        return attachment.park(thread -> doFire(thread, bound));
+        return attachment.park(effectiveBound(JdiAttachment.DEFAULT_PARK_TIMEOUT), thread -> doFire(thread, bound));
     }
 
     private Optional<FireReport> doFire(ThreadReference thread, int bound) {
@@ -547,7 +563,7 @@ public final class JdiEngine implements Engine {
 
     @Override
     public Optional<FireReport> fireAgendaGroup(String group) {
-        return attachment.park(thread -> doFireAgendaGroup(thread, group));
+        return attachment.park(effectiveBound(JdiAttachment.DEFAULT_PARK_TIMEOUT), thread -> doFireAgendaGroup(thread, group));
     }
 
     private Optional<FireReport> doFireAgendaGroup(ThreadReference thread, String group) {

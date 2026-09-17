@@ -53,4 +53,40 @@ class SettingsTest {
         // Refused, so the setting keeps its previous value.
         assertThat(settings.askPolicy()).isEqualTo("remote");
     }
+
+    /** {@code M24 T-3}: wait defaults to unset - {@code Waits} reads a blank as "no standing override". */
+    @Test
+    void waitDefaultsToUnset() {
+        Settings settings = new Settings();
+
+        assertThat(settings.waitSetting()).isEmpty();
+        assertThat(settings.defaultOf(Settings.WAIT)).isEmpty();
+    }
+
+    @Test
+    void waitListsBesideTheOtherSettings() {
+        Settings settings = new Settings();
+
+        assertThat(settings.names()).contains(Settings.WAIT);
+    }
+
+    @Test
+    void waitAcceptsADurationOrForever() {
+        Settings settings = new Settings();
+
+        assertThat(settings.set(Settings.WAIT, "30s")).isEmpty();
+        assertThat(settings.waitSetting()).isEqualTo("30s");
+
+        assertThat(settings.set(Settings.WAIT, "FOREVER")).isEmpty();
+        assertThat(settings.waitSetting()).isEqualTo("forever");
+    }
+
+    @Test
+    void anUnparsableWaitValueIsRefused() {
+        Settings settings = new Settings();
+
+        assertThat(settings.set(Settings.WAIT, "nonsense")).isPresent().get().asString()
+                .contains("duration").contains("forever");
+        assertThat(settings.waitSetting()).isEmpty();
+    }
 }

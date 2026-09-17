@@ -40,10 +40,12 @@ final class FireCommand implements ShellCommand {
     // runs their rules against their working memory, which is the write the standing policy has
     // most reason to ask about, and the one whose effect cannot be previewed at all.
     private final Confirmations confirmations;
+    private final Waits waits;
 
     FireCommand(Shell shell) {
         this.engine = shell.engine();
         this.confirmations = Confirmations.of(shell);
+        this.waits = Waits.of(shell);
     }
 
     @Override
@@ -53,7 +55,7 @@ final class FireCommand implements ShellCommand {
 
     @Override
     public String syntax() {
-        return "/fire [--force] [n] | --agenda-group <g>";
+        return "/fire [--force] [--wait <duration|forever>] [n] | --agenda-group <g>";
     }
 
     @Override
@@ -80,7 +82,18 @@ final class FireCommand implements ShellCommand {
     public Outcome execute(String arguments) {
         ForceFlag.Stripped stripped = ForceFlag.strip(arguments.strip());
         boolean force = stripped.forced();
-        String trimmed = stripped.remaining();
+        WaitFlag.Stripped waited = WaitFlag.strip(stripped.remaining());
+        if (waited.error().isPresent()) {
+            return new Outcome.NoOp(waited.error().get());
+        }
+        Waits.Resolution resolution = waits.resolve(waited.waitValue());
+        if (resolution instanceof Waits.Refused(String reason)) {
+            return new Outcome.NoOp(reason);
+        }
+        return waits.applying(((Waits.Bound) resolution).deadline(), () -> dispatch(waited.remaining(), force));
+    }
+
+    private Outcome dispatch(String trimmed, boolean force) {
         if (trimmed.equals(AGENDA_GROUP_FLAG) || trimmed.startsWith(AGENDA_GROUP_FLAG + " ")) {
             String group = unquote(trimmed.substring(AGENDA_GROUP_FLAG.length()).strip());
             if (group.isEmpty()) {

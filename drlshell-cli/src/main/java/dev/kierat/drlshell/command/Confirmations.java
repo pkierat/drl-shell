@@ -1,11 +1,14 @@
 package dev.kierat.drlshell.command;
 
+import java.time.Duration;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import dev.kierat.drlshell.Outcome;
 import dev.kierat.drlshell.Shell;
+import dev.kierat.drlshell.spi.WaitDeadline;
 
 /**
  * The plumbing every mutating command shares around {@link ConfirmationGate}: read the standing
@@ -44,12 +47,39 @@ record Confirmations(Supplier<Boolean> hasLocalContent, Supplier<String> askPoli
             Supplier<Outcome> commit) {
         boolean ask = ConfirmationGate.shouldAsk(
                 ConfirmationGate.parse(askPolicy.get()), hasLocalContent.get(), force, ownReason);
+        Supplier<Outcome> deadlineAware = wrapWithAmbientDeadline(commit);
         if (!ask) {
-            return commit.get();
+            return deadlineAware.get();
         }
-        requestConfirmation.accept(commit);
+        requestConfirmation.accept(deadlineAware);
         // US-56's d-name, plus the post-M19 review's Y8: the command knows whether the session it
         // is asking about is attached; SessionRouter fills in that session's name, not this.
         return new Outcome.ConfirmationRequired(action, rows, !hasLocalContent.get());
+    }
+
+    /**
+     * {@code M24 T-3}: captures {@link WaitDeadline#current()} at the moment the command asks to
+     * be confirmed - still inside whatever {@code Waits.applying} scope the command's own body
+     * is running in - and re-applies it whenever {@code commit} actually runs. That may be right
+     * now (nothing to ask), in which case this is a redundant re-set of the identical value
+     * {@code Waits.applying}'s own outer scope already holds; or it may be later, when a
+     * completely different top-level {@code Shell.execute} call answers "yes" and resumes this
+     * exact closure - the only case where capturing the deadline here, rather than trusting the
+     * caller's own scope, matters at all.
+     */
+    private static Supplier<Outcome> wrapWithAmbientDeadline(Supplier<Outcome> commit) {
+        Optional<Duration> deadline = WaitDeadline.current();
+        if (deadline.isEmpty()) {
+            return commit;
+        }
+        Duration bound = deadline.get();
+        return () -> {
+            WaitDeadline.set(bound);
+            try {
+                return commit.get();
+            } finally {
+                WaitDeadline.clear();
+            }
+        };
     }
 }

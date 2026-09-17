@@ -42,6 +42,7 @@ final class FactsCommand implements ShellCommand {
     private final Supplier<RuleBase> ruleBaseSupplier;
     private final Supplier<RuleBase.Preamble> preambleSupplier;
     private final Supplier<Boolean> hasLocalContent;
+    private final Waits waits;
 
     FactsCommand(Shell shell) {
         this.engine = shell.engine();
@@ -49,6 +50,7 @@ final class FactsCommand implements ShellCommand {
         this.ruleBaseSupplier = shell::ruleBase;
         this.preambleSupplier = shell::rulePreamble;
         this.hasLocalContent = shell::hasLocalContent;
+        this.waits = Waits.of(shell);
     }
 
     @Override
@@ -58,7 +60,7 @@ final class FactsCommand implements ShellCommand {
 
     @Override
     public String syntax() {
-        return "/facts [<TypeName> | $N]";
+        return "/facts [--wait <duration|forever>] [<TypeName> | $N]";
     }
 
     @Override
@@ -88,7 +90,18 @@ final class FactsCommand implements ShellCommand {
 
     @Override
     public Outcome execute(String arguments) {
-        String trimmed = arguments.strip();
+        WaitFlag.Stripped waited = WaitFlag.strip(arguments.strip());
+        if (waited.error().isPresent()) {
+            return new Outcome.NoOp(waited.error().get());
+        }
+        Waits.Resolution resolution = waits.resolve(waited.waitValue());
+        if (resolution instanceof Waits.Refused(String reason)) {
+            return new Outcome.NoOp(reason);
+        }
+        return waits.applying(((Waits.Bound) resolution).deadline(), () -> dispatch(waited.remaining()));
+    }
+
+    private Outcome dispatch(String trimmed) {
         if (trimmed.isEmpty()) {
             return listAll(null);
         }

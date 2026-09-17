@@ -1,7 +1,9 @@
 package dev.kierat.drlshell.command;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -44,12 +46,14 @@ final class InsertCommand implements ShellCommand {
     // US-57: /insert declares Primitive.INSERT, so the standing ask policy has something to say
     // about it - through the same one decision point /delete and /update already call.
     private final Confirmations confirmations;
+    private final Waits waits;
 
     InsertCommand(Shell shell) {
         this.engine = shell.engine();
         this.factCodec = shell.factCodec();
         this.hasLocalContent = shell::hasLocalContent;
         this.confirmations = Confirmations.of(shell);
+        this.waits = Waits.of(shell);
     }
 
     @Override
@@ -59,7 +63,7 @@ final class InsertCommand implements ShellCommand {
 
     @Override
     public String syntax() {
-        return "/insert [--force] <value>[; <value>]";
+        return "/insert [--force] [--wait <duration|forever>] <value>[; <value>]";
     }
 
     @Override
@@ -86,7 +90,20 @@ final class InsertCommand implements ShellCommand {
     public Outcome execute(String arguments) {
         ForceFlag.Stripped stripped = ForceFlag.strip(arguments.strip());
         boolean force = stripped.forced();
-        List<String> valueTexts = ValueText.splitTopLevel(stripped.remaining(), ';').stream()
+        WaitFlag.Stripped waited = WaitFlag.strip(stripped.remaining());
+        if (waited.error().isPresent()) {
+            return new Outcome.NoOp(waited.error().get());
+        }
+        Waits.Resolution resolution = waits.resolve(waited.waitValue());
+        if (resolution instanceof Waits.Refused(String reason)) {
+            return new Outcome.NoOp(reason);
+        }
+        Optional<Duration> deadline = ((Waits.Bound) resolution).deadline();
+        return waits.applying(deadline, () -> doInsert(waited.remaining(), force));
+    }
+
+    private Outcome doInsert(String remaining, boolean force) {
+        List<String> valueTexts = ValueText.splitTopLevel(remaining, ';').stream()
                 .map(String::strip)
                 .filter(text -> !text.isEmpty())
                 .toList();

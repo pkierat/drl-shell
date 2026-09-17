@@ -28,9 +28,11 @@ final class AgendaCommand implements ShellCommand {
     private static final String MAIN = "MAIN";
 
     private final Engine engine;
+    private final Waits waits;
 
     AgendaCommand(Shell shell) {
         this.engine = shell.engine();
+        this.waits = Waits.of(shell);
     }
 
     @Override
@@ -40,7 +42,7 @@ final class AgendaCommand implements ShellCommand {
 
     @Override
     public String syntax() {
-        return "/agenda";
+        return "/agenda [--wait <duration|forever>]";
     }
 
     @Override
@@ -65,6 +67,18 @@ final class AgendaCommand implements ShellCommand {
 
     @Override
     public Outcome execute(String arguments) {
+        WaitFlag.Stripped waited = WaitFlag.strip(arguments.strip());
+        if (waited.error().isPresent()) {
+            return new Outcome.NoOp(waited.error().get());
+        }
+        Waits.Resolution resolution = waits.resolve(waited.waitValue());
+        if (resolution instanceof Waits.Refused(String reason)) {
+            return new Outcome.NoOp(reason);
+        }
+        return waits.applying(((Waits.Bound) resolution).deadline(), this::listAgenda);
+    }
+
+    private Outcome listAgenda() {
         Map<String, String> groupByRuleName = new LinkedHashMap<>();
         for (RuleDescriptor rule : engine.rules()) {
             groupByRuleName.put(rule.name(), rule.agendaGroup() == null ? MAIN : rule.agendaGroup());
