@@ -30,27 +30,36 @@ import dev.kierat.drlshell.spi.EngineCancelledException;
 import dev.kierat.drlshell.spi.OperationBoundary;
 
 /**
- * {@code M24 T-5} of {@code docs/tasks/M24/waiting-and-watching.adoc}, {@code d-trigger}: one
- * instance-filtered {@code BreakpointRequest} at {@code endOperation}'s own last line location -
- * {@code Park}'s own instant, reached by a sibling mechanism rather than by extending {@code
- * Park} itself, the identical relationship {@code JdiAttachment.frozen} already has to {@code
- * park} ({@code M21}). "One breakpoint location catches all five operation types": the request
- * itself is unfiltered by type (JDI's own filters cannot express it), and every hit is read back
- * structurally - {@link StackFrame#getArgumentValues()}'s first argument, compared by object
- * identity against one of the five {@code InternalOperationType} constants, resolved once at
- * construction with no invocation at all.
+ * {@code M24 T-5}/{@code T-8} of {@code docs/tasks/M24/waiting-and-watching.adoc}, {@code
+ * d-trigger}: two instance-filtered {@code BreakpointRequest}s, one per phase - {@code
+ * endOperation}'s own last line location for {@link OperationBoundary.Phase#AFTER} ({@code
+ * Park}'s own instant), {@code startOperation}'s for {@link OperationBoundary.Phase#BEFORE},
+ * cleared to invoke by {@code T-8}'s own measurement (50 rounds of construct-insert-fire at
+ * {@code startOperation}'s exit, zero lost or torn state - {@code
+ * StartOperationInvocationSpikeIT}). Reached by a sibling mechanism rather than by extending
+ * {@code Park} itself, the identical relationship {@code JdiAttachment.frozen} already has to
+ * {@code park} ({@code M21}).
+ *
+ * <p>"One breakpoint location per phase catches all five operation types": neither request is
+ * filtered by type (JDI's own filters cannot express it), and every hit is read back structurally
+ * - {@link StackFrame#getArgumentValues()}'s first argument, compared by object identity against
+ * one of the five {@code InternalOperationType} constants, resolved once at construction with no
+ * invocation at all.
  *
  * <p><b>A match is never resumed here - that is the whole point of "held".</b> Every other hit
- * (the wrong type, or the right type but not genuinely quiescent - a nested exit, {@code Park}'s
- * own class Javadoc explains why that matters) is resumed immediately so the target keeps running
- * normally while this waits for the one it wants.
+ * (the wrong type, or - {@code AFTER} only - the right type but not genuinely quiescent, a
+ * nested exit; {@code Park}'s own class Javadoc explains why that matters) is resumed immediately
+ * so the target keeps running normally while this waits for the one it wants. {@code BEFORE} has
+ * no such nested-exit guard: {@code T-8}'s own measurement invoked at {@code opCounter >= 1}
+ * without distinguishing an outer bracket from a nested one, and found it safe either way.
  */
 final class BoundaryWatch {
 
     private static final Duration CANCELLATION_CHECK = Duration.ofMillis(25);
 
     private final VirtualMachine vm;
-    private final BreakpointRequest request;
+    private final BreakpointRequest afterRequest;
+    private final BreakpointRequest beforeRequest;
     private final ObjectReference sessionInstance;
     private final Field opCounterField;
     private final Map<OperationBoundary.OperationType, ObjectReference> constantsByType;
@@ -59,10 +68,19 @@ final class BoundaryWatch {
         this.vm = vm;
         this.sessionInstance = sessionInstance;
         this.opCounterField = sessionType.fieldByName(DroolsInternals.OP_COUNTER_FIELD);
-        this.request = vm.eventRequestManager().createBreakpointRequest(endOperationExitLocation(sessionType));
-        this.request.addInstanceFilter(sessionInstance);
-        this.request.setSuspendPolicy(EventRequest.SUSPEND_EVENT_THREAD);
+        this.afterRequest = newBreakpointRequest(vm, sessionInstance,
+                exitLocationOf(sessionType, DroolsInternals.END_OPERATION_METHOD));
+        this.beforeRequest = newBreakpointRequest(vm, sessionInstance,
+                exitLocationOf(sessionType, DroolsInternals.START_OPERATION_METHOD));
         this.constantsByType = resolveOperationTypeConstants(vm);
+    }
+
+    private static BreakpointRequest newBreakpointRequest(VirtualMachine vm, ObjectReference sessionInstance,
+            Location location) {
+        BreakpointRequest request = vm.eventRequestManager().createBreakpointRequest(location);
+        request.addInstanceFilter(sessionInstance);
+        request.setSuspendPolicy(EventRequest.SUSPEND_EVENT_THREAD);
+        return request;
     }
 
     /**
@@ -72,7 +90,9 @@ final class BoundaryWatch {
      * nothing here decides when "later" is. Empty means the bound elapsed with no match, and
      * nothing was left armed on the target.
      */
-    Optional<Held> awaitTrigger(OperationBoundary.OperationType wanted, Duration waitBound, BooleanSupplier cancelled) {
+    Optional<Held> awaitTrigger(OperationBoundary wanted, Duration waitBound, BooleanSupplier cancelled) {
+        boolean isAfter = wanted.phase() == OperationBoundary.Phase.AFTER;
+        BreakpointRequest request = isAfter ? afterRequest : beforeRequest;
         request.enable();
         boolean matched = false;
         try {
@@ -93,7 +113,8 @@ final class BoundaryWatch {
                 ThreadReference matchedThread = null;
                 for (Event event : events) {
                     if (event instanceof BreakpointEvent breakpointEvent
-                            && isGenuinelyQuiescent() && matchesType(breakpointEvent, wanted)) {
+                            && (!isAfter || isGenuinelyQuiescent())
+                            && matchesType(breakpointEvent, wanted.type())) {
                         matchedThread = breakpointEvent.thread();
                         break;
                     }
@@ -148,19 +169,18 @@ final class BoundaryWatch {
         return ((IntegerValue) atomicInteger.getValue(valueField)).value() == 0;
     }
 
-    /** {@code Park.endOperationExitLocation}'s own computation, independently - see that class for why. */
-    private static Location endOperationExitLocation(ReferenceType sessionType) {
-        Method endOperation = sessionType.methodsByName(DroolsInternals.END_OPERATION_METHOD).stream()
-                .filter(method -> !method.isAbstract() && !method.isBridge())
+    /** {@code Park.endOperationExitLocation}'s own computation, generalized to either bracket method. */
+    private static Location exitLocationOf(ReferenceType sessionType, String methodName) {
+        Method method = sessionType.methodsByName(methodName).stream()
+                .filter(candidate -> !candidate.isAbstract() && !candidate.isBridge())
                 .findFirst()
-                .orElseThrow(() -> new IllegalStateException(
-                        "no concrete " + DroolsInternals.END_OPERATION_METHOD + " on " + sessionType.name()));
+                .orElseThrow(() -> new IllegalStateException("no concrete " + methodName + " on " + sessionType.name()));
         List<Location> locations;
         try {
-            locations = endOperation.allLineLocations();
+            locations = method.allLineLocations();
         } catch (AbsentInformationException e) {
-            throw new IllegalStateException(DroolsInternals.END_OPERATION_METHOD
-                    + " carries no line information - the engine jar was built without debug info", e);
+            throw new IllegalStateException(
+                    methodName + " carries no line information - the engine jar was built without debug info", e);
         }
         return locations.get(locations.size() - 1);
     }

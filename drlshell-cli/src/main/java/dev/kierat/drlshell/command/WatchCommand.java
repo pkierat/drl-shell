@@ -79,7 +79,7 @@ final class WatchCommand implements ShellCommand {
                     "a /watch block needs an explicit --wait in a script - there is no default bound to fall back to");
         }
         shell.startWatchBlock(deadline.get());
-        return new Outcome.NoOp("Watch block open - add commands, each carrying --after=<op>, then /end. "
-                + "/cancel discards it.");
+        return new Outcome.NoOp("Watch block open - add commands, each carrying --after=<op> or --before=<op> "
+                + "(one operation and phase per block), then /end. /cancel discards it.");
     }
 }

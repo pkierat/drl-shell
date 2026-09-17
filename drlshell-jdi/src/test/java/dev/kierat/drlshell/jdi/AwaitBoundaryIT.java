@@ -21,7 +21,6 @@ import dev.kierat.drlshell.jdi.fixture.FixtureService;
 import dev.kierat.drlshell.jdi.fixture.FixtureServiceHandle;
 import dev.kierat.drlshell.spi.AwaitResult;
 import dev.kierat.drlshell.spi.EngineCancelledException;
-import dev.kierat.drlshell.spi.EngineRefusedException;
 import dev.kierat.drlshell.spi.OperationBoundary;
 import dev.kierat.drlshell.spi.Primitive;
 
@@ -145,8 +144,14 @@ class AwaitBoundaryIT {
         }
     }
 
+    /**
+     * {@code M24 T-8} unblocked {@code Phase.BEFORE} ({@code StartOperationInvocationSpikeIT}'s
+     * own measurement cleared it) - this is {@link #awaitTriggersOnTheRequestedTypeAndHoldsUntilResumed}'s
+     * own scenario, at the opposite bracket edge: {@code startOperation}'s exit (`opCounter >= 1`,
+     * genuinely inside the operation) rather than {@code endOperation}'s.
+     */
     @Test
-    void beforeIsRefusedNamingTheReason() throws Exception {
+    void beforeTriggersAndHoldsUntilResumed() throws Exception {
         try (FixtureServiceHandle handle = FixtureServiceHandle.start(PERIOD_MILLIS, WINDOW)) {
             AttachOutcome outcome = JdiAttachment.attach("127.0.0.1", handle.port(), Duration.ofSeconds(10));
             assertThat(outcome).isInstanceOf(AttachOutcome.Attached.class);
@@ -154,10 +159,13 @@ class AwaitBoundaryIT {
             try {
                 JdiEngine engine = new JdiEngine(attachment, EnumSet.allOf(Primitive.class), Capability.Mode.READ_WRITE);
 
-                assertThatThrownBy(() -> engine.await(new OperationBoundary(
-                        OperationBoundary.OperationType.FIRE, OperationBoundary.Phase.BEFORE), Duration.ofSeconds(1)))
-                        .isInstanceOf(EngineRefusedException.class)
-                        .hasMessageContaining("--after");
+                AwaitResult result = engine.await(new OperationBoundary(
+                        OperationBoundary.OperationType.FIRE, OperationBoundary.Phase.BEFORE), Duration.ofSeconds(5));
+
+                assertThat(result).isEqualTo(AwaitResult.TRIGGERED);
+                assertThat(attachment.isHolding()).isTrue();
+
+                engine.resume();
                 assertThat(attachment.isHolding()).isFalse();
             } finally {
                 attachment.close();

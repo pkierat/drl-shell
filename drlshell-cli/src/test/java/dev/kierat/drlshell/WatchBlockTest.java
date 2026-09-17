@@ -134,16 +134,36 @@ class WatchBlockTest {
         }
     }
 
+    /** {@code M24 T-8} unblocked {@code Phase.BEFORE} - a block sharing it alone now arms and runs. */
     @Test
-    void beforeIsRefusedAtEnd() {
-        try (Shell shell = new Shell(new ShellContext(), new FakeAwaitEngine(AwaitResult.TRIGGERED))) {
+    void aSharedBeforePhaseArmsAndRuns() {
+        FakeAwaitEngine engine = new FakeAwaitEngine(AwaitResult.TRIGGERED);
+        try (Shell shell = new Shell(new ShellContext(), engine)) {
             shell.execute("/watch --wait 5s");
             shell.execute("/facts --before=fire");
 
             Outcome result = shell.execute("/end").orElseThrow();
 
+            assertThat(result).isInstanceOf(Outcome.WatchCompleted.class);
+            assertThat(engine.resumed).isTrue();
+        }
+    }
+
+    /**
+     * {@code T-8} unblocked the primitive; this block still shares one hold and so one trigger -
+     * spanning from before an occurrence through its own after is a larger feature not built here.
+     */
+    @Test
+    void mixedPhasesOnTheIdenticalOperationAreRefusedAtEnd() {
+        try (Shell shell = new Shell(new ShellContext(), new FakeAwaitEngine(AwaitResult.TRIGGERED))) {
+            shell.execute("/watch --wait 5s");
+            shell.execute("/facts --before=fire");
+            shell.execute("/globals --after=fire");
+
+            Outcome result = shell.execute("/end").orElseThrow();
+
             assertThat(result).isInstanceOfSatisfying(Outcome.NoOp.class,
-                    noOp -> assertThat(noOp.explanation()).contains("not yet offered"));
+                    noOp -> assertThat(noOp.explanation()).contains("one operation and one phase"));
         }
     }
 
@@ -158,7 +178,7 @@ class WatchBlockTest {
             Outcome result = shell.execute("/end").orElseThrow();
 
             assertThat(result).isInstanceOfSatisfying(Outcome.WatchCompleted.class, completed -> {
-                assertThat(completed.operation()).isEqualTo("fire");
+                assertThat(completed.operation()).isEqualTo("--after=fire");
                 assertThat(completed.results()).hasSize(2);
                 assertThat(completed.releasedByBudget()).isFalse();
             });
@@ -178,7 +198,7 @@ class WatchBlockTest {
             Outcome result = shell.execute("/end").orElseThrow();
 
             assertThat(result).isInstanceOfSatisfying(Outcome.WatchNotTriggered.class,
-                    notTriggered -> assertThat(notTriggered.operation()).isEqualTo("fire"));
+                    notTriggered -> assertThat(notTriggered.operation()).isEqualTo("--after=fire"));
             assertThat(engine.resumed).as("nothing was ever held").isFalse();
         }
     }

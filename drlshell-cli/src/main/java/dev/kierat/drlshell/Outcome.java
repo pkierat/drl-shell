@@ -1474,8 +1474,9 @@ public sealed interface Outcome {
 
     /**
      * {@code M24 T-6}/{@code T-7} (US-61/US-62): the boundary was reached and every action ran -
-     * {@code operation} is the author's own spelling ({@code BoundaryFlag.describe}'s "fire"),
-     * {@code results} one inner {@code Outcome} per action, in the order run. {@code
+     * {@code operation} is the author's own spelling, phase included ({@code BoundaryFlag.describe}'s
+     * {@code "--after=fire"}/{@code "--before=fire"} - {@code T-8} unblocked the latter), {@code
+     * results} one inner {@code Outcome} per action, in the order run. {@code
      * releasedByBudget} is {@code true} when the hold budget expired before every action had run
      * ({@code d-budget}) - {@code results} then holds fewer entries than the block armed, and the
      * caller is expected to say so in its own rendering rather than this record inventing wording

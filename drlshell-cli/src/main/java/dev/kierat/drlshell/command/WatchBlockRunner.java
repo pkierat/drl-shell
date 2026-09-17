@@ -4,7 +4,6 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -22,14 +21,14 @@ import dev.kierat.drlshell.spi.OperationBoundary;
  * beyond a call at {@code /end}; it is stateless, built fresh each time, the same shape {@link
  * Waits}/{@link Confirmations} already have.
  *
- * <p><b>One shared operation type per block, one shared phase.</b> The plan's own transcript
- * shows a block mixing {@code --before} and {@code --after} on the identical type - not offered
- * here: {@code JdiEngine.await} already refuses {@code Phase.BEFORE} outright ({@code
- * d-after-first}), so a block containing one would only ever fail once armed. Refusing it here,
- * at validation, names the reason before anything is armed rather than after - the same "refuse
- * rather than guess" discipline the block's other three rules already follow. A block whose own
- * lines name two different operation types is refused for the identical reason: "on FIRE" is one
- * report line, not a list.
+ * <p><b>One shared operation type per block, one shared phase.</b> {@code M24 T-8} unblocked
+ * {@code Phase.BEFORE} at the primitive level, but this block still shares one hold and so one
+ * trigger - the plan's own illustrative transcript mixes {@code --before} and {@code --after} on
+ * the identical type within one block, which would mean spanning from before an occurrence
+ * through its own after, a different and larger feature this task does not build. A block whose
+ * own lines disagree on either the operation or the phase is refused at validation, naming both
+ * values found, rather than guessed at - the same "refuse rather than guess" discipline the
+ * block's other three rules already follow.
  */
 public final class WatchBlockRunner {
 
@@ -64,7 +63,7 @@ public final class WatchBlockRunner {
         }
 
         List<ArmedAction> armed = new ArrayList<>();
-        OperationBoundary.OperationType sharedType = null;
+        OperationBoundary sharedBoundary = null;
         for (String line : lines) {
             String stripped = line.strip();
             Optional<String> name = commandName(stripped);
@@ -77,34 +76,34 @@ public final class WatchBlockRunner {
                 return new Outcome.NoOp(boundaryStripped.error().get() + " (in '" + stripped + "') - nothing was armed");
             }
             if (boundaryStripped.boundary().isEmpty()) {
-                return new Outcome.NoOp(
-                        "'" + stripped + "' has no --after=<op> - an action inside a watch block always needs one, "
-                                + "nothing was armed");
+                return new Outcome.NoOp("'" + stripped
+                        + "' has no --after=<op>/--before=<op> - an action inside a watch block always needs one, "
+                        + "nothing was armed");
             }
             OperationBoundary boundary = boundaryStripped.boundary().get();
-            if (boundary.phase() == OperationBoundary.Phase.BEFORE) {
-                return new Outcome.NoOp("'" + stripped
-                        + "' carries --before, which is not yet offered - only --after is (in '" + stripped
-                        + "') - nothing was armed");
-            }
-            if (sharedType == null) {
-                sharedType = boundary.type();
-            } else if (sharedType != boundary.type()) {
-                return new Outcome.NoOp("a /watch block triggers on one operation - found both '"
-                        + describe(sharedType) + "' and '" + describe(boundary.type()) + "' - nothing was armed");
+            // M24 T-8 unblocked --before at the primitive level, but a block sharing one hold
+            // still shares one trigger - a mixed before/after block on one occurrence (the
+            // plan's own illustrative transcript) is a different, larger feature this task does
+            // not build; refused here, at validation, naming the reason, rather than guessed at.
+            if (sharedBoundary == null) {
+                sharedBoundary = boundary;
+            } else if (!sharedBoundary.equals(boundary)) {
+                return new Outcome.NoOp("a /watch block triggers on one operation and one phase - found both '"
+                        + BoundaryFlag.describe(sharedBoundary) + "' and '" + BoundaryFlag.describe(boundary)
+                        + "' - nothing was armed");
             }
             armed.add(new ArmedAction(name.get(), command.get(), boundaryStripped.remaining()));
         }
 
-        OperationBoundary.OperationType type = sharedType;
+        OperationBoundary boundary = sharedBoundary;
         boolean hasWrite = armed.stream()
                 .anyMatch(action -> !Collections.disjoint(action.command().requires(), CommandAvailability.WRITE_PRIMITIVES));
-        Supplier<Outcome> commit = () -> run(type, deadline, armed);
+        Supplier<Outcome> commit = () -> run(boundary, deadline, armed);
         if (!hasWrite) {
             return commit.get();
         }
-        String action = "run " + armed.size() + " action(s) on " + describe(type) + ": " + armed.stream()
-                .map(a -> "/" + a.name() + " " + a.remaining()).collect(Collectors.joining("; "));
+        String action = "run " + armed.size() + " action(s) on " + BoundaryFlag.describe(boundary) + ": "
+                + armed.stream().map(a -> "/" + a.name() + " " + a.remaining()).collect(Collectors.joining("; "));
         return confirmations.maybeAsk(false, true, action, List.of(), commit);
     }
 
@@ -116,10 +115,10 @@ public final class WatchBlockRunner {
      * mutating action's own replay so its own, independent {@code Confirmations.maybeAsk} never
      * asks a second time - this block's own single question at {@link #close} already covers it.
      */
-    private Outcome run(OperationBoundary.OperationType type, Duration deadline, List<ArmedAction> armed) {
-        AwaitResult result = engine.await(new OperationBoundary(type, OperationBoundary.Phase.AFTER), deadline);
+    private Outcome run(OperationBoundary boundary, Duration deadline, List<ArmedAction> armed) {
+        AwaitResult result = engine.await(boundary, deadline);
         if (result == AwaitResult.NOT_TRIGGERED) {
-            return new Outcome.WatchNotTriggered(describe(type));
+            return new Outcome.WatchNotTriggered(BoundaryFlag.describe(boundary));
         }
         List<Outcome> results = new ArrayList<>();
         boolean releasedByBudget = false;
@@ -137,11 +136,7 @@ public final class WatchBlockRunner {
         } finally {
             engine.resume();
         }
-        return new Outcome.WatchCompleted(describe(type), results, releasedByBudget);
-    }
-
-    private static String describe(OperationBoundary.OperationType type) {
-        return type.name().toLowerCase(Locale.ROOT).replace('_', '-');
+        return new Outcome.WatchCompleted(BoundaryFlag.describe(boundary), results, releasedByBudget);
     }
 
     private static Optional<String> commandName(String stripped) {

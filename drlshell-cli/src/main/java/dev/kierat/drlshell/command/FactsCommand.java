@@ -63,7 +63,7 @@ final class FactsCommand implements ShellCommand {
 
     @Override
     public String syntax() {
-        return "/facts [--wait <duration|forever>] [--after=<op>] [<TypeName> | $N]";
+        return "/facts [--wait <duration|forever>] [--after=<op>|--before=<op>] [<TypeName> | $N]";
     }
 
     @Override

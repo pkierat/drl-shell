@@ -117,9 +117,9 @@ class FactsBoundaryTriggerTest {
 
     @Test
     void beforeParsesAndReachesTheEngineUnrefusedAtThisLayer() {
-        // JdiEngine itself is what refuses BEFORE (d-after-first); at the command layer, a
-        // connector that chose to support it must be reachable, proving BoundaryFlag itself
-        // does not hardcode the refusal.
+        // M24 T-8 unblocked Phase.BEFORE at the JDI layer; this proves BoundaryFlag itself never
+        // hardcoded any phase-specific refusal - both phases were always reachable through the
+        // command layer, and only JdiEngine's own gate (now removed) had ever said otherwise.
         FakeAwaitEngine engine = new FakeAwaitEngine(AwaitResult.TRIGGERED);
         try (Shell shell = new Shell(new ShellContext(), engine)) {
             Outcome outcome = shell.execute("/facts --wait 5s --before=insert").orElseThrow();

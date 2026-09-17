@@ -37,11 +37,11 @@ Scenario: Ctrl-C withdraws the arm
   Then the wait ends, naming that it was cancelled
   And nothing is armed on the target afterward
 
-Scenario: "--before" is accepted and refused
-  Given any command that would carry "--before=fire"
-  When I run it
-  Then the shell refuses, naming that running before this operation type is not yet offered
-  And the refusal names no other reason
+Scenario: "--before" runs the command just before the operation starts
+  Given a session attached to a service somebody else is about to drive
+  When I run "/facts --wait 30s --before=fire"
+  Then the shell reports it is armed and waiting
+  And the moment the service is about to fire, the read runs and its result is reported
 
 Scenario: A command with neither flag is unaffected
   Given an ordinary command with no "--before" or "--after"
@@ -64,9 +64,10 @@ Scenario: Unavailable where there is no operation to hang on
   Drools' own `InternalOperationType`, read off the engine's own sources rather than assumed.
   There is no `QUERY` boundary, and this story does not invent one; a command asking to trigger on
   a query is refused the same way an unsupported operation name is.
-* *`--after` ships; `--before` is parsed and refused, not merely undocumented.* The grammar for
-  both exists from day one, so an author's script never has to change its shape when `--before`
-  is later unblocked - only the refusal goes away.
+* *`--after` and `--before` both ship.* `--before` was parsed and refused at first, unblocked once
+  `T-8`'s own measurement (50 rounds of construct-insert-fire at `startOperation`'s own exit, zero
+  lost or torn state) cleared invocation safety there - the grammar never changed shape between
+  the two states, only the refusal went away.
 * *The target is held for the shortest time this can manage, and always released.* Whatever
   invocation the action needs happens inside a single suspension of the service's own thread, and
   that suspension ends - on success, on a wait that elapses untriggered, and on cancellation -
@@ -96,15 +97,20 @@ story's vocabulary offers it.
 
 == Status
 
-The mechanism shipped in `M24` `T-5`/`T-6`: `BoundaryWatch` (one instance-filtered
-`BreakpointRequest` at `endOperation`'s own location, matched by argument identity against one of
-the five `InternalOperationType` constants), `JdiAttachment`'s held-park mode and hold-budget
-watchdog, `Engine.await`/`resume`, and `--after=<op>`/`--before=<op>` wired into `/facts`
-(`BoundaryFlag`). `LocalEngine` declines `Primitive.AWAIT` alone among every primitive it
-otherwise answers unconditionally - found by a command-layer test seen red first, the identical
-gap shape `US-60`'s own `GuardedEngine` fix already found twice.
+The mechanism shipped in `M24` `T-5`/`T-6`/`T-8`: `BoundaryWatch` (two instance-filtered
+`BreakpointRequest`s, one per phase - `endOperation`'s own last line for `AFTER`, `startOperation`'s
+for `BEFORE` - each matched by argument identity against one of the five `InternalOperationType`
+constants), `JdiAttachment`'s held-park mode and hold-budget watchdog, `Engine.await`/`resume`, and
+`--after=<op>`/`--before=<op>` wired into `/facts` (`BoundaryFlag`). `LocalEngine` declines
+`Primitive.AWAIT` alone among every primitive it otherwise answers unconditionally - found by a
+command-layer test seen red first, the identical gap shape `US-60`'s own `GuardedEngine` fix
+already found twice. `T-8`'s own measurement
+(`StartOperationInvocationSpikeIT`, `drlshell-jdi`) cleared `--before`: 50 rounds of
+construct-insert-fire at `startOperation`'s own exit (`opCounter >= 1`, genuinely re-entrant),
+zero lost or torn state - the refusal this story shipped with at first is gone, and the grammar
+never changed shape.
 
-`AwaitBoundaryIT` (`drlshell-jdi`) proves the mechanism against a real, busy fixture;
-`FactsBoundaryTriggerTest`/`BoundaryFlagTest` (`drlshell-cli`) prove the command-layer wiring
-against a fake `Engine`. `T-9`'s own acceptance suite, proving this story's Gherkin end to end
-against the fake connector, is still to come.
+`AwaitBoundaryIT` (`drlshell-jdi`) proves the mechanism against a real, busy fixture, both
+phases; `FactsBoundaryTriggerTest`/`BoundaryFlagTest` (`drlshell-cli`) prove the command-layer
+wiring against a fake `Engine`. `T-9`'s own acceptance suite, proving this story's Gherkin end to
+end against the fake connector, is still to come.

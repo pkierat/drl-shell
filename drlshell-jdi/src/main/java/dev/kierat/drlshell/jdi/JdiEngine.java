@@ -768,9 +768,11 @@ public final class JdiEngine implements Engine {
     }
 
     /**
-     * {@code M24 T-5}: {@code --before} is parsed everywhere ({@code OperationBoundary} carries
-     * the phase) but refused here, naming the reason - {@code d-after-first}'s own line, unmoved
-     * until {@code T-8} measures invocation safety at {@code startOperation}'s own exit.
+     * {@code M24 T-8} unblocked {@code Phase.BEFORE}: {@code d-after-first}'s own refusal is
+     * gone, cleared by {@code StartOperationInvocationSpikeIT}'s measurement - 50 rounds of
+     * construct-insert-fire at {@code startOperation}'s own exit ({@code opCounter >= 1},
+     * genuinely nested on the thread still inside the bracket this trigger caught), zero lost or
+     * torn state. Both phases now reach {@link JdiAttachment#awaitBoundary} identically.
      *
      * <p>{@code deadline} is used directly, never read through {@link #effectiveBound} - unlike
      * every other primitive here, this one's own deadline <em>is</em> the primitive's own
@@ -779,11 +781,7 @@ public final class JdiEngine implements Engine {
      */
     @Override
     public AwaitResult await(OperationBoundary trigger, Duration deadline) {
-        if (trigger.phase() == OperationBoundary.Phase.BEFORE) {
-            throw new EngineRefusedException(
-                    "running before this operation type is not yet offered - only --after is");
-        }
-        return attachment.awaitBoundary(trigger.type(), deadline);
+        return attachment.awaitBoundary(trigger, deadline);
     }
 
     @Override

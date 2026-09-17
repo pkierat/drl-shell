@@ -299,9 +299,9 @@ public final class JdiAttachment implements AutoCloseable {
      * calls {@link #resumeHeld()} at all still cannot hold the target past {@link #HOLD_BUDGET}
      * ({@code d-budget}: "protecting the target beats completing the list").
      */
-    AwaitResult awaitBoundary(OperationBoundary.OperationType type, Duration deadline) {
+    AwaitResult awaitBoundary(OperationBoundary trigger, Duration deadline) {
         cancellationRequested.set(false);
-        var matched = boundaryWatch.awaitTrigger(type, deadline, cancellationRequested::get);
+        var matched = boundaryWatch.awaitTrigger(trigger, deadline, cancellationRequested::get);
         if (matched.isEmpty()) {
             return AwaitResult.NOT_TRIGGERED;
         }

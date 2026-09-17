@@ -103,26 +103,26 @@ Scenario: One shot only
 not deferred to this story specifically.
 
 *It does not arm a mixed before/after block, or two different operation types in one block* -
-forced, not merely undecided. `JdiEngine.await` already refuses `Phase.BEFORE` outright
-(`US-61`'s own `d-after-first`), so a block containing one would only ever fail once armed; `/end`
-refuses it at validation instead, naming the reason before anything is armed. A block whose own
-lines name two different operation types is refused the identical way - "on FIRE" is one report
-line, not a list, and the plan's own transcript mixing `--before`/`--after` on one type is what
-`--before` being unblocked (`US-61`'s `T-8`) would make representable, not what ships now.
+forced, not merely undecided, even after `US-61`'s own `T-8` unblocked `--before` at the primitive
+level. A block still shares one hold and so one trigger; spanning from before one occurrence
+through its own after (the plan's own illustrative transcript) would mean two holds bridged across
+the identical operation instance, a different and larger feature this task does not build. A block
+whose own lines disagree on either the operation or the phase is refused at validation, naming
+both values found - "on FIRE" (or "before FIRE") is one report line, not a list.
 
 == Status
 
-Shipped in `M24 T-7`. `/watch [--wait <duration|forever>]` opens the block (`WatchCommand`,
-declaring `Primitive.AWAIT`); every subsequent line is validated by `WatchBlockRunner` at `/end` -
-a real, known command, exactly one `--after=<op>` (never `--before`, never two different `<op>`s
-in one block) - before anything is armed. One confirmation, only when at least one action's own
-`requires()` intersects `CommandAvailability.WRITE_PRIMITIVES`; each action then replays through
-`Shell.execute` with `--force` prepended when it is one of those, so its own independent
-confirmation never asks a second time. A reporting-level hold budget (5 s, independent of and not
-required to equal `JdiAttachment`'s identical-valued watchdog) stops the list and releases the
-target if it overruns.
+Shipped in `M24 T-7`, `--before` unblocked by `T-8`. `/watch [--wait <duration|forever>]` opens the
+block (`WatchCommand`, declaring `Primitive.AWAIT`); every subsequent line is validated by
+`WatchBlockRunner` at `/end` - a real, known command, exactly one `--after=<op>` or `--before=<op>`,
+every line in the block sharing the identical operation *and* phase - before anything is armed.
+One confirmation, only when at least one action's own `requires()` intersects
+`CommandAvailability.WRITE_PRIMITIVES`; each action then replays through `Shell.execute` with
+`--force` prepended when it is one of those, so its own independent confirmation never asks a
+second time. A reporting-level hold budget (5 s, independent of and not required to equal
+`JdiAttachment`'s identical-valued watchdog) stops the list and releases the target if it overruns.
 
-`WatchBlockTest` (`drlshell-cli`) proves the whole state machine against a fake `Engine`;
-`AwaitBoundaryIT` (`drlshell-jdi`, from `T-5`) proves the real breakpoint mechanism `await`
-rests on. `T-9`'s own acceptance suite, proving this story's Gherkin end to end against the fake
-connector, is still to come.
+`WatchBlockTest` (`drlshell-cli`) proves the whole state machine, both phases, against a fake
+`Engine`; `AwaitBoundaryIT` (`drlshell-jdi`, from `T-5`/`T-8`) proves the real breakpoint
+mechanism `await` rests on. `T-9`'s own acceptance suite, proving this story's Gherkin end to end
+against the fake connector, is still to come.
