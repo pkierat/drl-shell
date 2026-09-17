@@ -1,0 +1,295 @@
+= M22: the agent machinery module pair
+:icons: font
+:source-highlighter: rouge
+
+Epic G, and the second transport `docs/epic-g-two-transports.adoc` proposes. `M20` built the
+machinery a JDI connector is assembled from; `M21` made it answer about a service that has stopped
+working. This milestone builds the machinery a *different* kind of connector is assembled from -
+one where this project's own code runs inside the service, started with it.
+
+*What this milestone builds:* two modules, `drlshell-agent` (a `-javaagent` that finds and
+holds the service's live `KieSession`) and `drlshell-agent-connector` (an `Engine` the shell
+loads that talks to it). *What it does not build:* a shipped connector anyone can point
+`--connector` at without building it themselves, authentication, or anything reachable from
+`drlshell-dist`.
+
+[#p1]
+== Why this needs no story (`P-1`), and what would - read this before the tasks
+
+*The `M20`/`M21` argument, applied a third time and with one more thing to check.* Neither module
+is reachable from anything that ships: `drlshell-cli` does not depend on either,
+`drlshell-dist` shades neither, and `ServiceLoader` finds nothing new unless somebody points
+`--connector` at a jar they built. A shell built from this milestone behaves byte for byte as
+`M21`'s.
+
+*The extra thing to check, because this milestone is closer to the line than the other two were.*
+`M20`'s own `P-1` section named three things that would need a story, the first being "shipping a
+concrete connector from this repository". This milestone ships *the halves a connector is made
+of*, and the distinction is not a word game: `drlshell-agent-connector` implements
+`Connector`, but nothing registers it, nothing discovers it, and `drlshell-dist` cannot load
+it. The moment a build step puts it on a path the shipped shell reads by default, an author can
+attach to a real service for the first time - which is behaviour, and needs the story before the
+code.
+
+*So the gate is explicit and belongs in this plan rather than in someone's memory:* **if a task
+starts to make the shipped shell able to attach to a real service without the author assembling
+something first, stop and write the story.** The Definition of Done carries the byte-identical
+check that catches it.
+
+*Two other things still need a story and are not here:* `US-44` (which acceptance scenarios run
+twice), still gated on `Q-15`; and any revisiting of `Q-13`'s "local and test environments, not
+production", which is gated on `X3` and is not touched by this milestone.
+
+== What was read before any code, per `P-3`
+
+`X1` - the question that could have sunk this transport - is measured. Everything else about it is
+reasoned, and this plan says so at each point rather than once.
+
+* *`X1`, measured 2026-09-10 against Spring Boot 4.0.8, Drools 10.2.0, JDK 21, and it passes.*
+  An ordinary `@SpringBootApplication` fat jar holding a live `KieSession` with seven facts,
+  knowing nothing about any agent. The constructor transform fires for a class being defined by
+  `LaunchedClassLoader`, the injected registration call resolves, and the captured session reads
+  back against the application's own oracle: `getFactCount()` = 7 for 7, `getObjects()` = 7,
+  `getKiePackages()` = 1.
+* *`Instrumentation.getAllLoadedClasses()` is not a route to a session,* and by a wider margin
+  than the design first guessed: there is no heap query in `java.lang.instrument` at all, and from
+  its own loader the agent cannot even *name* the session class.
+* *An agent cannot compile against `kie-api`.* Measured: `KieSession`, `FactType` and
+  `ClassAwareObjectStore` all fail to resolve from the agent's loader, because a `-javaagent` jar
+  lands on the system classpath and in a fat jar Drools is two loaders below it. **This corrected
+  the design document,** which had claimed "ordinary Java against `kie-api`".
+* *Both ways round that were measured working.* Fully reflective: `FactType.getFields()` plus
+  `FactType.get(fact, name)` rendered `{ name=boot-2 age=22 }`. Typed reader in a child
+  `URLClassLoader` parented on the target's own loader: returned `typed getFactCount()=7`, no
+  reflection in it, and the seam interface resolved to the **identical class object** on both
+  sides.
+* *`register` fired twice for one session,* because that class's constructors chain.
+* *`T-11`'s composition result, from `M20`,* is the same shape one level further in: an interface
+  in the parent, an implementation in a deliberately-parented child, failing loudly with
+  `ServiceConfigurationError` when the parent is wrong.
+* *`X1` is not fully closed.* WAR-in-a-servlet-container and OSGi are unmeasured, and are the two
+  layouts with the least ordinary parent delegation - so the property this whole milestone rests
+  on is the one they are likeliest to break.
+
+== The decisions this plan turns on
+
+[#d-pair]
+=== `d-pair` Two modules, released together, neither in `dist`
+
+`drlshell-agent` depends on `drlshell-spi` and nothing else this project ships;
+`drlshell-agent-connector` likewise. `D-25`'s table gains two rows and `D-29`'s `d-nodist`
+rule is extended verbatim rather than restated.
+
+*Why two and not one.* They run in different processes with different classpaths and different
+lifecycles. One jar that is both would be loaded, in full, into somebody else's service.
+
+[#d-capture]
+=== `d-capture` A constructor transform, with explicit registration as the documented override
+
+The agent instruments the session class's constructors to register each instance in a weak,
+identity-keyed set. Measured working under Spring Boot.
+
+*Deduplicate by object identity, not by collection membership* - `X1` measured `register` firing
+twice for one session, so a naive list reports two sessions where there is one.
+
+*Rejected: `getAllLoadedClasses()` alone.* Measured insufficient - it yields a `Class`, never an
+instance, and there is no heap query to turn one into the other.
+
+*Kept available: the service registers explicitly,* in one line of its own code, for deployments
+where a bytecode transform is unwelcome. It costs the "no source change" property that is this
+transport's whole argument, so it is the override and never the default.
+
+[#d-loaders]
+=== `d-loaders` Three layers, and the seam is an interface in the parent
+
+The agent's engine-facing half is a *typed reader* compiled against `kie-api`, loaded by a
+`URLClassLoader` the agent builds **with the target's own loader as parent**. The seam between the
+agent and the reader is an interface living in the agent jar, which both sides resolve to the same
+class object through ordinary delegation. Measured working.
+
+*Why not fully reflective, which was also measured working.* Because the reuse is the argument.
+"The agent could reuse the local reading code rather than reimplement it" holds only if that code
+can be typed, and it can only be typed inside a loader that sees Drools. A reflective agent would
+be a third implementation of reads that `LocalEngine` and `JdiEngine` already have two of.
+
+*Where reflection still belongs:* the bootstrap - finding the session, and getting from an
+`Object` to the reader - has no typed option and stays reflective. That boundary is stated once,
+in one class, not spread.
+
+*The failure mode this shares with `T-11`:* a child loader built without the right parent resolves
+the seam to a different class object and fails at the cast. It gets the same kind of test `T-11`
+already wrote - the mistake made deliberately, and caught.
+
+[#d-noshade]
+=== `d-noshade` Never bundle Drools; relocate everything else
+
+The agent binds against whatever `kie-api`/`drools-core` the service already loaded - that is the
+only way its answers are about the service's real engine. Anything the agent *does* need
+(a bytecode library) is relocated, because a `-javaagent` jar lands on the system classpath where
+every class in it is visible to the whole application.
+
+[#d-visible]
+=== `d-visible` The agent is never invisible
+
+A named thread, a line in the service's own log at startup, and a recognisable name in any thread
+dump. *An unexplained thread in somebody's production process is worse than an explained one,* and
+"nobody knows about it except us" is the problem rather than the feature.
+
+[#d-loopback]
+=== `d-loopback` Loopback only, no authentication, and say so
+
+The channel binds loopback and refuses anything else. There is no authentication, and the module's
+own documentation states that plainly rather than implying a security posture it does not have.
+
+*This is the boundary of what `Q-16` allows without being reopened further,* and it is why
+`Q-13`'s "local and test environments, not production" is untouched by this milestone. `X3` -
+whether this repository owns authentication at all - stays open, and a first version that is
+honestly unauthenticated is defensible where one that is vaguely secured is not.
+
+[#d-fixture]
+=== `d-fixture` The fixture is a real Spring Boot application
+
+`M20`'s `FixtureService` is a plain program holding a real `KieSession`, and every test attaches to
+it rather than to a mock (`d-real`). This milestone's fixture is the same idea one layer harder: a
+real Spring Boot fat jar, so the nested-jar classloader that makes `X1` interesting is present in
+every test rather than assumed away.
+
+*It must know nothing about the agent* - that is what makes a passing test mean anything.
+
+== Sub-tasks
+
+Each row is one commit, with its own failing test first (`P-2`).
+
+[cols="1,3,3,2",options="header"]
+|===
+| Task | Change | Test seen failing first | Done when
+
+| T-1
+| *The two modules* (`d-pair`): both on `drlshell-spi` alone, `Automatic-Module-Name` on each,
+  neither in `drlshell-dist`'s shade. An import guard on the agent's own `src/main/java` for
+  `org.drools`/`org.kie`, matching `drlshell-jdi`'s.
+| The import guard, seen failing against a deliberately bad import.
+| Two modules build against the SPI alone and the shipped jar's contents are unchanged.
+
+| T-2
+| *The Spring Boot fixture and its harness* (`d-fixture`): a real fat jar holding one `KieSession`
+  with known facts, launched by a JUnit extension that reads its readiness line and stops it by
+  closing stdin - `M20`'s own measured lesson about `Process.destroy()`.
+| The harness's own test: the app starts, reports its oracle fact count, and is gone after the
+  extension closes.
+| Every later task has a real, nested-classloader service to attach to.
+
+| T-3
+| *Capture* (`d-capture`): `premain`, the transformer, the identity-keyed weak registry.
+| An IT asserting exactly one session is captured from the fixture - seen failing first with a
+  collection that does not dedupe by identity, which reports two.
+| The agent holds the service's own live session, in the layout `X1` measured.
+
+| T-4
+| *The classloader seam* (`d-loaders`): the seam interface, the child `URLClassLoader` parented on
+  the target's loader, and the typed reader behind it.
+| Two tests: one asserting the typed reader reads the fixture's own facts; one building the child
+  loader **without** the right parent and asserting it fails loudly rather than silently
+  answering - `T-11`'s own shape.
+| Typed `kie-api` code runs inside the target's world, and the one construction mistake that
+  matters is caught.
+
+| T-5
+| *Reads onto the SPI*, through the typed reader: `describe`, `types`, `facts`, `fact`, `rules`,
+  `queries`, `globals`, `pendingActivations`.
+| An IT per primitive against the fixture, which is the oracle since it is what built the session.
+| An `Engine` answers about a real session in another process with no park anywhere.
+
+| T-6
+| *The channel* (`d-loopback`, `d-visible`): loopback bind, refusal of anything else, the named
+  thread and the startup line.
+| A test asserting a non-loopback bind is refused, and one asserting the thread name and log line
+  are present.
+| The agent is reachable, honest about what it is, and refuses to be reachable from elsewhere.
+
+| T-7
+| *The connector half*: `Connector`/`Engine` over the channel, failures in the SPI's own
+  vocabulary (`EngineUnavailableException` for a dropped channel, `EngineRefusedException` for a
+  refusal), never a transport type crossing the SPI (`Q-17`).
+| An IT killing the fixture mid-session and asserting the next call is
+  `EngineUnavailableException` rather than a raw socket exception.
+| Both ends of the transport are ordinary named results, as `JdiAttachment` already made them.
+
+| T-8
+| *Capability* (`d-capability`, from `M20`): `declared ∩ possible`, computed, never hardcoded -
+  and `possible` here genuinely includes writes, which is the first time it has.
+| A test proving two different declarations against the same machinery, and one asserting no
+  primitive is hardcoded supported.
+| `supports()` is data, and a connector's over-declaration cannot leak through.
+
+| T-9
+| *Writes, with real expressions*: `insert`, `update`, `delete`, `setGlobal`, `fire`,
+  `fireAgendaGroup`, constructing values through the typed reader's own access to the service's
+  classes rather than the literal-only subset `D-29` is limited to.
+| An IT inserting a value the JDI transport would refuse, asserting the fixture's own fact count
+  changes and its invariants stay intact (`P-6` across a process boundary).
+| The limitation that is a fact about JDI is shown not to be a fact about the SPI.
+
+| T-10
+| *`X1`'s residue, recorded not closed*: the reflective fallback for whatever the typed reader
+  cannot be handed, and a note in the epic document on what WAR and OSGi still owe.
+| The fallback's own test on the path the reader cannot cover.
+| The bootstrap's reflective boundary is one class, and what is still unmeasured is written down.
+
+| T-11
+| *The record.* `D-31` in `docs/solution-design.adoc`; `D-25`'s table gains two rows; `CLAUDE.md`
+  gains an agent-transport section beside the JDI one; `docs/epic-g-two-transports.adoc` updated
+  with whatever this milestone measured.
+| n/a - documentation.
+| The next person learns the classloader structure from `CLAUDE.md`, not from a `ClassCastException`.
+|===
+
+== Traps
+
+* *The seam interface must live in the parent, never in the child.* Duplicated on both sides it
+  resolves to two different class objects and the cast fails - `T-11`'s measured shape, and the
+  reason its test exists.
+* *`register` fires more than once per session.* Identity dedup or the listing is wrong.
+* *A `-javaagent` jar is on the system classpath,* so everything in it is visible to the whole
+  application. Relocate, or collide with the service's own dependencies.
+* *`premain` runs before the application's classloaders exist.* Nothing may be resolved eagerly
+  there beyond registering the transformer.
+* *`ClassWriter.COMPUTE_FRAMES` cannot be used* - it resolves the class hierarchy through its own
+  loader, which cannot see Drools. `COMPUTE_MAXS` is what `X1` measured working.
+* *A transform that throws must not take the service down.* A failed transform returns the
+  original bytes and logs; the agent's job is never to be the reason somebody's service did not
+  start.
+
+== Out of scope, deliberately
+
+* *Shipping a discoverable connector* - the gate in <<p1>>.
+* *Authentication and transport security* - `X3`, and `d-loopback` is what stands in for it.
+* *`install`/`remove`* - `X2`, a far larger capability than any write and needing gating well
+  beyond the `ask` policy.
+* *WAR and OSGi* - `X1`'s remaining half, deliberately deferred.
+* *`SOURCE_OF`* - `X6`, unmeasured.
+* *Anything in `drlshell-cli` or `drlshell-dist`.*
+
+== Definition of Done
+
+[cols="1,6",options="header"]
+|===
+| ✓ | Check
+
+| ☐ | A shell built from this milestone is byte-identical in behaviour to `M21`'s: no new
+      dependency in `drlshell-dist`, `ShadedJarIT` unchanged, the Cucumber count unchanged -
+      **this is the check that catches the <<p1>> gate being crossed**
+| ☐ | Every test runs against a real Spring Boot fat jar that knows nothing about the agent
+| ☐ | The wrong-parent classloader mistake has a test that catches it loudly
+| ☐ | The agent never bundles Drools, and everything else it needs is relocated
+| ☐ | A non-loopback bind is refused, and the module's documentation states the absence of
+      authentication plainly
+| ☐ | Every SPI failure leaves the fixture's own invariants intact (`P-6` across a process
+      boundary)
+| ☐ | No primitive is hardcoded as supported; `supports` is `declared ∩ possible`
+| ☐ | The agent's own presence is visible in a thread dump and in the service's log
+| ☐ | `mvn clean verify` green under both engine profiles at the end of every task
+| ☐ | `D-31` written, `D-25` extended, `CLAUDE.md` updated, `docs/epic-g-two-transports.adoc`
+      carries what was measured
+| ☐ | The constitution's Part II checklist is satisfied for each commit; any deviation is named
+|===
