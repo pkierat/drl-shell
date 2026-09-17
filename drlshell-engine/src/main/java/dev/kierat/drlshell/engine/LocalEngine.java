@@ -96,9 +96,16 @@ public final class LocalEngine implements Engine {
         return ruleBaseSupplier.get();
     }
 
+    /**
+     * Everything except {@link Primitive#AWAIT} - {@code M24}'s {@code d-local}: "watch the local
+     * engine" is meaningless when the author is the one driving it, so this is the one primitive
+     * a local session declines honestly rather than answering {@code true} the way it answers for
+     * everything else. {@code /watch}/{@code --after} are gated by this alone; nothing else here
+     * special-cases "local".
+     */
     @Override
     public boolean supports(Primitive primitive) {
-        return true;
+        return primitive != Primitive.AWAIT;
     }
 
     @Override

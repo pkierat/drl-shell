@@ -17,7 +17,7 @@ ____
 ----
 Scenario: A block of before and after actions
   Given a session attached to a service somebody else is about to drive
-  When I open "/watch", add "/facts --before=fire Order" and "/query --after=fire adults", and
+  When I open "/watch", add "/facts --before=fire Order" and "/facts --after=fire", and
        close it with "/end"
   Then the shell reports how many actions are armed and on what operation
   And when the boundary is reached, both actions run and their results are reported together

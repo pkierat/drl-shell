@@ -14,11 +14,11 @@ ____
 
 [source,gherkin]
 ----
-Scenario: A query armed after the next fire
+Scenario: A read armed after the next fire
   Given a session attached to a service somebody else is about to drive
-  When I run "/query --after=fire adults"
+  When I run "/facts --wait 30s --after=fire"
   Then the shell reports it is armed and waiting
-  And the moment the service finishes a fire, the query runs and its result is reported
+  And the moment the service finishes a fire, the read runs and its result is reported
 
 Scenario: Nothing happens until the boundary arrives
   Given a command carrying "--after=fire"
@@ -77,6 +77,15 @@ Scenario: Unavailable where there is no operation to hang on
 * *Availability is capability, not a special case.* Whether an attachment offers this at all is
   answered by `Engine.supports`, the identical mechanism every other primitive already uses - not
   a hand-written check in the command.
+* *`/facts` is the one command this ships on, not `/query`.* `/query` is local-content-only in
+  this codebase (`QueryCommand` reads `RuleBase`/`QueryRunner` directly, never `Engine`), so it
+  cannot reach an attachment at all - a command needing `Primitive.AWAIT` has to already be one of
+  the eight SPI-only commands `US-60` wired `--wait` into. `/facts --after=<op>` is what the plan's
+  own transcript example was reaching for.
+* *A script with no explicit `--wait` is refused, for a command carrying `--after`/`--before`.*
+  Unlike an ordinary parking read, an operation-boundary wait has no existing connector bound to
+  leave untouched when nothing overrides it - `d-forever`'s own reasoning extended one level up:
+  the author has to say how long they mean.
 
 == What this story does not do
 
@@ -87,6 +96,15 @@ story's vocabulary offers it.
 
 == Status
 
-Planned for `M24`; see `docs/tasks/M24/waiting-and-watching.adoc` for the task breakdown and
-`docs/solution-design.adoc`'s `D-31` for what ships. This section is updated once the acceptance
-suite is green.
+The mechanism shipped in `M24` `T-5`/`T-6`: `BoundaryWatch` (one instance-filtered
+`BreakpointRequest` at `endOperation`'s own location, matched by argument identity against one of
+the five `InternalOperationType` constants), `JdiAttachment`'s held-park mode and hold-budget
+watchdog, `Engine.await`/`resume`, and `--after=<op>`/`--before=<op>` wired into `/facts`
+(`BoundaryFlag`). `LocalEngine` declines `Primitive.AWAIT` alone among every primitive it
+otherwise answers unconditionally - found by a command-layer test seen red first, the identical
+gap shape `US-60`'s own `GuardedEngine` fix already found twice.
+
+`AwaitBoundaryIT` (`drlshell-jdi`) proves the mechanism against a real, busy fixture;
+`FactsBoundaryTriggerTest`/`BoundaryFlagTest` (`drlshell-cli`) prove the command-layer wiring
+against a fake `Engine`. `T-9`'s own acceptance suite, proving this story's Gherkin end to end
+against the fake connector, is still to come.

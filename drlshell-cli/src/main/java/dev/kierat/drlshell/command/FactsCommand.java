@@ -1,5 +1,6 @@
 package dev.kierat.drlshell.command;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -12,9 +13,11 @@ import dev.kierat.drlshell.PatternAddress;
 import dev.kierat.drlshell.Shell;
 import dev.kierat.drlshell.engine.RuleBase;
 import dev.kierat.drlshell.memory.FactHandleRegistry;
+import dev.kierat.drlshell.spi.AwaitResult;
 import dev.kierat.drlshell.spi.Engine;
 import dev.kierat.drlshell.spi.FactRef;
 import dev.kierat.drlshell.spi.FactSnapshot;
+import dev.kierat.drlshell.spi.OperationBoundary;
 import dev.kierat.drlshell.spi.Primitive;
 
 /**
@@ -60,7 +63,7 @@ final class FactsCommand implements ShellCommand {
 
     @Override
     public String syntax() {
-        return "/facts [--wait <duration|forever>] [<TypeName> | $N]";
+        return "/facts [--wait <duration|forever>] [--after=<op>] [<TypeName> | $N]";
     }
 
     @Override
@@ -94,11 +97,52 @@ final class FactsCommand implements ShellCommand {
         if (waited.error().isPresent()) {
             return new Outcome.NoOp(waited.error().get());
         }
+        BoundaryFlag.Stripped boundaryStripped = BoundaryFlag.strip(waited.remaining());
+        if (boundaryStripped.error().isPresent()) {
+            return new Outcome.NoOp(boundaryStripped.error().get());
+        }
         Waits.Resolution resolution = waits.resolve(waited.waitValue());
         if (resolution instanceof Waits.Refused(String reason)) {
             return new Outcome.NoOp(reason);
         }
-        return waits.applying(((Waits.Bound) resolution).deadline(), () -> dispatch(waited.remaining()));
+        Optional<Duration> deadline = ((Waits.Bound) resolution).deadline();
+
+        if (boundaryStripped.boundary().isPresent()) {
+            return atBoundary(boundaryStripped.boundary().get(), deadline, boundaryStripped.remaining());
+        }
+        return waits.applying(deadline, () -> dispatch(boundaryStripped.remaining()));
+    }
+
+    /**
+     * {@code M24 T-6} (US-61), the single-action form of the boundary trigger - {@code d-wait}'s
+     * own "the same feature with a list of one." Reuses {@link Waits#applying} for its existing
+     * announcement ("waiting up to…"/"waiting…"), even though {@link Engine#await}'s own deadline
+     * is passed explicitly rather than read back off the ambient {@code WaitDeadline} - the
+     * announcement is the only thing this borrows from it here.
+     */
+    private Outcome atBoundary(OperationBoundary boundary, Optional<Duration> deadline, String remaining) {
+        if (!engine.supports(Primitive.AWAIT)) {
+            return new Outcome.NoOp("this attachment does not support waiting for an operation boundary");
+        }
+        if (deadline.isEmpty()) {
+            // d-forever's own reasoning, one level up: a script's implicit default leaves an
+            // ordinary command's own connector bound untouched, but an operation-boundary wait
+            // has no such fallback to leave untouched - the author has to say how long they mean.
+            return new Outcome.NoOp("an operation-boundary wait needs an explicit --wait in a script - "
+                    + "there is no default bound to fall back to");
+        }
+        Duration bound = deadline.get();
+        return waits.applying(deadline, () -> {
+            AwaitResult result = engine.await(boundary, bound);
+            if (result == AwaitResult.NOT_TRIGGERED) {
+                return new Outcome.NoOp("not triggered - " + BoundaryFlag.describe(boundary) + " did not happen");
+            }
+            try {
+                return dispatch(remaining);
+            } finally {
+                engine.resume();
+            }
+        });
     }
 
     private Outcome dispatch(String trimmed) {
