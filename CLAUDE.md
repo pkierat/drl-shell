@@ -145,25 +145,56 @@ which is why the acceptance suite (`confirm-a-mutation.feature`) proves every "a
 asks" scenario through `/delete`/`/update` instead, a deliberate, named deviation from the story's
 own generic wording, not a gap.
 
-**M23** is `Q-22` — *waiting for a service that is not doing anything yet* — against the plan in
-`docs/tasks/M23/waiting-for-a-service.adoc`; `D-30`'s own amendment of 2026-09-15 is the authority
-for what shipped. The question came from use: **throwing an error after two seconds makes little
-sense given that JDI is for debugging**, and the case neither `M20` nor `M21` covered is a service
-that is neither working nor stopped, but *between* pieces of work, about to be poked through a REST
-call or a UI. Only the transport corrections have shipped (`T-2`–`T-5`, all inside
-`drlshell-jdi` plus one `catch` in `Shell.execute` for an exception no shipped command can
-throw, so a shell built from it behaves byte for byte as `M21`'s and needs no story): a park that
-can no longer leave the target suspended, `EngineCancelledException`, and a 250 ms park bound for
-the reads that fall through to a frozen read. **The three things the question actually asked for —
-an indefinite interactive wait, `--wait <duration|forever>`, and before/after actions on an
-operation — are designed in `Q-22` and each needs a story;** the plan's own gate says to stop and
-write it the moment a wait in the shipped shell behaves differently. Two decisions worth knowing
-before touching any of it: *waiting indefinitely is affordable only by changing the trigger* (see
-the JDI section below), and **the SPI gains an `await`/`resume` pair while the shell owns the
-action list** — a connector cannot own a list made of shell commands, and the shell cannot own a
-transport-specific trigger. The `InternalOperationType` a hook would filter on is a *nested* enum
-(`org.drools.core.common.ReteEvaluator$InternalOperationType`) with exactly five constants —
-`FIRE`, `INSERT`, `UPDATE`, `DELETE`, `SET_GLOBAL`, and **no `QUERY`**.
+**M24** turned `Q-22`'s answer into shipped code, against the ten-task plan in
+`docs/tasks/M24/waiting-and-watching.adoc` — `docs/solution-design.adoc`'s own `D-31` is the
+authority for what shipped, and `docs/tasks/M24/` may be deleted once its lasting content is
+folded there. Unlike `M20`–`M23`, **this is behaviour** — a command waits where it used to give
+up, Ctrl-C reaches an attached session, and `/watch` exists — so three stories carried it,
+`US-60`–`US-62`, each written before any of the code (`P-1`). `--wait <duration|forever>`/
+`/set wait` resolve into a `Duration` applied around a command's own engine calls through the
+SPI's new `WaitDeadline` (an ambient `ThreadLocal`, never an `Engine` parameter); Ctrl-C reaches an
+attached session for the first time through a new `Engine.cancel()` primitive, wired from
+`Shell.haltFiring()`. **The interactive/script asymmetry is one predicate read twice**, not a
+second script-mode flag: `ShellContext.confirmationsDisabled()` chooses the implicit default
+(`forever` interactively, "no override" in a script) and separately gates the refusal of an
+*explicit* `--wait forever`/`/set wait forever` — what is refused is unboundedness, not duration,
+so `--wait 24h` in a script is accepted. The waiting line itself is shown by `WaitAnnouncer`,
+`EditorInvoker`'s own free-of-`Terminal` shape reused rather than reinvented, wired in once by
+`DrlShell.runInteractive` — printing it from inside `command` would break `D-7`.
+**`--after=<op>`/`--before=<op>` ship on `/facts`, both phases**: `T-8`'s own invocation-safety
+spike (fifty rounds of construct-insert-fire from a breakpoint at `startOperation`'s own exit,
+`opCounter >= 1`, zero lost or torn state) unblocked `--before`, which had shipped parsed-and-
+refused since `T-6` — the grammar never changed shape, only the refusal lifted. `/watch ... /end`
+(`US-62`) is a fourth pending-buffer state on `Shell`, `SnippetBuffer`'s own mirror image (accepts
+only `/command` lines, refuses DRL) — never promoted to `ShellContext`, the session-layer hazard
+this file already names below. A block shares one hold and so **one operation and one phase**,
+never the plan's own illustrative mixed-phase transcript — a deliberate, named scope decision, not
+a gap, since spanning before an occurrence through its own after would mean two holds bridged
+across one instance. One confirmation per block, composed from whichever actions mutate (never
+asked at all if none do); each action then replays through `Shell.execute` with `--force`
+prepended when it mutates, so its own independent confirmation never asks twice. A local session
+declines `Primitive.AWAIT` alone among every primitive `LocalEngine` otherwise answers `true` for
+(`d-local`) — found, like a `GuardedEngine` delegation gap `cancel()`/`await`/`resume` each hit in
+turn, by a command-layer test seen red first: a new `default` method on `Engine` arrives at every
+existing implementation unmodified, including the wrapper this shell puts every connector behind,
+and nothing about adding it to the interface makes that wrapper forward it.
+
+**M23** is `Q-22`'s own transport-only opening move — *waiting for a service that is not doing
+anything yet* — against the plan in `docs/tasks/M23/waiting-for-a-service.adoc`; `D-30`'s own
+amendment of 2026-09-15 is the authority for what shipped, and `docs/tasks/M23/` may be deleted
+now that its lasting content is folded into `D-31`. The question came from use: **throwing an
+error after two seconds makes little sense given that JDI is for debugging**, and the case neither
+`M20` nor `M21` covered is a service that is neither working nor stopped, but *between* pieces of
+work, about to be poked through a REST call or a UI. Only the transport corrections shipped here
+(`T-2`–`T-5`, all inside `drlshell-jdi` plus one `catch` in `Shell.execute` for an exception no
+command could yet throw, so a shell built from it behaved byte for byte as `M21`'s and needed no
+story): a park that can no longer leave the target suspended, `EngineCancelledException`, and a
+250 ms park bound for the reads that fall through to a frozen read. **The three things the
+question actually asked for — an indefinite interactive wait, `--wait <duration|forever>`, and
+before/after actions on an operation — shipped in `M24`, above.** The `InternalOperationType` a
+hook filters on is a *nested* enum (`org.drools.core.common.ReteEvaluator$InternalOperationType`)
+with exactly five constants — `FIRE`, `INSERT`, `UPDATE`, `DELETE`, `SET_GLOBAL`, and **no
+`QUERY`**.
 
 **M21** turned `Q-20`'s answer into shipped code, against the nine-task plan in
 `docs/tasks/M21/idle-reads.adoc` — `solution-design.adoc`'s own `D-30` is the authority for what
@@ -641,12 +672,35 @@ writing a service-specific connector against it:
   — `endOperation`, the only one `Park` wants, is **5.8%** of what arrives. A `BreakpointRequest`
   at `endOperation`'s own last line location is the same instant (past the `opCounter` decrement,
   so quiescence reads identically), fires 8.4× less often, keeps **94%**, and carries an
-  *instance* filter a method-exit request cannot express. **Measure this at an ordinary rate, not
-  a saturated one:** against a fixture running flat out both mechanisms sit at ~4% of baseline
-  because both queue behind the same wire, and the difference that decides the design is
-  invisible — the first reading of that measurement was taken there and concluded the wrong thing.
-  Structural `opCounter` polling costs nothing measurable and is a *presence* detector, never an
-  event catcher (6 detections in 951 polls at ~196 units/s).
+  *instance* filter a method-exit request cannot express. **`Park` has used the breakpoint since
+  `M24`'s own `T-1`** — this is no longer a proposal to weigh, it is what ships; the numbers above
+  are what `ArmedRequestCostMeasurementIT` still re-confirms on every run, unaffected by the
+  production switch since it exercises both trigger shapes independently. **Measure this at an
+  ordinary rate, not a saturated one:** against a fixture running flat out both mechanisms sit at
+  ~4% of baseline because both queue behind the same wire, and the difference that decides the
+  design is invisible — the first reading of that measurement was taken there and concluded the
+  wrong thing. Structural `opCounter` polling costs nothing measurable and is a *presence*
+  detector, never an event catcher (6 detections in 951 polls at ~196 units/s).
+* **`BoundaryWatch` (`M24` `T-5`/`T-8`) is `Park`'s sibling for a different question: not "is the
+  target quiescent" but "did operation `X` just start or finish."** Two `BreakpointRequest`s, one
+  per phase — `endOperation`'s own last line for `AFTER` (`Park`'s own instant), `startOperation`'s
+  for `BEFORE` — neither filtered by type (JDI's own filters cannot express it); a hit is matched
+  by reading `frame.getArgumentValues()`'s first value and comparing it, by object identity,
+  against one of the five `InternalOperationType` constants resolved once at construction with no
+  invocation. **`BEFORE` carries no nested-exit guard the way `AFTER`'s `opCounter == 0` check
+  does** — `T-8`'s own spike (fifty rounds of construct-insert-fire at `startOperation`'s exit,
+  `opCounter >= 1`) invoked without distinguishing an outer bracket from a nested one and found it
+  safe either way, which is what let `--before` ship at all.
+* **One suspension serves a whole action list, never one per action** (`d-held`, `M24` `T-5`).
+  `JdiAttachment.park` checks a held suspension before arming anything and reuses it instead —
+  never a timeout, since the thread is already suspended. Guard every read of the hold with the
+  identical lock (`holdLock`) the hold-budget watchdog takes to release it: a park mid-reuse must
+  never be able to race the watchdog releasing that same hold out from under it. **Protecting the
+  target beats completing the list** (`d-budget`): an unresumed hold is force-released by a
+  lazily-started, one-per-attachment daemon thread after a generous, fixed bound (5 s) —
+  `command.WatchBlockRunner` (the shell side) keeps its own, independent, identically-valued
+  reporting bound, deliberately not required to equal this one, since the JDI-side watchdog
+  protects the target even if the shell's own loop hangs.
 * **Disabling an event request does not resume what it has already suspended.** `Park` disables in
   a `finally`, and that was not enough: an event raised in the window before `disable()` took
   effect left the service's own thread suspended with nobody reading the queue — **the service

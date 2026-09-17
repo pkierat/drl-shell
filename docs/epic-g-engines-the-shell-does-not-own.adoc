@@ -1697,24 +1697,27 @@ constants - `FIRE`, `INSERT`, `UPDATE`, `DELETE`, `SET_GLOBAL`. **There is no `Q
 `startOperation` and `endOperation` take it, so a breakpoint there can read it off
 `frame.getArgumentValues()`.
 
-*Status:* `L0` shipped (`M23`). The rest is planned as `M24`
-(`docs/tasks/M24/waiting-and-watching.adoc`), which settles the design questions this entry left
-open: `--wait` means one thing everywhere - how long the shell will wait for the service to reach
-the instant it needs - so a single command carrying `--after=fire` is the degenerate watch block,
-the same way proposal 1 turned out to be the degenerate case of proposal 3. Actions are flags on
-*ordinary commands* rather than a hook DSL (`/query --after=fire adults`), grouped by
-`/watch … /end` when there are several. One-shot; an action list that overruns its hold budget is
-resumed mid-list and told so. `--after` ships first because it is the instant this transport
-already parks at; `--before` is parsed and refused until its own invocation-safety spike measures
-`opCounter == 1`. Three stories, `US-60`-`US-62`, because all of it is behaviour and none of the
-`M20`-`M23` "no story needed" argument survives here.
+*Status: closed by `M24`* (`docs/tasks/M24/waiting-and-watching.adoc`; `D-31` in
+`docs/solution-design.adoc` is the authority for what shipped). `--wait` means one thing
+everywhere - how long the shell will wait for the service to reach the instant it needs - so a
+single command carrying `--after=fire` is the degenerate watch block, exactly as proposal 1 turned
+out to be the degenerate case of proposal 3. Actions are flags on *ordinary commands*
+(`/facts --after=fire`, never a hook DSL) grouped by `/watch … /end` when there are several.
+One-shot; an action list that overruns its hold budget is resumed mid-list and told so, protected
+twice over - a JDI-side watchdog for the target, an independent shell-side bound for the report.
+`--after` shipped first, at the instant this transport already parked at; `--before` shipped once
+its own invocation-safety spike (`M24`'s own `T-8`) measured `opCounter >= 1` safe - fifty rounds
+of construct-insert-fire, zero lost or torn state. Three stories, `US-60`-`US-62`, because all of
+it is behaviour and none of the `M20`-`M23` "no story needed" argument survived here - each has
+its own acceptance suite against the fake connector, and the trigger mechanism itself is proved
+against a real, busy fixture by `drlshell-jdi`'s own `AwaitBoundaryIT`.
 
-*One thing measured while planning it, which completes this entry's own vocabulary question:* all
+*One thing measured while planning it, which completed this entry's own vocabulary question:* all
 five operation types bracket through the same two methods on the class this module already filters
 on - `FIRE`/`SET_GLOBAL` from `StatefulKnowledgeSessionImpl` itself, `INSERT`/`UPDATE`/`DELETE`
 from `NamedEntryPoint` calling `reteEvaluator.startOperation(...)`, where the `ReteEvaluator` *is*
-the session. So one breakpoint location catches all five and the argument says which; there is no
-per-type machinery to build, and still no `QUERY` to hang a trigger on.
+the session. So one breakpoint location per phase catches all five and the argument says which;
+there was no per-type machinery to build, and still no `QUERY` to hang a trigger on.
 
 [#log]
 == Resolution log
@@ -1744,5 +1747,5 @@ table is the index.
 | <<q16>> | 2026-09-05 | The client side only: no server, no protocol, no security surface owned here. Makes the JDI connector the one shape that is complete without a second product, and makes <<q4>>'s "the local engine implements the SPI too" the thing that keeps the extraction inside `P-4` rather than outside it.
 | <<q15>> | 2026-09-06 | *Deferred,* with the half that shapes the build decided: the shell module tests the local path, each machinery module tests its own transport against a real JVM, and whoever owns a concrete connector tests that. Which scenarios an attached run skips is left to `US-44`, which cannot be written around it. Deriving the list from capability tags stays on the page as a proposal.
 | <<q19>> | 2026-09-07 | *Every session stays live, and there may be many of each kind.* One is the current target; `/session` switches it; `--session <id\|alias>` addresses one command elsewhere; the prompt names the target whenever more than one session is live. Rejects both "attaching replaces the addressed engine" shapes - comparison is the reason to attach, and it needs both sides addressable. Costs: `$N` and snippet ids become per session (qualification - `api:$3` - was accepted here, then designed and dropped 2026-09-08, `D-26`), and capability becomes per target. Carried by `US-55`, with `US-42`/`US-43` amended; the nine decisions behind it are in `docs/epic-g-q19-many-live-sessions.adoc`.
-| <<q22>> | 2026-09-15 (partly) | *Waiting is the feature, not the failure.* Measured that holding a park's own `MethodExitRequest` armed costs an ordinary service *half its throughput* (48% at ~196 units/s), that a `BreakpointRequest` at the identical instant keeps *94%* for 8.4x fewer events, and that structural polling is free. So an indefinite wait is affordable - by changing the trigger, never by raising the bound. Found two defects in shipped code on the way: a timed-out park could suspend the target permanently (0 units of work after 60 of them), and a cancellation reported as idleness would have `vm.suspend()`-ed the service a Ctrl-C was asking the shell to leave alone. Also measured that **thread interruption does nothing on this transport** - JDI silently clears the flag. `L0` shipped (`M23`); the interactive indefinite wait, `--wait`, and before/after actions each need a story, and the SPI gains an await/resume pair while the shell owns the action list.
+| <<q22>> | 2026-09-15, closed 2026-09-17 (`M24`) | *Waiting is the feature, not the failure.* Measured that holding a park's own `MethodExitRequest` armed costs an ordinary service *half its throughput* (48% at ~196 units/s), that a `BreakpointRequest` at the identical instant keeps *94%* for 8.4x fewer events, and that structural polling is free - so an indefinite wait is affordable by changing the trigger, never by raising the bound (`L0`, `M23`, which also found and fixed a timed-out park's own permanent-suspend defect and a cancellation misreported as idleness). `M24` built the rest: `--wait`/`/set wait` and Ctrl-C reaching an attached session at all (`US-60`); a single command armed against an operation boundary, `--after`/`--before`, the latter unblocked by its own invocation-safety spike (fifty rounds at `opCounter >= 1`, zero lost or torn state) rather than shipped unmeasured (`US-61`); several actions armed together, one hold, one confirmation, a budget protected twice over (`US-62`). The SPI gained the `await`/`resume` pair the entry proposed, with the shell owning the action list exactly as decided. `D-31` (`docs/solution-design.adoc`) is the authority for what shipped.
 |===

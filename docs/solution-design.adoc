@@ -4846,9 +4846,146 @@ plus one `catch` in `Shell.execute` for an exception no shipped command can thro
 `docs/tasks/M23/waiting-for-a-service.adoc` carries the plan and the gate for the parts that
 *would* be behaviour - an indefinite interactive wait, `--wait`, and before/after actions.
 
-== Design Patterns
+=== D-31 Waiting is a first-class primitive, and a watch block is its degenerate case with a list of one
 
-Named because they are load-bearing, not for decoration.
+*Built by `M24`'s own ten-task plan (`docs/tasks/M24/waiting-and-watching.adoc`), turning `Q-22`'s
+own proposal into the three stories `L0` (`M23`, `D-30`'s own amendment) deliberately left
+unbuilt: `US-60` (`--wait`/`/set wait`, and Ctrl-C reaching an attached session at all), `US-61`
+(a single command armed against an operation boundary), `US-62` (several actions armed together,
+`/watch ... /end`). Unlike every `drlshell-jdi` milestone before it, this one is behaviour
+(`P-1`) - an author sees a command wait where it used to give up, a keypress do something where it
+did nothing, and a command that did not exist - so all three stories were written before any of
+it, and the DoD says so explicitly.*
+
+*`--wait` is one flag with one meaning everywhere* (`d-wait`), stripped per command
+(`command.WaitFlag`) rather than by `SessionRouter`, the identical discipline `--force` already
+established and for the identical reason `CLAUDE.md`'s session-layer note names: the router's own
+`--session` strip is a *named, permanent* deviation from "a line reaching `Shell.execute` is the
+line the author wrote," and nothing licenses extending it. The deadline it resolves into reaches a
+connector through `WaitDeadline`, a `ThreadLocal` in the SPI package (`dev.kierat
+.drools.shell.spi`) the shell sets around one command's dispatch - never a parameter on `Engine`,
+since most connectors have no notion of a park at all and the concern is genuinely one transport's.
+
+*The interactive/script asymmetry is one predicate, read twice* (`d-forever`). `ShellContext
+.confirmationsDisabled()` already meant "no human is present to answer" before this milestone
+touched it; `Waits` reads the identical method both to choose the *implicit* default (`Forever`
+interactively, "no override" - leave the connector's own bound alone - in a script) and to refuse
+an *explicit* `--wait forever`/`/set wait forever` wherever it is `true`. One predicate for both
+is what makes the refusal provably never fire on the implicit default: a script's own default is
+never `forever` in the first place, so there is nothing for the refusal to catch there. What is
+refused is unboundedness, not duration - `--wait 24h` in a script is accepted, since a bound
+nobody expects to be reached still terminates the script that reaches it.
+
+*The waiting line is shown by a collaborator with no `Terminal` in its own signature*
+(`WaitAnnouncer`), `EditorInvoker`'s own shape reused rather than reinvented: `ShellContext` starts
+with none, `DrlShell.runInteractive` wires in the one real implementation
+(`TerminalWaitAnnouncer`) exactly once, and a script or startup composition degrades to silence
+with no special case at either call site. `command.Waits.applying` is the one caller, printing
+immediately before a command's own blocking body runs whenever a deadline is actually ambient -
+never repeated by the independent deadline re-application `Confirmations.maybeAsk` performs around
+a deferred commit, since a "yes" typed later is a fresh top-level line the author already sees a
+prompt for.
+
+*The boundary trigger is one breakpoint location per phase, filtered by argument identity, never
+by a second `BreakpointRequest` per operation type* (`d-trigger`). Read off the Drools 10.2.0
+sources rather than assumed (`P-3`): `InternalOperationType` is a nested enum,
+`org.drools.core.common.ReteEvaluator$InternalOperationType`, with exactly five constants - `FIRE`,
+`INSERT`, `UPDATE`, `DELETE`, `SET_GLOBAL`, no `QUERY` - and both `startOperation` and
+`endOperation` take it as their one argument, brackets every one of the five. `BoundaryWatch`
+(`drlshell-jdi`, `Park`'s own sibling rather than an extension of it, the identical
+relationship `JdiAttachment.frozen` already has) resolves the five constants once at construction,
+with no invocation at all - each is a static field on the enum class itself - and matches a hit by
+comparing `StackFrame.getArgumentValues()`'s first value against them by object identity. `AFTER`
+reuses `Park`'s own instant (`endOperation`'s last line, past the `opCounter` decrement, guarded
+against a nested exit exactly as `Park` already is); `BEFORE` uses `startOperation`'s last line
+instead, with no such guard - see the `T-8` entry below for why one is unnecessary there.
+
+*`--after` ships ahead of `--before`, on purpose, and the grammar for both exists from day one*
+(`d-after-first`): `OperationBoundary` carries the phase from `T-4` onward, `BoundaryFlag` parses
+`--before=<op>` identically to `--after=<op>` throughout, and only `JdiEngine.await`'s own
+willingness to invoke changes between the two states - an author's own script never has to change
+shape when the refusal lifts. It has, as of `T-8` (below); the entry is kept because the grammar
+choice, not merely the refusal, is what this decision was actually about.
+
+*`T-8`, `docs/tasks/M24/waiting-and-watching.adoc`'s own gate, cleared `--before`.*
+`StartOperationInvocationSpikeIT` re-ran `M20`'s own `T-9` spike one bracket deeper: fifty rounds
+of construct-insert-fire invoked from a breakpoint at `startOperation`'s own exit
+(`opCounter >= 1` - genuinely inside the operation the fixture's own worker thread was still in
+the middle of, not a synthetic nested call), zero lost or torn state, the fact count advancing by
+exactly one per round. Unlike `endOperation`'s own quiescence guard, this trigger does not
+distinguish an outer bracket from a nested one - the measurement invoked without making that
+distinction and found it safe either way - so `BoundaryWatch`'s `BEFORE` path carries none.
+`JdiEngine.await` no longer refuses `Phase.BEFORE`; both phases now reach
+`JdiAttachment.awaitBoundary` identically. Green was one of two outcomes this task's own gate
+accepted as "done" - a red measurement would have kept the refusal and recorded why, which the
+plan named a perfectly good outcome in its own right.
+
+*The SPI gains one primitive pair, `await`/`resume`, and the shell owns the action list*
+(`d-await`, decided during `M23`'s own planning and built here): a connector cannot own the list,
+which is made of shell commands `drlshell-jdi` depends on nothing that knows about, and the
+shell cannot own the trigger, which is transport-specific. `Engine.await(OperationBoundary,
+Duration)` blocks and returns with the target held on `AwaitResult.TRIGGERED`;
+`Engine.resume()` releases it, unconditional and idempotent - the identical containment discipline
+`close()` already asks of "nothing of my own to release," and the one every suspension in this
+transport has needed since `M21`. `Primitive.AWAIT` joins the capability vocabulary; `resume()`
+gets no constant of its own, `close()`'s own reason - a lifecycle pairing, not an independently
+invocable or declinable capability. `GuardedEngine.await`/`resume` had to be added to its own
+delegation table explicitly, not merely inherited - found by a test seen red first
+(`GuardedEngineTest`), the identical gap shape `cancel()` (`US-60`) had already shown once in this
+same milestone: a new `default` method on `Engine` arrives at every existing connector unmodified,
+*including* the one this shell wraps every other `Engine` in, and nothing about adding the method
+to the interface makes the wrapper forward it.
+
+*One suspension serves the whole action list* (`d-held`): `JdiAttachment.park` checks a held
+suspension before arming anything, reusing it rather than a second request, run entirely inside
+the identical lock (`holdLock`) the hold-budget watchdog takes to release it - so a park mid-reuse
+can never race the watchdog releasing the same hold out from under it. Proved directly rather than
+merely reasoned: a held read completes in a fraction of `FALLBACK_PARK_TIMEOUT`, which is what a
+park-then-frozen fallback would have cost had the hold not been reused, and the frozen fallback is
+asserted never to fire inside a window at all.
+
+*Protecting the target beats completing the list* (`d-budget`): a lazily-started, one-per-
+attachment daemon thread force-releases an unresumed hold after a generous, fixed bound (5 s) -
+"generous... settable" in the question's own proposal; only the generous half shipped, settable
+left for whoever needs it, named rather than silently dropped. `command.WatchBlockRunner` carries
+an *independent*, identically-valued reporting bound of its own, deliberately not required to
+equal the JDI-side one: the watchdog protects the *target* even if the shell's own action-running
+loop hangs; the shell's own bound is what lets its report say accurately which actions ran before
+it gave up.
+
+*A local session declines `Primitive.AWAIT` alone among everything else it answers* `true` for
+(`d-local`): "watching the local engine is meaningless when the author is the one driving it," so
+`CommandAvailability`'s ordinary gate is the whole of the refusal, with no special case anywhere
+in a command's own body. Found the identical way the `GuardedEngine` gap above was found - a
+command-layer test (`FactsBoundaryTriggerTest`) seen red first, discovering that `LocalEngine
+.supports` answered `true` unconditionally and had to be told this one exception explicitly.
+
+*`/watch` is a fourth pending-buffer state on `Shell`, the mirror image of a pending snippet, never
+promoted to `ShellContext`* - `WatchBlock` accepts only `/command` lines and refuses DRL, where
+`SnippetBuffer` accepts DRL and refuses `/command` lines (`US-12`); both are fields of `Shell`
+itself, `CLAUDE.md`'s session-layer rule naming exactly this hazard for state that looks
+shell-wide and is not. `WatchBlockRunner` (stateless, built fresh at `/end`, `Waits`/
+`Confirmations`' own shape) validates every buffered line before anything is armed: a real, known
+command, exactly one `--after=<op>`/`--before=<op>`, and - a scope decision named in `US-62`'s own
+story rather than left implicit - every line in one block sharing both the identical operation
+*and* the identical phase. `T-8` unblocking `--before` changed what this refusal *catches*, not
+whether one exists: the plan's own illustrative transcript mixes phases on one type within a
+block, which would mean two holds bridged across one operation instance, a different and larger
+feature this milestone does not build.
+
+*One confirmation for a block, composed from whichever of its own actions mutate, never the
+standing policy applied to the block as a whole* - a block with no mutating action never asks,
+matching a plain read's own behaviour; one with at least one calls `Confirmations.maybeAsk` with
+`ownReason=true`, so it always asks regardless of what the standing `ask` policy alone would have
+said for an otherwise-read-shaped request. Each action then replays through `Shell.execute` - a
+fresh top-level line, not a direct call into the command, so history recording and every other
+dispatch-level concern apply exactly as if the author had typed it - with `--force` prepended to a
+mutating action's own replay, so its own independent `Confirmations.maybeAsk` never asks a second
+time for what the block's own single question already covered.
+
+*Ids never carry a boundary, and a boundary never carries an id* - `OperationBoundary`
+(`type`, `phase`) is the whole of what crosses the SPI for this feature; nothing about `d-ids`
+(`M20`) or `d-stale` (`M18`) changes, since awaiting and resuming touch no `FactRef` at all.
 
 [cols="1,2,3",options="header"]
 |===
