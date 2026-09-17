@@ -64,6 +64,27 @@ plus a registry-enumerating test that fails **by name** when a waiting command d
 the pattern `ForceFlag.strip` and `CommandAvailability.WRITE_PRIMITIVES` already established. More
 call sites than a router-side strip, and the right price.
 
+[#d-forever]
+=== `d-forever` `--wait forever` is refused where nobody is present to interrupt
+
+Decided 2026-09-17, closing this plan's own `X1`. A script that blocks forever on a service nobody
+is watching is precisely the failure `Q-10`'s bound was introduced to prevent, and an unbounded
+wait is only defensible because a person can end it.
+
+*The predicate is `ShellContext.confirmationsDisabled()`, not a new script-mode flag.* That method
+already means exactly the right thing - "no human is present to answer" - and is already set by
+`ScriptDriver` once before the first line runs, and by `DrlShell` around startup composition,
+which it then reverses. So an interactive session running startup commands gets the refusal during
+startup and `forever` afterward, with no new state and no sixth `ShellContext` field (`CLAUDE.md`'s
+session-layer rule warns about reaching for one by reflex).
+
+*`/set wait forever` is refused under the same condition,* or the setting is simply a way around
+the flag's refusal.
+
+*What is refused is unboundedness, not duration.* `--wait 24h` in a script is accepted: a bound
+nobody expects to be reached is still a bound, and the script terminates. An author who genuinely
+wants a script to block until a service acts says how long they mean.
+
 [#d-trigger]
 === `d-trigger` One breakpoint location catches all five operation types
 
@@ -252,6 +273,8 @@ no-op for an attached session, so Ctrl-C currently reaches nothing at all.
   cares and ignored by every one that does not. Java 21 here, so not a `ScopedValue`.
 * Defaults: `forever` interactively, bounded in a script. **The asymmetry must be visible** - the
   waiting line names the bound and names Ctrl-C.
+* `<<d-forever>>`'s refusal, on both `--wait forever` and `/set wait forever`, keyed on
+  `confirmationsDisabled()`. Seen red first, and proved in script mode rather than argued.
 * `JdiEngine`'s reads keep `FALLBACK_PARK_TIMEOUT` when no deadline is set; an explicit `--wait`
   overrides it, including for the writes that today have no fallback at all.
 
@@ -308,14 +331,13 @@ content is folded into `D-31`.
 
 == Open, and each blocks only itself
 
-`X1`:: What `--wait forever` means in a *script*. Refusing it outright is the safe default and is
-  what `T-3` ships unless someone argues otherwise; a script that hangs forever on a service nobody
-  is watching is the failure mode `Q-10` originally existed to prevent.
-`X2`:: Whether `--wait` applies to `/connect`'s own preflight. It parks today (`M21` made it
+`X1`:: Whether `--wait` applies to `/connect`'s own preflight. It parks today (`M21` made it
   structural, so it no longer needs to) - probably moot, but unverified.
-`X3`:: Whether a `$N` minted by a `--before` action inside a window is addressable after the
+`X2`:: Whether a `$N` minted by a `--before` action inside a window is addressable after the
   resume. Same attachment and same generation, so it should be; untested.
-`X4`:: `--times N`, and what an author sees between repeats. Deliberately out (`<<d-oneshot>>`).
+`X3`:: `--times N`, and what an author sees between repeats. Deliberately out (`<<d-oneshot>>`).
+
+*Closed while planning:* what `--wait forever` means in a script - refused, `<<d-forever>>`.
 
 == Definition of done
 
@@ -327,3 +349,4 @@ content is folded into `D-31`.
 * `ArmedRequestCostMeasurementIT`'s numbers re-recorded against the breakpoint trigger.
 * No new `IllegalStateException` on any engine path: a transport that cannot answer refuses
   (`Y7`).
+* No script can be made to wait unboundedly - by flag or by setting (`<<d-forever>>`).
