@@ -22,6 +22,16 @@ class AttachedShellTest {
     private static final class EmptyEngine implements Engine {
     }
 
+    /** {@code M24 T-2}: records whether {@link #cancel()} was ever called. */
+    private static final class CancelRecordingEngine implements Engine {
+        private boolean cancelled;
+
+        @Override
+        public void cancel() {
+            cancelled = true;
+        }
+    }
+
     private static final class SupportsGlobalsEngine implements Engine {
         @Override public boolean supports(Primitive primitive) {
             return primitive == Primitive.GLOBALS;
@@ -66,6 +76,16 @@ class AttachedShellTest {
             assertThat(result.orElseThrow()).isInstanceOfSatisfying(Outcome.Rejected.class,
                     rejected -> assertThat(rejected.diagnostics().get(0).message())
                             .contains("no rule base of its own"));
+        }
+    }
+
+    @Test
+    void haltFiringRoutesToTheAttachedEngineRatherThanNoOpping() {
+        CancelRecordingEngine engine = new CancelRecordingEngine();
+        try (Shell shell = new Shell(new ShellContext(), engine)) {
+            shell.haltFiring();
+
+            assertThat(engine.cancelled).isTrue();
         }
     }
 

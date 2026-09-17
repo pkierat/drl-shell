@@ -188,6 +188,18 @@ public interface Engine {
         return Optional.empty();
     }
 
+    /**
+     * Asks whatever wait this engine is currently doing on the caller's behalf to give up, from
+     * another thread - {@code M24} {@code T-2} of {@code docs/tasks/M24/waiting-and-watching.adoc}:
+     * {@code Shell.haltFiring()}'s own Ctrl-C path for an attached session, alongside the local
+     * path's {@code KieSession.halt()}. No primitive here for it, since there is nothing to
+     * declare capability about - a transport with no notion of waiting simply has nothing to
+     * cancel, and this default's silent no-op says exactly that, the same convention {@link
+     * #close()} already follows for "nothing of my own to release."
+     */
+    default void cancel() {
+    }
+
     /** An engine's own name and the engine generation it currently mints {@link FactRef}s under. */
     record Description(String engineName, long engineGeneration) {}
 

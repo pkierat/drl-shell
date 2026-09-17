@@ -737,6 +737,18 @@ public final class JdiEngine implements Engine {
         return dot < 0 ? fullyQualifiedName : fullyQualifiedName.substring(dot + 1);
     }
 
+    /**
+     * {@code M24 T-2}: routes to {@link JdiAttachment#requestCancellation()} - the connector-side
+     * half of {@code Shell.haltFiring()}'s new attached path. Not gated by {@link #declared}: a
+     * cancellation is not a capability an attachment offers or withholds, it is always safe to
+     * ask for, and a park with nothing waiting simply discards it, exactly as {@link
+     * JdiAttachment#requestCancellation()}'s own Javadoc says.
+     */
+    @Override
+    public void cancel() {
+        attachment.requestCancellation();
+    }
+
     @Override
     public void close() {
         attachment.close();

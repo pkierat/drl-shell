@@ -569,11 +569,15 @@ public final class Shell implements AutoCloseable {
      * class still needs from the live session directly. Harmless when nothing is firing - the
      * engine's own halt on an idle session does not linger into a later, unrelated fire.
      *
-     * <p>A no-op for an attached session: this SPI has no primitive for halting a remote fire in
-     * progress, and declining silently is this interface's own convention for exactly that case.
+     * <p>{@code M24 T-2}: for an attached session, routes to {@link Engine#cancel()} instead -
+     * whatever this engine is currently waiting on this shell's behalf gives up, the same way a
+     * local halt gives up on a fire in progress. Harmless either way when nothing is happening,
+     * since both {@link Engine#cancel()}'s own default and a halt on an idle session decline
+     * silently.
      */
     public void haltFiring() {
         if (ruleBase == null) {
+            engine.cancel();
             return;
         }
         ruleBase.session().halt();

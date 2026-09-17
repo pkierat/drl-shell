@@ -189,6 +189,14 @@ final class GuardedEngine implements Engine {
     }
 
     @Override
+    public void cancel() {
+        guarded("cancel", () -> {
+            delegate.cancel();
+            return null;
+        });
+    }
+
+    @Override
     public void close() {
         guarded("close", () -> {
             delegate.close();

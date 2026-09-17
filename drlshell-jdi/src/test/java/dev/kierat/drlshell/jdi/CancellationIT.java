@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
 import dev.kierat.drlshell.jdi.fixture.FixtureServiceHandle;
+import dev.kierat.drlshell.spi.Engine;
 import dev.kierat.drlshell.spi.EngineCancelledException;
 import dev.kierat.drlshell.spi.EngineIdleException;
 import dev.kierat.drlshell.spi.Primitive;
@@ -117,6 +118,33 @@ class CancellationIT {
                 .as("a cancelled read must not be answered by suspending the target")
                 .isInstanceOf(EngineCancelledException.class);
         canceller.join();
+    }
+
+    /**
+     * {@code M24 T-2} of {@code docs/tasks/M24/waiting-and-watching.adoc}: {@code
+     * JdiEngine.cancel()} is the connector-side half of {@code Shell.haltFiring()}'s new routing
+     * - proves it reaches {@link JdiAttachment#requestCancellation()} rather than being a second,
+     * unwired no-op sitting next to the one {@link Engine#cancel()}'s own default already is.
+     */
+    @Test
+    void engineCancelReachesTheAttachmentsCancellationFlag() throws Exception {
+        attachToFixtureThatGoesIdle();
+        JdiEngine engine = new JdiEngine(attachment, EnumSet.allOf(Primitive.class), Capability.Mode.READ_ONLY);
+        sleepUninterruptibly(Duration.ofMillis(ACTIVE_FOR_MILLIS + 1500));
+
+        Thread canceller = new Thread(() -> {
+            sleepUninterruptibly(Duration.ofMillis(300));
+            engine.cancel();
+        });
+        canceller.start();
+
+        long startNanos = System.nanoTime();
+        assertThatThrownBy(() -> attachment.park(Duration.ofSeconds(5), thread -> thread))
+                .isInstanceOf(EngineCancelledException.class);
+        canceller.join();
+        assertThat(Duration.ofNanos(System.nanoTime() - startNanos))
+                .as("a cancellation reached through Engine.cancel() returns promptly")
+                .isLessThan(Duration.ofSeconds(1));
     }
 
     /**

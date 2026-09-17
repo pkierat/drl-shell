@@ -60,6 +60,7 @@ class EngineDefaultsTest {
             assertThat(engine.install(1, "rule \"r\" when then end")).isEmpty();
             assertThat(engine.remove(1)).isEmpty();
             assertThat(engine.setGlobal("g", "1")).isEmpty();
+            engine.cancel();
         }).doesNotThrowAnyException();
     }
 
