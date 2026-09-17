@@ -34,12 +34,17 @@ import dev.kierat.drlshell.spi.Connector;
  * exactly as shell-wide as the history or the settings, never touched by {@code
  * replaceRuleBase}/{@code resetSession}, and reachable by every session regardless of which one
  * happens to be current when {@code /connect} runs.
+ *
+ * <p>A sixth, {@code waitAnnouncer} ({@code M24 T-3}), is {@link #editorInvoker}'s own argument
+ * repeated verbatim: a terminal the whole process shares, not a per-session resource, started
+ * absent and wired in exactly once by {@code DrlShell.runInteractive}.
  */
 public final class ShellContext {
 
     private final HistoryStore historyStore = new HistoryStore();
     private final Settings settings = new Settings();
     private @Nullable EditorInvoker editorInvoker = null;
+    private @Nullable WaitAnnouncer waitAnnouncer = null;
     private boolean confirmationsDisabled = false;
     private final Map<String, Connector> connectors = new LinkedHashMap<>();
     // Null until a SessionRouter exists to wire itself in - a bare Shell with no registry above
@@ -62,6 +67,14 @@ public final class ShellContext {
 
     void enableInteractiveEditing(EditorInvoker invoker) {
         this.editorInvoker = invoker;
+    }
+
+    Optional<WaitAnnouncer> waitAnnouncer() {
+        return Optional.ofNullable(waitAnnouncer);
+    }
+
+    void enableWaitAnnouncements(WaitAnnouncer announcer) {
+        this.waitAnnouncer = announcer;
     }
 
     boolean confirmationsDisabled() {

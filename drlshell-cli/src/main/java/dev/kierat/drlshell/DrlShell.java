@@ -371,6 +371,10 @@ public final class DrlShell implements Callable<Integer> {
         // startup option never calls this, so Shell's own default (always "unavailable")
         // stands for both.
         shell.enableInteractiveEditing(new TerminalEditorInvoker(terminal));
+        // M24 T-3: the same "primed once, from a real terminal" shape as the line above - a
+        // script or startup composition never calls this, so an attached command's own wait
+        // stays silent in both, exactly as /edit already degrades to "unavailable" in both.
+        shell.enableWaitAnnouncements(new TerminalWaitAnnouncer(terminal));
         // Index the startup classpath while the author reads the banner (US-38); never awaited.
         Shell startup = router.registry().currentShell();
         if (startup.hasLocalContent()) {

@@ -372,6 +372,22 @@ public final class Shell implements AutoCloseable {
         context.enableInteractiveEditing(invoker);
     }
 
+    /** {@code DrlShell.runInteractive}'s own call, mirroring {@link #enableInteractiveEditing} exactly. */
+    void enableWaitAnnouncements(WaitAnnouncer announcer) {
+        context.enableWaitAnnouncements(announcer);
+    }
+
+    /**
+     * {@code M24 T-3}: shows an author a wait is starting - a no-op wherever {@link
+     * #enableWaitAnnouncements} was never called (a script, or startup composition), the
+     * identical degradation {@link #editorInvoker()} already has. {@code command.Waits} is the
+     * one caller, reached through this public method rather than {@code context} directly, the
+     * same seam every other {@code command}-package collaborator reaches {@code Shell} through.
+     */
+    public void announceWaiting(String message) {
+        context.waitAnnouncer().ifPresent(announcer -> announcer.announce(message));
+    }
+
     public Optional<Outcome> execute(String line) {
         Optional<Outcome> result;
         try {

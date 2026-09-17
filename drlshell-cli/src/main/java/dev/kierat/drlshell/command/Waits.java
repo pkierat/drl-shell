@@ -3,6 +3,7 @@ package dev.kierat.drlshell.command;
 import java.time.Duration;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import dev.kierat.drlshell.Outcome;
@@ -30,14 +31,23 @@ import dev.kierat.drlshell.spi.WaitDeadline;
  * ({@link #FOREVER}) rather than as the absence of a bound - {@code Park}'s own timeout loop is
  * unchanged by this milestone, and a decade is indistinguishable from unbounded to anyone who
  * would ever be waiting for it; only {@code Ctrl-C} is expected to end it.
+ *
+ * <p><b>The asymmetry is shown, not only true</b> ({@code Shell.announceWaiting}, a no-op
+ * wherever {@code DrlShell.runInteractive} never wired a real {@link
+ * dev.kierat.drlshell.WaitAnnouncer} in - a script, or startup composition):
+ * whenever {@link #applying} is about to run a command's body with a deadline actually ambient,
+ * it names that bound and names Ctrl-C first. Printed once, around the outer, synchronous body
+ * of a command's own {@code execute} - not repeated by {@link Confirmations}'s own, independent
+ * deadline re-application around a deferred commit, since a "yes" typed later is a different
+ * top-level line the author already sees a fresh prompt for.
  */
-record Waits(Supplier<String> waitSetting, BooleanSupplier confirmationsDisabled) {
+record Waits(Supplier<String> waitSetting, BooleanSupplier confirmationsDisabled, Consumer<String> announce) {
 
     /** {@code d-forever}: represents "forever" as a bound long enough that only Ctrl-C ends it. */
     private static final Duration FOREVER = Duration.ofDays(3650);
 
     static Waits of(Shell shell) {
-        return new Waits(shell::waitSetting, shell::confirmationsDisabled);
+        return new Waits(shell::waitSetting, shell::confirmationsDisabled, shell::announceWaiting);
     }
 
     sealed interface Resolution permits Refused, Bound {
@@ -73,12 +83,40 @@ record Waits(Supplier<String> waitSetting, BooleanSupplier confirmationsDisabled
         if (deadline.isEmpty()) {
             return work.get();
         }
+        announce.accept(announcement(deadline.get()));
         WaitDeadline.set(deadline.get());
         try {
             return work.get();
         } finally {
             WaitDeadline.clear();
         }
+    }
+
+    private static String announcement(Duration deadline) {
+        return deadline.equals(FOREVER)
+                ? "waiting… (Ctrl-C to stop)"
+                : "waiting up to " + humanize(deadline) + "… (Ctrl-C to stop)";
+    }
+
+    /**
+     * The inverse of {@link WaitValue#parse}, for every value it can actually produce - each of
+     * which is an exact multiple of one unit, since that is the only shape a duration reaches
+     * this class in (an author's own {@code --wait 5m}, or {@code Settings}' identically-parsed
+     * standing value). Never needs a fallback shape for a duration that is not a whole multiple
+     * of one unit, because nothing in this codebase ever constructs one.
+     */
+    private static String humanize(Duration deadline) {
+        long millis = deadline.toMillis();
+        if (millis % 3_600_000 == 0) {
+            return (millis / 3_600_000) + "h";
+        }
+        if (millis % 60_000 == 0) {
+            return (millis / 60_000) + "m";
+        }
+        if (millis % 1_000 == 0) {
+            return (millis / 1_000) + "s";
+        }
+        return millis + "ms";
     }
 
     private Optional<WaitValue.Value> standingOrContextDefault() {
