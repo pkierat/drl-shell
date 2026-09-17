@@ -1,0 +1,100 @@
+= US-60 Wait for the service rather than give up on it
+:icons: font
+:source-highlighter: rouge
+
+Epic G: Engines the Shell Does Not Own | Priority: Should | Release: 1.2.0
+
+
+[quote]
+____
+*As a* rule author attached to a service that is between pieces of work, *I want* a command that
+waits for the engine to wait as long as I mean it to - indefinitely at an interactive prompt,
+bounded in a script - and to stop the instant I say so, *so that* a quiet moment in the service is
+not indistinguishable from a broken one.
+____
+
+[source,gherkin]
+----
+Scenario: An interactive wait does not give up
+  Given a session attached to a service that is not doing anything right now
+  When I run a command that waits for the engine, with no "--wait" given
+  Then the shell waits, showing that it is waiting and that Ctrl-C stops it
+  And it keeps waiting past the two-second bound earlier releases gave up at
+
+Scenario: Ctrl-C ends the wait cleanly
+  Given a command is waiting on an idle service
+  When I press Ctrl-C
+  Then the wait ends, naming that it was cancelled
+  And the session is exactly as it was before the command ran
+
+Scenario: A script names how long it means
+  Given a script running a command that waits for the engine
+  When the command carries "--wait 30s"
+  Then the shell waits up to 30 seconds and no longer
+  And a service that answers within that bound is read or written normally
+
+Scenario: A script that says nothing gets a bound, not a hang
+  Given a script running a command that waits for the engine, with no "--wait" given
+  When the service does not answer
+  Then the wait ends on the same bound a script got before this story
+  And the script's own exit behaviour for an idle service is unchanged
+
+Scenario: The standing default is settable
+  Given I run "/set wait 45s"
+  When a later command waits for the engine with no "--wait" of its own
+  Then it is bounded by 45 seconds
+  And a "--wait" on that later command overrides the setting for that one command only
+
+Scenario: Waiting forever is refused where nobody can interrupt it
+  Given a script, or startup commands running before the interactive prompt is reached
+  When I run a command with "--wait forever", or "/set wait forever"
+  Then it is refused, naming that nobody is present to end an unbounded wait
+  And nothing about the command otherwise ran
+
+Scenario: A local session is unbothered
+  Given the session I am addressing is a local one
+  When I run any command that would otherwise wait for an attached engine
+  Then it answers exactly as it did before this story, immediately
+----
+
+== What it has to get right
+
+* *One flag, one meaning, everywhere.* `--wait` answers a single question - how long the shell
+  will wait for the service to reach the instant the command needs - for an ordinary command that
+  is the next quiescent point; for a later story's watch block it is a named operation boundary.
+  There is one `/set wait` default, one Ctrl-C, one "waiting… (Ctrl-C to stop)" line, not a
+  per-command variant of any of the three.
+* *`--wait` is stripped per command, never by `SessionRouter`.* `CLAUDE.md` names the router's own
+  `--session` strip as *"a named, permanent deviation"* from "a line reaching `Shell.execute` must
+  be the line the author wrote," and says in the same sentence never to extend it. `--wait`
+  follows `--force`'s shape instead: one shared parser, called by every command that can wait,
+  proved by a registry-enumerating test that fails by name when a waiting command does not accept
+  it.
+* *The deadline reaches a connector without a timeout parameter on `Engine`.* Most connectors have
+  no notion of a park at all, and adding one to every primitive's signature would be the wrong
+  price for a concern exactly one transport has today. An ambient deadline, set by the shell
+  around dispatch and read only by a connector that cares, keeps every signature unchanged.
+* *The interactive/script asymmetry is visible, not just true.* An author reading the waiting line
+  must be able to tell, without checking a manual, whether the wait in front of them is bounded
+  and by how much.
+* *Refusing "forever" is about presence, not location.* The predicate is whether a human is
+  currently able to answer a Ctrl-C - true at an interactive prompt once startup commands have
+  finished running, false in a script and false during startup composition, even an interactive
+  session's own startup. `--wait 24h` is accepted anywhere: it is still a bound, and a script that
+  reaches it terminates.
+* *Cancellation must actually reach an attached session.* Ctrl-C on a waiting command is only a
+  real answer to "how long will this wait" if it works; a shell that prints "Ctrl-C to stop" and
+  then ignores the keypress is worse than one that never claimed to listen.
+
+== What this story does not do
+
+*It does not add `--times N`, an interactive hold, or a trigger on an operation boundary.* Those
+are `US-61`/`US-62` and a rejected idea respectively; this story is the wait itself, the flag that
+bounds it, and the interrupt that ends it early - nothing about *when* a waiting command is told to
+look.
+
+== Status
+
+Planned for `M24`; see `docs/tasks/M24/waiting-and-watching.adoc` for the task breakdown and
+`docs/solution-design.adoc`'s `D-31` for what ships. This section is updated once the acceptance
+suite is green.

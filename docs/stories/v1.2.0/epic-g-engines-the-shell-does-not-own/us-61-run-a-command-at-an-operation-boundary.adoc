@@ -1,0 +1,92 @@
+= US-61 Run a command at an operation boundary
+:icons: font
+:source-highlighter: rouge
+
+Epic G: Engines the Shell Does Not Own | Priority: Should | Release: 1.2.0
+
+
+[quote]
+____
+*As a* rule author watching a live service, *I want* a single command that arms itself against a
+named moment in the engine's own operation cycle, waits, and runs exactly when that moment
+arrives, *so that* I can see what a fire or an insert actually produced without racing it by hand.
+____
+
+[source,gherkin]
+----
+Scenario: A query armed after the next fire
+  Given a session attached to a service somebody else is about to drive
+  When I run "/query --after=fire adults"
+  Then the shell reports it is armed and waiting
+  And the moment the service finishes a fire, the query runs and its result is reported
+
+Scenario: Nothing happens until the boundary arrives
+  Given a command carrying "--after=fire"
+  When no fire has happened yet
+  Then the command has not run, and the engine has not been touched by it
+
+Scenario: A wait that elapses with no trigger reports plainly
+  Given a command carrying "--after=fire" and a "--wait" bound
+  When the bound elapses with no fire observed
+  Then the shell reports that nothing was triggered
+  And nothing is armed on the target afterward
+
+Scenario: Ctrl-C withdraws the arm
+  Given a command is armed and waiting on a boundary
+  When I press Ctrl-C
+  Then the wait ends, naming that it was cancelled
+  And nothing is armed on the target afterward
+
+Scenario: "--before" is accepted and refused
+  Given any command that would carry "--before=fire"
+  When I run it
+  Then the shell refuses, naming that running before this operation type is not yet offered
+  And the refusal names no other reason
+
+Scenario: A command with neither flag is unaffected
+  Given an ordinary command with no "--before" or "--after"
+  When I run it against an attached session
+  Then it behaves exactly as it did before this story
+
+Scenario: Unavailable where there is no operation to hang on
+  Given a local session, or an attachment that does not offer this primitive
+  When I run a command carrying "--after=fire"
+  Then it is refused, naming that this attachment does not support it
+----
+
+== What it has to get right
+
+* *This is the degenerate case of `US-62`, not a smaller feature next to it.* A single command
+  carrying `--after=<op>` is a watch block holding one action; the machinery underneath - the
+  trigger, the hold, the budget - is the same machinery `US-62` composes into a block. Nothing
+  about the single-command form should be built in a way `US-62` then has to route around.
+* *The five operation types, and no others.* `FIRE`, `INSERT`, `UPDATE`, `DELETE`, `SET_GLOBAL` -
+  Drools' own `InternalOperationType`, read off the engine's own sources rather than assumed.
+  There is no `QUERY` boundary, and this story does not invent one; a command asking to trigger on
+  a query is refused the same way an unsupported operation name is.
+* *`--after` ships; `--before` is parsed and refused, not merely undocumented.* The grammar for
+  both exists from day one, so an author's script never has to change its shape when `--before`
+  is later unblocked - only the refusal goes away.
+* *The target is held for the shortest time this can manage, and always released.* Whatever
+  invocation the action needs happens inside a single suspension of the service's own thread, and
+  that suspension ends - on success, on a wait that elapses untriggered, and on cancellation -
+  with no path that leaves it held.
+* *A mutating action under this trigger still asks.* Arming `--after=fire` on `/insert` is a write
+  into somebody's production service at a moment its owner did not choose, so it is still under
+  the standing `ask` policy; this story does not add a way around `D-28`.
+* *Availability is capability, not a special case.* Whether an attachment offers this at all is
+  answered by `Engine.supports`, the identical mechanism every other primitive already uses - not
+  a hand-written check in the command.
+
+== What this story does not do
+
+*It does not add `/watch`, multiple actions in one window, or `--times N`.* The multi-action block
+is `US-62`; repeated triggering is deliberately out of both stories - a hook that fires on every
+occurrence of an operation is something an author has to ask for in as many words, and neither
+story's vocabulary offers it.
+
+== Status
+
+Planned for `M24`; see `docs/tasks/M24/waiting-and-watching.adoc` for the task breakdown and
+`docs/solution-design.adoc`'s `D-31` for what ships. This section is updated once the acceptance
+suite is green.

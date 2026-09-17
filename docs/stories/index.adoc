@@ -122,6 +122,9 @@ module and running a test harness.
 | US-57 | xref:v1.2.0/epic-g-engines-the-shell-does-not-own/us-57-ask-before-every-write-to-an-engine-i-do-not-own.adoc[Ask before every write to an engine I do not own] | Should | 1.2.0
 | US-58 | xref:v1.2.0/epic-g-engines-the-shell-does-not-own/us-58-find-the-commands-that-are-not-commands.adoc[Find the commands that are not commands] | Should | 1.2.0
 | US-59 | xref:v1.2.0/epic-g-engines-the-shell-does-not-own/us-59-attach-over-jdi-without-writing-a-connector.adoc[Attach over JDI without writing a connector] | Should | 1.2.0
+| US-60 | xref:v1.2.0/epic-g-engines-the-shell-does-not-own/us-60-wait-for-the-service-rather-than-give-up-on-it.adoc[Wait for the service rather than give up on it] | Should | 1.2.0
+| US-61 | xref:v1.2.0/epic-g-engines-the-shell-does-not-own/us-61-run-a-command-at-an-operation-boundary.adoc[Run a command at an operation boundary] | Should | 1.2.0
+| US-62 | xref:v1.2.0/epic-g-engines-the-shell-does-not-own/us-62-group-several-actions-into-one-watch.adoc[Group several actions into one watch] | Should | 1.2.0
 |===
 
 == Appendices

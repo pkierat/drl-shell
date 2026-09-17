@@ -1,0 +1,109 @@
+= US-62 Group several actions into one watch
+:icons: font
+:source-highlighter: rouge
+
+Epic G: Engines the Shell Does Not Own | Priority: Should | Release: 1.2.0
+
+
+[quote]
+____
+*As a* rule author watching a live service, *I want* to arm several actions against one operation
+boundary and see all of them run together at that moment, *so that* "what did the working memory
+look like just before, and just after" is one block instead of a race between two separate
+commands.
+____
+
+[source,gherkin]
+----
+Scenario: A block of before and after actions
+  Given a session attached to a service somebody else is about to drive
+  When I open "/watch", add "/facts --before=fire Order" and "/query --after=fire adults", and
+       close it with "/end"
+  Then the shell reports how many actions are armed and on what operation
+  And when the boundary is reached, both actions run and their results are reported together
+
+Scenario: The bound belongs to the opener
+  Given I open a watch with "/watch --wait 5m"
+  When I add actions and close the block with "/end"
+  Then the five-minute bound governs the whole block
+  And "/end" itself carries no bound of its own
+
+Scenario: An action with no trigger is refused at close
+  Given a watch block containing a line with neither "--before" nor "--after"
+  When I close it with "/end"
+  Then the block is refused, naming the offending line
+  And nothing was armed
+
+Scenario: DRL text inside the block is refused
+  Given an open watch block
+  When I type a line that is not a "/command"
+  Then it is refused as not belonging inside a watch
+  And the block remains open, unaffected
+
+Scenario: One confirmation for the whole block
+  Given a watch block containing at least one mutating action
+  When I close it with "/end"
+  Then I am asked once, and the question lists every mutating action in the block
+  And nothing in the block has run until I answer
+
+Scenario: Cancelling discards the block
+  Given an open watch block with one or more actions already added
+  When I run "/cancel"
+  Then the block is discarded
+  And nothing was armed, and nothing about its actions ran
+
+Scenario: An overrun releases the service and says so
+  Given an armed block whose actions do not finish within its hold budget
+  When the budget expires partway through the list
+  Then the service is released immediately
+  And the report names which actions ran, how long the target was held, and which did not run
+
+Scenario: A wait that elapses with no trigger reports plainly
+  Given an armed block and its own "--wait" bound
+  When the bound elapses with no boundary observed
+  Then the shell reports that the block was not triggered
+  And nothing is armed on the target afterward
+
+Scenario: One shot only
+  Given a block that has already triggered once
+  When the same operation boundary is reached again
+  Then nothing further runs
+  And nothing is left armed from that block
+----
+
+== What it has to get right
+
+* *`/watch` is a new buffer mode, and it is the mirror image of the existing one.* A pending DRL
+  snippet refuses any `/command` line typed into it (`US-12`); a pending watch block accepts only
+  `/command` lines and refuses DRL. Both are one pending-buffer slot on `Shell`, never promoted to
+  `ShellContext` - neither is shell-wide, and `CLAUDE.md`'s session-layer rule is explicit that
+  reaching for that promotion by reflex reopens a real hazard.
+* *The whole block is proved, then armed, then run - never armed action by action.* `/end`
+  validates every line (a trigger present, a real command) before anything is armed on the target
+  and before the single confirmation is asked; a partially-armed block on a refusal is not a state
+  this feature has.
+* *The hold budget protects the target over completing the list.* An overrun releases the service
+  immediately, mid-list if necessary, and reports plainly what ran and what did not. Nothing
+  shipped in this project has ever held a service's own thread past a bound measured in single
+  milliseconds; a watch block's budget is generous but is never allowed to become "hold until
+  finished."
+* *One confirmation, not one per action.* `/insert --before=fire` and similar are each a write
+  under the standing `ask` policy, and asking separately for each would make a multi-action block
+  unusable. One question lists every mutating action; `D-28`'s policy and its escapes
+  (`--force`/`--ask=none`) apply to the block exactly as they already apply to a single command.
+* *A block fires once.* An untriggered wait leaves nothing armed; a triggered block is consumed
+  and does not rearm itself. Repeated triggering is a different feature this story does not build.
+* *Unavailable exactly where `US-61`'s single-action form is unavailable.* A local session, or an
+  attachment that does not declare this primitive, refuses `/watch` the same way, through the same
+  capability check - `/help` marks it unavailable for the identical reason.
+
+== What this story does not do
+
+*It does not add `--times N` or interactive hold.* Both are named out of this milestone entirely,
+not deferred to this story specifically.
+
+== Status
+
+Planned for `M24`; see `docs/tasks/M24/waiting-and-watching.adoc` for the task breakdown and
+`docs/solution-design.adoc`'s `D-31` for what ships. This section is updated once the acceptance
+suite is green.
