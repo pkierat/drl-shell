@@ -124,5 +124,7 @@ second time. A reporting-level hold budget (5 s, independent of and not required
 
 `WatchBlockTest` (`drlshell-cli`) proves the whole state machine, both phases, against a fake
 `Engine`; `AwaitBoundaryIT` (`drlshell-jdi`, from `T-5`/`T-8`) proves the real breakpoint
-mechanism `await` rests on. `T-9`'s own acceptance suite, proving this story's Gherkin end to end
-against the fake connector, is still to come.
+mechanism `await` rests on. `group-several-actions-into-one-watch.feature`
+(`drlshell-cli`, `T-9`) is this story's own acceptance suite against the fake connector -
+every refusal, the single confirmation, and a triggered run, scripting `Engine#await`'s own
+answer.

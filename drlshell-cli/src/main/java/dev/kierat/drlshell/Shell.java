@@ -517,9 +517,12 @@ public final class Shell implements AutoCloseable {
      * Called once by script mode before its first line, and by the startup path before the
      * classpath and DRL options are composed - never by {@code /open} on its own, whose
      * mid-session behavior is unaffected. Once set, a command that would otherwise pause on a
-     * confirmation is refused outright instead.
+     * confirmation is refused outright instead - the same predicate {@code M24}'s {@code
+     * d-forever} reads for "nobody is present to interrupt an unbounded wait." Public rather than
+     * package-private so an acceptance fixture outside this package can simulate script mode's
+     * own "nobody is present" condition without standing up a real {@code ScriptDriver}.
      */
-    void disableConfirmations() {
+    public void disableConfirmations() {
         context.disableConfirmations();
     }
 
@@ -529,7 +532,7 @@ public final class Shell implements AutoCloseable {
      * confirmation must resolve on the next <em>typed</em> line. Never called by script mode,
      * whose disablement must last the whole run.
      */
-    void enableConfirmations() {
+    public void enableConfirmations() {
         context.enableConfirmations();
     }
 

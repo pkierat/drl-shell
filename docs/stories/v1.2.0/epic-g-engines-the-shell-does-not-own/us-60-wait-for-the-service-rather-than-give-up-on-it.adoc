@@ -95,6 +95,18 @@ look.
 
 == Status
 
-Planned for `M24`; see `docs/tasks/M24/waiting-and-watching.adoc` for the task breakdown and
-`docs/solution-design.adoc`'s `D-31` for what ships. This section is updated once the acceptance
-suite is green.
+Shipped in `M24` `T-2`/`T-3`. Ctrl-C reaches an attached session through a new `Engine.cancel()`
+primitive, wired from `Shell.haltFiring()`; `WaitFlag`/`Waits` resolve `--wait`/`/set wait` into
+either a refusal or a `Duration` applied around a command's own engine calls through the SPI's new
+`WaitDeadline` (an ambient `ThreadLocal`, never a parameter on `Engine`, since most connectors have
+no notion of a park at all). The interactive/script asymmetry is read off `ShellContext.
+confirmationsDisabled()` alone - no second script-mode flag - and is what the `--wait forever`/
+`/set wait forever` refusal keys on too. The waiting line itself (`"waiting… (Ctrl-C to stop)"`)
+is shown by a `WaitAnnouncer`, `EditorInvoker`'s own free-of-`Terminal` seam, wired in exactly once
+by `DrlShell.runInteractive` - never printed from inside `command`, which would break this
+codebase's own `D-7`.
+
+`WaitDeadlineOverrideIT` (`drlshell-jdi`) proves the deadline reaches a real park;
+`WaitAnnouncementTest`/`WaitForeverRefusalTest`/`WaitValueTest`/`WaitFlagTest`
+(`drlshell-cli`) prove the parsing and the refusal. `wait-for-the-service.feature`
+(`drlshell-cli`) is this story's own acceptance suite, against the fake connector.

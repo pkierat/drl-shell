@@ -112,5 +112,7 @@ never changed shape.
 
 `AwaitBoundaryIT` (`drlshell-jdi`) proves the mechanism against a real, busy fixture, both
 phases; `FactsBoundaryTriggerTest`/`BoundaryFlagTest` (`drlshell-cli`) prove the command-layer
-wiring against a fake `Engine`. `T-9`'s own acceptance suite, proving this story's Gherkin end to
-end against the fake connector, is still to come.
+wiring against a fake `Engine`. `run-a-command-at-an-operation-boundary.feature`
+(`drlshell-cli`, `T-9`) is this story's own acceptance suite against the fake connector,
+scripting `Engine#await`'s own answer per scenario - the actual trigger stays `AwaitBoundaryIT`'s
+job, since a fake connector has no operation boundary to reach.

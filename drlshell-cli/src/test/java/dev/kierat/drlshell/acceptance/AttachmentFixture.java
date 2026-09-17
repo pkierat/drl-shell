@@ -6,6 +6,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
 
+import java.time.Duration;
+
+import dev.kierat.drlshell.spi.AwaitResult;
 import dev.kierat.drlshell.spi.Engine;
 import dev.kierat.drlshell.spi.EngineIdleException;
 import dev.kierat.drlshell.spi.EngineStaleReferenceException;
@@ -15,6 +18,7 @@ import dev.kierat.drlshell.spi.FactSnapshot;
 import dev.kierat.drlshell.spi.FieldDescriptor;
 import dev.kierat.drlshell.spi.FireReport;
 import dev.kierat.drlshell.spi.GlobalDescriptor;
+import dev.kierat.drlshell.spi.OperationBoundary;
 import dev.kierat.drlshell.spi.Primitive;
 import dev.kierat.drlshell.spi.TypeDescriptor;
 
@@ -49,6 +53,13 @@ public class AttachmentFixture {
         private long generation;
         private int nextId = 1;
         private int fires;
+        // M24 T-9: scriptable AWAIT, the identical "behaves like a service" shape this class
+        // already has for reads/writes - a scenario decides whether the next await() triggers,
+        // and this class remembers what it was asked to wait for and whether it was resumed.
+        private AwaitResult scriptedAwaitResult = AwaitResult.TRIGGERED;
+        private boolean resumed;
+        private OperationBoundary lastAwaitedBoundary;
+        private Duration lastAwaitedDeadline;
 
         public void beReadOnly() {
             readOnly = true;
@@ -94,6 +105,22 @@ public class AttachmentFixture {
             return globals.get(name);
         }
 
+        public void scriptAwaitResult(AwaitResult result) {
+            scriptedAwaitResult = result;
+        }
+
+        public boolean wasResumed() {
+            return resumed;
+        }
+
+        public OperationBoundary lastAwaitedBoundary() {
+            return lastAwaitedBoundary;
+        }
+
+        public Duration lastAwaitedDeadline() {
+            return lastAwaitedDeadline;
+        }
+
         private void checkReachable() {
             switch (fault) {
                 case IDLE -> throw new EngineIdleException(
@@ -119,7 +146,8 @@ public class AttachmentFixture {
             }
             return primitive == Primitive.FACT || primitive == Primitive.FACTS
                     || primitive == Primitive.TYPES || primitive == Primitive.GLOBALS
-                    || primitive == Primitive.PENDING_ACTIVATIONS || primitive == Primitive.RULES;
+                    || primitive == Primitive.PENDING_ACTIVATIONS || primitive == Primitive.RULES
+                    || primitive == Primitive.AWAIT;
         }
 
         @Override public OptionalLong engineGeneration() {
@@ -186,6 +214,17 @@ public class AttachmentFixture {
             checkReachable();
             globals.put(name, expression);
             return Optional.of(expression);
+        }
+
+        @Override public AwaitResult await(OperationBoundary trigger, Duration deadline) {
+            checkReachable();
+            lastAwaitedBoundary = trigger;
+            lastAwaitedDeadline = deadline;
+            return scriptedAwaitResult;
+        }
+
+        @Override public void resume() {
+            resumed = true;
         }
     }
 }
