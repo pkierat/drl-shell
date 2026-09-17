@@ -2,9 +2,14 @@ package dev.kierat.drlshell.jdi;
 
 import java.io.IOException;
 import java.time.Duration;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import com.sun.jdi.Bootstrap;
 import com.sun.jdi.BooleanValue;
@@ -20,9 +25,11 @@ import com.sun.jdi.connect.IllegalConnectorArgumentsException;
 
 import org.jspecify.annotations.Nullable;
 
+import dev.kierat.drlshell.spi.AwaitResult;
 import dev.kierat.drlshell.spi.EngineCancelledException;
 import dev.kierat.drlshell.spi.EngineIdleException;
 import dev.kierat.drlshell.spi.EngineUnavailableException;
+import dev.kierat.drlshell.spi.OperationBoundary;
 
 /**
  * {@code T-2} of {@code docs/tasks/M20/jdi-machinery.adoc}: the transport's two ends, opened and
@@ -75,6 +82,7 @@ public final class JdiAttachment implements AutoCloseable {
     private final ReferenceType sessionType;
     private final ObjectReference sessionInstance;
     private final Park park;
+    private final BoundaryWatch boundaryWatch;
     private final long generation;
 
     /**
@@ -84,12 +92,32 @@ public final class JdiAttachment implements AutoCloseable {
      */
     private final AtomicBoolean cancellationRequested;
 
+    /**
+     * {@code M24 T-5}'s {@code d-held}/{@code d-budget}: guards {@link #held} and the watchdog
+     * task together, so a park that finds a hold and reuses it ({@link #park}) can never race the
+     * hold-budget watchdog releasing the identical hold out from under it - each holds this lock
+     * for the whole of its own critical section, never released mid-operation.
+     */
+    private final Object holdLock = new Object();
+    private BoundaryWatch.@Nullable Held held;
+    private @Nullable ScheduledFuture<?> holdBudgetTask;
+
+    /**
+     * {@code d-budget}: "generous... 5 s" - one background thread, shared by every hold this
+     * attachment ever takes (never more than one at a time, {@code D-7}'s single-threaded shell
+     * guarantees that), created lazily so an attachment that never calls {@link #awaitBoundary}
+     * never starts a thread it does not need.
+     */
+    private static final Duration HOLD_BUDGET = Duration.ofSeconds(5);
+    private @Nullable ScheduledExecutorService watchdogExecutor;
+
     private JdiAttachment(VirtualMachine vm, ReferenceType sessionType, ObjectReference sessionInstance,
-            Park park, AtomicBoolean cancellationRequested) {
+            Park park, BoundaryWatch boundaryWatch, AtomicBoolean cancellationRequested) {
         this.vm = vm;
         this.sessionType = sessionType;
         this.sessionInstance = sessionInstance;
         this.park = park;
+        this.boundaryWatch = boundaryWatch;
         this.cancellationRequested = cancellationRequested;
         this.generation = NEXT_GENERATION.getAndIncrement();
     }
@@ -139,6 +167,7 @@ public final class JdiAttachment implements AutoCloseable {
             ObjectReference sessionInstance = instances.get(0);
             AtomicBoolean cancellationRequested = new AtomicBoolean();
             Park park = new Park(vm, sessionType, sessionInstance, cancellationRequested::get);
+            BoundaryWatch boundaryWatch = new BoundaryWatch(vm, sessionType, sessionInstance);
 
             PreflightCheck preflight = runPreflightFrozen(vm, sessionType, sessionInstance);
             if (!preflight.threadSafe()) {
@@ -162,7 +191,8 @@ public final class JdiAttachment implements AutoCloseable {
                                 + "to pick up whichever is current");
             }
 
-            return new AttachOutcome.Attached(new JdiAttachment(vm, sessionType, sessionInstance, park, cancellationRequested));
+            return new AttachOutcome.Attached(
+                    new JdiAttachment(vm, sessionType, sessionInstance, park, boundaryWatch, cancellationRequested));
         } catch (VMDisconnectedException e) {
             return new AttachOutcome.Refused("the target disconnected during preflight: " + e.getMessage());
         }
@@ -217,12 +247,23 @@ public final class JdiAttachment implements AutoCloseable {
      * ({@code d-batch}) before returning; every {@link VMDisconnectedException} it lets escape,
      * and every one this call itself hits while waiting, becomes {@link EngineUnavailableException}
      * rather than a raw JDI type crossing this module's own boundary.
+     *
+     * <p><b>{@code M24 T-5} / {@code d-held}:</b> when {@link #awaitBoundary} currently has a
+     * target held, this reuses that identical suspension instead of arming a second one - never
+     * a timeout, since the thread is already suspended. Run entirely inside {@link #holdLock},
+     * the same lock the hold-budget watchdog takes to release a hold - so a park reusing a hold
+     * can never race the watchdog releasing that same hold out from under it.
      */
     <T> T park(Duration waitBound, Park.ParkedWork<T> work) {
         // Cleared once per command, here, so a cancellation nobody consumed cannot kill the next
         // command instead of the one it was aimed at. Every read reaches this before it can reach
         // frozenAtQuiescence (d-order), so one clear per command covers both paths.
         cancellationRequested.set(false);
+        synchronized (holdLock) {
+            if (held != null) {
+                return work.run(held.thread());
+            }
+        }
         try {
             return park.run(waitBound, work);
         } catch (VMDisconnectedException e) {
@@ -248,6 +289,87 @@ public final class JdiAttachment implements AutoCloseable {
      */
     public void requestCancellation() {
         cancellationRequested.set(true);
+    }
+
+    /**
+     * {@code M24 T-5}'s {@code d-await} / {@code d-held}: waits up to {@code deadline} for
+     * {@code trigger}, and on {@link AwaitResult#TRIGGERED} leaves the target held - every
+     * {@link #park} call made before {@link #resumeHeld()} reuses that identical suspension. A
+     * hold-budget watchdog is armed the instant this returns triggered, so a caller that never
+     * calls {@link #resumeHeld()} at all still cannot hold the target past {@link #HOLD_BUDGET}
+     * ({@code d-budget}: "protecting the target beats completing the list").
+     */
+    AwaitResult awaitBoundary(OperationBoundary.OperationType type, Duration deadline) {
+        cancellationRequested.set(false);
+        var matched = boundaryWatch.awaitTrigger(type, deadline, cancellationRequested::get);
+        if (matched.isEmpty()) {
+            return AwaitResult.NOT_TRIGGERED;
+        }
+        synchronized (holdLock) {
+            held = matched.get();
+            holdBudgetTask = watchdogExecutor().schedule(
+                    this::releaseHeldByWatchdog, HOLD_BUDGET.toMillis(), TimeUnit.MILLISECONDS);
+        }
+        return AwaitResult.TRIGGERED;
+    }
+
+    /**
+     * Releases whatever {@link #awaitBoundary} is currently holding - unconditional and
+     * idempotent, called from the shell's own {@code finally} regardless of the action list's
+     * own outcome, the identical containment discipline {@link Park} and {@link #frozen} already
+     * follow one level down: a leaked hold has no diagnostic and stops the service permanently.
+     */
+    void resumeHeld() {
+        synchronized (holdLock) {
+            cancelHoldBudgetTaskLocked();
+            releaseHeldLocked();
+        }
+    }
+
+    /** The watchdog's own release path - {@code d-budget}'s "released the moment the budget expires." */
+    private void releaseHeldByWatchdog() {
+        synchronized (holdLock) {
+            holdBudgetTask = null;
+            releaseHeldLocked();
+        }
+    }
+
+    /** Caller must hold {@link #holdLock}. */
+    private void cancelHoldBudgetTaskLocked() {
+        if (holdBudgetTask != null) {
+            holdBudgetTask.cancel(false);
+            holdBudgetTask = null;
+        }
+    }
+
+    /** Caller must hold {@link #holdLock}. */
+    private void releaseHeldLocked() {
+        if (held != null) {
+            held.release();
+            held = null;
+        }
+    }
+
+    /** Whether {@link #awaitBoundary} currently has the target held - {@code JdiEngine}'s own visibility, for tests. */
+    boolean isHolding() {
+        synchronized (holdLock) {
+            return held != null;
+        }
+    }
+
+    private synchronized ScheduledExecutorService watchdogExecutor() {
+        if (watchdogExecutor == null) {
+            watchdogExecutor = Executors.newSingleThreadScheduledExecutor(daemonThreadFactory());
+        }
+        return watchdogExecutor;
+    }
+
+    private static ThreadFactory daemonThreadFactory() {
+        return runnable -> {
+            Thread thread = new Thread(runnable, "drlshell-jdi-hold-budget-watchdog");
+            thread.setDaemon(true);
+            return thread;
+        };
     }
 
     /**
@@ -393,6 +515,13 @@ public final class JdiAttachment implements AutoCloseable {
 
     @Override
     public void close() {
+        synchronized (holdLock) {
+            cancelHoldBudgetTaskLocked();
+            releaseHeldLocked();
+        }
+        if (watchdogExecutor != null) {
+            watchdogExecutor.shutdownNow();
+        }
         try {
             vm.dispose();
         } catch (VMDisconnectedException e) {

@@ -18,6 +18,7 @@ import com.sun.jdi.VirtualMachine;
 
 import org.jspecify.annotations.Nullable;
 
+import dev.kierat.drlshell.spi.AwaitResult;
 import dev.kierat.drlshell.spi.Engine;
 import dev.kierat.drlshell.spi.EngineIdleException;
 import dev.kierat.drlshell.spi.EngineRefusedException;
@@ -27,6 +28,7 @@ import dev.kierat.drlshell.spi.FactSnapshot;
 import dev.kierat.drlshell.spi.FieldDescriptor;
 import dev.kierat.drlshell.spi.FireReport;
 import dev.kierat.drlshell.spi.GlobalDescriptor;
+import dev.kierat.drlshell.spi.OperationBoundary;
 import dev.kierat.drlshell.spi.PendingActivation;
 import dev.kierat.drlshell.spi.Primitive;
 import dev.kierat.drlshell.spi.QueryDescriptor;
@@ -763,6 +765,30 @@ public final class JdiEngine implements Engine {
     @Override
     public void cancel() {
         attachment.requestCancellation();
+    }
+
+    /**
+     * {@code M24 T-5}: {@code --before} is parsed everywhere ({@code OperationBoundary} carries
+     * the phase) but refused here, naming the reason - {@code d-after-first}'s own line, unmoved
+     * until {@code T-8} measures invocation safety at {@code startOperation}'s own exit.
+     *
+     * <p>{@code deadline} is used directly, never read through {@link #effectiveBound} - unlike
+     * every other primitive here, this one's own deadline <em>is</em> the primitive's own
+     * argument, not an incidental parking detail the ambient {@link WaitDeadline} exists to
+     * override; the caller resolves {@code --wait} once and passes the answer straight in.
+     */
+    @Override
+    public AwaitResult await(OperationBoundary trigger, Duration deadline) {
+        if (trigger.phase() == OperationBoundary.Phase.BEFORE) {
+            throw new EngineRefusedException(
+                    "running before this operation type is not yet offered - only --after is");
+        }
+        return attachment.awaitBoundary(trigger.type(), deadline);
+    }
+
+    @Override
+    public void resume() {
+        attachment.resumeHeld();
     }
 
     @Override

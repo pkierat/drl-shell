@@ -181,6 +181,23 @@ public final class DroolsInternals {
     /** {@code RuleSessionConfiguration}'s own field - {@code d-preflight}'s structural read. */
     public static final String THREAD_SAFE_FIELD = "threadSafe";
 
+    // M24 T-5 (docs/tasks/M24/waiting-and-watching.adoc), d-trigger: the operation-boundary
+    // trigger. startOperation and endOperation bracket every one of the five InternalOperationType
+    // constants (FIRE, INSERT, UPDATE, DELETE, SET_GLOBAL - no QUERY), on the identical class
+    // Park already filters on, so one more breakpoint location plus one nested enum class is the
+    // whole of what this needs - no per-type machinery. The five constant names below are never
+    // spelled out as their own DroolsInternals entries: they are read by name directly against
+    // this module's own OperationBoundary.OperationType.name(), which was chosen to match them
+    // exactly, so a second copy of the same five strings would only be a place for the two lists
+    // to drift apart.
+
+    /** {@code Q-18}: brackets every public session operation at its entry, where opCounter reads 1. */
+    public static final String START_OPERATION_METHOD = "startOperation";
+
+    /** The nested enum naming which operation is bracketed - read off Drools 10.2.0 sources (P-3). */
+    public static final String INTERNAL_OPERATION_TYPE_CLASS =
+            "org.drools.core.common.ReteEvaluator$InternalOperationType";
+
     private DroolsInternals() {
     }
 }

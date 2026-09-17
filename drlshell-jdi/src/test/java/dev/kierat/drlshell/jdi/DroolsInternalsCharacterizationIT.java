@@ -108,6 +108,45 @@ class DroolsInternalsCharacterizationIT {
     }
 
     /**
+     * {@code M24 T-5} of {@code docs/tasks/M24/waiting-and-watching.adoc}, {@code d-trigger}:
+     * pins the one new class this task's boundary trigger relies on - {@code
+     * InternalOperationType}, a nested enum with exactly the five constants {@code
+     * OperationBoundary.OperationType} names, each a distinct object identity a breakpoint's own
+     * argument value can be compared against structurally, with no invocation. {@code
+     * startOperation} itself is not pinned here - {@code --before} stays refused until {@code
+     * T-8} measures it, so nothing in this milestone reads its location yet.
+     */
+    @Test
+    void internalOperationTypeHasTheFiveConstantsThisMachineryReliesOn(FixtureServiceHandle handle) {
+        AttachOutcome outcome = JdiAttachment.attach("127.0.0.1", handle.port(), Duration.ofSeconds(5));
+        assertThat(outcome).isInstanceOf(AttachOutcome.Attached.class);
+        JdiAttachment attachment = ((AttachOutcome.Attached) outcome).attachment();
+        try {
+            List<ReferenceType> types =
+                    attachment.virtualMachine().classesByName(DroolsInternals.INTERNAL_OPERATION_TYPE_CLASS);
+            assertThat(types).as("%s must be loaded in the target", DroolsInternals.INTERNAL_OPERATION_TYPE_CLASS)
+                    .hasSize(1);
+            ReferenceType enumType = types.get(0);
+
+            List<String> constantNames = List.of("FIRE", "INSERT", "UPDATE", "DELETE", "SET_GLOBAL");
+            java.util.Set<Object> distinctValues = new java.util.HashSet<>();
+            for (String name : constantNames) {
+                Field field = enumType.fieldByName(name);
+                assertThat(field).as("%s must declare a constant named %s",
+                        DroolsInternals.INTERNAL_OPERATION_TYPE_CLASS, name).isNotNull();
+                Object value = enumType.getValue(field);
+                assertThat(value).as("%s.%s must not be null", DroolsInternals.INTERNAL_OPERATION_TYPE_CLASS, name)
+                        .isNotNull();
+                distinctValues.add(value);
+            }
+            assertThat(distinctValues).as("all five constants must be distinct object identities")
+                    .hasSize(constantNames.size());
+        } finally {
+            attachment.close();
+        }
+    }
+
+    /**
      * {@code M21} / {@code d-names} / {@code T-1}: the nine field names the frozen-read path
      * (`docs/tasks/M21/idle-reads.adoc`) relies on, pinned the identical way the test above
      * already pins {@code endOperation}/{@code opCounter}/{@code isThreadSafe} - asserting each

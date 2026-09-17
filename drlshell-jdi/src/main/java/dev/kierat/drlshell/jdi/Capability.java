@@ -35,7 +35,12 @@ public final class Capability {
 
     private static final Set<Primitive> READS = EnumSet.of(
             Primitive.DESCRIBE, Primitive.TYPES, Primitive.FACTS, Primitive.FACT,
-            Primitive.RULES, Primitive.QUERIES, Primitive.GLOBALS, Primitive.PENDING_ACTIVATIONS);
+            Primitive.RULES, Primitive.QUERIES, Primitive.GLOBALS, Primitive.PENDING_ACTIVATIONS,
+            // M24 T-5: awaiting a boundary observes, it does not mutate - a read-only attachment
+            // offers it exactly as it offers every other read, per US-59's own scenario ("a
+            // read-only attachment offers no write at all"). Whatever action list a watch block
+            // runs inside the window is still gated by that action's own write primitive.
+            Primitive.AWAIT);
 
     /**
      * Exactly what {@link JdiEngine} can actually perform against a target - {@code M20}'s own

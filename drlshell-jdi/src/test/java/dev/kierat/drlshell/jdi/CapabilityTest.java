@@ -60,6 +60,15 @@ class CapabilityTest {
         }
     }
 
+    /** {@code M24 T-5}: awaiting a boundary observes, it does not mutate - offered in both modes, like any other read. */
+    @Test
+    void awaitIsOfferedInEitherModeLikeAnyOtherRead() {
+        Set<Primitive> declared = Set.of(Primitive.AWAIT);
+
+        assertThat(Capability.supports(declared, Capability.Mode.READ_ONLY, true, Primitive.AWAIT)).isTrue();
+        assertThat(Capability.supports(declared, Capability.Mode.READ_WRITE, true, Primitive.AWAIT)).isTrue();
+    }
+
     @Test
     void aThreadUnsafeSessionSupportsNothingAtAllEvenReads() {
         Set<Primitive> declaredEverything = EnumSet.allOf(Primitive.class);
