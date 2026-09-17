@@ -3,6 +3,7 @@ package dev.kierat.drlshell.spi;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
+import java.time.Duration;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -61,6 +62,9 @@ class EngineDefaultsTest {
             assertThat(engine.remove(1)).isEmpty();
             assertThat(engine.setGlobal("g", "1")).isEmpty();
             engine.cancel();
+            assertThat(engine.await(new OperationBoundary(OperationBoundary.OperationType.FIRE,
+                    OperationBoundary.Phase.AFTER), Duration.ofSeconds(1))).isEqualTo(AwaitResult.NOT_TRIGGERED);
+            engine.resume();
         }).doesNotThrowAnyException();
     }
 

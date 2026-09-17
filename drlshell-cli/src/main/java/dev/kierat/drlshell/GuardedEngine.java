@@ -1,5 +1,6 @@
 package dev.kierat.drlshell;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
@@ -7,6 +8,7 @@ import java.util.function.Supplier;
 
 import org.jspecify.annotations.Nullable;
 
+import dev.kierat.drlshell.spi.AwaitResult;
 import dev.kierat.drlshell.spi.BuildFailure;
 import dev.kierat.drlshell.spi.Engine;
 import dev.kierat.drlshell.spi.FactRef;
@@ -14,6 +16,7 @@ import dev.kierat.drlshell.spi.FactSnapshot;
 import dev.kierat.drlshell.spi.FireReport;
 import dev.kierat.drlshell.spi.GlobalDescriptor;
 import dev.kierat.drlshell.spi.IncompatibleEngineException;
+import dev.kierat.drlshell.spi.OperationBoundary;
 import dev.kierat.drlshell.spi.PendingActivation;
 import dev.kierat.drlshell.spi.Primitive;
 import dev.kierat.drlshell.spi.QueryDescriptor;
@@ -192,6 +195,19 @@ final class GuardedEngine implements Engine {
     public void cancel() {
         guarded("cancel", () -> {
             delegate.cancel();
+            return null;
+        });
+    }
+
+    @Override
+    public AwaitResult await(OperationBoundary trigger, Duration deadline) {
+        return guarded("await", () -> delegate.await(trigger, deadline));
+    }
+
+    @Override
+    public void resume() {
+        guarded("resume", () -> {
+            delegate.resume();
             return null;
         });
     }

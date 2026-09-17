@@ -3,13 +3,16 @@ package dev.kierat.drlshell;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 
+import dev.kierat.drlshell.spi.AwaitResult;
 import dev.kierat.drlshell.spi.Engine;
 import dev.kierat.drlshell.spi.IncompatibleEngineException;
+import dev.kierat.drlshell.spi.OperationBoundary;
 import dev.kierat.drlshell.spi.Primitive;
 import dev.kierat.drlshell.spi.TypeDescriptor;
 
@@ -65,5 +68,32 @@ class GuardedEngineTest {
         Engine guarded = new GuardedEngine(delegate);
 
         assertThat(guarded.describe()).contains(new Engine.Description("fake", 7L));
+    }
+
+    /**
+     * {@code M24 T-4}: {@code await}/{@code resume} must be added to this class's own delegation
+     * table, not merely inherited from {@link Engine}'s no-op default the way {@code cancel()}
+     * briefly was in {@code M24 T-2} - found there by exactly this shape of test, seen red first.
+     */
+    @Test
+    void awaitAndResumeDelegateRatherThanFallingToTheInterfacesOwnDefault() {
+        boolean[] resumed = {false};
+        Engine delegate = new Engine() {
+            @Override
+            public AwaitResult await(OperationBoundary trigger, Duration deadline) {
+                return AwaitResult.TRIGGERED;
+            }
+
+            @Override
+            public void resume() {
+                resumed[0] = true;
+            }
+        };
+        Engine guarded = new GuardedEngine(delegate);
+
+        assertThat(guarded.await(new OperationBoundary(OperationBoundary.OperationType.FIRE,
+                OperationBoundary.Phase.AFTER), Duration.ofSeconds(1))).isEqualTo(AwaitResult.TRIGGERED);
+        guarded.resume();
+        assertThat(resumed[0]).isTrue();
     }
 }

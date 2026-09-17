@@ -48,5 +48,12 @@ public enum Primitive {
     /** {@link Engine#remove(int)}. */
     REMOVE,
     /** {@link Engine#setGlobal(String, String)}. */
-    SET_GLOBAL
+    SET_GLOBAL,
+    /**
+     * {@link Engine#await(OperationBoundary, java.time.Duration)}. {@code resume()} has no
+     * constant of its own - the same reason {@code close()} never got one: it is a lifecycle
+     * pairing with {@code await}, not a capability an author could invoke on its own or a
+     * connector could decline independently.
+     */
+    AWAIT
 }

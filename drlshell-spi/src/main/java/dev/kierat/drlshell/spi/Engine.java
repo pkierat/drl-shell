@@ -1,5 +1,6 @@
 package dev.kierat.drlshell.spi;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
@@ -186,6 +187,34 @@ public interface Engine {
     /** Assigns {@code expression}'s value to the global {@code name}, answering it rendered. */
     default Optional<String> setGlobal(String name, String expression) {
         return Optional.empty();
+    }
+
+    /**
+     * {@code M24 T-4}'s {@code d-await}: blocks until {@code trigger} is reached or {@code
+     * deadline} elapses. On {@link AwaitResult#TRIGGERED} the target is held - a connector that
+     * offers this primitive is expected to let every other primitive called before {@link
+     * #resume()} reuse that same hold rather than arming a second one, the way {@code
+     * JdiAttachment}'s own held-park mode does - so the shell can run an ordinary action list
+     * against it before releasing it. The caller must call {@link #resume()} exactly once
+     * afterward regardless of the result, from its own {@code finally} - unconditional and
+     * idempotent, since a connector cannot own the action list (made of shell commands, which
+     * this module knows nothing about) and the shell cannot own the trigger (transport-specific).
+     *
+     * <p>Declines by answering {@link AwaitResult#NOT_TRIGGERED} immediately, indistinguishable
+     * to a caller that skipped {@link #supports(Primitive)} from "waited the whole deadline and
+     * nothing happened" - the same convention every other primitive here already follows.
+     */
+    default AwaitResult await(OperationBoundary trigger, Duration deadline) {
+        return AwaitResult.NOT_TRIGGERED;
+    }
+
+    /**
+     * Releases whatever {@link #await} is currently holding. Unconditional and idempotent -
+     * always safe to call, including when nothing is held (a declined or already-resumed
+     * {@link #await}), exactly the discipline {@link #close()} already asks of a connector for
+     * "nothing of my own to release."
+     */
+    default void resume() {
     }
 
     /**
