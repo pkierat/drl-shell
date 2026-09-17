@@ -102,8 +102,27 @@ Scenario: One shot only
 *It does not add `--times N` or interactive hold.* Both are named out of this milestone entirely,
 not deferred to this story specifically.
 
+*It does not arm a mixed before/after block, or two different operation types in one block* -
+forced, not merely undecided. `JdiEngine.await` already refuses `Phase.BEFORE` outright
+(`US-61`'s own `d-after-first`), so a block containing one would only ever fail once armed; `/end`
+refuses it at validation instead, naming the reason before anything is armed. A block whose own
+lines name two different operation types is refused the identical way - "on FIRE" is one report
+line, not a list, and the plan's own transcript mixing `--before`/`--after` on one type is what
+`--before` being unblocked (`US-61`'s `T-8`) would make representable, not what ships now.
+
 == Status
 
-Planned for `M24`; see `docs/tasks/M24/waiting-and-watching.adoc` for the task breakdown and
-`docs/solution-design.adoc`'s `D-31` for what ships. This section is updated once the acceptance
-suite is green.
+Shipped in `M24 T-7`. `/watch [--wait <duration|forever>]` opens the block (`WatchCommand`,
+declaring `Primitive.AWAIT`); every subsequent line is validated by `WatchBlockRunner` at `/end` -
+a real, known command, exactly one `--after=<op>` (never `--before`, never two different `<op>`s
+in one block) - before anything is armed. One confirmation, only when at least one action's own
+`requires()` intersects `CommandAvailability.WRITE_PRIMITIVES`; each action then replays through
+`Shell.execute` with `--force` prepended when it is one of those, so its own independent
+confirmation never asks a second time. A reporting-level hold budget (5 s, independent of and not
+required to equal `JdiAttachment`'s identical-valued watchdog) stops the list and releases the
+target if it overruns.
+
+`WatchBlockTest` (`drlshell-cli`) proves the whole state machine against a fake `Engine`;
+`AwaitBoundaryIT` (`drlshell-jdi`, from `T-5`) proves the real breakpoint mechanism `await`
+rests on. `T-9`'s own acceptance suite, proving this story's Gherkin end to end against the fake
+connector, is still to come.

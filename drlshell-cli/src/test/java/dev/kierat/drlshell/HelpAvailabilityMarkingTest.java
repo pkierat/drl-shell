@@ -19,15 +19,20 @@ class HelpAvailabilityMarkingTest {
     private static final class SupportsNothing implements Engine {}
 
     @Test
-    void aRealLocalSessionsHelpMarksEveryCommandAvailable() {
+    void aRealLocalSessionsHelpMarksEveryCommandAvailableExceptWatch() {
         Shell shell = new Shell();
         try {
             Outcome.CommandsListed listed = (Outcome.CommandsListed) shell.execute("/help").orElseThrow();
 
             assertThat(listed.commands()).as("LocalEngine.supports answers true unconditionally, and every "
-                    + "session has its own local content, so a one-session shell's /help is unmarked - "
-                    + "exactly 1.1.0's own listing")
+                    + "session has its own local content, so every command but watch is unmarked - "
+                    + "1.1.0's own listing, plus M24 T-7's one deliberate exception (d-local)")
                     .allSatisfy(command -> {
+                        if (command.name().equals("watch")) {
+                            assertThat(command.availability()).isEqualTo(Outcome.CommandAvailabilityMark.UNAVAILABLE);
+                            assertThat(command.unavailableReason()).isPresent();
+                            return;
+                        }
                         assertThat(command.availability()).isEqualTo(Outcome.CommandAvailabilityMark.AVAILABLE);
                         assertThat(command.unavailableReason()).isEmpty();
                     });

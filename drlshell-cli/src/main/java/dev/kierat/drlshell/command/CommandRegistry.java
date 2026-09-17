@@ -66,6 +66,7 @@ public final class CommandRegistry {
                 new FactsCommand(shell),
                 new FireCommand(shell),
                 new AgendaCommand(shell),
+                new WatchCommand(shell),
                 new GlobalCommand(shell),
                 new GlobalsCommand(shell),
                 new QueryCommand(shell),

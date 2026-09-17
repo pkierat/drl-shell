@@ -29,11 +29,33 @@ class CommandCapabilityDeclarationsTest {
         try {
             Engine engine = shell.engine();
             for (ShellCommand command : shell.commandRegistry().all()) {
+                if (command.name().equals("watch")) {
+                    // M24 T-7 / d-local: the one deliberate exception - LocalEngine declines
+                    // Primitive.AWAIT alone among everything else it answers true for, since
+                    // watching the local engine is meaningless when the author is the one
+                    // driving it. Covered on its own in AttachedShellTest/GuardedEngineTest's
+                    // own neighbourhood, not by this blanket assertion.
+                    continue;
+                }
                 assertThat(command.requires())
                         .as("LocalEngine.supports answers true unconditionally, so every "
                                 + "primitive %s declares is available - " + command.name())
                         .allMatch(engine::supports);
             }
+        } finally {
+            shell.close();
+        }
+    }
+
+    /** {@code M24 T-7} / {@code d-local}: the one command a local session refuses that {@code requires()} alone explains. */
+    @Test
+    void watchIsTheOneCommandALocalSessionDeclines() {
+        Shell shell = new Shell();
+        try {
+            ShellCommand watch = shell.commandRegistry().find("watch").orElseThrow();
+
+            assertThat(watch.requires()).containsExactly(dev.kierat.drlshell.spi.Primitive.AWAIT);
+            assertThat(shell.engine().supports(dev.kierat.drlshell.spi.Primitive.AWAIT)).isFalse();
         } finally {
             shell.close();
         }

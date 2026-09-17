@@ -2,6 +2,7 @@ package dev.kierat.drlshell;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -21,6 +22,7 @@ import dev.kierat.drlshell.command.ClasspathCommand;
 import dev.kierat.drlshell.command.CommandAvailability;
 import dev.kierat.drlshell.command.CommandRegistry;
 import dev.kierat.drlshell.command.ShellCommand;
+import dev.kierat.drlshell.command.WatchBlockRunner;
 import dev.kierat.drlshell.definitions.DiagnosticMapper;
 import dev.kierat.drlshell.memory.QuerySignature;
 import dev.kierat.drlshell.definitions.Snippet;
@@ -135,6 +137,11 @@ public final class Shell implements AutoCloseable {
     // pending, rather than Optional.empty() - a field, never wrapped for its own sake; every
     // caller sees Optional only at the method boundaries that already returned one.
     private @Nullable Supplier<Outcome> pendingConfirmation = null;
+    // M24 T-7 (US-62): a third SnippetBuffer-shaped pause, the mirror image of buffer - it
+    // accepts only /command lines and refuses DRL, where buffer accepts DRL and refuses
+    // /command lines (US-12). A field of Shell, like buffer and pendingConfirmation, never
+    // ShellContext - CLAUDE.md's own session-layer rule names exactly this hazard.
+    private @Nullable WatchBlock watchBlock = null;
     private final FactCodec factCodec = new FactCodec(name -> ruleBase().factType(name),
             () -> ruleBase().declaredTypeClassLoader(), this::activeImportedTypeNames);
     private final FactHandleRegistry factHandleRegistry = new FactHandleRegistry();
@@ -391,9 +398,10 @@ public final class Shell implements AutoCloseable {
     public Optional<Outcome> execute(String line) {
         Optional<Outcome> result;
         try {
-            result = pendingConfirmation != null
-                    ? continueConfirmation(line)
-                    : (buffer.isPending() ? continueBuffering(line) : classifyFresh(line));
+            result = pendingConfirmation != null ? continueConfirmation(line)
+                    : watchBlock != null ? continueWatching(line)
+                    : buffer.isPending() ? continueBuffering(line)
+                    : classifyFresh(line);
         } catch (EngineRefusedException e) {
             // Q-7's own guarded call site, the generic half: GlobalCommand and UpdateCommand
             // already translate this into their own Outcome.Rejected for their specific
@@ -408,10 +416,9 @@ public final class Shell implements AutoCloseable {
         } catch (EngineCancelledException e) {
             // The author asked to stop waiting, which is neither the engine refusing nor the
             // service being idle - and must not reach the backstop below and be reported as a
-            // shell bug. Rendered as an ordinary rejection for now, deliberately: no command in
-            // this shell can yet *cause* one (nothing calls a connector's own cancellation), so
-            // inventing an Outcome for it would be behaviour with no story behind it (P-1). The
-            // wording belongs to whichever story makes an interactive wait interruptible.
+            // shell bug. Rendered as an ordinary rejection: US-60 (M24 T-2/T-3) made this
+            // reachable - Ctrl-C now calls Shell.haltFiring() -> Engine.cancel() for an attached
+            // session, and every interactive attached wait is interruptible by construction.
             result = Optional.of(Outcome.Rejected.of(e.getMessage(), line.strip()));
         } catch (EngineIdleException e) {
             result = Optional.of(new Outcome.EngineIdle(e.getMessage()));
@@ -619,7 +626,7 @@ public final class Shell implements AutoCloseable {
      * {@code /}-command, so a confirming command is never even reached while one is buffering.
      */
     public boolean isPending() {
-        return buffer.isPending() || pendingConfirmation != null;
+        return buffer.isPending() || pendingConfirmation != null || watchBlock != null;
     }
 
     /**
@@ -1046,6 +1053,49 @@ public final class Shell implements AutoCloseable {
                 yield Optional.of(new Outcome.NoOp("could not complete the pending snippet"));
             }
         };
+    }
+
+    /**
+     * {@code M24 T-7} (US-62): {@code /watch}'s own call, once {@code /watch}'s own {@code
+     * execute} has resolved {@code --wait} and confirmed nothing else is pending - structurally
+     * guaranteed, since {@link #execute} only ever reaches {@code classifyFresh} (and so a
+     * fresh {@code /watch} dispatch) when {@link #watchBlock}, {@link #pendingConfirmation} and
+     * {@link #buffer} are all already empty.
+     */
+    public void startWatchBlock(Duration deadline) {
+        watchBlock = new WatchBlock(deadline);
+    }
+
+    /**
+     * {@link #continueBuffering}'s own mirror image ({@code d-block}'s new buffer mode): accepts
+     * only {@code /command} lines, refusing DRL, blank text and anything else - the exact
+     * opposite of what a pending snippet accepts. {@code /cancel} discards the whole block, the
+     * identical treatment a pending snippet already gets; {@code /end} closes it, delegating the
+     * actual validate-arm-confirm-run sequence to {@link WatchBlockRunner}, which needs nothing
+     * from this class beyond what its own public surface already offers.
+     */
+    private Optional<Outcome> continueWatching(String line) {
+        String stripped = line.strip();
+        if (stripped.equals("/cancel")) {
+            watchBlock = null;
+            return Optional.of(new Outcome.NoOp("Cancelled pending watch block."));
+        }
+        if (stripped.equals("/end")) {
+            WatchBlock block = Objects.requireNonNull(watchBlock);
+            watchBlock = null;
+            return Optional.of(WatchBlockRunner.of(this).close(block.lines(), block.deadline()));
+        }
+        if (!stripped.startsWith("/")) {
+            return Optional.of(new Outcome.NoOp(
+                    "only commands may appear inside a /watch block - '" + stripped + "' does not start with '/'"));
+        }
+        Optional<String> name = commandName(stripped);
+        if (name.isEmpty() || commandRegistry.find(name.get()).isEmpty()) {
+            return Optional.of(
+                    new Outcome.NoOp("unknown command '" + stripped + "' - only commands may appear inside a /watch block"));
+        }
+        watchBlock.add(stripped);
+        return Optional.empty();
     }
 
     /**

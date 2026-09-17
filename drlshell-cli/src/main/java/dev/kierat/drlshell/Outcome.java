@@ -1471,4 +1471,26 @@ public sealed interface Outcome {
             return new CommandUnavailable(commandName, reason, availableInstead, Optional.of(session), alias);
         }
     }
+
+    /**
+     * {@code M24 T-6}/{@code T-7} (US-61/US-62): the boundary was reached and every action ran -
+     * {@code operation} is the author's own spelling ({@code BoundaryFlag.describe}'s "fire"),
+     * {@code results} one inner {@code Outcome} per action, in the order run. {@code
+     * releasedByBudget} is {@code true} when the hold budget expired before every action had run
+     * ({@code d-budget}) - {@code results} then holds fewer entries than the block armed, and the
+     * caller is expected to say so in its own rendering rather than this record inventing wording
+     * for "how many were left."
+     */
+    record WatchCompleted(String operation, List<Outcome> results, boolean releasedByBudget) implements Outcome {
+        public WatchCompleted {
+            results = List.copyOf(results);
+        }
+    }
+
+    /**
+     * {@code M24 T-6}/{@code T-7}: the wait elapsed with {@code operation} never observed -
+     * nothing is armed on the target afterward, and nothing ran.
+     */
+    record WatchNotTriggered(String operation) implements Outcome {
+    }
 }

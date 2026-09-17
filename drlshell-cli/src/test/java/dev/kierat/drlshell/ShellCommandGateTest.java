@@ -107,6 +107,11 @@ class ShellCommandGateTest {
         Shell shell = new Shell();
         try {
             for (ShellCommand command : shell.commandRegistry().all()) {
+                if (command.name().equals("watch")) {
+                    // M24 T-7 / d-local: the one deliberate exception - see
+                    // CommandCapabilityDeclarationsTest.watchIsTheOneCommandALocalSessionDeclines.
+                    continue;
+                }
                 Outcome result = shell.execute("/" + command.name()).orElseThrow();
 
                 assertThat(result).as(command.name() + " must never be gated on an ordinary local session")

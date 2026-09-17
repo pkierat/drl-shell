@@ -266,7 +266,29 @@ public final class TextRenderer {
             // An error, never suppressed - the connector declined, nothing was attached.
             case Outcome.ConnectRefused refused -> Optional.of(asError(
                     refused.connectorName() + " refused - " + refused.reason(), options));
+            case Outcome.WatchCompleted completed -> Optional.of(watchCompleted(completed, options));
+            case Outcome.WatchNotTriggered notTriggered -> confirmation(options,
+                    "Not triggered - " + notTriggered.operation() + " did not happen within the wait.");
         };
+    }
+
+    /**
+     * {@code M24 T-7}: each action's own rendering, in order, plus a trailing line naming a
+     * budget overrun when one happened - never suppressed by {@code --quiet}, the same treatment
+     * {@code /fire}'s own report already gets, since "fewer actions ran than were armed" is a
+     * real behavioral fact, not a confirmation to be silenced.
+     */
+    private static String watchCompleted(Outcome.WatchCompleted completed, Options options) {
+        String body = completed.results().stream()
+                .map(result -> render(result, options).orElse(""))
+                .filter(text -> !text.isEmpty())
+                .collect(Collectors.joining("\n"));
+        if (!completed.releasedByBudget()) {
+            return body;
+        }
+        String note = "Released the service after the hold budget - " + completed.results().size()
+                + " action(s) ran before it expired.";
+        return body.isEmpty() ? note : body + "\n" + note;
     }
 
     private static String workingMemoryRefreshed(Outcome.WorkingMemoryRefreshed workingMemoryRefreshed, Options options) {

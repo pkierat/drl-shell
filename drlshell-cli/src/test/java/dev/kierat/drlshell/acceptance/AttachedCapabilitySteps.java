@@ -123,7 +123,13 @@ public class AttachedCapabilitySteps {
 
     @Then("every command is available, exactly as it is in a shell with no attachment at all")
     public void everyCommandIsAvailable() {
-        assertThat(marks().values()).containsOnly(Outcome.CommandAvailabilityMark.AVAILABLE);
+        // M24 T-7 / d-local: watch is the one deliberate exception even on a plain local
+        // session (it needs Primitive.AWAIT, which LocalEngine alone among every primitive
+        // declines) - "exactly as it is in a shell with no attachment at all" still holds,
+        // since that baseline shell marks watch unavailable too.
+        Map<String, Outcome.CommandAvailabilityMark> marks = new java.util.LinkedHashMap<>(marks());
+        marks.remove("watch");
+        assertThat(marks.values()).containsOnly(Outcome.CommandAvailabilityMark.AVAILABLE);
     }
 
     private Map<String, Outcome.CommandAvailabilityMark> marks() {
