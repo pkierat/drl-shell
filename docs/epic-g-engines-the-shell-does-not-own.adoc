@@ -1697,8 +1697,24 @@ constants - `FIRE`, `INSERT`, `UPDATE`, `DELETE`, `SET_GLOBAL`. **There is no `Q
 `startOperation` and `endOperation` take it, so a breakpoint there can read it off
 `frame.getArgumentValues()`.
 
-*Status:* `L0` shipped; `L1` proposed and costed; `L2`-`L4` proposed and each needs a story
-(`P-1`).
+*Status:* `L0` shipped (`M23`). The rest is planned as `M24`
+(`docs/tasks/M24/waiting-and-watching.adoc`), which settles the design questions this entry left
+open: `--wait` means one thing everywhere - how long the shell will wait for the service to reach
+the instant it needs - so a single command carrying `--after=fire` is the degenerate watch block,
+the same way proposal 1 turned out to be the degenerate case of proposal 3. Actions are flags on
+*ordinary commands* rather than a hook DSL (`/query --after=fire adults`), grouped by
+`/watch … /end` when there are several. One-shot; an action list that overruns its hold budget is
+resumed mid-list and told so. `--after` ships first because it is the instant this transport
+already parks at; `--before` is parsed and refused until its own invocation-safety spike measures
+`opCounter == 1`. Three stories, `US-60`-`US-62`, because all of it is behaviour and none of the
+`M20`-`M23` "no story needed" argument survives here.
+
+*One thing measured while planning it, which completes this entry's own vocabulary question:* all
+five operation types bracket through the same two methods on the class this module already filters
+on - `FIRE`/`SET_GLOBAL` from `StatefulKnowledgeSessionImpl` itself, `INSERT`/`UPDATE`/`DELETE`
+from `NamedEntryPoint` calling `reteEvaluator.startOperation(...)`, where the `ReteEvaluator` *is*
+the session. So one breakpoint location catches all five and the argument says which; there is no
+per-type machinery to build, and still no `QUERY` to hang a trigger on.
 
 [#log]
 == Resolution log
