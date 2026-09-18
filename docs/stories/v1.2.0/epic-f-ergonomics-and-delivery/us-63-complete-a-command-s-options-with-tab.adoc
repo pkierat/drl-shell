@@ -128,3 +128,28 @@ option-enumerating branch.
 
 Completing the *value* after an option is `US-64`; completing `/set`'s own name and value is
 `US-65`.
+
+== Status
+
+Shipped in `M25` `T-2`/`T-3`/`T-4` (`docs/tasks/M25/completing-options.adoc`) - `docs/
+solution-design.adoc`'s own `D-32` is the authority for what shipped. `ShellCompleter
+.isTypingAnOption`/`completeOptionName` add the command-agnostic branch this story's own `d-before`
+asks for, reading `CommandOptions.of` (`T-1`, shared with `US-64`) rather than a per-command arm;
+`ShellCompleter.isHonourable` is `d-available`'s filter, checking `Shell.engine()::supports` alone,
+never a call that could round-trip. `SessionAwareCompleter.addSessionFlagIfAccepted` is where
+`--session` is actually offered - never `ShellCompleter`, since the router, not any command, owns
+that flag - restricted to the first argument position (the only one `SessionRouter` ever accepts
+it in) and to a `Scope.SESSION` command.
+
+**Found while wiring `T-8`'s own acceptance suite, not predicted:** completing `/types --` through
+`SessionAwareCompleter` legitimately offers `--session`, even though `/types` declares no option of
+its own - `--session` is a different scenario's claim (this story's own fifth) than "a command with
+no options of its own offers none" (its third), and the acceptance suite's third scenario was
+corrected to check the command-declared options specifically rather than assert plain emptiness,
+once this was found. Not a defect in the shipped behaviour, a defect in a scenario's first wording.
+
+`ShellCompleterTest`/`SessionAwareCompleterTest` carry the unit-level scenarios, including the
+sixth scenario's own attached-session case (an `Engine` that supports `AWAIT` and throws from
+every other method it declares, proving the availability check never reaches beyond `supports`).
+`complete-command-options.feature` is this story's own acceptance suite, against the fake
+connector, `attach-to-an-engine.feature`'s own fixtures reused rather than reinvented.

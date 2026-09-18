@@ -4987,6 +4987,85 @@ time for what the block's own single question already covered.
 (`type`, `phase`) is the whole of what crosses the SPI for this feature; nothing about `d-ids`
 (`M20`) or `d-stale` (`M18`) changes, since awaiting and resuming touch no `FactRef` at all.
 
+=== D-32 A command's option vocabulary is read from its own `syntax()`, never declared a second time
+
+*Built by `M25`'s own nine-task plan (`docs/tasks/M25/completing-options.adoc`), closing the gap
+`US-33` left standing since `1.0.0`: three releases of new flags (`--force`, `--wait`, `--after=`,
+`--mode`, `--ask`) had arrived with none of them reachable by typing. Four stories carry it -
+`US-63`-`US-66`, all under `docs/stories/v1.2.0/epic-f-ergonomics-and-delivery/`, all written
+before any code (`P-1`).*
+
+*`d-source`: no `Set<String> options()` on `ShellCommand`.* `CommandOptions.of` (a new, small,
+public class in the `command` package - `CommandOptions`, not a method on `ShellCommand`) extracts
+every `--<name>` token from the command's own `syntax()` string with one regex, `--[a-zA-Z][a-zA-Z-]*`,
+found to cope with both wordings that make this non-trivial: `/fire`'s bracket-and-pipe alternation
+(`[--force] [--wait <duration|forever>] [n] | --agenda-group <g>`) and `/query`'s bracketed
+alternation (`[--wrap|--vertical]`) both yield exactly the right set, since the regex does not care
+about the surrounding punctuation, only the `--` prefix. A second declaration would be the
+identical defect shape `scope()`/`requires()`/`needsLocalContent()` were each introduced to avoid,
+and that this project has already found three times over for a display string standing in for the
+truth (`GlobalsCommand`'s own pre-`M9` defect, and the two places `M10` then found repeating it).
+
+*`d-guard`: the registry-enumerating test compares against a table written from behaviour, not from
+source.* `CommandOptionsTest` holds one row per command, the options it actually accepts - measured
+directly, not derived: `--force`, `--wait`, `--after=`/`--before=` are each spelled once, in a
+shared helper (`ForceFlag`, `WaitFlag`, `BoundaryFlag`), and the twelve command classes routing
+through those helpers contain none of those literals in their own source at all, which is what
+ruled out "derive the expected table from the command's own literals" - that table would have been
+almost entirely empty and would have passed while proving nothing. The residual, named rather than
+discovered later: nothing stops a future author from writing the table *from* `syntax()` and
+making it agree with itself - the same trust `requires()`/`needsLocalContent()` already extend.
+
+*`d-before`: an option position is recognised by the token being typed starting with `-`, command-
+agnostically, ahead of `ShellCompleter.dispatchArgumentCompletion`'s per-command `switch` - never a
+new arm inside it.* A command declared tomorrow completes its options the day it declares them,
+with no change to this class. `US-63`'s own seventh scenario ("completing an argument is
+unaffected") is the guard that this branch disturbs nothing `US-33` already shipped, run and seen
+passing *before* the change existed to prove it was a real guard and not a tautology.
+
+*`d-available`: an option needing a `Primitive` the addressed session declines is not offered,
+checked with `Shell.engine()::supports` alone - never a call that could round-trip.* Only `--wait`,
+`--after` and `--before` need `Primitive.AWAIT` (`CommandOptions.primitiveFor`, a three-entry map
+beside the extraction); every other option is unconstrained. `supports` is a lookup in the
+already-computed capability set (`declared ∩ possible` for an attachment, unconditional `true` for
+`LocalEngine`), the identical discipline `M18`'s own `T-11` established for type completion
+(`Shell.completionTypesSnapshot()`), which is what keeps this compatible with `US-33`'s "never
+blocks" promise even against a real connector.
+
+*`d-value`: one table maps an option, spelled with the separator its own command's `syntax()`
+accepts, to where its candidate values come from - `--mode`, `--after=`/`--before=`, `--connector`,
+`--wait` and (moved from its own former hand-wired call site, behaviour unchanged) `--agenda-group`
+and `--rerun`.* `=` and space are both real and neither is normalised: `--after=<op>` is glued to
+its value in one token, recognised by the token itself starting with the flag; every space-
+separated entry is recognised by the token *before* the one being typed being exactly the flag -
+deliberately not `argsSoFar.startsWith(prefix)` over the whole argument string, which breaks the
+moment a command's own positional argument precedes the option (`/connect <address> --mode`, found
+while building this). `--session` is deliberately *not* on this table: its own value source is
+`SessionRegistry`, which no `Shell` - and so no `ShellCompleter` - ever holds, so it stays in
+`SessionAwareCompleter`, the identical single-flag-to-single-source shape this table generalizes,
+over the one collaborator that actually has the data. `OptionValues` (`command` package) is the
+small shared source for the two vocabularies that live there - operation-boundary names, read from
+`BoundaryFlag`'s own rendering rather than restated, and `/connect`'s two mode spellings.
+
+*`d-vocab`: a positional argument is offered in its own command's vocabulary - new arms in the
+existing per-command `switch`, never a command-agnostic branch the way an option is.* Forced by
+measurement, not preference: `SnippetKind` carries two deliberately different spellings of the same
+six kinds (`filterKeyword()` plural, `label()` singular), and `/list`/`/drop` each parse one; a
+shared "offer the kinds" helper would be wrong for whichever command did not pick its own spelling.
+The same split applies to snippet ids - `/edit` resolves `byId` over the whole store, a superseded
+snippet included; `/save`'s own trailing position and `/drop` both accept `ACTIVE` only - so "offer
+snippet ids" is two behaviours sharing no single helper, not one reused four times. `/! <n>`
+(`US-66`) and `--rerun <n>` (`US-64`) are the one deliberate exception: both read `HistoryStore`
+through the identical private method, `d-history`, since they are the same lookup reached from two
+different grammars.
+
+*`d-type`: `/set` value completion branches on the setting's declared `ValueType`, never on its
+name.* `Settings.ValueType` widened from `private` to package-private so `ShellCompleter` (same
+package) can switch on it directly, with no `default` arm - a sixth `ValueType` fails this build
+too, not only `Settings.set`'s own switch, the identical discipline `JdiEngine`'s dispatch over
+`Primitive` already established. `Settings.typeOf`/`enumValuesOf` are the two new accessors;
+`ShellCompleter` holds no second copy of `Settings.ASK_VALUES`.
+
 [cols="1,2,3",options="header"]
 |===
 | Pattern | Where | Why here

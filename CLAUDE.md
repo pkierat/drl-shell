@@ -145,6 +145,28 @@ which is why the acceptance suite (`confirm-a-mutation.feature`) proves every "a
 asks" scenario through `/delete`/`/update` instead, a deliberate, named deviation from the story's
 own generic wording, not a gap.
 
+**M25** turned Epic F's own gap into `US-63`–`US-66`, against the nine-task plan in
+`docs/tasks/M25/completing-options.adoc` — `docs/solution-design.adoc`'s own `D-32` is the
+authority for what shipped, and `docs/tasks/M25/` may be deleted now that its lasting content is
+folded there and into the "Before touching the interactive layer" section above. `US-33` shipped
+Tab completion for every name this shell knows in `1.0.0`; it never reached an *option*, and three
+releases of new flags (`--force`, `--wait`, `--after=`, `--mode`, `--ask`) had arrived with none of
+them reachable by typing until now. All nine tasks are done: the option source and its
+registry-enumerating guard (`CommandOptions`, `d-source`/`d-guard`), the command-agnostic option
+branch (`d-before`), the session address moved into `SessionAwareCompleter` alone (`US-63`'s fifth
+scenario), availability filtering against the addressed session's own capability set
+(`d-available`), the one value-source table replacing what had been two hand-wired call sites
+(`d-value`), `/set` name and value completion branching on `Settings.ValueType` (`d-type`), the six
+argument positions nothing reached before (`d-vocab`), and four acceptance suites, one per story,
+shipped in this milestone rather than found missing by a later review. **`US-33` is deliberately
+not amended** — its six scenarios pass unchanged, and its own seventh scenario in this milestone
+(`US-63`'s "completing an argument is unaffected") is what proves it, run and seen passing before
+any of this shipped. **Found while wiring `T-8`'s own acceptance suite, not before:** `/types --`
+against `SessionAwareCompleter` legitimately offers `--session` even though `/types` declares no
+option of its own, since `--session` belongs to the router, not to any command — a plain-emptiness
+assertion had to be corrected to check the command-declared options specifically, which is now
+`complete-command-options.feature`'s own third scenario.
+
 **M24** turned `Q-22`'s answer into shipped code, against the ten-task plan in
 `docs/tasks/M24/waiting-and-watching.adoc` — `docs/solution-design.adoc`'s own `D-31` is the
 authority for what shipped, and `docs/tasks/M24/` may be deleted once its lasting content is
@@ -460,6 +482,36 @@ work since M6 to touch JLine again, and it adds three collaborators around the o
   `/connect` time, never something `ShellCompleter` itself triggers — which is what keeps
   "completion never makes a round trip" true even against a real connector's network call, not
   only against `LocalEngine`'s own always-fast reads.
+* **`M25` (`D-32`) widened what `ShellCompleter` completes — options, their values, and `/set` —
+  without adding a second declaration of any command's own vocabulary anywhere.** Five rules, each
+  costly to undo by reflex:
+  - **Do not add `options()` to `ShellCommand`.** An option is read from the command's own
+    `syntax()` string (`CommandOptions.of`, in the `command` package) — the obvious alternative is
+    exactly the defect shape `scope()`/`requires()`/`needsLocalContent()` were introduced to avoid,
+    and `CommandOptionsTest`'s own table is checked against behaviour, not against `syntax()`
+    itself, for the identical reason.
+  - **The option-name branch (`ShellCompleter.isTypingAnOption`/`completeOptionName`) is
+    command-agnostic, ahead of `dispatchArgumentCompletion`'s per-command `switch` — never a new
+    arm inside it.** A command declared tomorrow completes its options with no change here.
+  - **An option needing `Primitive.AWAIT` (`--wait`/`--after`/`--before`) is filtered by
+    `Shell.engine()::supports` alone, never a call that could round-trip** — `CommandOptions
+    .primitiveFor` is the one map from option to primitive, beside the extraction.
+  - **`ShellCompleter.VALUE_SOURCES` is the one table from an option (spelled with the separator
+    its own command accepts) to its candidate values — `--mode`, `--after=`/`--before=`,
+    `--connector`, `--wait`, `--agenda-group`, `--rerun`.** Do not normalise `=` and space, and do
+    not hand-wire a seventh call site instead of adding a row. `--session` stays in
+    `SessionAwareCompleter` on purpose — its source is `SessionRegistry`, which no `Shell` ever
+    holds — the one option this table cannot reach.
+  - **`/set` value completion (`ShellCompleter.completeSettingValue`) branches on `Settings
+    .ValueType`, never on the setting's name, with no `default` arm** — `Settings.typeOf`/
+    `enumValuesOf` are the read accessors; `Settings.ASK_VALUES` has no completer-side copy.
+    `ValueType` is package-private, not `private`, for exactly this call site.
+
+  A snippet id is not one vocabulary either: `/edit` resolves `SnippetStore.byId` over the whole
+  store (a superseded snippet is a legitimate target), while `/save`'s trailing ids and `/drop`
+  both accept `ACTIVE` only — each of `US-66`'s six new argument positions is its own arm in the
+  per-command `switch`, on purpose, mirroring `/list`'s plural `filterKeyword()` versus `/drop`'s
+  singular `label()` (`d-vocab`, `D-32`).
 
 ## Before touching the session layer
 

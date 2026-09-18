@@ -92,3 +92,19 @@ these — and both stories read it rather than either restating the other's list
 `SetCommand.scope()` is `SHELL`, and `SessionRouter` refuses `--session` on it. `US-63`'s fifth
 scenario already covers that; it is noted here only so the two stories are not read as disagreeing
 about what a `/set` line may contain.
+
+== Status
+
+Shipped in `M25` `T-6` (`docs/tasks/M25/completing-options.adoc`) - `docs/solution-design.adoc`'s
+own `D-32` is the authority for what shipped. `Settings.ValueType` widened from `private` to
+package-private, the one visibility change this story needed so `ShellCompleter` (same package)
+could branch on it directly; `Settings.typeOf`/`enumValuesOf` are the two new read accessors, and
+neither `Settings.ASK_VALUES` nor any other enumerated list is copied into the completer.
+`ShellCompleter.completeSetArguments` completes the name with no space yet typed;
+`completeSettingValue` branches on the declared `ValueType` with no `default` arm - `ENUM` reads
+`enumValuesOf`, `BOOLEAN` is `true`/`false`, `WAIT` is `forever`, `INT`/`STRING` offer nothing, each
+a decision on this story's own record rather than a gap.
+
+`ShellCompleterTest` carries the six scenarios this story's own acceptance criteria state, one to
+one, plus a completion-never-mutates check against `/set`'s own listing.
+`complete-settings.feature` is this story's own acceptance suite.

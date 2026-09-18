@@ -122,3 +122,21 @@ scenario asserts both halves for that reason.
 * `/session`'s own arguments — `SessionAwareCompleter` already owns them (`US-55`).
 * `/open`/`/save`'s path, `/rules`, `/query`, `/drop`, and every type/field position — `US-33`'s,
   unchanged.
+
+== Status
+
+Shipped in `M25` `T-7` (`docs/tasks/M25/completing-options.adoc`) - `docs/solution-design.adoc`'s
+own `D-32` is the authority for what shipped. Six new arms in `ShellCompleter
+.dispatchArgumentCompletion`'s existing per-command `switch` (`d-vocab`), never a command-agnostic
+branch: `completeHelpTarget`, `completeAnySnippetIds` (shared by `/edit` and `/list`'s own id
+form - `snippetStore.byId`'s whole-store reach, a superseded snippet included), `completeListArguments`
+(the plural `filterKeyword()`s, never `/drop`'s singular `label()`s), `completeSaveIdArgument`
+(`ACTIVE`-only, an id already on the line not offered again, the existing path guard untouched),
+and `completeGlobalNames` (`SnippetStore`'s own active `GLOBAL` snippets, never `Engine#globals()`,
+degrading to nothing when attached). `/! <n>` reuses `completeHistoryIndices` verbatim - `US-64`'s
+own `T-5` shipped first and so owns the source, per this story's own `d-history`; no second lookup
+was written.
+
+`ShellCompleterTest` carries one scenario per this story's own seven, including both negatives -
+`/list` never offering a singular kind, `/global` offering nothing for a name whose declaring
+snippet was dropped. `complete-command-arguments.feature` is this story's own acceptance suite.

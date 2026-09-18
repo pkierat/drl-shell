@@ -120,3 +120,29 @@ declaration; it does not teach the author a spelling the parser will reject.
 An option the addressed session cannot honour is not offered at all (`US-63`'s sixth scenario), so
 its value never arises. Nothing extra is needed for that here, but it is why this story's scenarios
 are written against sessions where the option is legitimate.
+
+== Status
+
+Shipped in `M25` `T-5` (`docs/tasks/M25/completing-options.adoc`) - `docs/solution-design.adoc`'s
+own `D-32` is the authority for what shipped. `ShellCompleter.VALUE_SOURCES` is the one table this
+story's own design notes asked whether to build, decided here: an option, spelled with the
+separator its own command's `syntax()` accepts, mapped to a candidate-source method -
+`completeModeValues`, `completeBoundaryOperationValues`, `completeConnectorNames`,
+`completeWaitValues`, `completeAgendaGroupValues` (moved from its own former hand-wired call site,
+behaviour unchanged, proved by a regression test) and `completeHistoryIndices` (`d-history`, the
+one source `/!`'s own `US-66` reuses verbatim rather than inventing a second lookup).
+`OptionValues` (`command` package) holds the two vocabularies that live there -
+`operationTypeNames()` reads `BoundaryFlag`'s own rendering rather than restating it, so completion
+can never offer `set_global`/`setglobal`, the two spellings `BoundaryFlag.parseType` accepts but
+never echoes back - and `modeValues()`.
+
+**Matching is by token position, not by scanning the whole argument string.** The first
+implementation matched `argsSoFar.startsWith(prefix)`, which passed every scenario here until
+`/connect <address> --mode` was tried: the address precedes the flag, so the whole-string check
+never matched at all. Fixed to match the token immediately before the one being typed for a
+space-separated option, and the token being typed itself for an `=`-glued one - found before this
+shipped, by the story's own scenario, not after.
+
+`--alias` offers nothing, confirmed by a dedicated test asserting the negative, per this story's
+own note that an omission and a decision must read differently. `ShellCompleterTest` carries the
+unit-level scenarios; `complete-option-values.feature` is this story's own acceptance suite.
