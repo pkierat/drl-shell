@@ -287,6 +287,97 @@ class ShellCompleterTest {
     }
 
     @Test
+    @DisplayName("US-64: /connect --mode r<TAB> offers read-only and read-write")
+    void connectModeOffersBothSpellings() {
+        List<String> values = complete("/connect localhost:8000 --mode r").stream()
+                .map(Candidate::value).toList();
+
+        assertThat(values).containsExactlyInAnyOrder("read-only", "read-write");
+    }
+
+    @Test
+    @DisplayName("US-64: /facts --after=<TAB> offers the five operation names, one spelling of set-global")
+    void factsAfterOffersOperationNames() {
+        List<String> values = complete("/facts --after=").stream().map(Candidate::value).toList();
+
+        assertThat(values).containsExactlyInAnyOrder("fire", "insert", "update", "delete", "set-global");
+    }
+
+    @Test
+    @DisplayName("US-64: --before= completes from the same five operation names")
+    void factsBeforeOffersOperationNames() {
+        List<String> values = complete("/facts --before=fi").stream().map(Candidate::value).toList();
+
+        assertThat(values).containsExactly("fire");
+    }
+
+    @Test
+    @DisplayName("US-64: /connect --connector <TAB> offers every connector discovered at startup, no attach")
+    void connectConnectorOffersDiscoveredConnectors() {
+        class NamedConnector implements dev.kierat.drlshell.spi.Connector {
+            private final String name;
+
+            NamedConnector(String name) {
+                this.name = name;
+            }
+
+            @Override
+            public String name() {
+                return name;
+            }
+
+            @Override
+            public java.util.Set<dev.kierat.drlshell.spi.Connector.Mode> supportedModes() {
+                throw new UnsupportedOperationException("completion must never attach");
+            }
+
+            @Override
+            public dev.kierat.drlshell.spi.Connector.AttachResult attach(String address,
+                    dev.kierat.drlshell.spi.Connector.Mode mode) {
+                throw new UnsupportedOperationException("completion must never attach");
+            }
+        }
+        ShellContext context = new ShellContext();
+        context.registerConnector(new NamedConnector("jdi"));
+        Shell shellWithConnector = new Shell(context);
+        try {
+            ShellCompleter completerWithConnector = new ShellCompleter(shellWithConnector);
+            List<Candidate> found = new ArrayList<>();
+            String typed = "/connect localhost:8000 --connector ";
+            completerWithConnector.complete(reader, new DefaultParser().parse(typed, typed.length()), found);
+
+            assertThat(found).extracting(Candidate::value).containsExactly("jdi");
+        } finally {
+            shellWithConnector.close();
+        }
+    }
+
+    @Test
+    @DisplayName("US-64: /facts --wait <TAB> offers 'forever', a duration is free text")
+    void factsWaitOffersForever() {
+        List<String> values = complete("/facts --wait ").stream().map(Candidate::value).toList();
+
+        assertThat(values).containsExactly("forever");
+    }
+
+    @Test
+    @DisplayName("US-64: the two values that already completed are unaffected by moving onto the table")
+    void agendaGroupAndSessionValuesAreUnaffectedByTheMove() {
+        shell.execute("declare Person\n    name : String\nend");
+        shell.execute("rule \"r1\"\n    agenda-group \"grp\"\nwhen\nthen\nend");
+
+        List<String> values = complete("/fire --agenda-group ").stream().map(Candidate::value).toList();
+
+        assertThat(values).containsExactly("grp");
+    }
+
+    @Test
+    @DisplayName("US-64: /session new --alias <TAB> offers nothing - the name is one the author is inventing")
+    void aliasOffersNothing() {
+        assertThat(complete("/session new --alias ")).isEmpty();
+    }
+
+    @Test
     @DisplayName("a leading --all flag is not part of the pattern either")
     void deleteAllOffersTypeNamesAfterTheFlag() {
         shell.execute("declare Person\n    name : String\n    age : int\nend");

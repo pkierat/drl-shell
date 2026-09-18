@@ -354,6 +354,16 @@ public final class Shell implements AutoCloseable {
         return ruleBase().classLoader().entries();
     }
 
+    /**
+     * {@code M25 T-5} (US-64): the connectors discovered at startup, for {@code
+     * ShellCompleter}'s own {@code --connector} value completion - reads {@link ShellContext}'s
+     * own registry rather than a second copy, and never attaches to anything, the same "read
+     * what is already known" discipline {@link #completionTypesSnapshot()} already established.
+     */
+    List<dev.kierat.drlshell.spi.Connector> connectors() {
+        return context.connectors();
+    }
+
     /** Whether anything is possibly pending - see {@link #factsChangedSincePriorFire}'s own field Javadoc. */
     boolean hasPendingWork() {
         return factsChangedSincePriorFire;

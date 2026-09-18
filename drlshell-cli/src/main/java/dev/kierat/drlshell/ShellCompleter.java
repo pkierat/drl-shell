@@ -2,10 +2,13 @@ package dev.kierat.drlshell;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -17,6 +20,7 @@ import org.jline.reader.ParsedLine;
 import org.jline.reader.impl.DefaultParser;
 
 import dev.kierat.drlshell.command.CommandOptions;
+import dev.kierat.drlshell.command.OptionValues;
 import dev.kierat.drlshell.command.ShellCommand;
 import dev.kierat.drlshell.definitions.SnippetKind;
 import dev.kierat.drlshell.definitions.SnippetStatus;
@@ -24,6 +28,7 @@ import dev.kierat.drlshell.definitions.Snippet;
 import dev.kierat.drlshell.engine.DrlVocabulary;
 import dev.kierat.drlshell.engine.RuleBaseInspector;
 import dev.kierat.drlshell.memory.FieldDetail;
+import dev.kierat.drlshell.spi.Connector;
 import dev.kierat.drlshell.spi.FieldDescriptor;
 import dev.kierat.drlshell.spi.Primitive;
 import dev.kierat.drlshell.spi.TypeDescriptor;
@@ -164,6 +169,11 @@ public final class ShellCompleter implements Completer {
 
     private void dispatchArgumentCompletion(LineReader reader, String commandName, String argsSoFar,
             List<Candidate> candidates) {
+        Optional<List<Candidate>> valueCandidates = completeOptionValue(commandName, argsSoFar);
+        if (valueCandidates.isPresent()) {
+            candidates.addAll(valueCandidates.get());
+            return;
+        }
         if (isTypingAnOption(argsSoFar)) {
             completeOptionName(commandName, argsSoFar, candidates);
             return;
@@ -201,7 +211,6 @@ public final class ShellCompleter implements Completer {
             case "drop" -> completeDropTargets(argsSoFar, candidates);
             case "insert", "facts", "delete", "update" ->
                     completeValueSlot(lastTopLevelSegment(patternSlotOf(argsSoFar)), candidates);
-            case "fire" -> completeAgendaGroupNames(argsSoFar, candidates);
             default -> { /* no completion source for this command */ }
         }
     }
@@ -257,6 +266,153 @@ public final class ShellCompleter implements Completer {
      */
     private boolean isHonourable(String option) {
         return CommandOptions.primitiveFor(option).map(shell.engine()::supports).orElse(true);
+    }
+
+    // ------------------------------------------------------------------------------ option values
+
+    /**
+     * {@code US-64}, {@code d-value}: one table mapping an option, spelled with the separator its
+     * own command accepts (space or {@code =}), to where its candidate values come from - rather
+     * than {@code --mode}, {@code --after=}/{@code --before=}, {@code --connector} and
+     * {@code --wait} each becoming a fifth, sixth, seventh and eighth hand-wired call site.
+     * {@code --agenda-group} - the one case that already existed - moves onto this table too.
+     *
+     * <p><b>{@code --session} is deliberately not here.</b> Its own value source is {@code
+     * SessionRegistry}, which no {@link Shell} - and so no {@link ShellCompleter} - ever holds;
+     * {@link SessionAwareCompleter} offers it, in the identical single-flag-to-single-source
+     * shape this table generalizes, over the one collaborator that actually has the data.
+     */
+    private static final Map<String, BiFunction<Shell, String, List<Candidate>>> VALUE_SOURCES = new LinkedHashMap<>();
+
+    static {
+        VALUE_SOURCES.put("--mode ", ShellCompleter::completeModeValues);
+        VALUE_SOURCES.put("--after=", ShellCompleter::completeBoundaryOperationValues);
+        VALUE_SOURCES.put("--before=", ShellCompleter::completeBoundaryOperationValues);
+        VALUE_SOURCES.put("--connector ", ShellCompleter::completeConnectorNames);
+        VALUE_SOURCES.put("--wait ", ShellCompleter::completeWaitValues);
+        VALUE_SOURCES.put("--agenda-group ", ShellCompleter::completeAgendaGroupValues);
+        VALUE_SOURCES.put("--rerun ", ShellCompleter::completeHistoryIndices);
+    }
+
+    /**
+     * {@code commandName} must declare the option in its own {@link CommandOptions#of} for its
+     * value source to be reached at all - otherwise a command that happens to have typed text
+     * resembling another command's flag would offer that command's values.
+     *
+     * <p>Two shapes, since {@code =} and space are both real ({@code CLAUDE.md}, {@code
+     * d-value}): a {@code --after=}/{@code --before=}-style option is glued to its value in one
+     * token, so the token being typed must itself start with the flag; a space-separated one
+     * (every other entry in {@link #VALUE_SOURCES}) is recognized by the <em>token before</em>
+     * the one being typed being exactly the flag - never by scanning {@code argsSoFar} as a
+     * whole, which would misfire on a command whose own positional argument happens to precede
+     * the flag, e.g. {@code /connect <address> --mode}.
+     */
+    private Optional<List<Candidate>> completeOptionValue(String commandName, String argsSoFar) {
+        Optional<ShellCommand> command = shell.commandRegistry().find(commandName);
+        if (command.isEmpty()) {
+            return Optional.empty();
+        }
+        Set<String> declaredOptions = CommandOptions.of(command.get());
+        int lastSpace = argsSoFar.lastIndexOf(' ');
+        String lastToken = lastSpace < 0 ? argsSoFar : argsSoFar.substring(lastSpace + 1);
+        String tokenBeforeLast = lastSpace < 0 ? "" : lastToken(argsSoFar.substring(0, lastSpace));
+        for (Map.Entry<String, BiFunction<Shell, String, List<Candidate>>> entry : VALUE_SOURCES.entrySet()) {
+            String prefix = entry.getKey();
+            String optionName = prefix.substring(0, prefix.length() - 1);
+            if (!declaredOptions.contains(optionName)) {
+                continue;
+            }
+            if (prefix.endsWith("=")) {
+                if (lastToken.startsWith(prefix)) {
+                    return Optional.of(entry.getValue().apply(shell, lastToken.substring(prefix.length())));
+                }
+            } else if (tokenBeforeLast.equals(optionName)) {
+                return Optional.of(entry.getValue().apply(shell, lastToken));
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** The last whitespace-separated token of {@code text}, or {@code text} itself if it has none. */
+    private static String lastToken(String text) {
+        int lastSpace = text.lastIndexOf(' ');
+        return lastSpace < 0 ? text : text.substring(lastSpace + 1);
+    }
+
+    /** {@code /connect --mode <TAB>}: the two spellings its own {@code syntax()} states, nothing more. */
+    private static List<Candidate> completeModeValues(Shell shell, String typedSoFar) {
+        List<Candidate> result = new ArrayList<>();
+        for (String mode : OptionValues.modeValues()) {
+            if (mode.startsWith(typedSoFar)) {
+                result.add(new Candidate(mode));
+            }
+        }
+        return result;
+    }
+
+    /** {@code --after=<TAB>} / {@code --before=<TAB>}: the five operation names, {@code BoundaryFlag}'s own spelling. */
+    private static List<Candidate> completeBoundaryOperationValues(Shell shell, String typedSoFar) {
+        List<Candidate> result = new ArrayList<>();
+        for (String type : OptionValues.operationTypeNames()) {
+            if (type.startsWith(typedSoFar)) {
+                result.add(new Candidate(type));
+            }
+        }
+        return result;
+    }
+
+    /** {@code --connector <TAB>}: every connector discovered at startup - never an attach, just a read. */
+    private static List<Candidate> completeConnectorNames(Shell shell, String typedSoFar) {
+        List<Candidate> result = new ArrayList<>();
+        for (Connector connector : shell.connectors()) {
+            if (connector.name().startsWith(typedSoFar)) {
+                result.add(new Candidate(connector.name()));
+            }
+        }
+        return result;
+    }
+
+    /** {@code --wait <TAB>}: {@code "forever"}, the one value that is not a duration - a duration is free text. */
+    private static List<Candidate> completeWaitValues(Shell shell, String typedSoFar) {
+        return "forever".startsWith(typedSoFar) ? List.of(new Candidate("forever")) : List.of();
+    }
+
+    /**
+     * {@code --agenda-group <TAB>}: every distinct group name some rule declares - moved from its
+     * own former hand-wired call site onto {@link #VALUE_SOURCES} unchanged in behaviour.
+     */
+    private static List<Candidate> completeAgendaGroupValues(Shell shell, String typedSoFar) {
+        if (!shell.hasLocalContent()) {
+            // T-11: no cached rule snapshot exists for an attachment - degrades to no
+            // candidates rather than reaching ruleBaseInspector(), which would throw.
+            return List.of();
+        }
+        List<Candidate> result = new ArrayList<>();
+        LinkedHashSet<String> offered = new LinkedHashSet<>();
+        for (RuleBaseInspector.RuleAttributes rule : shell.ruleBaseInspector().rules()) {
+            String group = rule.agendaGroup();
+            if (group != null && group.startsWith(typedSoFar) && offered.add(group)) {
+                result.add(new Candidate(group));
+            }
+        }
+        return result;
+    }
+
+    /**
+     * {@code --rerun <TAB>} ({@code US-64}) and {@code /! <TAB>} ({@code US-66}) read this one
+     * source ({@code d-history}) rather than each inventing a history lookup: the indices {@code
+     * HistoryStore} currently holds, each candidate's description showing the line it would
+     * replay - offering the bare index alone would be unreadable at a prompt.
+     */
+    private static List<Candidate> completeHistoryIndices(Shell shell, String typedSoFar) {
+        List<Candidate> result = new ArrayList<>();
+        for (HistoryStore.Entry entry : shell.historyEntries()) {
+            String index = String.valueOf(entry.sequenceNumber());
+            if (index.startsWith(typedSoFar)) {
+                result.add(new Candidate(index, index, null, entry.text(), null, null, true));
+            }
+        }
+        return result;
     }
 
     /**
@@ -698,25 +854,6 @@ public final class ShellCompleter implements Completer {
         for (RuleBaseInspector.RuleAttributes rule : shell.ruleBaseInspector().rules()) {
             if (rule.name().startsWith(typedSoFar)) {
                 candidates.add(new Candidate(rule.name()));
-            }
-        }
-    }
-
-    private static final String AGENDA_GROUP_FLAG = "--agenda-group ";
-
-    /** {@code /fire --agenda-group <g>}: every distinct group name some rule declares. */
-    private void completeAgendaGroupNames(String argsSoFar, List<Candidate> candidates) {
-        if (!argsSoFar.startsWith(AGENDA_GROUP_FLAG) || !shell.hasLocalContent()) {
-            // T-11: no cached rule snapshot exists for an attachment - degrades to no
-            // candidates rather than reaching ruleBaseInspector(), which would throw.
-            return;
-        }
-        String typedSoFar = argsSoFar.substring(AGENDA_GROUP_FLAG.length());
-        java.util.LinkedHashSet<String> offered = new java.util.LinkedHashSet<>();
-        for (RuleBaseInspector.RuleAttributes rule : shell.ruleBaseInspector().rules()) {
-            String group = rule.agendaGroup();
-            if (group != null && group.startsWith(typedSoFar) && offered.add(group)) {
-                candidates.add(new Candidate(group));
             }
         }
     }

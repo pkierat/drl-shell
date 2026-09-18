@@ -66,6 +66,16 @@ final class BoundaryFlag {
     /** The text an author would type back for {@code boundary} - used in every message about one. */
     static String describe(OperationBoundary boundary) {
         String flag = boundary.phase() == OperationBoundary.Phase.BEFORE ? "--before=" : "--after=";
-        return flag + boundary.type().name().toLowerCase(Locale.ROOT).replace('_', '-');
+        return flag + describeType(boundary.type());
+    }
+
+    /**
+     * The text an author would type back for {@code type} alone, the half {@link #describe}
+     * appends after its flag - {@link OptionValues#operationTypeNames()} reads this rather than
+     * restating the rendering rule, so completion can never offer a spelling {@link #parseType}
+     * would then refuse.
+     */
+    static String describeType(OperationBoundary.OperationType type) {
+        return type.name().toLowerCase(Locale.ROOT).replace('_', '-');
     }
 }
