@@ -951,13 +951,10 @@ public final class Shell implements AutoCloseable {
         }
         return switch (InputClassifier.classify(line)) {
             case InputClassifier.Classification.Command ignored -> {
-                // /cancel is never recorded, pending or not (continueBuffering's own "/cancel"
-                // branch is the pending half of the identical rule) - nothing was ever built,
-                // so there is nothing here worth replaying.
                 if (!line.strip().equals("/cancel")) {
                     context.historyStore().record(line);
                 }
-                yield Optional.of(handleCommand(line));
+                yield Optional.ofNullable(handleCommand(line));
             }
             case InputClassifier.Classification.Complete(var kind) -> {
                 context.historyStore().record(line);
@@ -1002,6 +999,7 @@ public final class Shell implements AutoCloseable {
     private Optional<Outcome> continueBuffering(String line) {
         String stripped = line.strip();
         if (stripped.equals("/cancel")) {
+            context.historyStore().record(buffer.contents());
             buffer.clear();
             return Optional.of(new Outcome.NoOp("Cancelled pending snippet."));
         }
@@ -1012,11 +1010,8 @@ public final class Shell implements AutoCloseable {
         // *different*, already-recorded snippet while a new one is still being typed falls
         // through to the ordinary refusal below like any other mid-snippet command attempt.
         if (stripped.equals("/edit")) {
-            // Recorded here for the same reason classifyFresh's own Command branch records
-            // every command but /cancel: this is a genuine unit of input, unlike /cancel's own
-            // pure discard, which has nothing worth replaying.
             context.historyStore().record(line);
-            return Optional.of(handleCommand(line));
+            return Optional.ofNullable(handleCommand(line));
         }
         // A "//" line comment or a "/*"-opened block comment is legitimate DRL the author
         // typed as part of the pending definition, not an attempted command - both start with
@@ -1079,6 +1074,7 @@ public final class Shell implements AutoCloseable {
      */
     private Optional<Outcome> continueWatching(String line) {
         String stripped = line.strip();
+        context.historyStore().record(line);
         if (stripped.equals("/cancel")) {
             watchBlock = null;
             return Optional.of(new Outcome.NoOp("Cancelled pending watch block."));
@@ -1123,10 +1119,10 @@ public final class Shell implements AutoCloseable {
                 + "' while a confirmation is pending. Type 'yes' to proceed, 'no' or /cancel to abandon it."));
     }
 
-    private Outcome handleCommand(String line) {
+    private @Nullable Outcome handleCommand(String line) {
         String stripped = line.strip();
         if (stripped.equals("/cancel")) {
-            return new Outcome.NoOp("Nothing to cancel.");
+            return null;
         }
 
         Optional<String> name = commandName(stripped);

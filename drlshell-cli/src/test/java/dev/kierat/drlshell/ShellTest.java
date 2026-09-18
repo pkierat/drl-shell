@@ -4866,13 +4866,13 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("/cancel abandoning a pending snippet records nothing - the abandoned "
-                + "lines are discarded, not session input worth replaying")
-        void cancelAbandoningASnippetRecordsNothing() {
+        @DisplayName("/cancel abandoning a pending snippet records what was typed, so it can be "
+                + "recalled, fixed and resubmitted rather than retyped from scratch")
+        void cancelAbandoningASnippetRecordsWhatWasTyped() {
             shell.execute("rule \"x\"");
             shell.execute("/cancel");
 
-            assertThat(shell.historyEntries()).isEmpty();
+            assertThat(shell.historyEntries()).extracting(HistoryStore.Entry::text).containsExactly("rule \"x\"");
         }
 
         @Test
@@ -4886,6 +4886,42 @@ class ShellTest {
             shell.execute("yes");
 
             assertThat(shell.historyEntries()).hasSize(beforeAnswer);
+        }
+
+        @Test
+        @DisplayName("/cancel with nothing pending answers silently and records nothing")
+        void cancelWithNothingPendingIsSilent() {
+            Optional<Outcome> result = shell.execute("/cancel");
+
+            assertThat(result).isEmpty();
+            assertThat(shell.historyEntries()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("a failed command still lands in history")
+        void aFailedCommandStillLandsInHistory() {
+            shell.execute("/nonexistentcommand");
+
+            assertThat(shell.historyEntries()).extracting(HistoryStore.Entry::text)
+                    .containsExactly("/nonexistentcommand");
+        }
+
+        @Test
+        @DisplayName("/cancel abandoning a watch block records every line typed into it")
+        void cancelAbandoningAWatchBlockRecordsWhatWasTyped() {
+            dev.kierat.drlshell.spi.Engine engine = new dev.kierat.drlshell.spi.Engine() {
+                @Override public boolean supports(dev.kierat.drlshell.spi.Primitive primitive) {
+                    return true;
+                }
+            };
+            try (Shell attached = new Shell(new ShellContext(), engine)) {
+                attached.execute("/watch --wait 5s");
+                attached.execute("/facts --after=fire");
+                attached.execute("/cancel");
+
+                assertThat(attached.historyEntries()).extracting(HistoryStore.Entry::text)
+                        .containsExactly("/watch --wait 5s", "/facts --after=fire", "/cancel");
+            }
         }
     }
 
