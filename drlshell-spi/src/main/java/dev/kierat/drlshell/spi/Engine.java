@@ -8,18 +8,17 @@ import java.util.OptionalLong;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The abstraction over a rule engine's session that the shell commands need - the boundary
- * {@code Q-4} decided in shell-owned primitives rather than {@code kie-api} types, so that a
- * connector for an engine in another process never has to fabricate a {@code FactHandle}, a
- * {@code FactType} or a {@code KiePackage} for a session it does not hold.
+ * The abstraction over a rule engine's session that the shell commands need, expressed in
+ * shell-owned primitives rather than {@code kie-api} types, so that a connector for an engine in
+ * another process never has to fabricate a {@code FactHandle}, a {@code FactType} or a
+ * {@code KiePackage} for a session it does not hold.
  *
  * <p><b>Every method here has a working default, and every default declines cheaply rather than
- * throwing</b> ({@code d-unsupported} of the M16 plan). A read declines by answering an empty or
- * absent result; a write declines the same way - {@link #delete} answers {@code false}, every
- * other write answers an empty {@link Optional} or an empty {@link List}. A class that implements
- * nothing but this interface therefore compiles, answers "unsupported" for everything, and throws
- * nothing - which is what makes it possible to write a connector by overriding only the
- * primitives it actually offers.
+ * throwing.</b> A read declines by answering an empty or absent result; a write declines the same
+ * way - {@link #delete} answers {@code false}, every other write answers an empty {@link Optional}
+ * or an empty {@link List}. A class that implements nothing but this interface therefore compiles,
+ * answers "unsupported" for everything, and throws nothing - which is what makes it possible to
+ * write a connector by overriding only the primitives it actually offers.
  *
  * <p><b>Capability is data, not a side effect of calling an operation.</b> {@link
  * #supports(Primitive)} is what {@code /help} reads to mark a command available or not; nothing
@@ -28,17 +27,17 @@ import org.jspecify.annotations.Nullable;
  * {@code supports} is a convenience for saying so cheaply, not the only way it is expressed.
  *
  * <p><b>The failure vocabulary once a primitive is genuinely invoked</b> - "refused" and
- * "disconnected", the other two thirds of {@code Q-5}'s three-way vocabulary - is thrown, not
- * returned: {@link EngineRefusedException} when the engine understood the request and declined
- * it, {@link EngineUnavailableException} when it cannot be reached at all, and {@link
- * IncompatibleEngineException} at the guarded call site a caller wraps every invocation in, for
- * the version mismatch {@code Q-7} turns a raw {@link AbstractMethodError}/{@link
- * NoSuchMethodError} into. None of the three is ever thrown by a default method on this interface.
+ * "disconnected" - is thrown, not returned: {@link EngineRefusedException} when the engine
+ * understood the request and declined it, {@link EngineUnavailableException} when it cannot be
+ * reached at all, and {@link IncompatibleEngineException} at the guarded call site a caller wraps
+ * every invocation in, for the version mismatch that turns a raw {@link AbstractMethodError}/
+ * {@link NoSuchMethodError} into. None of the three is ever thrown by a default method on this
+ * interface.
  *
  * <p>Every value crossing this interface is one of the records in this package, already rendered
  * to text where the underlying value is a live object - never a {@code kie-api} type, and never
- * {@code Outcome} ({@code Q-5}: {@code Outcome} belongs to the shell, and a connector neither
- * constructs one nor switches over one).
+ * {@code Outcome}, which belongs to the shell: a connector neither constructs one nor switches
+ * over one.
  */
 public interface Engine {
 
@@ -68,9 +67,8 @@ public interface Engine {
 
     /**
      * Every live fact, or every live fact of one declared type when {@code typeName} is not
-     * {@code null}. {@code Q-3}: against an engine that cannot filter server-side, the shell
-     * itself performs any pattern filtering over what this returns - this primitive only ever
-     * enumerates, by type or not at all.
+     * {@code null}. Any further pattern filtering over what this returns is the caller's own
+     * concern - this primitive only ever enumerates, by type or not at all.
      */
     default List<FactSnapshot> facts(@Nullable String typeName) {
         return List.of();
@@ -96,10 +94,7 @@ public interface Engine {
         return List.of();
     }
 
-    /**
-     * Runs the named query with the given arguments, exact - {@code Q-3}'s one genuinely
-     * read-only ad-hoc read, since a named query writes nothing to the rule base.
-     */
+    /** Runs the named query with the given arguments, exact. */
     default Optional<QueryResultSet> runQuery(String name, List<String> arguments) {
         return Optional.empty();
     }
@@ -111,8 +106,8 @@ public interface Engine {
 
     /**
      * The verbatim source of the snippet named by {@code snippetId}, if this engine can supply
-     * one ({@code Q-6}: a service built under the executable model carries no DRL at all, and
-     * answers unsupported here rather than fabricating something).
+     * one - a service built under the executable model carries no DRL at all, and answers
+     * unsupported here rather than fabricating something.
      */
     default Optional<String> sourceOf(int snippetId) {
         return Optional.empty();
@@ -172,8 +167,8 @@ public interface Engine {
      * Installs {@code source} as the snippet named by {@code snippetId} - a fresh definition or a
      * redefinition of one already installed under that id, whichever this call turns out to be is
      * this engine's own concern to detect. An empty list means installed cleanly; a non-empty one
-     * names every diagnostic, and nothing was installed ({@code C-5}: a clean build result alone
-     * never means a snippet compiled without also checking this).
+     * names every diagnostic, and nothing was installed - a clean build result alone never means
+     * a snippet compiled without also checking this.
      */
     default List<BuildFailure> install(int snippetId, String source) {
         return List.of();
@@ -190,15 +185,12 @@ public interface Engine {
     }
 
     /**
-     * {@code M24 T-4}'s {@code d-await}: blocks until {@code trigger} is reached or {@code
-     * deadline} elapses. On {@link AwaitResult#TRIGGERED} the target is held - a connector that
-     * offers this primitive is expected to let every other primitive called before {@link
-     * #resume()} reuse that same hold rather than arming a second one, the way {@code
-     * JdiAttachment}'s own held-park mode does - so the shell can run an ordinary action list
-     * against it before releasing it. The caller must call {@link #resume()} exactly once
-     * afterward regardless of the result, from its own {@code finally} - unconditional and
-     * idempotent, since a connector cannot own the action list (made of shell commands, which
-     * this module knows nothing about) and the shell cannot own the trigger (transport-specific).
+     * Blocks until {@code trigger} is reached or {@code deadline} elapses. On
+     * {@link AwaitResult#TRIGGERED} the target is held - a connector that offers this primitive
+     * is expected to let every other primitive called before {@link #resume()} reuse that same
+     * hold rather than arming a second one, so the shell can run an ordinary action list against
+     * it before releasing it. The caller must call {@link #resume()} exactly once afterward
+     * regardless of the result, from its own {@code finally} - unconditional and idempotent.
      *
      * <p>Declines by answering {@link AwaitResult#NOT_TRIGGERED} immediately, indistinguishable
      * to a caller that skipped {@link #supports(Primitive)} from "waited the whole deadline and
@@ -219,12 +211,10 @@ public interface Engine {
 
     /**
      * Asks whatever wait this engine is currently doing on the caller's behalf to give up, from
-     * another thread - {@code M24} {@code T-2} of {@code docs/tasks/M24/waiting-and-watching.adoc}:
-     * {@code Shell.haltFiring()}'s own Ctrl-C path for an attached session, alongside the local
-     * path's {@code KieSession.halt()}. No primitive here for it, since there is nothing to
-     * declare capability about - a transport with no notion of waiting simply has nothing to
-     * cancel, and this default's silent no-op says exactly that, the same convention {@link
-     * #close()} already follows for "nothing of my own to release."
+     * another thread. No primitive here for it, since there is nothing to declare capability
+     * about - a transport with no notion of waiting simply has nothing to cancel, and this
+     * default's silent no-op says exactly that, the same convention {@link #close()} already
+     * follows for "nothing of my own to release."
      */
     default void cancel() {
     }
@@ -233,9 +223,7 @@ public interface Engine {
     record Description(String engineName, long engineGeneration) {}
 
     /**
-     * Releases whatever this engine holds open - a live connection to a service, most likely
-     * ({@code C-21}'s discipline extended across a process boundary, {@code T-7} of {@code
-     * docs/tasks/M18/us-42-us-43.adoc}: closing an attachment must release the connection).
+     * Releases whatever this engine holds open - a live connection to a service, most likely.
      * Declines by doing nothing, like every other primitive here - a local engine has nothing of
      * its own to release through this interface, since its {@code RuleBase}'s own disposal is
      * {@code Shell}'s business, not this boundary's.

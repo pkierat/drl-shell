@@ -4,18 +4,13 @@ import java.time.Duration;
 import java.util.Optional;
 
 /**
- * {@code M24 T-3} of {@code docs/tasks/M24/waiting-and-watching.adoc}: the ambient bound a
- * connector that parks may consult, set by the shell around one command's dispatch rather than
- * threaded through every {@link Engine} signature as a parameter. Most connectors have no notion
- * of a park at all - adding a timeout to every primitive would be the wrong price for a concern
- * exactly one transport ({@code drlshell-jdi}) has today. A {@link ThreadLocal}, not a
- * {@code ScopedValue}, since this project targets Java 21.
+ * The ambient bound a connector that parks may consult, set by the shell around one command's
+ * dispatch rather than threaded through every {@link Engine} signature as a parameter.
  *
  * <p>{@link #current()} answers empty when nothing was set - a connector that cares reads that as
  * "no override, use my own default"; one that does not care never has to look at all. The shell
- * clears this once per command dispatch, in a {@code finally}, the identical containment
- * discipline every JDI-side suspension already follows ({@code Park}, {@code JdiAttachment.frozen}) -
- * a value left set would leak into the next command's own, unrelated wait.
+ * clears this once per command dispatch, in a {@code finally} - a value left set would leak into
+ * the next command's own, unrelated wait.
  */
 public final class WaitDeadline {
 
