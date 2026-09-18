@@ -19,6 +19,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import dev.kierat.drlshell.spi.Engine;
+import dev.kierat.drlshell.spi.Primitive;
+
 /**
  * Unit-level completion tests - the edge cases the
  * acceptance feature's own happy-path scenarios do not cover: an empty registry, zero declared
@@ -171,11 +174,13 @@ class ShellCompleterTest {
     }
 
     @Test
-    @DisplayName("US-63: '/fire --' offers every option /fire declares")
+    @DisplayName("US-63: '/fire --' offers every option /fire declares that the session can honour")
     void fireDashDashOffersAllThreeOptions() {
+        // --wait needs Primitive.AWAIT, which a local session declines (US-63 sixth scenario,
+        // its own test below) - --force and --agenda-group need nothing and are offered here.
         List<String> values = complete("/fire --").stream().map(Candidate::value).toList();
 
-        assertThat(values).containsExactlyInAnyOrder("--force", "--wait", "--agenda-group");
+        assertThat(values).containsExactlyInAnyOrder("--force", "--agenda-group");
     }
 
     @Test
@@ -195,9 +200,36 @@ class ShellCompleterTest {
     @Test
     @DisplayName("US-63: an option already on the line is not offered again")
     void anOptionAlreadyOnTheLineIsNotOfferedAgain() {
+        // insert declares --force and --wait; --force is already on the line and must not
+        // repeat, and --wait needs Primitive.AWAIT, which this local session declines - so
+        // nothing is left to offer, which is itself proof --force was not offered a second time.
         List<String> values = complete("/insert --force --").stream().map(Candidate::value).toList();
 
-        assertThat(values).containsExactly("--wait");
+        assertThat(values).isEmpty();
+    }
+
+    @Test
+    @DisplayName("US-63: an option already on the line is not offered again, on an "
+            + "attachment where the other option is otherwise honourable")
+    void anOptionAlreadyOnTheLineIsNotOfferedAgainWhenTheOtherIsHonourable() {
+        class AwaitCapableEngine implements Engine {
+            @Override
+            public boolean supports(Primitive primitive) {
+                return primitive == Primitive.AWAIT;
+            }
+        }
+        Shell attached = new Shell(new ShellContext(), new AwaitCapableEngine());
+        try {
+            ShellCompleter attachedCompleter = new ShellCompleter(attached);
+            List<Candidate> candidates = new ArrayList<>();
+            String typed = "/insert --force --";
+            ParsedLine parsedLine = new DefaultParser().parse(typed, typed.length());
+            attachedCompleter.complete(reader, parsedLine, candidates);
+
+            assertThat(candidates).extracting(Candidate::value).containsExactly("--wait");
+        } finally {
+            attached.close();
+        }
     }
 
     @Test
@@ -210,6 +242,48 @@ class ShellCompleterTest {
         assertThat(complete("/insert Person(na").stream().map(Candidate::value)).contains("name = ");
         assertThat(complete("/drop ").stream().map(Candidate::value)).contains("type Person");
         assertThat(complete("/frobnicate some")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("US-63 sixth scenario: a local session declines Primitive.AWAIT, "
+            + "so --wait/--after/--before are not offered")
+    void awaitOptionsNotOfferedOnALocalSession() {
+        assertThat(complete("/facts --").stream().map(Candidate::value))
+                .doesNotContain("--wait", "--after", "--before");
+    }
+
+    @Test
+    @DisplayName("US-63 sixth scenario: an attachment supporting AWAIT offers --wait/--after/--before, "
+            + "and the check never reaches beyond Engine.supports")
+    void awaitOptionsOfferedOnAnAttachmentThatSupportsThem() {
+        class AwaitOnlyEngine implements Engine {
+            @Override
+            public boolean supports(Primitive primitive) {
+                return primitive == Primitive.AWAIT;
+            }
+
+            @Override
+            public java.util.List<dev.kierat.drlshell.spi.TypeDescriptor> types() {
+                throw new UnsupportedOperationException("availability must not read this");
+            }
+
+            @Override
+            public java.util.List<dev.kierat.drlshell.spi.FactSnapshot> facts(String typeName) {
+                throw new UnsupportedOperationException("availability must not read this");
+            }
+        }
+
+        Shell attached = new Shell(new ShellContext(), new AwaitOnlyEngine());
+        try {
+            ShellCompleter attachedCompleter = new ShellCompleter(attached);
+            List<Candidate> candidates = new ArrayList<>();
+            ParsedLine parsedLine = new DefaultParser().parse("/facts --", "/facts --".length());
+            attachedCompleter.complete(reader, parsedLine, candidates);
+
+            assertThat(candidates).extracting(Candidate::value).contains("--wait", "--after", "--before");
+        } finally {
+            attached.close();
+        }
     }
 
     @Test

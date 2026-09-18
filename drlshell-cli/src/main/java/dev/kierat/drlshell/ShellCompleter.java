@@ -25,6 +25,7 @@ import dev.kierat.drlshell.engine.DrlVocabulary;
 import dev.kierat.drlshell.engine.RuleBaseInspector;
 import dev.kierat.drlshell.memory.FieldDetail;
 import dev.kierat.drlshell.spi.FieldDescriptor;
+import dev.kierat.drlshell.spi.Primitive;
 import dev.kierat.drlshell.spi.TypeDescriptor;
 
 /**
@@ -236,10 +237,26 @@ public final class ShellCompleter implements Completer {
                 ? Set.of()
                 : new LinkedHashSet<>(Arrays.asList(argsSoFar.substring(0, lastSpace).split("\\s+")));
         for (String option : CommandOptions.of(command.get())) {
-            if (option.startsWith(typedSoFar) && !alreadyPresent.contains(option)) {
-                candidates.add(new Candidate(option));
+            if (!option.startsWith(typedSoFar) || alreadyPresent.contains(option)) {
+                continue;
             }
+            if (!isHonourable(option)) {
+                continue;
+            }
+            candidates.add(new Candidate(option));
         }
+    }
+
+    /**
+     * {@code US-63} sixth scenario, {@code d-available}: an option needing a {@link Primitive}
+     * the addressed session declines is not offered. {@link Shell#engine()}'s own {@code
+     * supports} is a lookup in the already-computed capability set (a local {@code
+     * declared ∩ possible} for an attachment, unconditional {@code true} for {@code
+     * LocalEngine}) - never a call that could round-trip, so this never disturbs {@code
+     * US-33}'s "never blocks" promise.
+     */
+    private boolean isHonourable(String option) {
+        return CommandOptions.primitiveFor(option).map(shell.engine()::supports).orElse(true);
     }
 
     /**
