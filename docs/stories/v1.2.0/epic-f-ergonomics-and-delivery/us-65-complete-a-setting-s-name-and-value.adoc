@@ -1,0 +1,94 @@
+= US-65 Complete a setting's name and value
+:icons: font
+:source-highlighter: rouge
+
+Epic F: Ergonomics and Delivery | Priority: Could | Release: 1.2.0
+
+
+[quote]
+____
+*As a* rule author, *I want* Tab to offer the settings this shell has and the values each one
+accepts, *so that* `/set` is discoverable by typing rather than by remembering what `/set` with no
+arguments once listed.
+____
+
+[source,gherkin]
+----
+Scenario: Complete a setting name
+  When I type "/set " and press Tab
+  Then every setting this shell registers is offered
+
+Scenario: Complete a partially typed setting name
+  When I type "/set fire." and press Tab
+  Then "fire.stack-trace" is completed
+
+Scenario: Complete an enumerated setting's value
+  When I type "/set ask " and press Tab
+  Then "none", "local", "remote" and "all" are offered
+
+Scenario: Complete a boolean setting's value
+  When I type "/set fire.stack-trace " and press Tab
+  Then "true" and "false" are offered
+
+Scenario: Complete an unbounded wait
+  When I type "/set wait " and press Tab
+  Then "forever" is offered
+
+Scenario: A free-form setting offers no value
+  When I press Tab after "/set table.max-width " or "/set package "
+  Then nothing is offered, because any integer, or any package name, is legitimate
+
+Scenario: Completion never changes a setting
+  When I press Tab anywhere in a "/set" line
+  Then no setting's value has changed
+----
+
+== Design notes
+
+Nothing below is built. `/set` has no completion case at all today —
+`ShellCompleter.dispatchArgumentCompletion`'s per-command `switch` does not mention it.
+
+=== The registry already exists, and the completer must not hold a second copy
+
+`Settings` already carries everything this story needs, registered in one constructor: the name,
+its `ValueType`, its default, and — for an enumerated setting — its allowed values. `names()` is
+already there. The one thing missing is a read accessor for the allowed values of an enumerated
+setting; `enumValues` is a private map with no getter.
+
+Add that accessor. Do *not* reach for `Settings.ASK_VALUES` from the completer, and do not restate
+the four policy values there — that is the same second-description-goes-stale defect `US-63`'s own
+notes name for `options()`, at a smaller scale and with a live precedent: `GlobalsCommand`'s own
+pre-`M9` defect, and the two places `M10` then found repeating it, were all one description of the
+truth drifting from another.
+
+=== Branch on the declared type, never on the setting's name
+
+What a setting's value completes to follows from its `ValueType` alone:
+
+[cols="1,3",options="header"]
+|===
+| `ValueType` | Candidates
+
+| `ENUM` | its own registered allowed values (`ask` → `none`, `local`, `remote`, `all`)
+| `BOOLEAN` | `true`, `false` (`fire.stack-trace`)
+| `WAIT` | `forever` — the one value that is not a duration (`wait`)
+| `INT`, `STRING` | none (`table.max-width`, `package`)
+|===
+
+A `switch` on the setting's *name* in the completer would compile and pass its tests, and would
+silently offer nothing the next time a setting is registered. A `switch` on the declared type
+cannot: a sixth `ValueType` is a compile-time obligation, the same way `JdiEngine`'s own
+`default`-free dispatch over `Primitive` makes a new write primitive fail the build rather than
+fall through quietly.
+
+=== One vocabulary, two spellings, one source
+
+`/set wait forever` and `--wait forever` (`US-64`) are the same word, and `/set ask remote` and the
+startup `--ask=remote` are the same four. Each vocabulary has exactly one source — `Settings` for
+these — and both stories read it rather than either restating the other's list.
+
+=== `/set` is shell-scoped, so no address is offered on it
+
+`SetCommand.scope()` is `SHELL`, and `SessionRouter` refuses `--session` on it. `US-63`'s fifth
+scenario already covers that; it is noted here only so the two stories are not read as disagreeing
+about what a `/set` line may contain.

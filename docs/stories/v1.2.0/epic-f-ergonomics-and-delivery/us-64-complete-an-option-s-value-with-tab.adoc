@@ -1,0 +1,122 @@
+= US-64 Complete an option's value with Tab
+:icons: font
+:source-highlighter: rouge
+
+Epic F: Ergonomics and Delivery | Priority: Should | Release: 1.2.0
+
+
+[quote]
+____
+*As a* rule author, *I want* Tab to offer the values an option accepts, *so that* I do not have to
+remember whether the operation is spelled `set-global` or `set_global`, or which connectors this
+shell actually found.
+____
+
+[source,gherkin]
+----
+Scenario: Complete an enumerated value
+  When I type "/connect localhost:8000 --mode r" and press Tab
+  Then "read-only" and "read-write" are offered
+
+Scenario: Complete an operation name
+  When I type "/facts --after=" and press Tab
+  Then "fire", "insert", "update", "delete" and "set-global" are offered
+  And each operation is offered under exactly one spelling, the one the shell renders back
+
+Scenario: Complete a connector name
+  When I type "/connect localhost:8000 --connector " and press Tab
+  Then every connector this shell discovered at startup is offered
+  And no attach is attempted to produce that list
+
+Scenario: Complete an unbounded wait
+  When I type "/facts --wait " and press Tab
+  Then "forever" is offered
+
+Scenario: Complete a history index
+  When I type "/history --rerun " and press Tab
+  Then the indices this session has recorded are offered, each showing the line it would replay
+
+Scenario: A value nothing can enumerate offers nothing
+  When I press Tab after "/session new --alias "
+  Then nothing is offered, because the name is one I am inventing
+
+Scenario: Both spellings complete
+  Given "--after" takes its value after "=" and "--wait" takes its after a space
+  When I press Tab in the value position of either
+  Then the value is completed, each in the spelling its own syntax declares
+
+Scenario: The two values that already complete are unaffected
+  When I press Tab after "/fire --agenda-group " or after "/facts --session "
+  Then agenda group names and live session ids and aliases are offered exactly as before
+----
+
+NOTE: *This story is about the value, not the option.* Offering `--mode` itself is `US-63`;
+this story assumes the option is already typed, which is precisely the state the two existing
+value completions already require of it.
+
+== Design notes
+
+Nothing below is built.
+
+=== Two values already complete, and their shape is the one to reuse
+
+`ShellCompleter.completeAgendaGroupNames` and `SessionAwareCompleter`'s own `--session` handling
+are the existing worked examples, and both are keyed off the flag as a fully typed literal
+(`"--agenda-group "`, `"--session "`). What they do not have is a shared notion of "this option
+takes a value, and here is where the values come from" — each is hand-wired at its own call site.
+Adding a third, a fourth and a fifth hand-wired case is the thing to weigh against introducing
+that notion once; this story does not pre-decide which, but it is the design choice it turns on.
+
+=== Where each value comes from
+
+[cols="1,3",options="header"]
+|===
+| Option | Source of the candidates
+
+| `--mode`
+| `read-only` and `read-write`, as `/connect`'s own `syntax()` already spells them. Narrowing the
+  offer to the modes the *named* connector reports via `Connector.supportedModes()` is tempting and
+  is deliberately not asked for here — the connector may not be named yet when the mode is typed.
+
+| `--after=` / `--before=`
+| The five constants of `OperationBoundary.OperationType` (`FIRE`, `INSERT`, `UPDATE`, `DELETE`,
+  `SET_GLOBAL`), rendered the way `BoundaryFlag` renders them back — lowercase, `_` to `-`. Note
+  that `BoundaryFlag.parseType` *accepts* three spellings of the last one (`set-global`,
+  `setglobal`, `set_global`); completion offers one, and it must be the one the shell echoes, or
+  the author learns a spelling the shell will not show them again.
+
+| `--connector`
+| The connectors registered at startup, read from `ShellContext.connectors`. This is a list the
+  shell already holds; producing it must not attach to anything.
+
+| `--wait`
+| `forever`. A duration is free text and has no candidates, which is fine — offering the one word
+  that is not a duration is the whole value here.
+
+| `--rerun`
+| The indices `/history` currently lists, read from `HistoryStore` — the same source `/! <n>`
+  replays from. Offering the index alone would be thin, so each candidate carries its recorded
+  line as its description, which is what makes the list readable at a prompt.
+
+| `--alias`
+| Nothing. Named in a scenario above so that "offers nothing" is a decision on record rather than
+  an omission somebody later reads as a gap.
+|===
+
+The five options that take no value at all — `--force`, `--all`, `--facts`, `--wrap`, `--vertical`
+— are complete here by having nothing to complete. Together with the seven above and the two that
+already worked, that is every option any command declares; the set was enumerated from all 25
+commands' `syntax()` rather than assumed.
+
+=== `=` and space are both real, and neither is the general case
+
+`--after=<op>` takes its value after `=`; `--wait <duration|forever>`, `--mode`, `--connector` and
+`--alias` take theirs after a space. That is not an inconsistency to normalise — each spelling is
+what the command's own parser accepts today, and `syntax()` states which. Completion follows the
+declaration; it does not teach the author a spelling the parser will reject.
+
+=== Availability applies here too
+
+An option the addressed session cannot honour is not offered at all (`US-63`'s sixth scenario), so
+its value never arises. Nothing extra is needed for that here, but it is why this story's scenarios
+are written against sessions where the option is legitimate.

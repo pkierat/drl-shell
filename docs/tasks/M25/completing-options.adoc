@@ -1,0 +1,368 @@
+= M25: completing options, their values, and settings
+:icons: font
+:source-highlighter: rouge
+
+Epic F. `US-33` shipped Tab completion for every *name* this shell knows - commands, types,
+fields, definitions, paths. It never offered an *option*, and three releases of new flags
+(`--force`, `--wait`, `--after=`, `--mode`, `--ask`) have arrived since without any of them being
+reachable by typing. This milestone closes that.
+
+*What this milestone builds:* option-name completion for every command (`US-63`), value completion
+for the options that have an enumerable value (`US-64`), `/set` name and value completion
+(`US-65`), and the six positional arguments no completer reaches today (`US-66`). *What it does not
+build:* an argument-parsing framework, a new declaration on `ShellCommand`, or completion of the
+shell's own startup command line.
+
+*After this milestone, every position the shell can answer for is offered* - option, option value,
+setting, and argument alike - with the exclusions each story names on its own record (`/eval`'s
+expression, `/connect`'s address, a free-text duration, an invented alias).
+
+[#p1]
+== The stories govern this, and they were written first (`P-1`)
+
+Unlike `M20`-`M23`, this milestone is *behaviour*: an author presses Tab and sees something they
+did not see before. Four stories carry it - `US-63`, `US-64`, `US-65`, `US-66` - all written before
+any code, all under `docs/stories/v1.2.0/epic-f-ergonomics-and-delivery/`.
+
+*`US-33` is deliberately not amended.* Its six scenarios are all still true and still pass
+unchanged; this milestone adds beside it rather than correcting it. That is why `US-33` stays under
+`v1.0.0/` and does not move into this release's tree - the tree answers "what is this release
+touching", and the answer for `US-33` is "nothing".
+
+*The one criterion that could be read as amending it* is `US-63`'s seventh scenario ("completing an
+argument is unaffected"), which exists precisely to pin that this milestone changed nothing
+`US-33` promised. If it fails, the fix is in this milestone's code, never in `US-33`.
+
+== What was read before any code, per `P-3`
+
+All of the following was established by reading the shipped tree while writing the stories, not
+recalled. Each is what a task below rests on.
+
+* *`ShellCommand.syntax()` already declares every prompt-level option, and a `--<name>` scan over
+  it yields exactly the right set for all 25 commands.* Enumerated from every one, including the
+  two awkward wordings: `/fire [--force] [--wait <duration|forever>] [n] | --agenda-group <g>`
+  yields three, and `/query <name>(<args>) | [--wrap|--vertical] <patterns>` yields two rather than
+  being confused by the alternation. The full set is fourteen options: `--after`, `--agenda-group`,
+  `--alias`, `--all`, `--before`, `--connector`, `--facts`, `--force`, `--mode`, `--rerun`,
+  `--session`, `--vertical`, `--wait`, `--wrap`.
+* *`syntax()` must be read by calling it, never by reading the source.* `UpdateCommand` and
+  `SessionCommand` both build theirs by concatenating two string literals, and the first pass of
+  this plan's own enumeration used a source-level regex that silently truncated both - reporting
+  that `/update` does not declare `--all` when it does. The claim above was re-derived after that
+  was caught. A build-time or source-scanning extraction would inherit the identical defect.
+* *`ShellCommand`'s own Javadoc already records that `syntax()` is read by Tab completion* - "no
+  completion hints, no argument-parsing framework ... `name()` and `syntax()` are also read by Tab
+  completion". This milestone widens an established read, it does not invent one.
+* *Nothing anywhere offers an option today.* The only two flags either completer mentions are
+  literals that must already be **fully typed** before value completion begins:
+  `ShellCompleter.AGENDA_GROUP_FLAG = "--agenda-group "` and `SessionAwareCompleter.SESSION_FLAG =
+  "--session "`. `--all` is stripped so type completion survives past it.
+  `dispatchArgumentCompletion` is a per-command `switch` with no option-enumerating branch.
+* *`--session` appears in no command's `syntax()`,* because `SessionRouter` answers it above
+  `Shell.execute` and no command ever sees it.
+* *`Settings` is already the registry `US-65` needs:* one constructor registering five settings
+  with a name, a `ValueType` (`INT`, `STRING`, `BOOLEAN`, `ENUM`, `WAIT`), a default and - for
+  `ask` - an allowed-value list. `names()` exists; `enumValues` is private **with no accessor**,
+  which is the single missing read.
+* *`BoundaryFlag.parseType` accepts three spellings of one operation* (`set-global`, `setglobal`,
+  `set_global`) and renders exactly one back (`name().toLowerCase().replace('_','-')`). Completion
+  must offer the rendered spelling, not all three.
+* *`OperationBoundary.OperationType` lives in `drlshell-spi`* with five constants, so
+  `drlshell-cli` can name them without reaching for anything Drools-internal.
+* *`Shell.engine()` is public,* so the completer can ask `supports(...)` without a new seam. For an
+  attachment that answer is the capability set computed once at `/connect` time, so the call is a
+  set lookup and not a round trip - which is what makes `US-63`'s sixth scenario compatible with
+  `US-33`'s "never blocks".
+* *`ShellCompleter` and `Settings` are in the same package,* so `US-65`'s accessor need not be
+  public.
+* *`CommandCapabilityDeclarationsTest` is the shape to mirror* for a registry-enumerating guard.
+
+== The decisions this plan turns on
+
+[#d-source]
+=== `d-source` `syntax()` is the only source of a command's options
+
+No `Set<String> options()` on `ShellCommand`. The usage line each command already publishes for
+`/help` is parsed for `--<name>`, and that is the whole declaration.
+
+*Why.* `scope()`, `requires()` and `needsLocalContent()` are self-declarations precisely because a
+second description of the truth goes stale the next time a command is added; `ScriptRunner`'s own
+note makes the identical argument for judging a line structurally. A `options()` list sitting
+beside a `syntax()` string that already says the same thing is two descriptions of one fact, and
+this project has already found that defect three times (`GlobalsCommand` pre-`M9`, and the two
+places `M10` then found repeating it).
+
+*The cost, named rather than hidden.* A display string becomes load-bearing. `<<d-guard>>` is what
+pays for it.
+
+[#d-guard]
+=== `d-guard` A test-side table pins the extraction, and its residual risk is stated
+
+`US-63` left open what the guard test compares against. *Decided here:* a table in the test, one
+row per command, holding the options that command actually accepts. The test fails by name when
+the table and `syntax()` disagree, so a new command with an option omitted from its usage line
+cannot ship silently.
+
+*The table is written from the command's behaviour - its tests and its `execute` path - and
+explicitly NOT from "the flag literals in the command's own source", which was this plan's first
+wording and is wrong.* Measured while writing this plan: `--force` is spelled once, in
+`ForceFlag.FLAG`; `--wait` once, in `WaitFlag.FLAG`; `--after=`/`--before=` once each, in
+`BoundaryFlag`. Twelve command classes route through those three helpers and **not one of them
+contains the literal it accepts**. A table derived from per-command literals would therefore be
+almost entirely empty and would pass while proving nothing - a guard that cannot fail is worse
+than no guard, because it is trusted.
+
+*Rejected: deriving the expected set from the command's source or bytecode.* Same measurement
+kills it: the literal is not in the command's own bytecode either.
+
+*Worth adding if it is cheap - a second guard in the other direction.* The table catches
+*accepted but undeclared*. An execution-based check catches *declared but unsupported*: for each
+option in a command's `syntax()`, invoking that command with it must not come back as an unknown
+argument. It is automatic and needs no table. Neither direction subsumes the other; build the
+table first, since the omission it catches is the one that actually happens.
+
+*The residual, stated because it is real:* nothing stops a future author from writing the table
+*from* `syntax()` and making it agree with itself. The guard catches drift and omission; it cannot
+catch a wrong declaration written twice. That is the same trust `requires()` and
+`needsLocalContent()` already extend, named here so it is a known limit rather than a discovered
+one.
+
+The extraction is separately pinned against the two awkward wordings above, as fixtures, so the
+scan's robustness does not depend on the per-command table being right.
+
+[#d-before]
+=== `d-before` The option branch is command-agnostic and runs before the existing switch
+
+An option position is recognised by the *token being typed starting with `-`*, for every command
+alike, ahead of `dispatchArgumentCompletion`'s per-command `switch`. It is not a new arm in that
+switch, and not 26 arms.
+
+*Why.* Per-command arms would mean a new command gets option completion only if somebody remembers
+to add one - the same staleness `<<d-source>>` rejects, one layer down. Command-agnostic means a
+command added tomorrow completes its options the day it declares them.
+
+*What it must not disturb:* everything that does not start with `-` falls through untouched, which
+is `US-63`'s seventh scenario and the reason it exists.
+
+[#d-available]
+=== `d-available` An option the addressed session cannot honour is not offered
+
+`--wait`, `--after` and `--before` need `Primitive.AWAIT`, which `LocalEngine` declines. Offering
+them on a local session is offering a refusal.
+
+*Read the already-known capability set, never ask the engine* - `Engine.supports` against an
+attachment is a lookup in what `/connect` computed, and `M18`'s own `T-11` established the
+discipline (type completion reads `Shell.completionTypesSnapshot()` rather than making a round
+trip). A new completion source that would need a call is out of bounds here.
+
+*Map the option to its primitive in one place,* beside the extraction, never per command.
+
+[#d-value]
+=== `d-value` One notion of "this option takes a value from here", replacing two hand-wirings
+
+`--agenda-group` and `--session` are each hand-wired at their own call site today. Adding
+`--mode`, `--after=`, `--before=`, `--connector` and `--wait` as five more hand-wirings is what
+this decision rejects: one table maps an option to a candidate source, and the two existing cases
+move onto it.
+
+*The `=` and space spellings are both real and neither is normalised.* `--after=<op>` takes its
+value after `=`; the rest take theirs after a space. Each is what the command's own parser accepts,
+and `syntax()` states which. Completion follows the declaration rather than teaching a spelling the
+parser will reject.
+
+*An option whose value cannot be enumerated offers nothing* (`--alias`, `--wait`'s duration half),
+deliberately and on the record, so it reads as a decision and not a gap.
+
+[#d-vocab]
+=== `d-vocab` A positional argument is offered in its own command's vocabulary
+
+`<<d-before>>` is right for options because every command spells an option the same way. It is
+*wrong* for positional arguments, which is why `US-66`'s six positions are new arms in the existing
+per-command `switch` rather than anything command-agnostic.
+
+*The measurement that forces it.* `SnippetKind` carries two deliberately different spellings of the
+same six kinds: `filterKeyword()` is plural (`types`) and is what `/list` parses through
+`fromFilterKeyword`; `label()` is singular (`type`) and is what `/drop` parses through `fromLabel`.
+One shared "offer the kinds" helper would be wrong for one of the two commands whichever spelling
+it picked.
+
+*The same applies to ids.* `/drop`'s completion offers only `ACTIVE` snippets because that is what
+`/drop` acts on; `/edit` resolves `byId` across the whole store, so a superseded snippet is a
+legitimate target there. Two commands, two sets, one word.
+
+*The precedent is this project's own.* `US-33`'s notes record a shipped defect where "Tab
+completion offered a `/drop` spelling that `/drop` refuses". `T-7` asserts the negative in both
+directions so that defect cannot return under a new name.
+
+[#d-history]
+=== `d-history` `/! <n>` and `--rerun <n>` read one source
+
+They are the same index over the same `HistoryStore`, reached from two different grammars - a bare
+argument (`US-66`) and an option value (`US-64`). `T-5` and `T-7` land in different commits, so the
+second to be written reuses what the first built rather than adding a second history lookup.
+
+*Whichever ships first owns the source;* the later task's review is where that is checked.
+
+[#d-type]
+=== `d-type` `/set` completion branches on the declared `ValueType`, never on the setting's name
+
+`ENUM` offers its registered values, `BOOLEAN` offers `true`/`false`, `WAIT` offers `forever`,
+`INT` and `STRING` offer nothing.
+
+*Why.* A `switch` on the setting's *name* compiles, passes its tests, and silently offers nothing
+the next time a setting is registered. A `switch` on the declared type cannot: a sixth `ValueType`
+becomes a compile-time obligation - `JdiEngine`'s own `default`-free dispatch over `Primitive`,
+applied here.
+
+*The completer holds no copy of `ASK_VALUES`.* It reads the new accessor on `Settings`.
+
+== Tasks
+
+Each row is one commit, with its own failing test first (`P-2`).
+
+[cols="1,3,3,2",options="header"]
+|===
+| Task | Change | Test seen failing first | Done when
+
+| T-1
+| *The option source* (`<<d-source>>`, `<<d-guard>>`): extract `--<name>` from `ShellCommand.
+  syntax()`, plus the option-to-`Primitive` map `<<d-available>>` needs. No completion wiring yet.
+| The registry-enumerating guard, seen failing against a command whose table row and `syntax()`
+  deliberately disagree; plus the two awkward-wording fixtures (`/fire`, `/query`).
+| Every command's options are derivable from what it already publishes, and drift fails by name.
+
+| T-2
+| *Offer an option* (`US-63`, `<<d-before>>`): the command-agnostic `-` branch ahead of
+  `dispatchArgumentCompletion` - full list, partial prefix, nothing for an optionless command, and
+  an option already on the line not offered twice.
+| `ShellCompleterTest` scenarios for each, seen failing; and `US-63`'s seventh scenario, which must
+  pass *before and after* - run it first to prove it is a real guard, not a tautology.
+| `/fire --<TAB>` offers three options and `/types --<TAB>` offers none.
+
+| T-3
+| *The session address* (`US-63`, fifth scenario): `SessionAwareCompleter` offers `--session`,
+  and does not offer it on a `SHELL`-scoped command.
+| `SessionAwareCompleterTest`: offered after `/facts --`, absent after `/history --` - the second
+  seen failing first, since a naive implementation offers it everywhere.
+| The completer never proposes an address the router is about to refuse.
+
+| T-4
+| *Availability* (`US-63` sixth scenario, `<<d-available>>`): filter the offered options by the
+  addressed session's capability set.
+| A test asserting `--wait`/`--after`/`--before` absent on a local session and present on an
+  attached one; plus one asserting the filter makes no engine round trip, `AttachedCompletionTest`'s
+  own shape.
+| An option is offered only where it can be honoured, and completion still never blocks.
+
+| T-5
+| *Values* (`US-64`, `<<d-value>>`): the option-to-source table; `--mode`, `--after=`/`--before=`,
+  `--connector`, `--wait forever`, `--rerun` (`<<d-history>>`); `--agenda-group` and `--session`
+  moved onto it.
+| A test per source, seen failing; and the regression that the two existing completions still
+  answer identically after being moved - seen passing before the move, to prove it is a real guard.
+| Five options complete their values, and the two that already did are unchanged.
+
+| T-6
+| *Settings* (`US-65`, `<<d-type>>`): the `enumValues` accessor on `Settings`, `/set` name
+  completion, and value completion branching on `ValueType`.
+| `ShellCompleterTest` for names and for each `ValueType` arm, seen failing - including the two
+  that must offer nothing.
+| `/set <TAB>` is how an author discovers this shell's settings.
+
+| T-7
+| *Arguments* (`US-66`, `<<d-vocab>>`): the six positions nothing completes - `/help <command>`,
+  `/edit [id]`, `/list <kind>|<id>`, `/save`'s trailing ids, `/! <n>` (`<<d-history>>`),
+  `/global <name>`. New arms in the existing per-command `switch`, which is where a *positional*
+  source belongs.
+| One test per position, seen failing; plus the two that must assert a negative - `/list` offering
+  no singular kind, and `/global` offering nothing on an attached session.
+| Every argument position the shell can answer for is offered, in each command's own vocabulary.
+
+| T-8
+| *Acceptance* (`P-3`): four feature files - `complete-command-options.feature`,
+  `complete-option-values.feature`, `complete-settings.feature`,
+  `complete-command-arguments.feature` - one per story, plus steps in `TabCompletionSteps`. Every
+  "press Tab" step calls the completer directly, `tab-completion.feature`'s own established
+  substitution.
+| The four suites, seen failing before their steps exist.
+| Each story has an acceptance suite from the milestone it shipped in, not three releases later -
+  the `Y9` finding, not repeated.
+
+| T-9
+| *The record.* `D-32` in `docs/solution-design.adoc` (`<<d-source>>`, `<<d-guard>>` and
+  `<<d-vocab>>` are the three worth keeping); `CLAUDE.md`'s "Before touching the interactive layer"
+  section gains what a future author must not undo; each story's own implementation notes gain what
+  was measured and what was found.
+| n/a - documentation.
+| The next person learns why there is no `options()` declaration from the record, not by adding one.
+|===
+
+== Traps
+
+* *Read `syntax()` by calling it.* Two commands concatenate theirs across lines, and a source-level
+  scan drops the tail - which is how this plan's own first enumeration came to claim `/update` does
+  not declare `--all`.
+* *A command that accepts a flag does not contain that flag.* `--force`, `--wait`, `--after=` and
+  `--before=` are each spelled once, in a shared helper, across twelve commands. Any reasoning of
+  the form "grep the command for its flags" is wrong before it is written.
+* *Do not add `options()` to `ShellCommand`.* It is the obvious move and it is `<<d-source>>`'s
+  whole subject. If the extraction turns out to be genuinely insufficient for some command, that is
+  a finding to record and re-decide, not to quietly work around.
+* *Do not normalise `=` and space.* Each is what a parser already accepts; completion that teaches
+  the other spelling produces lines the shell then rejects.
+* *Offer one spelling of `set-global`,* the one `BoundaryFlag` renders. Offering all three teaches
+  an author a spelling they will never see echoed back.
+* *The availability filter must not reach for anything that could block.* A capability lookup is
+  fine; anything that would make a call is `US-33`'s "never blocks" scenario failing against a real
+  connector, which is exactly the failure a fake connector will not show you.
+* *`ShellCompleter` never throws* - its class Javadoc makes "degrade to no candidates" a standing
+  promise. A malformed `syntax()`, an unknown option, a setting with no registered type: all fall
+  through to no candidates.
+* *`type` and `types` are both correct, for different commands.* `/list` takes the plural
+  (`fromFilterKeyword`), `/drop` the singular (`fromLabel`). Do not unify them, and do not reuse one
+  helper for both.
+* *`/global` completion must not call `engine.globals()`.* It is the command's own authority for an
+  attached session and a round trip from the completer; attached degrades to no candidates.
+* *`/save`'s path guard is positional* (`argsSoFar.indexOf(' ') < 0`). Adding ids to the second
+  position must not let a path be offered there, nor stop the first position completing paths.
+* *`--all` is already stripped* so type completion survives past it. An option branch that consumes
+  it instead reopens the defect `US-33`'s own notes record (`/delete --all Per` deriving a type name
+  of `"--all Per"`).
+* *A `SHELL`-scoped command takes no `--session`,* and `scope()` is where that is declared - do not
+  spell the three command names anywhere.
+
+== Out of scope, deliberately
+
+* *Startup options* (`--connector-path`, `--classpath`, `--quiet`, `--format`, `--ask`,
+  `--keep-going`) - completing the shell's own command line is the operating system shell's job.
+* *Narrowing `--mode` to the named connector's `supportedModes()`* - the connector may not be named
+  yet when the mode is typed; named in `US-64`'s notes.
+* *Completing a duration* - `--wait 5m` is free text; only `forever` is offered.
+* *Any change to how a command parses its arguments.* This milestone reads declarations and
+  completes strings; no parser moves.
+* *Amending `US-33`.*
+
+== Definition of Done
+
+[cols="1,6",options="header"]
+|===
+| ✓ | Check
+
+| ☐ | `US-33`'s six scenarios pass unchanged, and `US-63`'s seventh was run before the change to
+      prove it guards something
+| ☐ | No `options()`, no argument-parsing framework, no new declaration on `ShellCommand`
+| ☐ | The guard test fails by name when a command's options and its `syntax()` disagree
+| ☐ | Option completion is command-agnostic - a command added tomorrow completes its options with
+      no completer change
+| ☐ | No completion path makes an engine round trip; the availability filter reads the cached
+      capability set
+| ☐ | `/set` value completion branches on `ValueType`, and a sixth type would be a compile error
+| ☐ | `Settings.ASK_VALUES` has no second copy anywhere
+| ☐ | No completion offers a spelling its own command refuses - asserted as a negative for
+      `/list` and `/drop`, whose kind vocabularies deliberately differ
+| ☐ | `/! <n>` and `--rerun <n>` read one history source, not two
+| ☐ | Four acceptance suites, one per story, shipped in this milestone
+| ☐ | `mvn clean verify` green under both engine profiles at the end of every task
+| ☐ | `D-32` written, `CLAUDE.md` updated, each story's implementation notes carry what was found
+| ☐ | The constitution's Part II checklist is satisfied for each commit; any deviation is named
+|===

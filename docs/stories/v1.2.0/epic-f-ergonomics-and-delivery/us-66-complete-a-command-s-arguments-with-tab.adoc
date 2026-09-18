@@ -1,0 +1,124 @@
+= US-66 Complete a command's arguments with Tab
+:icons: font
+:source-highlighter: rouge
+
+Epic F: Ergonomics and Delivery | Priority: Should | Release: 1.2.0
+
+
+[quote]
+____
+*As a* rule author, *I want* Tab to offer the argument a command expects wherever the shell already
+knows what could go there, *so that* the six commands `US-33` never reached stop being the ones I
+have to remember exact spellings and numbers for.
+____
+
+[source,gherkin]
+----
+Scenario: Complete a command name for help
+  When I type "/help fi" and press Tab
+  Then "fire" is offered, exactly as "/fi" itself completes to "/fire"
+
+Scenario: Complete a snippet id to edit
+  When I type "/edit " and press Tab
+  Then the ids of the snippets this session has recorded are offered, each showing its definition
+
+Scenario: Complete a kind to list
+  When I type "/list " and press Tab
+  Then "imports", "globals", "types", "rules", "queries" and "functions" are offered
+  And the singular spellings "/drop" uses are not, because "/list" refuses them
+
+Scenario: Complete a snippet id to save
+  When I type "/save out.drl " and press Tab
+  Then snippet ids are offered in the position where "/save" accepts them
+  And the path position still completes paths, unchanged
+
+Scenario: Complete a history index
+  When I type "/! " and press Tab
+  Then the indices this session has recorded are offered, each showing the line it would replay
+
+Scenario: Complete an assignable global
+  Given the session declares a global "audit"
+  When I type "/global au" and press Tab
+  Then "audit" is offered
+  And a global whose declaring snippet has been dropped is not offered
+
+Scenario: A position nothing can enumerate offers nothing
+  When I press Tab after "/eval " or after "/connect "
+  Then nothing is offered, because an expression and a host:port are mine to write
+----
+
+NOTE: *This story is the positional twin of `US-63`/`US-64`, and deliberately owns no option.*
+`/list --all` is `US-63`'s; `/history --rerun <n>` is `US-64`'s. `/! <n>` is here because it is a
+bare argument — and it reads the identical source `--rerun` does, which is the one place these two
+stories must agree rather than each inventing a history lookup.
+
+== Design notes
+
+Nothing below is built.
+
+=== The six positions nothing offers today
+
+`ShellCompleter.dispatchArgumentCompletion`'s `switch` has arms for `open`, `save` (path only),
+`classpath`, `query`, `rules`, `drop`, `insert`/`facts`/`delete`/`update` and `fire`. Everything
+else falls to `default`, which completes nothing. That leaves exactly six argument positions the
+shell could answer for and does not: `/help <command>`, `/edit [id]`, `/list <kind>|<id>`,
+`/save`'s own trailing `[<id> ...]`, `/! <n>`, and `/global <name>`.
+
+`/set`'s own `<name> <value>` is the seventh and belongs to `US-65`, which already has it.
+
+=== The kind vocabularies are two, and offering the wrong one is a defect with precedent
+
+`SnippetKind` carries **two deliberately different spellings** of the same six kinds, and its own
+Javadoc says so: `filterKeyword()` is plural (`imports`, `globals`, `types`, `rules`, `queries`,
+`functions`) and is what `ListCommand` parses through `fromFilterKeyword`; `label()` is singular
+(`import`, `global`, *`type`*, `rule`, `query`, `function`) and is what `DropCommand` parses
+through `fromLabel`. `type` versus `types` is not an inconsistency to tidy — each command's
+vocabulary is its own.
+
+This is why the third scenario above asserts the negative as well as the positive. Offering a
+`/drop` spelling that `/drop` refuses is a defect this project has already shipped once and
+recorded in `US-33`'s own notes; offering `/list` a singular kind would be the same defect in the
+other direction. `completeDropTargets` already gets this right, and its inline comment is the
+worked example to copy.
+
+=== A snippet id is not one set — match each command's own acceptance
+
+`/drop`'s completion offers only ids whose snippet is `SnippetStatus.ACTIVE`, because that is what
+`/drop` acts on. `/edit` resolves through `snippetStore.byId` over the whole store, so a superseded
+snippet is a legitimate `/edit` target and excluding it would hide something the command accepts.
+
+So "offer snippet ids" is not one helper reused four times. Each position offers what its own
+command will accept, and where two agree they may share — but the sharing follows from the
+commands agreeing, never the other way round.
+
+=== `/global` completes from the store, and degrades to nothing when attached
+
+`GlobalCommand.isActiveGlobal` has two authorities: for a session this shell built, its own
+`SnippetStore` — because `C-22` means the engine keeps reporting a global whose declaring resource
+is gone; for an attached session, `engine.globals()`, since no store exists.
+
+**Completion may use only the first.** Calling `engine.globals()` from the completer is a round
+trip against a real connector, which is `US-33`'s "never blocks" scenario failing in exactly the
+way a fake connector will not show you. An attached session therefore offers no global names — the
+same `hasLocalContent()` degradation `completeRuleNames` and `completeAgendaGroupNames` already
+make, and `M18`'s own `T-11` rule.
+
+That is a real reduction, not an oversight: the alternative is a cached snapshot refreshed at
+`/connect` time, which is `Shell.refreshCompletionSnapshot()`'s own shape and is deliberately not
+asked for here.
+
+=== `/save`'s two positions
+
+`/save <path> [<id> ...]` completes a path in the first position only — `dispatchArgumentCompletion`
+guards it with `argsSoFar.indexOf(' ') < 0` today, so everything after the path currently completes
+nothing. The ids go in that second position, and the path guard must keep working: the fourth
+scenario asserts both halves for that reason.
+
+=== What is deliberately left uncompleted
+
+* `/eval <expression>` — an arbitrary expression. Completing types and fields inside it is
+  conceivable and is not asked for; `US-33` already draws that line for `/insert`'s value text.
+* `/connect <address>` — a `host:port` this shell has never seen.
+* `/session`'s own arguments — `SessionAwareCompleter` already owns them (`US-55`).
+* `/open`/`/save`'s path, `/rules`, `/query`, `/drop`, and every type/field position — `US-33`'s,
+  unchanged.

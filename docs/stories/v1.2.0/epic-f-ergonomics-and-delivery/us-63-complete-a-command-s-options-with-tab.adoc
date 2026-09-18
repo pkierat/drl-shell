@@ -1,0 +1,130 @@
+= US-63 Complete a command's options with Tab
+:icons: font
+:source-highlighter: rouge
+
+Epic F: Ergonomics and Delivery | Priority: Should | Release: 1.2.0
+
+
+[quote]
+____
+*As a* rule author, *I want* Tab to offer the options a command accepts, *so that* I do not have
+to remember which commands take `--force`, which take `--wait`, and how each of them is spelled.
+____
+
+[source,gherkin]
+----
+Scenario: Complete an option
+  When I type "/fire --" and press Tab
+  Then "--force", "--wait" and "--agenda-group" are offered
+
+Scenario: Complete a partially typed option
+  When I type "/delete --f" and press Tab
+  Then "--force" is completed
+
+Scenario: A command with no options of its own offers none
+  When I type "/types --" and press Tab
+  Then nothing is offered, rather than every option some other command accepts
+
+Scenario: An option already on the line is not offered again
+  Given I have typed "/insert --force --"
+  When I press Tab
+  Then "--wait" is offered and "--force" is not
+
+Scenario: The session address is offered only where it is accepted
+  When I press Tab after "/facts --"
+  Then "--session" is among the candidates
+  But after "/history --" it is not, because that command is shell-scoped
+
+Scenario: An option the addressed session cannot honour is not offered
+  Given the current session is local
+  When I press Tab after "/facts --"
+  Then "--wait", "--after" and "--before" are not offered
+  And the same Tab against a session attached to a service does offer them
+
+Scenario: Completing an argument is unaffected
+  When I press Tab in a position where a type, a path or a name is expected
+  Then exactly what US-33 already offers there is offered, unchanged
+----
+
+NOTE: *"Completion never blocks, and never mutates the session" is `US-33`'s scenario and is not
+restated here.* It governs this story unchanged, and the sixth scenario above is the one place
+that promise is load-bearing in a new way: deciding whether an option is honourable must read the
+addressed session's *already-known* capability set, never ask the engine. For an attachment that
+set is `declared ∩ possible`, computed once at `/connect` time, so the check is a map lookup — the
+same discipline `M18`'s own `T-11` established when it made type completion read
+`Shell.completionTypesSnapshot()` rather than make a round trip.
+
+== Design notes
+
+Nothing below is built. It is what was established while writing the story, so that whoever
+implements it does not re-derive it.
+
+=== The declaration already exists, and a second one must not be added
+
+`ShellCommand.syntax()` already carries every option every command accepts, in one consistent
+notation, and `ShellCommand`'s own Javadoc already records that `name()` and `syntax()` "are also
+read by Tab completion". Extracting the option names from it was checked against all 26 commands
+while writing this story: a scan for `--<name>` over each `syntax()` string yields exactly the
+right set in every case, including the awkward ones — `/fire [--force] [--wait <duration|forever>]
+[n] | --agenda-group <g>` yields the three it should, and `/query <name>(<args>) |
+[--wrap|--vertical] <patterns>` yields two rather than being confused by the alternation.
+
+That matters because the obvious alternative — a new `Set<String> options()` on `ShellCommand` —
+is the defect shape this project has already named three times over. `scope()`, `requires()` and
+`needsLocalContent()` are each self-declarations *because* a second description of the truth goes
+stale the next time a command is added, and `ScriptRunner`'s own note in `CLAUDE.md` makes the
+identical argument for judging a line structurally. An `options()` declaration alongside a
+`syntax()` string that already states the same thing is two descriptions, not one.
+
+It also keeps faith with `US-33`'s own rejection of an argument-parsing framework, and with
+`ShellCommand`'s deliberate narrowness ("no completion hints, no argument-parsing framework"). A
+command's arguments stay one opaque string; only the *usage line it already publishes for `/help`*
+is read.
+
+=== The one question still open
+
+`syntax()` is a display string, and reading it as data makes a command's help text load-bearing in
+a way it has not been. The risk is not that the scan is hard — it is that a future command's
+`syntax()` could be worded so the scan misses an option, silently, with no failing test.
+
+Whatever is built needs a registry-enumerating test that fails *by name* when a command's options
+and its `syntax()` disagree — the shape `CommandCapabilityDeclarationsTest` already has for
+`requires()`/`needsLocalContent()`. What that test compares against is the open question: the
+honest candidate is every `--<name>` literal a command's own parsing mentions, which is checkable
+without teaching this class an argument grammar. Decide it before writing the extraction, not
+after.
+
+NOTE: *Answered by `M25`'s own `d-guard`* (`docs/tasks/M25/completing-options.adoc`), before any
+code: a table in the test, one row per command, written from the command's *behaviour*, with the
+extraction separately pinned against the two awkward wordings. The candidate this story's own
+paragraph above proposes — "every `--<name>` literal a command's own parsing mentions" — was
+measured and **rejected**: `--force`, `--wait`, `--after=` and `--before=` are each spelled once in
+a shared helper, and the twelve command classes routing through those helpers contain no such
+literal at all, so that table would be empty and would pass while proving nothing. `d-guard` also
+records the residual it cannot cover — a table written *from* `syntax()` agrees with itself — as a
+named limit rather than a discovered one.
+
+=== `--session` belongs to the router, not to any command
+
+It appears in no command's `syntax()`, because `SessionRouter` answers it above `Shell.execute` and
+no command ever sees it. Offering it is therefore `SessionAwareCompleter`'s job, not
+`ShellCompleter`'s — and it must respect `ShellCommand.scope()`, since the router already refuses
+an address on a `SHELL`-scoped command (`/history`, `/!`, `/set`) and naming it a candidate there
+would be offering something the shell is about to reject.
+
+=== Startup options are deliberately not in scope
+
+`--connector-path`, `--classpath`, `--quiet`, `--format`, `--ask`, `--keep-going` and their
+siblings are picocli flags on the shell's own command line. Completing those is the operating
+system shell's job, not this one's; nothing here changes that.
+
+=== What exists today
+
+Nothing offers an option. The two flags that appear in `ShellCompleter`/`SessionAwareCompleter` at
+all are treated as *literals that must already be fully typed* before value completion starts:
+`AGENDA_GROUP_FLAG = "--agenda-group "` and `SESSION_FLAG = "--session "`. `--all` is stripped so
+type completion still works past it. `dispatchArgumentCompletion` is a per-command `switch` with no
+option-enumerating branch.
+
+Completing the *value* after an option is `US-64`; completing `/set`'s own name and value is
+`US-65`.
