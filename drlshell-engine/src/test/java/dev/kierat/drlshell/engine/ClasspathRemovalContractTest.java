@@ -123,18 +123,18 @@ class ClasspathRemovalContractTest {
         }
 
         // The same content, rebuilt from scratch - what a classpath removal has to do, since the
-        // session classloader is append-only within a generation (C-18, D-11).
+        // session classloader is append-only within a generation.
         try (RuleBase rebuilt = new RuleBase()) {
             rebuilt.add("src/main/resources/shell/snippet-1.drl", declarePerson);
             rebuilt.add("src/main/resources/shell/snippet-2.drl", adultRule);
 
             assertThatCode(() -> rebuilt.session().insert(person))
                     .as("the carried-over fact is accepted without complaint - this is the "
-                            + "silence C-3 describes, and why a removal must warn up front")
+                            + "silence described above, and why a removal must warn up front")
                     .doesNotThrowAnyException();
 
             assertThat(rebuilt.session().fireAllRules())
-                    .as("but it matches nothing: the declared type's class was regenerated (C-14), "
+                    .as("but it matches nothing: the declared type's class was regenerated, "
                             + "so the old instance is an instance of a class this rule base has "
                             + "never heard of")
                     .isZero();
@@ -145,7 +145,7 @@ class ClasspathRemovalContractTest {
     }
 
     @Test
-    @DisplayName("C-26: a KieBuilder whose buildAll() reported errors installs no KieModule, so "
+    @DisplayName("A KieBuilder whose buildAll() reported errors installs no KieModule, so "
             + "newKieContainer throws rather than producing an empty container to inspect")
     void aFailedBuildLeavesNoKieModuleToContainerize() {
         org.kie.api.KieServices kieServices = org.kie.api.KieServices.get();

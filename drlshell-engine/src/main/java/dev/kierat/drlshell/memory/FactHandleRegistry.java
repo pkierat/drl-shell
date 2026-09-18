@@ -115,8 +115,8 @@ public final class FactHandleRegistry {
     }
 
     /**
-     * {@code RuleBase.installCarryingAgendaGroup}'s own real swap (C-19) - called once per
-     * genuine generation change, never for the compensating rollback a rejected build's own
+     * {@code RuleBase.installCarryingAgendaGroup}'s own real swap - called once per genuine
+     * generation change, never for the compensating rollback a rejected build's own
      * recovery remap performs (nothing changed there from the author's point of view). Called
      * <em>before</em> {@link #remapAfterEngineReplacement} for the same swap, so a remapped id is
      * tagged with the generation it now belongs to and an orphaned one keeps the generation it

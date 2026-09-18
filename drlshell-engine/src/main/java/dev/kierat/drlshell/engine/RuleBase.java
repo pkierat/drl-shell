@@ -190,7 +190,7 @@ public final class RuleBase implements AutoCloseable {
      * but it would run N builds and would make that order a contract nothing else depends on.
      *
      * <p><b>A failed replay throws, and that is the engine's own doing rather than a choice made
-     * here</b> ({@code C-26}): a {@code KieBuilder} whose {@code buildAll()} reported errors
+     * here:</b> a {@code KieBuilder} whose {@code buildAll()} reported errors
      * installs no {@code KieModule} at all, so the very next line - {@code newKieContainer} -
      * throws {@code RuntimeException("Cannot find KieModule: ...")}. There is no empty container
      * to inspect and no second error channel to read. The classloader opened above is closed on
@@ -528,10 +528,9 @@ public final class RuleBase implements AutoCloseable {
 
     /**
      * A brand new rule base carrying {@code entries} on its session classpath and every resource
-     * {@code source} currently holds - the primitive {@code /classpath remove} (US-52) needs,
-     * because {@link SessionClassLoader} is append-only within a generation ({@code C-18},
-     * {@code D-11}) and a removal is therefore a <em>generation replacement</em> rather than a
-     * subtraction.
+     * {@code source} currently holds - the primitive {@code /classpath remove} needs, because
+     * {@link SessionClassLoader} is append-only within a generation and a removal is therefore a
+     * <em>generation replacement</em> rather than a subtraction.
      *
      * <p><b>Resources are replayed by their own paths, and no snippet is re-recorded.</b> Each
      * path carries the snippet id that wrote it ({@code ResourceNamer}), so an id the author has
@@ -548,8 +547,8 @@ public final class RuleBase implements AutoCloseable {
      * never mutated and never closed.
      *
      * <p>What this deliberately does not carry over: the live session's facts (a rebuild
-     * regenerates every declared type's class, {@code C-14}, so a carried-over fact matches
-     * nothing and the engine says nothing about it, {@code C-3}), any global's assigned value
+     * regenerates every declared type's class, so a carried-over fact matches nothing and the
+     * engine says nothing about it), any global's assigned value
      * (set through {@code KieSession.setGlobal}, which is session state rather than a
      * definition), and any pending activation. All three are costs the caller reports, not
      * losses it can prevent.
@@ -558,7 +557,7 @@ public final class RuleBase implements AutoCloseable {
         try {
             return Optional.of(new RuleBase(entries, source.currentContent));
         } catch (RuntimeException | LinkageError e) {
-            // C-26: a build that failed leaves no KieModule to build a container over, so the
+            // A build that failed leaves no KieModule to build a container over, so the
             // engine's own throw is the whole of the failure signal - there is no Results to
             // read here and no half-built rule base to close. Logged rather than swallowed
             // silently: the caller proved this classpath harmless first, so reaching this at

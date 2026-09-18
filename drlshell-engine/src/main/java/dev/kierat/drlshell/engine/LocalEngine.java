@@ -37,42 +37,25 @@ import dev.kierat.drlshell.spi.RuleDescriptor;
 import dev.kierat.drlshell.spi.TypeDescriptor;
 
 /**
- * {@link Engine}, wrapping today's {@link RuleBase} and the {@code KieSession} it holds - the
- * local engine becoming an implementation of its own SPI, per {@code Q-4}.
+ * {@link Engine}, wrapping today's {@link RuleBase} and the {@code KieSession} it holds.
  *
  * <p>Takes {@link FactCodec}, {@link FactHandleRegistry} and {@link RuleBaseInspector} from its
- * caller rather than building its own (T-8 of the M16 plan corrects T-4's own original choice
- * here): {@code Shell} holds exactly one of each, {@code final} and never replaced, and both its
- * own un-flipped logic (declare-redefinition retraction, {@code /reset}) and several commands
- * this plan never flips (TypesCommand, QueryCommand, EvalCommand, ClasspathCommand, RulesCommand)
- * read them directly. A second, independent set inside this class would fork the {@code $N} id
- * space the moment a flipped command inserted a fact through it - {@code Shell}'s own retraction
- * sweep would never see it, and vice versa. {@code RuleBase} is the one collaborator that
- * genuinely is replaced in place over a session's lifetime ({@code /reset}, {@code /classpath
- * remove}'s generation replacement), so it alone is taken as a {@code Supplier} - the identical
- * "never capture the value itself" discipline every other {@code RuleBase}-dependent collaborator
- * in this codebase already follows.
+ * caller rather than building its own: {@code Shell} holds exactly one of each, and several
+ * commands read them directly, so a second, independent set inside this class would fork the
+ * {@code $N} id space the moment a fact was inserted through it. {@code RuleBase} is the one
+ * collaborator that is genuinely replaced in place over a session's lifetime, so it alone is
+ * taken as a {@code Supplier} rather than captured directly.
  *
- * <p><b>Two deliberate simplifications, both because the primitives they affect have no caller
- * anywhere in the M16 plan</b> - not a correctness gap the plan's own acceptance suite could
- * catch, since nothing exercises either path yet:
+ * <p>Two deliberate simplifications, both because the primitives they affect have no caller yet:
  *
  * <ul>
- * <li>{@link #install}/{@link #remove} give every resource an empty preamble ({@link
- * PreambleBuilder#build} with no active imports or globals) rather than {@code Shell}'s own
- * {@code declarePreamble}/{@code rulePreamble}, which thread {@code SnippetStore}'s bookkeeping
- * of what is currently active - bookkeeping this class deliberately has no access to (it lives in
- * {@code definitions}, which the module layout Epic G obliges places in {@code cli}, not
- * {@code engine}). A resource that needs an import or a global therefore does not compile through
- * this path today. Diagnostics are also not yet offset with {@code C-4}'s full precision or given
- * {@code US-53}'s caret - {@link #toBuildFailure} subtracts the preamble's own line count and
- * nothing more. T-7 is where "{@code C-4}'s preamble-offset arithmetic becomes the adapter's own
- * business" for real.
- * <li>{@link #runQuery} runs a named query exactly as {@code Q-3} describes -
- * {@code session.getQueryResults(name, args)}, genuinely read-only - but does not support
- * {@code QueryRunner}'s {@code ?out}/{@code _} output-hole syntax, which needs the query's own
- * verbatim source to resolve every LHS-bound identifier and this class does not keep one around
- * for that purpose ({@link #sourceOf} caches it only for recall, not for parsing).
+ * <li>{@link #install}/{@link #remove} give every resource an empty preamble rather than
+ * {@code Shell}'s own, which threads bookkeeping of what is currently active - bookkeeping this
+ * class deliberately has no access to. A resource that needs an import or a global therefore does
+ * not compile through this path today, and diagnostics are not yet offset with full precision.
+ * <li>{@link #runQuery} runs a named query directly against the session, genuinely read-only, but
+ * does not support the output-hole syntax that needs the query's own verbatim source to resolve
+ * every LHS-bound identifier.
  * </ul>
  */
 public final class LocalEngine implements Engine {
@@ -91,17 +74,14 @@ public final class LocalEngine implements Engine {
         this.ruleBaseInspector = ruleBaseInspector;
     }
 
-    /** The live {@code RuleBase}, resolved afresh at every use - see the class Javadoc. */
     private RuleBase ruleBase() {
         return ruleBaseSupplier.get();
     }
 
     /**
-     * Everything except {@link Primitive#AWAIT} - {@code M24}'s {@code d-local}: "watch the local
-     * engine" is meaningless when the author is the one driving it, so this is the one primitive
-     * a local session declines honestly rather than answering {@code true} the way it answers for
-     * everything else. {@code /watch}/{@code --after} are gated by this alone; nothing else here
-     * special-cases "local".
+     * Everything except {@link Primitive#AWAIT}: watching the local engine is meaningless when
+     * the author is the one driving it, so this is the one primitive a local session declines
+     * honestly rather than answering {@code true} the way it answers for everything else.
      */
     @Override
     public boolean supports(Primitive primitive) {
@@ -138,11 +118,6 @@ public final class LocalEngine implements Engine {
 
     @Override
     public Optional<FactSnapshot> fact(FactRef ref) {
-        // T-10: a reference minted under a generation this engine no longer holds is reported
-        // stale, never as an ordinary "not found" - C-21 locally, "the server restarted"
-        // remotely, the same failure shape (d-stale). Checked before the registry lookup: an id
-        // this generation happens to reuse (C-19's own orphaned-handle case) must never be read
-        // as though it addressed the caller's own, older fact.
         requireCurrentGeneration(ref);
         return factHandleRegistry.resolve("$" + ref.id())
                 .flatMap(handle -> snapshotOf(ref.id(), handle));
@@ -234,9 +209,6 @@ public final class LocalEngine implements Engine {
 
     @Override
     public List<PendingActivation> pendingActivations() {
-        // Propagation is lazy (C-10): a fact inserted against an already-existing rule creates
-        // no match until something forces network evaluation. A bound of zero forces it without
-        // firing a consequence, so this never mutates what it only inspects.
         ruleBase().session().fireAllRules(0);
         return ruleBase().pendingActivations().stream()
                 .map(match -> new PendingActivation(match.getRule().getName(), match.getSalience(),
@@ -269,11 +241,6 @@ public final class LocalEngine implements Engine {
                     + current.getClass().getSimpleName() + ", got " + updated.getClass().getSimpleName()
                     + ") - use /delete then /insert instead");
         }
-        // A no-op never notifies the engine - the same guard this primitive's one caller
-        // (UpdateCommand) applied itself before the SPI existed, moved here because it needs
-        // the live current object fieldsEqual compares, which never crosses this boundary.
-        // Declining (empty) is what a caller not checking supports() first already expects for
-        // this primitive, and "nothing to do" is exactly that, not a genuine result to report.
         if (factCodec.fieldsEqual(current, updated)) {
             return Optional.empty();
         }
@@ -332,10 +299,8 @@ public final class LocalEngine implements Engine {
     public Optional<FireReport> fireAgendaGroup(String group) {
         boolean groupDeclared = ruleBaseInspector.rules().stream()
                 .anyMatch(rule -> group.equals(rule.agendaGroup()));
-        // Two different authorities: the inspector answers what the rule base declares, while
-        // the session's agenda answers what it actually created. They agree in the ordinary case
-        // and have been driven apart by a defect once, so this is checked directly rather than
-        // trusted to follow from the declaration alone.
+        // Checked directly against the session's agenda rather than trusted to follow from the
+        // declaration alone - the two have been observed to disagree.
         AgendaGroup agendaGroup = groupDeclared ? ruleBase().session().getAgenda().getAgendaGroup(group) : null;
         if (!groupDeclared || agendaGroup == null) {
             return Optional.empty();
@@ -344,13 +309,6 @@ public final class LocalEngine implements Engine {
         return Optional.of(fireGroupOnly(group));
     }
 
-    /**
-     * Fires one activation at a time, gated each iteration on whether a match belonging to
-     * {@code group} is still pending, and stops the instant one is not - draining exactly
-     * {@code group} without touching whatever the focus stack holds underneath it once it
-     * empties. {@code limitReached} is always false: this loop is bounded only by the group
-     * emptying, never by a count, so there is never a suppressed remainder to disclose.
-     */
     private FireReport fireGroupOnly(String group) {
         int totalFired = 0;
         List<FireReport.RuleFiring> byRule = new ArrayList<>();
@@ -362,10 +320,6 @@ public final class LocalEngine implements Engine {
             switch (step) {
                 case AgendaInspector.FireResult.Completed(var total, var stepByRule, var ignored, var output) -> {
                     if (total == 0) {
-                        // Safety net against an infinite loop, not a reachable path in
-                        // practice: the check above already found a pending match in the
-                        // group, and the group is on top of the focus stack, so the next
-                        // single fire must draw from it.
                         return new FireReport.Completed(totalFired, byRule, false, finish(consequenceOutput));
                     }
                     totalFired += total;
@@ -385,12 +339,6 @@ public final class LocalEngine implements Engine {
         return new FireReport.Completed(totalFired, byRule, false, finish(consequenceOutput));
     }
 
-    /**
-     * Whether a match is still pending for a rule declaring {@code group}. The zero-bound fire
-     * forces the engine's lazy propagation first, the same precaution {@link #pendingActivations}
-     * takes: a match against an already-existing rule, not only a newly installed one, is
-     * otherwise invisible until something forces network evaluation.
-     */
     private boolean anyPendingActivationInGroup(String group) {
         ruleBase().session().fireAllRules(0);
         return ruleBase().pendingActivations().stream()
@@ -401,10 +349,6 @@ public final class LocalEngine implements Engine {
         return ruleBaseInspector.rule(ruleName).map(RuleBaseInspector.RuleAttributes::agendaGroup).orElse(null);
     }
 
-    /**
-     * Merges one step's firings into the running total by rule name, keeping the first firing's
-     * position and accumulating the count - the same rule {@link AgendaInspector#fire} follows.
-     */
     private static void mergeInto(List<FireReport.RuleFiring> accumulated, List<FireReport.RuleFiring> step) {
         for (FireReport.RuleFiring firing : step) {
             int index = indexOfRule(accumulated, firing.ruleName());
@@ -455,11 +399,6 @@ public final class LocalEngine implements Engine {
             case RuleBase.BuildResult.Success(var remapped) -> {
                 installed.put(snippetId, new InstalledResource(path, source));
                 if (!remapped.isEmpty()) {
-                    // Bump before remapping (T-10): a remapped id is tagged with the generation
-                    // it survives into; an orphaned one (already retracted before this swap)
-                    // keeps the generation it already had, which is what makes it read as
-                    // stale - never the reverse order, which would tag orphaned ids with the
-                    // new generation too and hide the mismatch this whole mechanism exists for.
                     factHandleRegistry.bumpGeneration();
                     factHandleRegistry.remapAfterEngineReplacement(remapped);
                 }
@@ -482,11 +421,6 @@ public final class LocalEngine implements Engine {
         return switch (result) {
             case RuleBase.BuildResult.Success(var remapped) -> {
                 installed.remove(snippetId);
-                // T-10: removing a resource can trigger the identical C-19 live-session swap
-                // installing one can (an agenda-group rule's own removal, say) - bumped here on
-                // the same condition install()'s own Success branch already uses, which this
-                // call site had never done before this milestone, silently leaving an orphaned
-                // handle from a /drop-triggered swap unmarked as stale.
                 if (!remapped.isEmpty()) {
                     factHandleRegistry.bumpGeneration();
                 }
@@ -519,6 +453,5 @@ public final class LocalEngine implements Engine {
         return Optional.of(factCodec.renderAny(value));
     }
 
-    /** What {@link #install} needs to recall about one snippet: where it lives, and its own text. */
     private record InstalledResource(String path, String source) {}
 }

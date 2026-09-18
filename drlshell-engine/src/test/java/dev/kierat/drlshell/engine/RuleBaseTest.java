@@ -1358,7 +1358,7 @@ class RuleBaseTest {
             try (RuleBase rebuilt = RuleBase.rebuiltOn(ruleBase, List.of(keep)).orElseThrow()) {
                 assertThat(rebuilt.classLoader().entries()).containsExactly(keep.toString());
                 assertThat(ruleBase.classLoader().entries())
-                        .as("C-18: the live loader cannot give an entry back, and nothing here asks it to")
+                        .as("the live loader cannot give an entry back, and nothing here asks it to")
                         .containsExactly(keep.toString(), drop.toString());
             }
         }

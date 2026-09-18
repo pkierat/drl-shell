@@ -98,7 +98,7 @@ class SessionClassLoaderTest {
             }
 
             assertThat(loader.entries())
-                    .as("a candidate is a question, never a mutation - C-18 means the live "
+                    .as("a candidate is a question, never a mutation - the live "
                             + "loader cannot give an entry back, so nothing here tries")
                     .hasSize(3);
         }

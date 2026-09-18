@@ -104,12 +104,12 @@ public final class SessionClassLoader extends URLClassLoader {
     /**
      * A throwaway classloader carrying everything this one carries <em>except</em>
      * {@code entry}, over the same parent - the mirror of {@link #withCandidate}, and what
-     * {@code /classpath remove} (US-52) builds so a narrower classpath can be proved harmless
-     * before anything live is replaced.
+     * {@code /classpath remove} builds so a narrower classpath can be proved harmless before
+     * anything live is replaced.
      *
      * <p><b>This is a question, never a withdrawal.</b> An entry appended to a live loader
-     * cannot be taken out of it ({@code C-18}), which is why a removal is a rule-base
-     * <em>generation replacement</em> rather than a subtraction: the candidate this returns
+     * cannot be taken out of it, which is why a removal is a rule-base <em>generation
+     * replacement</em> rather than a subtraction: the candidate this returns
      * describes the classpath the next generation would have, and this loader is left exactly
      * as it was either way. Never appended to, never handed to a {@code KieContainer}, and
      * closed by its caller.
