@@ -1,8 +1,11 @@
 package dev.kierat.drlshell;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -13,6 +16,7 @@ import org.jline.reader.LineReader;
 import org.jline.reader.ParsedLine;
 import org.jline.reader.impl.DefaultParser;
 
+import dev.kierat.drlshell.command.CommandOptions;
 import dev.kierat.drlshell.command.ShellCommand;
 import dev.kierat.drlshell.definitions.SnippetKind;
 import dev.kierat.drlshell.definitions.SnippetStatus;
@@ -159,6 +163,10 @@ public final class ShellCompleter implements Completer {
 
     private void dispatchArgumentCompletion(LineReader reader, String commandName, String argsSoFar,
             List<Candidate> candidates) {
+        if (isTypingAnOption(argsSoFar)) {
+            completeOptionName(commandName, argsSoFar, candidates);
+            return;
+        }
         switch (commandName) {
             case "open" -> completePath(reader, argsSoFar, candidates);
             case "save" -> {
@@ -194,6 +202,43 @@ public final class ShellCompleter implements Completer {
                     completeValueSlot(lastTopLevelSegment(patternSlotOf(argsSoFar)), candidates);
             case "fire" -> completeAgendaGroupNames(argsSoFar, candidates);
             default -> { /* no completion source for this command */ }
+        }
+    }
+
+    // ----------------------------------------------------------------------------------- options
+
+    /**
+     * {@code M25 d-before}: an option position is recognized by the token being typed starting
+     * with {@code -}, for every command alike - ahead of, and never as an arm inside, the
+     * per-command switch above. This is what makes option completion reach a command added
+     * tomorrow with no change here.
+     */
+    private static boolean isTypingAnOption(String argsSoFar) {
+        int lastSpace = argsSoFar.lastIndexOf(' ');
+        String typedSoFar = lastSpace < 0 ? argsSoFar : argsSoFar.substring(lastSpace + 1);
+        return typedSoFar.startsWith("-");
+    }
+
+    /**
+     * {@code US-63}: every option {@code commandName} accepts ({@link CommandOptions#of}),
+     * matching what has already been typed and not already present earlier on the line. A
+     * command this registry does not recognize offers nothing, the same "degrade, never throw"
+     * discipline every other arm here follows.
+     */
+    private void completeOptionName(String commandName, String argsSoFar, List<Candidate> candidates) {
+        Optional<ShellCommand> command = shell.commandRegistry().find(commandName);
+        if (command.isEmpty()) {
+            return;
+        }
+        int lastSpace = argsSoFar.lastIndexOf(' ');
+        String typedSoFar = lastSpace < 0 ? argsSoFar : argsSoFar.substring(lastSpace + 1);
+        Set<String> alreadyPresent = lastSpace < 0
+                ? Set.of()
+                : new LinkedHashSet<>(Arrays.asList(argsSoFar.substring(0, lastSpace).split("\\s+")));
+        for (String option : CommandOptions.of(command.get())) {
+            if (option.startsWith(typedSoFar) && !alreadyPresent.contains(option)) {
+                candidates.add(new Candidate(option));
+            }
         }
     }
 

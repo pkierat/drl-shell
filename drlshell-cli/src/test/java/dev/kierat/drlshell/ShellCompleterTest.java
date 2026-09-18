@@ -171,6 +171,48 @@ class ShellCompleterTest {
     }
 
     @Test
+    @DisplayName("US-63: '/fire --' offers every option /fire declares")
+    void fireDashDashOffersAllThreeOptions() {
+        List<String> values = complete("/fire --").stream().map(Candidate::value).toList();
+
+        assertThat(values).containsExactlyInAnyOrder("--force", "--wait", "--agenda-group");
+    }
+
+    @Test
+    @DisplayName("US-63: '/delete --f' completes to '--force'")
+    void deleteDashFCompletesToForce() {
+        List<String> values = complete("/delete --f").stream().map(Candidate::value).toList();
+
+        assertThat(values).containsExactly("--force");
+    }
+
+    @Test
+    @DisplayName("US-63: a command with no options of its own offers none")
+    void typesDashDashOffersNothing() {
+        assertThat(complete("/types --")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("US-63: an option already on the line is not offered again")
+    void anOptionAlreadyOnTheLineIsNotOfferedAgain() {
+        List<String> values = complete("/insert --force --").stream().map(Candidate::value).toList();
+
+        assertThat(values).containsExactly("--wait");
+    }
+
+    @Test
+    @DisplayName("US-63 seventh scenario: option completion does not disturb argument completion")
+    void completingAnArgumentIsUnaffected() {
+        shell.execute("declare Person\n    name : String\n    age : int\nend");
+        shell.execute("/insert Person(name = \"Ann\", age = 30)");
+
+        assertThat(complete("/insert Pers").stream().map(Candidate::value)).contains("Person");
+        assertThat(complete("/insert Person(na").stream().map(Candidate::value)).contains("name = ");
+        assertThat(complete("/drop ").stream().map(Candidate::value)).contains("type Person");
+        assertThat(complete("/frobnicate some")).isEmpty();
+    }
+
+    @Test
     @DisplayName("a leading --all flag is not part of the pattern either")
     void deleteAllOffersTypeNamesAfterTheFlag() {
         shell.execute("declare Person\n    name : String\n    age : int\nend");
