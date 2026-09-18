@@ -231,7 +231,7 @@ class AttachedMutationTest {
 
     @Test
     @DisplayName("Y1: a pattern this shell cannot filter is reported as such, and changes "
-            + "nothing (P-6)")
+            + "nothing")
     void anUnfilterablePatternChangesNothing() {
         try (Attached attached = attachedWith("Ann")) {
             Outcome result = attached.run("/delete Person(name == \"Ann\") and Order()");

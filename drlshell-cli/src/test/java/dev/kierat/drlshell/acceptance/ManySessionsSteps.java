@@ -239,7 +239,7 @@ public class ManySessionsSteps {
 
     /**
      * Addressed in first position, never appended - {@code /delete $1 --session #2} is not an
-     * address at all ({@code D-2}), which is why this cannot reuse the {@code "I ask for {string}
+     * address at all, which is why this cannot reuse the {@code "I ask for {string}
      * addressed at"} step above.
      */
     @When("I delete {string} addressed at the other session")

@@ -30,7 +30,7 @@ public class ConfirmAMutationSteps {
         this.fixture = fixture;
     }
 
-    /** A minimal, mutable, in-memory attached engine - {@code Q-14}'s own fixture reused for facts. */
+    /** A minimal, mutable, in-memory attached engine - reused from another fixture for facts. */
     private static final class MutableEngine implements Engine {
         private final Map<Integer, FactSnapshot> facts = new LinkedHashMap<>();
         private final boolean readOnly;

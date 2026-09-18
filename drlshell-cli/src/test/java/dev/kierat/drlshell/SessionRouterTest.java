@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 /**
  * {@code T-4}: {@code --session} address parsing, isolated from the fixture-level scenarios in
  * {@code features/many-sessions.feature} - position-only detection is an implementation-level
- * guarantee ({@code D-2}), better proved directly against {@link SessionRouter} than through a
+ * guarantee, better proved directly against {@link SessionRouter} than through a
  * full Cucumber scenario.
  */
 class SessionRouterTest {
@@ -22,7 +22,7 @@ class SessionRouterTest {
 
     @Test
     @DisplayName("--session only in first position is recognized - elsewhere in the argument "
-            + "text it is ordinary value text, D-2's own \"an address is not an argument\"")
+            + "text it is ordinary value text, an address is not an argument")
     void addressIsRecognizedOnlyInFirstPosition() {
         try (SessionRouter router = newRouter()) {
             Optional<Outcome> result = router.execute("/insert java.util.List.of(\"--session\")");

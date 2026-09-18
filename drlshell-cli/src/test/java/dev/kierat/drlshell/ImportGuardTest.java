@@ -19,13 +19,13 @@ import org.junit.jupiter.api.Test;
  * task, and now enforced structurally as well: {@code drlshell-cli}'s own dependency on
  * {@code drlshell-spi} carries no such package to import in the first place.
  *
- * <p>Before the module split (D-25 in {@code docs/solution-design.adoc}) this test was a
+ * <p>Before the module split (see {@code docs/solution-design.adoc}) this test was a
  * ratchet scanning the whole single-module tree, with an {@code engine/}/{@code memory/}
  * carve-out and an explicit, shrinking allow-list - the mechanism T-1 through T-9 used to track
  * the extraction's own progress. Both are gone now: {@code engine/} and {@code memory/} are a
  * different module entirely, not a subdirectory this one can see, and the allow-list emptied out
  * in T-9's own commit. What is left is a plain regression guard - this module compiles against
- * {@code drlshell-engine} for the reasons {@code docs/solution-design.adoc} (D-25) records,
+ * {@code drlshell-engine} for the reasons {@code docs/solution-design.adoc} records,
  * but none of that need ever mean naming a {@code kie-api}/{@code drools} type directly here
  * again.
  */

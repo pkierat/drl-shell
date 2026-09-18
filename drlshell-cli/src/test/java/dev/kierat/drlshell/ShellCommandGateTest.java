@@ -17,7 +17,7 @@ import dev.kierat.drlshell.spi.Primitive;
 /**
  * {@code T-3} of {@code docs/tasks/M18/us-42-us-43.adoc}: the {@code d-requires} gate refuses a
  * command whose declarations {@code CommandAvailability} finds unsatisfied <em>above</em> {@link
- * ShellCommand#execute} - it never runs, so {@code P-6} holds by construction rather than by the
+ * ShellCommand#execute} - it never runs, so nothing half-changes, by construction rather than by the
  * command's own discipline. Driven through {@link Shell}'s own test seam against a fake {@link
  * Engine} that declines everything, since no real {@code Connector} exists before {@code T-6}.
  */

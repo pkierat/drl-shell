@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** {@code D-4}: rendered {@code #N}, ordered by value, minted from 1. */
+/** Rendered {@code #N}, ordered by value, minted from 1. */
 class SessionIdTest {
 
     @Test

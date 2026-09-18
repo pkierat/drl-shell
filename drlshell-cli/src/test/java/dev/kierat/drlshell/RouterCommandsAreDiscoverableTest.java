@@ -11,7 +11,7 @@ import dev.kierat.drlshell.command.ShellCommand;
 
 /**
  * {@code US-58}: {@code /session} and {@code /connect} are answered above {@code Shell.execute}
- * by {@code SessionRouter}, and that is not going to change ({@code D-1}, {@code D-7}) - but
+ * by {@code SessionRouter}, and that is not going to change - but
  * being answered there is no reason to be invisible to {@code /help}, to {@code /help <name>}, or
  * to the spelling correction every other command gets.
  */

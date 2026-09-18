@@ -392,7 +392,7 @@ class FactHandleRegistryTest {
 
     @Test
     @DisplayName("T-10 (M18): a remapped id is tagged with the generation it survives into - "
-            + "C-19's own live swap, with bumpGeneration called first the way LocalEngine.install "
+            + "the live swap, with bumpGeneration called first the way LocalEngine.install "
             + "always calls it, before remapAfterEngineReplacement")
     void aRemappedIdIsTaggedWithTheNewGeneration() {
         try (Shell otherShell = new Shell()) {
@@ -409,7 +409,7 @@ class FactHandleRegistryTest {
     }
 
     @Test
-    @DisplayName("T-10 (M18), C-21's own discarded-session case: an orphaned id - already "
+    @DisplayName("T-10 (M18), the discarded-session case: an orphaned id - already "
             + "retracted before a live swap - keeps its old generation, which is what lets a "
             + "later lookup see it no longer matches and report it stale rather than as an "
             + "ordinary retracted fact")

@@ -379,7 +379,7 @@ class InteractiveDriverTest {
     }
 
     @Nested
-    @DisplayName("promptFor(Shell, Optional<String>) - Q-19's D-5, the target-naming prompt")
+    @DisplayName("promptFor(Shell, Optional<String>) - the target-naming prompt")
     class SessionNamingPrompt {
 
         @Test
@@ -437,7 +437,7 @@ class InteractiveDriverTest {
                 assertThat(registry.size()).isEqualTo(2);
                 assertThat(registry.resolve("api")).isPresent();
                 assertThat(registry.current())
-                        .as("creating a session never moves the target - Q-19's D-1")
+                        .as("creating a session never moves the target")
                         .isEqualTo(new SessionId(1));
             }
         }
@@ -465,7 +465,7 @@ class InteractiveDriverTest {
 
         @Test
         @DisplayName("the prompt names the target once a second session is live, and stops naming "
-                + "it again when only one is left - Q-19's D-5, through the driver's own prompt()")
+                + "it again when only one is left, through the driver's own prompt()")
         void thePromptNamesTheTargetOnlyWhileThereIsAChoice() throws Exception {
             try (SessionRegistry registry = new SessionRegistry(() -> SessionRouter.SUBCOMMAND_NAMES);
                     Terminal terminal = TerminalBuilder.builder()

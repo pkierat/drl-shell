@@ -10,7 +10,7 @@ import dev.kierat.drlshell.spi.FactRef;
 import dev.kierat.drlshell.spi.FactSnapshot;
 
 /**
- * {@code T-5} of {@code docs/tasks/M18/us-42-us-43.adoc}: the shell-owned filter {@code Q-3}
+ * {@code T-5} of {@code docs/tasks/M18/us-42-us-43.adoc}: the shell-owned filter
  * obliges for {@code /facts <pattern>} against a session with no local rule base - one type,
  * {@code AND}-only field constraints, six operators, this shell's own coercion.
  */

@@ -5495,7 +5495,7 @@ class ShellTest {
 
         @Test
         @DisplayName("a refusal touches nothing: the entry, every snippet id and its text, every "
-                + "fact handle and working memory are all exactly what they were (P-6)")
+                + "fact handle and working memory are all exactly what they were")
         void aRefusalTouchesNothing() {
             Path classes = CompiledClasses.intoDirectory(tempDir, "com.acme.Order", """
                     package com.acme;
@@ -5521,7 +5521,7 @@ class ShellTest {
 
             assertThat(outcome).isInstanceOfSatisfying(Outcome.ClasspathRemovalRefused.class,
                     refused -> assertThat(refused.broken())
-                            .as("the compiler's refusal is the dependency check (D-20)")
+                            .as("the compiler's refusal is the dependency check")
                             .isNotEmpty());
             assertThat(shell.classpathEntries()).contains(classes.toAbsolutePath().normalize().toString());
             assertThat(shell.snippetStore().all().stream()
@@ -5556,7 +5556,7 @@ class ShellTest {
 
         @Test
         @DisplayName("a completed removal keeps every snippet id and its verbatim text, and "
-                + "restarts fact ids at $1 because the session was discarded (C-21)")
+                + "restarts fact ids at $1 because the session was discarded")
         void aCompletedRemovalKeepsIdsAndRestartsFactHandles() throws Exception {
             Path unused = Files.createDirectory(tempDir.resolve("unused"));
             shell.execute("/classpath add " + unused);
@@ -5572,7 +5572,7 @@ class ShellTest {
             assertThat(outcome).isInstanceOfSatisfying(Outcome.ClasspathRemoved.class, removed -> {
                 assertThat(removed.retracted()).hasSize(1);
                 assertThat(removed.retracted().getFirst().fields())
-                        .as("read while the old rule base was still standing (C-16)")
+                        .as("read while the old rule base was still standing")
                         .isNotEmpty();
             });
             assertThat(shell.classpathEntries()).isEmpty();

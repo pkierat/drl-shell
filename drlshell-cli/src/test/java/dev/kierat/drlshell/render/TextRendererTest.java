@@ -2045,7 +2045,7 @@ class TextRendererTest {
         }
 
         @Test
-        @DisplayName("P-8: a source line far wider than the table width is never truncated, so a "
+        @DisplayName("a source line far wider than the table width is never truncated, so a "
                 + "caret cannot drift away from the character it points at")
         void aLongSourceLineIsNeverTruncated() {
             String longLine = "when Persn(name == \"" + "x".repeat(200) + "\")";

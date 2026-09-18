@@ -19,7 +19,7 @@ import dev.kierat.drlshell.spi.Primitive;
  * {@code US-56}'s {@code T-5}: {@code /update} routes its mutation through {@code
  * ConfirmationGate} exactly as {@code /delete} does - an attached session asks under the default
  * policy, a local one does not, {@code --force} skips the question, and answering "no" leaves the
- * session exactly as it was ({@code P-6}).
+ * session exactly as it was.
  */
 class UpdateConfirmationTest {
 
@@ -104,7 +104,7 @@ class UpdateConfirmationTest {
             Outcome outcome = shell.execute("no").orElseThrow();
 
             assertThat(outcome).isInstanceOf(Outcome.NoOp.class);
-            assertThat(engine.nameOf(id)).as("P-6: a refused confirmation leaves the session untouched")
+            assertThat(engine.nameOf(id)).as("a refused confirmation leaves the session untouched")
                     .isEqualTo("\"Ann\"");
         }
     }

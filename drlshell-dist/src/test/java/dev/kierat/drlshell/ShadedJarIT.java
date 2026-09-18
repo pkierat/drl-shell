@@ -537,7 +537,7 @@ class ShadedJarIT {
 
     @Test
     @DisplayName("--connector-path discovers a Connector implementation through a child classloader and "
-            + "reports it, without attaching (T-6, M18) - Q-12's own decision that the shaded jar keeps "
+            + "reports it, without attaching (T-6, M18) - the shaded jar keeps "
             + "its java -jar launch")
     void connectorDiscoversAndReportsWithoutAttaching() throws Exception {
         Path classes = CompiledClasses.intoDirectory(tempDir, "connector-classes", List.of(new CompiledClasses.Unit(

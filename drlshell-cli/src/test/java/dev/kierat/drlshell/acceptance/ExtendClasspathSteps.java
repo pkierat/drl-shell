@@ -440,7 +440,7 @@ public class ExtendClasspathSteps {
     /**
      * The one assertion here that reads the classpath directly rather than through
      * {@code /classpath}, and it has to: a confirmation is still pending, and {@code Shell}
-     * resolves a pending question with the <em>next line typed</em> (D-21) - so submitting
+     * resolves a pending question with the <em>next line typed</em> - so submitting
      * anything at all, including a read-only command, would answer the question instead of
      * observing the state while it is open.
      */
@@ -473,7 +473,7 @@ public class ExtendClasspathSteps {
         Outcome.ClasspathRemoved removed = fixture.lastOutcomeOfType(Outcome.ClasspathRemoved.class);
         assertThat(removed.resolvedPath()).isEqualTo(resolvedSecondEntry());
         assertThat(removed.retracted())
-                .as("the facts working memory held could not survive the rebuild (C-14, C-3)")
+                .as("the facts working memory held could not survive the rebuild")
                 .isNotEmpty();
         assertThat(TextRenderer.render(removed, PLAIN).orElseThrow())
                 .contains(resolvedSecondEntry())

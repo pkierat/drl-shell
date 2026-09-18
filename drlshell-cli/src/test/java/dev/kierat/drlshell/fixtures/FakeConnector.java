@@ -6,7 +6,7 @@ import dev.kierat.drlshell.spi.Connector;
 import dev.kierat.drlshell.spi.Engine;
 
 /**
- * {@code Q-14}'s own obligation: this repository ships no concrete connector, only a fake one to
+ * This repository ships no concrete connector, only a fake one to
  * prove the <em>shell</em> behaves correctly against an SPI implementation - nothing here proves
  * anything about a real connector to a real JVM. Configurable per test: which modes it offers,
  * what it attaches to, and whether it refuses outright.

@@ -17,7 +17,7 @@ import dev.kierat.drlshell.spi.Primitive;
 import dev.kierat.drlshell.spi.TypeDescriptor;
 
 /**
- * {@code Q-7}'s guarded call site: a connector built against a stale shape of {@link Engine}
+ * The guarded call site: a connector built against a stale shape of {@link Engine}
  * fails a primitive call with a raw {@link AbstractMethodError} or {@link NoSuchMethodError} -
  * simulated here directly, since provoking the JVM into actually raising either from a real
  * classloader mismatch is not something a unit test can stage - and {@link GuardedEngine} must

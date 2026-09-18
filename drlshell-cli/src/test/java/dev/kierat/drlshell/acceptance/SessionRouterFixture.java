@@ -11,7 +11,7 @@ import dev.kierat.drlshell.spi.Connector;
 /**
  * State shared between step classes for {@code features/many-sessions.feature} - the
  * {@link SessionRouter}-level counterpart to {@link ShellFixture}, since these scenarios need
- * the registry {@link Shell} itself is deliberately never handed ({@code Q-19}'s {@code D-1}).
+ * the registry {@link Shell} itself is deliberately never handed.
  * A fresh {@link SessionRegistry}/{@link SessionRouter} per scenario, same as {@code
  * ShellFixture}'s own fresh {@link Shell}.
  */

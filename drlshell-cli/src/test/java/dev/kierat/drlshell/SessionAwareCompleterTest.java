@@ -21,8 +21,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * {@code T-7}: session-name completion, above {@link ShellCompleter} - {@code Q-19}'s {@code
- * D-9}. Same direct-call technique {@code TabCompletionSteps} uses for {@link ShellCompleter}
+ * {@code T-7}: session-name completion, above {@link ShellCompleter}. Same direct-call
+ * technique {@code TabCompletionSteps} uses for {@link ShellCompleter}
  * itself: a real, streams-backed {@link Terminal}/{@link LineReader} pair {@code
  * org.jline.builtins.Completers.FileNameCompleter} dereferences, never used to read a line.
  */

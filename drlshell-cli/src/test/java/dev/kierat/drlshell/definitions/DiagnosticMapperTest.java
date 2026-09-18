@@ -259,7 +259,7 @@ class DiagnosticMapperTest {
     }
 
     @Test
-    @DisplayName("C-4: the column indexes the author's own line, whatever the preamble's size - "
+    @DisplayName("the column indexes the author's own line, whatever the preamble's size - "
             + "the same identifier, the same answer, at two different offsets")
     void theColumnIndexesTheAuthorsOwnLineWhateverThePreamble() {
         String verbatimSource = "rule \"adult\"\nwhen Persn(age > 18)\nthen end";

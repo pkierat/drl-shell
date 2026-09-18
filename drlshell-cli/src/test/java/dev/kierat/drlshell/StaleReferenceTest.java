@@ -16,7 +16,7 @@ import dev.kierat.drlshell.spi.EngineStaleReferenceException;
  * last scenario: a {@code $N} minted under a generation this engine no longer holds is reported
  * stale, never as an ordinary retracted fact.
  *
- * <p>The local reproduction drives the exact mechanism {@code C-19}'s own live-session swap uses
+ * <p>The local reproduction drives the exact mechanism the live-session swap uses
  * ({@code FactHandleRegistry.bumpGeneration}, exposed already through {@code
  * Shell.factHandleRegistry()}) rather than engineering the precise Drools-level conditions that
  * would trigger a real swap with an orphaned handle - {@code FactHandleRegistryTest}'s own
@@ -32,7 +32,7 @@ class StaleReferenceTest {
             shell.execute("declare Person\n    age : int\nend");
             shell.execute("/insert Person(age = 30)");
 
-            // The C-19 swap itself, simulated at the one seam LocalEngine.install already uses -
+            // The swap itself, simulated at the one seam LocalEngine.install already uses -
             // bump first, so this id's own recorded generation (0) now trails currentGeneration
             // (1), exactly as an orphaned handle's would after a real agenda-group swap.
             shell.factHandleRegistry().bumpGeneration();

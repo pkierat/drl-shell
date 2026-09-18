@@ -14,7 +14,7 @@ import dev.kierat.drlshell.spi.EngineUnavailableException;
 import dev.kierat.drlshell.spi.IncompatibleEngineException;
 
 /**
- * {@code Q-7}'s guarded call site, the {@code Shell.execute} half: a command that lets one of
+ * The guarded call site, the {@code Shell.execute} half: a command that lets one of
  * the three SPI exception types escape uncaught must reach the author as itself, never as
  * {@link Outcome.InternalError}. A fake {@link ShellCommand} that throws directly stands in for
  * "a fake Engine that throws each one" - {@code Shell.execute}'s backstop reacts identically

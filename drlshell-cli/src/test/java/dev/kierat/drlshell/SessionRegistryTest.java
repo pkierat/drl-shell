@@ -39,7 +39,7 @@ class SessionRegistryTest {
 
     @Test
     @DisplayName("close() (AutoCloseable, /exit's own call) releases every live session's rule "
-            + "base, not only the current one - C-21")
+            + "base, not only the current one")
     void closeReleasesEveryLiveSession() {
         SessionRegistry registry = newRegistry();
         SessionId first = registry.current();
