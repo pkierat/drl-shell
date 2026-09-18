@@ -69,7 +69,7 @@ public final class DrlShell implements Callable<Integer> {
     private List<String> classpathOptions = new ArrayList<>();
 
     @Option(names = "--connector-path", paramLabel = "<path>", split = ":",
-            description = "Jars or directories to discover Connector implementations from (Q-12), "
+            description = "Jars or directories to discover Connector implementations from, "
                     + "colon-separated like --classpath - never SessionClassLoader, and nothing is "
                     + "attached by this option alone; use /connect.")
     private Path[] connectorPath = new Path[0];
@@ -80,7 +80,7 @@ public final class DrlShell implements Callable<Integer> {
     private String connectAddress;
 
     @Option(names = "--mode", paramLabel = "<mode>",
-            description = "read-only or read-write, required by --connect (Q-8).")
+            description = "read-only or read-write, required by --connect.")
     private String connectMode;
 
     @Option(names = {"-f", "--file"}, paramLabel = "<script>",
@@ -198,10 +198,10 @@ public final class DrlShell implements Callable<Integer> {
             return 2;
         }
 
-        // T-8: a session is a Shell (Q-19's D-1), so the top-level resource is the registry that
+        // T-8: a session is a Shell, so the top-level resource is the registry that
         // holds every one this run ever creates, local or (from US-42) attached - closing it,
         // once, is what makes /exit (or falling off the end of a script, or EOF) close every
-        // live session, not only the one the process happened to start with (C-21).
+        // live session, not only the one the process happened to start with.
         try (SessionRegistry registry = new SessionRegistry(() -> SessionRouter.SUBCOMMAND_NAMES)) {
             for (Connector connector : discoveredConnectors) {
                 registry.context().registerConnector(connector);
@@ -337,7 +337,7 @@ public final class DrlShell implements Callable<Integer> {
         // The session the shell starts in, held only for the two shell-wide primings below and
         // never past them - unlike InteractiveDriver, which may hold no Shell at all (T-10),
         // this local is done with before the read loop, and so before any /session switch or
-        // close can move or release anything (C-21). Both settings it primes are shell-wide
+        // close can move or release anything. Both settings it primes are shell-wide
         // (T-1), so priming through this one session reaches every session this run creates.
         Shell shell = router.registry().currentShell();
         PrintWriter out = terminal.writer();
@@ -399,7 +399,7 @@ public final class DrlShell implements Callable<Integer> {
      * names for {@code /session}/{@code --session}, and delegates every other case to a
      * {@code ShellCompleter} built fresh around whichever session the line addresses. Reading
      * the registry rather than a captured {@code Shell} is also what keeps completion correct
-     * across a {@code /session} switch or close ({@code C-21}).
+     * across a {@code /session} switch or close.
      *
      * <p>Package-private, and taking every collaborator as a parameter, so a test can assert
      * which completer a real {@code LineReader} was built with - the one part of this wiring no

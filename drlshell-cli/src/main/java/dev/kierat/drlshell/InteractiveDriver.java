@@ -26,7 +26,7 @@ import dev.kierat.drlshell.render.TextRenderer;
  * typed at the prompt exactly as they do in a script. <b>No {@link Shell} is ever held in a
  * field:</b> every read resolves the current session fresh, because {@code /session} moves the
  * target between two iterations of the loop and {@code /session close} releases the rule base of
- * the session it names ({@code C-21}) - a captured reference would go on addressing a closed
+ * the session it names - a captured reference would go on addressing a closed
  * {@code KieSession}. That applies to the prompt, the renderer's own settings supplier, the
  * history mirror and {@link #interrupt()} alike.
  *
@@ -34,7 +34,7 @@ import dev.kierat.drlshell.render.TextRenderer;
  * so - like every other command the router handles itself - it is not recorded in
  * {@code HistoryStore} and therefore not mirrored into JLine's own history either. That is
  * {@code ScriptDriver}'s behaviour too, and changing it would be new behaviour needing its own
- * story ({@code P-1}).
+ * story.
  *
  * <p>The engine's own stdout/stderr never reach this loop raw: {@code RuleBase} already captures
  * them around every build, so whatever this class prints came through the
@@ -99,7 +99,7 @@ final class InteractiveDriver {
         // mid-session reaches the very next line rendered. Both are shell-wide (T-1), so
         // which session currentShell() answers with never changes what they say - it is read
         // through rather than captured for the reason every other collaborator here is: a
-        // captured Shell would outlive a /session close of the session it named (C-21).
+        // captured Shell would outlive a /session close of the session it named.
         this.renderer = format.renderer(() -> new TextRenderer.Options(colorEnabled, quiet,
                 currentShell().tableMaxWidth(), currentShell().stackTraceOnRequest()));
     }
@@ -165,7 +165,7 @@ final class InteractiveDriver {
     }
 
     /**
-     * {@code Q-19}'s {@code D-5}: the name of the session commands are addressed at, present
+     * The name of the session commands are addressed at, present
      * only while more than one is live - an alias if the target has one, its rendered id
      * ({@code #2}) if it does not. A single-session shell names nothing, which is what keeps its
      * prompt byte-identical to {@code 1.1.0}'s.
@@ -181,7 +181,7 @@ final class InteractiveDriver {
     /**
      * Whichever session is current <em>at this moment</em> - never cached in a field. A
      * {@code /session} switch moves it between two iterations of {@link #run()}'s own loop, and
-     * a {@code /session close} releases the rule base of the session it names ({@code C-21}), so
+     * a {@code /session close} releases the rule base of the session it names, so
      * a captured reference would address a closed session's own {@code KieSession}.
      */
     private Shell currentShell() {
@@ -217,7 +217,7 @@ final class InteractiveDriver {
     }
 
     /**
-     * {@code Q-19}'s {@code D-5}: the prompt names the session commands are addressed at, but
+     * The prompt names the session commands are addressed at, but
      * only when more than one is live - {@code sessionLabel} is that name (an alias, or a
      * rendered id when the session has none), empty exactly when a single session means there is
      * no choice to name. {@code drl> } becomes {@code drl(api)> }; the continuation form
@@ -259,8 +259,8 @@ final class InteractiveDriver {
      */
     private @Nullable Outcome executeAndMirrorHistory(String line, History jlineHistory) {
         // Through the router, never straight to a Shell: /session is handled above
-        // Shell.execute entirely (Q-19's D-1), and --session addresses a line at a session
-        // other than the current one. HistoryStore is shell-wide (T-1), so the before/after
+        // Shell.execute entirely, and --session addresses a line at a session
+        // other than the current one. HistoryStore is shell-wide, so the before/after
         // comparison below reads the same store whichever session answered - including a line
         // the router forwarded elsewhere, whose recorded text it has already replaced with what
         // was actually typed, address and all.

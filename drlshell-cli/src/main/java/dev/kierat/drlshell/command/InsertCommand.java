@@ -154,7 +154,7 @@ final class InsertCommand implements ShellCommand {
      * path validates every value before inserting any, so a bad second value inserts nothing.
      * This path cannot - only the engine can judge a value, and only by inserting it - so a
      * refusal after a success leaves the successes in place, and the refusal names them. Silently
-     * keeping them would be the same class of half-done answer {@code P-6} exists to prevent.
+     * keeping them would leave the session half done, which this shell never allows.
      */
     private Outcome insertThroughEngine(List<String> valueTexts) {
         List<Outcome.Inserted> inserted = new ArrayList<>();

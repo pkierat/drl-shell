@@ -73,7 +73,7 @@ final class HistoryCommand implements ShellCommand {
         return text.lines().findFirst().orElse("");
     }
 
-    /** {@code Q-19}'s {@code D-3}: history is shell-wide, not per session. */
+    /** History is shell-wide, not per session. */
     @Override
     public Scope scope() {
         return Scope.SHELL;

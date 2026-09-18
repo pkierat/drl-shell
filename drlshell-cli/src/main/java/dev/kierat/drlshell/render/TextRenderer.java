@@ -68,7 +68,7 @@ public final class TextRenderer {
             // treatment every other failure-shaped outcome gets.
             case Outcome.InternalError error -> Optional.of(internalError(error, options));
             // An error, never suppressed by --quiet - a process boundary failing is exactly as
-            // real as a rejected submission (Q-7, US-42's "a dropped connection is reported,
+            // real as a rejected submission (US-42's "a dropped connection is reported,
             // not swallowed").
             case Outcome.EngineUnavailable unavailable ->
                     Optional.of(asError("the engine could not be reached - " + unavailable.message(), options));
@@ -76,11 +76,11 @@ public final class TextRenderer {
                     "this connector was built for a different version of the shell - " + incompatible.message(),
                     options));
             // An error, never suppressed - a real, bounded wait that still failed, not the
-            // command hanging and not an internal error (Q-10, US-42's eighth scenario).
+            // command hanging and not an internal error (US-42's eighth scenario).
             case Outcome.EngineIdle idle -> Optional.of(asError(
                     "the service is idle - " + idle.message(), options));
-            // An error, never suppressed - C-21 locally, "the server restarted" remotely, the
-            // same failure reported the same way, never as an ordinary retracted fact.
+            // An error, never suppressed - a discarded local session and "the server restarted"
+            // remotely, the same failure reported the same way, never as an ordinary retracted fact.
             case Outcome.StaleReference stale -> Optional.of(asError(stale.message(), options));
             // Not an error (US-43: "unsupported is a first-class answer, not an error") - never
             // suppressed by --quiet all the same, since the command the author typed did not
@@ -179,7 +179,7 @@ public final class TextRenderer {
             // nothing changed, so this belongs on NoOp's path rather than on the never-suppressed
             // one US-50's dropped classpath entry uses - that drop is irreversible, and an
             // abandoned edit costs nothing the author's own editor buffer does not still hold.
-            // The status is what tells this apart from "no changes made" at the prompt (P-7).
+            // The status is what tells this apart from "no changes made" at the prompt.
             case Outcome.EditAbandoned(var exitStatus) -> confirmation(options,
                     asWarning("edit abandoned - the editor exited with status " + exitStatus, options));
             // An error, never suppressed: a pending or recorded snippet's text is preserved,
@@ -254,7 +254,7 @@ public final class TextRenderer {
             // An error, never suppressed - UnknownSetting's own treatment.
             case Outcome.UnknownSession unknown -> Optional.of(asError(unknownSession(unknown), options));
             // An error, never suppressed - the alias grammar refused before anything was
-            // created or renamed, D-4's own "naming what is wrong with it".
+            // created or renamed.
             case Outcome.SessionAliasRefused refused -> Optional.of(asError(refused.reason(), options));
             // An error, never suppressed - a shell always has a session.
             case Outcome.LastSessionCannotBeClosed ignored ->

@@ -52,8 +52,8 @@ public final class CommandRegistry {
     public CommandRegistry(Shell shell) {
         this(List.of(
                 new HelpCommand(shell),
-                // US-58: declarations only - SessionRouter answers both above Shell.execute
-                // (D-1/D-7). Registered here so /help, /help <name> and suggest() see them, and
+                // Declarations only - SessionRouter answers both above Shell.execute. Registered
+                // here so /help, /help <name> and suggest() see them, and
                 // registered in Session Lifecycle's own block so that topic stays contiguous.
                 new SessionCommand(shell),
                 new ConnectCommand(shell),

@@ -191,8 +191,7 @@ final class FactsCommand implements ShellCommand {
     }
 
     /**
-     * {@code T-5} of {@code docs/tasks/M18/us-42-us-43.adoc}, {@code Q-3}'s own decision: with no
-     * local rule base to build a transient query against, the pattern is filtered here, over
+     * With no local rule base to build a transient query against, the pattern is filtered here, over
      * {@link Engine#facts}'s own enumeration - one type, {@code AND}-only field constraints, no
      * joins, no {@code eval}, no bound variables, this shell's own coercion
      * ({@link ReducedPatternFilter}). The answer says so, naming what the filter cannot do

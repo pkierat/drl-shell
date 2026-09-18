@@ -146,7 +146,7 @@ final class FireCommand implements ShellCommand {
     }
 
     /**
-     * {@code Q-7}'s vocabulary, applied to a connector that contradicts itself: {@link
+     * Applied to a connector that contradicts itself: {@link
      * Engine#fire} answers empty only for "unsupported", and {@code CommandAvailability}'s gate
      * has already asked {@link Engine#supports} and been told otherwise, so the two disagree.
      * That is the connector's defect, and it is reported as an engine refusal rather than as this

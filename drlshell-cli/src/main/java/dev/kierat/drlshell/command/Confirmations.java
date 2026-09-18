@@ -18,9 +18,9 @@ import dev.kierat.drlshell.spi.WaitDeadline;
  * <p><b>Added by {@code US-57}, which is what made the duplication matter.</b> {@code US-56}
  * shipped this same six-line dance copied into {@code /delete}, {@code /update} and {@code /drop};
  * extending it to {@code /insert}, {@code /fire} and {@code /global} would have made six copies of
- * one rule. The <em>decision</em> was already in one place ({@code ConfirmationGate.shouldAsk},
- * {@code D-28}); this puts the <em>wiring</em> there too, so a new mutating command spends one
- * line rather than a constructor's worth of suppliers and a private {@code maybeAsk} of its own.
+ * one rule. The <em>decision</em> was already in one place ({@code ConfirmationGate.shouldAsk});
+ * this puts the <em>wiring</em> there too, so a new mutating command spends one line rather than
+ * a constructor's worth of suppliers and a private {@code maybeAsk} of its own.
  *
  * <p>Holds suppliers, never values: {@code hasLocalContent} and the policy are both read at the
  * moment the command runs, because {@code /set ask} can change one between two commands and a
@@ -36,7 +36,7 @@ record Confirmations(Supplier<Boolean> hasLocalContent, Supplier<String> askPoli
     /**
      * Runs {@code commit} now, or parks it behind a {@code yes}/{@code no} question.
      *
-     * @param force    the command's own {@code --force} ({@code D-21}), which skips the question
+     * @param force    the command's own {@code --force}, which skips the question
      * @param ownReason whether the command has a reason of its own to ask, independent of the
      *                  policy - {@code /drop}'s live facts are the only one today
      * @param action   what the question says is about to happen, in the author's own terms

@@ -163,13 +163,13 @@ public sealed interface Outcome {
     }
 
     /**
-     * The engine could not be reached mid-call - {@code Q-5}'s "disconnected" third, caught at
-     * {@code Shell.execute} from an uncaught {@code EngineUnavailableException} for whichever of
-     * the eight engine-reading commands does not translate the failure into something more
-     * specific itself ({@code US-42}'s "a dropped connection is reported, not swallowed"). Unlike
+     * The engine could not be reached mid-call - caught at {@code Shell.execute} from an
+     * uncaught {@code EngineUnavailableException} for whichever of the eight engine-reading
+     * commands does not translate the failure into something more specific itself
+     * ({@code US-42}'s "a dropped connection is reported, not swallowed"). Unlike
      * {@link InternalError}, this is not an argument that went wrong - it is the ordinary shape
-     * of a process boundary, reported as {@code P-7} requires: only what the engine said, never
-     * claiming a change happened that this shell cannot confirm.
+     * of a process boundary: only what the engine said, never claiming a change happened that
+     * this shell cannot confirm.
      */
     record EngineUnavailable(String message) implements Outcome {
         @Override public boolean isFailure() {
@@ -179,7 +179,7 @@ public sealed interface Outcome {
 
     /**
      * A connector was built against a different shape of {@code Engine} than the one this shell
-     * loaded it with - {@code Q-7}'s versioning answer, caught at {@code Shell.execute} from an
+     * loaded it with - caught at {@code Shell.execute} from an
      * uncaught {@code IncompatibleEngineException}. Reported as a mismatch between shell and
      * connector, never rendered as this project's own internal error.
      */
@@ -190,8 +190,8 @@ public sealed interface Outcome {
     }
 
     /**
-     * {@code Q-10}'s own new obligation (T-9, M18), {@code US-42}'s eighth scenario: a command
-     * needed the remote session to reach a quiescent instant, the connector waited up to its own
+     * {@code US-42}'s eighth scenario: a command needed the remote session to reach a quiescent
+     * instant, the connector waited up to its own
      * bound and gave up, and the service is reported idle - a specific, true statement - rather
      * than the command hanging, or the timeout reaching the author as an internal error.
      */
@@ -202,9 +202,9 @@ public sealed interface Outcome {
     }
 
     /**
-     * {@code d-stale} (T-10, M18), {@code US-42}'s own last scenario: {@code $N} names a
-     * generation this session's engine no longer holds - {@code C-21} locally, "the server
-     * restarted" remotely, the identical failure reported the identical way. Never conflated
+     * {@code US-42}'s own last scenario: {@code $N} names a generation this session's engine no
+     * longer holds - a discarded local session and "the server restarted" remotely, the
+     * identical failure reported the identical way. Never conflated
      * with an ordinary retracted or never-issued id, which stays {@code Outcome.NoOp}/{@code
      * Outcome.Rejected}'s own existing "unknown or has been retracted" wording exactly as before.
      */
@@ -702,9 +702,9 @@ public sealed interface Outcome {
      * {@code pendingConfirmation} field, resolved by the next call to {@link Shell#execute},
      * never part of this record, so this stays ordinary, comparable data.
      *
-     * <p>{@code US-56}'s {@code d-name}: implements {@link SessionAttributable} so {@code
+     * <p>{@code US-56}: implements {@link SessionAttributable} so {@code
      * SessionRouter} can name which session is asking, exactly as it already does for {@link
-     * CommandUnavailable} - {@code Shell} still does not know its own name ({@code D-1}).
+     * CommandUnavailable} - {@code Shell} still does not know its own name.
      * {@code session}/{@code sessionAlias} are empty until attributed, which is a no-op in a
      * one-session shell (the identical gate {@link CommandUnavailable} already uses).
      *
@@ -726,7 +726,7 @@ public sealed interface Outcome {
             this(action, affectedFacts, attached, Optional.empty(), Optional.empty());
         }
 
-        /** The local form - {@code /drop}'s own, which can never reach an attached session ({@code D-27}). */
+        /** The local form - {@code /drop}'s own, which can never reach an attached session. */
         public ConfirmationRequired(String action, List<FactRow> affectedFacts) {
             this(action, affectedFacts, false);
         }
@@ -892,7 +892,7 @@ public sealed interface Outcome {
      * reason {@link dev.kierat.drlshell.EditResult} has four shapes: an abandoned
      * edit and an unchanged file are different answers, and {@code TextRenderer}'s exhaustive
      * switch is what forces each to be rendered deliberately. {@code exitStatus} is what
-     * distinguishes the two at the prompt, which is {@code P-7}'s whole point.
+     * distinguishes the two at the prompt.
      */
     record EditAbandoned(int exitStatus) implements Outcome {}
 
@@ -1146,9 +1146,9 @@ public sealed interface Outcome {
      * {@code /classpath remove <path> [--force]}: the entry is gone and the rule base was
      * rebuilt on the narrower classpath (US-52). Carries what the rebuild cost, because a
      * removal is a generation replacement rather than a subtraction: {@code retracted} is every
-     * fact working memory held (a fresh rule base regenerates every declared type's class,
-     * {@code C-14}, so a carried-over fact would match nothing and say nothing about it,
-     * {@code C-3}), and {@code globalsWhoseValueWasLost} names every global that still stands as
+     * fact working memory held (a fresh rule base regenerates every declared type's class, so
+     * a carried-over fact would match nothing and say nothing about it), and
+     * {@code globalsWhoseValueWasLost} names every global that still stands as
      * a declaration but whose assigned value did not survive - {@code /global} sets those
      * through {@code KieSession.setGlobal}, which is session state and not a definition.
      * {@code rules} and {@code queries} are what came through unchanged, so the report says what
@@ -1177,7 +1177,7 @@ public sealed interface Outcome {
      *
      * <p>A sibling of {@link ClasspathRejected} rather than a reuse of it: that record's
      * rendering says "Cannot add" and points at {@code /reset} as the way to take an entry
-     * anyway, and neither is true here ({@code P-11}).
+     * anyway, and neither is true here.
      */
     record ClasspathRemovalRefused(String path, String reason, List<BrokenSnippet> broken)
             implements Outcome {
@@ -1312,7 +1312,7 @@ public sealed interface Outcome {
     /**
      * {@code /session} with no argument, or {@code /session list}: every live session, oldest
      * first, and which one is current - {@code SessionRouter}'s own answer, never {@code Shell}'s,
-     * since {@code Shell} is never handed the registry ({@code Q-19}'s {@code D-1}). The same
+     * since {@code Shell} is never handed the registry. The same
      * register {@link SettingsListed}/{@link ClasspathListed} already use for "list everything",
      * never suppressed by {@code --quiet}.
      */
@@ -1338,7 +1338,7 @@ public sealed interface Outcome {
 
     /**
      * {@code /session close <id|alias>}: the named session's rule base and working memory were
-     * released ({@code C-21}). {@code newCurrent}/{@code newCurrentAlias} are present only when
+     * released. {@code newCurrent}/{@code newCurrentAlias} are present only when
      * the closed session was the one being addressed - {@code US-55}'s own "Closing a session"
      * scenario obliges the shell to say which one is current now.
      */
@@ -1365,8 +1365,8 @@ public sealed interface Outcome {
     }
 
     /**
-     * An alias given to {@code /session new}/{@code /session rename} fails {@code D-4}'s own
-     * grammar - {@code reason} is {@code SessionRegistry.validateAlias}'s own message, naming
+     * An alias given to {@code /session new}/{@code /session rename} fails the alias grammar -
+     * {@code reason} is {@code SessionRegistry.validateAlias}'s own message, naming
      * exactly what is wrong with it ({@code US-55}'s own "An ambiguous alias is refused" scenario).
      * An error, never suppressed by {@code --quiet}.
      */
@@ -1389,7 +1389,7 @@ public sealed interface Outcome {
 
     /**
      * {@code --session} named a command whose {@code ShellCommand.Scope} is {@code SHELL} -
-     * {@code /history}, {@code /!}, {@code /set} ({@code Q-19}'s {@code D-3}) - refused, naming
+     * {@code /history}, {@code /!}, {@code /set} - refused, naming
      * the command, rather than silently ignoring the address ({@code US-55}'s own "A command
      * that belongs to the shell refuses an address" scenario). The command did not run. An
      * error, never suppressed by {@code --quiet}.
@@ -1402,11 +1402,11 @@ public sealed interface Outcome {
 
     /**
      * {@code /connect} (T-7, M18), {@code US-42}'s first through fourth scenarios: a new,
-     * attached session is live - {@code SessionRouter}'s own answer, never {@code Shell}'s
-     * ({@code D-attached}). Reports the connector's own name, the address it was given, and the
+     * attached session is live - {@code SessionRouter}'s own answer, never {@code Shell}'s.
+     * Reports the connector's own name, the address it was given, and the
      * {@link Connector.Mode} it attached in - {@code US-42}'s own "reports what it attached to
-     * and in which mode." The current target is unchanged (attaching adds a session, {@code
-     * Q-19}'s amended answer); {@code alias} is present exactly when {@code --alias} was given.
+     * and in which mode." The current target is unchanged (attaching adds a session); {@code
+     * alias} is present exactly when {@code --alias} was given.
      */
     record Attached(SessionId id, Optional<String> alias, String connectorName, String address,
             Connector.Mode mode) implements Outcome {}
@@ -1425,7 +1425,7 @@ public sealed interface Outcome {
 
     /**
      * An outcome {@code Shell.execute} produces with no notion of which session it came from
-     * ({@code Shell} is never handed the registry, {@code Q-19}'s {@code D-1}) but that
+     * ({@code Shell} is never handed the registry) but that
      * {@code US-43}'s fifth scenario obliges to name it once more than one session is live.
      * {@code SessionRouter} - the one place that knows both the registry and which session an
      * addressed line reached - fills this in after the fact, on whichever outcome came back,
@@ -1442,7 +1442,7 @@ public sealed interface Outcome {
      * {@code M18}'s {@code d-requires} gate: {@code commandName} was refused above dispatch
      * because the addressed session's engine cannot do what it declared it needs ({@code
      * CommandAvailability}) - nothing ran, working memory and the rule base are exactly as they
-     * were ({@code P-6}). {@code reason} says why in the caller's own words; {@code
+     * were. {@code reason} says why in the caller's own words; {@code
      * availableInstead} names every other command this same session can still run, so {@code
      * US-43}'s "names what is available instead" is answered from data, never a fixed list.
      * {@code session}/{@code sessionAlias} are empty until {@code SessionRouter} attributes them

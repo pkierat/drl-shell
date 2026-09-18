@@ -51,11 +51,11 @@ import dev.kierat.drlshell.engine.RuleBaseInspector;
  * rule base, every current resource replayed into it under its own path so no snippet id moves.
  *
  * <p>That has a price the author has to authorise, because the engine leaves no third option: a
- * rebuild regenerates every declared type's class ({@code C-14}), so every live fact stops
- * matching - <em>silently</em> ({@code C-3}). Facts are therefore listed and confirmed before
- * the swap, the way {@code /drop} already lists what a dropped type costs, and their values are
- * read while the old rule base is still standing ({@code C-16}). An assigned global value goes
- * the same way and is reported for the same reason.
+ * rebuild regenerates every declared type's class, so every live fact stops matching -
+ * <em>silently</em>. Facts are therefore listed and confirmed before the swap, the way
+ * {@code /drop} already lists what a dropped type costs, and their values are read while the old
+ * rule base is still standing. An assigned global value goes the same way and is reported for
+ * the same reason.
  *
  * <p>The same try-then-act ordering as an add, for the same reason: the narrower classpath is
  * proved against every current resource in a candidate rule base first, and a refusal touches
@@ -185,10 +185,9 @@ public final class ClasspathCommand implements ShellCommand {
         List<String> lostGlobals = globalsHoldingAValue.get();
 
         if (!removeEntry.test(entry)) {
-            // C-26's own shape reaching a caller: the probe passed and the replay still would
-            // not build, so nothing was swapped and the session is the one that was already
-            // working. Reported rather than swallowed - the author asked for something that did
-            // not happen.
+            // The probe passed and the replay still would not build, so nothing was swapped and
+            // the session is the one that was already working. Reported rather than swallowed -
+            // the author asked for something that did not happen.
             return new Outcome.ClasspathRemovalRefused(entry.toString(),
                     "the session could not be rebuilt without it", List.of());
         }

@@ -17,8 +17,8 @@ import dev.kierat.drlshell.spi.RuleDescriptor;
 /**
  * {@code /agenda}: lists every pending activation, grouped by agenda group, in firing order.
  *
- * <p>{@link Engine#pendingActivations()} already forces propagation (C-10) before reading, so
- * this command never needs to. Which agenda group each rule belongs to comes from {@link
+ * <p>{@link Engine#pendingActivations()} already forces propagation before reading, so this
+ * command never needs to. Which agenda group each rule belongs to comes from {@link
  * Engine#rules()}. Groups are listed with the main group first, then every other name
  * alphabetically; within a group, entries are ordered by salience descending. Not firing order
  * across groups, which depends on a focus stack the engine does not expose.

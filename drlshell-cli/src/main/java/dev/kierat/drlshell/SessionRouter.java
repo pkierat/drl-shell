@@ -11,10 +11,10 @@ import dev.kierat.drlshell.command.ShellCommand;
 import dev.kierat.drlshell.spi.Connector;
 
 /**
- * The seam above {@link Shell#execute} {@code Q-19}'s {@code D-1} obliges: {@code /session} is
+ * The seam above {@link Shell#execute}: {@code /session} is
  * handled here, against the {@link SessionRegistry}, because {@link Shell} is never handed the
  * registry - a session addressing itself would mean every {@link Shell} knowing it is one of
- * several, which nothing below {@code Shell.execute} needs to (`D-7`). Every other line is
+ * several, which nothing below {@code Shell.execute} needs to. Every other line is
  * forwarded, verbatim, to whichever session is current.
  *
  * <p>This is deliberately the reason a router sits <em>above</em> {@code Shell.execute} rather
@@ -27,11 +27,10 @@ import dev.kierat.drlshell.spi.Connector;
 public final class SessionRouter implements AutoCloseable {
 
     /**
-     * {@code D-4}'s own reserved words - {@code /session}'s subcommand names, read fresh by
+     * Reserved words - {@code /session}'s subcommand names, read fresh by
      * {@link SessionRegistry} through a {@code Supplier}, so a subcommand added here later cannot
-     * leave a stale reserved-word list behind at the registry (the same discipline {@code D-3}
-     * names, and {@code ScriptRunner}'s own note in {@code CLAUDE.md} is the defect shape it
-     * avoids).
+     * leave a stale reserved-word list behind at the registry, the same defect shape
+     * {@code ScriptRunner}'s own note in {@code CLAUDE.md} names.
      */
     public static final Set<String> SUBCOMMAND_NAMES = Set.of("new", "close", "rename", "list");
 
@@ -42,7 +41,7 @@ public final class SessionRouter implements AutoCloseable {
 
     public SessionRouter(SessionRegistry registry) {
         this.registry = registry;
-        // Q-19's own "the router strips the address" deviation (CLAUDE.md): a replayed history
+        // The router strips the address deviation (CLAUDE.md): a replayed history
         // entry that named --session must be re-addressed through this router, not misread as
         // an ordinary argument string by whichever Shell happens to handle the replay.
         registry.context().setReplayExecutor(this::execute);
@@ -90,9 +89,9 @@ public final class SessionRouter implements AutoCloseable {
     }
 
     /**
-     * {@code D-2}: {@code --session <id|alias>} is recognized only in first position - the token
+     * {@code --session <id|alias>} is recognized only in first position - the token
      * immediately after the command name, nowhere else in the argument text - and only on a
-     * command line, never on DRL (which cannot be addressed at all, {@code D-2}). {@code --} in
+     * command line, never on DRL (which cannot be addressed at all). {@code --} in
      * that same position ends address scanning outright, so a command whose own arguments
      * legitimately start with {@code --session}/{@code --} is never misread.
      */
@@ -149,8 +148,8 @@ public final class SessionRouter implements AutoCloseable {
 
     /**
      * {@code US-43}'s fifth scenario: once more than one session is live, a reduced or refused
-     * answer names which one it came from. {@code Shell} never knows this about itself ({@code
-     * Q-19}'s {@code D-1}), so this is the one place it is filled in - by {@code instanceof}
+     * answer names which one it came from. {@code Shell} never knows this about itself, so this
+     * is the one place it is filled in - by {@code instanceof}
      * against {@link Outcome.SessionAttributable}, the outcome's own declaration, never a switch
      * over every {@code Outcome} case naming the ones that qualify (the identical defect shape
      * {@code ScriptRunner}'s own note in {@code CLAUDE.md} already names). A one-session shell's
@@ -258,7 +257,7 @@ public final class SessionRouter implements AutoCloseable {
         }
         if (modeToken == null) {
             return new Outcome.NoOp("/connect requires --mode read-only|read-write - "
-                    + "Q-8's own decision: the mode is chosen when the connection is made");
+                    + "the mode is chosen when the connection is made");
         }
         Connector.Mode mode = switch (modeToken) {
             case "read-only" -> Connector.Mode.READ_ONLY;

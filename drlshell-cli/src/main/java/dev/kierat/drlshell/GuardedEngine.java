@@ -25,7 +25,7 @@ import dev.kierat.drlshell.spi.RuleDescriptor;
 import dev.kierat.drlshell.spi.TypeDescriptor;
 
 /**
- * {@code Q-7}'s guarded call site: every {@link Engine} a {@link Shell} holds is wrapped in one
+ * The guarded call site: every {@link Engine} a {@link Shell} holds is wrapped in one
  * of these, so that a connector compiled against an older shape of {@link Engine} - one whose
  * signature for a primitive this shell now calls differently - fails as {@link
  * IncompatibleEngineException} rather than as the raw {@link AbstractMethodError}/{@link

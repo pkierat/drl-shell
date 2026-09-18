@@ -64,7 +64,7 @@ final class SetCommand implements ShellCommand {
         return change.apply(name, value);
     }
 
-    /** {@code Q-19}'s {@code D-3}: a setting is shell-wide, not per session. */
+    /** A setting is shell-wide, not per session. */
     @Override
     public Scope scope() {
         return Scope.SHELL;

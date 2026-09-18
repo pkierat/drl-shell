@@ -149,8 +149,7 @@ public final class DiagnosticMapper {
      *   <li>A candidate survives only if it occurs <em>exactly once</em> in the line, and a
      *       column is produced only if <em>exactly one</em> candidate survives. None, several,
      *       or a token appearing twice is reported as absence: a caret under the wrong
-     *       occurrence is actionable-looking and wrong, which is the failure mode {@code P-10}
-     *       exists to prevent.
+     *       occurrence is actionable-looking and wrong, which this scan exists to prevent.
      *   <li>The scan runs over {@code InputClassifier}'s masked view, never the raw line. An
      *       identifier that also appears in a comment or a string literal on that line defeats
      *       an unmasked scan in both directions - the extra occurrence either suppresses a

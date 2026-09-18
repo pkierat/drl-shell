@@ -106,15 +106,15 @@ public final class Shell implements AutoCloseable {
             Pattern.compile("\\bfunction\\s+[\\w.\\[\\]<>]+\\s+([A-Za-z_]\\w*)\\s*\\(([^)]*)\\)");
 
     private final SnippetStore snippetStore = new SnippetStore();
-    // Shell-wide, not session-wide (Q-19's own measurement) - hoisted out to ShellContext so a
+    // Shell-wide, not session-wide - hoisted out to ShellContext so a
     // registry holding several Shells (US-55) can hand every one of them the same instance.
     // See that class's own Javadoc for why these four fields and no others.
     private final ShellContext context;
     // Not final: every other collaborator in this class can be built once, but the rule base
     // must be replaceable or /reset cannot exist. Read through ruleBase(), never captured -
-    // see newRuleBase and replaceRuleBase. Null exactly for an attached session (D-attached,
-    // T-7, M18) - Shell gains no rule base at all rather than one nobody addresses (C-21's
-    // disposal duties attached to a KieSession this shell would then own for nothing). Every
+    // see newRuleBase and replaceRuleBase. Null exactly for an attached session (T-7, M18) -
+    // Shell gains no rule base at all rather than one nobody addresses (disposal duties
+    // attached to a KieSession this shell would then own for nothing). Every
     // local constructor sets this explicitly, in its own body, rather than a field initializer -
     // a field initializer cannot answer "which kind of session is this" per constructor.
     private @Nullable RuleBase ruleBase;
@@ -403,7 +403,7 @@ public final class Shell implements AutoCloseable {
                     : buffer.isPending() ? continueBuffering(line)
                     : classifyFresh(line);
         } catch (EngineRefusedException e) {
-            // Q-7's own guarded call site, the generic half: GlobalCommand and UpdateCommand
+            // The guarded call site's generic half: GlobalCommand and UpdateCommand
             // already translate this into their own Outcome.Rejected for their specific
             // wording, but every other engine-reading command does not, and an uncaught
             // refusal must never fall through to the generic backstop below and be rendered as
@@ -743,19 +743,19 @@ public final class Shell implements AutoCloseable {
      * on the same resources and a classpath that no longer carries {@code entry} (US-52).
      *
      * <p><b>A removal is a generation replacement, never a subtraction.</b>
-     * {@code SessionClassLoader} is append-only within a generation ({@code C-18},
-     * {@code D-11}), so there is nothing to take out of the live loader; what happens instead is
+     * {@code SessionClassLoader} is append-only within a generation, so there is nothing to
+     * take out of the live loader; what happens instead is
      * {@link RuleBase#rebuiltOn}, replaying every resource under its own path so that every
      * snippet id still addresses what it addressed - {@code SnippetStore} is deliberately not
      * touched here.
      *
-     * <p>The costs are read by the caller <em>before</em> this runs, never after
-     * ({@code C-16}: a fact's fields become unreadable once its type is gone, and here every
-     * declared type's class is regenerated at once, {@code C-14}). What this method itself must
-     * repair is {@link FactHandleRegistry}: the old session is discarded, and a handle from a
-     * discarded session answers {@code null} and throws a raw {@code NullPointerException} out
-     * of {@code drools-core} when deleted ({@code C-21}), so fact ids restart at {@code $1} -
-     * which the caller reports rather than leaving to be discovered.
+     * <p>The costs are read by the caller <em>before</em> this runs, never after (a fact's
+     * fields become unreadable once its type is gone, and here every declared type's class is
+     * regenerated at once). What this method itself must repair is {@link FactHandleRegistry}:
+     * the old session is discarded, and a handle from a discarded session answers {@code null}
+     * and throws a raw {@code NullPointerException} out of {@code drools-core} when deleted, so
+     * fact ids restart at {@code $1} - which the caller reports rather than leaving to be
+     * discovered.
      *
      * <p>The old rule base is closed rather than dropped, for the reason {@link
      * #replaceRuleBase()} closes its own: a merely-dropped session goes on accepting inserts and
@@ -805,7 +805,7 @@ public final class Shell implements AutoCloseable {
      *
      * <p>Cross-checked against {@link SnippetStore} rather than read from the engine alone:
      * {@code KiePackage.getGlobalVariables()} goes on reporting a global whose declaring
-     * resource was removed ({@code C-22}), which is the defect {@code GlobalsCommand},
+     * resource was removed, which is the defect {@code GlobalsCommand},
      * {@code RulesCommand} and {@code GlobalCommand} each had to fix in turn.
      */
     public List<String> globalsHoldingAValue() {
@@ -1140,7 +1140,7 @@ public final class Shell implements AutoCloseable {
      * {@code M18}'s {@code d-requires} gate, the one place it is enforced (T-3 of {@code
      * docs/tasks/M18/us-42-us-43.adoc}): a command whose own declarations {@link
      * CommandAvailability} finds unsatisfied against this session's engine never reaches {@link
-     * ShellCommand#execute}, so it cannot half-change anything ({@code P-6}) and an unsupported
+     * ShellCommand#execute}, so it cannot half-change anything and an unsupported
      * primitive is never called merely to discover it is unsupported. Every command evaluates
      * {@link CommandAvailability.Result.Available} and runs exactly as {@code 1.1.0} did -
      * {@link dev.kierat.drlshell.engine.LocalEngine#supports} answers {@code true}

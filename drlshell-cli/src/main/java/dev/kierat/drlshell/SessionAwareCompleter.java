@@ -10,7 +10,7 @@ import org.jline.reader.ParsedLine;
 import org.jline.reader.impl.DefaultParser;
 
 /**
- * Tab completion above {@link ShellCompleter}, for session names - {@code Q-19}'s {@code D-9}.
+ * Tab completion above {@link ShellCompleter}, for session names.
  * {@code /session <TAB>} and {@code --session <TAB>} complete over every live id and alias;
  * completing an addressed command's own arguments (e.g. {@code /facts --session api Ord<TAB>})
  * strips the address first, exactly {@code SessionRouter} does before forwarding for execution,
@@ -82,7 +82,7 @@ public final class SessionAwareCompleter implements Completer {
     /**
      * {@code /session <TAB>}: every {@code SessionRouter} subcommand name plus every live id and
      * alias, matching what {@code /session}'s own grammar accepts in that position - a
-     * subcommand or a switch target, D-4/D-7.
+     * subcommand or a switch target.
      */
     private void completeSessionCommand(String afterSession, List<Candidate> candidates) {
         String typedSoFar = afterSession.equals("session") ? "" : afterSession.substring("session ".length());

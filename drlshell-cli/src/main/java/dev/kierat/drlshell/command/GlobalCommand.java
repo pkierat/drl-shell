@@ -133,8 +133,8 @@ final class GlobalCommand implements ShellCommand {
 
     /**
      * Whether {@code name} is a global this session can assign to. A session this shell built
-     * knows from its own {@code SnippetStore}, which is the authority there ({@code C-22}: the
-     * engine's own listing keeps reporting a global whose resource is gone). An attached session
+     * knows from its own {@code SnippetStore}, which is the authority there: the engine's own
+     * listing keeps reporting a global whose resource is gone. An attached session
      * has no store of its own, so the engine's own listing is the only authority available - and
      * is the right one, since nothing this shell did declared those globals.
      */

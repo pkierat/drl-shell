@@ -14,11 +14,11 @@ import java.util.ServiceLoader;
 import dev.kierat.drlshell.spi.Connector;
 
 /**
- * {@code --connector-path <path>[:<path>...]} ({@code Q-12}; {@code US-42}, amended
- * 2026-09-14): a child {@link URLClassLoader} over <em>every</em> entry on that path, parented
- * at this class's own loader - never {@code SessionClassLoader}, the author's own append-only
- * domain classpath ({@code C-18}), which {@code /classpath add} is not the plugin mechanism for
- * - and {@link ServiceLoader} discovery of {@link Connector} implementations over it.
+ * {@code --connector-path <path>[:<path>...]} ({@code US-42}, amended 2026-09-14): a child
+ * {@link URLClassLoader} over <em>every</em> entry on that path, parented at this class's own
+ * loader - never {@code SessionClassLoader}, the author's own append-only domain classpath,
+ * which {@code /classpath add} is not the plugin mechanism for - and {@link ServiceLoader}
+ * discovery of {@link Connector} implementations over it.
  *
  * <p><b>One loader over the whole path, never one per entry.</b> A connector arrives as a jar
  * with its dependencies beside it, so an entry must be able to resolve a class from a sibling
@@ -26,7 +26,7 @@ import dev.kierat.drlshell.spi.Connector;
  * {@link ServiceLoader}'s own de-duplication is what keeps a provider listed on two entries from
  * being instantiated twice.
  *
- * <p><b>{@code Q-7}'s third guard: one bad provider must not take down discovery of the rest.</b>
+ * <p><b>One bad provider must not take down discovery of the rest.</b>
  * {@link ServiceLoader#load} is lazy - a {@link ServiceConfigurationError} for a malformed
  * {@code META-INF/services} entry or a provider class that fails to load surfaces from the
  * <em>iterator</em>, not from {@code load} itself - so this class drives the iterator by hand,

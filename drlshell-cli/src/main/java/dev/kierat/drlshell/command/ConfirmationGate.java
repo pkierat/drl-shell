@@ -39,7 +39,7 @@ public final class ConfirmationGate {
      * Whether a mutation on the addressed session must pause for a "yes"/"no" answer before it
      * runs.
      *
-     * <p>Two ways out are checked first and win outright: {@code --force} ({@code D-21}'s "skip
+     * <p>Two ways out are checked first and win outright: {@code --force} (the flag's own "skip
      * this one question", which {@code US-56} extends to every mutating command rather than
      * narrowing it) and {@code --ask=none}, which {@code US-56} defines as having the effect of
      * {@code --force} everywhere. Both therefore skip the command's <em>own</em> reason to ask

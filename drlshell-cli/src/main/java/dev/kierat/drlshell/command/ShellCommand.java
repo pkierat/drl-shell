@@ -35,7 +35,7 @@ public interface ShellCommand {
 
     /**
      * Whether {@code --session} may address this command at a session other than the current
-     * target ({@code Q-19}'s {@code D-3}). Declared by the command itself, not a list kept
+     * target. Declared by the command itself, not a list kept
      * elsewhere - the same reason {@code ScriptRunner}'s own note in {@code CLAUDE.md} gives for
      * judging a line structurally rather than enumerating cases: a second description of the
      * truth goes stale the next time a command is added. Defaults {@link Scope#SESSION};
@@ -84,8 +84,7 @@ public interface ShellCommand {
 
     /**
      * Whether this command still answers with no local content, only under different rules -
-     * {@code US-43}'s third state, {@code T-5} of {@code docs/tasks/M18/us-42-us-43.adoc}
-     * ({@code Q-3}'s own decision: {@code /facts <pattern>} degrades to "enumerate through the
+     * {@code US-43}'s third state ({@code /facts <pattern>} degrades to "enumerate through the
      * engine, filter here" rather than refusing outright). Mutually exclusive with {@link
      * #needsLocalContent()} in spirit - a command answering {@code true} here is never refused
      * for missing local content, only marked {@code REDUCED} - though nothing enforces that

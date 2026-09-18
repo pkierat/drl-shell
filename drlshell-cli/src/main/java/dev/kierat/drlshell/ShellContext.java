@@ -13,8 +13,8 @@ import dev.kierat.drlshell.spi.Connector;
 /**
  * State that belongs to the shell, not to any one session: command history, {@code /set}'s own
  * settings, the editor invoker {@code DrlShell.runInteractive} wires up once a real terminal
- * exists, and whether confirmations are disabled. {@code Q-19}'s own measurement is what put
- * these four fields here and no others - {@code table.max-width} and {@code fire.stack-trace}
+ * exists, and whether confirmations are disabled. These four fields belong here and no others -
+ * {@code table.max-width} and {@code fire.stack-trace}
  * are rendering concerns, {@code package} is read by exactly one consumer, history is "the
  * shell's own memory of what was typed", and an editor invoker is a terminal the whole process
  * shares, not a per-session resource. None of it is rule-base state: a {@link Shell} never
@@ -28,8 +28,8 @@ import dev.kierat.drlshell.spi.Connector;
  * one history, one set of settings, one editor invoker, one confirmations flag, no matter how
  * many sessions are live.
  *
- * <p>A fifth field, {@code connectors} (T-7, M18), joins the four {@code Q-19} measured: a
- * connector is discovered once, at startup ({@code --connector-path}, {@code Q-12}), and every
+ * <p>A fifth field, {@code connectors} (T-7, M18), joins the original four: a
+ * connector is discovered once, at startup ({@code --connector-path}), and every
  * session {@code /connect} ever attaches is attached through one of these same instances - it is
  * exactly as shell-wide as the history or the settings, never touched by {@code
  * replaceRuleBase}/{@code resetSession}, and reachable by every session regardless of which one
@@ -91,8 +91,8 @@ public final class ShellContext {
 
     /**
      * {@code SessionRouter}'s own {@code execute} - set once, when a router is built over the
-     * registry this context belongs to ({@code Q-19}'s own "the router strips the address"
-     * deviation, {@code CLAUDE.md}). Read fresh by {@code Shell.replayExecutor()} on every replay
+     * registry this context belongs to (the router strips the address deviation,
+     * {@code CLAUDE.md}). Read fresh by {@code Shell.replayExecutor()} on every replay
      * rather than captured at {@code HistoryCommand}/{@code BangCommand} construction time, since
      * a session's commands are built before any router wraps its registry.
      */

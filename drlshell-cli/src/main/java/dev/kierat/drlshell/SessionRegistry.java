@@ -19,7 +19,7 @@ import dev.kierat.drlshell.spi.Engine;
 
 /**
  * Every session this shell holds - local for now, attached from {@code US-42} - plus which one
- * is current. {@code Q-19}'s own {@code D-1}: a session <em>is</em> a {@link Shell}; this class
+ * is current. A session <em>is</em> a {@link Shell}; this class
  * is the new code beside it that owns the map, the current target and the alias grammar, so
  * every per-session invariant ({@code $N}, the snippet store, the pending buffer, the pending
  * confirmation) holds by construction - it is a field of a different {@link Shell} than any
@@ -42,7 +42,7 @@ import dev.kierat.drlshell.spi.Engine;
  */
 public final class SessionRegistry implements AutoCloseable {
 
-    /** {@code D-4}: the first session's fixed alias. */
+    /** The first session's fixed alias. */
     public static final String INITIAL_ALIAS = "local";
 
     private static final String RESERVED_START_CHARACTERS = "#$-/";
@@ -62,8 +62,8 @@ public final class SessionRegistry implements AutoCloseable {
      * {@code reservedWords} is read fresh on every alias validation, never captured as a
      * {@code Set} at construction - {@code T-3}'s own {@code /session} supplies its own
      * subcommand names this way, so a subcommand added later cannot leave a stale list behind
-     * here (the same discipline {@code D-3}/{@code D-4} both name, and {@code ScriptRunner}'s own
-     * note in {@code CLAUDE.md} is the defect shape it avoids).
+     * here, and {@code ScriptRunner}'s own note in {@code CLAUDE.md} is the defect shape it
+     * avoids.
      */
     public SessionRegistry(Supplier<Set<String>> reservedWords) {
         this.reservedWords = reservedWords;
@@ -140,7 +140,7 @@ public final class SessionRegistry implements AutoCloseable {
     }
 
     /**
-     * {@code D-4}'s alias grammar, checked before anything is created, renamed or connected:
+     * The alias grammar, checked before anything is created, renamed or connected:
      * refused when the alias is empty, starts with a character reserved for something else
      * ({@code #} an id, {@code $} a fact id, {@code -} a flag, {@code /} a command), is all
      * digits (indistinguishable from a bare id), does not otherwise match
@@ -220,13 +220,11 @@ public final class SessionRegistry implements AutoCloseable {
     }
 
     /**
-     * D-attached (T-7, M18), {@code US-42}'s first four scenarios: a new, attached session -
+     * {@code US-42}'s first four scenarios: a new, attached session -
      * {@link Shell#hasLocalContent()} answers {@code false} for it - sharing this registry's one
      * {@link ShellContext}, addressing {@code engine} exactly the way {@code /connect} attached
      * it. Same alias grammar as {@link #create}, and the identical "never changes {@link
-     * #current}" rule: attaching adds a session, it does not take one over ({@code Q-19} closed
-     * while `US-42` was still unimplemented, and that is the amendment this method already
-     * reflects - there was never a version of this class that switched on attach).
+     * #current}" rule: attaching adds a session, it does not take one over.
      */
     public CreateResult attach(Optional<String> alias, Engine engine, CommandAvailability.ModeContext modeContext) {
         if (alias.isPresent()) {
@@ -260,7 +258,7 @@ public final class SessionRegistry implements AutoCloseable {
     }
 
     /**
-     * Releases one session's rule base ({@code C-21} - a discarded session must be closed, not
+     * Releases one session's rule base (a discarded session must be closed, not
      * dropped) and forgets its alias. Refused for the last remaining session - a shell always
      * has one. If the closed session was current, the new current is the most recently
      * <em>switched-to</em> survivor, falling back to any remaining session (insertion order) if
@@ -307,7 +305,7 @@ public final class SessionRegistry implements AutoCloseable {
         return new RenameResult.Renamed(id, newAlias);
     }
 
-    /** Every live session's rule base, released ({@code C-21}) - {@code /exit}'s own call. */
+    /** Every live session's rule base, released - {@code /exit}'s own call. */
     @Override
     public void close() {
         for (Shell shell : sessions.values()) {

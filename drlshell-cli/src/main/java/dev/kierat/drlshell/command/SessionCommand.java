@@ -10,8 +10,8 @@ import dev.kierat.drlshell.Shell;
  *
  * <p><b>It does not handle {@code /session}.</b> {@code SessionRouter} answers every
  * {@code /session} line above {@code Shell.execute}, because switching or minting a session needs
- * {@code SessionRegistry} and no single {@link Shell} is ever handed one ({@code D-1},
- * {@code D-7}) - that is unchanged, and this class exists precisely so that being answered up
+ * {@code SessionRegistry} and no single {@link Shell} is ever handed one - that is
+ * unchanged, and this class exists precisely so that being answered up
  * there costs nothing in discoverability. Registering the declaration is what avoids the
  * alternative: a second, hand-maintained table of "commands the router owns" inside
  * {@code HelpCommand}, which is the stale-list defect shape {@code ScriptRunner}'s own note in

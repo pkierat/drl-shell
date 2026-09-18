@@ -56,7 +56,7 @@ final class BangCommand implements ShellCommand {
         return HistoryReplay.replay(arguments.strip(), historyEntries, shell.replayExecutor());
     }
 
-    /** {@code Q-19}'s {@code D-3}: history is shell-wide, not per session. */
+    /** History is shell-wide, not per session. */
     @Override
     public Scope scope() {
         return Scope.SHELL;

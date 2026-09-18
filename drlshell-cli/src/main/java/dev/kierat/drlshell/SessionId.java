@@ -2,8 +2,8 @@ package dev.kierat.drlshell;
 
 /**
  * A session's own identity within a {@link SessionRegistry}: a monotonic counter, minted once at
- * creation and never reused, never reassigned even after the session it named is closed
- * (`Q-19`'s `D-4`). Rendered {@code #N} - the sigil is free in this shell's grammar, unlike
+ * creation and never reused, never reassigned even after the session it named is closed.
+ * Rendered {@code #N} - the sigil is free in this shell's grammar, unlike
  * {@code $} (the fact-id space) and {@code /} (a command).
  */
 public record SessionId(long value) implements Comparable<SessionId> {

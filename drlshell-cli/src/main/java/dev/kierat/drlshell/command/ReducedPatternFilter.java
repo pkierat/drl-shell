@@ -10,8 +10,8 @@ import dev.kierat.drlshell.memory.ValueText;
 import dev.kierat.drlshell.spi.FactSnapshot;
 
 /**
- * {@code Q-3}'s own decision for {@code /facts <pattern>} against a session with no local rule
- * base: the connector supplies primitives - enumerate by type, read a fact's fields - and this
+ * For {@code /facts <pattern>} against a session with no local rule base: the connector
+ * supplies primitives - enumerate by type, read a fact's fields - and this
  * class is the one shell-owned filter over the results, so "supported or not" stays a question
  * about primitives, answerable, rather than about semantics, which is not
  * ({@code docs/epic-g-engines-the-shell-does-not-own.adoc}'s own wording).
