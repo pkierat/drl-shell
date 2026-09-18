@@ -97,7 +97,7 @@ class ReadOnlyAttachmentTest {
         CommandAvailability.Result unsupported =
                 new CommandAvailability.Result.UnsupportedPrimitives(Set.of(Primitive.INSERT));
         CommandAvailability.ModeContext readOnlyBothOffered =
-                new CommandAvailability.ModeContext(Optional.of(Connector.Mode.READ_ONLY),
+                new CommandAvailability.ModeContext(Connector.Mode.READ_ONLY,
                         Set.of(Connector.Mode.READ_ONLY, Connector.Mode.READ_WRITE));
 
         assertThat(CommandAvailability.reasonFor(unsupported, readOnlyBothOffered)).isPresent().get()
@@ -109,7 +109,7 @@ class ReadOnlyAttachmentTest {
         CommandAvailability.Result mixed = new CommandAvailability.Result.UnsupportedPrimitives(
                 Set.of(Primitive.INSERT, Primitive.TYPES));
         CommandAvailability.ModeContext readOnly = new CommandAvailability.ModeContext(
-                Optional.of(Connector.Mode.READ_ONLY), Set.of(Connector.Mode.READ_WRITE));
+                Connector.Mode.READ_ONLY, Set.of(Connector.Mode.READ_WRITE));
 
         assertThat(CommandAvailability.reasonFor(mixed, readOnly)).isPresent().get()
                 .asString().contains("the engine does not support").doesNotContain("read-only");

@@ -14,8 +14,8 @@ class BoundaryFlagTest {
         BoundaryFlag.Stripped stripped = BoundaryFlag.strip("Order");
 
         assertThat(stripped.remaining()).isEqualTo("Order");
-        assertThat(stripped.boundary()).isEmpty();
-        assertThat(stripped.error()).isEmpty();
+        assertThat(stripped.boundary()).isNull();
+        assertThat(stripped.error()).isNull();
     }
 
     @Test
@@ -23,7 +23,7 @@ class BoundaryFlagTest {
         BoundaryFlag.Stripped stripped = BoundaryFlag.strip("--after=fire Order");
 
         assertThat(stripped.remaining()).isEqualTo("Order");
-        assertThat(stripped.boundary()).contains(
+        assertThat(stripped.boundary()).isEqualTo(
                 new OperationBoundary(OperationBoundary.OperationType.FIRE, OperationBoundary.Phase.AFTER));
     }
 
@@ -32,21 +32,21 @@ class BoundaryFlagTest {
         BoundaryFlag.Stripped stripped = BoundaryFlag.strip("--before=insert");
 
         assertThat(stripped.remaining()).isEmpty();
-        assertThat(stripped.boundary()).contains(
+        assertThat(stripped.boundary()).isEqualTo(
                 new OperationBoundary(OperationBoundary.OperationType.INSERT, OperationBoundary.Phase.BEFORE));
     }
 
     @Test
     void everyOperationTypeParses() {
-        assertThat(BoundaryFlag.strip("--after=fire").boundary().orElseThrow().type())
+        assertThat(BoundaryFlag.strip("--after=fire").boundary().type())
                 .isEqualTo(OperationBoundary.OperationType.FIRE);
-        assertThat(BoundaryFlag.strip("--after=insert").boundary().orElseThrow().type())
+        assertThat(BoundaryFlag.strip("--after=insert").boundary().type())
                 .isEqualTo(OperationBoundary.OperationType.INSERT);
-        assertThat(BoundaryFlag.strip("--after=update").boundary().orElseThrow().type())
+        assertThat(BoundaryFlag.strip("--after=update").boundary().type())
                 .isEqualTo(OperationBoundary.OperationType.UPDATE);
-        assertThat(BoundaryFlag.strip("--after=delete").boundary().orElseThrow().type())
+        assertThat(BoundaryFlag.strip("--after=delete").boundary().type())
                 .isEqualTo(OperationBoundary.OperationType.DELETE);
-        assertThat(BoundaryFlag.strip("--after=set-global").boundary().orElseThrow().type())
+        assertThat(BoundaryFlag.strip("--after=set-global").boundary().type())
                 .isEqualTo(OperationBoundary.OperationType.SET_GLOBAL);
     }
 
@@ -54,14 +54,14 @@ class BoundaryFlagTest {
     void anUnrecognisedOperationIsAnError() {
         BoundaryFlag.Stripped stripped = BoundaryFlag.strip("--after=query");
 
-        assertThat(stripped.error()).isPresent().get().asString().contains("not a recognised operation");
+        assertThat(stripped.error()).contains("not a recognised operation");
     }
 
     @Test
     void aMissingOperationIsAnError() {
         BoundaryFlag.Stripped stripped = BoundaryFlag.strip("--after=");
 
-        assertThat(stripped.error()).isPresent().get().asString().contains("requires an operation type");
+        assertThat(stripped.error()).contains("requires an operation type");
     }
 
     @Test

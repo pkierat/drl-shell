@@ -5,6 +5,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
+import org.jspecify.annotations.Nullable;
+
 import dev.kierat.drlshell.command.CommandAvailability;
 import dev.kierat.drlshell.command.ConnectCommand;
 import dev.kierat.drlshell.command.ShellCommand;
@@ -138,12 +140,12 @@ public final class SessionRouter implements AutoCloseable {
         if (target.historyEntries().size() > before) {
             registry.context().historyStore().replaceLastText(line);
         }
-        return attributeSession(result, id.get());
+        return attributeSession(result.orElse(null), id.get());
     }
 
     /** No {@code --session} address in {@code line} - forwarded to whichever session is current. */
     private Optional<Outcome> viaCurrent(String line) {
-        return attributeSession(registry.currentShell().execute(line), registry.current());
+        return attributeSession(registry.currentShell().execute(line).orElse(null), registry.current());
     }
 
     /**
@@ -155,8 +157,8 @@ public final class SessionRouter implements AutoCloseable {
      * {@code ScriptRunner}'s own note in {@code CLAUDE.md} already names). A one-session shell's
      * wording is untouched: this is a no-op whenever {@link SessionRegistry#size()} is 1.
      */
-    private Optional<Outcome> attributeSession(Optional<Outcome> result, SessionId id) {
-        return CommandUnavailableAttribution.attribute(result, registry.size(), id, registry.aliasOf(id));
+    private Optional<Outcome> attributeSession(@Nullable Outcome result, SessionId id) {
+        return CommandUnavailableAttribution.attribute(result, registry.size(), id, registry.aliasOf(id).orElse(null));
     }
 
     /** Empty unless {@code line}'s own first token, stripped, is exactly {@code /session}. */
@@ -210,18 +212,18 @@ public final class SessionRouter implements AutoCloseable {
     }
 
     private Outcome create(String rest) {
-        Optional<String> alias;
+        @Nullable String alias;
         if (rest.isEmpty()) {
-            alias = Optional.empty();
+            alias = null;
         } else if (rest.startsWith(ALIAS_OPTION) && rest.length() > ALIAS_OPTION.length()) {
-            alias = Optional.of(rest.substring(ALIAS_OPTION.length()).strip());
+            alias = rest.substring(ALIAS_OPTION.length()).strip();
         } else {
             return new Outcome.NoOp("usage: /session new [--alias <name>]");
         }
         SessionRegistry.CreateResult result = registry.create(alias);
         return switch (result) {
             case SessionRegistry.CreateResult.Created created ->
-                    new Outcome.SessionCreated(created.id(), registry.aliasOf(created.id()));
+                    new Outcome.SessionCreated(created.id(), registry.aliasOf(created.id()).orElse(null));
             case SessionRegistry.CreateResult.Refused refused -> new Outcome.SessionAliasRefused(refused.reason());
         };
     }
@@ -297,15 +299,15 @@ public final class SessionRouter implements AutoCloseable {
             case Connector.AttachResult.Refused(var reason) -> new Outcome.ConnectRefused(connector.name(), reason);
             case Connector.AttachResult.Attached(var engine, var attachedMode) -> {
                 var modeContext = new CommandAvailability.ModeContext(
-                        Optional.of(attachedMode), connector.supportedModes());
+                        attachedMode, connector.supportedModes());
                 SessionRegistry.CreateResult created =
-                        registry.attach(Optional.ofNullable(alias), engine, modeContext);
+                        registry.attach(alias, engine, modeContext);
                 yield switch (created) {
                     case SessionRegistry.CreateResult.Created c -> {
                         // T-11: once, here, at attach time - never from ShellCompleter itself.
                         registry.shellOf(c.id()).orElseThrow().refreshCompletionSnapshot();
                         yield new Outcome.Attached(
-                                c.id(), registry.aliasOf(c.id()), connector.name(), address, attachedMode);
+                                c.id(), registry.aliasOf(c.id()).orElse(null), connector.name(), address, attachedMode);
                     }
                     // Unreachable in practice - the alias was already validated above - but
                     // SessionRegistry.attach's own signature can still refuse, and a caller must
@@ -328,11 +330,12 @@ public final class SessionRouter implements AutoCloseable {
         if (id.isEmpty()) {
             return unknownSession(rest);
         }
-        Optional<String> alias = registry.aliasOf(id.get());
+        @Nullable String alias = registry.aliasOf(id.get()).orElse(null);
         SessionRegistry.CloseResult result = registry.close(id.get());
         return switch (result) {
             case SessionRegistry.CloseResult.Closed closed -> new Outcome.SessionClosed(
-                    closed.id(), alias, closed.newCurrent(), closed.newCurrent().flatMap(registry::aliasOf));
+                    closed.id(), alias, closed.newCurrent(),
+                    closed.newCurrent() == null ? null : registry.aliasOf(closed.newCurrent()).orElse(null));
             // The only refusal SessionRegistry.close ever answers for an id resolve() just
             // proved live is "the last session" - resolve() cannot name an id that does not
             // exist, so there is no second refusal reason this arm could mean.
@@ -363,13 +366,14 @@ public final class SessionRouter implements AutoCloseable {
             return unknownSession(target);
         }
         registry.switchTo(id.get());
-        return new Outcome.SessionSwitched(id.get(), registry.aliasOf(id.get()));
+        return new Outcome.SessionSwitched(id.get(), registry.aliasOf(id.get()).orElse(null));
     }
 
     private Outcome unknownSession(String attempted) {
         List<String> live = new ArrayList<>();
         for (SessionRegistry.Entry entry : registry.list()) {
-            live.add(entry.alias().map(alias -> entry.id() + " " + alias).orElse(entry.id().toString()));
+            String alias = entry.alias();
+            live.add(alias != null ? entry.id() + " " + alias : entry.id().toString());
         }
         return new Outcome.UnknownSession(attempted, live);
     }

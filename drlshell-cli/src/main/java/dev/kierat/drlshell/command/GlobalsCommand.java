@@ -74,8 +74,8 @@ final class GlobalsCommand implements ShellCommand {
     @Override
     public Outcome execute(String arguments) {
         WaitFlag.Stripped waited = WaitFlag.strip(arguments.strip());
-        if (waited.error().isPresent()) {
-            return new Outcome.NoOp(waited.error().get());
+        if (waited.error() != null) {
+            return new Outcome.NoOp(waited.error());
         }
         Waits.Resolution resolution = waits.resolve(waited.waitValue());
         if (resolution instanceof Waits.Refused(String reason)) {

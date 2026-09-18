@@ -5,7 +5,8 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
+
+import org.jspecify.annotations.Nullable;
 
 import dev.kierat.drlshell.Outcome;
 import dev.kierat.drlshell.Shell;
@@ -22,7 +23,7 @@ public class ShellFixture {
     private final List<Object> insertedFacts = new ArrayList<>();
     private final List<Outcome> outcomes = new ArrayList<>();
     private final Shell shell = new Shell();
-    private Optional<Outcome> lastOutcome = Optional.empty();
+    private @Nullable Outcome lastOutcome;
     private String lastConsoleOutput = "";
 
     public void record(String line) {
@@ -56,8 +57,10 @@ public class ShellFixture {
         try (PrintStream sink = new PrintStream(captured, true, StandardCharsets.UTF_8)) {
             System.setOut(sink);
             System.setErr(sink);
-            lastOutcome = shell.execute(snippet);
-            lastOutcome.ifPresent(outcomes::add);
+            lastOutcome = shell.execute(snippet).orElse(null);
+            if (lastOutcome != null) {
+                outcomes.add(lastOutcome);
+            }
         } finally {
             System.setOut(originalOut);
             System.setErr(originalErr);
@@ -71,9 +74,12 @@ public class ShellFixture {
     }
 
     public Outcome lastOutcome() {
-        return lastOutcome.orElseThrow(() -> new IllegalStateException(
-                "no Outcome yet: the last submission is still being buffered, or nothing "
-                        + "has been submitted"));
+        if (lastOutcome == null) {
+            throw new IllegalStateException(
+                    "no Outcome yet: the last submission is still being buffered, or nothing "
+                            + "has been submitted");
+        }
+        return lastOutcome;
     }
 
     /**

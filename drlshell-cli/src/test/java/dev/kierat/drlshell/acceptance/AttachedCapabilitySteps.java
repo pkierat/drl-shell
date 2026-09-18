@@ -87,14 +87,14 @@ public class AttachedCapabilitySteps {
     @Then("the answer says so, naming what that filter cannot do")
     public void theAnswerNamesWhatTheFilterCannotDo() {
         assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.FactsListed.class,
-                listed -> assertThat(listed.reducedNote().orElseThrow())
+                listed -> assertThat(listed.reducedNote())
                         .contains("this shell").contains("no joins").contains("no eval"));
     }
 
     @Then("the fact is retracted, and the answer says the match was the shell's own")
     public void theFactIsRetractedAndTheAnswerSaysTheMatchWasTheShells() {
         assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.Retracted.class,
-                retracted -> assertThat(retracted.reducedNote().orElseThrow()).contains("this shell"));
+                retracted -> assertThat(retracted.reducedNote()).contains("this shell"));
     }
 
     @Then("the other fact is still live")

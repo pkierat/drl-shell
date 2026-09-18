@@ -66,9 +66,11 @@ final class GuardedEngine implements Engine {
         this.generationObserver = generationObserver;
     }
 
-    private Optional<FactSnapshot> observed(Optional<FactSnapshot> snapshot) {
-        snapshot.ifPresent(this::observe);
-        return snapshot;
+    private Optional<FactSnapshot> observed(@Nullable FactSnapshot snapshot) {
+        if (snapshot != null) {
+            observe(snapshot);
+        }
+        return Optional.ofNullable(snapshot);
     }
 
     private List<FactSnapshot> observed(List<FactSnapshot> snapshots) {
@@ -118,7 +120,7 @@ final class GuardedEngine implements Engine {
 
     @Override
     public Optional<FactSnapshot> fact(FactRef ref) {
-        return observed(guarded("fact", () -> delegate.fact(ref)));
+        return observed(guarded("fact", () -> delegate.fact(ref)).orElse(null));
     }
 
     @Override
@@ -153,12 +155,12 @@ final class GuardedEngine implements Engine {
 
     @Override
     public Optional<FactSnapshot> insert(String expression) {
-        return observed(guarded("insert", () -> delegate.insert(expression)));
+        return observed(guarded("insert", () -> delegate.insert(expression)).orElse(null));
     }
 
     @Override
     public Optional<FactSnapshot> update(FactRef ref, String expression) {
-        return observed(guarded("update", () -> delegate.update(ref, expression)));
+        return observed(guarded("update", () -> delegate.update(ref, expression)).orElse(null));
     }
 
     @Override

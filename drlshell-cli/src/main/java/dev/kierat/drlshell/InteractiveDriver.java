@@ -161,7 +161,7 @@ final class InteractiveDriver {
      * placeholder), the same substitution {@link #promptFor} itself already stands for.
      */
     String prompt() {
-        return promptFor(currentShell(), targetLabel(router.registry()));
+        return promptFor(currentShell(), targetLabel(router.registry()).orElse(null));
     }
 
     /**
@@ -208,12 +208,12 @@ final class InteractiveDriver {
      * re-display this already-updated prompt on their very next {@code readLine} call, so one
      * ambient marker covers both without a second, {@code /facts}-specific rendering path.
      *
-     * <p>Sugar for {@link #promptFor(Shell, Optional)} with no target named - a single-session
+     * <p>Sugar for {@link #promptFor(Shell, String)} with no target named - a single-session
      * shell's own prompt, byte-identical to {@code 1.1.0}'s, and every existing call site's own
      * meaning.
      */
     static String promptFor(Shell shell) {
-        return promptFor(shell, Optional.empty());
+        return promptFor(shell, null);
     }
 
     /**
@@ -226,8 +226,8 @@ final class InteractiveDriver {
      * possible label, since a label's own width varies. The {@code *} pending-work marker stays
      * exactly where it was: prefixed onto whichever of the two the pending-snippet check chose.
      */
-    static String promptFor(Shell shell, Optional<String> sessionLabel) {
-        String prompt = sessionLabel.map(label -> "drl(" + label + ")> ").orElse(DrlShell.PROMPT);
+    static String promptFor(Shell shell, @Nullable String sessionLabel) {
+        String prompt = sessionLabel != null ? "drl(" + sessionLabel + ")> " : DrlShell.PROMPT;
         String base = shell.isPending() ? continuationFor(prompt) : prompt;
         return shell.hasPendingWork() ? "*" + base : base;
     }

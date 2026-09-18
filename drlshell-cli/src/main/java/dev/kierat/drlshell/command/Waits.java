@@ -6,6 +6,8 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
+import org.jspecify.annotations.Nullable;
+
 import dev.kierat.drlshell.Outcome;
 import dev.kierat.drlshell.Shell;
 import dev.kierat.drlshell.WaitValue;
@@ -56,19 +58,19 @@ record Waits(Supplier<String> waitSetting, BooleanSupplier confirmationsDisabled
     record Refused(String reason) implements Resolution {
     }
 
-    /** {@code deadline} empty means "no override" - the script default with nothing standing. */
-    record Bound(Optional<Duration> deadline) implements Resolution {
+    /** {@code deadline} null means "no override" - the script default with nothing standing. */
+    record Bound(@Nullable Duration deadline) implements Resolution {
     }
 
-    Resolution resolve(Optional<WaitValue.Value> explicit) {
-        Optional<WaitValue.Value> effective = explicit.isPresent() ? explicit : standingOrContextDefault();
-        if (effective.isPresent() && effective.get() instanceof WaitValue.Forever && confirmationsDisabled.getAsBoolean()) {
+    Resolution resolve(WaitValue.@Nullable Value explicit) {
+        WaitValue.Value effective = explicit != null ? explicit : standingOrContextDefault().orElse(null);
+        if (effective instanceof WaitValue.Forever && confirmationsDisabled.getAsBoolean()) {
             return new Refused("--wait forever is refused - nobody is present to interrupt an unbounded wait here");
         }
-        Optional<Duration> deadline = effective.map(value -> switch (value) {
+        Duration deadline = effective == null ? null : switch (effective) {
             case WaitValue.Bounded(Duration duration) -> duration;
             case WaitValue.Forever ignored -> FOREVER;
-        });
+        };
         return new Bound(deadline);
     }
 
@@ -79,12 +81,12 @@ record Waits(Supplier<String> waitSetting, BooleanSupplier confirmationsDisabled
      * independently, so a command that also applies it around its own synchronous body merely
      * re-sets the identical value redundantly - {@link WaitDeadline#clear()} is idempotent.
      */
-    Outcome applying(Optional<Duration> deadline, Supplier<Outcome> work) {
-        if (deadline.isEmpty()) {
+    Outcome applying(@Nullable Duration deadline, Supplier<Outcome> work) {
+        if (deadline == null) {
             return work.get();
         }
-        announce.accept(announcement(deadline.get()));
-        WaitDeadline.set(deadline.get());
+        announce.accept(announcement(deadline));
+        WaitDeadline.set(deadline);
         try {
             return work.get();
         } finally {

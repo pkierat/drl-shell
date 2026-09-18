@@ -126,8 +126,8 @@ final class UpdateCommand implements ShellCommand {
         ForceFlag.Stripped stripped = ForceFlag.strip(arguments.strip());
         boolean force = stripped.forced();
         WaitFlag.Stripped waited = WaitFlag.strip(stripped.remaining());
-        if (waited.error().isPresent()) {
-            return new Outcome.NoOp(waited.error().get());
+        if (waited.error() != null) {
+            return new Outcome.NoOp(waited.error());
         }
         Waits.Resolution resolution = waits.resolve(waited.waitValue());
         if (resolution instanceof Waits.Refused(String reason)) {
@@ -221,7 +221,7 @@ final class UpdateCommand implements ShellCommand {
                         .map(this::replaced)
                         .ifPresent(results::add);
             }
-            Optional<String> note = Optional.of(ReducedPatternAddress.NOTE);
+            String note = ReducedPatternAddress.NOTE;
             if (results.isEmpty()) {
                 // Every match answered "unchanged" - the same no-op /update $N reports, since
                 // Engine#update's own contract makes an equal value indistinguishable from one.

@@ -83,7 +83,7 @@ final class HelpCommand implements ShellCommand {
                             CommandAvailability.evaluate(command, engine, hasLocalContent.get());
                     return new Outcome.CommandDetailed(command.name(), command.syntax(), command.help(),
                             command.example(), markOf(availability),
-                            CommandAvailability.reasonFor(availability, modeContext.get()));
+                            CommandAvailability.reasonFor(availability, modeContext.get()).orElse(null));
                 })
                 .orElseGet(() -> new Outcome.UnknownCommand(name, registry.get().suggest(name)));
     }
@@ -95,7 +95,7 @@ final class HelpCommand implements ShellCommand {
                             CommandAvailability.evaluate(command, engine, hasLocalContent.get());
                     return new Outcome.CommandSummary(command.topic(), command.name(), command.syntax(),
                             command.help(), markOf(availability),
-                            CommandAvailability.reasonFor(availability, modeContext.get()));
+                            CommandAvailability.reasonFor(availability, modeContext.get()).orElse(null));
                 })
                 .toList();
         return new Outcome.CommandsListed(commands);

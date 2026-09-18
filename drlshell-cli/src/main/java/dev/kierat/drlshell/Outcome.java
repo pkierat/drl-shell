@@ -251,17 +251,17 @@ public sealed interface Outcome {
      * empty for a bare {@code --all}, which matched nothing at all (post-M19 review, {@code Y1}).
      */
     record FactReplaced(int handleId, String typeName, List<FieldValue> fields,
-            Optional<String> reducedNote) implements Outcome {
+            @Nullable String reducedNote) implements Outcome {
         public FactReplaced {
             fields = List.copyOf(fields);
         }
 
         /** The full-semantics form every local call site uses. */
         public FactReplaced(int handleId, String typeName, List<FieldValue> fields) {
-            this(handleId, typeName, fields, Optional.empty());
+            this(handleId, typeName, fields, null);
         }
 
-        public FactReplaced withReducedNote(Optional<String> note) {
+        public FactReplaced withReducedNote(@Nullable String note) {
             return new FactReplaced(handleId, typeName, fields, note);
         }
     }
@@ -274,14 +274,14 @@ public sealed interface Outcome {
      * explicit instruction to act on every match, not a single deliberate edit the ordinary
      * no-op guard exists to protect.
      */
-    record FactReplacedMany(List<FactReplaced> replaced, Optional<String> reducedNote) implements Outcome {
+    record FactReplacedMany(List<FactReplaced> replaced, @Nullable String reducedNote) implements Outcome {
         public FactReplacedMany {
             replaced = List.copyOf(replaced);
         }
 
         /** The full-semantics form every local call site uses. */
         public FactReplacedMany(List<FactReplaced> replaced) {
-            this(replaced, Optional.empty());
+            this(replaced, null);
         }
     }
 
@@ -297,17 +297,17 @@ public sealed interface Outcome {
      * empty for a bare {@code --all}, which matched nothing at all (post-M19 review, {@code Y1}).
      */
     record Retracted(int handleId, String typeName, List<FieldValue> fields,
-            Optional<String> reducedNote) implements Outcome {
+            @Nullable String reducedNote) implements Outcome {
         public Retracted {
             fields = List.copyOf(fields);
         }
 
         /** The full-semantics form every local call site uses. */
         public Retracted(int handleId, String typeName, List<FieldValue> fields) {
-            this(handleId, typeName, fields, Optional.empty());
+            this(handleId, typeName, fields, null);
         }
 
-        public Retracted withReducedNote(Optional<String> note) {
+        public Retracted withReducedNote(@Nullable String note) {
             return new Retracted(handleId, typeName, fields, note);
         }
     }
@@ -335,18 +335,18 @@ public sealed interface Outcome {
      * is not the same claim as an unscoped one, even though both render the identical line.
      */
     record AllRetracted(int count, boolean workingMemoryFullyCleared,
-            Optional<String> reducedNote) implements Outcome {
+            @Nullable String reducedNote) implements Outcome {
         /** {@code workingMemoryFullyCleared} defaults {@code true} - every pre-existing call
          * site (a genuine {@code /delete --all} or {@code /reset --facts}) keeps meaning
          * exactly what it always meant; only {@code /delete --all <pattern>} passes
          * {@code false} explicitly. */
         public AllRetracted(int count) {
-            this(count, true, Optional.empty());
+            this(count, true, null);
         }
 
         /** The full-semantics scoped form - a local {@code /delete --all <pattern>}. */
         public AllRetracted(int count, boolean workingMemoryFullyCleared) {
-            this(count, workingMemoryFullyCleared, Optional.empty());
+            this(count, workingMemoryFullyCleared, null);
         }
     }
 
@@ -356,14 +356,14 @@ public sealed interface Outcome {
      * rows} is what "no facts" renders from - the emptiness is carried here as data, not as a
      * separate outcome case.
      */
-    record FactsListed(List<FactRow> rows, Optional<String> reducedNote) implements Outcome {
+    record FactsListed(List<FactRow> rows, @Nullable String reducedNote) implements Outcome {
         public FactsListed {
             rows = List.copyOf(rows);
         }
 
         /** The ordinary, full-semantics form every caller but the reduced pattern path uses. */
         public FactsListed(List<FactRow> rows) {
-            this(rows, Optional.empty());
+            this(rows, null);
         }
     }
 
@@ -564,7 +564,7 @@ public sealed interface Outcome {
      * one-session shell's {@code /help} byte-identical to {@code 1.1.0}'s own listing.
      */
     record CommandSummary(String topic, String name, String syntax, String help,
-            CommandAvailabilityMark availability, Optional<String> unavailableReason) {}
+            CommandAvailabilityMark availability, @Nullable String unavailableReason) {}
 
     /**
      * {@code /help <command>}: one command's full syntax, its help text and one concrete
@@ -572,7 +572,7 @@ public sealed interface Outcome {
      * only carried through - plus the same {@code US-43} marking {@link CommandSummary} carries.
      */
     record CommandDetailed(String name, String syntax, String help, String example,
-            CommandAvailabilityMark availability, Optional<String> unavailableReason) implements Outcome {}
+            CommandAvailabilityMark availability, @Nullable String unavailableReason) implements Outcome {}
 
     /**
      * {@code US-43}'s three states for a command against the session {@code /help} was addressed
@@ -716,14 +716,14 @@ public sealed interface Outcome {
      * what keeps a local rendering byte-identical to what {@code 1.1.0} produced.
      */
     record ConfirmationRequired(String action, List<FactRow> affectedFacts, boolean attached,
-            Optional<SessionId> session, Optional<String> sessionAlias) implements SessionAttributable {
+            @Nullable SessionId session, @Nullable String sessionAlias) implements SessionAttributable {
         public ConfirmationRequired {
             affectedFacts = List.copyOf(affectedFacts);
         }
 
         /** The un-attributed form every confirming command builds - {@code SessionRouter} attributes it later. */
         public ConfirmationRequired(String action, List<FactRow> affectedFacts, boolean attached) {
-            this(action, affectedFacts, attached, Optional.empty(), Optional.empty());
+            this(action, affectedFacts, attached, null, null);
         }
 
         /** The local form - {@code /drop}'s own, which can never reach an attached session. */
@@ -731,8 +731,8 @@ public sealed interface Outcome {
             this(action, affectedFacts, false);
         }
 
-        @Override public ConfirmationRequired withSession(SessionId session, Optional<String> alias) {
-            return new ConfirmationRequired(action, affectedFacts, attached, Optional.of(session), alias);
+        @Override public ConfirmationRequired withSession(SessionId session, @Nullable String alias) {
+            return new ConfirmationRequired(action, affectedFacts, attached, session, alias);
         }
     }
 
@@ -1323,10 +1323,10 @@ public sealed interface Outcome {
     }
 
     /** One live session, as {@code /session}'s own listing shows it. */
-    record SessionRow(SessionId id, Optional<String> alias, boolean current) {}
+    record SessionRow(SessionId id, @Nullable String alias, boolean current) {}
 
     /** {@code /session <id|alias>}: the current target moved to {@code id}. */
-    record SessionSwitched(SessionId id, Optional<String> alias) implements Outcome {}
+    record SessionSwitched(SessionId id, @Nullable String alias) implements Outcome {}
 
     /**
      * {@code /session new [--alias a]}: a new, empty local session now exists - {@code US-55}'s
@@ -1334,7 +1334,7 @@ public sealed interface Outcome {
      * session never switches to it (matches the {@code /connect} transcript in {@code
      * docs/epic-g-q19-many-live-sessions.adoc} - comparison is the reason to attach at all).
      */
-    record SessionCreated(SessionId id, Optional<String> alias) implements Outcome {}
+    record SessionCreated(SessionId id, @Nullable String alias) implements Outcome {}
 
     /**
      * {@code /session close <id|alias>}: the named session's rule base and working memory were
@@ -1342,8 +1342,8 @@ public sealed interface Outcome {
      * the closed session was the one being addressed - {@code US-55}'s own "Closing a session"
      * scenario obliges the shell to say which one is current now.
      */
-    record SessionClosed(SessionId id, Optional<String> alias, Optional<SessionId> newCurrent,
-            Optional<String> newCurrentAlias) implements Outcome {}
+    record SessionClosed(SessionId id, @Nullable String alias, @Nullable SessionId newCurrent,
+            @Nullable String newCurrentAlias) implements Outcome {}
 
     /** {@code /session rename <id|alias> <new-alias>}: the session's alias changed. */
     record SessionRenamed(SessionId id, String alias) implements Outcome {}
@@ -1408,7 +1408,7 @@ public sealed interface Outcome {
      * and in which mode." The current target is unchanged (attaching adds a session); {@code
      * alias} is present exactly when {@code --alias} was given.
      */
-    record Attached(SessionId id, Optional<String> alias, String connectorName, String address,
+    record Attached(SessionId id, @Nullable String alias, String connectorName, String address,
             Connector.Mode mode) implements Outcome {}
 
     /**
@@ -1435,7 +1435,7 @@ public sealed interface Outcome {
      */
     sealed interface SessionAttributable extends Outcome {
         /** A copy of this outcome naming the session it came from - {@code SessionRouter}'s own call. */
-        SessionAttributable withSession(SessionId session, Optional<String> alias);
+        SessionAttributable withSession(SessionId session, @Nullable String alias);
     }
 
     /**
@@ -1453,22 +1453,22 @@ public sealed interface Outcome {
      * the author typed did not run and they must be told so.
      */
     record CommandUnavailable(String commandName, String reason, List<String> availableInstead,
-            Optional<SessionId> session, Optional<String> sessionAlias) implements SessionAttributable {
+            @Nullable SessionId session, @Nullable String sessionAlias) implements SessionAttributable {
         public CommandUnavailable {
             availableInstead = List.copyOf(availableInstead);
         }
 
         /** The un-attributed form {@code Shell.execute} builds - {@code SessionRouter} attributes it later. */
         public CommandUnavailable(String commandName, String reason, List<String> availableInstead) {
-            this(commandName, reason, availableInstead, Optional.empty(), Optional.empty());
+            this(commandName, reason, availableInstead, null, null);
         }
 
         @Override public boolean isFailure() {
             return true;
         }
 
-        @Override public CommandUnavailable withSession(SessionId session, Optional<String> alias) {
-            return new CommandUnavailable(commandName, reason, availableInstead, Optional.of(session), alias);
+        @Override public CommandUnavailable withSession(SessionId session, @Nullable String alias) {
+            return new CommandUnavailable(commandName, reason, availableInstead, session, alias);
         }
     }
 

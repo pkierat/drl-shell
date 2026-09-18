@@ -153,7 +153,7 @@ class AttachedMutationTest {
             Outcome result = attached.run("/delete Person(name == \"Ann\")");
 
             assertThat(result).isInstanceOfSatisfying(Outcome.Retracted.class,
-                    retracted -> assertThat(retracted.reducedNote()).isPresent());
+                    retracted -> assertThat(retracted.reducedNote()).isNotNull());
             assertThat(attached.engine().liveIds()).containsExactly(2);
         }
     }
@@ -178,7 +178,7 @@ class AttachedMutationTest {
 
             assertThat(result).isInstanceOfSatisfying(Outcome.AllRetracted.class, all -> {
                 assertThat(all.count()).isEqualTo(2);
-                assertThat(all.reducedNote()).isPresent();
+                assertThat(all.reducedNote()).isNotNull();
             });
             assertThat(attached.engine().liveIds()).containsExactly(3);
         }
@@ -193,7 +193,7 @@ class AttachedMutationTest {
 
             assertThat(result).isInstanceOfSatisfying(Outcome.AllRetracted.class, all -> {
                 assertThat(all.count()).isEqualTo(2);
-                assertThat(all.reducedNote()).isEmpty();
+                assertThat(all.reducedNote()).isNull();
             });
             assertThat(attached.engine().liveIds()).isEmpty();
         }
@@ -207,7 +207,7 @@ class AttachedMutationTest {
             Outcome result = attached.run("/update Person(name == \"Ann\") Person(name = \"Cy\")");
 
             assertThat(result).isInstanceOfSatisfying(Outcome.FactReplaced.class,
-                    replaced -> assertThat(replaced.reducedNote()).isPresent());
+                    replaced -> assertThat(replaced.reducedNote()).isNotNull());
             assertThat(attached.engine().fact(new FactRef(1, 0)).orElseThrow().fields().getFirst().renderedValue())
                     .isEqualTo("\"Cy\"");
         }
@@ -221,7 +221,7 @@ class AttachedMutationTest {
 
             assertThat(result).isInstanceOfSatisfying(Outcome.FactReplacedMany.class, many -> {
                 assertThat(many.replaced()).hasSize(2);
-                assertThat(many.reducedNote()).isPresent();
+                assertThat(many.reducedNote()).isNotNull();
             });
             assertThat(attached.engine().facts("Person").stream()
                     .map(snapshot -> snapshot.fields().getFirst().renderedValue()))

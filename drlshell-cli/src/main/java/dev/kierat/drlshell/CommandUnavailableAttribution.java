@@ -2,6 +2,8 @@ package dev.kierat.drlshell;
 
 import java.util.Optional;
 
+import org.jspecify.annotations.Nullable;
+
 /**
  * {@code SessionRouter}'s own attribution step, extracted so it is testable without a real
  * {@link SessionRegistry} or a session whose engine can actually decline anything - neither
@@ -15,13 +17,14 @@ final class CommandUnavailableAttribution {
     private CommandUnavailableAttribution() {
     }
 
-    static Optional<Outcome> attribute(Optional<Outcome> result, int liveSessionCount, SessionId id,
-            Optional<String> alias) {
-        if (liveSessionCount <= 1 || result.isEmpty()) {
-            return result;
+    static Optional<Outcome> attribute(@Nullable Outcome result, int liveSessionCount, SessionId id,
+            @Nullable String alias) {
+        if (liveSessionCount <= 1 || result == null) {
+            return Optional.ofNullable(result);
         }
-        return result.map(outcome -> outcome instanceof Outcome.SessionAttributable attributable
+        Outcome attributed = result instanceof Outcome.SessionAttributable attributable
                 ? attributable.withSession(id, alias)
-                : outcome);
+                : result;
+        return Optional.of(attributed);
     }
 }

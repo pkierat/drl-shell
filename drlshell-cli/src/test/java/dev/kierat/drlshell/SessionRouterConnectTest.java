@@ -59,7 +59,7 @@ class SessionRouterConnectTest {
             Outcome result = router.execute("/connect host:1234 --mode read-only --alias api").orElseThrow();
 
             assertThat(result).isInstanceOfSatisfying(Outcome.Attached.class,
-                    attached -> assertThat(attached.alias()).contains("api"));
+                    attached -> assertThat(attached.alias()).isEqualTo("api"));
             assertThat(router.registry().resolve("api")).isPresent();
         }
     }
@@ -67,7 +67,7 @@ class SessionRouterConnectTest {
     @Test
     void anAliasAlreadyTakenIsRefusedBeforeAnythingIsAttached() {
         try (SessionRouter router = newRouter()) {
-            router.registry().create(Optional.of("api"));
+            router.registry().create("api");
             AtomicInteger attachCalls = new AtomicInteger();
             Connector countingConnector = countingRefusalConnector(attachCalls);
             router.registry().context().registerConnector(countingConnector);

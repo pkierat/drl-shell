@@ -1,6 +1,6 @@
 package dev.kierat.drlshell.acceptance;
 
-import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 
 import dev.kierat.drlshell.Outcome;
 import dev.kierat.drlshell.SessionRegistry;
@@ -19,14 +19,14 @@ public class SessionRouterFixture {
 
     private final SessionRegistry registry = new SessionRegistry(() -> SessionRouter.SUBCOMMAND_NAMES);
     private final SessionRouter router = new SessionRouter(registry);
-    private Optional<Outcome> lastOutcome = Optional.empty();
+    private @Nullable Outcome lastOutcome;
 
     public SessionRegistry registry() {
         return registry;
     }
 
     public void submit(String line) {
-        lastOutcome = router.execute(line);
+        lastOutcome = router.execute(line).orElse(null);
     }
 
     /** {@code US-56}'s own steps need a {@code FakeConnector} - {@link SessionRouter}'s own public seam for it. */
@@ -35,6 +35,9 @@ public class SessionRouterFixture {
     }
 
     public Outcome lastOutcome() {
-        return lastOutcome.orElseThrow(() -> new IllegalStateException("nothing submitted yet"));
+        if (lastOutcome == null) {
+            throw new IllegalStateException("nothing submitted yet");
+        }
+        return lastOutcome;
     }
 }

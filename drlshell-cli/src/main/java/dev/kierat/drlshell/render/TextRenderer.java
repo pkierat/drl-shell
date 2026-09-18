@@ -325,8 +325,8 @@ public final class TextRenderer {
      * pattern path {@code /facts} already had. Empty for every local mutation, so a local
      * rendering is byte-identical to what {@code 1.1.0} produced.
      */
-    private static String withReducedNote(String text, Optional<String> reducedNote) {
-        return text + reducedNote.map(note -> " (" + note + ")").orElse("");
+    private static String withReducedNote(String text, @Nullable String reducedNote) {
+        return text + (reducedNote != null ? " (" + reducedNote + ")" : "");
     }
 
     /**
@@ -364,7 +364,8 @@ public final class TextRenderer {
      * nothing to disclose as truncated.
      */
     private static String factsListed(Outcome.FactsListed listed) {
-        String reducedSuffix = listed.reducedNote().map(note -> " (" + note + ")").orElse("");
+        String note = listed.reducedNote();
+        String reducedSuffix = note != null ? " (" + note + ")" : "";
         if (listed.rows().isEmpty()) {
             return "no facts" + reducedSuffix;
         }
@@ -473,11 +474,12 @@ public final class TextRenderer {
      * produce it ({@code T-5}), and rendered here the moment one does.
      */
     private static String availabilitySuffix(Outcome.CommandAvailabilityMark availability,
-            Optional<String> unavailableReason) {
+            @Nullable String unavailableReason) {
+        String reason = unavailableReason != null ? unavailableReason : "";
         return switch (availability) {
             case AVAILABLE -> "";
-            case REDUCED -> " (reduced - " + unavailableReason.orElse("") + ")";
-            case UNAVAILABLE -> " (unavailable - " + unavailableReason.orElse("") + ")";
+            case REDUCED -> " (reduced - " + reason + ")";
+            case UNAVAILABLE -> " (unavailable - " + reason + ")";
         };
     }
 
@@ -672,9 +674,13 @@ public final class TextRenderer {
         // why it is being asked - a local question in a two-session shell and a remote one were
         // otherwise word-for-word identical. Rendered only when there is a session name to hang
         // it on, and never for a local session, so 1.1.0's own wording is untouched.
-        confirmation.sessionAlias().or(() -> confirmation.session().map(Object::toString))
-                .ifPresent(name -> text.append(" (session ").append(name)
-                        .append(confirmation.attached() ? ", attached)" : ")"));
+        String sessionName = confirmation.sessionAlias() != null
+                ? confirmation.sessionAlias()
+                : (confirmation.session() != null ? confirmation.session().toString() : null);
+        if (sessionName != null) {
+            text.append(" (session ").append(sessionName)
+                    .append(confirmation.attached() ? ", attached)" : ")");
+        }
         text.append('\n');
         for (Outcome.FactRow row : confirmation.affectedFacts()) {
             text.append("  $").append(row.handleId()).append("  ")
@@ -983,8 +989,8 @@ public final class TextRenderer {
     }
 
     /** {@code #2} alone, {@code #2 api} with an alias, {@code #2 api (current)} for the current target. */
-    private static String sessionLabel(SessionId id, Optional<String> alias, boolean current) {
-        String label = id + alias.map(a -> " " + a).orElse("");
+    private static String sessionLabel(SessionId id, @Nullable String alias, boolean current) {
+        String label = id + (alias != null ? " " + alias : "");
         return current ? label + " (current)" : label;
     }
 
@@ -1013,10 +1019,10 @@ public final class TextRenderer {
      */
     private static String sessionClosed(Outcome.SessionClosed closed) {
         String label = "closed " + sessionLabel(closed.id(), closed.alias(), false);
-        return closed.newCurrent()
-                .map(newCurrent -> label + "\nnow addressing "
-                        + sessionLabel(newCurrent, closed.newCurrentAlias(), false))
-                .orElse(label);
+        SessionId newCurrent = closed.newCurrent();
+        return newCurrent != null
+                ? label + "\nnow addressing " + sessionLabel(newCurrent, closed.newCurrentAlias(), false)
+                : label;
     }
 
     private static String sessionRenamed(Outcome.SessionRenamed renamed) {
@@ -1568,8 +1574,12 @@ public final class TextRenderer {
     private static String commandUnavailable(Outcome.CommandUnavailable unavailable, Options options) {
         StringBuilder text = new StringBuilder("/" + unavailable.commandName() + " is not available here - "
                 + unavailable.reason() + ".");
-        unavailable.sessionAlias().or(() -> unavailable.session().map(Object::toString))
-                .ifPresent(name -> text.append(" (session ").append(name).append(')'));
+        String sessionName = unavailable.sessionAlias() != null
+                ? unavailable.sessionAlias()
+                : (unavailable.session() != null ? unavailable.session().toString() : null);
+        if (sessionName != null) {
+            text.append(" (session ").append(sessionName).append(')');
+        }
         text.append(unavailable.availableInstead().isEmpty()
                 ? " Nothing else is available on this session either."
                 : " Available instead: " + String.join(", ", unavailable.availableInstead().stream()

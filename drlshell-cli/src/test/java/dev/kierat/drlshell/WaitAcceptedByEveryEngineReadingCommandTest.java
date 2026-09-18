@@ -8,6 +8,7 @@ import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 import dev.kierat.drlshell.spi.Engine;
@@ -37,10 +38,10 @@ class WaitAcceptedByEveryEngineReadingCommandTest {
 
     /** Supports and answers "declined" (empty/false) for everything, recording the ambient deadline on every call. */
     private static final class DeadlineRecordingEngine implements Engine {
-        private Optional<Duration> lastDeadline = Optional.empty();
+        private @Nullable Duration lastDeadline;
 
         private <T> T record(T value) {
-            lastDeadline = WaitDeadline.current();
+            lastDeadline = WaitDeadline.current().orElse(null);
             return value;
         }
 
@@ -129,7 +130,7 @@ class WaitAcceptedByEveryEngineReadingCommandTest {
 
                 assertThat(engine.lastDeadline)
                         .as("%s must forward --wait's deadline to the engine", invocation.command())
-                        .isEqualTo(Optional.of(EXPECTED));
+                        .isEqualTo(EXPECTED);
             }
         }
     }

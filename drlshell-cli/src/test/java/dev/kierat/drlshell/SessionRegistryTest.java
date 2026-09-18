@@ -43,7 +43,7 @@ class SessionRegistryTest {
     void closeReleasesEveryLiveSession() {
         SessionRegistry registry = newRegistry();
         SessionId first = registry.current();
-        SessionId second = created(registry.create(Optional.empty()));
+        SessionId second = created(registry.create(null));
         Shell firstShell = registry.shellOf(first).orElseThrow();
         Shell secondShell = registry.shellOf(second).orElseThrow();
 
@@ -62,13 +62,13 @@ class SessionRegistryTest {
         @DisplayName("ids are monotonic and never reused, even after the session they named is closed")
         void idsAreMonotonicAndNeverReused() {
             try (SessionRegistry registry = newRegistry()) {
-                SessionId second = created(registry.create(Optional.empty()));
-                SessionId third = created(registry.create(Optional.empty()));
+                SessionId second = created(registry.create(null));
+                SessionId third = created(registry.create(null));
                 assertThat(second).isEqualTo(new SessionId(2));
                 assertThat(third).isEqualTo(new SessionId(3));
 
                 registry.close(second);
-                SessionId fourth = created(registry.create(Optional.empty()));
+                SessionId fourth = created(registry.create(null));
 
                 assertThat(fourth).isEqualTo(new SessionId(4));
                 assertThat(registry.shellOf(second)).isEmpty();
@@ -79,7 +79,7 @@ class SessionRegistryTest {
         @DisplayName("a new session is empty and independent - its own classpath, no facts of another's")
         void aNewSessionIsIndependent() {
             try (SessionRegistry registry = newRegistry()) {
-                SessionId second = created(registry.create(Optional.empty()));
+                SessionId second = created(registry.create(null));
 
                 Shell first = registry.currentShell();
                 Shell other = registry.shellOf(second).orElseThrow();
@@ -97,7 +97,7 @@ class SessionRegistryTest {
         @DisplayName("a duplicate alias is refused before anything is created")
         void duplicateAliasIsRefused() {
             try (SessionRegistry registry = newRegistry()) {
-                SessionRegistry.CreateResult result = registry.create(Optional.of(SessionRegistry.INITIAL_ALIAS));
+                SessionRegistry.CreateResult result = registry.create(SessionRegistry.INITIAL_ALIAS);
 
                 assertThat(result).isInstanceOf(SessionRegistry.CreateResult.Refused.class);
                 assertThat(registry.size()).isEqualTo(1);
@@ -108,7 +108,7 @@ class SessionRegistryTest {
         @DisplayName("an all-digit alias is refused - indistinguishable from a bare id")
         void allDigitAliasIsRefused() {
             try (SessionRegistry registry = newRegistry()) {
-                SessionRegistry.CreateResult result = registry.create(Optional.of("42"));
+                SessionRegistry.CreateResult result = registry.create("42");
 
                 assertThat(result).isInstanceOf(SessionRegistry.CreateResult.Refused.class);
                 assertThat(registry.size()).isEqualTo(1);
@@ -120,7 +120,7 @@ class SessionRegistryTest {
         void reservedStartCharacterIsRefused() {
             try (SessionRegistry registry = newRegistry()) {
                 for (String alias : new String[] {"#api", "$api", "-api", "/api"}) {
-                    SessionRegistry.CreateResult result = registry.create(Optional.of(alias));
+                    SessionRegistry.CreateResult result = registry.create(alias);
                     assertThat(result).as(alias).isInstanceOf(SessionRegistry.CreateResult.Refused.class);
                 }
                 assertThat(registry.size()).isEqualTo(1);
@@ -131,7 +131,7 @@ class SessionRegistryTest {
         @DisplayName("an alias naming a /session subcommand is refused")
         void reservedSubcommandNameIsRefused() {
             try (SessionRegistry registry = newRegistry()) {
-                SessionRegistry.CreateResult result = registry.create(Optional.of("close"));
+                SessionRegistry.CreateResult result = registry.create("close");
 
                 assertThat(result).isInstanceOf(SessionRegistry.CreateResult.Refused.class);
                 assertThat(registry.size()).isEqualTo(1);
@@ -142,7 +142,7 @@ class SessionRegistryTest {
         @DisplayName("the reserved-word comparison is case-insensitive, since aliases are typed")
         void reservedWordComparisonIsCaseInsensitive() {
             try (SessionRegistry registry = newRegistry()) {
-                SessionRegistry.CreateResult result = registry.create(Optional.of("CLOSE"));
+                SessionRegistry.CreateResult result = registry.create("CLOSE");
 
                 assertThat(result).isInstanceOf(SessionRegistry.CreateResult.Refused.class);
             }
@@ -152,7 +152,7 @@ class SessionRegistryTest {
         @DisplayName("a valid alias is accepted and shown on the session")
         void validAliasIsAccepted() {
             try (SessionRegistry registry = newRegistry()) {
-                SessionId id = created(registry.create(Optional.of("api")));
+                SessionId id = created(registry.create("api"));
 
                 assertThat(registry.aliasOf(id)).contains("api");
             }
@@ -178,12 +178,12 @@ class SessionRegistryTest {
         void closingANonCurrentSessionLeavesCurrentUnchanged() {
             try (SessionRegistry registry = newRegistry()) {
                 SessionId first = registry.current();
-                SessionId second = created(registry.create(Optional.empty()));
+                SessionId second = created(registry.create(null));
 
                 SessionRegistry.CloseResult result = registry.close(second);
 
                 assertThat(result).isInstanceOfSatisfying(SessionRegistry.CloseResult.Closed.class,
-                        closed -> assertThat(closed.newCurrent()).isEmpty());
+                        closed -> assertThat(closed.newCurrent()).isNull());
                 assertThat(registry.current()).isEqualTo(first);
             }
         }
@@ -194,12 +194,12 @@ class SessionRegistryTest {
         void closingTheCurrentTargetNamesTheNewOne() {
             try (SessionRegistry registry = newRegistry()) {
                 SessionId first = registry.current();
-                SessionId second = created(registry.create(Optional.empty()));
+                SessionId second = created(registry.create(null));
 
                 SessionRegistry.CloseResult result = registry.close(first);
 
                 assertThat(result).isInstanceOfSatisfying(SessionRegistry.CloseResult.Closed.class,
-                        closed -> assertThat(closed.newCurrent()).contains(second));
+                        closed -> assertThat(closed.newCurrent()).isEqualTo(second));
                 assertThat(registry.current()).isEqualTo(second);
             }
         }
@@ -209,8 +209,8 @@ class SessionRegistryTest {
         void closingTheCurrentTargetPrefersTheMostRecentlySwitchedToSurvivor() {
             try (SessionRegistry registry = newRegistry()) {
                 SessionId first = registry.current();
-                SessionId second = created(registry.create(Optional.empty()));
-                SessionId third = created(registry.create(Optional.empty()));
+                SessionId second = created(registry.create(null));
+                SessionId third = created(registry.create(null));
 
                 registry.switchTo(third);
                 registry.switchTo(second);
@@ -219,7 +219,7 @@ class SessionRegistryTest {
                 SessionRegistry.CloseResult result = registry.close(first);
 
                 assertThat(result).isInstanceOfSatisfying(SessionRegistry.CloseResult.Closed.class,
-                        closed -> assertThat(closed.newCurrent()).contains(second));
+                        closed -> assertThat(closed.newCurrent()).isEqualTo(second));
             }
         }
 
@@ -228,7 +228,7 @@ class SessionRegistryTest {
         void creatingASessionNeverChangesCurrent() {
             try (SessionRegistry registry = newRegistry()) {
                 SessionId first = registry.current();
-                registry.create(Optional.empty());
+                registry.create(null);
 
                 assertThat(registry.current()).isEqualTo(first);
             }
@@ -238,7 +238,7 @@ class SessionRegistryTest {
         @DisplayName("switchTo moves the current target and reports success")
         void switchToMovesCurrent() {
             try (SessionRegistry registry = newRegistry()) {
-                SessionId second = created(registry.create(Optional.empty()));
+                SessionId second = created(registry.create(null));
 
                 assertThat(registry.switchTo(second)).isTrue();
                 assertThat(registry.current()).isEqualTo(second);

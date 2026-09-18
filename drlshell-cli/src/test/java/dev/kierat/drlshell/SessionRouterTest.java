@@ -37,7 +37,7 @@ class SessionRouterTest {
     @DisplayName("-- in first position ends address scanning outright")
     void doubleDashEndsAddressScanning() {
         try (SessionRouter router = newRouter()) {
-            SessionRegistry.CreateResult created = router.registry().create(Optional.of("api"));
+            SessionRegistry.CreateResult created = router.registry().create("api");
             SessionId apiId = ((SessionRegistry.CreateResult.Created) created).id();
 
             Optional<Outcome> result = router.execute("/insert -- --session " + apiId.value() + " \"x\"");
@@ -66,7 +66,7 @@ class SessionRouterTest {
     @DisplayName("a resolved address forwards to that session, current target unchanged")
     void resolvedAddressForwardsToThatSession() {
         try (SessionRouter router = newRouter()) {
-            SessionRegistry.CreateResult created = router.registry().create(Optional.empty());
+            SessionRegistry.CreateResult created = router.registry().create(null);
             SessionId second = ((SessionRegistry.CreateResult.Created) created).id();
 
             Optional<Outcome> result = router.execute("/insert --session " + second.value() + " java.util.List.of(\"x\")");
@@ -92,7 +92,7 @@ class SessionRouterTest {
     @DisplayName("a shell-scoped command refuses an address rather than silently ignoring it")
     void shellScopedCommandRefusesAnAddress() {
         try (SessionRouter router = newRouter()) {
-            SessionRegistry.CreateResult created = router.registry().create(Optional.empty());
+            SessionRegistry.CreateResult created = router.registry().create(null);
             SessionId second = ((SessionRegistry.CreateResult.Created) created).id();
 
             Optional<Outcome> result = router.execute("/history --session " + second.value());

@@ -91,14 +91,14 @@ final class InsertCommand implements ShellCommand {
         ForceFlag.Stripped stripped = ForceFlag.strip(arguments.strip());
         boolean force = stripped.forced();
         WaitFlag.Stripped waited = WaitFlag.strip(stripped.remaining());
-        if (waited.error().isPresent()) {
-            return new Outcome.NoOp(waited.error().get());
+        if (waited.error() != null) {
+            return new Outcome.NoOp(waited.error());
         }
         Waits.Resolution resolution = waits.resolve(waited.waitValue());
         if (resolution instanceof Waits.Refused(String reason)) {
             return new Outcome.NoOp(reason);
         }
-        Optional<Duration> deadline = ((Waits.Bound) resolution).deadline();
+        Duration deadline = ((Waits.Bound) resolution).deadline();
         return waits.applying(deadline, () -> doInsert(waited.remaining(), force));
     }
 

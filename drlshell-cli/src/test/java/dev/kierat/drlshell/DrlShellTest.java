@@ -51,7 +51,7 @@ class DrlShellTest {
     void theInteractiveReaderCompletesOverSessionNames() throws IOException {
         try (SessionRegistry registry = new SessionRegistry(() -> SessionRouter.SUBCOMMAND_NAMES);
                 Terminal terminal = TerminalBuilder.builder().dumb(true).build()) {
-            registry.create(Optional.of("api"));
+            registry.create("api");
             LineReader reader = DrlShell.buildLineReader(terminal, registry, new SessionHistory(),
                     HistoryPersistence.withCap(tempDir.resolve("history"), 100));
 

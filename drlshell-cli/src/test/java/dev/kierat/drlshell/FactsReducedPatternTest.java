@@ -56,7 +56,7 @@ class FactsReducedPatternTest {
 
             assertThat(result).isInstanceOfSatisfying(Outcome.FactsListed.class, listed -> {
                 assertThat(listed.rows()).extracting(Outcome.FactRow::handleId).containsExactly(1);
-                assertThat(listed.reducedNote()).isPresent();
+                assertThat(listed.reducedNote()).isNotNull();
             });
         } finally {
             shell.close();
@@ -85,7 +85,7 @@ class FactsReducedPatternTest {
             Outcome result = shell.execute("/facts Person(age > 18)").orElseThrow();
 
             assertThat(result).isInstanceOfSatisfying(Outcome.FactsListed.class,
-                    listed -> assertThat(listed.reducedNote()).isEmpty());
+                    listed -> assertThat(listed.reducedNote()).isNull());
         } finally {
             shell.close();
         }

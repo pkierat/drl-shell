@@ -63,8 +63,8 @@ final class WatchCommand implements ShellCommand {
     @Override
     public Outcome execute(String arguments) {
         WaitFlag.Stripped waited = WaitFlag.strip(arguments.strip());
-        if (waited.error().isPresent()) {
-            return new Outcome.NoOp(waited.error().get());
+        if (waited.error() != null) {
+            return new Outcome.NoOp(waited.error());
         }
         if (!waited.remaining().isEmpty()) {
             return new Outcome.NoOp("/watch takes no arguments besides --wait");
@@ -73,12 +73,12 @@ final class WatchCommand implements ShellCommand {
         if (resolution instanceof Waits.Refused(String reason)) {
             return new Outcome.NoOp(reason);
         }
-        Optional<Duration> deadline = ((Waits.Bound) resolution).deadline();
-        if (deadline.isEmpty()) {
+        Duration deadline = ((Waits.Bound) resolution).deadline();
+        if (deadline == null) {
             return new Outcome.NoOp(
                     "a /watch block needs an explicit --wait in a script - there is no default bound to fall back to");
         }
-        shell.startWatchBlock(deadline.get());
+        shell.startWatchBlock(deadline);
         return new Outcome.NoOp("Watch block open - add commands, each carrying --after=<op> or --before=<op> "
                 + "(one operation and phase per block), then /end. /cancel discards it.");
     }

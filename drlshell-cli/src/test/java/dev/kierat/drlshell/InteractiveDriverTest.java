@@ -379,15 +379,15 @@ class InteractiveDriverTest {
     }
 
     @Nested
-    @DisplayName("promptFor(Shell, Optional<String>) - the target-naming prompt")
+    @DisplayName("promptFor(Shell, String) - the target-naming prompt")
     class SessionNamingPrompt {
 
         @Test
         @DisplayName("empty (no target named) is byte-identical to the single-session prompt")
         void emptyLabelIsByteIdenticalToTheSingleSessionPrompt() throws Exception {
             try (Shell shell = new Shell()) {
-                assertThat(InteractiveDriver.promptFor(shell, Optional.empty())).isEqualTo(DrlShell.PROMPT);
-                assertThat(InteractiveDriver.promptFor(shell, Optional.empty())).isEqualTo(InteractiveDriver.promptFor(shell));
+                assertThat(InteractiveDriver.promptFor(shell, null)).isEqualTo(DrlShell.PROMPT);
+                assertThat(InteractiveDriver.promptFor(shell, null)).isEqualTo(InteractiveDriver.promptFor(shell));
             }
         }
 
@@ -395,7 +395,7 @@ class InteractiveDriverTest {
         @DisplayName("a present label names the session in parentheses")
         void aPresentLabelNamesTheSession() throws Exception {
             try (Shell shell = new Shell()) {
-                assertThat(InteractiveDriver.promptFor(shell, Optional.of("api"))).isEqualTo("drl(api)> ");
+                assertThat(InteractiveDriver.promptFor(shell, "api")).isEqualTo("drl(api)> ");
             }
         }
 
@@ -406,8 +406,8 @@ class InteractiveDriverTest {
             try (Shell shell = new Shell()) {
                 shell.execute("declare Person");
 
-                assertThat(InteractiveDriver.promptFor(shell, Optional.empty())).isEqualTo(DrlShell.CONTINUATION_PROMPT);
-                assertThat(InteractiveDriver.promptFor(shell, Optional.of("api"))).isEqualTo("     ...> ");
+                assertThat(InteractiveDriver.promptFor(shell, null)).isEqualTo(DrlShell.CONTINUATION_PROMPT);
+                assertThat(InteractiveDriver.promptFor(shell, "api")).isEqualTo("     ...> ");
             }
         }
 
@@ -418,7 +418,7 @@ class InteractiveDriverTest {
                 shell.execute("declare Person\n    age : int\nend");
                 shell.execute("/insert Person(age = 30)");
 
-                assertThat(InteractiveDriver.promptFor(shell, Optional.of("api"))).isEqualTo("*drl(api)> ");
+                assertThat(InteractiveDriver.promptFor(shell, "api")).isEqualTo("*drl(api)> ");
             }
         }
     }

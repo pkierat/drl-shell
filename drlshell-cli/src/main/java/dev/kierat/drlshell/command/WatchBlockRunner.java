@@ -72,15 +72,15 @@ public final class WatchBlockRunner {
                 return new Outcome.NoOp("'" + stripped + "' is not a known command - nothing was armed");
             }
             BoundaryFlag.Stripped boundaryStripped = BoundaryFlag.strip(argumentsOf(stripped));
-            if (boundaryStripped.error().isPresent()) {
-                return new Outcome.NoOp(boundaryStripped.error().get() + " (in '" + stripped + "') - nothing was armed");
+            if (boundaryStripped.error() != null) {
+                return new Outcome.NoOp(boundaryStripped.error() + " (in '" + stripped + "') - nothing was armed");
             }
-            if (boundaryStripped.boundary().isEmpty()) {
+            if (boundaryStripped.boundary() == null) {
                 return new Outcome.NoOp("'" + stripped
                         + "' has no --after=<op>/--before=<op> - an action inside a watch block always needs one, "
                         + "nothing was armed");
             }
-            OperationBoundary boundary = boundaryStripped.boundary().get();
+            OperationBoundary boundary = boundaryStripped.boundary();
             // M24 T-8 unblocked --before at the primitive level, but a block sharing one hold
             // still shares one trigger - a mixed before/after block on one occurrence (the
             // plan's own illustrative transcript) is a different, larger feature this task does

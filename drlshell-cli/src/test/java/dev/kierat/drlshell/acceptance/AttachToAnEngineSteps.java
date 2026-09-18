@@ -149,7 +149,8 @@ public class AttachToAnEngineSteps {
         fixture.submit("/session");
         assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.SessionsListed.class,
                 listed -> assertThat(listed.sessions().stream()
-                        .flatMap(row -> row.alias().stream()).toList()).contains(alias));
+                        .map(Outcome.SessionRow::alias).filter(java.util.Objects::nonNull).toList())
+                        .contains(alias));
     }
 
     @Then("the attachment is refused, naming what is wrong with the alias")

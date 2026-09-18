@@ -3,6 +3,8 @@ package dev.kierat.drlshell.command;
 import java.util.Locale;
 import java.util.Optional;
 
+import org.jspecify.annotations.Nullable;
+
 import dev.kierat.drlshell.spi.OperationBoundary;
 
 /**
@@ -21,7 +23,7 @@ final class BoundaryFlag {
     private BoundaryFlag() {
     }
 
-    record Stripped(String remaining, Optional<OperationBoundary> boundary, Optional<String> error) {
+    record Stripped(String remaining, @Nullable OperationBoundary boundary, @Nullable String error) {
     }
 
     static Stripped strip(String trimmedArguments) {
@@ -31,7 +33,7 @@ final class BoundaryFlag {
         if (trimmedArguments.startsWith(BEFORE_PREFIX)) {
             return parsed(trimmedArguments, BEFORE_PREFIX, OperationBoundary.Phase.BEFORE);
         }
-        return new Stripped(trimmedArguments, Optional.empty(), Optional.empty());
+        return new Stripped(trimmedArguments, null, null);
     }
 
     private static Stripped parsed(String trimmedArguments, String prefix, OperationBoundary.Phase phase) {
@@ -40,15 +42,14 @@ final class BoundaryFlag {
         String token = space < 0 ? afterPrefix : afterPrefix.substring(0, space);
         String remaining = space < 0 ? "" : afterPrefix.substring(space + 1).stripLeading();
         if (token.isEmpty()) {
-            return new Stripped(trimmedArguments, Optional.empty(),
-                    Optional.of("'" + prefix + "' requires an operation type"));
+            return new Stripped(trimmedArguments, null, "'" + prefix + "' requires an operation type");
         }
-        Optional<OperationBoundary.OperationType> type = parseType(token);
-        if (type.isEmpty()) {
-            return new Stripped(trimmedArguments, Optional.empty(), Optional.of("'" + token
-                    + "' is not a recognised operation - expected fire, insert, update, delete or set-global"));
+        OperationBoundary.OperationType type = parseType(token).orElse(null);
+        if (type == null) {
+            return new Stripped(trimmedArguments, null, "'" + token
+                    + "' is not a recognised operation - expected fire, insert, update, delete or set-global");
         }
-        return new Stripped(remaining, Optional.of(new OperationBoundary(type.get(), phase)), Optional.empty());
+        return new Stripped(remaining, new OperationBoundary(type, phase), null);
     }
 
     private static Optional<OperationBoundary.OperationType> parseType(String token) {

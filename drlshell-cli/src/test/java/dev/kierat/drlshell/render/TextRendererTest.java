@@ -1145,11 +1145,11 @@ class TextRendererTest {
         void groupsByTopicInRegistrationOrder() {
             Outcome.CommandsListed listed = new Outcome.CommandsListed(List.of(
                     new Outcome.CommandSummary("Working Memory", "insert", "/insert <value>", "insert help",
-                            Outcome.CommandAvailabilityMark.AVAILABLE, Optional.empty()),
+                            Outcome.CommandAvailabilityMark.AVAILABLE, null),
                     new Outcome.CommandSummary("Querying", "query", "/query <patterns>", "query help",
-                            Outcome.CommandAvailabilityMark.AVAILABLE, Optional.empty()),
+                            Outcome.CommandAvailabilityMark.AVAILABLE, null),
                     new Outcome.CommandSummary("Working Memory", "delete", "/delete $N", "delete help",
-                            Outcome.CommandAvailabilityMark.AVAILABLE, Optional.empty())));
+                            Outcome.CommandAvailabilityMark.AVAILABLE, null)));
 
             String rendered = TextRenderer.render(listed, PLAIN).orElseThrow();
 
@@ -1167,7 +1167,7 @@ class TextRendererTest {
             Outcome.CommandsListed listed = new Outcome.CommandsListed(List.of(
                     new Outcome.CommandSummary("Session Lifecycle", "help", "/help [<command>]",
                             "List every command, or show one command's full syntax and an example.",
-                            Outcome.CommandAvailabilityMark.AVAILABLE, Optional.empty())));
+                            Outcome.CommandAvailabilityMark.AVAILABLE, null)));
 
             assertThat(TextRenderer.render(listed, PLAIN).orElseThrow())
                     .contains("/help")
@@ -1180,7 +1180,7 @@ class TextRendererTest {
         void neverSuppressedByQuiet() {
             Outcome.CommandsListed listed = new Outcome.CommandsListed(
                     List.of(new Outcome.CommandSummary("Working Memory", "insert", "/insert <value>", "help",
-                            Outcome.CommandAvailabilityMark.AVAILABLE, Optional.empty())));
+                            Outcome.CommandAvailabilityMark.AVAILABLE, null)));
             TextRenderer.Options quiet = new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH);
 
             assertThat(TextRenderer.render(listed, quiet)).isPresent();
@@ -1198,7 +1198,7 @@ class TextRendererTest {
                     "insert", "/insert <value>[; <value>]",
                     "Construct and insert one or more facts into working memory.",
                     "/insert Person(name = \"Ann\", age = 30)",
-                    Outcome.CommandAvailabilityMark.AVAILABLE, Optional.empty());
+                    Outcome.CommandAvailabilityMark.AVAILABLE, null);
 
             String rendered = TextRenderer.render(detailed, PLAIN).orElseThrow();
 
@@ -1471,7 +1471,7 @@ class TextRendererTest {
             Outcome.ConfirmationRequired confirmation = new Outcome.ConfirmationRequired(
                     "drop type \"Person\"",
                     List.of(new Outcome.FactRow(1, "Person", List.of())))
-                    .withSession(new SessionId(2), Optional.of("api"));
+                    .withSession(new SessionId(2), "api");
 
             String rendered = TextRenderer.render(confirmation, PLAIN).orElseThrow();
 
@@ -1486,7 +1486,7 @@ class TextRendererTest {
             Outcome.ConfirmationRequired attached = new Outcome.ConfirmationRequired(
                     "retract 1 fact",
                     List.of(new Outcome.FactRow(1, "Person", List.of())), true)
-                    .withSession(new SessionId(2), Optional.of("api"));
+                    .withSession(new SessionId(2), "api");
 
             String rendered = TextRenderer.render(attached, PLAIN).orElseThrow();
 
@@ -1500,7 +1500,7 @@ class TextRendererTest {
             Outcome.ConfirmationRequired local = new Outcome.ConfirmationRequired(
                     "retract 1 fact",
                     List.of(new Outcome.FactRow(1, "Person", List.of())))
-                    .withSession(new SessionId(2), Optional.of("scratch"));
+                    .withSession(new SessionId(2), "scratch");
 
             String rendered = TextRenderer.render(local, PLAIN).orElseThrow();
 

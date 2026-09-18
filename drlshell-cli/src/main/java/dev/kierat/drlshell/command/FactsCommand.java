@@ -94,21 +94,21 @@ final class FactsCommand implements ShellCommand {
     @Override
     public Outcome execute(String arguments) {
         WaitFlag.Stripped waited = WaitFlag.strip(arguments.strip());
-        if (waited.error().isPresent()) {
-            return new Outcome.NoOp(waited.error().get());
+        if (waited.error() != null) {
+            return new Outcome.NoOp(waited.error());
         }
         BoundaryFlag.Stripped boundaryStripped = BoundaryFlag.strip(waited.remaining());
-        if (boundaryStripped.error().isPresent()) {
-            return new Outcome.NoOp(boundaryStripped.error().get());
+        if (boundaryStripped.error() != null) {
+            return new Outcome.NoOp(boundaryStripped.error());
         }
         Waits.Resolution resolution = waits.resolve(waited.waitValue());
         if (resolution instanceof Waits.Refused(String reason)) {
             return new Outcome.NoOp(reason);
         }
-        Optional<Duration> deadline = ((Waits.Bound) resolution).deadline();
+        Duration deadline = ((Waits.Bound) resolution).deadline();
 
-        if (boundaryStripped.boundary().isPresent()) {
-            return atBoundary(boundaryStripped.boundary().get(), deadline, boundaryStripped.remaining());
+        if (boundaryStripped.boundary() != null) {
+            return atBoundary(boundaryStripped.boundary(), deadline, boundaryStripped.remaining());
         }
         return waits.applying(deadline, () -> dispatch(boundaryStripped.remaining()));
     }
@@ -120,18 +120,18 @@ final class FactsCommand implements ShellCommand {
      * is passed explicitly rather than read back off the ambient {@code WaitDeadline} - the
      * announcement is the only thing this borrows from it here.
      */
-    private Outcome atBoundary(OperationBoundary boundary, Optional<Duration> deadline, String remaining) {
+    private Outcome atBoundary(OperationBoundary boundary, @Nullable Duration deadline, String remaining) {
         if (!engine.supports(Primitive.AWAIT)) {
             return new Outcome.NoOp("this attachment does not support waiting for an operation boundary");
         }
-        if (deadline.isEmpty()) {
+        if (deadline == null) {
             // d-forever's own reasoning, one level up: a script's implicit default leaves an
             // ordinary command's own connector bound untouched, but an operation-boundary wait
             // has no such fallback to leave untouched - the author has to say how long they mean.
             return new Outcome.NoOp("an operation-boundary wait needs an explicit --wait in a script - "
                     + "there is no default bound to fall back to");
         }
-        Duration bound = deadline.get();
+        Duration bound = deadline;
         return waits.applying(deadline, () -> {
             AwaitResult result = engine.await(boundary, bound);
             if (result == AwaitResult.NOT_TRIGGERED) {
@@ -206,10 +206,10 @@ final class FactsCommand implements ShellCommand {
             case ReducedPatternAddress.Resolution.Invalid(var message) ->
                     FactAddressing.invalid(message, pattern);
             case ReducedPatternAddress.Resolution.NoMatches ignored ->
-                    new Outcome.FactsListed(List.of(), Optional.of(ReducedPatternAddress.NOTE));
+                    new Outcome.FactsListed(List.of(), ReducedPatternAddress.NOTE);
             case ReducedPatternAddress.Resolution.Resolved(var matches) -> new Outcome.FactsListed(
                     matches.stream().map(FactsCommand::toFactRow).toList(),
-                    Optional.of(ReducedPatternAddress.NOTE));
+                    ReducedPatternAddress.NOTE);
             case ReducedPatternAddress.Resolution.Ambiguous ignored -> throw new IllegalStateException(
                     "ReducedPatternAddress.Ambiguous is unreachable: /facts always resolves with all=true");
         };

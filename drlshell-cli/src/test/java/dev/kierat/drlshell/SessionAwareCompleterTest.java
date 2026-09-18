@@ -85,7 +85,7 @@ class SessionAwareCompleterTest {
     @DisplayName("--session <TAB> after a command name offers every live id/alias")
     void sessionFlagOffersLiveSessions() {
         try (SessionRegistry registry = newRegistry()) {
-            registry.create(Optional.of("api"));
+            registry.create("api");
 
             SessionAwareCompleter completer = new SessionAwareCompleter(registry);
             List<String> values = complete(completer, "/facts --session ").stream().map(Candidate::value).toList();
@@ -99,7 +99,7 @@ class SessionAwareCompleterTest {
             + "addressed session, not the current one")
     void addressedCommandCompletesItsOwnArgumentsFromTheAddressedSession() {
         try (SessionRegistry registry = newRegistry()) {
-            SessionId api = ((SessionRegistry.CreateResult.Created) registry.create(Optional.of("api"))).id();
+            SessionId api = ((SessionRegistry.CreateResult.Created) registry.create("api")).id();
             registry.shellOf(api).orElseThrow().execute("declare Order\n    total : double\nend");
 
             SessionAwareCompleter completer = new SessionAwareCompleter(registry);
@@ -129,7 +129,7 @@ class SessionAwareCompleterTest {
     @DisplayName("completion never mutates any session, addressed or current")
     void completionNeverMutatesAnySession() {
         try (SessionRegistry registry = newRegistry()) {
-            SessionId api = ((SessionRegistry.CreateResult.Created) registry.create(Optional.of("api"))).id();
+            SessionId api = ((SessionRegistry.CreateResult.Created) registry.create("api")).id();
             SessionAwareCompleter completer = new SessionAwareCompleter(registry);
 
             complete(completer, "/facts --session api Ord");

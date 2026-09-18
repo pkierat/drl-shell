@@ -24,7 +24,7 @@ class CommandUnavailableAttributionTest {
         Outcome unattributed = new Outcome.CommandUnavailable("gated", "reason", List.of());
 
         Optional<Outcome> result = CommandUnavailableAttribution.attribute(
-                Optional.of(unattributed), 1, SESSION, Optional.of("api"));
+                unattributed, 1, SESSION, "api");
 
         assertThat(result).contains(unattributed);
     }
@@ -34,10 +34,10 @@ class CommandUnavailableAttributionTest {
         Outcome unattributed = new Outcome.CommandUnavailable("gated", "reason", List.of());
 
         Optional<Outcome> result = CommandUnavailableAttribution.attribute(
-                Optional.of(unattributed), 2, SESSION, Optional.of("api"));
+                unattributed, 2, SESSION, "api");
 
         assertThat(result).contains(new Outcome.CommandUnavailable(
-                "gated", "reason", List.of(), Optional.of(SESSION), Optional.of("api")));
+                "gated", "reason", List.of(), SESSION, "api"));
     }
 
     @Test
@@ -45,7 +45,7 @@ class CommandUnavailableAttributionTest {
         Outcome plain = new Outcome.NoOp("just a no-op");
 
         Optional<Outcome> result = CommandUnavailableAttribution.attribute(
-                Optional.of(plain), 2, SESSION, Optional.empty());
+                plain, 2, SESSION, null);
 
         assertThat(result).contains(plain);
     }
@@ -53,7 +53,7 @@ class CommandUnavailableAttributionTest {
     @Test
     void anEmptyResultPassesThroughUnchanged() {
         Optional<Outcome> result = CommandUnavailableAttribution.attribute(
-                Optional.empty(), 2, SESSION, Optional.empty());
+                null, 2, SESSION, null);
 
         assertThat(result).isEmpty();
     }

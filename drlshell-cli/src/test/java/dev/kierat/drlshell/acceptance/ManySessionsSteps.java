@@ -111,7 +111,7 @@ public class ManySessionsSteps {
     @Then("its alias may be used to address it")
     public void itsAliasMayBeUsedToAddressIt() {
         Outcome.SessionCreated created = (Outcome.SessionCreated) fixture.lastOutcome();
-        fixture.submit("/session " + created.alias().orElseThrow());
+        fixture.submit("/session " + created.alias());
         assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.SessionSwitched.class,
                 switched -> assertThat(switched.id()).isEqualTo(created.id()));
     }
@@ -120,7 +120,7 @@ public class ManySessionsSteps {
     public void theSessionListingShowsBothItsIdAndItsAlias() {
         fixture.submit("/session");
         assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.SessionsListed.class,
-                listed -> assertThat(listed.sessions()).anySatisfy(row -> assertThat(row.alias()).contains("api")));
+                listed -> assertThat(listed.sessions()).anySatisfy(row -> assertThat(row.alias()).isEqualTo("api")));
     }
 
     @When("I try to create a new session aliased {string}")
@@ -169,7 +169,7 @@ public class ManySessionsSteps {
     @Then("the shell tells me which session is now addressed")
     public void theShellTellsMeWhichSessionIsNowAddressed() {
         assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.SessionClosed.class,
-                closed -> assertThat(closed.newCurrent()).contains(new SessionId(1)));
+                closed -> assertThat(closed.newCurrent()).isEqualTo(new SessionId(1)));
     }
 
     @When("I try to close the only live session")

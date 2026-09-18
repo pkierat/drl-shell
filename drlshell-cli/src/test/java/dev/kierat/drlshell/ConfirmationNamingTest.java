@@ -108,8 +108,8 @@ class ConfirmationNamingTest {
 
             assertThat(result).isInstanceOfSatisfying(Outcome.ConfirmationRequired.class,
                     confirmation -> {
-                        assertThat(confirmation.session()).isEmpty();
-                        assertThat(confirmation.sessionAlias()).isEmpty();
+                        assertThat(confirmation.session()).isNull();
+                        assertThat(confirmation.sessionAlias()).isNull();
                     });
         }
     }

@@ -6,6 +6,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import org.jspecify.annotations.Nullable;
+
 import dev.kierat.drlshell.spi.Connector;
 import dev.kierat.drlshell.spi.Engine;
 import dev.kierat.drlshell.spi.Primitive;
@@ -92,8 +94,8 @@ public final class CommandAvailability {
      * which is what keeps every existing {@link #reasonFor(Result)} caller's wording unchanged
      * ({@code T-8}'s own "no user-visible change" requirement).
      */
-    public record ModeContext(Optional<Connector.Mode> mode, Set<Connector.Mode> connectorModes) {
-        public static final ModeContext NONE = new ModeContext(Optional.empty(), Set.of());
+    public record ModeContext(Connector.@Nullable Mode mode, Set<Connector.Mode> connectorModes) {
+        public static final ModeContext NONE = new ModeContext(null, Set.of());
     }
 
     /** {@link #reasonFor(Result, ModeContext)} with {@link ModeContext#NONE} - every T-3/T-4/T-5 call site. */
@@ -112,7 +114,7 @@ public final class CommandAvailability {
      */
     public static Optional<String> reasonFor(Result result, ModeContext modeContext) {
         if (result instanceof Result.UnsupportedPrimitives(var missing)
-                && modeContext.mode().equals(Optional.of(Connector.Mode.READ_ONLY))
+                && modeContext.mode() == Connector.Mode.READ_ONLY
                 && !missing.isEmpty() && WRITE_PRIMITIVES.containsAll(missing)) {
             return Optional.of(modeContext.connectorModes().contains(Connector.Mode.READ_WRITE)
                     ? "this attachment is read-only - reconnect with --mode read-write to allow it"

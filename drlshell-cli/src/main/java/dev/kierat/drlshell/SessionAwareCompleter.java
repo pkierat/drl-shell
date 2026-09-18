@@ -103,8 +103,10 @@ public final class SessionAwareCompleter implements Completer {
             if (id.startsWith(typedSoFar)) {
                 candidates.add(new Candidate(id));
             }
-            entry.alias().filter(alias -> alias.startsWith(typedSoFar))
-                    .ifPresent(alias -> candidates.add(new Candidate(alias)));
+            String alias = entry.alias();
+            if (alias != null && alias.startsWith(typedSoFar)) {
+                candidates.add(new Candidate(alias));
+            }
         }
     }
 

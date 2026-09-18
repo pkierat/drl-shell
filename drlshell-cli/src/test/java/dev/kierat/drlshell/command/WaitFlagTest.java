@@ -16,8 +16,8 @@ class WaitFlagTest {
         WaitFlag.Stripped stripped = WaitFlag.strip("Person(name = \"Ann\")");
 
         assertThat(stripped.remaining()).isEqualTo("Person(name = \"Ann\")");
-        assertThat(stripped.waitValue()).isEmpty();
-        assertThat(stripped.error()).isEmpty();
+        assertThat(stripped.waitValue()).isNull();
+        assertThat(stripped.error()).isNull();
     }
 
     @Test
@@ -25,7 +25,7 @@ class WaitFlagTest {
         WaitFlag.Stripped stripped = WaitFlag.strip("--wait 5m Person(name = \"Ann\")");
 
         assertThat(stripped.remaining()).isEqualTo("Person(name = \"Ann\")");
-        assertThat(stripped.waitValue()).contains(new WaitValue.Bounded(Duration.ofMinutes(5)));
+        assertThat(stripped.waitValue()).isEqualTo(new WaitValue.Bounded(Duration.ofMinutes(5)));
     }
 
     @Test
@@ -33,7 +33,7 @@ class WaitFlagTest {
         WaitFlag.Stripped stripped = WaitFlag.strip("Person(name = \"Ann\") --wait 5m");
 
         assertThat(stripped.remaining()).isEqualTo("Person(name = \"Ann\")");
-        assertThat(stripped.waitValue()).contains(new WaitValue.Bounded(Duration.ofMinutes(5)));
+        assertThat(stripped.waitValue()).isEqualTo(new WaitValue.Bounded(Duration.ofMinutes(5)));
     }
 
     @Test
@@ -41,21 +41,21 @@ class WaitFlagTest {
         WaitFlag.Stripped stripped = WaitFlag.strip("--wait forever");
 
         assertThat(stripped.remaining()).isEmpty();
-        assertThat(stripped.waitValue()).contains(new WaitValue.Forever());
+        assertThat(stripped.waitValue()).isEqualTo(new WaitValue.Forever());
     }
 
     @Test
     void missingValueIsAnError() {
         WaitFlag.Stripped stripped = WaitFlag.strip("--wait");
 
-        assertThat(stripped.error()).isPresent().get().asString().contains("requires a value");
+        assertThat(stripped.error()).contains("requires a value");
     }
 
     @Test
     void anUnparsableValueIsAnError() {
         WaitFlag.Stripped stripped = WaitFlag.strip("--wait nonsense Person()");
 
-        assertThat(stripped.error()).isPresent().get().asString().contains("not a valid --wait value");
+        assertThat(stripped.error()).contains("not a valid --wait value");
     }
 
     @Test
@@ -63,6 +63,6 @@ class WaitFlagTest {
         WaitFlag.Stripped stripped = WaitFlag.strip("Person(name = \"--wait 5m\")");
 
         assertThat(stripped.remaining()).isEqualTo("Person(name = \"--wait 5m\")");
-        assertThat(stripped.waitValue()).isEmpty();
+        assertThat(stripped.waitValue()).isNull();
     }
 }

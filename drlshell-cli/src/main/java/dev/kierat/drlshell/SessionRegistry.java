@@ -72,14 +72,14 @@ public final class SessionRegistry implements AutoCloseable {
     }
 
     /** One live session, as {@code /session}'s own listing shows it. */
-    public record Entry(SessionId id, Optional<String> alias, Shell shell, boolean current) {}
+    public record Entry(SessionId id, @Nullable String alias, Shell shell, boolean current) {}
 
     /** Every live session, oldest first, with which one is current. */
     public List<Entry> list() {
         List<Entry> result = new ArrayList<>(sessions.size());
         for (Map.Entry<SessionId, Shell> e : sessions.entrySet()) {
             SessionId id = e.getKey();
-            result.add(new Entry(id, Optional.ofNullable(aliases.get(id)), e.getValue(), id.equals(current)));
+            result.add(new Entry(id, aliases.get(id), e.getValue(), id.equals(current)));
         }
         return result;
     }
@@ -199,14 +199,14 @@ public final class SessionRegistry implements AutoCloseable {
      * ({@code US-55}'s own "Start a second local session" scenario) - sharing this registry's
      * one {@link ShellContext}. Never changes {@link #current} - see the class Javadoc.
      */
-    public CreateResult create(Optional<String> alias) {
-        if (alias.isPresent()) {
-            AliasResult validated = validateAlias(alias.get());
+    public CreateResult create(@Nullable String alias) {
+        if (alias != null) {
+            AliasResult validated = validateAlias(alias);
             if (validated instanceof AliasResult.Refused refused) {
                 return new CreateResult.Refused(refused.reason());
             }
         }
-        SessionId id = createUnchecked(alias.orElse(null));
+        SessionId id = createUnchecked(alias);
         return new CreateResult.Created(id);
     }
 
@@ -226,16 +226,18 @@ public final class SessionRegistry implements AutoCloseable {
      * it. Same alias grammar as {@link #create}, and the identical "never changes {@link
      * #current}" rule: attaching adds a session, it does not take one over.
      */
-    public CreateResult attach(Optional<String> alias, Engine engine, CommandAvailability.ModeContext modeContext) {
-        if (alias.isPresent()) {
-            AliasResult validated = validateAlias(alias.get());
+    public CreateResult attach(@Nullable String alias, Engine engine, CommandAvailability.ModeContext modeContext) {
+        if (alias != null) {
+            AliasResult validated = validateAlias(alias);
             if (validated instanceof AliasResult.Refused refused) {
                 return new CreateResult.Refused(refused.reason());
             }
         }
         SessionId id = new SessionId(nextId++);
         sessions.put(id, new Shell(context, engine, modeContext));
-        alias.ifPresent(a -> aliases.put(id, a));
+        if (alias != null) {
+            aliases.put(id, alias);
+        }
         return new CreateResult.Created(id);
     }
 
@@ -252,7 +254,7 @@ public final class SessionRegistry implements AutoCloseable {
 
     /** What {@link #close} answers: which id closed and, if it was current, the new current. */
     public sealed interface CloseResult {
-        record Closed(SessionId id, Optional<SessionId> newCurrent) implements CloseResult {}
+        record Closed(SessionId id, @Nullable SessionId newCurrent) implements CloseResult {}
 
         record Refused(String reason) implements CloseResult {}
     }
@@ -277,13 +279,13 @@ public final class SessionRegistry implements AutoCloseable {
         recency.remove(id);
         shell.close();
         if (!id.equals(current)) {
-            return new CloseResult.Closed(id, Optional.empty());
+            return new CloseResult.Closed(id, null);
         }
         current = recency.peekFirst();
         if (current == null) {
             current = sessions.keySet().iterator().next();
         }
-        return new CloseResult.Closed(id, Optional.of(current));
+        return new CloseResult.Closed(id, current);
     }
 
     /** What {@link #rename} answers: the renamed session's own new alias, or a refusal. */

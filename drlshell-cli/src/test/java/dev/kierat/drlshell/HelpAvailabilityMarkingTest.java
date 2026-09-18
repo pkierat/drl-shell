@@ -30,11 +30,11 @@ class HelpAvailabilityMarkingTest {
                     .allSatisfy(command -> {
                         if (command.name().equals("watch")) {
                             assertThat(command.availability()).isEqualTo(Outcome.CommandAvailabilityMark.UNAVAILABLE);
-                            assertThat(command.unavailableReason()).isPresent();
+                            assertThat(command.unavailableReason()).isNotNull();
                             return;
                         }
                         assertThat(command.availability()).isEqualTo(Outcome.CommandAvailabilityMark.AVAILABLE);
-                        assertThat(command.unavailableReason()).isEmpty();
+                        assertThat(command.unavailableReason()).isNull();
                     });
         } finally {
             shell.close();
@@ -51,7 +51,7 @@ class HelpAvailabilityMarkingTest {
                     .as("insert declares Primitive.INSERT, which this engine declines")
                     .allSatisfy(command -> {
                         assertThat(command.availability()).isEqualTo(Outcome.CommandAvailabilityMark.UNAVAILABLE);
-                        assertThat(command.unavailableReason()).isPresent().get().asString().contains("insert");
+                        assertThat(command.unavailableReason()).contains("insert");
                     });
             assertThat(listed.commands()).filteredOn(c -> c.name().equals("help"))
                     .as("/help itself declares nothing and is always available")
@@ -74,7 +74,7 @@ class HelpAvailabilityMarkingTest {
             Outcome.CommandDetailed detailed = (Outcome.CommandDetailed) shell.execute("/help insert").orElseThrow();
 
             assertThat(detailed.availability()).isEqualTo(Outcome.CommandAvailabilityMark.UNAVAILABLE);
-            assertThat(detailed.unavailableReason()).isPresent();
+            assertThat(detailed.unavailableReason()).isNotNull();
         } finally {
             shell.close();
         }

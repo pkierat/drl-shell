@@ -1,6 +1,6 @@
 package dev.kierat.drlshell.command;
 
-import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 
 import dev.kierat.drlshell.WaitValue;
 
@@ -26,7 +26,7 @@ final class WaitFlag {
      * caller checks this first and returns without looking at {@code waitValue} or {@code
      * remaining}. Named {@code waitValue}, not {@code wait} - {@link Object#wait()} is final.
      */
-    record Stripped(String remaining, Optional<WaitValue.Value> waitValue, Optional<String> error) {
+    record Stripped(String remaining, WaitValue.@Nullable Value waitValue, @Nullable String error) {
     }
 
     static Stripped strip(String trimmedArguments) {
@@ -51,20 +51,20 @@ final class WaitFlag {
                 return parsed(lastToken, remaining, trimmedArguments);
             }
         }
-        return new Stripped(trimmedArguments, Optional.empty(), Optional.empty());
+        return new Stripped(trimmedArguments, null, null);
     }
 
     private static Stripped missingValue(String original) {
-        return new Stripped(original, Optional.empty(),
-                Optional.of("'--wait' requires a value: a duration ('30s', '5m', '2h') or 'forever'"));
+        return new Stripped(original, null,
+                "'--wait' requires a value: a duration ('30s', '5m', '2h') or 'forever'");
     }
 
     private static Stripped parsed(String token, String remaining, String original) {
-        Optional<WaitValue.Value> value = WaitValue.parse(token);
-        if (value.isEmpty()) {
-            return new Stripped(original, Optional.empty(), Optional.of("'" + token
-                    + "' is not a valid --wait value - expected a duration ('30s', '5m', '2h') or 'forever'"));
+        WaitValue.Value value = WaitValue.parse(token).orElse(null);
+        if (value == null) {
+            return new Stripped(original, null, "'" + token
+                    + "' is not a valid --wait value - expected a duration ('30s', '5m', '2h') or 'forever'");
         }
-        return new Stripped(remaining, value, Optional.empty());
+        return new Stripped(remaining, value, null);
     }
 }

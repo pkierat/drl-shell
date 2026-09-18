@@ -119,8 +119,8 @@ final class DeleteCommand implements ShellCommand {
         ForceFlag.Stripped stripped = ForceFlag.strip(arguments.strip());
         boolean force = stripped.forced();
         WaitFlag.Stripped waited = WaitFlag.strip(stripped.remaining());
-        if (waited.error().isPresent()) {
-            return new Outcome.NoOp(waited.error().get());
+        if (waited.error() != null) {
+            return new Outcome.NoOp(waited.error());
         }
         Waits.Resolution resolution = waits.resolve(waited.waitValue());
         if (resolution instanceof Waits.Refused(String reason)) {
@@ -210,7 +210,7 @@ final class DeleteCommand implements ShellCommand {
 
     private Outcome retractReduced(List<FactSnapshot> matches, boolean all) {
         if (!all) {
-            return retractOne(matches.getFirst()).withReducedNote(Optional.of(ReducedPatternAddress.NOTE));
+            return retractOne(matches.getFirst()).withReducedNote(ReducedPatternAddress.NOTE);
         }
         int retracted = 0;
         for (FactSnapshot snapshot : matches) {
@@ -220,7 +220,7 @@ final class DeleteCommand implements ShellCommand {
         }
         // false, for retractAllOf's own reason: a pattern-scoped --all never empties working
         // memory, so it must not clear the pending-work marker.
-        return new Outcome.AllRetracted(retracted, false, Optional.of(ReducedPatternAddress.NOTE));
+        return new Outcome.AllRetracted(retracted, false, ReducedPatternAddress.NOTE);
     }
 
     /**
