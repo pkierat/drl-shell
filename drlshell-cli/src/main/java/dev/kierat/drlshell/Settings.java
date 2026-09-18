@@ -66,7 +66,14 @@ final class Settings {
      */
     private static final String DEFAULT_WAIT = "";
 
-    private enum ValueType { INT, STRING, BOOLEAN, ENUM, WAIT }
+    /**
+     * {@code M25 d-type}: package-private, not {@code private}, since {@code ShellCompleter}'s
+     * own {@code /set} value completion (T-6) branches on this directly - a {@code switch} with
+     * no {@code default} arm, so a sixth constant here is a compile-time obligation at that call
+     * site too, the same discipline {@code JdiEngine}'s own dispatch over {@code Primitive}
+     * already established.
+     */
+    enum ValueType { INT, STRING, BOOLEAN, ENUM, WAIT }
 
     private final Map<String, ValueType> types = new LinkedHashMap<>();
     private final Map<String, String> defaults = new LinkedHashMap<>();
@@ -106,6 +113,21 @@ final class Settings {
 
     String defaultOf(String name) {
         return defaults.get(name);
+    }
+
+    /** {@code M25 T-6}: the declared type of {@code name}, for {@code ShellCompleter}'s own value completion. */
+    ValueType typeOf(String name) {
+        return types.get(name);
+    }
+
+    /**
+     * {@code M25 T-6}, {@code d-type}: {@code name}'s own allowed values - {@code name} must be
+     * {@link ValueType#ENUM}, the same precondition {@link #has} already extends to every other
+     * accessor here. {@code ShellCompleter} never holds a second copy of this list ({@code
+     * Settings.ASK_VALUES} has no completer-side twin).
+     */
+    List<String> enumValuesOf(String name) {
+        return enumValues.get(name);
     }
 
     int tableMaxWidth() {

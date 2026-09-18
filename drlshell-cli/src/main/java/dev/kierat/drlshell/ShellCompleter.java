@@ -211,6 +211,7 @@ public final class ShellCompleter implements Completer {
             case "drop" -> completeDropTargets(argsSoFar, candidates);
             case "insert", "facts", "delete", "update" ->
                     completeValueSlot(lastTopLevelSegment(patternSlotOf(argsSoFar)), candidates);
+            case "set" -> completeSetArguments(argsSoFar, candidates);
             default -> { /* no completion source for this command */ }
         }
     }
@@ -854,6 +855,57 @@ public final class ShellCompleter implements Completer {
         for (RuleBaseInspector.RuleAttributes rule : shell.ruleBaseInspector().rules()) {
             if (rule.name().startsWith(typedSoFar)) {
                 candidates.add(new Candidate(rule.name()));
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------------------- /set
+
+    /**
+     * {@code US-65}: no space yet completes the setting's own name; past it, {@code name}'s own
+     * declared value position - only while that value's own token is still being typed, never
+     * once a further token follows it.
+     */
+    private void completeSetArguments(String argsSoFar, List<Candidate> candidates) {
+        int space = argsSoFar.indexOf(' ');
+        if (space < 0) {
+            completeSettingName(argsSoFar, candidates);
+            return;
+        }
+        String name = argsSoFar.substring(0, space);
+        String typedValue = argsSoFar.substring(space + 1);
+        if (typedValue.indexOf(' ') >= 0) {
+            return; // a further token already follows the value - nothing left to complete
+        }
+        completeSettingValue(name, typedValue, candidates);
+    }
+
+    private void completeSettingName(String typedSoFar, List<Candidate> candidates) {
+        for (String name : shell.settings().names()) {
+            if (name.startsWith(typedSoFar)) {
+                candidates.add(new Candidate(name));
+            }
+        }
+    }
+
+    /**
+     * {@code d-type}: branches on {@code name}'s own declared {@code ValueType}, never on {@code
+     * name} itself - no {@code default} arm, so a sixth {@code ValueType} fails the build here
+     * rather than silently offering nothing for it.
+     */
+    private void completeSettingValue(String name, String typedSoFar, List<Candidate> candidates) {
+        if (!shell.settings().has(name)) {
+            return;
+        }
+        List<String> values = switch (shell.settings().typeOf(name)) {
+            case ENUM -> shell.settings().enumValuesOf(name);
+            case BOOLEAN -> List.of("true", "false");
+            case WAIT -> List.of("forever");
+            case INT, STRING -> List.of();
+        };
+        for (String value : values) {
+            if (value.startsWith(typedSoFar)) {
+                candidates.add(new Candidate(value));
             }
         }
     }

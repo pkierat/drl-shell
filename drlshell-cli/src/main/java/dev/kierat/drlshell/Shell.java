@@ -901,6 +901,14 @@ public final class Shell implements AutoCloseable {
         return context.confirmationsDisabled();
     }
 
+    /**
+     * {@code M25 T-6} (US-65): {@code ShellCompleter}'s own read of the settings registry, for
+     * {@code /set} name and value completion - package-private, since {@link Settings} itself is.
+     */
+    Settings settings() {
+        return context.settings();
+    }
+
     /** {@code /set} with no argument: every shell setting, current value and default. */
     public Outcome listSettings() {
         Settings settings = context.settings();

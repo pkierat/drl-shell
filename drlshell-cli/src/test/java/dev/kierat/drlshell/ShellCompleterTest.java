@@ -378,6 +378,66 @@ class ShellCompleterTest {
     }
 
     @Test
+    @DisplayName("US-65: /set <TAB> offers every registered setting name")
+    void setOffersEverySettingName() {
+        List<String> values = complete("/set ").stream().map(Candidate::value).toList();
+
+        assertThat(values).containsExactlyInAnyOrder(
+                "table.max-width", "package", "fire.stack-trace", "ask", "wait");
+    }
+
+    @Test
+    @DisplayName("US-65: /set fire.<TAB> completes to fire.stack-trace")
+    void setPartialNameCompletes() {
+        List<String> values = complete("/set fire.").stream().map(Candidate::value).toList();
+
+        assertThat(values).containsExactly("fire.stack-trace");
+    }
+
+    @Test
+    @DisplayName("US-65: /set ask <TAB> offers the four policy values")
+    void setAskOffersPolicyValues() {
+        List<String> values = complete("/set ask ").stream().map(Candidate::value).toList();
+
+        assertThat(values).containsExactlyInAnyOrder("none", "local", "remote", "all");
+    }
+
+    @Test
+    @DisplayName("US-65: /set fire.stack-trace <TAB> offers true and false")
+    void setBooleanOffersTrueFalse() {
+        List<String> values = complete("/set fire.stack-trace ").stream().map(Candidate::value).toList();
+
+        assertThat(values).containsExactlyInAnyOrder("true", "false");
+    }
+
+    @Test
+    @DisplayName("US-65: /set wait <TAB> offers forever")
+    void setWaitOffersForever() {
+        List<String> values = complete("/set wait ").stream().map(Candidate::value).toList();
+
+        assertThat(values).containsExactly("forever");
+    }
+
+    @Test
+    @DisplayName("US-65: a free-form setting offers no value")
+    void setFreeFormOffersNothing() {
+        assertThat(complete("/set table.max-width ")).isEmpty();
+        assertThat(complete("/set package ")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("US-65: completion never changes a setting")
+    void setCompletionNeverChangesASetting() {
+        complete("/set ask remote");
+        complete("/set wait forever");
+
+        Outcome settings = shell.execute("/set").orElseThrow();
+        assertThat(settings).isInstanceOfSatisfying(Outcome.SettingsListed.class, listed ->
+                assertThat(listed.rows()).allSatisfy(row ->
+                        assertThat(row.value()).isEqualTo(row.defaultValue())));
+    }
+
+    @Test
     @DisplayName("a leading --all flag is not part of the pattern either")
     void deleteAllOffersTypeNamesAfterTheFlag() {
         shell.execute("declare Person\n    name : String\n    age : int\nend");
