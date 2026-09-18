@@ -179,10 +179,17 @@ public final class ShellCompleter implements Completer {
             return;
         }
         switch (commandName) {
+            case "help" -> completeHelpTarget(argsSoFar, candidates);
+            case "!" -> candidates.addAll(completeHistoryIndices(shell, argsSoFar));
+            case "edit" -> completeAnySnippetIds(argsSoFar, candidates);
+            case "list" -> completeListArguments(argsSoFar, candidates);
+            case "global" -> completeGlobalNames(argsSoFar, candidates);
             case "open" -> completePath(reader, argsSoFar, candidates);
             case "save" -> {
                 if (argsSoFar.indexOf(' ') < 0) {
                     completePath(reader, argsSoFar, candidates);
+                } else {
+                    completeSaveIdArgument(argsSoFar, candidates);
                 }
             }
             case "classpath" -> {
@@ -906,6 +913,80 @@ public final class ShellCompleter implements Completer {
         for (String value : values) {
             if (value.startsWith(typedSoFar)) {
                 candidates.add(new Candidate(value));
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- US-66: bare-argument positions
+
+    /** {@code /help <command>}: bare command names, exactly {@code completeCommandName}'s own vocabulary, no leading '/'. */
+    private void completeHelpTarget(String typedSoFar, List<Candidate> candidates) {
+        for (ShellCommand command : shell.commandRegistry().all()) {
+            if (command.name().startsWith(typedSoFar)) {
+                candidates.add(new Candidate(command.name(), command.name(), null, command.help(), null, null, true));
+            }
+        }
+    }
+
+    /**
+     * {@code /edit [id]} and {@code /list <kind>|<id>}: every snippet id this store holds,
+     * {@code snippetStore.byId}'s own whole-store reach - a superseded snippet is a legitimate
+     * target for either command, unlike {@code /drop}'s and {@code /save}'s {@code ACTIVE}-only
+     * acceptance ({@code d-vocab}: a snippet id is not one set, match each command's own).
+     */
+    private void completeAnySnippetIds(String typedSoFar, List<Candidate> candidates) {
+        for (Snippet snippet : shell.snippetStore().all()) {
+            String idText = String.valueOf(snippet.id().value());
+            if (idText.startsWith(typedSoFar)) {
+                candidates.add(new Candidate(idText, idText, null, snippet.verbatimSource(), null, null, true));
+            }
+        }
+    }
+
+    /** {@code /list <kind>|<id>}: the plural filter keywords {@code ListCommand} parses, and any snippet id, offered together. */
+    private void completeListArguments(String typedSoFar, List<Candidate> candidates) {
+        for (SnippetKind kind : SnippetKind.values()) {
+            String keyword = kind.filterKeyword();
+            if (keyword.startsWith(typedSoFar)) {
+                candidates.add(new Candidate(keyword));
+            }
+        }
+        completeAnySnippetIds(typedSoFar, candidates);
+    }
+
+    /**
+     * {@code /save}'s own trailing {@code [<id> ...]} position, past the path - {@code
+     * SaveCommand}'s own {@code ACTIVE}-only acceptance, an id already on the line not offered
+     * again, the identical discipline {@code completeOptionName} already applies to options.
+     */
+    private void completeSaveIdArgument(String argsSoFar, List<Candidate> candidates) {
+        int lastSpace = argsSoFar.lastIndexOf(' ');
+        String typedSoFar = argsSoFar.substring(lastSpace + 1);
+        Set<String> alreadyPresent = new LinkedHashSet<>(Arrays.asList(argsSoFar.substring(0, lastSpace).split("\\s+")));
+        for (Snippet snippet : shell.snippetStore().all()) {
+            if (snippet.status() != SnippetStatus.ACTIVE) {
+                continue;
+            }
+            String idText = String.valueOf(snippet.id().value());
+            if (idText.startsWith(typedSoFar) && !alreadyPresent.contains(idText)) {
+                candidates.add(new Candidate(idText, idText, null, snippet.verbatimSource(), null, null, true));
+            }
+        }
+    }
+
+    /**
+     * {@code /global <name>}: the session's own record of a still-declared global ({@code
+     * SnippetStore}), never {@code Engine#globals()} - the identical {@code hasLocalContent()}
+     * degradation {@link #completeRuleNames}/{@link #completeAgendaGroupValues} already make,
+     * since the engine call is a round trip a real connector would make this block on.
+     */
+    private void completeGlobalNames(String typedSoFar, List<Candidate> candidates) {
+        if (!shell.hasLocalContent() || typedSoFar.indexOf('=') >= 0) {
+            return;
+        }
+        for (Snippet snippet : shell.snippetStore().activeByKind(SnippetKind.GLOBAL)) {
+            if (snippet.definedName().startsWith(typedSoFar)) {
+                candidates.add(new Candidate(snippet.definedName()));
             }
         }
     }

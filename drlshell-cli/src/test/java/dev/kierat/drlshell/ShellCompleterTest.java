@@ -438,6 +438,79 @@ class ShellCompleterTest {
     }
 
     @Test
+    @DisplayName("US-66: /help fi<TAB> completes to 'fire', exactly as /fi does")
+    void helpCompletesBareCommandNames() {
+        List<String> values = complete("/help fi").stream().map(Candidate::value).toList();
+
+        assertThat(values).containsExactly("fire");
+    }
+
+    @Test
+    @DisplayName("US-66: /edit <TAB> offers every recorded snippet id, each showing its definition")
+    void editOffersSnippetIdsWithDefinitions() {
+        Outcome.Defined declared = (Outcome.Defined) shell.execute(
+                "declare Person\n    name : String\nend").orElseThrow();
+
+        List<Candidate> candidates = complete("/edit ");
+
+        assertThat(candidates).extracting(Candidate::value).contains(String.valueOf(declared.snippetId()));
+        assertThat(candidates).anySatisfy(candidate ->
+                assertThat(candidate.descr()).contains("declare Person"));
+    }
+
+    @Test
+    @DisplayName("US-66: /list <TAB> offers the plural filter keywords, never /drop's singular labels")
+    void listOffersPluralKindsOnly() {
+        List<String> values = complete("/list ").stream().map(Candidate::value).toList();
+
+        assertThat(values).contains("imports", "globals", "types", "rules", "queries", "functions");
+        assertThat(values).doesNotContain("import", "global", "type", "rule", "query", "function");
+    }
+
+    @Test
+    @DisplayName("US-66: /save out.drl <TAB> offers snippet ids, and the path position still completes paths")
+    void saveOffersIdsPastThePathPosition() {
+        Outcome.Defined declared = (Outcome.Defined) shell.execute(
+                "declare Person\n    name : String\nend").orElseThrow();
+
+        List<String> idValues = complete("/save out.drl ").stream().map(Candidate::value).toList();
+        assertThat(idValues).contains(String.valueOf(declared.snippetId()));
+
+        assertThatCode(() -> complete("/save ")).doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("US-66: /! <TAB> offers the recorded history indices, reading the same source as --rerun")
+    void bangOffersHistoryIndices() {
+        shell.execute("declare Person\n    name : String\nend");
+
+        List<String> values = complete("/! ").stream().map(Candidate::value).toList();
+
+        assertThat(values).contains("1");
+    }
+
+    @Test
+    @DisplayName("US-66: /global au<TAB> offers a declared global, and not one whose declaring snippet was dropped")
+    void globalOffersDeclaredNamesOnly() {
+        shell.execute("global String audit");
+        shell.execute("global String other");
+        Outcome dropped = shell.execute("/drop global other").orElseThrow();
+        assertThat(dropped).isInstanceOf(Outcome.Dropped.class);
+
+        List<String> values = complete("/global au").stream().map(Candidate::value).toList();
+
+        assertThat(values).contains("audit");
+        assertThat(complete("/global ot")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("US-66: a position nothing can enumerate offers nothing")
+    void freeTextPositionsOfferNothing() {
+        assertThat(complete("/eval ")).isEmpty();
+        assertThat(complete("/connect ")).isEmpty();
+    }
+
+    @Test
     @DisplayName("a leading --all flag is not part of the pattern either")
     void deleteAllOffersTypeNamesAfterTheFlag() {
         shell.execute("declare Person\n    name : String\n    age : int\nend");
