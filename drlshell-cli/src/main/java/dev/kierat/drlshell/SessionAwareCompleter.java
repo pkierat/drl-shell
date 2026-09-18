@@ -9,6 +9,8 @@ import org.jline.reader.LineReader;
 import org.jline.reader.ParsedLine;
 import org.jline.reader.impl.DefaultParser;
 
+import dev.kierat.drlshell.command.ShellCommand;
+
 /**
  * Tab completion above {@link ShellCompleter}, for session names.
  * {@code /session <TAB>} and {@code --session <TAB>} complete over every live id and alias;
@@ -59,6 +61,7 @@ public final class SessionAwareCompleter implements Completer {
 
         if (!argsSoFar.startsWith(SESSION_FLAG)) {
             delegate(registry.currentShell(), reader, parsedLine, candidates);
+            addSessionFlagIfAccepted(commandName, argsSoFar, candidates);
             return;
         }
         String afterFlag = argsSoFar.substring(SESSION_FLAG.length());
@@ -95,6 +98,29 @@ public final class SessionAwareCompleter implements Completer {
             }
         }
         addSessionCandidates(typedSoFar, candidates);
+    }
+
+    /**
+     * {@code US-63} fifth scenario: {@code --session} belongs to the router, not to any command
+     * ({@code CLAUDE.md}), so {@link ShellCompleter} never offers it - this is the one place it
+     * is offered, and only where the router would actually accept it: the token being typed is
+     * the first argument token (the only position {@code --session <id|alias>} is ever
+     * recognized in), and {@code commandName} resolves to a {@link ShellCommand.Scope#SESSION}
+     * command, never a {@link ShellCommand.Scope#SHELL} one.
+     */
+    private void addSessionFlagIfAccepted(String commandName, String argsSoFar, List<Candidate> candidates) {
+        if (argsSoFar.indexOf(' ') >= 0 || !argsSoFar.startsWith("-")) {
+            return;
+        }
+        String flag = SESSION_FLAG.strip();
+        if (!flag.startsWith(argsSoFar)) {
+            return;
+        }
+        Optional<ShellCommand> command = registry.currentShell().commandRegistry().find(commandName);
+        if (command.isEmpty() || command.get().scope() == ShellCommand.Scope.SHELL) {
+            return;
+        }
+        candidates.add(new Candidate(flag));
     }
 
     private void addSessionCandidates(String typedSoFar, List<Candidate> candidates) {

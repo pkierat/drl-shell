@@ -126,6 +126,30 @@ class SessionAwareCompleterTest {
     }
 
     @Test
+    @DisplayName("US-63 fifth scenario: --session is offered after a SESSION-scoped command's own '--'")
+    void sessionFlagOfferedAfterSessionScopedCommand() {
+        try (SessionRegistry registry = newRegistry()) {
+            SessionAwareCompleter completer = new SessionAwareCompleter(registry);
+
+            List<String> values = complete(completer, "/facts --").stream().map(Candidate::value).toList();
+
+            assertThat(values).contains("--session");
+        }
+    }
+
+    @Test
+    @DisplayName("US-63 fifth scenario: --session is not offered after a SHELL-scoped command's own '--'")
+    void sessionFlagNotOfferedAfterShellScopedCommand() {
+        try (SessionRegistry registry = newRegistry()) {
+            SessionAwareCompleter completer = new SessionAwareCompleter(registry);
+
+            List<String> values = complete(completer, "/history --").stream().map(Candidate::value).toList();
+
+            assertThat(values).doesNotContain("--session");
+        }
+    }
+
+    @Test
     @DisplayName("completion never mutates any session, addressed or current")
     void completionNeverMutatesAnySession() {
         try (SessionRegistry registry = newRegistry()) {
