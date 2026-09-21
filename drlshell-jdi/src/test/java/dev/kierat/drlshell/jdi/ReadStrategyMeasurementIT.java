@@ -25,14 +25,12 @@ import dev.kierat.drlshell.jdi.fixture.FixtureServiceHandle;
 import dev.kierat.drlshell.spi.EngineRefusedException;
 
 /**
- * {@code T-5} of {@code docs/tasks/M20/jdi-machinery.adoc}: measures {@link WorkingMemoryReader}
- * against fact counts of 1, 20, 200 and 2000, records round trips and hold time, and proves the
- * budget refusal - {@code d-bounds}' second named bound - actually refuses rather than attempting
- * a read past it. Numbers observed on the machine this was written on are folded into
- * {@code docs/epic-g-engines-the-shell-does-not-own.adoc}'s own {@code Q-1}/{@code Q-2} entries;
- * this test's own assertion is a generous, environment-tolerant bound, not the number recorded
- * there - the same discipline every wall-clock measurement in this project's own characterization
- * suite already follows.
+ * Measures {@link WorkingMemoryReader} against fact counts of 1, 20, 200 and 2000, records round
+ * trips and hold time, and proves the budget refusal actually refuses rather than attempting a
+ * read past it. Numbers observed on the machine this was written on are folded into the docs
+ * tree; this test's own assertion is a generous, environment-tolerant bound, not the number
+ * recorded there - the same discipline every wall-clock measurement in this project's own
+ * characterization suite already follows.
  */
 @Timeout(value = 60, unit = TimeUnit.SECONDS)
 class ReadStrategyMeasurementIT {

@@ -85,11 +85,12 @@ final class ValueRendering {
     }
 
     /**
-     * {@code M21} / {@code T-7}: the frozen read's own counterpart to {@link #render} - callable
-     * with no thread because nothing here invokes anything.
+     * The frozen read's own counterpart to {@link #render} - callable with no thread because
+     * nothing here invokes anything.
      *
-     * <p><b>Amended 2026-09-14, after a real service measured what {@code D-30} had only named.</b>
-     * This rendering used to answer {@code null}/{@code String}/primitive and <em>refuse</em> a field
+     * <p><b>Amended 2026-09-14, after a real service measured what an earlier design had only
+     * named.</b> This rendering used to answer {@code null}/{@code String}/primitive and
+     * <em>refuse</em> a field
      * whose value was a genuine object, on the argument that only {@code toString()} could answer
      * it and invoking is exactly what a frozen target cannot do. Against a real domain model that
      * is not a reduced answer but no answer at all: the refusal threw out of the whole listing, so

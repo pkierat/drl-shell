@@ -17,7 +17,7 @@ import dev.kierat.drlshell.spi.Primitive;
  * drl> /connect localhost:8000 --mode read-only
  * }</pre>
  *
- * <p><b>This does not reopen {@code Q-14}, which keeps concrete connectors out of this
+ * <p><b>This does not reopen the decision that keeps concrete connectors out of this
  * repository.</b> That decision's own line is drawn at <em>who knows the service</em>: a
  * connector that knows this particular service must never be written to, or that its session is
  * reachable only through a tunnel, is service-specific knowledge and is still somebody else's

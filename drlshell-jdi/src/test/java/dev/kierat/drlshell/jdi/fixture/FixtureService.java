@@ -177,11 +177,11 @@ public final class FixtureService {
     }
 
     /**
-     * The unit of work {@code Q-18}'s own safety measurement used, promoted to a fixture.
+     * The unit of work the original safety measurement used, promoted to a fixture.
      * {@code activeForMillis} lets a test drive a fixture that quiesces on purpose after an
      * initial active window - long enough to satisfy attach's own preflight, short enough that
-     * the test does not wait forever for {@code T-4}'s own "an idle service is reported, not
-     * hung on" scenario. Every fixture is active forever by default.
+     * the test does not wait forever for the "an idle service is reported, not hung on" scenario.
+     * Every fixture is active forever by default.
      *
      * <p>Past that window, {@code tickWhenQuiescent} decides what "quiescent" means: {@code
      * false} (the default) stops calling any session method at all, which is what {@code T-4}'s

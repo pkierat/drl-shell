@@ -23,11 +23,9 @@ import dev.kierat.drlshell.spi.FactSnapshot;
 import dev.kierat.drlshell.spi.Primitive;
 
 /**
- * {@code M21} / {@code d-order} / {@code d-nowrites} / {@code T-7}: the one place the choice
- * between a park and a frozen read is made. Reads fall back, park then frozen
- * ({@code facts}/{@code fact}); every write and {@code pendingActivations} do not, because
- * {@code Q-1}/{@code Q-20} both measured that invocation needs an event-suspended thread a fully
- * frozen target can never offer.
+ * The one place the choice between a park and a frozen read is made. Reads fall back, park then
+ * frozen ({@code facts}/{@code fact}); every write and {@code pendingActivations} do not, because
+ * invocation needs an event-suspended thread a fully frozen target can never offer.
  *
  * <p><b>The routing test below is exhaustive by construction, not by enumeration.</b> {@link
  * #invoke} switches over every {@link Primitive} with no {@code default} branch - a future

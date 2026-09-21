@@ -25,33 +25,27 @@ import dev.kierat.drlshell.spi.EngineCancelledException;
 import dev.kierat.drlshell.spi.EngineIdleException;
 
 /**
- * {@code M24} {@code T-1} of {@code docs/tasks/M24/waiting-and-watching.adoc}: one
- * instance-filtered {@code BreakpointRequest} at {@code endOperation}'s own last line location,
- * held disabled except for the brief window one {@link #run} call needs. Measured
- * ({@code ArmedRequestCostMeasurementIT}, folded into {@code docs/epic-g-engines-the-shell-does-not-own.adoc}'s
- * {@code Q-22} entry) at the same quiescent instant a class-filtered {@code MethodExitRequest}
- * caught - {@code opCounter} is already decremented there - but firing 8.4x less often and
- * retaining 94% of an ordinary service's throughput instead of 48%, since a breakpoint fires only
- * at its one location rather than on every exit of every method {@code
- * StatefulKnowledgeSessionImpl} has. Everything expensive - locating the session, resolving
- * types/methods/fields, resolving object references - happens outside {@link #run} entirely
- * ({@code Q-1}: 43 ms for one {@code instances()} call against a 1.5-11 ms budget); this class
- * exists only to get to a quiescent instant and back.
+ * One instance-filtered {@code BreakpointRequest} at {@code endOperation}'s own last line
+ * location, held disabled except for the brief window one {@link #run} call needs - cheaper for
+ * the target than a class-filtered {@code MethodExitRequest} at the same quiescent instant, since
+ * a breakpoint fires only at its one location rather than on every exit of every method
+ * {@code StatefulKnowledgeSessionImpl} has. Everything expensive - locating the session, resolving
+ * types/methods/fields, resolving object references - happens outside {@link #run} entirely; this
+ * class exists only to get to a quiescent instant and back.
  *
  * <p><b>One park per command, released on every path, including a thrown one</b> - the
  * try/finally shape below is what "released" means: the request is disabled the instant this
  * method returns or throws, so the target runs completely free between commands. A request left
  * enabled between calls would suspend the target's own worker thread on its very next {@code
- * endOperation} exit with nobody polling the event queue to resume it - not an optimisation
- * gone wrong, a hang with no diagnostic ({@code Q-18}'s own measured trap).
+ * endOperation} exit with nobody polling the event queue to resume it, a hang with no diagnostic.
  *
  * <p><b>The request is disabled again, a second time, before {@code work} runs</b> - not merely
  * relied upon to already be disabled - because {@code work} is exactly where {@link
  * com.sun.jdi.ObjectReference#invokeMethod} happens, and invoking with this request still armed
  * raises a nested exit event for the invoked method itself (it is a method of the same class),
  * suspending the invoking thread again with the call never returning. {@code work} may invoke as
- * many times as it needs against the one suspended {@code thread} it is handed - {@code d-batch}'s
- * own batching happens entirely inside one {@link #run} call, never by parking again per field.
+ * many times as it needs against the one suspended {@code thread} it is handed, batched entirely
+ * inside one {@link #run} call, never by parking again per field.
  *
  * <p><b>Reaching this location is not enough - {@code opCounter} must also read 0.</b> {@code
  * endOperation} is declared as an empty {@code default} on {@code ReteEvaluator}, and exactly two
@@ -61,10 +55,8 @@ import dev.kierat.drlshell.spi.EngineIdleException;
  * insert}/{@code update}/{@code delete} from inside a {@code then} block) therefore reaches this
  * breakpoint a <em>second</em>, nested time, on the identical instance, while the outer {@code
  * fireAllRules} operation is still in progress - {@code opCounter} reads something other than
- * {@code 0} there, exactly the "entry, not exit" shape {@code Q-18} names as unsafe. Never
- * reachable by this module's own tests before a rule with a real consequence existed to trigger
- * it - {@link #isGenuinelyQuiescent} is what tells the two apart, and a non-quiescent hit is
- * treated exactly like a non-match: the event is resumed and the wait continues.
+ * {@code 0} there. {@link #isGenuinelyQuiescent} is what tells the two apart, and a non-quiescent
+ * hit is treated exactly like a non-match: the event is resumed and the wait continues.
  */
 final class Park {
 

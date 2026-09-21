@@ -19,8 +19,8 @@ import com.sun.jdi.VirtualMachine;
  * The one place {@code ObjectReference.invokeMethod} is called from - every read primitive built
  * on {@link Park} shares this rather than each catching JDI's four checked invocation exceptions
  * itself. Every invocation here assumes it is already running inside a park, against a thread
- * that park suspended and the park's own request already disabled ({@code Q-18}'s hazard);
- * nothing here parks or disables anything itself.
+ * that park suspended and the park's own request already disabled; nothing here parks or
+ * disables anything itself.
  */
 final class JdiInvoke {
 

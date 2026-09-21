@@ -15,11 +15,10 @@ import dev.kierat.drlshell.jdi.fixture.FixtureServiceHandle;
 import dev.kierat.drlshell.spi.EngineUnavailableException;
 
 /**
- * {@code T-2}: the transport's two ends, opened and lost, both ordinary named results - against
- * the real fixture service, over a real socket ({@code d-real}). Class-level {@link Timeout}: a
- * mistake in a park (an event request left enabled across an invocation, {@code Q-18}'s own
- * measured hazard) hangs rather than throws, so a bug here must fail the build promptly, not
- * wedge it.
+ * The transport's two ends, opened and lost, both ordinary named results - against the real
+ * fixture service, over a real socket. Class-level {@link Timeout}: a mistake in a park (an
+ * event request left enabled across an invocation) hangs rather than throws, so a bug here must
+ * fail the build promptly, not wedge it.
  */
 @ExtendWith(FixtureServiceExtension.class)
 @Timeout(value = 30, unit = TimeUnit.SECONDS)

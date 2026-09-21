@@ -55,11 +55,11 @@ public final class JdiAttachment implements AutoCloseable {
      * <p><b>Why it is not {@link #DEFAULT_PARK_TIMEOUT}.</b> For those reads the park's timeout is
      * not an answer, it is a detour: against an idle service the whole bound elapses before the
      * frozen read that was always going to succeed even starts, so every read of a stopped service
-     * costs two seconds of nothing. A working service offers a park in 6.8-7.8 ms ({@code Q-1}),
-     * so this is two orders of magnitude of headroom over the case it is protecting - and the
-     * service that misses it is, by construction, one a frozen read serves better anyway
-     * ({@code Q-20}: a frozen read is <em>more</em> consistent than the park it falls back from,
-     * measured safe against a busy target over twenty reads with no invariant violation).
+     * costs two seconds of nothing. A working service offers a park in 6.8-7.8 ms, so this is two
+     * orders of magnitude of headroom over the case it is protecting - and the service that
+     * misses it is, by construction, one a frozen read serves better anyway: a frozen read is
+     * <em>more</em> consistent than the park it falls back from, measured safe against a busy
+     * target over twenty reads with no invariant violation.
      *
      * <p>Every primitive with no fallback - every write, and {@code pendingActivations} - keeps
      * {@link #DEFAULT_PARK_TIMEOUT}, because there the timeout genuinely is the answer.
@@ -103,10 +103,10 @@ public final class JdiAttachment implements AutoCloseable {
     private @Nullable ScheduledFuture<?> holdBudgetTask;
 
     /**
-     * {@code d-budget}: "generous... 5 s" - one background thread, shared by every hold this
-     * attachment ever takes (never more than one at a time, {@code D-7}'s single-threaded shell
-     * guarantees that), created lazily so an attachment that never calls {@link #awaitBoundary}
-     * never starts a thread it does not need.
+     * A generous 5 s hold budget - one background thread, shared by every hold this attachment
+     * ever takes (never more than one at a time, since the shell is single-threaded), created
+     * lazily so an attachment that never calls {@link #awaitBoundary} never starts a thread it
+     * does not need.
      */
     private static final Duration HOLD_BUDGET = Duration.ofSeconds(5);
     private @Nullable ScheduledExecutorService watchdogExecutor;
@@ -478,7 +478,7 @@ public final class JdiAttachment implements AutoCloseable {
     }
 
     /**
-     * A real round trip to the target - {@code Q-2}'s own structural walk, at the cheapest
+     * A real round trip to the target - a structural walk, at the cheapest
      * granularity that still proves the connection is alive: re-counting instances of the
      * session class. Every {@code VMDisconnectedException} from here or anything built on this
      * class becomes {@link EngineUnavailableException} - the transport's own second named bound

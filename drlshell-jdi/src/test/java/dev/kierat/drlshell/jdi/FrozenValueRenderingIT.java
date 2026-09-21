@@ -15,10 +15,10 @@ import dev.kierat.drlshell.spi.FactSnapshot;
 import dev.kierat.drlshell.spi.Primitive;
 
 /**
- * The defect a real service found on 2026-09-14, and the bound the repair ships with. {@code
- * D-30} had named "a field whose value is a genuine object" as something a frozen read refuses
- * rather than misrenders, and named it unmeasured - every fixture and every scenario {@code M21}
- * proved reads a type with only {@code String}/primitive fields. Measured against a real domain
+ * The defect a real service found on 2026-09-14, and the bound the repair ships with. An earlier
+ * design had named "a field whose value is a genuine object" as something a frozen read refuses
+ * rather than misrenders, and named it unmeasured - every fixture and every scenario M21 proved
+ * reads a type with only {@code String}/primitive fields. Measured against a real domain
  * model it is not a reduced answer but no answer at all: one object-valued field aborted the
  * whole {@code /facts} listing, and did it as {@code Outcome.InternalError} ("this is a bug,
  * please report it") rather than as anything the author could act on.

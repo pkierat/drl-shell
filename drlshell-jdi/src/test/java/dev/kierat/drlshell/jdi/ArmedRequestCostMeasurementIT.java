@@ -31,11 +31,11 @@ import dev.kierat.drlshell.jdi.fixture.FixtureService;
 import dev.kierat.drlshell.jdi.fixture.FixtureServiceHandle;
 
 /**
- * {@code T-1} of {@code docs/tasks/M23/waiting-for-a-service.adoc}: what does it cost the target
- * to hold a park's own request armed, and is there a cheaper way to wait?
+ * What does it cost the target to hold a park's own request armed, and is there a cheaper way to
+ * wait?
  *
- * <p><b>Why this had to be measured before anything else.</b> {@code Q-22} proposes that an
- * interactive shell wait <em>indefinitely</em> for a park rather than giving up at {@code
+ * <p><b>Why this had to be measured before anything else.</b> An interactive shell is meant to
+ * wait <em>indefinitely</em> for a park rather than giving up at {@code
  * JdiAttachment.DEFAULT_PARK_TIMEOUT}. Today's 2000 ms bound hides whatever an armed {@link
  * MethodExitRequest} costs the service; an indefinite one does not. JVMTI names method
  * entry/exit the most expensive event class it has, so the hypothesis under test is that
@@ -63,7 +63,7 @@ import dev.kierat.drlshell.jdi.fixture.FixtureServiceHandle;
  * <p>This test <em>records</em> numbers and asserts only what must be true for the design
  * argument to hold at all, generously and environment-tolerantly - the same discipline {@link
  * ReadStrategyMeasurementIT} follows. The numbers observed on the machine it was written on are
- * folded into {@code docs/epic-g-engines-the-shell-does-not-own.adoc}'s own {@code Q-22} entry.
+ * folded into the docs tree.
  */
 @Timeout(value = 300, unit = TimeUnit.SECONDS)
 class ArmedRequestCostMeasurementIT {
@@ -151,7 +151,7 @@ class ArmedRequestCostMeasurementIT {
                 Sample polled = sample(fixture, SAMPLE, () -> pollOpCounter(attachment, SAMPLE));
 
                 System.out.println();
-                System.out.printf("Q-22 / T-1: the same conditions at ~%d units/s (period %d ms)%n",
+                System.out.printf("the same conditions at ~%d units/s (period %d ms)%n",
                         1000 / SLOW_PERIOD_MILLIS, SLOW_PERIOD_MILLIS);
                 System.out.printf("  %-34s %10s %12s %10s %9s%n", "condition", "units", "units/s", "vs base",
                         "violations");
@@ -364,7 +364,7 @@ class ArmedRequestCostMeasurementIT {
 
     private static void report(Sample baseline, Sample methodExit, Sample breakpoint, Sample polled) {
         System.out.println();
-        System.out.println("Q-22 / T-1: what each way of waiting costs the service");
+        System.out.println("what each way of waiting costs the service");
         System.out.printf("  %-34s %10s %12s %10s %9s%n", "condition", "units", "units/s", "vs base",
                 "violations");
         printRow("1. attached, nothing armed", baseline, baseline);

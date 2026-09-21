@@ -32,13 +32,11 @@ import dev.kierat.drlshell.spi.EngineRefusedException;
 final class WorkingMemoryReader {
 
     /**
-     * {@code d-bounds}' own round-trip budget for one listing, measured (T-5, on the machine this
-     * was written on): 1/20/200/2000 facts held the park for 6.06/7.54/15.11/89.89 ms - well
-     * inside {@code Q-18}'s own idle-wait bound and growing roughly linearly with the fact count.
-     * 2000 is the largest size actually measured, so it is the default rather than a round
-     * number guessed past it; a connector serving a deployment that tolerates a longer hold may
-     * pass a larger budget of its own - this is a default, not a ceiling this class enforces on
-     * every caller.
+     * The round-trip budget for one listing, measured: 1/20/200/2000 facts held the park for
+     * 6.06/7.54/15.11/89.89 ms, growing roughly linearly with the fact count. 2000 is the largest
+     * size actually measured, so it is the default rather than a round number guessed past it; a
+     * connector serving a deployment that tolerates a longer hold may pass a larger budget of its
+     * own - this is a default, not a ceiling this class enforces on every caller.
      */
     static final int DEFAULT_MAX_FACTS_PER_READ = 2000;
 
@@ -46,10 +44,10 @@ final class WorkingMemoryReader {
     }
 
     /**
-     * Every live fact, as its own {@link ObjectReference} - the aggregate-accessor half of
-     * {@code d-batch}, always exactly 3 round trips regardless of how many facts come back.
-     * {@code maxFacts} is {@code d-bounds}' own round-trip budget: a listing whose length would
-     * exceed it is refused here, before a single per-fact round trip is attempted.
+     * Every live fact, as its own {@link ObjectReference} - always exactly 3 round trips
+     * regardless of how many facts come back. {@code maxFacts} is the round-trip budget: a
+     * listing whose length would exceed it is refused here, before a single per-fact round trip
+     * is attempted.
      */
     static List<ObjectReference> readAllFactReferences(ObjectReference sessionInstance, ReferenceType sessionType,
             ThreadReference thread, int maxFacts) {
@@ -75,9 +73,9 @@ final class WorkingMemoryReader {
     }
 
     /**
-     * One fact's own fields, in one round trip ({@code ObjectReference.getValues(List<Field>)}) -
-     * the per-fact half of {@code d-batch}. {@code fact.referenceType().fields()} is metadata
-     * already resolved locally once a class is known to JDI, not a further round trip.
+     * One fact's own fields, in one round trip ({@code ObjectReference.getValues(List<Field>)}).
+     * {@code fact.referenceType().fields()} is metadata already resolved locally once a class is
+     * known to JDI, not a further round trip.
      */
     static Map<Field, Value> readAllFields(ObjectReference fact) {
         List<Field> fields = fact.referenceType().fields();
@@ -85,12 +83,11 @@ final class WorkingMemoryReader {
     }
 
     /**
-     * {@code M21} / {@code Q-20}'s own measured path / {@code T-4}: every live fact, gathered by
-     * field walk alone, never by invocation - the frozen-read counterpart to {@link
-     * #readAllFactReferences}, callable with no thread at all because nothing here calls a
-     * method. {@code d-budget} applies at the identical point: the object store's own {@code
-     * size} field is read first, and a listing that would exceed {@code maxFacts} is refused
-     * before a single concrete class store is walked.
+     * Every live fact, gathered by field walk alone, never by invocation - the frozen-read
+     * counterpart to {@link #readAllFactReferences}, callable with no thread at all because
+     * nothing here calls a method. The same budget applies at the identical point: the object
+     * store's own {@code size} field is read first, and a listing that would exceed
+     * {@code maxFacts} is refused before a single concrete class store is walked.
      *
      * <p>The path: {@code session.entryPointsManager -> .defaultEntryPoint -> .objectStore ->
      * .concreteStores} (a {@code CopyOnWriteArrayList}, walked through its own JDK-named {@code

@@ -22,16 +22,15 @@ import org.junit.jupiter.params.provider.ValueSource;
 import dev.kierat.drlshell.jdi.fixture.FixtureServiceHandle;
 
 /**
- * {@code M21} / {@code Q-20} / {@code T-8}: reproduces this milestone's own measurement inside
- * the build, the same discipline {@link ReadStrategyMeasurementIT} already follows for the
- * parked path - a generous, environment-tolerant bound, never the recorded number itself, since
- * the number belongs to {@code docs/epic-g-engines-the-shell-does-not-own.adoc}'s own {@code
- * Q-20} and this test only has to prove it is still in the right order of magnitude.
+ * Reproduces this project's own measurement inside the build, the same discipline
+ * {@link ReadStrategyMeasurementIT} already follows for the parked path - a generous,
+ * environment-tolerant bound, never the recorded number itself, since the number belongs to the
+ * docs tree and this test only has to prove it is still in the right order of magnitude.
  *
- * <p>The second half is {@code Q-20}'s own safety claim: a frozen read against a target that is
- * genuinely busy, not idle, must still find a consistent instant (the walked count agreeing with
- * the object store's own {@code size} field every time) and must not perturb the fixture's own
- * self-checked invariant - the identical oracle {@code Q-18}'s original safety measurement, and
+ * <p>The second half is the safety claim: a frozen read against a target that is genuinely busy,
+ * not idle, must still find a consistent instant (the walked count agreeing with the object
+ * store's own {@code size} field every time) and must not perturb the fixture's own self-checked
+ * invariant - the identical oracle the original safety measurement, and
  * {@code NestedOperationParkIT}, both already use.
  */
 @Timeout(value = 90, unit = TimeUnit.SECONDS)
@@ -153,7 +152,7 @@ class FrozenReadMeasurementIT {
      * ordinary rates. So a loop of parks waiting for a busy fixture to reach 200 facts was
      * throttling the very fixture it was waiting for, and on a loaded machine the two raced past
      * the bound. One structural field read costs the target nothing and needs no park at all -
-     * {@code Q-20}'s own "two free reads found on the way".
+     * one of the "free reads found on the way".
      */
     private static void awaitFactCount(JdiAttachment attachment, int expected, Duration overallBound) {
         long deadline = System.nanoTime() + overallBound.toNanos();

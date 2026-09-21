@@ -22,17 +22,16 @@ import org.junit.jupiter.api.Timeout;
 import dev.kierat.drlshell.jdi.fixture.FixtureServiceHandle;
 
 /**
- * {@code T-9} of {@code docs/tasks/M20/jdi-machinery.adoc}: {@code Q-18}'s own outstanding
- * obligation, before any write primitive ships. Not a change - a measurement, whose output is a
- * decision entry folded into {@code docs/epic-g-engines-the-shell-does-not-own.adoc}'s own
- * {@code Q-1} continuation: is mutating invocation at the park safe, and what does the hold cost
- * when the invoked code is {@code insert}/{@code fireAllRules} rather than a harmless read.
+ * An outstanding obligation, before any write primitive ships. Not a change - a measurement,
+ * whose output is a decision entry folded into the docs tree: is mutating invocation at the park
+ * safe, and what does the hold cost when the invoked code is {@code insert}/{@code fireAllRules}
+ * rather than a harmless read.
  *
- * <p>{@code Q-1}'s <em>other</em> question - the unbounded-block hazard, when invoked code needs
- * a monitor another thread holds - is not re-measured here with a live demonstration: this
- * module already produced one, first-hand, in {@code T-2} (the {@code JdiAttachment.attach}
- * deadlock, confirmed via {@code jstack} - {@code ObjectReference.invokeMethod} blocked forever,
- * no exception, no timeout). Deliberately not reproduced a second time with a synthetic hang:
+ * <p>The other question - the unbounded-block hazard, when invoked code needs a monitor another
+ * thread holds - is not re-measured here with a live demonstration: this module already produced
+ * one, first-hand (the {@code JdiAttachment.attach} deadlock, confirmed via {@code jstack} -
+ * {@code ObjectReference.invokeMethod} blocked forever, no exception, no timeout). Deliberately
+ * not reproduced a second time with a synthetic hang:
  * doing so safely would mean invoking from a background thread while {@link Park}'s own
  * resume/disable bookkeeping proceeds on the caller's thread, concurrently touching the same
  * suspended target thread - a real hazard to this test suite's own stability for a symptom

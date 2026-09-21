@@ -32,8 +32,7 @@ import dev.kierat.drlshell.spi.Primitive;
  * <p>Latent rather than live when it was found: nothing interrupts the shell's own thread today,
  * because {@code InteractiveDriver.interrupt()} reaches {@code Shell.haltFiring()}, which is a
  * no-op for an attached session. It stops being latent the moment an interactive wait becomes
- * interruptible, which is what {@code Q-22} proposes - so it is closed first, before anything
- * can reach it.
+ * interruptible - so it is closed first, before anything can reach it.
  *
  * <p>Both tests arm the interrupt by setting the calling thread's own flag before the call: a
  * blocking {@code EventQueue.remove}/{@code Thread.sleep} throws {@link InterruptedException}

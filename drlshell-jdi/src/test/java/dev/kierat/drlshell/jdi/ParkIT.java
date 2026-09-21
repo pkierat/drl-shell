@@ -23,10 +23,9 @@ import dev.kierat.drlshell.jdi.fixture.FixtureServiceHandle;
 import dev.kierat.drlshell.spi.EngineIdleException;
 
 /**
- * {@code T-4} of {@code docs/tasks/M20/jdi-machinery.adoc}: the park is entered, used and left,
- * and an idle service is reported rather than waited on. Class-level {@link Timeout} for the same
- * reason {@link JdiAttachmentIT} carries one - a reintroduced {@code Q-18} deadlock must fail the
- * build promptly, not wedge it.
+ * The park is entered, used and left, and an idle service is reported rather than waited on.
+ * Class-level {@link Timeout} for the same reason {@link JdiAttachmentIT} carries one - a
+ * reintroduced deadlock must fail the build promptly, not wedge it.
  */
 @ExtendWith(FixtureServiceExtension.class)
 @Timeout(value = 30, unit = TimeUnit.SECONDS)
@@ -44,8 +43,8 @@ class ParkIT {
     void aFixtureThatGoesQuietIsReportedIdleRatherThanHungOn() throws Exception {
         // Active (its ordinary fast period) for the first two seconds - long enough for attach's
         // own preflight to succeed - then it stops calling doOneUnitOfWork at all: endOperation
-        // genuinely never exits again, which is what "idle" means here (Q-10's own distinction
-        // from a dropped connection, T-2's own).
+        // genuinely never exits again, which is what "idle" means here, as distinct from a
+        // dropped connection.
         try (FixtureServiceHandle quiescingHandle = FixtureServiceHandle.start(20, 50, 2000)) {
             withAttachment(quiescingHandle, attachment -> {
                 sleepUninterruptibly(Duration.ofMillis(2500));
@@ -70,9 +69,9 @@ class ParkIT {
             FixtureServiceHandle handle) {
         // getFactCount() is itself a method of the session class; if the exit request were still
         // armed while invoking, this second call - made from inside the same park, on the same
-        // suspended thread - would raise a nested exit event and hang forever (Q-18's own
-        // measured trap, reproduced first-hand while writing JdiAttachment.attach in T-2). A
-        // pass within the outer timeout is what "disabled during invocation" means, verified.
+        // suspended thread - would raise a nested exit event and hang forever (reproduced
+        // first-hand while writing JdiAttachment.attach). A pass within the outer timeout is
+        // what "disabled during invocation" means, verified.
         assertTimeoutPreemptively(Duration.ofSeconds(10), () -> withAttachment(handle, attachment ->
                 attachment.park(thread -> {
                     long first = invokeGetFactCount(attachment, thread);

@@ -56,7 +56,7 @@ class JdiAttachmentFrozenIT {
 
             // If the suspension leaked, the fixture's own worker thread is frozen forever and no
             // further endOperation exit is ever generated - this park would time out at its own
-            // bound (2000-3000 ms, Q-18's own measured shape) rather than succeed quickly.
+            // bound (2000-3000 ms) rather than succeed quickly.
             attachment.park(Duration.ofSeconds(5), thread -> null);
         } finally {
             attachment.close();

@@ -30,10 +30,9 @@ import dev.kierat.drlshell.jdi.fixture.FixtureServiceExtension;
 import dev.kierat.drlshell.jdi.fixture.FixtureServiceHandle;
 
 /**
- * {@code T-3} / {@code d-pin} of {@code docs/tasks/M20/jdi-machinery.adoc}: {@code
- * endOperation}, {@code opCounter} and {@code isThreadSafe} are {@code drools-core} internals
- * with no compiler watching them ({@code Q-18}, {@code C-15}'s own precedent), so an upgrade must
- * break this test <em>by name</em> rather than surface as a confusing hang or refusal three
+ * {@code endOperation}, {@code opCounter} and {@code isThreadSafe} are {@code drools-core}
+ * internals with no compiler watching them, so an upgrade must break this test <em>by
+ * name</em> rather than surface as a confusing hang or refusal three
  * commands later. This asserts the shape, not any behaviour of this module's own: the class
  * resolves, the method and field exist, {@code opCounter} reads {@code 1} at {@code
  * endOperation}'s entry and {@code 0} at its exit, and the session reports {@code

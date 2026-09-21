@@ -21,10 +21,9 @@ import dev.kierat.drlshell.jdi.fixture.FixtureServiceHandle;
 import dev.kierat.drlshell.spi.EngineRefusedException;
 
 /**
- * {@code M21} / {@code T-4}: the structural working-memory read - {@code Q-20}'s own measured
- * path - against a fixture that has gone genuinely idle, so no park could ever answer this
- * question at all. Reuses {@link WorkingMemoryReader#readAllFields} unchanged; this class only
- * ever adds the reference-gathering half.
+ * The structural working-memory read against a fixture that has gone genuinely idle, so no park
+ * could ever answer this question at all. Reuses {@link WorkingMemoryReader#readAllFields}
+ * unchanged; this class only ever adds the reference-gathering half.
  */
 @Timeout(value = 30, unit = TimeUnit.SECONDS)
 class FrozenWorkingMemoryReadIT {

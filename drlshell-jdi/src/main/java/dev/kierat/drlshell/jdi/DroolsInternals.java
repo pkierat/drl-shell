@@ -14,16 +14,16 @@ package dev.kierat.drlshell.jdi;
  */
 public final class DroolsInternals {
 
-    /** The session class {@code Q-18} parks against - measured on an ordinary session. */
+    /** The session class this module parks against - measured on an ordinary session. */
     public static final String SESSION_CLASS = "org.drools.kiesession.session.StatefulKnowledgeSessionImpl";
 
-    /** {@code Q-18}: brackets every public session operation; parked at its exit, where it reads 0. */
+    /** Brackets every public session operation; parked at its exit, where it reads 0. */
     public static final String END_OPERATION_METHOD = "endOperation";
 
-    /** {@code Q-18}: the field the park's quiescent instant is read from. */
+    /** The field the park's quiescent instant is read from. */
     public static final String OP_COUNTER_FIELD = "opCounter";
 
-    /** {@code Q-18}'s third caveat: false means opCounter is not maintained at all. */
+    /** False means opCounter is not maintained at all. */
     public static final String IS_THREAD_SAFE_METHOD = "isThreadSafe";
 
     // T-5/T-6: the working-memory and rule-base-metadata read paths. Every one of these is a
@@ -46,7 +46,7 @@ public final class DroolsInternals {
     /** {@code KiePackage.getFactTypes()}. */
     public static final String GET_FACT_TYPES_METHOD = "getFactTypes";
 
-    /** {@code KiePackage.getRules()} - {@code C-15}: silently includes queries, filtered by knowledge type. */
+    /** {@code KiePackage.getRules()} - silently includes queries, filtered by knowledge type. */
     public static final String GET_RULES_METHOD = "getRules";
 
     /** {@code KiePackage.getQueries()}. */
@@ -72,14 +72,14 @@ public final class DroolsInternals {
     public static final String GET_TYPE_METHOD = "getType";
 
     /**
-     * {@code kie-api}'s own {@code Rule} exposes neither salience nor agenda group ({@code
-     * C-15}); the runtime object behind every {@code Rule} is {@code RuleImpl}, in {@code
-     * drools-base}, not {@code kie-api} - this one is a genuine internal, reached the identical
-     * way {@code endOperation} is.
+     * {@code kie-api}'s own {@code Rule} exposes neither salience nor agenda group; the runtime
+     * object behind every {@code Rule} is {@code RuleImpl}, in {@code drools-base}, not
+     * {@code kie-api} - this one is a genuine internal, reached the identical way
+     * {@code endOperation} is.
      */
     public static final String RULE_IMPL_CLASS = "org.drools.base.definitions.rule.impl.RuleImpl";
 
-    /** {@code RuleImpl.getKnowledgeType()} - {@code C-15}'s own filter: {@code RULE}, never a query. */
+    /** {@code RuleImpl.getKnowledgeType()} - filters to {@code RULE}, never a query. */
     public static final String GET_KNOWLEDGE_TYPE_METHOD = "getKnowledgeType";
 
     /** The {@code KnowledgeType} enum constant naming an ordinary rule, read back via {@code Enum.name()}. */
@@ -191,10 +191,10 @@ public final class DroolsInternals {
     // exactly, so a second copy of the same five strings would only be a place for the two lists
     // to drift apart.
 
-    /** {@code Q-18}: brackets every public session operation at its entry, where opCounter reads 1. */
+    /** Brackets every public session operation at its entry, where opCounter reads 1. */
     public static final String START_OPERATION_METHOD = "startOperation";
 
-    /** The nested enum naming which operation is bracketed - read off Drools 10.2.0 sources (P-3). */
+    /** The nested enum naming which operation is bracketed - read off Drools 10.2.0 sources. */
     public static final String INTERNAL_OPERATION_TYPE_CLASS =
             "org.drools.core.common.ReteEvaluator$InternalOperationType";
 

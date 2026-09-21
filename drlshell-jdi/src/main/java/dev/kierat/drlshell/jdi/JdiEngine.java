@@ -43,8 +43,8 @@ import dev.kierat.drlshell.spi.WaitDeadline;
  * ideal has unparked and cached. <b>That is a named, deliberate deviation from the plan, not an
  * oversight:</b> building the genuinely structural (invocation-free) path for {@code KieBase}
  * navigation would mean walking {@code drools-core}'s internal package/rule/type graph by field
- * rather than by method, the same depth of reverse engineering {@code Q-1}'s own facts probe
- * needed - and unlike facts, nothing measured here suggested the metadata path is hot enough to
+ * rather than by method, the same depth of reverse engineering the facts probe needed - and
+ * unlike facts, nothing measured here suggested the metadata path is hot enough to
  * need it. Every one of these primitives is still correct and parks safely; only the "free"
  * unparked-and-cached property is deferred, tracked as future work rather than silently dropped.
  *
@@ -76,10 +76,9 @@ public final class JdiEngine implements Engine {
      * {@code true} for the whole life of any {@code JdiEngine} - narrowing {@link Capability}'s
      * own third axis structurally rather than by a flag this class would have to keep in sync.
      *
-     * <p>{@code M21} / {@code d-metadata}: {@code types}/{@code rules}/{@code queries}/{@code
-     * globals} are read exactly once, here, and cached for this engine's whole life -
-     * {@code D-29}'s own deferred {@code d-park} ideal, delivered because a rule base changes
-     * only when someone updates it and this transport never offers a way to. A target already
+     * <p>{@code types}/{@code rules}/{@code queries}/{@code globals} are read exactly once, here,
+     * and cached for this engine's whole life, because a rule base changes only when someone
+     * updates it and this transport never offers a way to. A target already
      * idle at construction leaves the cache empty rather than failing the attachment over it -
      * the identical "declined empty" shape every unsupported primitive already answers with.
      */
@@ -154,12 +153,12 @@ public final class JdiEngine implements Engine {
 
     @Override
     public Optional<FactSnapshot> fact(FactRef ref) {
-        // d-ids / T-7, US-42's tenth scenario: a reference minted under a generation this engine
-        // no longer holds is reported stale, never as an ordinary "not found" - C-21 locally,
-        // "the service restarted" here, the same failure shape either way. Checked before the id
-        // registry lookup: a fresh JdiEngine after reattachment has an empty FactIdRegistry of
-        // its own, so an unminted-here id would otherwise read as an innocent decline instead of
-        // naming what actually happened.
+        // US-42's tenth scenario: a reference minted under a generation this engine no longer
+        // holds is reported stale, never as an ordinary "not found" - a discarded local session
+        // and "the service restarted" here are the same failure shape either way. Checked before
+        // the id registry lookup: a fresh JdiEngine after reattachment has an empty
+        // FactIdRegistry of its own, so an unminted-here id would otherwise read as an innocent
+        // decline instead of naming what actually happened.
         requireCurrentGeneration(ref);
         OptionalLong uniqueId = factIds.uniqueIdFor(ref.id());
         if (uniqueId.isEmpty()) {
@@ -327,7 +326,7 @@ public final class JdiEngine implements Engine {
         return result;
     }
 
-    /** {@code C-15}: {@code KiePackage.getRules()} silently includes queries too. */
+    /** {@code KiePackage.getRules()} silently includes queries too. */
     private boolean isOrdinaryRule(ObjectReference rule, ThreadReference thread) {
         Value knowledgeType = JdiInvoke.invokeNoArg(rule, thread, DroolsInternals.GET_KNOWLEDGE_TYPE_METHOD);
         Value name = JdiInvoke.invokeNoArg((ObjectReference) knowledgeType, thread, DroolsInternals.ENUM_NAME_METHOD);

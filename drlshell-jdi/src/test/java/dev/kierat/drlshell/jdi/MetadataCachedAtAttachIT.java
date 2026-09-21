@@ -18,13 +18,12 @@ import dev.kierat.drlshell.spi.RuleDescriptor;
 import dev.kierat.drlshell.spi.TypeDescriptor;
 
 /**
- * {@code M21} / {@code d-metadata} / {@code T-6}: {@code types}/{@code rules}/{@code queries}/
- * {@code globals} are read once, while the fixture is still active (at {@link JdiEngine}
- * construction), and cached for the attachment's whole life - delivering {@code D-29}'s own
- * deferred {@code d-park} ideal for exactly these four primitives. The proof is behavioural, not
- * a mock call count: a rule base changes only when someone updates it and this transport offers
- * no way to, so if every call still reparked, a fixture driven genuinely idle afterward would
- * fail every one of these calls with {@code EngineIdleException} - it does not, repeatedly.
+ * {@code types}/{@code rules}/{@code queries}/{@code globals} are read once, while the fixture
+ * is still active (at {@link JdiEngine} construction), and cached for the attachment's whole
+ * life for exactly these four primitives. The proof is behavioural, not a mock call count: a
+ * rule base changes only when someone updates it and this transport offers no way to, so if
+ * every call still reparked, a fixture driven genuinely idle afterward would fail every one of
+ * these calls with {@code EngineIdleException} - it does not, repeatedly.
  */
 @Timeout(value = 30, unit = TimeUnit.SECONDS)
 class MetadataCachedAtAttachIT {
