@@ -1,0 +1,156 @@
+= US-67 List one type's facts without paying for the rest
+:icons: font
+:source-highlighter: rouge
+
+Epic G: Engines the Shell Does Not Own | Priority: Should | Release: 1.2.0
+
+
+[quote]
+____
+*As a* rule author looking at an attached service whose working memory is larger than this
+transport will read in one go, *I want* a listing I narrowed to one type to be answered on the
+strength of *that type's* facts alone, *so that* the facts I did not ask about cannot be the
+reason I am told no.
+____
+
+[source,gherkin]
+----
+Scenario: A listing refused for facts I did not ask about
+  Given an attached session holding more facts than the listing budget
+  And fewer facts of type "Order" than the listing budget
+  When I list the facts of type "Order"
+  Then the listing answers
+  And it holds every live "Order" and no fact of any other type
+
+Scenario: The type I named is still too big
+  Given an attached session holding more facts of type "Order" than the listing budget
+  When I list the facts of type "Order"
+  Then the listing is refused
+  And the refusal names how many "Order" facts there are, not how many facts there are
+
+Scenario: A type with nothing live
+  Given an attached session holding no fact of type "Order"
+  When I list the facts of type "Order"
+  Then the listing answers empty
+  And it is not refused, however many facts of other types are live
+
+Scenario: An unnarrowed listing is unchanged
+  Given an attached session holding more facts than the listing budget
+  When I list every fact
+  Then the listing is refused, naming the total and the budget
+  And the wording is the one this transport already used
+----
+
+== What this changes, stated narrowly
+
+Only *when a listing is refused*, and only on an attached session. It adds no command, no option
+and no new spelling: `/facts <Type>` is `US-42`'s own listing, narrowed the way it always could
+be. A listing that is answered today is answered identically tomorrow, with the same facts in the
+same order - this story is entirely about the listings that are refused today and need not be.
+
+*Why it is behaviour and not a refactor.* The facts a successful listing returns do not change.
+What changes is that `/facts Order` against a service holding 50,000 facts and three Orders stops
+answering "listing 50000 facts exceeds this machinery's own per-park budget" and starts answering
+with three Orders. An author cannot tell those two apart from the outside except by the shell's
+answer, which is exactly what makes it a story rather than an implementation detail (`P-1`).
+
+== Why the budget exists, and why narrowing is the right lever
+
+`D-29`'s own `d-bounds` caps a listing at 2000 facts because reading a fact costs a round trip
+and the whole read happens while a service thread is held. That bound protects the *service*, and
+nothing in this story relaxes it: after this change a listing still reads at most 2000 facts and
+still holds the thread for the same measured time.
+
+What is wrong today is not the bound but what it is measured against. The count compared to it is
+`ClassAwareObjectStore.size` - every fact in working memory - while the listing the author asked
+for may be a hundredth of that. The budget is being spent, in the arithmetic, on facts that were
+never going to be read.
+
+== The limit this does not lift
+
+A narrowed listing whose *own* type is larger than the budget is still refused, and that is the
+design. The bound is a protection for the service, not a quota the author can argue with, and a
+story that let `/facts Order` read 50,000 Orders would be relaxing `d-bounds` rather than
+measuring it properly. The second scenario is what pins that: the refusal must name the count for
+the type the author asked about, since a refusal naming the total would now be describing
+something the shell did not try to do.
+
+== Implementation notes
+
+=== What was measured before any of this was written
+
+`PerClassStoreReachabilitySpikeIT` (committed ahead of this story, in `drlshell-jdi`), against
+a real JVM under `-agentlib:jdwp`, on drools-core 10.2.0.
+
+*The store is reachable by the type it holds, with no invocation.* `ClassAwareObjectStore` offers
+two routes, both read off the jar with `javap` rather than recalled:
+
+* `storesMap`, a `HashMap<String, SingleClassStore>` keyed by `Class.getName()` - confirmed in
+  `getOrCreateClassStore`'s own bytecode, not assumed from the field's declared type.
+* `storedClass`, the `Class` every store carries, on `AbstractClassStore`.
+
+*Route B (`storedClass`) is the one to take.* It needs one new `DroolsInternals` name against
+route A's `HashMap`/`Node` walk; it yields a fully-qualified name whose simple half matches the
+comparison `JdiEngine.toSnapshot` already makes; and it has no lazy-population trap, since a
+concrete store exists exactly when facts of that type do, whereas `storesMap` also gains entries
+for supertypes only once something has asked for one.
+
+*The question static reading could not answer, and the reason the spike exists:* `storedClass` is
+`private` on `AbstractClassStore` while the store's runtime type is `ConcreteIdentityClassStore`,
+and `ReferenceType.fieldByName` is documented against *visible* fields. It was expected to return
+`null` and need an `allFields` walk. **Measured: it resolves.** The existing `requiredField`
+helper works unchanged.
+
+*Selectivity, asserted on the stores the walk opened rather than on its result:*
+
+[cols="1,1,3",options="header"]
+|===
+| Filter | Facts | Stores descended into
+
+| none        | 21 | `fixture.Person`, `java.lang.String`
+| `Person`    | 20 | `fixture.Person`
+| `String`    | 1  | `java.lang.String`
+|===
+
+*And the refusal that becomes an answer:* bounding on the selected stores' own
+`IdentityHashMap.size` instead of on `ClassAwareObjectStore.size`, at a budget of 1 against 21
+live facts, the unnarrowed and `Person` walks are refused and the `String` walk answers.
+
+*Seen red first* (`P-2`): with the filter disabled every walk returned 21 facts and descended into
+both stores, failing on the descended-stores assertion, not merely on a count.
+
+=== What the spike deliberately did not prove
+
+* *Two declared DRL types.* The fixture holds `fixture.Person` and a `java.lang.String` inserted
+  through the transport's own park. The mechanism is per-`Class`, so nothing suggests two declared
+  types differ - but that is reasoning, and it is not what was run.
+* *Subtype matching.* Route B skips by exact simple name, so a listing naming a supertype finds no
+  subtype fact. This *matches* what the shell does today, so it is not a regression - and it is
+  precisely where route A would differ, since each `SingleClassStore` carries its own
+  `concreteStores` list of the concrete stores assignable to it. If a listing naming a supertype
+  is ever wanted, route A is where to go and this note is why.
+* *Simple-name collisions.* Two types sharing a simple name across packages would both be read,
+  which is again what the shell does today.
+
+=== The parked path gets none of this, and that is the open question
+
+Everything above is the *frozen* read (`readAllFactReferencesFrozen`). The parked read builds its
+listing from `KieSession.getObjects()` and `toArray()` - a flat collection with no store structure
+to skip - so narrowing buys it nothing without a second mechanism.
+
+That leaves the behaviour uneven in a way the scenarios above do not mention: a narrowed listing
+would be answered against an idle service and still refused against a working one. Two ways out,
+neither measured:
+
+* *Walk structurally at a park too.* A park suspends a thread; a structural field read does not
+  need an unsuspended one, so `readAllFactReferencesFrozen` may be callable from inside a park
+  unchanged. If so, the two paths converge and this whole question disappears. **Unmeasured** -
+  and it is the first thing to run, because it is cheap and it decides the rest.
+* *Invoke `ClassAwareObjectStore.getStoreForClass(Class)`*, which is public and would fit the
+  parked path's existing invocation style - at the cost of resolving a `Class` target-side and of
+  a deeper coupling than `getObjects()`.
+
+Until one of those is measured, implementing this story against the frozen path alone ships a
+listing whose refusal depends on whether the service happened to be busy. That is worth naming
+before the code, not after: either the first bullet measures true and both paths narrow together,
+or the story's scenarios need a `Given` that says which kind of service they are about.
