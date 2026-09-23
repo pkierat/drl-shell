@@ -130,6 +130,9 @@ module and running a test harness.
 | US-61 | xref:v1.2.0/epic-g-engines-the-shell-does-not-own/us-61-run-a-command-at-an-operation-boundary.adoc[Run a command at an operation boundary] | Should | 1.2.0
 | US-62 | xref:v1.2.0/epic-g-engines-the-shell-does-not-own/us-62-group-several-actions-into-one-watch.adoc[Group several actions into one watch] | Should | 1.2.0
 | US-67 | xref:v1.2.0/epic-g-engines-the-shell-does-not-own/us-67-list-one-type-s-facts-without-paying-for-the-rest.adoc[List one type's facts without paying for the rest] | Should | 1.2.0
+| US-68 | xref:v1.2.0/epic-g-engines-the-shell-does-not-own/us-68-read-only-as-many-facts-as-i-asked-for.adoc[Read only as many facts as I asked for] | Should | 1.2.0
+| US-69 | xref:v1.2.0/epic-g-engines-the-shell-does-not-own/us-69-narrow-a-listing-by-a-constraint-without-reading-everything.adoc[Narrow a listing by a constraint without reading everything] | Could | 1.2.0
+| US-70 | xref:v1.2.0/epic-g-engines-the-shell-does-not-own/us-70-raise-the-read-budget-for-one-command.adoc[Raise the read budget for one command] | Could | 1.2.0
 |===
 
 == Appendices

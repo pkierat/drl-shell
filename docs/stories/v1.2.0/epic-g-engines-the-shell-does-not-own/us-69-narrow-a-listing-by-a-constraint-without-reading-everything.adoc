@@ -1,0 +1,97 @@
+= US-69 Narrow a listing by a constraint without reading everything
+:icons: font
+:source-highlighter: rouge
+
+Epic G: Engines the Shell Does Not Own | Priority: Could | Release: 1.2.0
+
+
+[quote]
+____
+*As a* rule author narrowing a listing with a constraint on an attached session, *I want* the
+constraint to narrow what is *read* and not only what is shown, *so that* asking for one order out
+of fifteen hundred costs one order.
+____
+
+[source,gherkin]
+----
+Scenario: A constraint on a simple field narrows the read
+  Given an attached session holding many facts of type "Order"
+  And few of them whose "status" is "OPEN"
+  When I list the facts matching Order(status == "OPEN")
+  Then only the matching facts are rendered
+  And the answer still says this shell matched it, not the engine
+
+Scenario: The answer is the one it always was
+  Given any constraint this transport can evaluate against a field
+  When I list the facts matching it
+  Then exactly the facts the shell would have listed by reading everything are listed,
+       in the same shape
+
+Scenario: A constraint this transport cannot evaluate against a field
+  Given a constraint that cannot be decided without asking the object
+  When I list the facts matching it
+  Then every candidate is read, exactly as it is today
+  And the answer is unchanged
+
+Scenario: Nothing new is claimed
+  When a constraint narrows the read
+  Then the reduced-pattern note is still shown
+  And no answer suggests the engine evaluated anything
+----
+
+== This is an optimisation, and the second scenario is the story
+
+Nothing here makes the shell able to match anything it could not match before. `/facts
+Order(status == "OPEN")` already works against an attachment - `ReducedPatternAddress` reads the
+facts back and `ReducedPatternFilter` matches them in the shell, and the answer says so. This
+story changes only *when* the matching happens relative to the reading, and therefore what the
+reading costs.
+
+Which makes equivalence the acceptance criterion, not capability. If a constraint ever produces a
+different answer depending on whether it was applied early or late, the optimisation is wrong and
+must be abandoned for that constraint shape rather than have the difference explained.
+
+== Why it is `Could`, and honestly weaker than it looks
+
+* *It only reaches constraints comparable without invoking* - equality and ordering against a
+  `String`, a primitive, or a boxed primitive read structurally. `total > 100` where `total` is a
+  `BigDecimal` is an object comparison and stays on the slow path. A real domain model has both.
+* *`US-67` and `US-68` already take most of the win.* Type narrowing is the common case, a limit
+  covers exploration, and between them the listings that remain expensive are the ones an author
+  deliberately asked to be large.
+* *It duplicates matching logic in a second place.* `ReducedPatternFilter` is the shell-side
+  matcher; a structural pre-filter is a second, weaker matcher in the transport that has to agree
+  with it exactly - which is the second scenario, and which is a standing cost, not a one-off.
+
+That last point is the real argument against, and it is why this is written but not scheduled: the
+project has repeatedly found that two descriptions of one truth drift (`C-22`'s own "stated once,
+missed twice", `d-source`'s reasoning in `M25`). A second matcher is precisely that shape.
+
+*What would make it worth building:* a measurement showing that type-narrowed listings against a
+real service are still routinely expensive after `US-67` and `US-68` ship. Until that exists this
+is a solution looking for its problem, and the honest thing is to say so on the story rather than
+to schedule it and find out.
+
+== Implementation notes, if it is ever built
+
+=== Where the pre-filter would sit
+
+Between gathering references and snapshotting - the same seam `US-67`'s reordering opens. The
+fields needed by the constraint are read (one `getValues`, which the snapshot would have paid
+anyway), compared structurally, and only a surviving fact is rendered. The saving is therefore the
+*rendering*, including its per-object `toString()` invocations, not the field read.
+
+That bounds the win in advance: it can never be better than the ratio of rendering cost to field
+read cost, which `US-67`'s measurement puts within one order of magnitude, against type
+narrowing's two. Worth knowing before anyone budgets for it.
+
+=== What must not happen
+
+*No second parser.* The constraint is already parsed by the machinery `/delete` and `/update`
+share; a pre-filter consumes that parse or it does not ship. Re-parsing the pattern text in the
+transport would be a third description.
+
+*No partial application without equivalence.* Applying the comparable half of a compound
+constraint and leaving the rest to the shell-side matcher is legitimate *only* if the result is
+identical, which for a conjunction it is and for anything involving negation or disjunction needs
+proving rather than assuming.

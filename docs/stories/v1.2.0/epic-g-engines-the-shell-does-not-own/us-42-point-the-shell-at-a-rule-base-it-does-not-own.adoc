@@ -329,6 +329,33 @@ which is to say the old assertion passed because of the machine rather than beca
 The exact assertion that pins the walk itself - the walked count equalling `ClassAwareObjectStore.
 size` read independently - is untouched.
 
+== Defect found while measuring, 2026-09-23: one fact refused because of the facts around it
+
+This story's ninth and tenth scenarios rest on being able to read a fact back by the reference
+this shell itself minted. On the JDI transport that read is *refused* once working memory passes
+the listing budget - 2000 facts - even though reading one fact by reference does not cost anything
+like a listing.
+
+*What it actually costs.* `JdiEngine.readOneFact` gathers the reference list (three round trips,
+whatever the fact count) and then snapshots the one fact that matches. The per-fact cost that
+`d-bounds` exists to bound is *not paid* here: no other fact's fields are read and no other
+object is asked for its `toString()`. But the gather is made through `readAllFactReferences`,
+which applies the listing budget to the array length - so a four-round-trip read is declined on
+account of facts it was never going to touch.
+
+*Found by measurement, not by use,* while establishing what a listing costs for `US-67`. No
+scenario covers it because every fixture in the JDI module holds tens of facts, not thousands.
+
+*The repair:* reading a single fact by reference does not apply the listing budget. The bound is a
+cap on round trips per listing; a reference read has a fixed three plus one and no listing.
+
+*The residual, named rather than left to be discovered.* The reference array itself still grows
+with the session, so an enormous working memory means one large transfer even for a single fact.
+That is one round trip rather than N, so it does not reopen what the budget protects, but it is
+not free either - and the honest fix for it is a reference read that never gathers the whole array,
+which this transport has no route to today and which `US-67`'s per-class store walk only narrows
+rather than eliminates.
+
 == Status
 
 Implemented, M18, against the twelve-task plan in `docs/tasks/M18/us-42-us-43.adoc` (which covers

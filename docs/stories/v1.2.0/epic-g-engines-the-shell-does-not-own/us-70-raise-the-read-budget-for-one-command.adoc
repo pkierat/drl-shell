@@ -1,0 +1,99 @@
+= US-70 Raise the read budget for one command
+:icons: font
+:source-highlighter: rouge
+
+Epic G: Engines the Shell Does Not Own | Priority: Could | Release: 1.2.0
+
+
+[quote]
+____
+*As a* rule author who knows how big the listing I am asking for is and is willing to pay for it,
+*I want* to raise the read budget for this one command, *so that* a legitimately large listing is
+possible without quietly raising it for everything else I type.
+____
+
+[source,gherkin]
+----
+Scenario: A listing larger than the default budget
+  Given an attached session holding more facts than the default budget
+  When I list every fact with the budget raised past that count
+  Then the listing answers in full
+
+Scenario: The raise lasts for one command
+  Given I raised the budget for one listing
+  When I list again without raising it
+  Then the default budget applies, and the listing is refused as before
+
+Scenario: Still refused past the budget I gave
+  Given an attached session holding more facts than the budget I gave
+  When I list every fact with that budget
+  Then it is refused, naming the count and the budget I gave - not the default
+
+Scenario: A budget that is not a positive count
+  When I give a budget that is zero, negative, or not a number
+  Then it is refused, naming what a budget should look like
+  And nothing is read from the service
+----
+
+== Why this is deliberately not a setting
+
+There is no `/set max-facts`, and that is a decision rather than a gap.
+
+Every other bound in this shell that became a setting - `ask`, `wait` - is a *policy about how the
+shell behaves*. This one is a *licence to hold somebody else's service thread for longer*. A
+standing licence is exactly the shape that gets set once, on the first refusal, and is still in
+force months later against a production service nobody remembers attaching to. Per command, it is
+a deliberate act each time, taken by someone who has just read the refusal and decided the cost is
+acceptable for this listing.
+
+The cost is real and measured: a fact costs a round trip, and 200 facts held a park for roughly
+26 ms (`US-67`'s own measurement). A budget of 50,000 is a multi-second hold on a thread the
+shell does not own.
+
+*If this turns out to be wrong* - if authors raise it on every command and resent retyping it -
+the finding is worth recording and the decision worth revisiting. It is easier to add the setting
+later than to take it away.
+
+== What it does not do
+
+*It does not widen what the transport can do,* only what it is willing to spend. Nothing about
+`--max-facts` touches capability, the `ask` policy, or `--force`; a read-only attachment stays
+read-only and a write stays a write. It shares nothing with `--force` beyond both being per
+command, and must not be made to imply the other.
+
+*It does not apply to a write, or to `pendingActivations`.* The budget is a listing's own, and
+those have no listing.
+
+== Implementation notes
+
+=== The seam already exists
+
+`WorkingMemoryReader.DEFAULT_MAX_FACTS_PER_READ` is already documented as "a default, not a
+ceiling this class enforces on every caller", and every read path already takes `maxFacts` as a
+parameter rather than reading the constant. So this story is plumbing an author-supplied value
+down a channel built for it, not introducing one.
+
+=== Where it must not be plumbed
+
+*Not onto `Engine`.* The SPI has no notion of a read budget and should not gain one for this - a
+budget is this transport's own answer to its own round-trip cost, and a connector over a protocol
+with a bulk read has no use for the concept. The value travels the way `WaitDeadline` does
+(`US-60`), as ambient state the transport reads if it has a reason to, or it does not travel at
+all and this option is refused as unsupported on a transport that declares no budget.
+
+*Which of those two is not settled here,* because it depends on whether a second transport ever
+appears; `US-60`'s `WaitDeadline` is the precedent to follow if one does, and the simpler
+transport-local reading is correct until then. Recorded rather than decided, since deciding it now
+would be deciding it on one data point.
+
+=== Interaction with `US-68`
+
+A limit and a raised budget can both be given. The limit wins, because it is strictly smaller in
+effect: at most `limit` facts are read whatever the budget says. That combination is not in the
+scenarios above because it is not a case an author has a reason to type; it is specified here so
+the implementation has an answer rather than an accident.
+
+=== Spelling
+
+`--max-facts <n>`, on `/facts`. Completion gains it free of `US-63`; like `--limit` it has no
+enumerable values.

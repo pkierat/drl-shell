@@ -1,0 +1,107 @@
+= US-68 Read only as many facts as I asked for
+:icons: font
+:source-highlighter: rouge
+
+Epic G: Engines the Shell Does Not Own | Priority: Should | Release: 1.2.0
+
+
+[quote]
+____
+*As a* rule author looking at a service whose working memory is bigger than I want to read, *I
+want* to ask for a handful of facts rather than all of them, *so that* finding out what is in
+there costs a glance instead of a full read - or instead of a refusal.
+____
+
+[source,gherkin]
+----
+Scenario: A handful, not all of them
+  Given an attached session holding more facts than the listing budget
+  When I list the facts with a limit of 20
+  Then 20 facts are listed
+  And the listing is not refused
+  And no more than 20 facts are read from the service
+
+Scenario: The listing says what it left out
+  Given an attached session holding 500 facts of type "Order"
+  When I list the facts of type "Order" with a limit of 20
+  Then 20 are listed
+  And the answer says how many were not listed
+
+Scenario: Fewer facts than the limit
+  Given an attached session holding 3 facts of type "Order"
+  When I list the facts of type "Order" with a limit of 20
+  Then 3 are listed
+  And nothing claims anything was left out
+
+Scenario: A limit that is not a positive count
+  When I give a limit that is zero, negative, or not a number
+  Then it is refused, naming what a limit should look like
+  And nothing is read from the service
+
+Scenario: The same spelling on a local session
+  Given a local session holding 500 facts of type "Order"
+  When I list the facts of type "Order" with a limit of 20
+  Then 20 are listed, and the answer says how many were not
+----
+
+== Which twenty, and the honest answer
+
+*Not the first twenty inserted, and the listing must not imply that it is.* Working memory is a
+set; the order a listing comes back in is whatever the object store's own iteration yields, which
+this project has never promised to be insertion order and which the two read paths do not even
+derive the same way. A limit therefore answers "twenty of them", not "the twenty oldest", and the
+wording that reports the remainder has to be chosen so it cannot be read as the latter.
+
+That is a real limitation rather than a temporary one: making `--limit` mean "the first twenty by
+some order" would require an order the engine does not maintain, and imposing one would mean
+reading everything to sort it - the exact cost this story exists to avoid.
+
+*What it is good for anyway,* and why the limitation does not spoil it: the question a limit
+answers is almost always "what does a fact of this type look like here", not "which specific
+facts are these". For the second question the author already has `/facts <Type>` and `$N`.
+
+== Why this is not just `--max-facts`
+
+`US-70` raises the ceiling; this lowers the read. They answer opposite questions - "I accept a
+bigger hold" versus "I do not want a big hold at all" - and an author reaching for one would be
+poorly served by the other. A limit is also the only one of the two that helps when the author
+genuinely does not know how much is in there, which is the state they are in when a listing is
+first refused.
+
+== Implementation notes
+
+=== Where the limit has to bite
+
+*In the read, not in the rendering, and not in the renderer's caller.* Truncating a fully-read
+listing before printing it satisfies the first scenario's first two lines and fails its third,
+which is the line that matters: the point is the round trips not taken and the service thread not
+held. The acceptance criterion is worded against what is read for exactly this reason.
+
+On the JDI transport that means the limit reaches `WorkingMemoryReader`, beside the budget, and
+the walk stops once it has enough - which is straightforward for the frozen store walk and for
+the parked reference list alike, since both gather references first and snapshot second (see
+`US-67`, whose reordering this story depends on and should follow).
+
+=== The budget interaction, which is the subtle part
+
+A limit below the budget makes the budget irrelevant: if at most 20 facts will be read, a session
+holding 50,000 is not a reason to refuse. So *a listing carrying a limit is bounded by the limit,
+never by the budget* - otherwise the first scenario cannot pass, since its `Given` is a session
+past the budget.
+
+That is not a hole in `d-bounds`: the bound exists to cap how long a service thread is held, and a
+limit caps it strictly harder. What must not happen is the reverse reading - that supplying a
+limit waives the bound for the facts it does read.
+
+=== Local sessions take the same option
+
+The fifth scenario is there so the option means one thing. Locally there are no round trips to
+save and the limit is a truncation, which is worth nothing in cost and everything in not making
+the author learn which commands accept it where. `US-43`'s capability machinery is not involved;
+this is not a primitive.
+
+=== Spelling
+
+`--limit <n>`, on `/facts`. Not `--first`, which would promise the order this story has just said
+does not exist. Tab completion comes free of `US-63`'s command-agnostic option branch as soon as
+it appears in `syntax()`; it has no enumerable values, so `US-64`'s table gains no row.
