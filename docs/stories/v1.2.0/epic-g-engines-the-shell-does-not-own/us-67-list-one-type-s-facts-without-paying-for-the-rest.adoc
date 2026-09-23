@@ -15,12 +15,17 @@ ____
 
 [source,gherkin]
 ----
+Scenario: A narrowed listing costs what it returns
+  Given an attached session holding many facts, few of them of type "Order"
+  When I list the facts of type "Order"
+  Then it holds every live "Order" and no fact of any other type
+  And no fact of any other type is read from the service to produce it
+
 Scenario: A listing refused for facts I did not ask about
   Given an attached session holding more facts than the listing budget
   And fewer facts of type "Order" than the listing budget
   When I list the facts of type "Order"
   Then the listing answers
-  And it holds every live "Order" and no fact of any other type
 
 Scenario: The type I named is still too big
   Given an attached session holding more facts of type "Order" than the listing budget
@@ -41,30 +46,47 @@ Scenario: An unnarrowed listing is unchanged
   And the wording is the one this transport already used
 ----
 
-== What this changes, stated narrowly
+== What this changes
 
-Only *when a listing is refused*, and only on an attached session. It adds no command, no option
-and no new spelling: `/facts <Type>` is `US-42`'s own listing, narrowed the way it always could
-be. A listing that is answered today is answered identically tomorrow, with the same facts in the
-same order - this story is entirely about the listings that are refused today and need not be.
+It adds no command, no option and no new spelling: `/facts <Type>` is `US-42`'s own listing,
+narrowed the way it always could be. The facts a listing returns do not change either. *What the
+shell reads in order to return them* does, and that is the story.
 
-*Why it is behaviour and not a refactor.* The facts a successful listing returns do not change.
-What changes is that `/facts Order` against a service holding 50,000 facts and three Orders stops
-answering "listing 50000 facts exceeds this machinery's own per-park budget" and starts answering
-with three Orders. An author cannot tell those two apart from the outside except by the shell's
-answer, which is exactly what makes it a story rather than an implementation detail (`P-1`).
+Today `/facts Order` against a session holding 50,000 facts and three Orders reads all 50,000 - a
+round trip per fact to gather the reference, another per fact to read its fields - and then
+discards 49,997 of them shell-side, holding a service thread for the whole of it. That particular
+listing is refused before it gets that far, since 50,000 is past the budget; but the refusal is
+the *extreme case* of the cost, not the cost itself. At 1,500 facts and three Orders nothing is
+refused at all, and the shell still reads 1,500 facts to answer with three.
 
-== Why the budget exists, and why narrowing is the right lever
+*Why the first scenario is first.* An earlier draft of this story described the change as being
+about refusals alone. Every scenario it listed is satisfiable by an implementation that still
+walks every store, still reads every fact, and merely computes the budget from the filtered count
+instead of the total - which delivers none of what this story's own title promises. The first
+scenario is what puts the *cost* rather than the refusal under acceptance; the refusal scenarios
+that follow are consequences of it, and are kept because each pins a wording or an edge the cost
+criterion alone would not.
 
-`D-29`'s own `d-bounds` caps a listing at 2000 facts because reading a fact costs a round trip
-and the whole read happens while a service thread is held. That bound protects the *service*, and
-nothing in this story relaxes it: after this change a listing still reads at most 2000 facts and
-still holds the thread for the same measured time.
+*It is still behaviour, and still needs a story* (`P-1`): a listing refused today is answered
+tomorrow, and a listing answered today is answered sooner, with less of somebody else's service
+thread spent on it.
 
-What is wrong today is not the bound but what it is measured against. The count compared to it is
-`ClassAwareObjectStore.size` - every fact in working memory - while the listing the author asked
-for may be a hundredth of that. The budget is being spent, in the arithmetic, on facts that were
-never going to be read.
+== Why the budget exists, and what narrowing actually fixes
+
+`D-29`'s own `d-bounds` caps a listing at 2000 facts because reading a fact costs a round trip and
+the whole read happens while a service thread is held. That bound protects the *service*, and
+nothing in this story relaxes it: a narrowed listing that would read more than 2000 facts of its
+own type is still refused.
+
+Two things are wrong today, and the budget is the smaller of them:
+
+* *What is read* - every fact in working memory, whatever type was named, with the selection made
+  afterwards on snapshots the shell has already paid a round trip for.
+* *What the bound is measured against* - `ClassAwareObjectStore.size`, again every fact, so the
+  budget is spent in the arithmetic too on facts that were never going to be returned.
+
+Fixing the first fixes the second for free: once only the named type's stores are read, the count
+to compare against the bound is the one already in hand.
 
 == The limit this does not lift
 
