@@ -67,6 +67,10 @@ final class ValueRendering {
     }
 
     static String render(Value value, ThreadReference thread) {
+        return render(value, thread, 1);
+    }
+
+    private static String render(Value value, ThreadReference thread, int depth) {
         if (value == null) {
             return "null";
         }
@@ -76,12 +80,56 @@ final class ValueRendering {
         if (value instanceof PrimitiveValue primitiveValue) {
             return primitiveValue.toString();
         }
+        // Before the ObjectReference branch, which an array would otherwise fall into: an
+        // ArrayReference *is* an ObjectReference, but an array type declares no toString() for
+        // JdiInvoke to find, so asking for one threw IllegalStateException - past every guard
+        // Shell.execute has, reaching the author as "report a shell bug" for an ordinary domain
+        // fact carrying a byte[]. The frozen path had this branch from the start; this one did
+        // not, so the same fact rendered on an idle service and crashed on a working one.
+        if (value instanceof ArrayReference arrayReference) {
+            return renderArray(arrayReference, thread, depth);
+        }
         if (value instanceof ObjectReference objectReference) {
             Value toString = JdiInvoke.invokeNoArg(objectReference, thread, "toString");
             return toString instanceof StringReference stringReference ? stringReference.value()
                     : String.valueOf(toString);
         }
         return String.valueOf(value);
+    }
+
+    /**
+     * {@link #structuralArray}'s parked counterpart: the same bracketing and the same
+     * {@link #MAX_ARRAY_ELEMENTS} elision, with each <em>element</em> rendered the parked way -
+     * by asking it - rather than structurally. The two paths still disagree about an element that
+     * is an object, which is the point: these are different answers and must stay
+     * distinguishable.
+     *
+     * <p>{@link #MAX_DEPTH} is reused here as a recursion guard rather than as the expansion
+     * policy it is on the frozen side: nothing else in this path recurses, but an
+     * {@code Object[]} can legitimately contain itself, and without a bound that is a stack
+     * overflow rather than a rendering.
+     */
+    private static String renderArray(ArrayReference array, ThreadReference thread, int depth) {
+        int length = array.length();
+        if (length == 0) {
+            return "[]";
+        }
+        if (depth > MAX_DEPTH) {
+            return "[...]";
+        }
+        int shown = Math.min(length, MAX_ARRAY_ELEMENTS);
+        List<Value> elements = array.getValues(0, shown);
+        StringBuilder sb = new StringBuilder("[");
+        for (int i = 0; i < shown; i++) {
+            if (i > 0) {
+                sb.append(", ");
+            }
+            sb.append(render(elements.get(i), thread, depth + 1));
+        }
+        if (shown < length) {
+            sb.append(", ... ").append(length - shown).append(" more");
+        }
+        return sb.append(']').toString();
     }
 
     /**
@@ -169,7 +217,7 @@ final class ValueRendering {
         walk.expansionsLeft--;
         walk.onPath.add(object.uniqueID());
         try {
-            List<Field> fields = instanceFields(type);
+            List<Field> fields = WorkingMemoryReader.instanceFields(type);
             if (fields.isEmpty()) {
                 return name + "{}";
             }
@@ -254,15 +302,6 @@ final class ValueRendering {
      * belong to the class rather than to the value being rendered, and synthetic ones (an inner
      * class's {@code this$0}, most often) because they are the compiler's, not the author's.
      */
-    private static List<Field> instanceFields(ReferenceType type) {
-        List<Field> fields = new ArrayList<>();
-        for (Field field : type.allFields()) {
-            if (!field.isStatic() && !field.isSynthetic()) {
-                fields.add(field);
-            }
-        }
-        return fields;
-    }
 
     private static String simpleName(String binaryName) {
         int lastDot = binaryName.lastIndexOf('.');

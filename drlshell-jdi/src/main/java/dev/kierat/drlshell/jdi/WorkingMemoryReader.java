@@ -74,12 +74,43 @@ final class WorkingMemoryReader {
 
     /**
      * One fact's own fields, in one round trip ({@code ObjectReference.getValues(List<Field>)}).
-     * {@code fact.referenceType().fields()} is metadata already resolved locally once a class is
-     * known to JDI, not a further round trip.
+     * The field list is metadata already resolved locally once a class is known to JDI, not a
+     * further round trip.
      */
     static Map<Field, Value> readAllFields(ObjectReference fact) {
-        List<Field> fields = fact.referenceType().fields();
-        return fact.getValues(fields);
+        List<Field> fields = instanceFields(fact.referenceType());
+        return fields.isEmpty() ? Map.of() : fact.getValues(fields);
+    }
+
+    /**
+     * The fields that are the object's own state, and the one place that question is answered -
+     * {@link ValueRendering}'s structural walk asks here too, so the two read paths cannot drift
+     * into showing different fields for the same fact.
+     *
+     * <p>Three exclusions, each of which this used to get wrong by calling
+     * {@code referenceType().fields()} instead:
+     *
+     * <ul>
+     *   <li><b>Static fields are not the fact's.</b> They belong to its class, and reading them
+     *       cost a round trip and a {@code toString()} invocation each, per fact, every listing.
+     *       Invisible against a declared DRL type, which has none; a domain class with constants
+     *       pays for all of them, and a bare {@code java.lang.String} inserted as a fact comes
+     *       back as eleven values of which one is the string.</li>
+     *   <li><b>Synthetic fields are the compiler's,</b> not the author's - an inner class's
+     *       {@code this$0} is not something a fact listing should show.</li>
+     *   <li><b>Inherited fields <em>are</em> the fact's,</b> and {@code fields()} omits them:
+     *       {@code allFields()} is what a {@code declare X extends Y} needs for {@code Y}'s own
+     *       fields to appear at all.</li>
+     * </ul>
+     */
+    static List<Field> instanceFields(ReferenceType type) {
+        List<Field> fields = new ArrayList<>();
+        for (Field field : type.allFields()) {
+            if (!field.isStatic() && !field.isSynthetic()) {
+                fields.add(field);
+            }
+        }
+        return fields;
     }
 
     /**

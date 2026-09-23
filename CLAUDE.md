@@ -804,7 +804,24 @@ writing a service-specific connector against it:
   spellings converge:** they are different answers, and an author copying a value out of a listing
   has to be able to tell which one they have. A boxed primitive (`42`) and an enum constant
   (`MONDAY`) are the two deliberate exceptions, special-cased so they agree across both paths; a
-  JDK collection is not special-cased and renders as the JDK's own internals. **A frozen read's
+  JDK collection is not special-cased and renders as the JDK's own internals. **An array is a
+  third, partial exception, and the shape is shared rather than the answer** (2026-09-23): both
+  paths bracket and elide identically (`[a, b, ... N more]`, `MAX_ARRAY_ELEMENTS`), and each then
+  renders the *elements* its own way — so an array of primitives agrees across the two and an
+  array of objects does not. Parked, this branch must come **before** the `ObjectReference` one:
+  an `ArrayReference` is an `ObjectReference`, and an array type declares no `toString()`, so
+  without it `JdiInvoke` threw `IllegalStateException` on any fact carrying a `byte[]` — the same
+  fact rendering on an idle service and crashing on a working one. Reached only by a domain type,
+  never by a fixture here, since every declared fixture type is `String`/primitive/enum/object.
+* **`WorkingMemoryReader.instanceFields` is the one answer to "which fields are the fact's",
+  and both read paths call it** (2026-09-23). `allFields()`, minus static, minus synthetic:
+  statics belong to the class and cost a round trip and a `toString()` each, per fact, per
+  listing; synthetics are the compiler's; inherited fields *are* the fact's, and `fields()` omits
+  them, which is what a `declare X extends Y` needs. `readAllFields` used `referenceType()
+  .fields()` and so got all three wrong while the structural walk beside it got all three right —
+  invisible against a declared DRL type, which has no statics at all, and worth eleven values for
+  one `java.lang.String` fact of which one is the string. Do not reintroduce a second field-
+  selection rule next to this one. **A frozen read's
   own failure is an `EngineRefusedException`, never an `IllegalStateException`** — `Y7`'s rule,
   which is exactly what the old refusal broke: `Shell.execute` maps a refusal to a plain rejection
   and maps nothing else to `Outcome.InternalError`, so an unmapped throw tells the author to
