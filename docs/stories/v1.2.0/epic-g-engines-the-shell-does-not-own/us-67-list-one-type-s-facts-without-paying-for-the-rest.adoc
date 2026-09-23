@@ -132,25 +132,47 @@ both stores, failing on the descended-stores assertion, not merely on a count.
 * *Simple-name collisions.* Two types sharing a simple name across packages would both be read,
   which is again what the shell does today.
 
-=== The parked path gets none of this, and that is the open question
+=== Both read paths narrow, measured 2026-09-23
 
-Everything above is the *frozen* read (`readAllFactReferencesFrozen`). The parked read builds its
-listing from `KieSession.getObjects()` and `toArray()` - a flat collection with no store structure
-to skip - so narrowing buys it nothing without a second mechanism.
+This was written as this story's one open question, and it is now answered. The concern was that
+everything above is the *frozen* read (`readAllFactReferencesFrozen`), while the parked read
+builds its listing from `KieSession.getObjects()` and `toArray()` - a flat collection with no
+store structure to skip. Had that stood, a narrowed listing would have been answered against an
+idle service and refused against a working one, and the scenarios above would have needed a
+`Given` naming which kind of service they are about.
 
-That leaves the behaviour uneven in a way the scenarios above do not mention: a narrowed listing
-would be answered against an idle service and still refused against a working one. Two ways out,
-neither measured:
+*They do not.* The same spike now runs the identical structural walk inside a **park**:
 
-* *Walk structurally at a park too.* A park suspends a thread; a structural field read does not
-  need an unsuspended one, so `readAllFactReferencesFrozen` may be callable from inside a park
-  unchanged. If so, the two paths converge and this whole question disappears. **Unmeasured** -
-  and it is the first thing to run, because it is cheap and it decides the rest.
-* *Invoke `ClassAwareObjectStore.getStoreForClass(Class)`*, which is public and would fit the
-  parked path's existing invocation style - at the cost of resolving a `Class` target-side and of
-  a deeper coupling than `getObjects()`.
+* *It is callable there at all.* A park suspends the one thread that reached `endOperation`, not
+  the whole VM, and `ObjectReference.getValue` requires no suspension of its own - so the question
+  was never whether it throws but whether it agrees.
+* *It agrees, under genuine churn.* Inside one park, the invoked read (`getObjects()`) and the
+  structural walk return the same facts - **20 rounds out of 20**, against a fixture inserting and
+  retracting on a 20 ms period throughout. Seen red first: comparing against a structural result
+  one fact short gives 0 out of 20, so the comparison discriminates.
+* *Selectivity is identical at a park* - `Person` 20 facts descending into `fixture.Person` alone,
+  `String` 1 fact descending into `java.lang.String` alone, and a budget of 1 refusing the
+  unnarrowed listing while answering the narrowed one.
 
-Until one of those is measured, implementing this story against the frozen path alone ships a
-listing whose refusal depends on whether the service happened to be busy. That is worth naming
-before the code, not after: either the first bullet measures true and both paths narrow together,
-or the story's scenarios need a `Given` that says which kind of service they are about.
+Why it holds: a session is used by one thread (which is what `isThreadSafe()` false already
+refuses an attachment over), so parking that thread is what makes the store stable for the
+duration of the walk. The invocation-based route stays available and unchanged; nothing here
+argues it should be removed.
+
+*What the implementation still gets to decide,* since the measurement settles feasibility and not
+design: whether `JdiEngine.readFacts` narrows by calling the structural walk on both paths, or
+keeps `getObjects()` for an unnarrowed listing and reaches for the structural walk only when a
+type was named. Either satisfies the scenarios above.
+
+*Unaffected:* `d-nowrites` is untouched - no write and no `pendingActivations` goes near any of
+this, and the frozen path keeps its own separate justification. The agreement result is also worth
+having on its own: until now the frozen walk was checked against the fixture's own count, and it
+is now checked against `kie-api`'s own `getObjects()` on the same instant.
+
+=== The route not taken
+
+*Invoking `ClassAwareObjectStore.getStoreForClass(Class)`* was the other way to narrow the parked
+path. It is public and would suit that path's existing invocation style, at the cost of resolving
+a `Class` target-side and a deeper coupling than `getObjects()`. With the structural walk measured
+safe at a park it buys nothing, and it is recorded here so the option is not rediscovered as
+though it were new.

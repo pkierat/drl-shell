@@ -43,8 +43,10 @@ import dev.kierat.drlshell.jdi.fixture.FixtureServiceHandle;
  *       ReferenceType.fieldByName} resolves it is a question no static read answers.</li>
  * </ul>
  *
- * <p>Everything here runs inside {@code frozenAtQuiescence}, on a fully suspended target - which
- * is itself the proof that none of this path invokes anything, since an invocation would throw.
+ * <p>The first two tests run inside {@code frozenAtQuiescence}, on a fully suspended target -
+ * which is itself the proof that none of this path invokes anything, since an invocation would
+ * throw there. The last two run the identical walk inside a <em>park</em> instead, which is what
+ * decides whether both of {@code JdiEngine}'s read paths can narrow or only the frozen one.
  */
 @Timeout(value = 90, unit = TimeUnit.SECONDS)
 class PerClassStoreReachabilitySpikeIT {
@@ -130,6 +132,113 @@ class PerClassStoreReachabilitySpikeIT {
                 attachment.close();
             }
         }
+    }
+
+    /**
+     * `US-67`'s own open question: is the structural walk callable from inside a <em>park</em>,
+     * not only from a frozen target? If it is, both read paths narrow together and a narrowed
+     * listing's refusal stops depending on whether the service happened to be busy.
+     *
+     * <p>A park suspends the one thread that reached {@code endOperation}, not the whole VM, and
+     * {@code ObjectReference.getValue} needs no suspension of its own - so the question is not
+     * whether it throws but whether it <em>agrees</em>. The fixture uses its session from one
+     * thread only, so parking that thread is what makes the store stable for the duration.
+     */
+    @Test
+    void theStructuralWalkIsSelectiveInsideAParkToo() throws Exception {
+        int factCount = 20;
+        long periodMillis = 2;
+        long activeForMillis = factCount * periodMillis + 500;
+
+        try (FixtureServiceHandle handle =
+                FixtureServiceHandle.start(periodMillis, factCount, activeForMillis, true)) {
+            JdiAttachment attachment = attach(handle);
+            try {
+                Thread.sleep(activeForMillis + 1500);
+                insertProbeString(attachment);
+
+                Walk everything = parkedWalk(attachment, null, 10_000);
+                Walk persons = parkedWalk(attachment, "Person", 10_000);
+                Walk strings = parkedWalk(attachment, "String", 10_000);
+
+                System.out.println("=== selectivity, at a park ===");
+                System.out.println("  unfiltered : " + everything);
+                System.out.println("  Person     : " + persons);
+                System.out.println("  String     : " + strings);
+
+                assertThat(everything.descended).containsExactlyInAnyOrder("fixture.Person", "java.lang.String");
+                assertThat(everything.facts).hasSize(factCount + 1);
+
+                assertThat(persons.descended).containsExactly("fixture.Person");
+                assertThat(persons.facts).hasSize(factCount);
+                assertThat(persons.typeNames()).containsOnly("fixture.Person");
+
+                assertThat(strings.descended).containsExactly("java.lang.String");
+                assertThat(strings.facts).hasSize(1);
+                assertThat(strings.typeNames()).containsOnly("java.lang.String");
+
+                assertThat(parkedWalk(attachment, null, 1).refused).isTrue();
+                assertThat(parkedWalk(attachment, "String", 1).refused).isFalse();
+            } finally {
+                attachment.close();
+            }
+        }
+    }
+
+    /**
+     * The consistency half, against a target that is genuinely mutating rather than merely
+     * ticking: inside <em>one</em> park, the invoked read ({@code getObjects()}) and the
+     * structural walk must return the same facts. Twenty rounds, because a single agreement
+     * could be luck - the fixture is inserting and retracting on a 20 ms period throughout.
+     *
+     * <p>No probe fact is inserted here, so the fixture's own count invariant is never perturbed
+     * and it stays the oracle for the whole run.
+     */
+    @Test
+    void theStructuralWalkAgreesWithTheInvokedReadInsideOnePark() throws Exception {
+        try (FixtureServiceHandle handle = FixtureServiceHandle.start(20, 30)) {
+            JdiAttachment attachment = attach(handle);
+            try {
+                Thread.sleep(2000);
+
+                int rounds = 20;
+                int agreed = 0;
+                for (int round = 0; round < rounds; round++) {
+                    boolean same = attachment.park(Duration.ofSeconds(10), thread -> {
+                        List<ObjectReference> invoked = WorkingMemoryReader.readAllFactReferences(
+                                attachment.sessionInstance(), attachment.sessionType(), thread, 10_000);
+                        List<ObjectReference> structural = WorkingMemoryReader.readAllFactReferencesFrozen(
+                                attachment.sessionInstance(), 10_000);
+                        return uniqueIds(invoked).equals(uniqueIds(structural)) && !invoked.isEmpty();
+                    });
+                    if (same) {
+                        agreed++;
+                    }
+                    Thread.sleep(30);
+                }
+
+                System.out.println("=== invoked vs structural, inside one park ===");
+                System.out.println("  rounds agreeing : " + agreed + "/" + rounds);
+                assertThat(agreed).isEqualTo(rounds);
+
+                assertThat(handle.violations()).isEqualTo(-1);
+            } finally {
+                attachment.close();
+            }
+        }
+    }
+
+    private static java.util.Set<Long> uniqueIds(List<ObjectReference> refs) {
+        java.util.Set<Long> ids = new java.util.HashSet<>();
+        for (ObjectReference ref : refs) {
+            ids.add(ref.uniqueID());
+        }
+        return ids;
+    }
+
+    private Walk parkedWalk(JdiAttachment attachment, String simpleTypeName, int maxFacts) {
+        return attachment.park(Duration.ofSeconds(10),
+                thread -> walk(objectStoreOf(attachment.sessionInstance()), simpleTypeName, maxFacts));
     }
 
     // ------------------------------------------------------------------ the walk under test
