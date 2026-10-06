@@ -34,7 +34,7 @@ disagrees with any of them, this plan is wrong.
 [#read]
 == What was read before any code, per `P-3`
 
-Counted from the tree at `130d7d4`, not estimated. Each is load-bearing for a task below, and
+Counted from the tree at `f6e0abb`, not estimated. Each is load-bearing for a task below, and
 four of them make a task smaller than it looks.
 
 * *The confirmation mechanism exists and is complete.* `Shell.requestConfirmation(Supplier<Outcome>)`

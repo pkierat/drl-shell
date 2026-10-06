@@ -1409,7 +1409,7 @@ invalidation (`US-11`), not to `US-06`. See <<c18>>'s neighbour finding in
 the "a replaceable session" milestone plan.
 
 Where the correction was measured: the M4 planning spike, run against `target/classes` at
-commit `6e66a52` on Drools 10.2.0 / Java 21. `BuildErrorPhaseTest` pins the global half
+commit `0da2d3e` on Drools 10.2.0 / Java 21. `BuildErrorPhaseTest` pins the global half
 today; the import half is owed a characterization case by `US-06`, and the M4 plan's
 Definition of Done requires it - a correction recorded only in prose is worth nothing.
 

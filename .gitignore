@@ -15,3 +15,6 @@ target/
 .mvn/wrapper/maven-wrapper.jar
 
 .claude
+
+# local tool state
+backups/

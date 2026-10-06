@@ -3,7 +3,7 @@
 :toclevels: 2
 
 *Working material, not authority.* This is the design pass `docs/tasks/M17/us-55.adoc`'s own
-`T-6` row asked for and did not get. Dated 2026-09-08, against `130d7d4`.
+`T-6` row asked for and did not get. Dated 2026-09-08, against `f6e0abb`.
 
 [IMPORTANT]
 ====
@@ -45,7 +45,7 @@ So the real question this pass has to answer is not "which parser gets a new gra
 
 == What is true today, measured
 
-Against `drlshell-dist/target/drlshell.jar` built from `130d7d4`, script mode:
+Against `drlshell-dist/target/drlshell.jar` built from `f6e0abb`, script mode:
 
 .The hazard `D-8` was created to close is live and reproduces in eight lines
 [source]
