@@ -254,6 +254,20 @@ class ShadedJarIT {
     }
 
     @Test
+    @DisplayName("a --classpath class is constructed by a fully qualified /insert expression "
+            + "in a session that has declared no type")
+    void aClasspathClassIsInsertableWithNothingDeclared() throws Exception {
+        Path entry = CompiledClasses.intoDirectory(tempDir, "com.acme.pricing.Order", ORDER_SOURCE);
+
+        SplitResult result = launchSplit("/insert new com.acme.pricing.Order()\n/facts\n",
+                "--classpath", entry.toString());
+
+        assertThat(result.exitCode()).isZero();
+        assertThat(result.stdout()).contains("$1  Order(").contains("1 fact(s)");
+        assertThat(result.stderr()).doesNotContain("could not resolve");
+    }
+
+    @Test
     @DisplayName("several --classpath entries are added as one batch and reported once, not "
             + "once per entry")
     void severalClasspathEntriesAreReportedOnce() throws Exception {

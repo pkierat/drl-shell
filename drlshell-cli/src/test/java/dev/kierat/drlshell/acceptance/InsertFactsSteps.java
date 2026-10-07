@@ -2,6 +2,7 @@ package dev.kierat.drlshell.acceptance;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
 
@@ -73,6 +74,27 @@ public class InsertFactsSteps {
                 .as("java.util.List.of(...) is not a declared type at all - proving the claim "
                         + "is not narrower in practice than the story states")
                 .isInstanceOf(Outcome.Inserted.class);
+    }
+
+    @Given("no type has been declared in the session")
+    public void noTypeHasBeenDeclaredInTheSession() {
+        assertThat(fixture.shell().ruleBase().kiePackage().map(pkg -> pkg.getFactTypes().size()).orElse(0))
+                .as("the scenario is about a session with nothing declared")
+                .isZero();
+    }
+
+    @Then("the expression is evaluated and the resulting object is inserted as an {string}")
+    public void theExpressionIsEvaluatedAndInsertedAs(String typeName) {
+        assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.Inserted.class,
+                inserted -> assertThat(inserted.typeName()).isEqualTo(typeName));
+    }
+
+    @Then("the fact is listed by \\/facts")
+    public void theFactIsListedByFacts() {
+        fixture.submit("/facts");
+        assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.FactsListed.class,
+                listed -> assertThat(listed.rows()).extracting(Outcome.FactRow::typeName)
+                        .containsExactly("Order"));
     }
 
     @Then("a value written as named fields is read as an assignment list")

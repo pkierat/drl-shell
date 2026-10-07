@@ -44,6 +44,13 @@ Scenario: Insert several facts at once
   When I type "/insert" with two patterns separated by ";"
   Then both facts are inserted and both ids are printed
 
+Scenario: Insert a fully qualified class from the session classpath
+  Given a class "com.acme.pricing.Order" is on the session classpath
+  And no type has been declared in the session
+  When I type "/insert new com.acme.pricing.Order()"
+  Then the expression is evaluated and the resulting object is inserted
+  And the fact is listed by /facts
+
 Scenario: Reject an unknown type or field
   When the type is unknown, or a field does not exist, or a value is of the wrong type
   Then an error names the type or field
@@ -60,10 +67,23 @@ drl> /insert Person(name = "Bob", age = 12)
 $2  Person(name="Bob", age=12)
 ----
 
-NOTE: *"Insert an imported POJO"* moves to `US-06` (add imports) and `US-04` (extend the
-session classpath): building a fact via a no-arg constructor and setters is not testable
-until a classpath type can be resolved by simple name, and neither story exists yet. Every
-scenario above concerns a `declare`d type, which needs no import at all.
+NOTE: *"Insert an imported POJO"* was split off to `US-06` (add imports) and `US-04` (extend the
+session classpath). The fully qualified form is now covered by the scenario above; the simple-name
+form (`/insert new Order()` after `import com.acme.Order;`) is still not supported, see the
+2026-10-07 amendment below. Every other scenario concerns a `declare`d type, which needs no import
+at all.
+
+NOTE: *Amendment, 2026-10-07.* Since `1.1.0` (when `US-04` made a classpath class reachable at
+all), `/insert new com.acme.Order()` failed with `could not resolve class: com.acme.Order` in a
+session that had declared no type, and worked the moment any `declare` existed. The cause:
+`RuleBase.declaredTypeClassLoader()` - the classloader `/insert`'s expression is evaluated
+against - answered the shell's own application classloader when no type was declared, on the
+premise that nothing could be resolved by simple name yet. That loader cannot see the session
+classpath. It now answers the session classloader in that case, so a fully qualified classpath
+class can be constructed whether or not anything is declared; behaviour with a declared type is
+unchanged. *Not fixed, and not part of this amendment:* the simple-name form after an `import`
+fails in both states, because the expression evaluator is configured with the generated `shell`
+package import only and never sees the session's DRL imports.
 
 NOTE: *"The two notations are told apart by shape"* is `FactCodec`'s own concern, not
 `InputClassifier`'s. `/insert <anything>` is already a `Command` under `InputClassifier`'s
@@ -138,8 +158,9 @@ Notes from `insert-facts.feature` on what that feature file does and does not tr
 and "below"
 refer to the feature file.
 
-* "Insert an imported POJO" is not transcribed here: T1 split it off to US-06/US-04, neither of
-  which exists yet. Every scenario below concerns a `declare`d type, which needs no import.
+* "Insert an imported POJO" is not transcribed as such: T1 split it off to US-06/US-04. The
+  fully qualified classpath-class scenario (2026-10-07 amendment) is transcribed; the simple-name
+  form after an import is unsupported. Every other scenario concerns a `declare`d type.
 * The story's own "Reject an unknown type or field" scenario names three triggers - an unknown
   type, an unknown field, or a value of the wrong type - under one "When". Split into three
   scenarios here, exactly as declare-fact-types.feature's own header explains for a comparable

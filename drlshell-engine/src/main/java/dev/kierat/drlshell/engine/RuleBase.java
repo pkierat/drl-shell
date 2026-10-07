@@ -568,13 +568,15 @@ public final class RuleBase implements AutoCloseable {
      * #classLoader()}: the append-only {@code SessionClassLoader} returned there cannot load a
      * declared type at all. Derived from whichever declared type happens to be found first,
      * since every declared type shares the one instance. Before any type is declared there is
-     * nothing for a caller to resolve by simple name anyway, so any classloader that can still
-     * see the JDK is a harmless placeholder.
+     * no such loader to borrow, and the session classloader answers instead: it sees the JDK and
+     * every classpath entry, so a fully qualified class from the session classpath is still
+     * resolvable. The shell's own application loader would not do - it cannot see the classpath
+     * at all, and the author would be told a class they just added does not exist.
      */
     public ClassLoader declaredTypeClassLoader() {
         KiePackage kiePackage = session.getKieBase().getKiePackage(PACKAGE);
         if (kiePackage == null || kiePackage.getFactTypes().isEmpty()) {
-            return RuleBase.class.getClassLoader();
+            return classLoader;
         }
         return kiePackage.getFactTypes().iterator().next().getFactClass().getClassLoader();
     }

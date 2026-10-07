@@ -29,25 +29,18 @@ class NestedMavenIT {
         assertThat(result.output()).contains("BUILD SUCCESS");
     }
 
-    // The rule that seeds the Order is deliberate: /insert's own expression cannot name a class
-    // that is only on the session classpath (measured, and outside this goal's scope), whereas a
-    // rule consequence can - which is what a rule over the project's own types needs.
     @Test
     @DisplayName("a piped script runs in the shell against the project's own types and dependencies")
     void aPipedScriptRunsAgainstTheProject() {
         String script = """
                 import com.acme.Order;
-                rule "seed"
-                when
-                then
-                    insert(new Order());
-                end
                 rule "any order"
                 when
                     $o : Order()
                 then
                     System.out.println("RULE-FIRED-ON-ORDER");
                 end
+                /insert new com.acme.Order()
                 /fire
                 /classpath
                 """;

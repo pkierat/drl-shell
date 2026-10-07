@@ -840,6 +840,17 @@ class RuleBaseTest {
         }
 
         @Test
+        @DisplayName("before any type is declared, it still sees a class appended to the session classpath")
+        void beforeAnyDeclarationItSeesTheSessionClasspath(@TempDir Path tempDir) throws Exception {
+            ruleBase = new RuleBase();
+            Path entry = CompiledClasses.intoDirectory(tempDir, "com.acme.pricing.Order",
+                    "package com.acme.pricing; public class Order {}");
+            ruleBase.classLoader().append(entry);
+
+            assertThat(ruleBase.declaredTypeClassLoader().loadClass("com.acme.pricing.Order")).isNotNull();
+        }
+
+        @Test
         @DisplayName("once a type is declared, this is the classloader that can actually load it - unlike classLoader(), "
                 + "which cannot")
         void resolvesTheDeclaredTypeItself() throws ClassNotFoundException {

@@ -97,6 +97,14 @@ Feature: Insert a fact
       """
     Then both facts are inserted and both ids are printed
 
+  Scenario: Insert a fully qualified class from the session classpath
+    Given "com.acme.pricing.Order" is compiled into a directory the shell cannot already see
+    And I have added that directory to the session classpath
+    And no type has been declared in the session
+    When I type "/insert new com.acme.pricing.Order()"
+    Then the expression is evaluated and the resulting object is inserted as an "Order"
+    And the fact is listed by /facts
+
   Scenario: Reject an unknown type
     When I type "/insert Ghost(x = 1)"
     Then an error names the type
