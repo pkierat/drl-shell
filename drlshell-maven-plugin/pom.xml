@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>dev.kierat</groupId>
+    <artifactId>drlshell-parent</artifactId>
+    <version>1.1.0</version>
+  </parent>
+
+  <artifactId>drlshell-maven-plugin</artifactId>
+  <packaging>maven-plugin</packaging>
+
+  <name>DRLShell (Maven plugin)</name>
+  <description>
+    A Maven plugin whose one goal, run, starts the shell with a project's own classpath as its
+    session classpath. It never compiles against the shell: it carries the shell's jar and starts it.
+  </description>
+
+  <dependencies>
+    <!--
+      Maven's plugin API (Mojo, MojoFailureException, Log). Provided: Maven supplies it to every
+      plugin at run time, and bundling a second copy in the plugin realm would shadow Maven's own.
+      The JDK has no notion of a Mojo, so there is nothing to substitute.
+    -->
+    <dependency>
+      <groupId>org.apache.maven</groupId>
+      <artifactId>maven-plugin-api</artifactId>
+      <version>${maven-api.version}</version>
+      <scope>provided</scope>
+    </dependency>
+
+    <!--
+      MavenProject, which is where a project's resolved classpath elements are read from.
+      Provided for the same reason as the API above.
+    -->
+    <dependency>
+      <groupId>org.apache.maven</groupId>
+      <artifactId>maven-core</artifactId>
+      <version>${maven-api.version}</version>
+      <scope>provided</scope>
+    </dependency>
+
+    <!--
+      @Mojo and @Parameter, read by maven-plugin-plugin at build time to write plugin.xml. Provided
+      because nothing reads them at run time.
+    -->
+    <dependency>
+      <groupId>org.apache.maven.plugin-tools</groupId>
+      <artifactId>maven-plugin-annotations</artifactId>
+      <version>${maven-plugin-tools.version}</version>
+      <scope>provided</scope>
+    </dependency>
+
+    <!--
+      The shaded shell jar, carried for its bytes only: the plugin starts it as a child process and
+      never loads a class from it. Every transitive dependency is excluded because drlshell-dist
+      still declares all of Drools in its pom (its createDependencyReducedPom is false, so the shade
+      does not rewrite it); without the exclusion that whole graph, JLine and SLF4J included, lands
+      in Maven's plugin realm and can clash with what Maven itself loads.
+    -->
+    <dependency>
+      <groupId>dev.kierat</groupId>
+      <artifactId>drlshell-dist</artifactId>
+      <version>${project.version}</version>
+      <exclusions>
+        <exclusion>
+          <groupId>*</groupId>
+          <artifactId>*</artifactId>
+        </exclusion>
+      </exclusions>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <!--
+        Generates META-INF/maven/plugin.xml from the annotations. Without it a maven-plugin
+        packaging produces a jar Maven cannot recognise as a plugin: the goal is "unknown".
+      -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-plugin-plugin</artifactId>
+        <version>${maven-plugin-plugin.version}</version>
+        <configuration>
+          <!--
+            `mvn drlshell:run`. The same prefix the artifactId would yield by convention,
+            stated so that renaming the module cannot silently rename the goal.
+          -->
+          <goalPrefix>drlshell</goalPrefix>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+
+</project>
