@@ -77,6 +77,11 @@ Scenario: Interrupting a runaway fire does not end the build
   When I press Ctrl-C
   Then the fire is halted and the prompt returns, as it does outside Maven
   And Maven is still running
+
+Scenario: No terminal and nothing to read
+  Given Maven's own standard input is not a terminal and is already at its end
+  When I run the goal
+  Then the goal says that it found no terminal and ran no script
 ----
 
 [source,text]
@@ -150,7 +155,12 @@ maps onto the shell's own `--drl`, which becomes repeatable for it.
 
 == Implementation notes
 
-Not started. The task plan is `docs/tasks/M27/maven-plugin.adoc`.
+`T-0` (a measurement) is done; nothing is built. The task plan is
+`docs/tasks/M27/maven-plugin.adoc`.
+
+*The interrupt scenario has no automated test and will not get one.* Its evidence is the
+measurement below, taken by hand through a pseudo-terminal; a subprocess test cannot reach
+genuine terminal behaviour, as `US-01`'s own notes record.
 
 === What was measured before any of this was written
 
@@ -170,6 +180,65 @@ script, wall-clock:
 |===
 
 The same 150-jar start, without `--quiet`, prints 300 lines.
+
+=== What a Ctrl-C does across the fork, measured 2026-10-07 (`T-0`)
+
+Measured against this branch's own `drlshell.jar`, Maven 3.9.16, Java 21.0.12, Linux. A
+throwaway `main` doing what the goal's fork will do - `ProcessBuilder`, `inheritIO()`,
+`waitFor()` - was run inside Maven's JVM by `exec:java`, started from an interactive `bash` on a
+pseudo-terminal, and Ctrl-C was typed into that terminal as the byte `0x03`, so the signal
+reached the foreground process group the way a real keypress delivers it. The runaway fire is a
+rule that modifies the fact it matches on a constrained field.
+
+[cols="2,3,3",options="header"]
+|===
+| Case | Maven does nothing about `INT` | Maven's JVM ignores `INT` while the shell runs
+
+| Ctrl-C at an idle prompt
+| Maven exits 130. The shell is orphaned and dies with a raw `java.io.IOError` stack trace on its
+  next read.
+| Maven keeps running. The shell answers `Nothing to cancel.` and carries on.
+
+| Ctrl-C during a runaway fire
+| Maven exits 130. The shell does halt the fire and report it (17.7 million firings in 3 s),
+  then dies the same way.
+| Maven keeps running. The fire is halted and reported, the prompt returns, `/facts` answers.
+
+| The terminal afterwards
+| `-icanon -echo`: left raw, typing is invisible.
+| `icanon echo`: restored.
+
+| `/exit`
+| not reached
+| the shell exits 0 and so does Maven
+|===
+
+So the last scenario is achievable, and what it takes is a no-op `INT` handler installed in
+Maven's JVM for exactly as long as the child lives. The JDK offers that through
+`sun.misc.Signal` (module `jdk.unsupported`) and through nothing else.
+
+*A killed Maven is the same orphan by another route.* `SIGTERM` to Maven's JVM with the handler
+in place: Maven exits 143 and the shell dies with the same stack trace, terminal left raw. With a
+shutdown hook that destroys the child: no stack trace, terminal restored. The goal needs both.
+
+*Under plain `mvn` the forked shell has a real terminal.* `System.console()` is non-null in
+Maven's JVM, and the child shows its banner and its prompt and runs its interactive driver.
+
+*With no terminal* (`System.console()` null in Maven's JVM), all three as the story expects:
+
+* a script piped to Maven's standard input runs in the shell, and the shell exits 0;
+* a script whose first line fails stops there, and the shell exits 1;
+* standard input already at end-of-file: the shell exits 0 at once, having printed nothing.
+
+That last one is what an author would meet under a runner that gives the build no terminal: the
+goal appears to do nothing. Maven's own JVM can tell (`System.console() == null`), so the goal
+can say so.
+
+*Not measured:* `mvnd`, which is not installed here, and any IDE's Maven runner.
+
+*Found on the way, and not this story's:* a shell whose terminal is taken away dies with an
+uncaught `IOError` out of JLine's `readLine` and leaves the terminal raw. The handler and the
+hook keep the goal from causing that, but anything else that orphans the shell still can.
 
 == Status
 

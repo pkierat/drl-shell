@@ -89,13 +89,21 @@ non-zero status into a `MojoFailureException` naming it. Arguments are passed as
 joined into a command line, so a path with a space is one argument.
 
 [#d-interrupt]
-=== `d-interrupt` Maven must outlive a Ctrl-C the shell handles - and how is unmeasured
+=== `d-interrupt` Maven ignores `INT` while the shell lives, and takes the shell with it if killed
 
-A terminal delivers `SIGINT` to the whole foreground process group, so Maven's JVM receives every
-Ctrl-C the shell does. Maven's default response is to exit, which would leave the shell running
-with no parent. This is the one real technical risk in the milestone and **`T-0` measures it
-before anything is built on it.** The expected shape - a handler in the mojo that ignores `INT`
-for as long as the child is alive, restored in a `finally` - is a guess until then.
+*Measured by `T-0`; the table is in `US-71`'s own notes.* A terminal delivers `SIGINT` to the
+whole foreground process group. Left alone, Maven exits 130 on the first Ctrl-C, the orphaned
+shell dies with a stack trace, and the terminal is left raw. With a no-op handler in Maven's JVM
+the shell handles the key exactly as it does outside Maven, and Maven is still there for `/exit`.
+
+So the mojo does two things around `waitFor()`, both undone in one `finally`:
+
+* installs a no-op `INT` handler through `sun.misc.Signal`, restoring the previous one after;
+* registers a shutdown hook that destroys the child, removed after - measured necessary, since a
+  `SIGTERM` to Maven otherwise reproduces the same orphan.
+
+`sun.misc.Signal` is an unsupported JDK API and the only one that does this. It is named in the
+mojo's own comment with what breaks without it (`P-16`), and it is the one place it appears.
 
 [#d-nocompile]
 === `d-nocompile` The goal resolves; it does not build
@@ -152,14 +160,10 @@ Each row is one commit, with its own failing test first (`P-2`).
 | Task | Change | Test seen failing first | Done when
 
 | T-0
-| *Spike: signals across the fork* (<<d-interrupt>>). A throwaway mojo, or a plain `main` started
-  under `mvn exec:java`, forking a child that traps `INT`. Measure: does Maven exit on Ctrl-C;
-  does a handler ignoring `INT` in the parent keep it alive; is the terminal left sane either way.
-  Also read once: what the forked shell's `TerminalBuilder.system(true)` reports under plain
-  `mvn`, and under `mvnd` if it is installed.
-| n/a - a measurement. Its numbers and its conclusion go into `US-71`'s notes.
-| <<d-interrupt>> is a decision with a measurement behind it, or the story's last scenario is
-  amended to what is achievable, before any other task starts.
+| *Spike: signals across the fork* (<<d-interrupt>>). *Done 2026-10-07.* A throwaway `main` under
+  `exec:java`, forking the real jar, driven through a pseudo-terminal.
+| n/a - a measurement, recorded in `US-71`'s notes.
+| Done: <<d-interrupt>> is decided on it, and the story gained one scenario from it.
 
 | T-1
 | *Repeatable `--drl`* (<<d-load>>), in `drlshell-cli`.
@@ -193,11 +197,13 @@ Each row is one commit, with its own failing test first (`P-2`).
 | Every later task has a real Maven run to assert against (`P-3`: the plugin as built).
 
 | T-5
-| *Fork* (<<d-fork>>, with whatever `T-0` settled for <<d-interrupt>>): locate the jar, start it,
-  inherit, wait, map the status.
-| First, third (default half), ninth and tenth scenarios: a rule over `com.acme.Order` compiles;
-  the test-only class is unknown; a piped script runs; a failing script fails the build with the
-  status named.
+| *Fork* (<<d-fork>>, <<d-interrupt>>): locate the jar, start it, inherit, wait, map the status;
+  the `INT` handler and the shutdown hook around the wait; the notice when there is no terminal
+  and nothing to read.
+| First, third (default half), ninth and tenth scenarios, and the last: a rule over
+  `com.acme.Order` compiles; the test-only class is unknown; a piped script runs; a failing
+  script fails the build with the status named; an empty standard input is said to be one. Plus
+  one for the hook: Maven killed mid-run, and the child seen still alive before the hook exists.
 | The shell starts from a project and its exit is the build's.
 
 | T-6
@@ -234,7 +240,11 @@ them. `T-3` onward is the plugin and is linear.
 
 * *The interrupt scenario cannot be asserted by a subprocess test.* `US-01`'s own notes say why:
   genuine terminal behaviour is out of reach at that level. `T-0`'s measurement is the evidence,
-  recorded by hand, and the story's status must say so rather than imply an automated check.
+  recorded by hand, and the story says so rather than implying an automated check. Re-take it by
+  hand after `T-5`, against the real mojo, before calling that task done.
+* *The `INT` handler is process-wide.* While the shell runs, nothing in Maven's JVM responds to
+  Ctrl-C. That is the intent, and it is why the restore sits in a `finally` and not after the
+  wait.
 * *A plugin that depends on the dist artifact drags Drools into Maven's plugin realm* unless
   every transitive is excluded. It would still work, which is what makes it easy to miss - check
   the plugin's resolved artifacts, not that the goal runs.
@@ -258,10 +268,10 @@ them. `T-3` onward is the plugin and is linear.
 | # | Question
 
 | `X1`
-| *What does the goal do under `mvnd`, or an IDE's Maven runner?* Expected: the shell sees no
-  terminal and reads standard input as a script, which may be empty and end at once. `T-0` reads
-  it. Whether the goal should say so itself, or the README should, depends on whether the plugin
-  can tell.
+| *What does the goal do under `mvnd`, or an IDE's Maven runner?* Half answered by `T-0`: with no
+  terminal and nothing on standard input the shell exits 0 at once and silently, and Maven's own
+  JVM can tell (`System.console() == null`), so the goal says so. Whether either runner actually
+  presents that way is unmeasured - `mvnd` is not installed here.
 
 | `X2`
 | *Is the plugin released with the shell, at the shell's version?* Assumed yes - one reactor, one
