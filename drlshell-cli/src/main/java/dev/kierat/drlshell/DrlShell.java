@@ -6,6 +6,7 @@ import java.io.InputStream;
 import java.io.PrintWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Properties;
@@ -36,11 +37,13 @@ import dev.kierat.drlshell.spi.Connector;
  * <p>{@code --classpath} and {@code --drl} are applied once, in that order, to the session the
  * {@link SessionRegistry} starts with, before either driver runs - {@code --classpath} through
  * {@code /classpath add}, {@code --drl} through {@code /open}, both reused verbatim from the
- * interactive command surface rather than duplicated. The order is not arbitrary - a {@code
- * --drl} file naming a type from a {@code --classpath} entry compiles only in that order, and
- * the reverse fails with a misleading diagnostic naming the type as unresolvable. A failure in
- * either step is reported and the process exits without starting a driver - a broken {@code
- * --drl}/{@code --classpath} does not silently start a prompt over a half-loaded session.
+ * interactive command surface rather than duplicated. {@code --drl} may be repeated; the files
+ * are opened in the order given. The order is not arbitrary - a {@code --drl} file naming a type
+ * from a {@code --classpath} entry compiles only in that order, and the reverse fails with a
+ * misleading diagnostic naming the type as unresolvable. A failure in any step is reported and
+ * the process exits without starting a driver, and a failing {@code --drl} file stops the files
+ * after it from being opened - a broken {@code --drl}/{@code --classpath} does not silently
+ * start a prompt over a half-loaded session.
  */
 @Command(
         name = "drlshell",
@@ -53,8 +56,9 @@ public final class DrlShell implements Callable<Integer> {
     static final String CONTINUATION_PROMPT = "...> ";
 
     @Option(names = "--drl", paramLabel = "<file>",
-            description = "Load definitions from a DRL file before the prompt appears.")
-    private Path drlFile;
+            description = "Load definitions from a DRL file before the prompt appears. "
+                    + "Repeatable: files load in the order given, and the first failure stops startup.")
+    private List<Path> drlFiles = new ArrayList<>();
 
     @Option(names = "--classpath", paramLabel = "<path>", split = ":",
             description = "Entries to add to the session classpath.")
@@ -227,7 +231,7 @@ public final class DrlShell implements Callable<Integer> {
                 return failure;
             }
         }
-        if (drlFile != null) {
+        for (Path drlFile : drlFiles) {
             Optional<Integer> failure = reportStartupOutcome(router.execute("/open " + drlFile).orElseThrow());
             if (failure.isPresent()) {
                 return failure;

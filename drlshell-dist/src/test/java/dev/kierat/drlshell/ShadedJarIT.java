@@ -179,6 +179,60 @@ class ShadedJarIT {
     }
 
     @Test
+    @DisplayName("a repeated --drl loads each file in the order given - the second names "
+            + "a type the first declares")
+    void repeatedDrlLoadsEveryFileInOrder() throws Exception {
+        Path first = tempDir.resolve("a-types.drl");
+        Files.writeString(first, """
+                declare Person
+                    name : String
+                    age : int
+                end
+                """);
+        Path second = tempDir.resolve("b-rules.drl");
+        Files.writeString(second, """
+                rule "adult"
+                when
+                    $p : Person(age >= 18)
+                then
+                    System.out.println($p.getName());
+                end
+                """);
+
+        SplitResult result = launchSplit("""
+                /insert Person(name = "Ann", age = 30)
+                /fire
+                """, "--drl", first.toString(), "--drl", second.toString());
+
+        assertThat(result.exitCode()).isZero();
+        assertThat(result.stdout())
+                .contains("Loaded 1 definition(s) from " + first + ".")
+                .contains("Loaded 1 definition(s) from " + second + ".")
+                .contains("Ann");
+        assertThat(result.stdout().indexOf(first.toString()))
+                .isLessThan(result.stdout().indexOf(second.toString()));
+    }
+
+    @Test
+    @DisplayName("when the first of several --drl files fails, startup stops there: exit 1 "
+            + "and the second file is never opened")
+    void aFailingFirstDrlFileStopsTheRest() throws Exception {
+        Path broken = tempDir.resolve("broken-first.drl");
+        Files.writeString(broken, "declare Broken age : notAType; end\n");
+        Path later = tempDir.resolve("never-opened.drl");
+        Files.writeString(later, "declare Later\n    name : String\nend\n");
+
+        SplitResult result = launchSplit("/types\n", "--drl", broken.toString(), "--drl", later.toString());
+
+        assertThat(result.exitCode()).isEqualTo(1);
+        assertThat(result.stderr()).contains("Loaded 0 definition(s) from " + broken);
+        assertThat(result.stdout() + result.stderr())
+                .as("the second file must never be opened, so its path is never mentioned")
+                .doesNotContain(later.toString())
+                .doesNotContain("Later");
+    }
+
+    @Test
     @DisplayName("a missing --drl file fails cleanly, naming the path, with no hang")
     void aMissingDrlFileFailsCleanly() throws Exception {
         SplitResult result = launchSplit("", "--drl", tempDir.resolve("no-such.drl").toString());
