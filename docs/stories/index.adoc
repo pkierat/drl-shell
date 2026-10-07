@@ -110,6 +110,7 @@ module and running a test harness.
 | US-35 | xref:v1.0.0/epic-f-ergonomics-and-delivery/us-35-run-a-script-non-interactively.adoc[Run a script non-interactively] | Should | 1.0.0
 | US-35a | xref:v1.0.0/epic-f-ergonomics-and-delivery/us-35a-emit-machine-readable-output.adoc[Emit machine-readable output] | Could | 1.0.0
 | US-36 | xref:v1.0.0/epic-f-ergonomics-and-delivery/us-36-get-concise-feedback-for-every-command.adoc[Get concise feedback for every command] | Must | 1.0.0
+| US-71 | xref:v1.2.0/epic-f-ergonomics-and-delivery/us-71-run-the-shell-on-a-maven-project-s-classpath.adoc[Run the shell on a Maven project's classpath] | Should | 1.2.0
 4+^s| Epic G: Engines the Shell Does Not Own
 
 | US-42 | xref:v1.2.0/epic-g-engines-the-shell-does-not-own/us-42-point-the-shell-at-a-rule-base-it-does-not-own.adoc[Point the shell at a rule base it does not own] | Should | 1.2.0

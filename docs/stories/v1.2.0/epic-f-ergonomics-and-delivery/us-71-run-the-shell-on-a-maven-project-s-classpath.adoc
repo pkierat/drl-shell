@@ -1,0 +1,176 @@
+= US-71 Run the shell on a Maven project's classpath
+:icons: font
+:source-highlighter: rouge
+
+Epic F: Ergonomics and Delivery | Priority: Should | Release: 1.2.0
+
+
+[quote]
+____
+*As a* rule author working in a Maven project, *I want* to start the shell from that project
+with its classes and dependencies already on the session classpath, *so that* I can try a rule
+against my own domain types without assembling a `--classpath` by hand.
+____
+
+[source,gherkin]
+----
+Scenario: Start the shell from a project
+  Given a Maven project whose compiled classes include "com.acme.Order"
+  When I run "mvn compile drlshell:run" in it
+  Then the shell starts in its own process, on the terminal Maven was started from
+  And "/classpath" lists the project's output directory and every runtime dependency
+  And a rule naming "com.acme.Order" compiles
+
+Scenario: The whole classpath is reported once
+  Given a project with 40 runtime dependencies
+  When the shell starts from it
+  Then the classpath is reported as one outcome naming how many entries were added
+  And not as one confirmation per entry
+
+Scenario: The test classpath, on request
+  Given a class that exists only under the project's test sources
+  When I run "mvn test-compile drlshell:run -Ddrlshell.scope=test"
+  Then a rule naming that class compiles
+  And without the option, the same rule is rejected as naming an unknown type
+
+Scenario: Load the project's own rules
+  Given a project with "src/main/resources/rules/pricing.drl"
+  When I run "mvn compile drlshell:run -Ddrlshell.load=src/main/resources/rules/pricing.drl"
+  Then each definition in the file is registered as a snippet, after the classpath is in place
+  And several files, separated by commas, are loaded in the order given
+
+Scenario: A file that does not load stops the start
+  Given a "drlshell.load" file that does not compile
+  When I run the goal
+  Then the shell reports the file's own diagnostics and exits without showing a prompt
+  And the Maven build fails, naming the shell's exit status
+
+Scenario: The project brings a different Drools
+  Given a project that depends on a Drools version other than the one the shell carries
+  When I run the goal
+  Then a warning names both versions and says the shell's own is the one in effect
+  And the shell still starts, and a rule over the project's types still compiles and fires
+
+Scenario: The project brings the same Drools
+  Given a project that depends on the Drools version the shell carries
+  When I run the goal
+  Then no warning is shown
+
+Scenario: The project has not been compiled
+  Given a project with sources and no output directory
+  When I run "mvn drlshell:run"
+  Then the goal fails before any shell starts
+  And the message names the missing directory and the command that would create it
+
+Scenario: No terminal
+  Given Maven's own standard input is not a terminal
+  When I run the goal with a script on standard input
+  Then the shell runs the script and exits, as "drlshell" itself does with piped input
+  And the build succeeds or fails with the script
+
+Scenario: The shell's exit is the build's result
+  When I leave the shell with "/exit"
+  Then the Maven build ends successfully
+
+Scenario: Interrupting a runaway fire does not end the build
+  Given the shell was started by the goal and a fire is running without end
+  When I press Ctrl-C
+  Then the fire is halted and the prompt returns, as it does outside Maven
+  And Maven is still running
+----
+
+[source,text]
+----
+$ mvn -q compile drlshell:run
+DRLShell 1.2.0  |  Drools 10.2.0  |  Java 21.0.12
+Type /help for a list of commands, /exit to quit.
+Added 41 classpath entries.
+
+drl> import com.acme.Order
+----
+
+== The decisions this story records
+
+Decided 2026-10-07, with the story.
+
+*The shell runs in a forked JVM, never inside Maven's.* Maven's own process carries its own
+JLine and SLF4J, the shell's entry point ends in `System.exit`, and a Ctrl-C delivered to Maven
+would end the build before it reached the shell's own handler (`US-21`). A fork inheriting the
+terminal has none of those problems and runs the artifact that ships, which is what `P-3` asks
+for anyway.
+
+*The project's own Drools is passed through, and a mismatch is a warning, not a refusal.* The
+session classloader is parent-first over the shell's own loader, so an engine class always
+resolves to the shell's copy whatever the project brings. Measured before this story was written:
+a `10.2.0` shell given `drools-core` and `kie-api` `10.1.0` as classpath entries accepts both and
+loads a `declare` and a rule afterwards. That is one shallow reading, which is why the scenario
+asks for a rule that compiles *and fires*.
+
+*The startup classpath is added as one batch: one candidate build, one outcome.* The reason is
+the report, not the time. Measured against the shipped jar: 150 real dependency jars (91 MB) add
+*0.5 s* to an empty session's start, because `--classpath` is applied before `--drl` and a
+candidate build over no resources is nearly free. What does not scale is the output - two lines
+per entry, 300 lines before the banner for that same project. Per-entry probing does cost
+something once definitions exist (150 entries added *after* a small DRL file took 3.1 s more),
+but startup never does that. A single entry still reports exactly as it does today.
+
+*The goal does not compile the project.* `mvn compile drlshell:run` is the spelling, as
+`exec:java`'s is. A forked lifecycle was rejected: it would have to fork to `test-compile` to
+serve the test scope, and a broken test then stands between the author and a shell they wanted
+for main code only.
+
+*The option that loads rules is `drlshell.load`* (`<load>` in the plugin's configuration).
+Named for what it does to the session rather than for the file format, and plural-capable. It
+maps onto the shell's own `--drl`, which becomes repeatable for it.
+
+== What it has to get right
+
+* *The classpath is the project's, exactly.* Maven's own resolved runtime (or test) elements, in
+  Maven's order, output directory first. No entry is filtered, reordered or deduplicated by the
+  plugin; a transformation here is a second description of the project's classpath.
+* *Nothing is added to the shaded jar, and `drlshell` started by hand is unchanged* except
+  for the two things this story names: several `--classpath` entries report once, and `--drl`
+  may be repeated.
+* *A missing terminal is not an error* (`P-9`). The fork inherits whatever Maven was given, and
+  the shell already decides between its two drivers by asking the terminal.
+* *The exit status crosses the fork.* A non-zero shell exit fails the build with that status
+  named; it is never swallowed and never reported as a plugin error.
+* *Sibling modules come from wherever Maven resolved them.* Run on one module of a reactor with
+  `-pl`, a sibling's classes are whatever the local repository holds, which may be stale. This is
+  Maven's behaviour and is documented, not corrected.
+
+== Out of scope, with the reason stated
+
+* *Discovering the project's rules* - `kmodule.xml`, every `.drl` under `src/main/resources`.
+  Loading is by name. A project's rule files routinely do not compile together in file-system
+  order, and guessing an order is the shell inventing what the author did not write.
+* *Maven Toolchains.* The fork uses the JVM Maven itself runs on.
+* *Gradle.*
+* *Attaching* (`--connect`) from the goal. Nothing prevents it later; nothing asks for it now.
+
+== Implementation notes
+
+Not started. The task plan is `docs/tasks/M27/maven-plugin.adoc`.
+
+=== What was measured before any of this was written
+
+Against `drlshell.jar` as built on 2026-10-06, Java 21.0.12, script mode with an empty
+script, wall-clock:
+
+[cols="3,1",options="header"]
+|===
+| Start | Time
+
+| no `--classpath` | 0.49 s
+| 10 empty directories | 0.59 s
+| 200 empty directories | 0.99 s
+| 150 real jars, 91 MB | 0.98 s
+| 150 real jars, then `--drl` with one `declare` and one rule | 1.33 s
+| the same 150 jars added by `/classpath add` *after* that file was opened | 3.58 s
+|===
+
+The same 150-jar start, without `--quiet`, prints 300 lines.
+
+== Status
+
+Accepted 2026-10-07. Not implemented.
