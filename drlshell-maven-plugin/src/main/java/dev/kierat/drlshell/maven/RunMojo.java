@@ -5,6 +5,8 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.apache.maven.artifact.Artifact;
 import org.apache.maven.artifact.DependencyResolutionRequiredException;
@@ -79,6 +81,9 @@ public class RunMojo extends AbstractMojo {
         getLog().debug("Resolved " + classpath.size() + " classpath entries for scope " + scope);
         classpath.forEach(entry -> getLog().debug("  " + entry));
 
+        DroolsVersionCheck.warning(ShellDroolsVersion.read(), candidatesOn(classpath))
+                .ifPresent(getLog()::warn);
+
         List<String> command = ShellCommandLine.build(
                 javaExecutable(), shellJar().getAbsolutePath(), classpath,
                 LoadFiles.resolve(load, project.getBasedir().toPath()));
@@ -93,6 +98,22 @@ public class RunMojo extends AbstractMojo {
         if (status != 0) {
             throw new MojoFailureException("The shell exited with status " + status);
         }
+    }
+
+    /**
+     * The project's resolved artifacts that are actually on the classpath being handed over. Test
+     * scope is always resolved (see the class comment), so the artifact set is wider than the
+     * classpath for {@code scope=runtime}; an artifact counts only when its file is one of the final
+     * classpath entries.
+     */
+    private List<DroolsVersionCheck.Candidate> candidatesOn(List<String> classpath) {
+        Set<Path> entries = classpath.stream()
+                .map(entry -> Path.of(entry).toAbsolutePath().normalize())
+                .collect(Collectors.toSet());
+        return project.getArtifacts().stream()
+                .filter(a -> a.getFile() != null && entries.contains(a.getFile().toPath().toAbsolutePath().normalize()))
+                .map(a -> new DroolsVersionCheck.Candidate(a.getGroupId(), a.getArtifactId(), a.getVersion()))
+                .toList();
     }
 
     /** Whether any of the source roots exists and holds a file: an empty tree is not a project's sources. */

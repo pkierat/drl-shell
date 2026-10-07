@@ -23,6 +23,84 @@ class NestedMavenIT {
     @TempDir
     Path projectDir;
 
+    private static final String SHELL_DROOLS = System.getProperty("shell.drools.version");
+
+    private static final String FIRING_SCRIPT = """
+            import com.acme.Order;
+            rule "any order"
+            when
+                $o : Order()
+            then
+                System.out.println("RULE-FIRED-ON-ORDER");
+            end
+            /insert new com.acme.Order()
+            /fire
+            """;
+
+    /** Adds {@code org.kie:kie-api} at {@code version} and {@code scope} to the copied fixture's pom. */
+    private void dependOnKieApi(String version, String scope) throws Exception {
+        Path pom = projectDir.resolve("pom.xml");
+        String dependency = "<dependency><groupId>org.kie</groupId><artifactId>kie-api</artifactId><version>"
+                + version + "</version><scope>" + scope + "</scope></dependency>";
+        Files.writeString(pom, Files.readString(pom).replace("<dependencies>", "<dependencies>" + dependency));
+    }
+
+    private static final String DROOLS_WARNING = "[WARNING] The project depends on Drools";
+
+    @Test
+    @DisplayName("a project on a different Drools is warned once, before the shell starts, and the rule still fires")
+    void aDifferentDroolsIsWarnedAboutAndStillWorks() throws Exception {
+        assertThat(SHELL_DROOLS).isNotEqualTo("10.1.0");
+        NestedMaven fixture = NestedMaven.fixtureIn(projectDir);
+        dependOnKieApi("10.1.0", "compile");
+
+        NestedMaven.Result result = fixture.run(FIRING_SCRIPT, "compile", NestedMaven.RUN_GOAL);
+
+        String out = result.output();
+        assertThat(result.exitCode()).as(out).isZero();
+        assertThat(out.split(java.util.regex.Pattern.quote(DROOLS_WARNING), -1)).as(out).hasSize(2);
+        assertThat(out).contains("10.1.0").contains(SHELL_DROOLS).contains("BUILD SUCCESS");
+        int warning = out.indexOf(DROOLS_WARNING);
+        assertThat(out.lines().filter(l -> l.contains(DROOLS_WARNING)).findFirst().orElseThrow())
+                .contains("Drools 10.1.0").contains("Drools " + SHELL_DROOLS);
+        assertThat(out.indexOf("No terminal was found")).as(out).isGreaterThan(warning);
+        assertThat(out.indexOf("RULE-FIRED-ON-ORDER")).as(out).isGreaterThan(warning);
+    }
+
+    @Test
+    @DisplayName("a project on the shell's own Drools is not warned")
+    void theSameDroolsIsNotWarnedAbout() throws Exception {
+        NestedMaven fixture = NestedMaven.fixtureIn(projectDir);
+        dependOnKieApi(SHELL_DROOLS, "compile");
+
+        NestedMaven.Result result = fixture.run(FIRING_SCRIPT, "compile", NestedMaven.RUN_GOAL);
+
+        assertThat(result.exitCode()).as(result.output()).isZero();
+        assertThat(result.output()).doesNotContain(DROOLS_WARNING).contains("RULE-FIRED-ON-ORDER")
+                .contains("BUILD SUCCESS");
+    }
+
+    @Test
+    @DisplayName("a project with no Drools is not warned")
+    void noDroolsIsNotWarnedAbout() {
+        NestedMaven.Result result = NestedMaven.fixtureIn(projectDir).run("/classpath\n", "compile", NestedMaven.RUN_GOAL);
+
+        assertThat(result.exitCode()).as(result.output()).isZero();
+        assertThat(result.output()).doesNotContain(DROOLS_WARNING).contains("BUILD SUCCESS");
+    }
+
+    @Test
+    @DisplayName("a different Drools present only in test scope is not warned about under the runtime scope")
+    void aTestOnlyDroolsIsNotWarnedAboutAtRuntimeScope() throws Exception {
+        NestedMaven fixture = NestedMaven.fixtureIn(projectDir);
+        dependOnKieApi("10.1.0", "test");
+
+        NestedMaven.Result result = fixture.run("/classpath\n", "compile", NestedMaven.RUN_GOAL);
+
+        assertThat(result.exitCode()).as(result.output()).isZero();
+        assertThat(result.output()).doesNotContain(DROOLS_WARNING).contains("BUILD SUCCESS");
+    }
+
     @Test
     @DisplayName("the fixture project compiles under the nested Maven")
     void theFixtureCompiles() {

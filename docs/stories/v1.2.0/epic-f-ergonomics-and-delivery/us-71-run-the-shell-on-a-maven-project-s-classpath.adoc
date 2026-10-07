@@ -197,6 +197,24 @@ script, wall-clock:
 
 The same 150-jar start, without `--quiet`, prints 300 lines.
 
+=== A project's own Drools on the session classpath, measured 2026-10-07
+
+The decision to pass a project's Drools through unfiltered rested on one shallow reading. Two
+fuller ones now stand behind it, both with a `10.2.0` shell:
+
+* *Through the goal,* a fixture depending on `org.kie:kie-api:10.1.0`: the warning is printed
+  once, before the shell starts; a rule over `com.acme.Order` compiles, and firing it prints its
+  consequence. This is an integration test.
+* *By hand, against the jar,* with every Drools and KIE `10.1.0` jar the local repository holds -
+  61 of them, `drools-core`, the compiler, the executable-model compiler and code generator, the
+  wiring modules - as classpath entries: an import, a rule over a project class, an insert and a
+  fire, then a `declare`, an insert by assignment and an ad-hoc query, all answered as they are
+  without those jars.
+
+The second is not a test, because it depends on what one machine's repository happens to hold.
+What neither shows is a project *built* on the executable model - a kjar carrying generated
+classes - which is the plan's own open question and stays open.
+
 === What a Ctrl-C does across the fork, measured 2026-10-07 (`T-0`)
 
 Measured against this branch's own `drlshell.jar`, Maven 3.9.16, Java 21.0.12, Linux. A

@@ -76,6 +76,27 @@
   </dependencies>
 
   <build>
+    <resources>
+      <!--
+        The Drools version the shell was built with, written into a one-line properties file so the
+        goal can compare it with the project's. Filtered alone: any other resource here would have
+        its own ${...} text rewritten by accident.
+      -->
+      <resource>
+        <directory>src/main/resources</directory>
+        <filtering>true</filtering>
+        <includes>
+          <include>shell-drools.properties</include>
+        </includes>
+      </resource>
+      <resource>
+        <directory>src/main/resources</directory>
+        <filtering>false</filtering>
+        <excludes>
+          <exclude>shell-drools.properties</exclude>
+        </excludes>
+      </resource>
+    </resources>
     <plugins>
       <!--
         Generates META-INF/maven/plugin.xml from the annotations. Without it a maven-plugin
@@ -114,6 +135,8 @@
             <staged.repository>${project.build.directory}/staged-repository</staged.repository>
             <!-- The real local repository, chained behind the staged one so nothing is downloaded twice. -->
             <real.local.repository>${settings.localRepository}</real.local.repository>
+            <!-- The Drools the shell carries, so a test can expect "same" without a literal. -->
+            <shell.drools.version>${drools.version}</shell.drools.version>
             <!-- Maven's own home, to find bin/mvn for the nested run. -->
             <maven.home>${maven.home}</maven.home>
           </systemPropertyVariables>
