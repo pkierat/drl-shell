@@ -177,6 +177,87 @@ class NestedMavenIT {
     }
 
     @Test
+    @DisplayName("a file named by drlshell.load is loaded after the classpath and its rule is registered")
+    void aLoadedFileIsLoadedAfterTheClasspath() {
+        // The shell's /insert cannot set a field of a classpath class, so the file's effect is seen in
+        // what the shell registered from it rather than in a firing.
+        String script = "/rules\n";
+        NestedMaven.Result result = NestedMaven.fixtureIn(projectDir).run(script, "compile", NestedMaven.RUN_GOAL,
+                "-Ddrlshell.load=src/main/resources/rules/pricing.drl");
+
+        assertThat(result.exitCode()).as(result.output()).isZero();
+        assertThat(result.output()).contains("BUILD SUCCESS").containsPattern("Loaded [0-9]+ definition\\(s\\) from .*pricing\\.drl")
+                .contains("large order");
+        assertThat(result.output().indexOf("Loaded 2 definition"))
+                .isGreaterThan(result.output().indexOf("Added 2 classpath entries"));
+    }
+
+    @Test
+    @DisplayName("several files are loaded in the order given, the second depending on the first")
+    void severalFilesLoadInOrder() throws Exception {
+        Path rules = Files.createDirectories(projectDir.resolve("src/main/resources/more"));
+        Files.writeString(rules.resolve("first.drl"), "declare Ticket\n    id : int\nend\n");
+        Files.writeString(rules.resolve("second.drl"), """
+                rule "any ticket"
+                when
+                    Ticket()
+                then
+                end
+                """);
+        String script = """
+                /insert new Ticket()
+                /fire
+                """;
+
+        NestedMaven.Result result = NestedMaven.fixtureIn(projectDir).run(script, "compile", NestedMaven.RUN_GOAL,
+                "-Ddrlshell.load=src/main/resources/more/first.drl, src/main/resources/more/second.drl,,");
+
+        assertThat(result.exitCode()).as(result.output()).isZero();
+        assertThat(result.output()).contains("BUILD SUCCESS").contains("any ticket");
+        assertThat(result.output().indexOf("first.drl")).isLessThan(result.output().indexOf("second.drl"));
+    }
+
+    @Test
+    @DisplayName("a file that does not compile stops the start with the shell's own diagnostics")
+    void aBrokenFileStopsTheStart() throws Exception {
+        Files.writeString(projectDir.resolve("broken.drl"), "rule \"oops\"\nwhen\n    NoSuchType()\nthen\nend\n");
+
+        NestedMaven.Result result = NestedMaven.fixtureIn(projectDir).run("/insert new com.acme.Order()\n", "compile",
+                NestedMaven.RUN_GOAL, "-Ddrlshell.load=broken.drl");
+
+        assertThat(result.exitCode()).as(result.output()).isNotZero();
+        assertThat(result.output()).contains("NoSuchType").contains("BUILD FAILURE")
+                .contains("The shell exited with status 1").doesNotContain("Inserted");
+    }
+
+    @Test
+    @DisplayName("load configured in the project's pom behaves as the property does")
+    void loadConfiguredInThePom() throws Exception {
+        NestedMaven fixture = NestedMaven.fixtureIn(projectDir);
+        Path pom = projectDir.resolve("pom.xml");
+        Files.writeString(pom, Files.readString(pom).replace("<build>", """
+                <build>
+                  <plugins>
+                    <plugin>
+                      <groupId>dev.kierat</groupId>
+                      <artifactId>drlshell-maven-plugin</artifactId>
+                      <version>%s</version>
+                      <configuration>
+                        <load>
+                          <param>src/main/resources/rules/pricing.drl</param>
+                        </load>
+                      </configuration>
+                    </plugin>
+                  </plugins>
+                """.formatted(NestedMaven.RUN_GOAL.split(":")[2])));
+
+        NestedMaven.Result result = fixture.run("/rules\n", "compile", NestedMaven.RUN_GOAL);
+
+        assertThat(result.exitCode()).as(result.output()).isZero();
+        assertThat(result.output()).contains("BUILD SUCCESS").containsPattern("Loaded [0-9]+ definition\\(s\\) from .*pricing\\.drl");
+    }
+
+    @Test
     @DisplayName("a Maven that is terminated takes the shell it started with it")
     void terminatingMavenEndsTheShell() throws Exception {
         NestedMaven fixture = NestedMaven.fixtureIn(projectDir);

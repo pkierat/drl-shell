@@ -285,6 +285,14 @@ has classpath types and no `declare`, so it is repaired in this milestone as its
 simple-name form, `/insert new Order()` after an `import`, does not work in either state and is
 a separate gap: the expression evaluator never sees DRL imports.
 
+*A project class cannot be given field values by `/insert`'s assignment notation,* found while
+testing `load`. `/insert Order(total = 900)` answers `unknown type 'Order'` and the qualified
+form is not parsed as that notation at all: `Type(field = value)` resolves declared types only.
+A project class is therefore inserted through an expression - a constructor that takes the
+values, a builder, a factory - and one with only a no-arg constructor and setters has no
+one-line spelling. Not repaired here: it is new behaviour for `US-16`'s second notation and wants
+its own decision about which classes it reaches.
+
 *Found on the way, and not this story's:* a shell whose terminal is taken away dies with an
 uncaught `IOError` out of JLine's `readLine` and leaves the terminal raw. The handler and the
 hook keep the goal from causing that, but anything else that orphans the shell still can.

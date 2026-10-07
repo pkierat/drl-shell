@@ -45,6 +45,16 @@ public class RunMojo extends AbstractMojo {
     @Parameter(property = "drlshell.scope", defaultValue = "runtime")
     private String scope;
 
+    /**
+     * DRL files the shell loads once the classpath is in place, in the order given, so a later file
+     * may use what an earlier one declares. Comma-separated on the command line
+     * ({@code -Ddrlshell.load=a.drl,b.drl}), or a list in the plugin's configuration. A relative
+     * path is relative to the project's base directory. A file that cannot be opened or does not
+     * compile stops the shell before it shows a prompt, and so fails the build.
+     */
+    @Parameter(property = "drlshell.load")
+    private List<String> load;
+
     @Override
     public void execute() throws MojoExecutionException, MojoFailureException {
         List<String> classpath;
@@ -70,7 +80,8 @@ public class RunMojo extends AbstractMojo {
         classpath.forEach(entry -> getLog().debug("  " + entry));
 
         List<String> command = ShellCommandLine.build(
-                javaExecutable(), shellJar().getAbsolutePath(), classpath);
+                javaExecutable(), shellJar().getAbsolutePath(), classpath,
+                LoadFiles.resolve(load, project.getBasedir().toPath()));
         getLog().debug("Starting " + command);
 
         if (System.console() == null) {
