@@ -78,10 +78,11 @@ Scenario: Interrupting a runaway fire does not end the build
   Then the fire is halted and the prompt returns, as it does outside Maven
   And Maven is still running
 
-Scenario: No terminal and nothing to read
-  Given Maven's own standard input is not a terminal and is already at its end
+Scenario: No terminal is said, not left to be guessed
+  Given Maven was not given a terminal
   When I run the goal
-  Then the goal says that it found no terminal and ran no script
+  Then the goal says so before the shell starts
+  And says the shell will read standard input as a script and exit when it ends
 ----
 
 [source,text]
@@ -155,8 +156,7 @@ maps onto the shell's own `--drl`, which becomes repeatable for it.
 
 == Implementation notes
 
-`T-0` (a measurement) is done; nothing is built. The task plan is
-`docs/tasks/M27/maven-plugin.adoc`.
+In progress. The task plan is `docs/tasks/M27/maven-plugin.adoc`.
 
 *The interrupt scenario has no automated test and will not get one.* Its evidence is the
 measurement below, taken by hand through a pseudo-terminal; a subprocess test cannot reach
@@ -234,7 +234,30 @@ That last one is what an author would meet under a runner that gives the build n
 goal appears to do nothing. Maven's own JVM can tell (`System.console() == null`), so the goal
 can say so.
 
+What it cannot tell, without consuming input the shell is about to read, is whether anything is
+waiting there. So the notice is given whenever there is no terminal, and describes what the shell
+will do rather than claiming what it did - the scenario was first written as "ran no script",
+which the goal has no honest way to know.
+
+*Retaken against the real goal, 2026-10-07, after the fork was built.* The packaged plugin, run
+by a real `mvn` on the fixture project from an interactive `bash` on a pseudo-terminal: Ctrl-C at
+the prompt answers `Nothing to cancel.` with Maven and the shell both still running; Ctrl-C three
+seconds into a runaway fire halts it (16.8 million firings reported) with both still running;
+`/exit` ends the shell and Maven exits 0; the terminal is left `icanon echo`. The same as the
+spike's handler column, in every row.
+
 *Not measured:* `mvnd`, which is not installed here, and any IDE's Maven runner.
+
+*`/insert` cannot construct a project class until some type has been declared,* found while
+testing the fork and present in `1.1.0`. `/insert new com.acme.Order()` answers `could not
+resolve class: com.acme.Order` on a session holding only classpath types and imports, and works
+as soon as any `declare` exists. The cause is `RuleBase.declaredTypeClassLoader`, which falls
+back to the shell's own classloader - blind to the session classpath - when no declared type
+exists to borrow a loader from. A rule over the same class compiles and fires either way, so the
+story's scenarios pass without it; a session started from a project is exactly the session that
+has classpath types and no `declare`, so it is repaired in this milestone as its own task. The
+simple-name form, `/insert new Order()` after an `import`, does not work in either state and is
+a separate gap: the expression evaluator never sees DRL imports.
 
 *Found on the way, and not this story's:* a shell whose terminal is taken away dies with an
 uncaught `IOError` out of JLine's `readLine` and leaves the terminal raw. The handler and the

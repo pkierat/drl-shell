@@ -206,6 +206,16 @@ Each row is one commit, with its own failing test first (`P-2`).
   one for the hook: Maven killed mid-run, and the child seen still alive before the hook exists.
 | The shell starts from a project and its exit is the build's.
 
+| T-5a
+| *A project class can be inserted before anything is declared.* Added 2026-10-07, found by
+  `T-5`'s own IT: `RuleBase.declaredTypeClassLoader` falls back to a classloader that cannot see
+  the session classpath. A defect in `1.1.0`, repaired here because a project session is the
+  session that hits it. Amends `US-16`, whose note deferred "insert an imported POJO".
+| `/insert new com.acme.Order()` on a session with a classpath entry and no `declare`, seen
+  answering `could not resolve class`.
+| A fully qualified project class is constructible by `/insert`, `/update`, `/eval` and `/global`
+  with or without a declared type. The simple-name form stays out of scope and is recorded.
+
 | T-6
 | *`scope` and the uncompiled project* (<<d-nocompile>>).
 | The test-scope half of the third scenario, and the eighth: seen forking a shell over a missing

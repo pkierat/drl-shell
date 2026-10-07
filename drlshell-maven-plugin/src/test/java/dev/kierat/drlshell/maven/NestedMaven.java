@@ -47,6 +47,8 @@ final class NestedMaven {
 
     private final Path projectDir;
 
+    private java.io.RandomAccessFile heldStandardInput;
+
     private NestedMaven(Path projectDir) {
         this.projectDir = projectDir;
     }
@@ -125,6 +127,54 @@ final class NestedMaven {
             throw new IllegalStateException(e);
         } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) {
             throw new IllegalStateException(e);
+        }
+    }
+
+    /**
+     * Starts {@code mvn -B <args>} with standard input left open and nothing written to it, so
+     * whatever the goal starts sits waiting for a script. Standard input is a named pipe that this
+     * object also holds open for reading and writing: a plain pipe from the JVM would be closed by
+     * the JDK the moment the process exited, and a shell that sees that end of input leaves on its
+     * own - which would make "the shell outlived its Maven" impossible to observe. Needs
+     * {@code mkfifo}, so POSIX only. Call {@link #releaseStandardInput} when done. Output goes to {@code nested-output.log}
+     * in the project, so nothing has to drain a pipe. The caller owns the process and must end it
+     * and everything under it, whatever happens - this method has no timeout of its own.
+     */
+    Process startWithOpenStandardInput(String... args) {
+        List<String> command = new ArrayList<>();
+        command.add(Path.of(property("maven.home"), "bin", "mvn").toString());
+        command.add("-B");
+        command.add("-Dmaven.repo.local=" + stage());
+        command.add("-Dmaven.repo.local.tail=" + property("real.local.repository"));
+        command.addAll(List.of(args));
+        Path fifo = projectDir.resolve("stdin.fifo");
+        try {
+            new ProcessBuilder("mkfifo", fifo.toString()).inheritIO().start().waitFor();
+            // read-write on a FIFO does not block waiting for the other end, and keeps it open
+            heldStandardInput = new java.io.RandomAccessFile(fifo.toFile(), "rw");
+            ProcessBuilder builder = new ProcessBuilder(command).directory(projectDir.toFile())
+                    .redirectInput(fifo.toFile())
+                    .redirectErrorStream(true)
+                    .redirectOutput(projectDir.resolve("nested-output.log").toFile());
+            builder.environment().remove("MAVEN_OPTS");
+            builder.environment().remove("MAVEN_ARGS");
+            return builder.start();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /** Closes what {@link #startWithOpenStandardInput} held open. */
+    void releaseStandardInput() {
+        try {
+            if (heldStandardInput != null) {
+                heldStandardInput.close();
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
         }
     }
 

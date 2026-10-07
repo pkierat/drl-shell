@@ -1,6 +1,9 @@
 package dev.kierat.drlshell.maven;
 
+import java.io.File;
+import java.io.IOException;
 import java.util.List;
+import org.apache.maven.artifact.Artifact;
 import org.apache.maven.artifact.DependencyResolutionRequiredException;
 import org.apache.maven.plugin.AbstractMojo;
 import org.apache.maven.plugin.MojoExecutionException;
@@ -11,8 +14,9 @@ import org.apache.maven.plugins.annotations.ResolutionScope;
 import org.apache.maven.project.MavenProject;
 
 /**
- * Resolves the project's classpath for the shell. Starting the shell comes later; for now the
- * goal only reports what it would start it with.
+ * Starts the shell on the project's own classpath and waits for it to end; its exit status is the
+ * build's. The shell is the jar this plugin carries, run in a child JVM of its own with the
+ * terminal inherited, so it behaves exactly as it does when started by hand.
  *
  * <p>Test-scope resolution is requested whatever {@code scope} says: Maven resolves a project's
  * dependencies once, before the goal runs, and a goal that asked only for runtime would leave
@@ -22,8 +26,15 @@ import org.apache.maven.project.MavenProject;
 @Mojo(name = "run", requiresDependencyResolution = ResolutionScope.TEST)
 public class RunMojo extends AbstractMojo {
 
+    private static final String SHELL_GROUP = "dev.kierat";
+    private static final String SHELL_ARTIFACT = "drlshell-dist";
+
     @Parameter(defaultValue = "${project}", readonly = true, required = true)
     private MavenProject project;
+
+    /** The plugin's own resolved artifacts: where the shell's jar is found. */
+    @Parameter(defaultValue = "${plugin.artifacts}", readonly = true, required = true)
+    private List<Artifact> pluginArtifacts;
 
     /** Which of the project's classpaths the shell sees: {@code runtime} or {@code test}. */
     @Parameter(property = "drlshell.scope", defaultValue = "runtime")
@@ -40,7 +51,65 @@ public class RunMojo extends AbstractMojo {
         } catch (DependencyResolutionRequiredException e) {
             throw new MojoExecutionException("The project's classpath could not be resolved", e);
         }
-        getLog().info("Resolved " + classpath.size() + " classpath entries for scope " + scope);
+        getLog().debug("Resolved " + classpath.size() + " classpath entries for scope " + scope);
         classpath.forEach(entry -> getLog().debug("  " + entry));
+
+        List<String> command = ShellCommandLine.build(
+                javaExecutable(), shellJar().getAbsolutePath(), classpath);
+        getLog().debug("Starting " + command);
+
+        if (System.console() == null) {
+            getLog().info("No terminal was found: the shell will read standard input as a script"
+                    + " and exit when it ends.");
+        }
+
+        int status = runAndWait(command);
+        if (status != 0) {
+            throw new MojoFailureException("The shell exited with status " + status);
+        }
+    }
+
+    private File shellJar() throws MojoExecutionException {
+        return pluginArtifacts.stream()
+                .filter(a -> SHELL_GROUP.equals(a.getGroupId()) && SHELL_ARTIFACT.equals(a.getArtifactId()))
+                .map(Artifact::getFile)
+                .filter(f -> f != null)
+                .findFirst()
+                .orElseThrow(() -> new MojoExecutionException(
+                        "The shell's jar (" + SHELL_GROUP + ":" + SHELL_ARTIFACT
+                                + ") is not among this plugin's own artifacts"));
+    }
+
+    /** The JVM Maven itself runs on, so the shell sees the same Java the build does. */
+    private static String javaExecutable() {
+        return new File(new File(System.getProperty("java.home"), "bin"), "java").getPath();
+    }
+
+    private int runAndWait(List<String> command) throws MojoExecutionException {
+        Process process;
+        try {
+            process = new ProcessBuilder(command).directory(project.getBasedir()).inheritIO().start();
+        } catch (IOException e) {
+            throw new MojoExecutionException("The shell could not be started", e);
+        }
+        // Without this, a Maven that is terminated (SIGTERM) leaves the shell running with nothing
+        // left to end it: a child JVM does not die with its parent.
+        Thread killShell = new Thread(process::destroy, "drlshell-destroy");
+        Runtime.getRuntime().addShutdownHook(killShell);
+        InterruptIgnoring.WhileRunning ignoring = InterruptIgnoring.install(getLog());
+        try {
+            return process.waitFor();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            process.destroy();
+            throw new MojoExecutionException("Interrupted while waiting for the shell", e);
+        } finally {
+            ignoring.restore();
+            try {
+                Runtime.getRuntime().removeShutdownHook(killShell);
+            } catch (IllegalStateException alreadyShuttingDown) {
+                // the hook is the one running; nothing to remove
+            }
+        }
     }
 }
