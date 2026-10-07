@@ -93,6 +93,32 @@
           <goalPrefix>drlshell</goalPrefix>
         </configuration>
       </plugin>
+
+      <!--
+        The integration tests (*IT) run a real Maven against a fixture project using this plugin as
+        packaged. They are told, by system property, where everything is: the parent configures
+        failsafe too, and Maven merges the two systemPropertyVariables blocks.
+      -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-failsafe-plugin</artifactId>
+        <configuration>
+          <systemPropertyVariables>
+            <!-- The version the nested Maven is asked to run: the one just built, not a literal. -->
+            <drlshell.version>${project.version}</drlshell.version>
+            <!-- The reactor root, where the parent pom and the dist module's output are found. -->
+            <drlshell.root>${project.basedir}/..</drlshell.root>
+            <!-- The packaged plugin, which is what must be exercised - not target/classes. -->
+            <plugin.jar>${project.build.directory}/${project.build.finalName}.jar</plugin.jar>
+            <!-- Where the built artifacts are laid out for the nested Maven; never ~/.m2. -->
+            <staged.repository>${project.build.directory}/staged-repository</staged.repository>
+            <!-- The real local repository, chained behind the staged one so nothing is downloaded twice. -->
+            <real.local.repository>${settings.localRepository}</real.local.repository>
+            <!-- Maven's own home, to find bin/mvn for the nested run. -->
+            <maven.home>${maven.home}</maven.home>
+          </systemPropertyVariables>
+        </configuration>
+      </plugin>
     </plugins>
   </build>
 

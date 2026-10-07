@@ -1,0 +1,9 @@
+package rules;
+
+import com.acme.Order;
+
+rule "large order"
+when
+    Order(total > 500)
+then
+end
