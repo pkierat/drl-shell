@@ -262,7 +262,17 @@ seconds into a runaway fire halts it (16.8 million firings reported) with both s
 `/exit` ends the shell and Maven exits 0; the terminal is left `icanon echo`. The same as the
 spike's handler column, in every row.
 
-*Not measured:* `mvnd`, which is not installed here, and any IDE's Maven runner.
+*Under `mvnd` the goal does not work, on one reading.* `mvnd` 1.0.6 (Maven 3.9.16 inside), the
+packaged plugin, a two-line script piped to the client: the classpath was added and reported -
+the shell's two lines came back through the build log, each prefixed `[INFO] [stdout]` - and then
+nothing. The script never reached the shell, which inherits the *daemon's* standard input and not
+the client's, and the build hung until it was killed 120 s later. So the fork's whole premise -
+the child inherits the terminal Maven was started from - does not hold where Maven is a daemon.
+Measurement stopped there: two further attempts each coincided with a crash of the tool driving
+them, and whether the daemon can be recognised from inside the goal was not established. The
+goal therefore does nothing about `mvnd` yet, and the documentation says to use plain `mvn`.
+
+*Not measured:* any IDE's Maven runner.
 
 *`/insert` cannot construct a project class until some type has been declared,* found while
 testing the fork and present in `1.1.0`. `/insert new com.acme.Order()` answers `could not

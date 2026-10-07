@@ -278,10 +278,13 @@ them. `T-3` onward is the plugin and is linear.
 | # | Question
 
 | `X1`
-| *What does the goal do under `mvnd`, or an IDE's Maven runner?* Half answered by `T-0`: with no
-  terminal and nothing on standard input the shell exits 0 at once and silently, and Maven's own
-  JVM can tell (`System.console() == null`), so the goal says so. Whether either runner actually
-  presents that way is unmeasured - `mvnd` is not installed here.
+| *What does the goal do under `mvnd`, or an IDE's Maven runner?* Under `mvnd` 1.0.6: it hangs.
+  The shell inherits the daemon's standard input, never sees the client's, and waits forever;
+  its output does come back, through the build log. One reading, recorded in `US-71`'s notes,
+  and measurement was abandoned after that. *Still open:* whether the goal can recognise a
+  daemon and refuse with a pointer to plain `mvn` - worth doing, and not to be written from a
+  remembered property name. Until then `T-9` documents `mvnd` as unsupported. An IDE runner is
+  unmeasured.
 
 | `X2`
 | *Is the plugin released with the shell, at the shell's version?* Assumed yes - one reactor, one
