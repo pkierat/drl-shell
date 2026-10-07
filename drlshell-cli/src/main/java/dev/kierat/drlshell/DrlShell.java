@@ -220,13 +220,24 @@ public final class DrlShell implements Callable<Integer> {
      * whichever session is current if a future startup option ever composes one before this
      * runs. Each step's own {@link Outcome} is rendered exactly as it would be typed at the
      * prompt; a failing step stops here, before any driver starts, and its exit code is returned
-     * to the caller.
+     * to the caller. The one exception to "the commands that already exist" is a {@code
+     * --classpath} carrying several entries, which goes to the session as one batch.
      *
      * @return the process exit code if startup composition failed, empty to continue
      */
     private Optional<Integer> applyStartupOptions(SessionRouter router) {
-        for (Path entry : classpath) {
-            Optional<Integer> failure = reportStartupOutcome(router.execute("/classpath add " + entry).orElseThrow());
+        if (classpath.length > 1) {
+            // One batch, so the classpath is proved and reported once and a bad entry leaves
+            // none of its neighbours behind. Straight to the current session rather than
+            // through the router: a line of text cannot carry several paths, and the router
+            // has nothing to add to an address nobody typed.
+            Outcome batch = router.registry().currentShell().addClasspathEntries(List.of(classpath));
+            Optional<Integer> failure = reportStartupOutcome(batch);
+            if (failure.isPresent()) {
+                return failure;
+            }
+        } else if (classpath.length == 1) {
+            Optional<Integer> failure = reportStartupOutcome(router.execute("/classpath add " + classpath[0]).orElseThrow());
             if (failure.isPresent()) {
                 return failure;
             }

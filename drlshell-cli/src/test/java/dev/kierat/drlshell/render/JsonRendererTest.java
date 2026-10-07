@@ -79,6 +79,21 @@ class JsonRendererTest {
         }
 
         @Test
+        @DisplayName("a classpath batch is a generic envelope too - ok separates the two, "
+                + "and message carries the same text as the text renderer")
+        void classpathBatchOutcomesGetGenericEnvelopes() {
+            assertThat(JsonRenderer.render(new Outcome.ClasspathBatchExtended(List.of("/a", "/b"), 3, 1, 4)))
+                    .contains("\"ok\":true")
+                    .contains("\"kind\":\"ClasspathBatchExtended\"")
+                    .contains("Added 2 classpath entries.");
+            assertThat(JsonRenderer.render(new Outcome.ClasspathBatchRejected(
+                    List.of(new Outcome.EntryRefusal("/nope", "no such path")), List.of())))
+                    .contains("\"ok\":false")
+                    .contains("\"kind\":\"ClasspathBatchRejected\"")
+                    .contains("/nope: no such path");
+        }
+
+        @Test
         @DisplayName("US-52: a completed removal is a success envelope, a refused one is not, "
                 + "and both are deliberately left generic")
         void classpathRemovalOutcomesGetGenericEnvelopes() {

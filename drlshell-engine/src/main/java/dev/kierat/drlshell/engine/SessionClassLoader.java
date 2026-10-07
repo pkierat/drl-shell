@@ -77,8 +77,17 @@ public final class SessionClassLoader extends URLClassLoader {
      * never handed to a {@code KieContainer}, and closed by its caller.
      */
     public URLClassLoader withCandidate(Path candidate) {
+        return withCandidates(List.of(candidate));
+    }
+
+    /**
+     * As {@link #withCandidate}, for several entries probed together - what makes a batch one
+     * question with one answer. The candidates follow this loader's own entries in the order
+     * given, which is the order {@link #append} would give them.
+     */
+    public URLClassLoader withCandidates(List<Path> candidates) {
         List<Path> combined = new ArrayList<>(entries);
-        combined.add(candidate.toAbsolutePath().normalize());
+        candidates.forEach(candidate -> combined.add(candidate.toAbsolutePath().normalize()));
         return new URLClassLoader(
                 combined.stream().map(SessionClassLoader::toUrl).toArray(URL[]::new), getParent());
     }

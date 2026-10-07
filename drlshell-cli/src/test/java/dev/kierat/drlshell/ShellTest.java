@@ -5533,4 +5533,85 @@ class ShellTest {
                     .satisfies(row -> assertThat(row.handleId()).isEqualTo(1));
         }
     }
+
+    @Nested
+    @DisplayName("a batch of classpath entries")
+    class ClasspathBatch {
+
+        private static final String RIVAL_PERSON = """
+                package shell;
+                public class Person {
+                    private int unrelated;
+                    public int getUnrelated() { return unrelated; }
+                    public void setUnrelated(int unrelated) { this.unrelated = unrelated; }
+                }
+                """;
+
+        @Test
+        @DisplayName("is reported as one outcome carrying every entry, in the order given")
+        void isOneOutcome(@TempDir Path dir) throws IOException {
+            Path first = Files.createDirectory(dir.resolve("first"));
+            Path second = Files.createDirectory(dir.resolve("second"));
+
+            Outcome outcome = shell.addClasspathEntries(List.of(first, second));
+
+            assertThat(outcome).isInstanceOfSatisfying(Outcome.ClasspathBatchExtended.class,
+                    extended -> assertThat(extended.resolvedPaths())
+                            .containsExactly(first.toString(), second.toString()));
+            assertThat(shell.classpathEntries()).containsExactly(first.toString(), second.toString());
+        }
+
+        @Test
+        @DisplayName("with one entry that does not exist appends nothing, and names that entry")
+        void aMissingEntryAppendsNothing(@TempDir Path dir) throws IOException {
+            Path valid = Files.createDirectory(dir.resolve("valid"));
+            Path missing = dir.resolve("missing");
+
+            Outcome outcome = shell.addClasspathEntries(List.of(valid, missing));
+
+            assertThat(shell.classpathEntries()).as("the valid entry was not appended").isEmpty();
+            assertThat(outcome).isEqualTo(new Outcome.ClasspathBatchRejected(
+                    List.of(new Outcome.EntryRefusal(missing.toString(), "no such path")), List.of()));
+        }
+
+        @Test
+        @DisplayName("names every refused entry with its own reason, a repeat counting as already present")
+        void everyRefusalIsNamed(@TempDir Path dir) throws IOException {
+            Path onSession = Files.createDirectory(dir.resolve("on-session"));
+            Path repeated = Files.createDirectory(dir.resolve("repeated"));
+            Path missing = dir.resolve("missing");
+            shell.execute("/classpath add " + onSession);
+
+            Outcome outcome = shell.addClasspathEntries(List.of(onSession, repeated, missing, repeated));
+
+            assertThat(outcome).isEqualTo(new Outcome.ClasspathBatchRejected(List.of(
+                    new Outcome.EntryRefusal(onSession.toString(), "already on the session classpath"),
+                    new Outcome.EntryRefusal(missing.toString(), "no such path"),
+                    new Outcome.EntryRefusal(repeated.toString(), "already on the session classpath")),
+                    List.of()));
+            assertThat(shell.classpathEntries()).containsExactly(onSession.toString());
+        }
+
+        @Test
+        @DisplayName("that breaks an existing definition leaves the classpath unchanged and names the snippet")
+        void aBreakingBatchChangesNothing(@TempDir Path dir) throws IOException {
+            Path harmless = Files.createDirectory(dir.resolve("harmless"));
+            Path rival = dev.kierat.drlshell.fixtures.CompiledClasses.intoDirectory(
+                    dir, "shell.Person", RIVAL_PERSON);
+            shell.execute("declare Person name : String end");
+            shell.execute("/insert Person(name = \"Ann\")");
+
+            Outcome outcome = shell.addClasspathEntries(List.of(harmless, rival));
+
+            assertThat(shell.classpathEntries()).as("not even the harmless entry").isEmpty();
+            assertThat(outcome).isInstanceOfSatisfying(Outcome.ClasspathBatchRejected.class, rejected -> {
+                assertThat(rejected.refusals()).isEmpty();
+                assertThat(rejected.broken()).singleElement()
+                        .satisfies(broken -> assertThat(broken.name()).isEqualTo("Person"));
+            });
+            assertThat(shell.allFactRows()).as("working memory is intact").hasSize(1);
+            assertThat(shell.execute("declare Other x : int end").orElseThrow())
+                    .as("and the next snippet still builds").isInstanceOf(Outcome.Defined.class);
+        }
+    }
 }

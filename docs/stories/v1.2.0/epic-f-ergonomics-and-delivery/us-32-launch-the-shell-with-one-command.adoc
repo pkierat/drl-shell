@@ -52,6 +52,16 @@ because the entry went on first, and that is measured both ways. A failing step 
 a missing or broken file — reports and exits before any driver starts: no prompt and no script over
 a half-loaded session.
 
+=== Amended 2026-10-07 (1.2.0)
+
+`US-71` is why. Several `--classpath` entries are now added as one batch and reported once, all
+or nothing: one candidate build over every entry, one confirmation naming how many were added, and
+a refusal of any entry refuses them all and appends none. The reason is the report, not the time -
+a project's classpath can run to hundreds of entries, and hundreds of "Added" lines before the
+prompt are noise. Exactly one `--classpath` entry is unchanged, in what it prints and in how it
+fails. `--drl` may also be repeated; each file is opened in the order given, stopping at the first
+that fails, and one `--drl` is unchanged.
+
 === An invariant that had to survive this story's own refactor
 
 A missing `-f` script file is reported before any shell is constructed. Building the shell earlier,

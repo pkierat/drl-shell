@@ -188,6 +188,11 @@ public final class TextRenderer {
             // An error, never suppressed by --quiet.
             case Outcome.ImportRebindingRefused refused -> Optional.of(asError(importRebindingRefused(refused), options));
             case Outcome.ClasspathExtended extended -> confirmation(options, classpathExtended(extended));
+            // One confirmation for the whole batch, suppressible exactly as a single entry's is.
+            case Outcome.ClasspathBatchExtended extended -> confirmation(options, classpathBatchExtended(extended));
+            // An error, never suppressed - ClasspathRejected's own treatment, for the same reason.
+            case Outcome.ClasspathBatchRejected rejected ->
+                    Optional.of(asError(classpathBatchRejected(rejected), options));
             // The command's entire answer, not a confirmation of a mutation visible some
             // other way - FactsListed's and SnippetsListed's own treatment.
             case Outcome.ClasspathListed listed -> Optional.of(classpathListed(listed));
@@ -872,9 +877,18 @@ public final class TextRenderer {
      */
     private static String classpathExtended(Outcome.ClasspathExtended extended) {
         return "Added: " + extended.resolvedPath() + "\n"
-                + "Rebuilt rule base: " + extended.ruleCount() + " rule(s), "
-                + extended.queryCount() + " query(-ies). "
-                + extended.factCount() + " fact(s) preserved.";
+                + rebuiltRuleBase(extended.ruleCount(), extended.queryCount(), extended.factCount());
+    }
+
+    /** {@code --classpath} with several entries: how many, then the rebuild line a single add prints. */
+    private static String classpathBatchExtended(Outcome.ClasspathBatchExtended extended) {
+        return "Added " + extended.resolvedPaths().size() + " classpath entries.\n"
+                + rebuiltRuleBase(extended.ruleCount(), extended.queryCount(), extended.factCount());
+    }
+
+    private static String rebuiltRuleBase(int ruleCount, int queryCount, long factCount) {
+        return "Rebuilt rule base: " + ruleCount + " rule(s), " + queryCount + " query(-ies). "
+                + factCount + " fact(s) preserved.";
     }
 
     /**
@@ -962,6 +976,31 @@ public final class TextRenderer {
             return message;
         }
         return message + " Live: " + String.join(", ", unknown.live());
+    }
+
+    /**
+     * A refused batch: each refused entry on its own line with its own reason, or - when every
+     * entry was usable and the whole candidate classpath broke something - the broken snippets,
+     * laid out exactly as {@link #classpathRejected} lays them out.
+     */
+    private static String classpathBatchRejected(Outcome.ClasspathBatchRejected rejected) {
+        StringBuilder text = new StringBuilder();
+        if (!rejected.refusals().isEmpty()) {
+            text.append("Cannot add these classpath entries; none was added:");
+            for (Outcome.EntryRefusal refusal : rejected.refusals()) {
+                text.append("\n  ").append(refusal.path()).append(": ").append(refusal.reason());
+            }
+            return text.toString();
+        }
+        text.append("Cannot add these classpath entries: they stop definitions in this session from compiling");
+        for (Outcome.BrokenSnippet broken : rejected.broken()) {
+            text.append("\n  ").append(snippetLabel(broken));
+            for (String reason : broken.reasons()) {
+                reason.lines().forEach(line -> text.append("\n    ").append(line));
+            }
+        }
+        text.append("\nThe session classpath is unchanged. /reset, then add these entries again, to take them anyway.");
+        return text.toString();
     }
 
     /**

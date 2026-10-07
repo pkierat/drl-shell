@@ -87,10 +87,10 @@ Scenario: No terminal and nothing to read
 [source,text]
 ----
 $ mvn -q compile drlshell:run
-DRLShell 1.2.0  |  Drools 10.2.0  |  Java 21.0.12
-Type /help for a list of commands, /exit to quit.
 Added 41 classpath entries.
-
+Rebuilt rule base: 0 rule(s), 0 query(-ies). 0 fact(s) preserved.
+DRLShell 1.1.0  |  Drools 10.2.0  |  Java 21
+Type /help for a list of commands, /exit to quit.
 drl> import com.acme.Order
 ----
 

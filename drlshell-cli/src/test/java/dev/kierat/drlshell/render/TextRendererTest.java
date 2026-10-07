@@ -1736,6 +1736,72 @@ class TextRendererTest {
     }
 
     @Nested
+    @DisplayName("ClasspathBatchExtended")
+    class ClasspathBatchExtendedRendering {
+
+        @Test
+        @DisplayName("one confirmation naming how many entries, then the rebuild line a single add prints")
+        void namesTheCountThenTheRebuild() {
+            String rendered = TextRenderer.render(
+                    new Outcome.ClasspathBatchExtended(List.of("/a", "/b", "/c"), 3, 1, 4), PLAIN).orElseThrow();
+
+            assertThat(rendered.lines()).containsExactly(
+                    "Added 3 classpath entries.",
+                    "Rebuilt rule base: 3 rule(s), 1 query(-ies). 4 fact(s) preserved.");
+        }
+
+        @Test
+        @DisplayName("suppressed by --quiet - it confirms a mutation")
+        void suppressedByQuiet() {
+            TextRenderer.Options quiet = new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH);
+
+            assertThat(TextRenderer.render(
+                    new Outcome.ClasspathBatchExtended(List.of("/a", "/b"), 0, 0, 0), quiet)).isEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("ClasspathBatchRejected")
+    class ClasspathBatchRejectedRendering {
+
+        @Test
+        @DisplayName("every refused entry is named with its own reason, and the batch says nothing was added")
+        void namesEveryRefusedEntry() {
+            String rendered = TextRenderer.render(new Outcome.ClasspathBatchRejected(List.of(
+                    new Outcome.EntryRefusal("/nope", "no such path"),
+                    new Outcome.EntryRefusal("/dup", "already on the session classpath")), List.of()),
+                    PLAIN).orElseThrow();
+
+            assertThat(rendered.lines()).containsExactly(
+                    "Error: Cannot add these classpath entries; none was added:",
+                    "  /nope: no such path",
+                    "  /dup: already on the session classpath");
+        }
+
+        @Test
+        @DisplayName("a batch that breaks definitions names each snippet with every reason, and the escape hatch")
+        void namesBrokenSnippets() {
+            String rendered = TextRenderer.render(new Outcome.ClasspathBatchRejected(List.of(),
+                    List.of(new Outcome.BrokenSnippet(1, "Person", List.of("does not include field u")))),
+                    PLAIN).orElseThrow();
+
+            assertThat(rendered).contains("Cannot add these classpath entries")
+                    .contains("snippet 1 (Person)")
+                    .contains("does not include field u")
+                    .contains("The session classpath is unchanged. /reset, then add these entries again");
+        }
+
+        @Test
+        @DisplayName("never suppressed by --quiet - an error")
+        void neverSuppressedByQuiet() {
+            TextRenderer.Options quiet = new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH);
+
+            assertThat(TextRenderer.render(new Outcome.ClasspathBatchRejected(
+                    List.of(new Outcome.EntryRefusal("/nope", "no such path")), List.of()), quiet)).isPresent();
+        }
+    }
+
+    @Nested
     @DisplayName("ClasspathRejected")
     class ClasspathRejectedRendering {
 

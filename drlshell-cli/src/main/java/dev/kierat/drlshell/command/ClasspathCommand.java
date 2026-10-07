@@ -61,7 +61,7 @@ import dev.kierat.drlshell.engine.RuleBaseInspector;
  * proved against every current resource in a candidate rule base first, and a refusal touches
  * nothing. {@code --force} authorises losing facts; it never authorises breaking a definition.
  */
-final class ClasspathCommand implements ShellCommand {
+public final class ClasspathCommand implements ShellCommand {
 
     // A Supplier, never the RuleBase itself - a rule base captured at construction is the one
     // /reset would have thrown away.
@@ -203,6 +203,52 @@ final class ClasspathCommand implements ShellCommand {
         }
         return new Outcome.ClasspathRemoved(entry.toString(), retracted, lostGlobals,
                 inspector.rules().size(), inspector.counts().queries());
+    }
+
+    /**
+     * Adds several entries as one batch, for startup's {@code --classpath}: every entry
+     * validated first, one probe over the whole candidate, then every entry appended - or
+     * nothing at all. Reached only from startup composition, never from a typed line, so
+     * {@code /classpath add} keeps taking exactly one path.
+     *
+     * <p>Each refused entry is named with the reason {@link #add} would give it; a path
+     * repeated within the batch counts as already present, since appending it twice would do
+     * nothing the first did not. A rejected probe is not bisected to find the guilty entry: the
+     * session is empty at startup, so there is nothing for an entry to break, and the caller
+     * ends the process on any refusal.
+     */
+    public Outcome addAll(List<Path> requested) {
+        List<Path> entries = new ArrayList<>();
+        List<Outcome.EntryRefusal> refusals = new ArrayList<>();
+        for (Path raw : requested) {
+            Path entry = raw.toAbsolutePath().normalize();
+            if (!Files.exists(entry)) {
+                refusals.add(new Outcome.EntryRefusal(entry.toString(), "no such path"));
+            } else if (ruleBase().classLoader().contains(entry) || entries.contains(entry)) {
+                refusals.add(new Outcome.EntryRefusal(entry.toString(), "already on the session classpath"));
+            } else {
+                entries.add(entry);
+            }
+        }
+        if (!refusals.isEmpty()) {
+            return new Outcome.ClasspathBatchRejected(refusals, List.of());
+        }
+
+        // The same discipline as add: nothing below touches the live classloader unless the
+        // candidate build came back clean, only here the candidate carries every entry.
+        try (URLClassLoader candidate = ruleBase().classLoader().withCandidates(entries)) {
+            RuleBase.BuildResult probe = ruleBase().probeWith(candidate);
+            if (probe instanceof RuleBase.BuildResult.Rejected(var failures)) {
+                return new Outcome.ClasspathBatchRejected(List.of(), brokenSnippets(failures));
+            }
+        } catch (IOException e) {
+            return new Outcome.ClasspathBatchRejected(List.of(new Outcome.EntryRefusal(
+                    "the classpath entries", "could not be examined: " + e.getMessage())), List.of());
+        }
+
+        entries.forEach(ruleBase().classLoader()::append);
+        return new Outcome.ClasspathBatchExtended(entries.stream().map(Path::toString).toList(),
+                inspector.rules().size(), inspector.counts().queries(), ruleBase().session().getFactCount());
     }
 
     private Outcome add(String rawPath) {

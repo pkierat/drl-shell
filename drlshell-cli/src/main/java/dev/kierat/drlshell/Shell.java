@@ -17,6 +17,7 @@ import java.util.regex.Pattern;
 
 import org.jspecify.annotations.Nullable;
 
+import dev.kierat.drlshell.command.ClasspathCommand;
 import dev.kierat.drlshell.command.CommandAvailability;
 import dev.kierat.drlshell.command.CommandRegistry;
 import dev.kierat.drlshell.command.ShellCommand;
@@ -662,6 +663,18 @@ public final class Shell implements AutoCloseable {
         snippetStore.reset();
         factHandleRegistry.reset();
         return new Outcome.SessionReset(dropped);
+    }
+
+    /**
+     * Adds several classpath entries as one batch - one candidate build, one outcome, all or
+     * nothing - for startup composition, where {@code --classpath} can carry many. Not reachable
+     * by typing: {@code /classpath add} takes one path and keeps its own single-entry path.
+     * Reaches {@code ClasspathCommand} directly rather than through {@link #execute} because a
+     * line of text has no spelling for several paths (a path may itself contain a space or a
+     * colon), and the one caller is startup, which holds this shell and no typed line.
+     */
+    public Outcome addClasspathEntries(List<Path> entries) {
+        return ((ClasspathCommand) commandRegistry.find("classpath").orElseThrow()).addAll(entries);
     }
 
     /**

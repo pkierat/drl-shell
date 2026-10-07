@@ -1020,6 +1020,40 @@ public sealed interface Outcome {
             implements Outcome {}
 
     /**
+     * Several classpath entries accepted as one batch, which is how {@code --classpath} adds
+     * more than one. One outcome rather than one per entry, so the author reads one report of
+     * what the whole classpath became. The counts are read after the appends, exactly as
+     * {@link ClasspathExtended}'s are.
+     */
+    record ClasspathBatchExtended(List<String> resolvedPaths, int ruleCount, int queryCount, long factCount)
+            implements Outcome {
+        public ClasspathBatchExtended {
+            resolvedPaths = List.copyOf(resolvedPaths);
+        }
+    }
+
+    /**
+     * A batch of classpath entries refused, and nothing appended - the batch is all or nothing.
+     * Either {@code refusals} is non-empty, one per entry that could not be used and each
+     * with its own reason, or it is empty and {@code broken} names the definitions the whole
+     * candidate classpath would stop compiling. Not bisected: which entry of a batch is the
+     * guilty one is not something a probe over the whole candidate can say.
+     */
+    record ClasspathBatchRejected(List<EntryRefusal> refusals, List<BrokenSnippet> broken)
+            implements Outcome {
+        public ClasspathBatchRejected {
+            refusals = List.copyOf(refusals);
+            broken = List.copyOf(broken);
+        }
+        @Override public boolean isFailure() {
+            return true;
+        }
+    }
+
+    /** One entry of a rejected batch and why it could not be used. */
+    record EntryRefusal(String path, String reason) {}
+
+    /**
      * {@code /classpath remove <path> [--force]}: the entry is gone and the rule base was
      * rebuilt on the narrower classpath (US-52). Carries what the rebuild cost, because a
      * removal is a generation replacement rather than a subtraction: {@code retracted} is every

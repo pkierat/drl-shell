@@ -254,6 +254,47 @@ class ShadedJarIT {
     }
 
     @Test
+    @DisplayName("several --classpath entries are added as one batch and reported once, not "
+            + "once per entry")
+    void severalClasspathEntriesAreReportedOnce() throws Exception {
+        Path first = CompiledClasses.intoDirectory(tempDir, "com.acme.pricing.Order", ORDER_SOURCE);
+        Path second = Files.createDirectory(tempDir.resolve("second"));
+
+        SplitResult result = launchSplit("", "--classpath", first + ":" + second);
+
+        assertThat(result.exitCode()).isZero();
+        assertThat(result.stdout().lines().toList()).containsExactly(
+                "Added 2 classpath entries.",
+                "Rebuilt rule base: 0 rule(s), 0 query(-ies). 0 fact(s) preserved.");
+    }
+
+    @Test
+    @DisplayName("a batch with one missing entry appends nothing - the valid entry beside it "
+            + "is neither added nor reported as added")
+    void aBatchWithAMissingEntryAppendsNothing() throws Exception {
+        Path valid = CompiledClasses.intoDirectory(tempDir, "com.acme.pricing.Order", ORDER_SOURCE);
+        Path missing = tempDir.resolve("no-such-dir");
+
+        SplitResult result = launchSplit("", "--classpath", valid + ":" + missing);
+
+        assertThat(result.exitCode()).isEqualTo(1);
+        assertThat(result.stdout()).as("nothing was added").doesNotContain("Added");
+        assertThat(result.stderr()).contains(missing + ": no such path").doesNotContain(valid.toString());
+    }
+
+    @Test
+    @DisplayName("a single --classpath entry prints exactly what it always has")
+    void aSingleClasspathEntryIsUnchanged() throws Exception {
+        Path entry = CompiledClasses.intoDirectory(tempDir, "com.acme.pricing.Order", ORDER_SOURCE);
+
+        SplitResult result = launchSplit("", "--classpath", entry.toString());
+
+        assertThat(result.stdout().lines().toList()).containsExactly(
+                "Added: " + entry,
+                "Rebuilt rule base: 0 rule(s), 0 query(-ies). 0 fact(s) preserved.");
+    }
+
+    @Test
     @DisplayName("a --classpath entry that does not exist fails cleanly, before any "
             + "driver runs")
     void aBadClasspathEntryFailsCleanly() throws Exception {
