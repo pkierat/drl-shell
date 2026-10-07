@@ -62,6 +62,18 @@ Scenario: The project has not been compiled
   Then the goal fails before any shell starts
   And the message names the missing directory and the command that would create it
 
+Scenario: The test scope asks for compiled tests
+  Given a project with test sources and no test output directory
+  When I run "mvn compile drlshell:run -Ddrlshell.scope=test"
+  Then the goal fails before any shell starts
+  And the message names the missing directory and "mvn test-compile"
+
+Scenario: A directory the project never produces is left out, and said to be
+  Given a project with no test sources at all
+  When I run the goal with "-Ddrlshell.scope=test"
+  Then the shell starts without the test output directory on its classpath
+  And the goal names the entry it left out and that it does not exist
+
 Scenario: No terminal
   Given Maven's own standard input is not a terminal
   When I run the goal with a script on standard input
@@ -133,7 +145,11 @@ maps onto the shell's own `--drl`, which becomes repeatable for it.
 
 * *The classpath is the project's, exactly.* Maven's own resolved runtime (or test) elements, in
   Maven's order, output directory first. No entry is filtered, reordered or deduplicated by the
-  plugin; a transformation here is a second description of the project's classpath.
+  plugin; a transformation here is a second description of the project's classpath. The one
+  exception is an entry that is not on disk: Maven lists a project's output directories whether
+  or not anything was ever written to them, and the shell refuses a path that does not exist. So
+  a missing entry is either a build that was not run - refused, naming the command - or a
+  directory this project never produces, which is left out and named (`P-8`).
 * *Nothing is added to the shaded jar, and `drlshell` started by hand is unchanged* except
   for the two things this story names: several `--classpath` entries report once, and `--drl`
   may be repeated.

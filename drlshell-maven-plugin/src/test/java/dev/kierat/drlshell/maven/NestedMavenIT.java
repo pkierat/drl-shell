@@ -2,9 +2,12 @@ package dev.kierat.drlshell.maven;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -67,6 +70,68 @@ class NestedMavenIT {
         assertThat(result.exitCode()).as(result.output()).isNotZero();
         assertThat(result.output()).contains("OrderFixtures").contains("BUILD FAILURE")
                 .containsPattern("shell exited with status [1-9]");
+    }
+
+    @Test
+    @DisplayName("the test scope sees the test sources once they are compiled")
+    void theTestScopeSeesTestSources() {
+        String script = """
+                import com.acme.OrderFixtures;
+                /classpath
+                """;
+
+        NestedMaven.Result result = NestedMaven.fixtureIn(projectDir)
+                .run(script, "test-compile", NestedMaven.RUN_GOAL, "-Ddrlshell.scope=test");
+
+        assertThat(result.exitCode()).as(result.output()).isZero();
+        assertThat(result.output()).contains(projectDir.resolve("target/test-classes").toString())
+                .contains("BUILD SUCCESS");
+    }
+
+    @Test
+    @DisplayName("an uncompiled project is refused before any shell starts, naming the directory and the command")
+    void anUncompiledProjectIsRefusedBeforeTheShellStarts() {
+        NestedMaven.Result result = NestedMaven.fixtureIn(projectDir).run("/classpath\n", NestedMaven.RUN_GOAL);
+
+        assertThat(result.exitCode()).as(result.output()).isNotZero();
+        assertThat(result.output()).contains("BUILD FAILURE")
+                .contains(projectDir.resolve("target/classes").toString())
+                .contains("mvn compile drlshell:run");
+        // The notice is printed by the goal immediately before it starts the shell; the shell's own
+        // refusal of a missing path would be a second sign. Neither may appear.
+        assertThat(result.output()).doesNotContain("No terminal was found").doesNotContain("no such path");
+    }
+
+    @Test
+    @DisplayName("the test scope with uncompiled tests is refused, naming the directory and the command")
+    void uncompiledTestsAreRefusedInTheTestScope() {
+        NestedMaven.Result result = NestedMaven.fixtureIn(projectDir)
+                .run("/classpath\n", "compile", NestedMaven.RUN_GOAL, "-Ddrlshell.scope=test");
+
+        assertThat(result.exitCode()).as(result.output()).isNotZero();
+        assertThat(result.output()).contains("BUILD FAILURE")
+                .contains(projectDir.resolve("target/test-classes").toString())
+                .contains("mvn test-compile drlshell:run -Ddrlshell.scope=test");
+        assertThat(result.output()).doesNotContain("No terminal was found").doesNotContain("no such path");
+    }
+
+    @Test
+    @DisplayName("a test directory the project never produces is left out, and said to be")
+    void aDirectoryTheProjectNeverProducesIsLeftOut() throws Exception {
+        NestedMaven fixture = NestedMaven.fixtureIn(projectDir);
+        try (Stream<Path> files = Files.walk(projectDir.resolve("src/test"))) {
+            files.sorted(Comparator.reverseOrder()).forEach(p -> p.toFile().delete());
+        }
+
+        NestedMaven.Result result = fixture
+                .run("/classpath\n", "compile", NestedMaven.RUN_GOAL, "-Ddrlshell.scope=test");
+
+        String missing = projectDir.resolve("target/test-classes").toString();
+        assertThat(result.exitCode()).as(result.output()).isZero();
+        assertThat(result.output()).contains("BUILD SUCCESS").containsPattern("(?m)INFO.*" + Pattern.quote(missing)
+                + ".*does not exist.*left out");
+        // Named exactly once: in the log line, and not in the shell's own /classpath listing.
+        assertThat(result.output().split(Pattern.quote(missing), -1)).hasSize(2);
     }
 
     @Test

@@ -2,7 +2,10 @@ package dev.kierat.drlshell.maven;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
+import java.util.stream.Stream;
 import org.apache.maven.artifact.Artifact;
 import org.apache.maven.artifact.DependencyResolutionRequiredException;
 import org.apache.maven.plugin.AbstractMojo;
@@ -21,7 +24,9 @@ import org.apache.maven.project.MavenProject;
  * <p>Test-scope resolution is requested whatever {@code scope} says: Maven resolves a project's
  * dependencies once, before the goal runs, and a goal that asked only for runtime would leave
  * {@code scope=test} with an incomplete test classpath. The goal never builds the project, so it
- * does not bind to a lifecycle phase and forks no lifecycle.
+ * does not bind to a lifecycle phase and forks no lifecycle: a project that has sources but has
+ * not been compiled is refused, naming the command that compiles it, and an output directory the
+ * project has no sources to produce is left out of the classpath with a note saying so.
  */
 @Mojo(name = "run", requiresDependencyResolution = ResolutionScope.TEST)
 public class RunMojo extends AbstractMojo {
@@ -51,6 +56,16 @@ public class RunMojo extends AbstractMojo {
         } catch (DependencyResolutionRequiredException e) {
             throw new MojoExecutionException("The project's classpath could not be resolved", e);
         }
+        ClasspathCheck.Outcome checked = ClasspathCheck.check(scope, classpath,
+                project.getBuild().getOutputDirectory(), project.getBuild().getTestOutputDirectory(),
+                hasFiles(project.getCompileSourceRoots()), hasFiles(project.getTestCompileSourceRoots()),
+                path -> Files.exists(Path.of(path)));
+        if (checked.refusal() != null) {
+            throw new MojoFailureException(checked.refusal());
+        }
+        checked.leftOut().forEach(entry ->
+                getLog().info(entry + " does not exist, so it was left out of the classpath"));
+        classpath = checked.entries();
         getLog().debug("Resolved " + classpath.size() + " classpath entries for scope " + scope);
         classpath.forEach(entry -> getLog().debug("  " + entry));
 
@@ -67,6 +82,23 @@ public class RunMojo extends AbstractMojo {
         if (status != 0) {
             throw new MojoFailureException("The shell exited with status " + status);
         }
+    }
+
+    /** Whether any of the source roots exists and holds a file: an empty tree is not a project's sources. */
+    private static boolean hasFiles(List<String> sourceRoots) throws MojoExecutionException {
+        for (String root : sourceRoots) {
+            Path path = Path.of(root);
+            if (Files.isDirectory(path)) {
+                try (Stream<Path> files = Files.walk(path)) {
+                    if (files.anyMatch(Files::isRegularFile)) {
+                        return true;
+                    }
+                } catch (IOException e) {
+                    throw new MojoExecutionException("The source directory " + root + " could not be read", e);
+                }
+            }
+        }
+        return false;
     }
 
     private File shellJar() throws MojoExecutionException {
