@@ -8,8 +8,8 @@ authority, not this file.
 | Document | Authority |
 | --- | --- |
 | [`docs/constitution.adoc`](docs/constitution.adoc) | **How** work is done. 17 binding principles, a compliance checklist, and the amendment procedure. |
-| [`docs/stories/index.adoc`](docs/stories/index.adoc) | **What** the shell does. Stories `US-01`–`US-55` with Gherkin acceptance criteria, plus open technical questions in Appendix C. |
-| [`docs/solution-design.adoc`](docs/solution-design.adoc) | **How** it is built. Components, decisions `D-1`–`D-24`, and — most importantly — the constraints `C-1`–`C-26` that the Drools engine imposes and that were established by running it. |
+| [`docs/stories/index.adoc`](docs/stories/index.adoc) | **What** the shell does. Stories `US-01`–`US-55` and `US-71` with Gherkin acceptance criteria (`US-56`–`US-70` live on the unmerged branch `t-6-dropped-us-56-accepted`), plus open technical questions in Appendix C. |
+| [`docs/solution-design.adoc`](docs/solution-design.adoc) | **How** it is built. Components, decisions `D-1`–`D-27` and `D-34` (`D-28`–`D-33` are on that same branch), and — most importantly — the constraints `C-1`–`C-26` that the Drools engine imposes and that were established by running it. |
 
 The constitution binds human and AI authors equally. Reporting a change as done asserts
 that its compliance checklist (Part II) is satisfied.
@@ -111,7 +111,7 @@ is what made this a decision.
 **M16** turned that acceptance into the module layout Epic G obliges: an `Engine` SPI
 (`dev.kierat.drlshell.spi`, per `docs/tasks/M16/spi-extraction.adoc`) extracted
 first, inside the single module that existed through `1.1.0`, then split into the five-module
-reactor
+reactor (six, since M27 — below)
 `docs/solution-design.adoc` now records as `D-25` — `drlshell-spi`, `drlshell-engine`,
 `drlshell-cli`, `drlshell-dist`, under a reactor parent. `D-25` is the authority for the
 layout and, importantly, for the one place it departs from what the epic document originally
@@ -160,6 +160,20 @@ plan's own account of how a qualified id would be *parsed* disagrees with `D-7` 
 `Shell.execute` sees the address"), and this is the one task the plan itself names as a
 `P-6`-shaped hazard; until it lands, every `$N`/snippet id anywhere in this shell is unqualified,
 exactly as `1.1.0` rendered and parsed it.
+
+
+**M27** turned `US-71` into a sixth reactor module, `drlshell-maven-plugin`, whose one goal
+(`mvn compile drlshell:run`) forks the shaded jar on a Maven project's own classpath;
+`solution-design.adoc`'s own `D-34` is the authority for what shipped, and `docs/tasks/M27/` may be
+deleted now that its lasting content is folded there and into `US-71`'s own implementation notes.
+Two small changes to the shell itself came with it — `--drl` is repeatable and several `--classpath`
+entries are added as one batch, reported once (`US-32`, amended) — and one `1.1.0` defect was
+repaired on the way: `/insert` of a classpath class failed until some type was declared
+(`RuleBase.declaredTypeClassLoader`; `US-16`, amended). The numbers `US-71` and `D-34` skip
+`US-56`–`US-70` and `D-28`–`D-33` because those are taken on the unmerged branch
+`t-6-dropped-us-56-accepted`. Not done, and recorded as open in `D-34`: recognising `mvnd` (the goal
+hangs under it), any IDE's Maven runner, a project built on the executable model, and
+`/insert`'s assignment notation for project classes.
 
 
 ## Before touching the input layer
@@ -373,6 +387,53 @@ them, or before adding a command that touches `Engine` or local content:
   doomed alias never spends a real attach attempt — validating only after a successful attach
   would mean a refused alias leaves a connection open with nothing addressing it.
 
+## Before touching the Maven plugin
+
+`drlshell-maven-plugin`, M27's own module. Its design is in `D-34`; these are the rules that
+cost a measurement each to find:
+
+* **The plugin never compiles against the shell, and its `drlshell-dist` dependency must keep
+  its `*:*` exclusion.** It carries the jar's bytes and starts it. Dist's pom still declares all of
+  Drools (`createDependencyReducedPom` is `false`), so dropping the exclusion puts Drools, JLine and
+  SLF4J in Maven's plugin realm — and the goal still works, which is why nothing fails. Never add
+  a dependency on `drlshell-cli`, `-engine` or `-spi`.
+* **The fork is the design: never run the shell in Maven's JVM,** not "just when there is no
+  terminal" either. Maven carries its own JLine and SLF4J, the shell's entry point ends in
+  `System.exit`, and Ctrl-C reaches Maven first.
+* **The `INT` handler (`sun.misc.Signal`, `InterruptIgnoring`) and the shutdown hook are both
+  load-bearing, and both are undone in the one `finally` in `RunMojo.runAndWait`.** Without the
+  handler, Maven exits on the first Ctrl-C and orphans the shell; without the hook, a killed Maven
+  does the same. Each leaves the terminal raw. Moving either out of that `finally` leaks a
+  process-wide handler.
+* **The interrupt scenario has no automated test, and no test can reach it.** After any change to
+  the fork, re-measure it by hand through a pseudo-terminal (Ctrl-C at the prompt, Ctrl-C during a
+  runaway fire, then `/exit`, checking Maven survives the first two and the terminal is `icanon
+  echo` afterwards) and record the result in `US-71`'s notes. A green build says nothing about it.
+* **NEVER run the goal under `mvnd` when testing: it hangs.** The shell inherits the daemon's
+  standard input, not the client's. Use plain `mvn`, with standard input from `/dev/null` or a
+  file and a timeout.
+* **The ITs must never `mvn install`.** `NestedMaven` stages the packaged plugin in an isolated
+  repository under `target/` and chains the real one behind it with `maven.repo.local.tail`; that
+  is the mechanism, and an install would write into `~/.m2`, which a test must never do. The
+  `-am` rule applies here more than anywhere: this module depends on dist, which depends on
+  everything.
+* **The shutdown-hook IT holds standard input open through a FIFO** (`mkfifo`, POSIX only), because
+  a plain pipe closes when the launcher exits and a shell that sees end of input leaves by itself —
+  a false green. Do not "simplify" it to `ProcessBuilder`'s default input.
+* **The goal's classpath is the project's, exactly, in Maven's order.** The one exception is an
+  entry that is not on disk: refused when the project has sources for it and has not been built,
+  otherwise left out and named (`ClasspathCheck`). Do not filter, reorder or deduplicate anywhere
+  else, and do not pass `--quiet` to shorten the report — it silences the whole session.
+* **The batch add is startup-only and bypasses `Shell.execute`.** `Shell.addClasspathEntries` →
+  `ClasspathCommand.addAll` is not reachable by typing and is not recorded in history, while a
+  single startup `--classpath` entry still goes through the router and is. Giving it a typed
+  spelling is a change to the command surface and needs a story (`P-1`).
+* **Maven injects an empty element of a list parameter as `null`.** `LoadFiles` filters it before
+  anything reads it; so must any new list parameter.
+* **The shell's Drools version reaches the plugin as a filtered resource, never from the jar's
+  manifest** (a shaded jar's manifest reports the shell's own version), and filtering stays
+  confined to `shell-drools.properties` so no other resource has a `${...}` rewritten.
+
 ## Before touching the rule-base layer
 
 Read constraints `C-1`–`C-26` in the design document first. Each was found by experiment,
@@ -526,7 +587,8 @@ revisiting — do not adjust the assertion to make it pass.
 ## Build
 
 ```bash
-mvn verify                          # unit tests, package, acceptance + shaded-jar tests
+mvn verify                          # unit tests, package, acceptance + shaded-jar tests,
+                                    # and the Maven plugin's ITs (a real nested mvn)
 mvn test                            # unit tests only
 mvn -Pexecutable-model verify       # swap in the executable-model engine
 mvn checkstyle:check                # style report; on demand, never fails, not part of verify

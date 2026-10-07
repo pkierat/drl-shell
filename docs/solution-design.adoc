@@ -6,8 +6,8 @@
 :sectnumlevels: 3
 :icons: font
 :source-highlighter: rouge
-:revnumber: 1.40
-:revdate: 2026-09-07
+:revnumber: 1.45
+:revdate: 2026-10-07
 
 [abstract]
 --
@@ -27,6 +27,16 @@ running it - see <<constraints>>. Nothing in that section is inference.
 [cols="1,1,4",options="header"]
 |===
 | Version | Date | Change
+
+| 1.45 | 2026-10-07
+| **`US-71` ships: the shell can be started from a Maven project on that project's classpath**
+  (`<<d34>>`, M27's own task plan, `docs/tasks/M27/maven-plugin.adoc`). A sixth reactor module,
+  `drlshell-maven-plugin`, with one goal, `run`, that forks the shaded jar; two changes to the
+  shell itself come with it (several `--classpath` entries added as one batch, `--drl` repeatable),
+  and one `1.1.0` defect repaired on the way (`RuleBase.declaredTypeClassLoader`). `<<d25>>`'s
+  module list is annotated in place. The version number skips `1.41`-`1.44` and the decision
+  number skips `D-28`-`D-33` for one reason: both are taken on the unmerged branch
+  `t-6-dropped-us-56-accepted`.
 
 | 1.40 | 2026-09-07
 | **`US-42`/`US-43` ship: the shell can attach to a rule engine in another process** (`<<d27>>`,
@@ -3670,6 +3680,8 @@ promising an exhaustive audit it did not perform.
 layout `docs/epic-g-engines-the-shell-does-not-own.adoc` obliged once Epic G was accepted.* A
 reactor parent (`pom.xml`) and four children:
 
+*Amended 2026-10-07 (M27, `<<d34>>`): there is a fifth child now, `drlshell-maven-plugin`, after `drlshell-dist`, so the reactor is six poms and "five modules" in this heading counts the build as `1.1.0`'s M16 left it. The table below is not extended: the new module depends on `drlshell-dist` for its jar only and never on `cli`, `engine` or `spi`, which is what keeps this decision's account of those three true.*
+
 [cols="1,3",options="header"]
 |===
 | Module | Holds
@@ -4001,6 +4013,162 @@ otherwise); what `/reset` means remotely (`X3` - assumed refused, on `/classpath
 and what distinguishes a closed attachment from a merely dropped connection (`X4` - `SessionRegistry.
 close` already releases via `Shell.close()`/`Engine.close()` uniformly; nothing in this milestone
 needed the distinction). None of the four blocks `US-42`/`US-43`'s own acceptance.
+
+[#d34]
+=== D-34 The Maven plugin forks the shaded jar and never compiles against the shell
+
+*Built by M27's own plan (`docs/tasks/M27/maven-plugin.adoc`), turning `US-71` into shipped
+code.* *Why the number skips:* `D-28`-`D-33` are taken on the unmerged branch
+`t-6-dropped-us-56-accepted`, so this decision takes the first number after them, exactly as the
+plan's "Numbering" paragraph says for `US-71` and M27; the revision history above skips `1.41`-`1.44`
+for the same reason.
+
+*The module (`d-module`).* `drlshell-maven-plugin`, packaging `maven-plugin`, goal prefix
+`drlshell` (stated in the pom, so that renaming the module cannot silently rename the goal),
+one goal, `run`. It depends on Maven's own `maven-plugin-api`, `maven-core` and
+`maven-plugin-annotations` at `provided` scope, and on `drlshell-dist` *for the jar's bytes
+only*, with `<exclusion>*:*</exclusion>`. The exclusion is load-bearing and invisible: the dist
+artifact's pom still declares `drlshell-cli` and, through it, all of Drools, because its
+`createDependencyReducedPom` is `false` and the shade does not rewrite it. Without the exclusion
+that whole graph - Drools, JLine, SLF4J - lands in Maven's plugin realm, and the plugin still
+works, which is what makes it easy to miss. The module never depends on `drlshell-cli`,
+`-engine` or `-spi`: nothing in it compiles against the shell, because everything it does to the
+shell is start it. The goal finds the jar among its own resolved artifacts
+(`${plugin.artifacts}`, matched on `dev.kierat:drlshell-dist`), never by a path.
+
+*The fork (`d-fork`), and why not in-process.* The shell is started as `java -jar <dist jar>` with
+`ProcessBuilder.inheritIO()`, working directory the project's base directory, and the `java` of
+the JVM Maven itself runs on (no Toolchains). The command is a list, never one joined string, so a
+path containing a space is one argument. The goal blocks on `waitFor()` and turns a non-zero status
+into a `MojoFailureException` naming it. In-process was rejected for three reasons the story
+records: Maven's own JVM carries its own JLine and SLF4J, the shell's entry point ends in
+`System.exit`, and a Ctrl-C delivered to Maven would end the build before it reached the shell's
+own handler (`D-23`). The fork also runs the artifact that ships, which is what `P-3` asks for.
+The classpath is joined with `:`, never `File.pathSeparator`, because the shell splits
+`--classpath` on `:` on every platform: an entry containing `:` cannot be passed, and the plugin
+has not been run on Windows.
+
+*The interrupt (`d-interrupt`): a handler and a hook, both load-bearing.* A terminal delivers
+`SIGINT` to the whole foreground process group, so Maven receives every Ctrl-C the shell does.
+Measured in `T-0` through a pseudo-terminal, with the story's notes holding the table: if Maven
+does nothing about it, Maven exits 130 on the first Ctrl-C, the orphaned shell dies with a raw
+`java.io.IOError` out of JLine on its next read, and the terminal is left in raw mode. A no-op
+`INT` handler in Maven's JVM for exactly as long as the child lives fixes that: the shell answers
+`Nothing to cancel.` or halts a runaway fire as it does outside Maven, and `/exit` ends both. The
+handler is installed through `sun.misc.Signal` (`InterruptIgnoring`), an unsupported JDK API in
+`jdk.unsupported` and the only one that replaces a signal handler, and this is the one place it
+appears. If it cannot be installed the goal logs at debug and carries on, the shell then sharing
+Maven's Ctrl-C. A killed Maven is the same orphan by another route: `SIGTERM` with only the
+handler in place exits Maven 143 and leaves the same stack trace and the same raw terminal, so the
+goal also registers a shutdown hook that destroys the child. Both are undone in one `finally`
+around the wait - the handler is process-wide, so it must not outlive the wait on any path - and
+removing the hook tolerates the shutdown already being under way. The measurement was retaken
+against the real goal after it was built, with the same result in every row.
+
+*What cannot be asserted.* The interrupt has no automated test, and `P-2` is deviated from for it:
+a subprocess test cannot reach genuine terminal behaviour (`US-01`'s notes say why), so the
+evidence is the by-hand measurement. To comply, a harness would have to deliver a signal to a
+process group that has a controlling terminal; none exists here. The shutdown hook, by contrast,
+*is* tested, and the test's design is the lesson: standard input is a named pipe the test holds
+open for reading and writing, because a plain pipe from the JDK is closed the moment the launcher
+exits, and a shell that sees that end of input leaves on its own - a false green for "the shell
+died with Maven".
+
+*The goal resolves; it does not build (`d-nocompile`).* `requiresDependencyResolution = TEST` and
+no `@Execute`. Test scope is requested whatever `drlshell.scope` says, because Maven resolves
+once, before the goal runs, and a goal asking only for runtime would leave `scope=test` with an
+incomplete test classpath; `ClasspathSelection` then picks `getRuntimeClasspathElements()` or
+`getTestClasspathElements()` and changes nothing - no filter, no reorder, no deduplication, since
+the order decides which of two classes of one name the shell sees. A forked lifecycle was rejected:
+it would have to fork to `test-compile` to serve the test scope, and a broken test would then
+stand between the author and a shell they wanted for main code. Maven lists a project's output
+directories whether or not they exist, and the shell refuses a path that does not, so
+`ClasspathCheck` tells two cases apart. A directory the project has *sources for* (a regular file
+under any source root) and has not yet produced is a build that was not run: refused before any
+fork, naming the directory and the command (`mvn compile drlshell:run`, or for the test
+directory under `scope=test` `mvn test-compile drlshell:run -Ddrlshell.scope=test`). A
+directory the project has no sources for will never exist, and is left out with an `INFO` line
+naming it. That is the only departure from "the project's classpath, exactly" (`P-8`). With no
+console the goal says so before starting - the shell will read standard input as a script and exit
+when it ends - and describes what the shell will do rather than claiming what it did, since
+whether anything is waiting on standard input cannot be known without consuming it.
+
+*Several startup entries are one add (`d-batch`).* `Shell.addClasspathEntries(List<Path>)` calls
+`ClasspathCommand.addAll`, which validates every entry first (each refusal named with the reason
+`add` gives it, a path repeated within the batch counting as already present), builds one
+candidate loader (`SessionClassLoader.withCandidates`), runs one `RuleBase.probeWith` over it, and
+only then appends every entry, answering one `Outcome.ClasspathBatchExtended`; any refusal answers
+`Outcome.ClasspathBatchRejected` (`EntryRefusal` per entry, or the broken snippets) and appends
+nothing (`P-6`). A rejected probe is not bisected: at startup the session holds nothing for an
+entry to break, and startup ends the process on any refusal. `DrlShell` calls it when
+`--classpath` carries more than one entry; exactly one entry goes through `/classpath add` as it
+always did. The reason is the report, not the time (the story's notes carry the measurement):
+hundreds of "Added" lines before the banner. It is *not reachable by typing* - a line of text has
+no spelling for several paths, one of which may contain a space or a `:`. **The named cost:** it
+reaches `ClasspathCommand` directly and so bypasses `Shell.execute`, which means a batch is not
+recorded in history while a single startup entry still is, because that one goes through the
+router. `ClasspathCommand` became `public` for it. `--drl` becomes repeatable for the plugin's
+`load` (`d-load`): a list of files, each replayed through `/open` in order after the classpath,
+stopping at the first that fails; one `--drl` is unchanged. The plugin's `load` parameter is a
+comma-separated property or a configuration list, resolved against the project's base directory
+(`LoadFiles`), passed as one `--drl` each, and never inspected further: the shell's own non-zero
+exit fails the build. Maven hands an empty element of a list over as `null`, which `LoadFiles`
+filters before anything else.
+
+*The project's Drools is passed through, and a mismatch is a warning (`d-drools`).* The session
+classloader is parent-first over the shell's own loader, so an engine class always resolves to
+the shell's copy whatever the project brings. `DroolsVersionCheck` compares the project's
+`org.drools:drools-core` (else `org.kie:kie-api`) with the version the shell was built with, over
+only the artifacts that are on the classpath actually handed over - test scope is always resolved,
+so counting every resolved artifact would warn under `scope=runtime` about a Drools the shell never
+sees. The shell's version reaches the plugin as `shell-drools.properties`, a one-line resource
+filtered from `${drools.version}` at build time, with filtering confined to that one file so no
+other resource has its own `${...}` rewritten; `ShellDroolsVersion` refuses a missing, empty or
+still-unfiltered value. It is *not* read from the dist jar's manifest: in a shaded jar the single
+merged manifest reports the shell's own version for every package, the same finding that put the
+engine version in `drools.versions.properties`. Equal or absent: silence. Different: one warning
+naming both, saying the shell's is the one in effect. Nothing is filtered out. The story's notes
+carry the two measurements that stand behind passing a foreign Drools through, one a fire through
+the goal.
+
+*A `1.1.0` defect repaired on the way.* `/insert new com.acme.Order()` answered `could not resolve
+class` on a session holding classpath types and no `declare`, and worked as soon as any `declare`
+existed. `RuleBase.declaredTypeClassLoader` falls back, when no declared type exists to borrow a
+loader from, to a loader; it fell back to the shell's own application loader, which cannot see the
+session classpath, and now answers the session classloader. `/update`, `/eval` and `/global`
+assignments share it. A session started from a project is exactly the one with classpath types and
+no `declare`, so it could not be left. The classification matters: it is `1.1.0`'s, found by this
+milestone's IT, not something the plugin introduced.
+
+*The test harness (`NestedMaven`).* Every scenario that involves Maven runs a real `mvn` against a
+copy of a fixture project (`com.acme.Order`, a test-only class, a rule file), using the plugin *as
+packaged* - the jar in `target/`, never its classes (`P-3`). The packaged plugin and what it needs
+are laid out in an isolated repository under `target/` (`staged-repository`) and the nested Maven
+runs with `maven.repo.local` pointing at it and `maven.repo.local.tail` chaining the real local
+repository behind it, so the project's own artifacts are found only in the staged one, everything
+else is read from where it is already cached, and **nothing is ever installed** - no IT may run
+`mvn install`. The nested run's `MAVEN_OPTS` and `MAVEN_ARGS` are removed, standard input is always
+supplied (and closed, except in the hook test above) and every run has a hard timeout. The ITs run
+under failsafe, which the plugin's pom hands the locations by system property.
+
+*What is open.*
+
+* *`mvnd`.* The goal hangs under `mvnd` 1.0.6: the shell inherits the daemon's standard input, not
+  the client's. Measured once; whether the goal can recognise a daemon and refuse, pointing at plain
+  `mvn`, is not established and not written from a remembered property name. Documented as
+  unsupported.
+* *IDE Maven runners* are unmeasured.
+* *A project built on the executable model* (a kjar carrying generated classes) under a shell that
+  is not: unmeasured, and `d-drools`'s warning has nothing to compare it on.
+* *`/insert`'s assignment notation does not reach a project class* (`Type(field = value)` resolves
+  declared types only); a project class is inserted through an expression.
+* *The simple-name form after an `import`* (`/insert new Order()`) fails with or without a declared
+  type, since the expression evaluator never sees DRL imports.
+* *A shell whose terminal is taken away dies with an uncaught `IOError`* out of JLine's `readLine`
+  and leaves the terminal raw. The handler and the hook keep this goal from causing it; anything
+  else that orphans the shell still can.
+* *Whether the plugin is released at the shell's version* is assumed (one reactor, one version),
+  and decides nothing until release.
 
 == Design Patterns
 
@@ -4521,6 +4689,8 @@ built too, for `US-03`; the swap itself is not, and stays its own story.
 | `GlobalCommand`, `GlobalsCommand` | US-11
 | `Settings` | US-11a
 | `OpenCommand`, `ScriptRunner` | US-30
+| `RunMojo`, `ClasspathCheck`, `InterruptIgnoring`, `DroolsVersionCheck`, `LoadFiles` (`drlshell-maven-plugin`) | US-71
+| `ClasspathCommand.addAll`, `Shell.addClasspathEntries` | US-32, US-71
 |===
 
 [#recurring-shapes]

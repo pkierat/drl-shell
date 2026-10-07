@@ -73,7 +73,7 @@ form (`/insert new Order()` after `import com.acme.Order;`) is still not support
 2026-10-07 amendment below. Every other scenario concerns a `declare`d type, which needs no import
 at all.
 
-NOTE: *Amendment, 2026-10-07.* Since `1.1.0` (when `US-04` made a classpath class reachable at
+NOTE: *Amendment, 2026-10-07 (shipped with M27, `D-34`).* Since `1.1.0` (when `US-04` made a classpath class reachable at
 all), `/insert new com.acme.Order()` failed with `could not resolve class: com.acme.Order` in a
 session that had declared no type, and worked the moment any `declare` existed. The cause:
 `RuleBase.declaredTypeClassLoader()` - the classloader `/insert`'s expression is evaluated

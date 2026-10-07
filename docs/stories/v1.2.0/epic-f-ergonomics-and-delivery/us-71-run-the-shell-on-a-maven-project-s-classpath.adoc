@@ -172,11 +172,35 @@ maps onto the shell's own `--drl`, which becomes repeatable for it.
 
 == Implementation notes
 
-In progress. The task plan is `docs/tasks/M27/maven-plugin.adoc`.
+Implemented 2026-10-07. The authority for what shipped is `D-34` in `docs/solution-design.adoc`;
+the task plan, which may now be deleted, is `docs/tasks/M27/maven-plugin.adoc`.
+
+=== What shipped
+
+A sixth reactor module, `drlshell-maven-plugin`, in `dev.kierat.drlshell.maven`:
+
+* `RunMojo` - the goal `run` (prefix `drlshell`); resolves, checks, warns, forks, waits, maps
+  the exit status.
+* `ClasspathSelection` - runtime or test list, untouched; `ClasspathCheck` - the uncompiled-project
+  refusal and the entries left out; `ShellCommandLine` - the child's command as a list;
+  `LoadFiles` - `drlshell.load` resolved against the project.
+* `InterruptIgnoring` - the `INT` handler; the shutdown hook is in `RunMojo`.
+* `DroolsVersionCheck` and `ShellDroolsVersion` - the Drools comparison and the filtered resource it
+  reads.
+
+And in the shell: `Shell.addClasspathEntries` and `ClasspathCommand.addAll` (the batch add, with
+`SessionClassLoader.withCandidates` and the outcomes `ClasspathBatchExtended` and
+`ClasspathBatchRejected`), a repeatable `--drl` in `DrlShell`, and the classloader repair in
+`RuleBase.declaredTypeClassLoader`. Every scenario above has an integration test in the plugin
+that runs a real `mvn` on a fixture project, against the packaged plugin, except the interrupt.
 
 *The interrupt scenario has no automated test and will not get one.* Its evidence is the
-measurement below, taken by hand through a pseudo-terminal; a subprocess test cannot reach
-genuine terminal behaviour, as `US-01`'s own notes record.
+measurement below, taken by hand through a pseudo-terminal and retaken against the real goal; a
+subprocess test cannot reach genuine terminal behaviour, as `US-01`'s own notes record. The
+shutdown hook, which the same section found necessary, does have a test.
+
+*`mvnd` is not supported:* the goal hangs under it, and the documentation says to use plain `mvn`.
+An IDE's Maven runner is unmeasured.
 
 === What was measured before any of this was written
 
@@ -317,4 +341,7 @@ hook keep the goal from causing that, but anything else that orphans the shell s
 
 == Status
 
-Accepted 2026-10-07. Not implemented.
+Accepted and implemented 2026-10-07, for `1.2.0`. Open: recognising `mvnd` from inside the goal,
+any IDE's Maven runner, a project built on the executable model, `/insert`'s assignment notation
+for a project class, and the simple-name `new Order()` after an `import` - each recorded above and
+in `D-34`.

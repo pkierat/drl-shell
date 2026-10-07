@@ -7,7 +7,7 @@ Two documents govern the project:
 | Document | Authority |
 | --- | --- |
 | [`docs/constitution.adoc`](docs/constitution.adoc) | How work is done — binding principles, compliance checklist, amendment procedure. |
-| [`docs/stories/index.adoc`](docs/stories/index.adoc) | What the shell does — stories `US-01` … `US-53` with acceptance criteria. Source and tests cite these ids. |
+| [`docs/stories/index.adoc`](docs/stories/index.adoc) | What the shell does — stories `US-01` … `US-55` and `US-71` with acceptance criteria (`US-56`–`US-70` are on another branch). Source and tests cite these ids. |
 | [`docs/solution-design.adoc`](docs/solution-design.adoc) | How it is built — components, key decisions, and the Drools constraints established by experiment. |
 
 [`CLAUDE.md`](CLAUDE.md) points AI coding agents at both. This README explains how to
@@ -34,13 +34,96 @@ java -jar drlshell-dist/target/drlshell.jar
 `mvn test` runs the unit tests only. The Cucumber suite and the shaded-jar checks are
 `*IT` classes and run under `mvn verify`, after the jar has been built.
 
+## Run it on a Maven project
+
+The `drlshell-maven-plugin` module starts the shell from inside a Maven project, with that
+project's compiled classes and dependencies already on the session classpath, so a rule can name
+the project's own types without a hand-assembled `--classpath`.
+
+```bash
+mvn compile drlshell:run
+```
+
+The goal does **not** compile the project. Put `compile` (or `test-compile`, for the test scope)
+in the same run. On a project that has sources and no output directory the goal fails before any
+shell starts, names the missing directory, and prints the command to run instead.
+
+The plugin is not published anywhere by this repository. Where Maven can resolve it, a project
+that does not declare it is run by full coordinates, with the version of this repository's root
+`pom.xml` (`1.1.0` at the time of writing):
+
+```bash
+mvn compile dev.kierat:drlshell-maven-plugin:1.1.0:run
+```
+
+Declaring it in the project's `pom.xml` makes the short `drlshell:run` form work, and is the
+place to put a `<load>` list:
+
+```xml
+<plugin>
+  <groupId>dev.kierat</groupId>
+  <artifactId>drlshell-maven-plugin</artifactId>
+  <version>1.1.0</version>
+  <configuration>
+    <load>
+      <param>src/main/resources/rules/types.drl</param>
+      <param>src/main/resources/rules/pricing.drl</param>
+    </load>
+  </configuration>
+</plugin>
+```
+
+| Option | Property | Effect |
+| --- | --- | --- |
+| scope | `-Ddrlshell.scope=runtime` (default) or `test` | Which of the project's classpaths the shell gets. `test` adds the test output directory and test-scope dependencies; use `mvn test-compile drlshell:run -Ddrlshell.scope=test`. Any other value fails the build, naming it. |
+| load | `-Ddrlshell.load=a.drl,b.drl` | DRL files loaded after the classpath is in place, in the order given, so a later file may use what an earlier one declares. A relative path is relative to the project's base directory, not to where Maven was started. A file that cannot be opened or does not compile stops the shell before its prompt and fails the build. |
+
+What the goal does, case by case:
+
+- **The classpath is the project's own,** in Maven's order, output directory first. The one
+  exception is an entry that is not on disk: an output directory the project has no sources for
+  (a project with no tests, under `scope=test`) is left out, and the goal says so.
+- **No terminal.** When Maven has no console, the goal says so before starting the shell: the
+  shell will read standard input as a script and exit when it ends. A script piped to Maven runs;
+  standard input already at end-of-file ends the shell at once.
+- **A different Drools.** When the project's `drools-core` (or, without it, `kie-api`) is a
+  different version from the Drools the shell carries, the goal warns, naming both. The shell's own
+  Drools is the one in effect, and the shell starts anyway. Nothing is removed from the classpath.
+- **Ctrl-C** behaves as in the standalone shell: it interrupts a runaway `/fire` or answers
+  `Nothing to cancel.`, and Maven keeps running. While the shell lives, Maven's own JVM ignores
+  Ctrl-C. If Maven itself is terminated, it stops the shell too.
+- **Exit status is the build's result.** `/exit` ends the build successfully; a non-zero exit of
+  the shell fails it, naming the status.
+
+### Limits
+
+- **`mvnd` is not supported, and the goal hangs under it.** The shell reads the daemon's standard
+  input, not the client's, and waits forever. Measured once with `mvnd` 1.0.6; the goal does not
+  yet detect a daemon. Use plain `mvn`.
+- **IDE Maven runners are unmeasured.** They are likely to give the build no terminal, which the
+  goal reports as above.
+- **With `-pl` on one module of a reactor, sibling modules come from the local repository** and
+  may be stale. Add `-am`, or build the siblings first.
+- **The shell runs on the JVM Maven runs on.** Maven Toolchains are not consulted.
+- **The classpath is joined with `:`,** which is how the shell splits `--classpath`, so an entry
+  containing `:` (a Windows drive letter) cannot be passed. The plugin has not been run on Windows.
+- **Rule files are loaded by name, never discovered.** `kmodule.xml` and the `.drl` files under
+  `src/main/resources` are not read unless named.
+- **A project class is inserted with an expression,** `/insert new com.acme.Order(...)`. The
+  `Type(field = value)` notation reaches declared types only, and a simple name after an `import`
+  does not resolve in an expression.
+
+The plugin never compiles against the shell: it carries the shell's jar and starts it as a child
+process (`D-34` in `docs/solution-design.adoc`).
+
 ## Layout
 
 ```
 docs/constitution.adoc                  binding development principles
 docs/stories/<release>/<epic>/          one file per story: specification and
                                         implementation notes, grouped by epic
-docs/solution-design.adoc               architecture and design decisions (D-25: this layout)
+docs/solution-design.adoc               architecture and design decisions (D-25: this layout;
+                                        D-34: the Maven plugin module)
 CLAUDE.md                               agent entry point
 pom.xml                                 reactor parent - versions, plugins, shared config
 drlshell-spi/                       the engine abstraction (Engine, Primitive, the
@@ -52,6 +135,8 @@ drlshell-cli/                       Shell, the commands, the renderers, the driv
                                         (src/test/resources/features/, Cucumber runner)
 drlshell-dist/                      the shaded, runnable jar (target/drlshell.jar)
                                         and ShadedJarIT
+drlshell-maven-plugin/              the drlshell:run goal: forks the dist jar on a
+                                        project's classpath; integration tests run a real mvn
 ```
 
 ## Rule engine dependency
