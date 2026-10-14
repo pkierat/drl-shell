@@ -105,6 +105,28 @@ Feature: Insert a fact
     Then the expression is evaluated and the resulting object is inserted as an "Order"
     And the fact is listed by /facts
 
+  Scenario Outline: An import reaches a value
+    Given "com.acme.pricing.Order" is compiled into a directory the shell cannot already see
+    And I have added that directory to the session classpath
+    And I type "<import>"
+    When I type "/insert new Order()"
+    Then the expression is evaluated and the resulting object is inserted as an "Order"
+    And "/update $1 new Order()" replaces it, evaluated the same way
+
+    Examples:
+      | import                        |
+      | import com.acme.pricing.Order |
+      | import com.acme.pricing.*     |
+
+  Scenario: Insert a classpath class with named fields
+    Given "com.acme.pricing.Order" is compiled into a directory the shell cannot already see
+    And I have added that directory to the session classpath
+    And I type "import com.acme.pricing.*"
+    When I type "/insert Order(total = 900)"
+    Then the expression is evaluated and the resulting object is inserted as an "Order"
+    And the inserted Order's total is 900
+    And "/insert Order(discount = 5)" is rejected naming "Order" and "discount", and nothing more is inserted
+
   Scenario: Reject an unknown type
     When I type "/insert Ghost(x = 1)"
     Then an error names the type

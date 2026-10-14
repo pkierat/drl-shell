@@ -135,7 +135,7 @@ public final class Shell implements AutoCloseable {
     // caller sees Optional only at the method boundaries that already returned one.
     private @Nullable Supplier<Outcome> pendingConfirmation = null;
     private final FactCodec factCodec = new FactCodec(name -> ruleBase().factType(name),
-            () -> ruleBase().declaredTypeClassLoader());
+            () -> ruleBase().declaredTypeClassLoader(), this::activeImportedTypeNames);
     private final FactHandleRegistry factHandleRegistry = new FactHandleRegistry();
     private final CommandRegistry commandRegistry;
     // Promoted from a constructor-local variable so ruleBaseInspector() (ShellCompleter's own
@@ -1238,8 +1238,9 @@ public final class Shell implements AutoCloseable {
     /**
      * The fully-qualified names of the non-static imports currently in force - what
      * {@code RuleBase}'s {@code extends}-clause pre-check resolves a simple-named supertype
-     * through, and what {@code TypesCommand} lists as {@code IMPORTED}. Static imports are
-     * excluded: they name a member, not a type, and neither caller has any use for one.
+     * through, what {@code TypesCommand} lists as {@code IMPORTED}, and what {@link FactCodec}
+     * puts in scope for a value. Static imports are excluded: they name a member, not a type,
+     * and no caller has any use for one.
      */
     List<String> activeImportedTypeNames() {
         return snippetStore.activeByKind(SnippetKind.IMPORT).stream()

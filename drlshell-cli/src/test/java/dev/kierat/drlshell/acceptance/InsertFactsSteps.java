@@ -97,6 +97,29 @@ public class InsertFactsSteps {
                         .containsExactly("Order"));
     }
 
+    @Then("{string} replaces it, evaluated the same way")
+    public void replacesItEvaluatedTheSameWay(String command) {
+        fixture.submit(command);
+        assertThat(fixture.lastOutcome()).isNotInstanceOf(Outcome.Rejected.class);
+        assertThat(fixture.factCount()).isEqualTo(1);
+    }
+
+    @Then("the inserted Order's total is {int}")
+    public void theInsertedOrdersTotalIs(int total) throws ReflectiveOperationException {
+        Object order = fixture.shell().ruleBase().session().getObjects().iterator().next();
+        assertThat(order.getClass().getMethod("getTotal").invoke(order)).isEqualTo(total);
+    }
+
+    @Then("{string} is rejected naming {string} and {string}, and nothing more is inserted")
+    public void isRejectedNamingTypeAndField(String command, String typeName, String field) {
+        long before = fixture.factCount();
+        fixture.submit(command);
+        assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.Rejected.class,
+                rejected -> assertThat(rejected.diagnostics().getFirst().message())
+                        .contains(typeName).contains(field));
+        assertThat(fixture.factCount()).isEqualTo(before);
+    }
+
     @Then("a value written as named fields is read as an assignment list")
     public void aValueWrittenAsNamedFieldsIsReadAsAnAssignmentList() {
         assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.Inserted.class,

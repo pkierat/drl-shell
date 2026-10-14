@@ -4174,10 +4174,9 @@ under failsafe, which the plugin's pom hands the locations by system property.
 * *IDE Maven runners* are unmeasured.
 * *A project built on the executable model* (a kjar carrying generated classes) under a shell that
   is not: unmeasured, and `d-drools`'s warning has nothing to compare it on.
-* *`/insert`'s assignment notation does not reach a project class* (`Type(field = value)` resolves
-  declared types only); a project class is inserted through an expression.
-* *The simple-name form after an `import`* (`/insert new Order()`) fails with or without a declared
-  type, since the expression evaluator never sees DRL imports.
+* *Closed in 1.2.2 (`US-16`):* `/insert`'s assignment notation did not reach a project class, and
+  the simple-name form after an `import` (`/insert new Order()`) failed, since the expression
+  evaluator never saw DRL imports. Both work now, through a single-type or a wildcard import.
 * *A shell whose terminal is taken away dies with an uncaught `IOError`* out of JLine's `readLine`
   and leaves the terminal raw. The handler and the hook keep this goal from causing it; anything
   else that orphans the shell still can.

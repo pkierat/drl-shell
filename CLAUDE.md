@@ -172,8 +172,8 @@ repaired on the way: `/insert` of a classpath class failed until some type was d
 (`RuleBase.declaredTypeClassLoader`; `US-16`, amended). The numbers `US-71` and `D-34` skip
 `US-56`–`US-70` and `D-28`–`D-33` because those are taken on the unmerged branch
 `t-6-dropped-us-56-accepted`. Not done, and recorded as open in `D-34`: recognising `mvnd` (the goal
-hangs under it), any IDE's Maven runner, a project built on the executable model, and
-`/insert`'s assignment notation for project classes.
+hangs under it), any IDE's Maven runner, and a project built on the executable model. (`/insert`'s
+assignment notation for project classes, also listed there, was closed in 1.2.2 by `US-16`.)
 
 
 ## Before touching the input layer

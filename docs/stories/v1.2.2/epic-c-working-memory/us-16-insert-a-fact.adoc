@@ -51,6 +51,20 @@ Scenario: Insert a fully qualified class from the session classpath
   Then the expression is evaluated and the resulting object is inserted
   And the fact is listed by /facts
 
+Scenario: An import reaches a value
+  Given a class "com.acme.pricing.Order" is on the session classpath
+  And it is imported, by "import com.acme.pricing.Order" or by "import com.acme.pricing.*"
+  When I type "/insert new Order()"
+  Then the expression is evaluated and the resulting object is inserted
+  And the same holds wherever a value is evaluated: /update and query arguments
+
+Scenario: Insert a classpath class with named fields
+  Given a class "com.acme.pricing.Order" is on the session classpath and imported
+  And it has a public no-argument constructor and a setter for "total"
+  When I type "/insert Order(total = 900)"
+  Then the fact is constructed through that constructor and setter and inserted
+  And a field with no setter is an error naming the type and the field, and nothing is inserted
+
 Scenario: Reject an unknown type or field
   When the type is unknown, or a field does not exist, or a value is of the wrong type
   Then an error names the type or field
@@ -83,7 +97,17 @@ classpath. It now answers the session classloader in that case, so a fully quali
 class can be constructed whether or not anything is declared; behaviour with a declared type is
 unchanged. *Not fixed, and not part of this amendment:* the simple-name form after an `import`
 fails in both states, because the expression evaluator is configured with the generated `shell`
-package import only and never sees the session's DRL imports.
+package import only and never sees the session's DRL imports. (Fixed in 1.2.2, below.)
+
+NOTE: *Amendment, 2026-10-14 (1.2.2).* A value is now evaluated with the session's own imports in
+scope: every active single-type import and every wildcard import, besides the generated `shell`
+package. So `/insert new Order()` works after either kind of import, and so does every other
+value slot, since `/update` and query arguments evaluate through the same codec. (`/eval` never
+needed it: it compiles a DRL resource, and a resource sees every import.) A static import is still
+not seen. The assignment notation also reaches a classpath class now,
+through its public no-argument constructor and one setter per named field, when the simple name is
+not a declared type. A declared type keeps precedence. Before this, both forms needed `new` and
+the fully qualified name.
 
 NOTE: *"The two notations are told apart by shape"* is `FactCodec`'s own concern, not
 `InputClassifier`'s. `/insert <anything>` is already a `Command` under `InputClassifier`'s
@@ -136,7 +160,18 @@ Only evaluating a value expression, or assigning its result, can fail — a wron
 from the generated accessor rather than from evaluation. Both are guarded.
 
 A simple name is not resolvable by MVEL through the classloader alone; a package import is what
-makes every declared type's simple name resolvable without enumerating them one by one.
+makes every declared type's simple name resolvable without enumerating them one by one. For the
+same reason, a session's own imports have to be handed to the evaluator explicitly: a wildcard as
+a package import, and a single-type import as the class itself, loaded through the session
+classloader. A single-type import whose class cannot be loaded is left out, so the expression is
+rejected with MVEL's own "could not resolve class" rather than with the loading failure.
+
+*Not fixed: a class too new for the JVM, reached through a wildcard by `new`.* Measured on Java 21
+against a class compiled for Java 25, imported by `package` line: `/insert Test()` reports the
+class and both Java versions (`US-04`'s wording), but `/insert new Test()` reports only
+`could not resolve class: Test`. MVEL resolves a wildcard name itself and discards the loading
+error. Nothing ends the process, and the session is unchanged. Recovering the real cause would
+mean reading MVEL's message text, which this shell avoids elsewhere.
 
 === A cross-cutting risk this story made reachable
 
@@ -151,6 +186,11 @@ here rather than left for the fire story to discover independently.
   known. It de-duplicates by identity now, and one lookup method that was left behind on the first
   pass was corrected later.
 * *The DRL package name was hardcoded in four places.*
+* *A value could not name an imported class by its simple name* (1.2.2). Found on a real Maven
+  project after `US-30` made a file's `package` line a wildcard import: `/insert Test()` answered
+  `unknown type 'Test'`, and `/insert new Test()` answered `could not resolve class: Test`, with
+  `Test` imported either way. The evaluator was given the generated `shell` package and nothing
+  else, and the assignment notation looked up declared types only.
 
 === Acceptance coverage
 
@@ -159,8 +199,10 @@ and "below"
 refer to the feature file.
 
 * "Insert an imported POJO" is not transcribed as such: T1 split it off to US-06/US-04. The
-  fully qualified classpath-class scenario (2026-10-07 amendment) is transcribed; the simple-name
-  form after an import is unsupported. Every other scenario concerns a `declare`d type.
+  fully qualified classpath-class scenario (2026-10-07 amendment) is transcribed, and so are the
+  two 1.2.2 scenarios, the import one as an outline over both kinds of import. Its "same holds
+  wherever a value is evaluated" line is transcribed for /update only, which shares the one
+  evaluation path with query arguments.
 * The story's own "Reject an unknown type or field" scenario names three triggers - an unknown
   type, an unknown field, or a value of the wrong type - under one "When". Split into three
   scenarios here, exactly as declare-fact-types.feature's own header explains for a comparable

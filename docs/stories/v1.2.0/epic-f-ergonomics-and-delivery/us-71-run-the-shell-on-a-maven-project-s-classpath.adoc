@@ -342,6 +342,6 @@ hook keep the goal from causing that, but anything else that orphans the shell s
 == Status
 
 Accepted and implemented 2026-10-07, for `1.2.0`. Open: recognising `mvnd` from inside the goal,
-any IDE's Maven runner, a project built on the executable model, `/insert`'s assignment notation
-for a project class, and the simple-name `new Order()` after an `import` - each recorded above and
-in `D-34`.
+any IDE's Maven runner, and a project built on the executable model - each recorded above and in
+`D-34`. `/insert`'s assignment notation for a project class and the simple-name `new Order()` after
+an `import`, both open here at first, were closed in 1.2.2 (`US-16`).

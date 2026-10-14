@@ -1,10 +1,14 @@
 package dev.kierat.drlshell.memory;
 
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
@@ -16,6 +20,7 @@ import org.mvel2.ParserConfiguration;
 import org.mvel2.ParserContext;
 
 import dev.kierat.drlshell.engine.ResourceNamer;
+import dev.kierat.drlshell.engine.RuleBase;
 
 /**
  * The single reflection boundary: constructs a fact of a declared type from either input
@@ -41,8 +46,10 @@ import dev.kierat.drlshell.engine.ResourceNamer;
  * non-{@code new} constructor call such as {@code Person("Ann", 30)} with the exact
  * correction, rather than guessing.
  *
- * <p>Every target reachable through this class is a {@code declare}d type - a POJO built via
- * a no-arg constructor and setters is out of scope until an import can resolve one.
+ * <p>Both notations see the session's own imports, besides the generated {@code shell} package:
+ * a value names an imported class by its simple name exactly as a rule does. An assignment list
+ * whose type is not declared is built from an imported class instead, through its public no-arg
+ * constructor and one setter per field. A declared type of the same simple name wins.
  * {@code GeneratedDeclaredType}'s own characterization test confirms a declared type always
  * has a no-arg constructor, so {@link FactType#newInstance()} itself never fails - only
  * evaluating a value expression or assigning its result to the new instance can (a wrong-typed
@@ -65,16 +72,27 @@ public final class FactCodec {
 
     private final Function<String, Optional<FactType>> typeResolver;
     private final Supplier<ClassLoader> classLoaderSupplier;
+    private final Supplier<List<String>> importSupplier;
+
+    /** A codec that sees no import but the generated {@code shell} package. */
+    public FactCodec(Function<String, Optional<FactType>> typeResolver, Supplier<ClassLoader> classLoaderSupplier) {
+        this(typeResolver, classLoaderSupplier, List::of);
+    }
 
     /**
-     * @param typeResolver looks a declared (or, later, imported) type up by simple name
+     * @param typeResolver looks a declared type up by simple name
      * @param classLoaderSupplier the engine's own classloader - supplied lazily and re-fetched
      *         on every use, never cached, so a redeclaration's new generation is reachable
      *         immediately
+     * @param importSupplier the fully-qualified names of the session's active non-static imports,
+     *         {@code com.acme.Order} or {@code com.acme.*} - re-read on every use, like the
+     *         classloader, so an import is in scope from the next value on
      */
-    public FactCodec(Function<String, Optional<FactType>> typeResolver, Supplier<ClassLoader> classLoaderSupplier) {
+    public FactCodec(Function<String, Optional<FactType>> typeResolver, Supplier<ClassLoader> classLoaderSupplier,
+            Supplier<List<String>> importSupplier) {
         this.typeResolver = typeResolver;
         this.classLoaderSupplier = classLoaderSupplier;
+        this.importSupplier = importSupplier;
     }
 
     /**
@@ -126,7 +144,7 @@ public final class FactCodec {
     public FactConstructionResult constructFromAssignments(String typeName, Map<String, String> assignments) {
         Optional<FactType> resolved = typeResolver.apply(typeName);
         if (resolved.isEmpty()) {
-            return new FactConstructionResult.Rejected("unknown type '" + typeName + "'");
+            return constructImported(typeName, assignments);
         }
         FactType factType = resolved.get();
         ClassLoader classLoader = classLoaderSupplier.get();
@@ -155,6 +173,128 @@ public final class FactCodec {
             }
         }
         return new FactConstructionResult.Constructed(instance);
+    }
+
+    /**
+     * {@code Type(field = value, …)} for a class that is not declared but imported: built through
+     * its public no-arg constructor, then one public single-argument {@code setX} per field. Every
+     * field is resolved and every value evaluated before the instance exists, as for a declared
+     * type, so a rejection leaves nothing half-built.
+     */
+    private FactConstructionResult constructImported(String typeName, Map<String, String> assignments) {
+        if (importSupplier.get().isEmpty()) {
+            return new FactConstructionResult.Rejected("unknown type '" + typeName + "'");
+        }
+        ClassLoader classLoader = classLoaderSupplier.get();
+        Set<Class<?>> candidates;
+        try {
+            candidates = importedClassesNamed(typeName, classLoader);
+        } catch (LinkageError e) {
+            return new FactConstructionResult.Rejected(RuleBase.linkageFailureMessage(e));
+        }
+        if (candidates.isEmpty()) {
+            return new FactConstructionResult.Rejected("unknown type '" + typeName + "'");
+        }
+        if (candidates.size() > 1) {
+            return new FactConstructionResult.Rejected("'%s' is ambiguous: %s".formatted(typeName,
+                    candidates.stream().map(Class::getName).sorted().collect(java.util.stream.Collectors.joining(", "))));
+        }
+        Class<?> type = candidates.iterator().next();
+
+        Map<Method, Object> evaluated = new LinkedHashMap<>();
+        for (Map.Entry<String, String> assignment : assignments.entrySet()) {
+            String field = assignment.getKey();
+            List<Method> setters = settersOf(type, field);
+            if (setters.isEmpty()) {
+                return new FactConstructionResult.Rejected("type '%s' has no field '%s' with a setter".formatted(typeName, field));
+            }
+            Object value;
+            try {
+                value = evaluate(assignment.getValue(), classLoader);
+            } catch (RuntimeException e) {
+                return new FactConstructionResult.Rejected("field '%s': %s".formatted(field, e.getMessage()));
+            }
+            evaluated.put(setterFor(setters, value), value);
+        }
+
+        Object instance;
+        try {
+            instance = type.getConstructor().newInstance();
+        } catch (NoSuchMethodException e) {
+            return new FactConstructionResult.Rejected(
+                    "type '%s' has no public no-argument constructor - use new %s(...)".formatted(typeName, typeName));
+        } catch (InvocationTargetException e) {
+            return new FactConstructionResult.Rejected("'%s': %s".formatted(typeName, messageOf(e.getCause())));
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return new FactConstructionResult.Rejected("'%s': %s".formatted(typeName, messageOf(e)));
+        }
+        for (Map.Entry<Method, Object> assignment : evaluated.entrySet()) {
+            String field = decapitalize(assignment.getKey().getName().substring(3));
+            try {
+                assignment.getKey().invoke(instance, assignment.getValue());
+            } catch (InvocationTargetException e) {
+                return new FactConstructionResult.Rejected("field '%s': %s".formatted(field, messageOf(e.getCause())));
+            } catch (ReflectiveOperationException | RuntimeException e) {
+                return new FactConstructionResult.Rejected("field '%s': %s".formatted(field, messageOf(e)));
+            }
+        }
+        return new FactConstructionResult.Constructed(instance);
+    }
+
+    /**
+     * Every class an active import makes {@code simpleName} mean: a single-type import naming it,
+     * and each wildcard package that holds a class of that name. More than one is ambiguous, as
+     * it is to the Java compiler.
+     */
+    private Set<Class<?>> importedClassesNamed(String simpleName, ClassLoader classLoader) {
+        Set<Class<?>> found = new java.util.LinkedHashSet<>();
+        for (String imported : importSupplier.get()) {
+            String candidate;
+            if (imported.endsWith(".*")) {
+                candidate = imported.substring(0, imported.length() - 1) + simpleName;
+            } else if (imported.endsWith("." + simpleName)) {
+                candidate = imported;
+            } else {
+                continue;
+            }
+            loadQuietly(candidate, classLoader).ifPresent(found::add);
+        }
+        return found;
+    }
+
+    private static Optional<Class<?>> loadQuietly(String name, ClassLoader classLoader) {
+        try {
+            return Optional.of(Class.forName(name, false, classLoader));
+        } catch (ClassNotFoundException e) {
+            return Optional.empty();
+        }
+    }
+
+    private static List<Method> settersOf(Class<?> type, String field) {
+        String name = "set" + Character.toUpperCase(field.charAt(0)) + field.substring(1);
+        return java.util.Arrays.stream(type.getMethods())
+                .filter(method -> method.getName().equals(name))
+                .filter(method -> method.getParameterCount() == 1)
+                .filter(method -> !Modifier.isStatic(method.getModifiers()))
+                .toList();
+    }
+
+    /** The overload whose parameter accepts {@code value}, or the only one there is. */
+    private static Method setterFor(List<Method> setters, Object value) {
+        return setters.stream()
+                .filter(setter -> value == null
+                        ? !setter.getParameterTypes()[0].isPrimitive()
+                        : boxed(setter.getParameterTypes()[0]).isInstance(value))
+                .findFirst()
+                .orElse(setters.getFirst());
+    }
+
+    private static Class<?> boxed(Class<?> type) {
+        return type.isPrimitive() ? java.lang.invoke.MethodType.methodType(type).wrap().returnType() : type;
+    }
+
+    private static String messageOf(Throwable e) {
+        return e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
     }
 
     /**
@@ -392,10 +532,26 @@ public final class FactCodec {
         }
     }
 
-    private static Object evaluate(String expression, ClassLoader classLoader) {
+    private Object evaluate(String expression, ClassLoader classLoader) {
         ParserConfiguration configuration = new ParserConfiguration();
         configuration.setClassLoader(classLoader);
         configuration.addPackageImport(DECLARED_TYPE_PACKAGE);
+        // The session's own imports, as a rule sees them. MVEL takes a wildcard as a package and
+        // a single-type import as the class itself. A class that will not load is left out: the
+        // import compiled when it was submitted, so this is a class changed on disk since, and
+        // the expression then fails on the name as it would with no import at all.
+        for (String imported : importSupplier.get()) {
+            if (imported.endsWith(".*")) {
+                configuration.addPackageImport(imported.substring(0, imported.length() - 2));
+            } else {
+                try {
+                    Class<?> type = Class.forName(imported, false, classLoader);
+                    configuration.addImport(type.getSimpleName(), type);
+                } catch (ClassNotFoundException | LinkageError e) {
+                    // left out, as above
+                }
+            }
+        }
         ParserContext context = new ParserContext(configuration);
         return MVEL.executeExpression(MVEL.compileExpression(expression, context), new LinkedHashMap<>());
     }

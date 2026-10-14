@@ -82,7 +82,7 @@ module and running a test harness.
 | US-53 | xref:v1.1.0/epic-b-defining-the-rule-base/us-53-point-at-the-column.adoc[Point at the column, not just the line] | Could | 1.1.0
 4+^s| Epic C: Working Memory
 
-| US-16 | xref:v1.2.0/epic-c-working-memory/us-16-insert-a-fact.adoc[Insert a fact] | Must | 1.0.0, 1.2.0
+| US-16 | xref:v1.2.2/epic-c-working-memory/us-16-insert-a-fact.adoc[Insert a fact] | Must | 1.0.0, 1.2.0, 1.2.2
 | US-17 | xref:v1.0.0/epic-c-working-memory/us-17-update-a-fact.adoc[Update a fact] | Must | 1.0.0
 | US-18 | xref:v1.0.0/epic-c-working-memory/us-18-delete-a-fact.adoc[Delete a fact] | Must | 1.0.0
 | US-19 | xref:v1.0.0/epic-c-working-memory/us-19-address-facts-by-pattern-instead-of-by-id.adoc[Address facts by pattern instead of by id] | Should | 1.0.0

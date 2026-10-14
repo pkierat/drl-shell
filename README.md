@@ -109,9 +109,9 @@ What the goal does, case by case:
   separator (`;` there), which is what the shell splits `--classpath` on.
 - **Rule files are loaded by name, never discovered.** `kmodule.xml` and the `.drl` files under
   `src/main/resources` are not read unless named.
-- **A project class is inserted with an expression,** `/insert new com.acme.Order(...)`. The
-  `Type(field = value)` notation reaches declared types only, and a simple name after an `import`
-  does not resolve in an expression.
+- **A project class is named by its simple name once it is imported,** or once a loaded file's
+  `package` line has imported its package: `/insert new Order(...)`, or `/insert Order(total = 900)`
+  for a class with a public no-argument constructor and setters.
 
 The plugin never compiles against the shell: it carries the shell's jar and starts it as a child
 process (`D-34` in `docs/solution-design.adoc`).
