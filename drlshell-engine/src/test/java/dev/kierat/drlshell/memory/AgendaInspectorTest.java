@@ -2,13 +2,18 @@ package dev.kierat.drlshell.memory;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.kie.api.definition.type.FactType;
 import org.kie.api.runtime.KieSession;
 
 import dev.kierat.drlshell.engine.RuleBase;
+import dev.kierat.drlshell.fixtures.CompiledClasses;
 import dev.kierat.drlshell.memory.AgendaInspector.FireResult;
 import dev.kierat.drlshell.memory.AgendaInspector.RuleFiring;
 
@@ -439,6 +444,47 @@ class AgendaInspectorTest {
                                 .as("a StackOverflowError carries no message of its own, so one "
                                         + "naming the likely cause is supplied")
                                 .contains("overflowed the stack"));
+            }
+        }
+
+        @Test
+        @DisplayName("a consequence that first loads a class compiled for a newer Java is Threw, naming both "
+                + "Java versions - an UnsupportedClassVersionError is not a RuntimeException either")
+        void aClassCompiledForANewerJavaIsReportedRatherThanPropagated(@TempDir Path tempDir) throws Exception {
+            Path classes = CompiledClasses.intoDirectory(tempDir, "com.acme.Later",
+                    "package com.acme; public class Later {}");
+            Path classFile = classes.resolve("com/acme/Later.class");
+            byte[] bytes = Files.readAllBytes(classFile);
+            int running = Runtime.version().feature();
+            int major = running + 1 + 44;
+            bytes[6] = (byte) (major >>> 8);
+            bytes[7] = (byte) major;
+            Files.write(classFile, bytes);
+
+            try (RuleBase ruleBase = new RuleBase()) {
+                ruleBase.classLoader().append(classes);
+                addClean(ruleBase, "src/main/resources/shell/declare-person.drl", DECLARE_PERSON);
+                // Compiling the consequence reads the class's bytes without defining it, so the rule
+                // builds; the JVM refuses the class only when the consequence first runs.
+                addClean(ruleBase, "src/main/resources/shell/rule-late.drl", """
+                        package shell;
+                        rule "late"
+                        when
+                            Person()
+                        then
+                            Object later = new com.acme.Later();
+                        end
+                        """);
+
+                KieSession session = ruleBase.session();
+                session.insert(person(ruleBase.factType("Person").orElseThrow(), "Ann", 1));
+
+                FireResult result = AgendaInspector.fire(session, AgendaInspector.Bound.UNBOUNDED);
+
+                assertThat(result).isInstanceOfSatisfying(FireResult.Threw.class, threw ->
+                        assertThat(threw.message())
+                                .contains("com.acme.Later was compiled for Java " + (running + 1))
+                                .contains("this shell runs on Java " + running));
             }
         }
     }

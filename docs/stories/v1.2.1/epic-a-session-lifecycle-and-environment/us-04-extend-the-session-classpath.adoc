@@ -43,6 +43,13 @@ Scenario: Reject a missing entry
 Scenario: Show the classpath
   When I type "/classpath"
   Then every entry is listed in resolution order
+
+Scenario: A class compiled for a newer Java than the shell runs on
+  Given a classpath entry holding a class compiled for a newer Java than the shell runs on
+  When I submit a definition that names that class
+  Then the definition is rejected with a message naming the class, the Java it was compiled for
+  and the Java the shell runs on
+  And the rule base and working memory are unchanged
 ----
 
 [source,text]
@@ -176,4 +183,33 @@ refer to the feature file.
   actually submitted is still exactly "/classpath add <path>". * "types on that path become
   importable" is proved by naming the type by its fully-qualified name, because `import` itself is
   US-06 - see US-04's own NOTE.
+
+=== Defects found since
+
+*A class compiled for a newer Java ended the process* (1.2.1). With a project compiled for Java 25
+on the classpath of a shell running on Java 21, any definition that made the compiler load one of
+its classes threw `UnsupportedClassVersionError` out of `drools-compiler`. A `declare` field, an
+import or a `--drl` file was enough, and so was a rule pattern. That error is a `LinkageError`, not a
+`RuntimeException`, so it passed every guard in `RuleBase.build` and ended the shell with a stack
+trace. It was found through `US-71`: the goal forks the shell on the JVM Maven runs on, and that
+JVM can be older than the project's own compiler target.
+
+`RuleBase.build` now catches `LinkageError` in both phases, so the rejection path restores what
+the attempt touched. So do its other build and promotion guards. A class-version mismatch is
+reworded: the class, the Java its class file needs (major version minus 44), and the Java the shell
+runs on. Any other `LinkageError` keeps the JVM's own message.
+
+A class can also be loaded first at fire time. Compiling a consequence reads a class's bytes
+without defining it, so a rule whose consequence alone says `new com.acme.Later()` builds, and the
+JVM refuses the class only when the consequence runs. `/fire` now reports that as the rule's
+failure, in the same wording. `Shell.execute`'s last-resort backstop also catches
+`UnsupportedClassVersionError`, and only that one `LinkageError`, for the reason it already
+catches `StackOverflowError`: the JVM raises it at a known boundary and is usable afterwards. A
+more general linkage failure still ends the process, as it did. `/insert new` of such a class was
+already rejected without ending the shell, though in the expression evaluator's raw wording; that
+is unchanged.
+
+Nothing checks class-file versions when an entry is added. Only a class the shell actually loads
+can fail, and reading every class in a 150-jar classpath to warn about classes nobody names would
+cost more than this failure does.
 

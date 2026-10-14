@@ -32,17 +32,29 @@ Scenario: A definition in the file fails
 
 Scenario: Missing or unreadable file
   Then an error names the path and the session is unchanged
+
+Scenario: A file's package makes the classes in that package resolvable
+  Given "com.acme.Order" is on the session classpath
+  And a file that starts with "package com.acme;" and holds a rule naming "Order" with no import
+  When I type "/open rules.drl"
+  Then the package line is installed as the import "com.acme.*"
+  And the rule compiles
+  And that import is listed, dropped and saved like any other
 ----
 
-NOTE: *A file's own `package` declaration is read and skipped, never installed.* Every
-resource this shell builds carries the fixed internal package `shell`
-(`solution-design.adoc` `D-1`), which `/set package` (`US-29`, M7) never reaches - that
-setting only ever names what `/save` writes into an exported file's own `package` line, and
-has no effect on this project's own internal resources. A leading `package <name>;` line -
-whatever name it carries, `rules` or a `/set package` override - is therefore recognized and
-skipped exactly like a comment, not rejected and not installed. This is what makes the
-`/save` → `/open` round trip possible at all: without it, a file this shell itself wrote
-could not be read back.
+NOTE: *A `package` line is installed as a wildcard import of that package* (amended in 1.2.1).
+Every resource this shell builds still carries the fixed internal package `shell`
+(`solution-design.adoc` `D-1`). In Drools, a file resolves the classes of its own package without
+importing them, so a file loaded here could not name those classes by their short names. The
+`package` line now does that work as an import. The rule applies wherever a fresh line is
+classified, so a `package` line typed at the prompt does the same. `/set package` (`US-29`) still
+only names what `/save` writes.
+
+*Known limitation:* `/save` always writes a `package` line, which is `package rules;` unless
+`/set package` names another. So reopening a saved file installs `import rules.*`, an import of a
+package that usually does not exist. It is harmless: a wildcard import of a missing package
+compiles without complaint (`US-06`, measured). It is still a snippet, though: it is listed, and
+the next `/save` writes it. A second reopen re-imports the same name instead of adding another.
 
 NOTE: *Blank lines, and lines whose first non-blank content is `//` or `#` or `/*`, are
 skipped - at the top level only, never inside a pending multi-line snippet, where a DRL
@@ -111,6 +123,14 @@ and reports exactly as it would if typed, just uncounted.
 === Defects found since
 
 *`/open` counted a line that is not a definition as a definition loaded, and swallowed its error.*
+
+*A file's `package` line was discarded* (1.2.1). A rule in
+`package dev.kierat.drlshell.test;` that named `Test`, a class of that same package, without
+importing it, was rejected with `Unable to resolve ObjectType 'Test'`, although the file compiles
+in its own project. It was found by running the shell on a Maven project (`US-71`). The line is now
+an import (see the NOTE above). That needed a fix in `US-06` as well, because a second wildcard
+import was refused: a file with a `package` line and an `import java.util.*` would otherwise have
+failed on the import.
 
 === Acceptance coverage
 

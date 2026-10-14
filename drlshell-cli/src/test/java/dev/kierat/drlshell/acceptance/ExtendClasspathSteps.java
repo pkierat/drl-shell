@@ -97,6 +97,20 @@ public class ExtendClasspathSteps {
         assertThat(classIsInvisibleToTheTestJvm(binaryName)).isTrue();
     }
 
+    @Given("{string} is compiled for a newer Java than the shell runs on")
+    public void isCompiledForANewerJava(String binaryName) throws IOException {
+        entry = CompiledClasses.intoDirectory(tempDir, binaryName, ORDER_SOURCE);
+        // No compiler on this JVM can target a newer Java, so the class file's major version is
+        // raised after compiling it. The JVM's own refusal to define it is what this scenario
+        // needs, and that refusal reads nothing past the version.
+        Path classFile = entry.resolve(binaryName.replace('.', '/') + ".class");
+        byte[] bytes = Files.readAllBytes(classFile);
+        int major = Runtime.version().feature() + 1 + 44;
+        bytes[6] = (byte) (major >>> 8);
+        bytes[7] = (byte) major;
+        Files.write(classFile, bytes);
+    }
+
     @Given("{string} is packaged into a JAR the shell cannot already see")
     public void isPackagedIntoAJar(String binaryName) {
         entry = CompiledClasses.intoJar(tempDir, "pricing.jar", binaryName, ORDER_SOURCE);
@@ -233,6 +247,29 @@ public class ExtendClasspathSteps {
         });
         assertThat(rejected.broken()).anySatisfy(
                 broken -> assertThat(broken.name()).isEqualTo("Person"));
+    }
+
+    @When("I submit a definition that names {string}")
+    public void iSubmitADefinitionThatNames(String binaryName) {
+        fixture.submit("""
+                declare Holder
+                    order : %s
+                end
+                """.formatted(binaryName));
+    }
+
+    @Then("the definition is rejected with a message naming the class, the Java it was compiled for and the Java "
+            + "the shell runs on")
+    public void theDefinitionIsRejectedNamingBothJavaVersions() {
+        int running = Runtime.version().feature();
+        assertThat(fixture.lastOutcome()).isInstanceOf(Outcome.Rejected.class);
+        assertThat(TextRenderer.render(fixture.lastOutcome(), PLAIN).orElseThrow())
+                .contains("com.acme.pricing.Order")
+                .contains("Java " + (running + 1))
+                .contains("Java " + running);
+        fixture.submit("/list");
+        assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.SnippetsListed.class,
+                listed -> assertThat(listed.snippets()).as("the declare and the rule, nothing more").hasSize(2));
     }
 
     @Then("the entry is not added and the session classpath is unchanged")

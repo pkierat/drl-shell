@@ -266,7 +266,8 @@ class NestedMavenIT {
         assertThat(result.exitCode()).as(result.output()).isZero();
         assertThat(result.output()).contains("BUILD SUCCESS").containsPattern("Loaded [0-9]+ definition\\(s\\) from .*pricing\\.drl")
                 .contains("large order");
-        assertThat(result.output().indexOf("Loaded 2 definition"))
+        // Three: the file's "package rules;" line is installed as "import rules.*" (US-30).
+        assertThat(result.output().indexOf("Loaded 3 definition"))
                 .isGreaterThan(result.output().indexOf("Added 2 classpath entries"));
     }
 

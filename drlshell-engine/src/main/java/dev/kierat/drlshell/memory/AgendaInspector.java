@@ -16,6 +16,8 @@ import org.kie.api.event.rule.DefaultAgendaEventListener;
 import org.kie.api.runtime.KieSession;
 import org.kie.api.runtime.rule.ConsequenceException;
 
+import dev.kierat.drlshell.engine.RuleBase;
+
 /**
  * Fires a session's agenda and reports what happened: pending activations for {@code /agenda},
  * and the per-rule firing breakdown for {@code /fire}.
@@ -112,13 +114,15 @@ public final class AgendaInspector {
             int firedBeforeFailure = counts.values().stream().mapToInt(Integer::intValue).sum();
             return new FireResult.Threw(firedBeforeFailure, byRule(counts), "unknown", e.getMessage(), e,
                     consequenceOutput(captured));
-        } catch (RuntimeException | StackOverflowError e) {
+        } catch (RuntimeException | StackOverflowError | UnsupportedClassVersionError e) {
             // The two catches above name the two shapes this project had measured, and they
             // are not the only ones. An eval() in a rule's left-hand side that throws surfaces
             // as a plain RuntimeException naming the generated invoker class, and a function
             // that recurses without a base case surfaces as a StackOverflowError, which is not
             // an Exception at all and used to walk past every backstop this shell has, ending
-            // the process. Both are the author's own rule code failing while the engine runs it,
+            // the process. So did a consequence that first loads a class compiled for a newer
+            // Java: compiling the rule reads the class's bytes without defining it, and the JVM
+            // refuses it only when the consequence runs. Both are the author's own rule code failing while the engine runs it,
             // which is exactly what a thrown result reports. Catching here is also what keeps
             // the per-rule counts and the captured output of everything that DID fire in this
             // same call, all of which used to be discarded with the exception.
@@ -145,6 +149,9 @@ public final class AgendaInspector {
         if (thrown instanceof StackOverflowError) {
             return "evaluating this rule overflowed the stack - check for a function or a rule "
                     + "that calls itself without a base case";
+        }
+        if (thrown instanceof UnsupportedClassVersionError tooNew) {
+            return RuleBase.linkageFailureMessage(tooNew);
         }
         Throwable cause = thrown.getCause();
         if (cause != null && cause.getMessage() != null && !cause.getMessage().isBlank()) {

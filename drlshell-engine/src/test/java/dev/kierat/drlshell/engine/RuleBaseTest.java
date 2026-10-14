@@ -1391,4 +1391,44 @@ class RuleBaseTest {
                     .isTrue();
         }
     }
+
+    @Nested
+    @DisplayName("a class the JVM refuses to define is reported, not thrown")
+    class LinkageFailures {
+
+        @TempDir
+        Path tempDir;
+
+        @Test
+        @DisplayName("the JVM's own message for a class compiled for a newer Java is reworded with both versions")
+        void aNewerClassFileNamesBothJavaVersions() throws Exception {
+            Path classes = CompiledClasses.intoDirectory(tempDir, "com.acme.Later",
+                    "package com.acme; public class Later {}");
+            Path classFile = classes.resolve("com/acme/Later.class");
+            byte[] bytes = java.nio.file.Files.readAllBytes(classFile);
+            int running = Runtime.version().feature();
+            int major = running + 1 + 44;
+            bytes[6] = (byte) (major >>> 8);
+            bytes[7] = (byte) major;
+            java.nio.file.Files.write(classFile, bytes);
+
+            LinkageError thrown;
+            try (URLClassLoader loader = new URLClassLoader(new java.net.URL[] {classes.toUri().toURL()}, null)) {
+                thrown = org.junit.jupiter.api.Assertions.assertThrows(UnsupportedClassVersionError.class,
+                        () -> loader.loadClass("com.acme.Later"));
+            }
+
+            assertThat(RuleBase.linkageFailureMessage(thrown)).isEqualTo(
+                    "com.acme.Later was compiled for Java " + (running + 1) + ", and this shell runs on Java "
+                            + running + ". Run the shell on Java " + (running + 1) + " or later, or compile "
+                            + "com.acme.Later for Java " + running + ".");
+        }
+
+        @Test
+        @DisplayName("any other linkage failure keeps the JVM's own wording")
+        void anyOtherLinkageFailureKeepsItsMessage() {
+            assertThat(RuleBase.linkageFailureMessage(new NoClassDefFoundError("com/acme/Gone")))
+                    .isEqualTo("a class could not be loaded: com/acme/Gone");
+        }
+    }
 }

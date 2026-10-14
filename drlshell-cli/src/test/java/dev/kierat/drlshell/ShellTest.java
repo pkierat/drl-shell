@@ -791,20 +791,28 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("a top-level // or # comment, a blank line, and a package declaration "
-                + "are all silently skipped - not NotADefinition, the prior behavior")
+        @DisplayName("a top-level // or # comment and a blank line are all silently skipped - not "
+                + "NotADefinition, the prior behavior")
         void topLevelSkippableLinesProduceNoOutcome() {
             assertThat(shell.execute("// a note to self")).isEmpty();
             assertThat(shell.execute("# also a note")).isEmpty();
             assertThat(shell.execute("")).isEmpty();
             assertThat(shell.execute("   ")).isEmpty();
-            assertThat(shell.execute("package com.acme;")).isEmpty();
-            assertThat(shell.execute("package com.acme")).as("trailing ; optional").isEmpty();
         }
 
         @Test
-        @DisplayName("skipping a package line does not install it as this session's package")
-        void aPackageLineIsSkippedNotInstalled() {
+        @DisplayName("a package line is installed as a wildcard import of that package")
+        void aPackageLineIsAWildcardImport() {
+            assertThat(shell.execute("package com.acme;").orElseThrow()).isInstanceOfSatisfying(
+                    Outcome.Imported.class, imported -> assertThat(imported.fullyQualifiedName()).isEqualTo("com.acme.*"));
+            assertThat(shell.execute("package com.acme").orElseThrow())
+                    .as("trailing ; optional, and the same package again re-imports rather than adding a second")
+                    .isInstanceOf(Outcome.Reimported.class);
+        }
+
+        @Test
+        @DisplayName("a package line does not become this session's package")
+        void aPackageLineIsNotInstalledAsThePackage() {
             shell.execute("package com.acme;");
 
             assertThat(shell.execute("declare Person")).isEmpty();
@@ -1578,7 +1586,9 @@ class ShellTest {
                 Outcome loaded = fresh.execute("/open " + target).orElseThrow();
                 assertThat(loaded).isInstanceOfSatisfying(Outcome.FileLoaded.class, fileLoaded -> {
                     assertThat(fileLoaded.failed()).as("failures: %s", fileLoaded.failures()).isZero();
-                    assertThat(fileLoaded.succeeded()).isEqualTo(2);
+                    // The two declarations, and the file's own "package rules;" line, which is
+                    // installed as "import rules.*" - US-30's known limitation.
+                    assertThat(fileLoaded.succeeded()).isEqualTo(3);
                 });
                 assertThat(fresh.ruleBase().factType("Child").orElse(null)).isNotNull();
             }

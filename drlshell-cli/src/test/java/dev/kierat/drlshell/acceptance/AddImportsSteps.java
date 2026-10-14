@@ -145,6 +145,26 @@ public class AddImportsSteps {
         }
     }
 
+    @Then("both wildcard imports are confirmed")
+    public void bothWildcardImportsAreConfirmed() {
+        assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.Imported.class,
+                imported -> assertThat(imported.fullyQualifiedName()).isEqualTo("java.io.*"));
+        fixture.submit("/list imports");
+        assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.SnippetsListed.class,
+                listed -> assertThat(listed.snippets()).hasSize(2));
+    }
+
+    @Then("a type from each package resolves by its simple name")
+    public void aTypeFromEachPackageResolvesByItsSimpleName() {
+        fixture.submit("""
+                declare Holder
+                    items : List
+                    file : File
+                end
+                """);
+        assertThat(fixture.lastOutcome()).isInstanceOf(Outcome.Defined.class);
+    }
+
     @Then("{string} is usable in constraints and consequences")
     public void isUsableInConstraintsAndConsequences(String ignoredCall) {
         assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.Imported.class,

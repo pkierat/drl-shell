@@ -137,6 +137,10 @@ public final class RuleBase implements AutoCloseable {
     // Attributes appear only in a rule's own header, between "rule" and "when" - a query has
     // no "when" at all, and neither hyphenated word is a legal DRL/Java identifier, so it
     // cannot appear unquoted anywhere else this scan would reach.
+    // The JVM's own UnsupportedClassVersionError message: "com/acme/Order has been compiled by a
+    // more recent version of the Java Runtime (class file version 69.0), ...".
+    private static final Pattern CLASS_VERSION_MESSAGE =
+            Pattern.compile("^(\\S+) has been compiled .*\\(class file version (\\d+)\\.\\d+\\)");
     private static final Pattern RULE_HEADER_END = Pattern.compile("\\bwhen\\b");
     private static final Pattern AGENDA_OR_RULEFLOW_GROUP = Pattern.compile("\\b(agenda-group|ruleflow-group)\\b");
 
@@ -207,7 +211,7 @@ public final class RuleBase implements AutoCloseable {
             this.currentContent.putAll(content);
             withConsoleCaptured(() -> kieServices.newKieBuilder(fileSystem, classLoader).buildAll());
             this.container = kieServices.newKieContainer(releaseId, classLoader);
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | LinkageError e) {
             // close() cannot help here: there is no session to dispose yet, and this object is
             // about to be discarded. The classloader is the one resource already open.
             try {
@@ -499,6 +503,9 @@ public final class RuleBase implements AutoCloseable {
             try {
                 return toFailures(kieServices.newKieBuilder(candidate, candidateClassLoader)
                         .buildAll().getResults().getMessages(Message.Level.ERROR));
+            } catch (LinkageError e) {
+                LOG.debug("a class could not be loaded building a candidate KieFileSystem", e);
+                return List.of(new BuildFailure(linkageFailureMessage(e), "", 0, null, null));
             } catch (RuntimeException e) {
                 // For a build nobody asked for by typing a snippet: there is no one resource
                 // to blame, so the whole attempt is reported as the failure. The throwable is
@@ -550,7 +557,7 @@ public final class RuleBase implements AutoCloseable {
     public static Optional<RuleBase> rebuiltOn(RuleBase source, List<Path> entries) {
         try {
             return Optional.of(new RuleBase(entries, source.currentContent));
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | LinkageError e) {
             // C-26: a build that failed leaves no KieModule to build a container over, so the
             // engine's own throw is the whole of the failure signal - there is no Results to
             // read here and no half-built rule base to close. Logged rather than swallowed
@@ -670,7 +677,7 @@ public final class RuleBase implements AutoCloseable {
     private void flushPropagation() {
         try {
             session.fireAllRules(0);
-        } catch (RuntimeException | StackOverflowError e) {
+        } catch (RuntimeException | StackOverflowError | LinkageError e) {
             // Propagation evaluates the author's own constraints, and one of them can throw - a
             // function dividing by zero, a null dereference. This call is made on the shell's own
             // initiative, for the two engine constraints above. Nobody asked for it, and it must
@@ -801,6 +808,13 @@ public final class RuleBase implements AutoCloseable {
             Results phase1;
             try {
                 phase1 = kieServices.newKieBuilder(fileSystem, classLoader).buildAll().getResults();
+            } catch (LinkageError e) {
+                // Compiling resolves the author's types by loading them, and a class on the session
+                // classpath that the JVM refuses to define - most often one compiled for a newer
+                // Java - throws an Error, not an exception. Before this catch it ended the process.
+                LOG.debug("a class could not be loaded compiling {}", paths.getLast(), e);
+                return new Attempt(List.of(new BuildFailure(linkageFailureMessage(e), paths.getLast(), 0, null,
+                        resolveSnippetId(paths.getLast()))));
             } catch (RuntimeException e) {
                 // The message names nothing useful - which is exactly why the extends-clause
                 // pre-check exists. This catch is defense in depth for whatever pattern that
@@ -820,6 +834,10 @@ public final class RuleBase implements AutoCloseable {
             Results phase2;
             try {
                 phase2 = container.updateToVersion(releaseId);
+            } catch (LinkageError e) {
+                LOG.debug("a class could not be loaded promoting {}", paths.getLast(), e);
+                return new Attempt(List.of(new BuildFailure(linkageFailureMessage(e), paths.getLast(), 0, null,
+                        resolveSnippetId(paths.getLast()))));
             } catch (RuntimeException | StackOverflowError e) {
                 // Phase two does not merely promote: it propagates every live fact into whatever
                 // the candidate added, which runs the author's own constraint code. A constraint
@@ -854,6 +872,29 @@ public final class RuleBase implements AutoCloseable {
         return e.getMessage() == null
                 ? "an internal error occurred installing this snippet: " + e.getClass().getSimpleName()
                 : e.getMessage();
+    }
+
+    /**
+     * What a class the JVM refused to define is reported as. A class compiled for a newer Java
+     * names the class, the Java its class file needs (major version minus 44) and the Java this
+     * shell runs on, read from the JVM's own message, whose shape has been stable since Java 11.
+     * Any other linkage failure, or a message of another shape, keeps the JVM's own wording.
+     */
+    public static String linkageFailureMessage(LinkageError e) {
+        if (e instanceof UnsupportedClassVersionError && e.getMessage() != null) {
+            Matcher matcher = CLASS_VERSION_MESSAGE.matcher(e.getMessage());
+            if (matcher.find()) {
+                String className = matcher.group(1).replace('/', '.');
+                int requiredJava = Integer.parseInt(matcher.group(2)) - 44;
+                int runningJava = Runtime.version().feature();
+                return className + " was compiled for Java " + requiredJava + ", and this shell runs on Java "
+                        + runningJava + ". Run the shell on Java " + requiredJava + " or later, or compile "
+                        + className + " for Java " + runningJava + ".";
+            }
+        }
+        return e.getMessage() == null
+                ? "a class could not be loaded: " + e.getClass().getSimpleName()
+                : "a class could not be loaded: " + e.getMessage();
     }
 
     private <T> T withConsoleCaptured(Supplier<T> action) {
@@ -893,7 +934,7 @@ public final class RuleBase implements AutoCloseable {
             try {
                 kieServices.newKieBuilder(fileSystem, classLoader).buildAll();
                 container.updateToVersion(releaseId);
-            } catch (RuntimeException | StackOverflowError e) {
+            } catch (RuntimeException | StackOverflowError | LinkageError e) {
                 // Compensation promotes too, so it evaluates the author's own constraints a
                 // second time - and an already-live rule whose constraint throws, never the
                 // rejected one, which has just been taken back out, throws here as well. Letting

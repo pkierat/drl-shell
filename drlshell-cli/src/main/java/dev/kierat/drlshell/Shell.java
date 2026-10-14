@@ -81,12 +81,12 @@ public final class Shell implements AutoCloseable {
             Pattern.compile("^\\s*import\\s+(static\\s+)?([\\w.$]+(?:\\.\\*)?)\\s*;?\\s*$");
     private static final String ANONYMOUS_RULE_PREFIX = "$anon$";
 
-    // A file's own package declaration (what /save always writes first) is read and skipped,
-    // never installed - every resource this shell builds carries the fixed internal package
-    // `shell`, which is not a user-facing setting for a loaded file's own package to be
-    // reconciled against. Same anchored-line shape as IMPORT_STATEMENT, trailing ';' optional
-    // for the same reason.
-    private static final Pattern PACKAGE_STATEMENT = Pattern.compile("^\\s*package\\s+[\\w.]+\\s*;?\\s*$");
+    // A package declaration (what /save always writes first) is installed as a wildcard import
+    // of that package, never as the resource's package - every resource this shell builds
+    // carries the fixed internal package `shell`. The import is what lets a loaded file name
+    // the classes of its own package without importing them, as it could in its own project.
+    // Same anchored-line shape as IMPORT_STATEMENT, trailing ';' optional for the same reason.
+    private static final Pattern PACKAGE_STATEMENT = Pattern.compile("^\\s*package\\s+([\\w.]+)\\s*;?\\s*$");
 
     // Single-line like IMPORT_STATEMENT, trailing ';' optional for the same reason
     // (InputClassifier's own GLOBAL completion rule, mirroring IMPORT's). The type's character
@@ -375,7 +375,7 @@ public final class Shell implements AutoCloseable {
             result = Optional.of(new Outcome.EngineIdle(e.getMessage()));
         } catch (EngineStaleReferenceException e) {
             result = Optional.of(new Outcome.StaleReference(e.getMessage()));
-        } catch (RuntimeException | StackOverflowError e) {
+        } catch (RuntimeException | StackOverflowError | UnsupportedClassVersionError e) {
             // The backstop for every throw site on this path argued unreachable and, at least
             // once, wrong - see the class Javadoc. Not a license to stop making that argument for
             // a new throw site; see it made at each one still below.
@@ -385,7 +385,12 @@ public final class Shell implements AutoCloseable {
             // Exception, so it walked past this backstop and ended the process. Deliberately this
             // one Error and not Error generally: a stack overflow is raised at a known boundary
             // and leaves the JVM usable once the stack unwinds, which is not something to assume
-            // of an out-of-memory error or a linkage failure.
+            // of an out-of-memory error or a linkage failure in general.
+            //
+            // A class compiled for a newer Java is the one linkage failure caught here, for the
+            // same reason: the JVM refuses it at definition, before anything of the class exists,
+            // and nothing is left half-built. RuleBase reports it properly wherever it builds;
+            // this is for a class first loaded anywhere else, such as a consequence at fire time.
             result = Optional.of(new Outcome.InternalError(line.strip(), e));
         }
         result.ifPresent(this::updatePendingFlag);
@@ -846,6 +851,13 @@ public final class Shell implements AutoCloseable {
         if (isIgnorable(line)) {
             return Optional.empty();
         }
+        Matcher packageLine = PACKAGE_STATEMENT.matcher(line.strip());
+        if (packageLine.matches()) {
+            // Stored as the import it stands for, so /list shows and /save writes an import,
+            // not a second package line.
+            context.historyStore().record(line);
+            return Optional.of(submit(SnippetKind.IMPORT, "import " + packageLine.group(1) + ".*;"));
+        }
         return switch (InputClassifier.classify(line)) {
             case InputClassifier.Classification.Command ignored -> {
                 // /cancel is never recorded, pending or not (continueBuffering's own "/cancel"
@@ -875,9 +887,9 @@ public final class Shell implements AutoCloseable {
     }
 
     /**
-     * A blank line, a line comment ({@code //} or {@code #}), a block comment opener
-     * ({@code /*}), or a {@code package} declaration - none of them a command or a DRL
-     * construct, so none of them worth reporting {@link Outcome.NotADefinition} for. Stated
+     * A blank line, a line comment ({@code //} or {@code #}) or a block comment opener
+     * ({@code /*}) - none of them a command or a DRL construct, so none of them worth
+     * reporting {@link Outcome.NotADefinition} for. Stated
      * once, here, at the one point every fresh line passes through regardless of caller:
      * {@code /open}, a script/pipe path and the interactive prompt all reach this the same
      * way, so a {@code // note to self} typed at {@code drl> } is silently accepted exactly
@@ -893,8 +905,7 @@ public final class Shell implements AutoCloseable {
         return stripped.isEmpty()
                 || stripped.startsWith("//")
                 || stripped.startsWith("#")
-                || stripped.startsWith("/*")
-                || PACKAGE_STATEMENT.matcher(stripped).matches();
+                || stripped.startsWith("/*");
     }
 
     private Optional<Outcome> continueBuffering(String line) {
@@ -1159,7 +1170,7 @@ public final class Shell implements AutoCloseable {
      * <p>The check reads every import ever installed, not only the active ones
      * ({@link SnippetStore#everByKind}), because a dropped import still holds its binding.
      * Static imports are exempt: two static imports of the same member name do not collide, so
-     * there is no binding to protect.
+     * there is no binding to protect. Wildcard imports are exempt for the same reason.
      */
     private Outcome submitImport(String verbatimSource) {
         Matcher matcher = IMPORT_STATEMENT.matcher(verbatimSource.strip());
@@ -1171,7 +1182,9 @@ public final class Shell implements AutoCloseable {
         String fullyQualifiedName = matcher.group(2);
         String simpleName = simpleNameOf(fullyQualifiedName);
 
-        if (!staticImport) {
+        // A wildcard binds no simple name, so two of them never collide: java.util.* and
+        // java.io.* both stand, as they do at the top of a .drl file.
+        if (!staticImport && !simpleName.equals("*")) {
             Optional<Outcome> refusal = refuseRebinding(simpleName, fullyQualifiedName);
             if (refusal.isPresent()) {
                 return refusal.get();

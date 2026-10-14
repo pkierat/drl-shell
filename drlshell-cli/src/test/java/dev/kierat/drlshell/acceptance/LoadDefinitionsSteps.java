@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 import io.cucumber.java.After;
 import io.cucumber.java.en.Given;
@@ -13,6 +14,8 @@ import io.cucumber.java.en.When;
 
 import dev.kierat.drlshell.Outcome;
 import dev.kierat.drlshell.Shell;
+import dev.kierat.drlshell.definitions.Snippet;
+import dev.kierat.drlshell.definitions.SnippetKind;
 
 /**
  * Steps for {@code features/load-definitions-from-a-file.feature}.
@@ -160,5 +163,48 @@ public class LoadDefinitionsSteps {
                 .isInstanceOfSatisfying(Outcome.RulesOverview.class,
                         overview -> assertThat(overview.rules())
                                 .anyMatch(rule -> rule.name().equals("adult")));
+    }
+
+    // ------------------------------------------------------------- a file's own package line
+
+    @Then("the rule compiles")
+    public void theRuleCompiles() {
+        assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.FileLoaded.class, loaded -> {
+            assertThat(loaded.failures()).as("nothing in the file was rejected").isEmpty();
+            assertThat(loaded.succeeded()).as("the package line, the import and the rule").isEqualTo(3);
+        });
+    }
+
+    @Then("the package line is installed as the import {string}")
+    public void thePackageLineIsInstalledAsTheImport(String fullyQualifiedName) {
+        assertThat(activeImports()).extracting(Snippet.Import::fullyQualifiedName)
+                .containsExactly(fullyQualifiedName, "java.util.*");
+    }
+
+    @Then("that import is listed, dropped and saved like any other")
+    public void thatImportIsListedDroppedAndSavedLikeAnyOther() throws IOException {
+        Snippet.Import packageImport = activeImports().getFirst();
+
+        fixture.submit("/list imports");
+        assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.SnippetsListed.class,
+                listed -> assertThat(listed.snippets()).hasSize(2));
+
+        Path saved = tempDir.resolve("saved.drl");
+        fixture.submit("/save " + saved);
+        assertThat(fixture.lastOutcome()).isInstanceOf(Outcome.Saved.class);
+        assertThat(Files.readAllLines(saved)).anySatisfy(line -> assertThat(line).contains("import com.acme.*"));
+
+        // Refused while the rule uses it, as for any import, so the rule goes first.
+        fixture.submit("/drop rule \"big order\"");
+        assertThat(fixture.lastOutcome()).isInstanceOf(Outcome.Dropped.class);
+        fixture.submit("/drop " + packageImport.id().value());
+        assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.Dropped.class,
+                dropped -> assertThat(dropped.kind()).isEqualTo(SnippetKind.IMPORT));
+    }
+
+    private List<Snippet.Import> activeImports() {
+        return fixture.shell().snippetStore().activeByKind(SnippetKind.IMPORT).stream()
+                .map(Snippet.Import.class::cast)
+                .toList();
     }
 }

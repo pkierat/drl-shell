@@ -120,3 +120,22 @@ Feature: Load definitions from a file
     And the session is saved to "roundtrip.drl"
     When I open "roundtrip.drl" into a fresh session
     Then every saved definition is present in the fresh session
+
+  Scenario: A file's package makes the classes in that package resolvable
+    Given "com.acme.Order" is on the session classpath
+    And a file "rules.drl" containing:
+      """
+      package com.acme;
+
+      import java.util.*;
+
+      rule "big order"
+      when
+          Order(total > 100)
+      then
+      end
+      """
+    When I open "rules.drl"
+    Then the rule compiles
+    And the package line is installed as the import "com.acme.*"
+    And that import is listed, dropped and saved like any other

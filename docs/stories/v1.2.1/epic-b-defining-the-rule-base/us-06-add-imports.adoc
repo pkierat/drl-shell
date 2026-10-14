@@ -29,6 +29,11 @@ Scenario: Import an unresolvable type
   And suggests "/classpath add <path>"
   And no snippet is recorded
 
+Scenario: Import several whole packages
+  When I type "import java.util.*" and then "import java.io.*"
+  Then both imports are confirmed
+  And a type from each package resolves by its simple name
+
 Scenario: Java and Drools defaults are pre-imported
   Given a fresh session
   Then "java.lang.*" and the Drools built-ins are already available without an import
@@ -178,12 +183,18 @@ into scope — the last dot-separated segment.
 
 | `import java.util.*`
 | `*`
-| Degenerate, and left that way rather than special-cased. Two wildcard imports of different
-  packages would supersede each other, which is wrong. Recorded as a known limitation with no
-  scenario behind it rather than pretended away.
+| Degenerate, and it was left that way at first rather than special-cased. *Corrected in 1.2.1:*
+  the effect was worse than this row said. A second wildcard import of a different package did
+  not supersede the first. It was refused outright, as an attempt to rebind `*`. A wildcard binds
+  no simple name, so the rebinding refusal now skips it, and supersession keys on the
+  fully-qualified name, as it does for a static import.
 |===
 
 === Defects found since
+
+*A second wildcard import was refused* (1.2.1). `import java.util.*` followed by
+`import java.io.*` answered `* is already bound to java.util.*`. That only came to matter once a
+`package` line became a wildcard import (`US-30`, amended).
 
 Listing an imported type's fields read the wrong classloader. With no declared type in the
 session, the fallback classloader cannot see the session classpath, so every imported type

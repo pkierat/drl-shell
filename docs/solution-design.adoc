@@ -2536,6 +2536,8 @@ which no caller made in order to evaluate anything.
 | `fireAllRules()`, thrown consequence | throws | `ConsequenceException` (`<<c12>>`)
 | `fireAllRules()`, throwing `eval()` | throws | plain `java.lang.RuntimeException`
 | `fireAllRules()`, runaway recursion | throws | `java.lang.StackOverflowError`
+| `buildAll()`, a class compiled for a newer Java named by a definition | throws | `java.lang.UnsupportedClassVersionError`
+| `fireAllRules()`, a consequence that first loads such a class | throws | `java.lang.UnsupportedClassVersionError`
 |===
 
 Two of these rows are the whole finding. **A promotion that throws still promotes** - so the
@@ -2562,6 +2564,16 @@ something the author asked for and neither may be the reason an unrelated operat
 `StackOverflowError` beside the two named types, so what already fired in the same call - the
 per-rule counts, and the consequence output captured so far - is reported rather than discarded
 with the exception (`P-8`).
+
+*Amended 1.2.1: the last two rows.* A class on the session classpath that was compiled for a
+newer Java than the shell runs on throws a `LinkageError`, which no guard here caught. It is
+thrown wherever the engine first defines the class. That is phase one, when a definition names
+the class, and the error ended the process. Or it is a fire, when only a consequence names the
+class: compiling the consequence reads the class's bytes without defining it. `RuleBase`'s build
+and promotion guards now catch `LinkageError`, and `AgendaInspector.fire` and `Shell.execute`'s
+backstop catch `UnsupportedClassVersionError` alone, which leaves the JVM usable as a stack
+overflow does. All of them report it in one wording, `RuleBase.linkageFailureMessage`, which names
+both Java versions (`US-04`).
 
 *The general lesson.* `<<c23>>`'s was about a *gated* guard. This one is about *where* the
 author's code runs: a call made for a mechanical reason (promote this, propagate that) is still a

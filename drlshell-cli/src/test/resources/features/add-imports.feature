@@ -20,6 +20,12 @@ Feature: Add imports
     And suggests "/classpath add <path>"
     And no snippet is recorded
 
+  Scenario: Import several whole packages
+    When I type "import java.util.*"
+    And I type "import java.io.*"
+    Then both wildcard imports are confirmed
+    And a type from each package resolves by its simple name
+
   Scenario: Java and Drools defaults are pre-imported
     Given a fresh session
     Then "java.lang.*" and the Drools built-ins are already available without an import
