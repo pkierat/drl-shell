@@ -86,10 +86,53 @@ classpath. This story's index is that scan, done once, so the question is answer
 * *Members after a type name* (`Order.` followed by Tab). That needs loading the class, which this
   story rules out.
 
-== Open questions
+== How jshell does it, read 2026-10-14
 
-* *How long indexing the JDK takes, and how much it holds.* Not measured. It decides whether the
-  JDK is indexed at startup or on first use.
+From `jdk.jshell/jdk/jshell/SourceCodeAnalysisImpl.java` in the JDK 21.0.12 sources. jshell is
+fast because the index is never on the Tab path, not because indexing is fast:
+
+* *A package's classes are listed on demand.* `java.util.Li` is answered by javac's
+  `PackageElement.getEnclosedElements()`, which lists that one package through the file manager -
+  one `jrt:` directory for the JDK. No index is consulted.
+* *The full index is built by one daemon thread* (`INDEXER`), when the session starts and again on
+  every classpath change (`classpathChanged`). It walks `jrt:/modules` and every classpath entry,
+  reading file names only. It holds packages, and simple name to qualified names, which jshell
+  needs for listing packages and for its import suggestion.
+* *The index yields.* `suspendIndexing` and `resumeIndexing` wrap every completion request, and the
+  walker waits on each file while one runs.
+* *A partial answer says so* (`upToDate`), and indexes are cached per path, reused while its
+  timestamp is unchanged.
+
+== What was measured, 2026-10-14
+
+Wall-clock, in one JVM, file names only and no class loaded; Java 21.0.12 and 25.0.4.
+
+[cols="3,1,1,2",options="header"]
+|===
+| Operation | Java 21 | Java 25 | Holds
+
+| One JDK package by name, first in the JVM (`jrt:/packages/java.util`) | 12-13 ms | 9-14 ms | 138 classes on 21
+| One JDK package, the file system warm (`java.time`) | 0.4 ms | 0.2-0.5 ms |
+| Every JDK package name (`jrt:/packages`) | 0.4 ms | 0.4 ms | 999 on 21, 1,036 on 25
+| Every JDK class, as jshell's indexer walks them (`jrt:/modules`) | 135-152 ms | 105-118 ms | 27,777 classes on 21
+| 150 jars from the local repository, 59 MB, zip directories | 81 ms cold, 34 ms warm | | 30,705 classes
+| 400 jars, 251 MB | 183 ms | | 119,960 classes
+|===
+
+`jrt:/packages` includes packages a module does not export (`jdk.internal.*`, `sun.*`); jshell
+filters by accessibility, and this shell should offer only the boot layer's unqualified exports.
+
+== What that decides
+
+* *Completing after a package prefix needs no index for the JDK.* `import java.util.Li` lists one
+  `jrt:` package on the Tab path: a few milliseconds the first time, under one after.
+* *Everything else is indexed off the prompt, as jshell does it:* one daemon thread, started at
+  startup and on every classpath change, never awaited by Tab. The whole JDK and 150 jars take
+  about 0.2 s together, under half the shell's own startup (`US-71`'s 0.49 s), so the index is
+  normally ready before the first prompt is answered. What Tab offers before then is what is
+  indexed so far, which is what this story's last scenario already asks.
+* *A simple name a wildcard reaches* needs the simple-name half of the index. It is the only reader
+  of the full JDK walk.
 
 == Status
 
