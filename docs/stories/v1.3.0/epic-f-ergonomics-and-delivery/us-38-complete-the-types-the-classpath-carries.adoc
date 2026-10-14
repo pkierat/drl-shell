@@ -27,7 +27,7 @@ Scenario: The JDK's own types are offered too
 
 Scenario: A type a wildcard import reaches is offered by its simple name
   Given "import com.acme.pricing.*" has been typed
-  When I press Tab where a type name is expected - "/insert Or", or a pattern in a rule
+  When I press Tab where a type name is expected - "/insert Or", "/insert new Or", or a pattern in a rule
   Then "Order" is offered
 
 Scenario: Completion loads no class
@@ -134,6 +134,57 @@ filters by accessibility, and this shell should offer only the boot layer's unqu
 * *A simple name a wildcard reaches* needs the simple-name half of the index. It is the only reader
   of the full JDK walk.
 
+== Implementation notes
+
+Implemented 2026-10-14.
+
+=== What shipped
+
+`TypeNameIndex`, one per process like jshell's, shared by every session.
+
+* *The JDK half needs no index after all.* Offering the classes a wildcard reaches only needs the
+  classes of that wildcard's own package, so the full JDK walk this story planned for is never
+  made. Exported packages come from the boot layer's module descriptors; one package's classes from
+  one `jrt:` directory, read on the Tab that first asks and cached. A class counts when its class
+  file's access flags say it is public. They are read from the bytes, past the constant pool, so no
+  class is defined, and `java.util.ImmutableCollections` is not offered.
+* *The classpath half is indexed by one daemon thread*, on the first `track` that names an entry:
+  a jar's zip directory, kept while its modification time is unchanged, or a directory's tree,
+  walked again whenever the tracked classpath changes. `track` is called after every interactive
+  line, on every Tab, and once before the first prompt; it compares lists and queues work, and
+  never waits for it.
+* *Every query names the asking session's classpath*, so an entry taken back, by `/classpath
+  remove` or by `/reset`, stops being offered at once, whatever is still cached for it.
+* *Completion:* `import com.ac` offers the next package segment (incomplete, so no space follows)
+  and, once a package is named, its classes. A simple type name anywhere also offers what each
+  active wildcard import reaches. `/insert new Or` completes the type too, which it never did; once
+  its `(` is typed, nothing is offered, since constructor arguments are not `field = value`.
+
+=== How the tests were made to mean something
+
+* *"Never waits" is proved by a gate, not a stopwatch.* `TypeNameIndexTest` gives the index an
+  executor held at a latch, so anything indexed before the latch opens was indexed by the caller. A
+  50 ms threshold could not tell: 150 small jars index faster than that on the caller's own thread.
+  It failed with indexing moved onto the caller.
+* *The public filter and "loads no class"* were each seen to fail: the JDK test with the filter
+  removed, and the scenario with a `Class.forName` injected into import completion.
+  `SessionClassLoader.hasLoaded` is what the scenario reads; a static initializer that did not run
+  proves less, since a class can be loaded without being initialized.
+
+=== Measured by hand through a pseudo-terminal
+
+`import java.util.Li` lists the six `java.util.Li*` classes; `import com.a` completes to
+`com.acme.`, and Tab again lists `com.acme.Base` and `com.acme.Order`; after `import java.time.*`,
+`/insert new Local` lists `LocalDate`, `LocalDateTime` and `LocalTime`; after `import com.acme.*`,
+`/insert new Or` completes and inserts `Order(total=900)`.
+
+=== Left as it is
+
+* *Nested classes are not offered* (`Outer.Inner`), in either half.
+* *A classpath class is offered whether or not it is public*: reading each one's flags would mean
+  inflating every class in every jar, where the JDK reads one package's only when asked.
+* *Completing a type adds a space*, so `new Order (900)` - valid, as `US-37` records for patterns.
+
 == Status
 
-Accepted 2026-10-14, for `1.3.0`. Not implemented.
+Accepted 2026-10-14, for `1.3.0`. Implemented 2026-10-14.

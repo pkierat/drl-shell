@@ -115,6 +115,9 @@ public final class ShellCompleter implements Completer {
     }
 
     private void completeToken(LineReader reader, ParsedLine parsedLine, List<Candidate> candidates) {
+        if (shell.hasLocalContent()) {
+            TypeNameIndex.shared().track(shell.classpathEntries()); // queues work, never waits for it
+        }
         String beforeCursor = parsedLine.line().substring(0, parsedLine.cursor());
         int slash = firstNonWhitespace(beforeCursor);
         if (slash < 0 || beforeCursor.charAt(slash) != '/') {
@@ -188,7 +191,7 @@ public final class ShellCompleter implements Completer {
             case "rules" -> completeRuleNames(argsSoFar, candidates);
             case "drop" -> completeDropTargets(argsSoFar, candidates);
             case "insert", "facts", "delete", "update" ->
-                    completeTypeOrField(lastTopLevelSegment(patternSlotOf(argsSoFar)), candidates);
+                    completeValueSlot(lastTopLevelSegment(patternSlotOf(argsSoFar)), candidates);
             case "fire" -> completeAgendaGroupNames(argsSoFar, candidates);
             default -> { /* no completion source for this command */ }
         }
@@ -208,6 +211,21 @@ public final class ShellCompleter implements Completer {
                 candidates.add(new Candidate(entry));
             }
         }
+    }
+
+    /**
+     * A value slot holds either notation (US-16). After {@code new} only the type name completes:
+     * once its {@code (} is typed, what follows is constructor arguments, not {@code field = value}.
+     */
+    private void completeValueSlot(String slot, List<Candidate> candidates) {
+        if (slot.startsWith("new ")) {
+            String typeText = slot.substring("new ".length()).stripLeading();
+            if (typeText.indexOf('(') < 0) {
+                completeTypeName(typeText, candidates);
+            }
+            return;
+        }
+        completeTypeOrField(slot, candidates);
     }
 
     /** `/insert`'s own multi-fact syntax separates facts with a top-level `;` - only the last matters here. */
@@ -302,7 +320,8 @@ public final class ShellCompleter implements Completer {
                 }
             }
             case "declare" -> completeInDeclaration(lineBefore, lineStart, firstLineEnd >= 0, token, candidates);
-            default -> { /* a function body is Java; an import or a global is one line */ }
+            case "import" -> completeImport(masked, candidates);
+            default -> { /* a function body is Java; a global is one line */ }
         }
     }
 
@@ -486,20 +505,55 @@ public final class ShellCompleter implements Completer {
             }
             return;
         }
+        java.util.Set<String> offered = new java.util.LinkedHashSet<>();
         for (RuleBaseInspector.TypeAttributes type : shell.ruleBaseInspector().types()) {
-            if (type.name().startsWith(typedSoFar)) {
-                candidates.add(new Candidate(type.name()));
-            }
+            offered.add(type.name());
         }
+        List<String> classpath = shell.classpathEntries();
         for (String fullyQualifiedName : shell.activeImportedTypeNames()) {
             if (fullyQualifiedName.endsWith(".*")) {
-                // A wildcard names no type. Listing what it reaches would mean scanning the
-                // session classpath for every class in the package, which completion never does.
-                continue;
+                // The classes a wildcard reaches, from the index (US-38): never a class loaded.
+                String packageName = fullyQualifiedName.substring(0, fullyQualifiedName.length() - 2);
+                offered.addAll(TypeNameIndex.shared().classesIn(packageName, classpath));
+            } else {
+                offered.add(simpleNameOf(fullyQualifiedName));
             }
-            String simpleName = simpleNameOf(fullyQualifiedName);
-            if (simpleName.startsWith(typedSoFar)) {
-                candidates.add(new Candidate(simpleName));
+        }
+        for (String name : offered) {
+            if (name.startsWith(typedSoFar)) {
+                candidates.add(new Candidate(name));
+            }
+        }
+    }
+
+    /**
+     * {@code import com.acme.pr}: the next segment of every package under what is typed, and the
+     * classes of the package it names, from the session classpath and the JDK (US-38). A package
+     * is not complete - a dot and more follow - so JLine adds no space after it.
+     */
+    private void completeImport(String typedLine, List<Candidate> candidates) {
+        String afterKeyword = typedLine.stripLeading().substring("import".length());
+        String qualified = afterKeyword.strip();
+        if (!afterKeyword.startsWith(" ") || qualified.startsWith("static ") || qualified.contains(" ")) {
+            return;
+        }
+        List<String> classpath = shell.classpathEntries();
+        java.util.Set<String> segments = new java.util.TreeSet<>();
+        for (String packageName : TypeNameIndex.shared().packagesStartingWith(qualified, classpath)) {
+            int dot = packageName.indexOf('.', qualified.length());
+            segments.add(dot < 0 ? packageName : packageName.substring(0, dot));
+        }
+        for (String segment : segments) {
+            candidates.add(new Candidate(segment + ".", segment, null, null, null, null, false));
+        }
+        int lastDot = qualified.lastIndexOf('.');
+        if (lastDot > 0) {
+            String packageName = qualified.substring(0, lastDot);
+            String classPrefix = qualified.substring(lastDot + 1);
+            for (String simpleName : TypeNameIndex.shared().classesIn(packageName, classpath)) {
+                if (simpleName.startsWith(classPrefix)) {
+                    candidates.add(new Candidate(packageName + "." + simpleName));
+                }
             }
         }
     }

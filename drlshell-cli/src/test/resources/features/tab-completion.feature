@@ -183,3 +183,47 @@ Feature: Complete names with Tab
     When I press Tab after typing "    $o : // Ord"
     Then nothing is offered
 
+  # US-38: the types the session classpath and the JDK carry.
+
+  Scenario: Complete a package and a class after "import"
+    Given a jar holding "com.acme.pricing.Order" has been added with "/classpath add"
+    When I press Tab after typing "import com.acme."
+    Then "com.acme.pricing" is offered
+    When I press Tab after typing "import com.acme.pricing.Or"
+    Then "com.acme.pricing.Order" is offered
+    And choosing "com.acme.pricing.Order" leaves the line "import com.acme.pricing.Order "
+
+  Scenario: The JDK's own types are offered too
+    When I press Tab after typing "import java.util.Li"
+    Then "java.util.List" is offered
+    And "java.util.LinkedList" is offered
+    When I press Tab after typing "import java.util.Imm"
+    Then "java.util.ImmutableCollections" is not offered
+    When I press Tab after typing "import jdk.internal.m"
+    Then "jdk.internal.misc" is not offered
+
+  Scenario: A type a wildcard import reaches is offered by its simple name
+    Given a jar holding "com.acme.pricing.Order" has been added with "/classpath add"
+    And I type "import com.acme.pricing.*"
+    When I press Tab after typing "/insert Or"
+    Then "Order" is offered
+    When I press Tab after typing "/insert new Or"
+    Then "Order" is offered
+    Given a pending rule whose "when" has been typed
+    When I press Tab after typing "    $o : Or"
+    Then "Order" is offered
+
+  Scenario: Completion loads no class
+    Given a class "com.acme.boom.Boom" whose static initializer leaves a mark is on the session classpath
+    When I press Tab after typing "import com.acme.boom.Bo"
+    Then "com.acme.boom.Boom" is offered
+    And "com.acme.boom.Boom" has not been loaded and its static initializer has not run
+
+  Scenario: The offer follows the classpath
+    Given a jar holding "com.acme.pricing.Order" has been added with "/classpath add"
+    When I press Tab after typing "import com.acme.pricing.Or"
+    Then "com.acme.pricing.Order" is offered
+    When that jar is taken back with "/classpath remove"
+    And I press Tab after typing "import com.acme.pricing.Or"
+    Then "com.acme.pricing.Order" is not offered
+

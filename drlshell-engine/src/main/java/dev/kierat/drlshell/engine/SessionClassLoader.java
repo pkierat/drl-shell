@@ -65,6 +65,15 @@ public final class SessionClassLoader extends URLClassLoader {
         return entries.stream().map(Path::toString).toList();
     }
 
+    /**
+     * Whether this loader has defined {@code binaryName}. What lets a test prove that Tab completion
+     * offered a class without loading it ({@code US-38}): a static initializer that did not run
+     * says less, since a class can be loaded without being initialized.
+     */
+    public boolean hasLoaded(String binaryName) {
+        return findLoadedClass(binaryName) != null;
+    }
+
     /** Whether {@code entry} - resolved the same way {@link #append} resolves it - is already present. */
     public boolean contains(Path entry) {
         return entries.contains(entry.toAbsolutePath().normalize());

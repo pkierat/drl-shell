@@ -333,6 +333,11 @@ public final class DrlShell implements Callable<Integer> {
         // startup option never calls this, so Shell's own default (always "unavailable")
         // stands for both.
         shell.enableInteractiveEditing(new TerminalEditorInvoker(terminal));
+        // Index the startup classpath while the author reads the banner (US-38); never awaited.
+        Shell startup = router.registry().currentShell();
+        if (startup.hasLocalContent()) {
+            TypeNameIndex.shared().track(startup.classpathEntries());
+        }
         int exitCode = new InteractiveDriver(router, reader, out, colorEnabled, quiet, format).run();
         if (historyPersistenceViable) {
             historyPersistence.saveOnExit(jlineHistory);

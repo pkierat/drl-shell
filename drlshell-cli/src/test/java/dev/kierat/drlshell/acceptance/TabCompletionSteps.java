@@ -25,6 +25,9 @@ import org.jline.terminal.TerminalBuilder;
 
 import dev.kierat.drlshell.Outcome;
 import dev.kierat.drlshell.ShellCompleter;
+import dev.kierat.drlshell.TypeNameIndex;
+import dev.kierat.drlshell.engine.SessionClassLoader;
+import dev.kierat.drlshell.fixtures.CompiledClasses;
 
 /**
  * Steps for {@code features/tab-completion.feature}.
@@ -191,6 +194,58 @@ public class TabCompletionSteps {
             fixture.shell().execute(line);
         }
         assertThat(fixture.shell().isPending()).as("the definition is still being typed").isTrue();
+    }
+
+    // ------------------------------------------------------- US-38: types the classpath carries
+
+    private Path addedJar;
+
+    @Given("a jar holding {string} has been added with {string}")
+    public void aJarHoldingHasBeenAdded(String binaryName, String command) {
+        String packageName = binaryName.substring(0, binaryName.lastIndexOf('.'));
+        String simpleName = binaryName.substring(binaryName.lastIndexOf('.') + 1);
+        addedJar = CompiledClasses.intoJar(sandboxDir, "types.jar", binaryName,
+                "package " + packageName + "; public class " + simpleName + " { }");
+        fixture.submit(command + " " + addedJar);
+        assertThat(fixture.lastOutcome()).isInstanceOf(Outcome.ClasspathExtended.class);
+        indexIsUpToDate();
+    }
+
+    @Given("a class {string} whose static initializer leaves a mark is on the session classpath")
+    public void aClassWhoseStaticInitializerLeavesAMark(String binaryName) {
+        String packageName = binaryName.substring(0, binaryName.lastIndexOf('.'));
+        String simpleName = binaryName.substring(binaryName.lastIndexOf('.') + 1);
+        System.clearProperty(MARK);
+        Path classes = CompiledClasses.intoDirectory(sandboxDir, binaryName, "package " + packageName
+                + "; public class " + simpleName + " { static { System.setProperty(\"" + MARK + "\", \"ran\"); } }");
+        fixture.submit("/classpath add " + classes);
+        assertThat(fixture.lastOutcome()).isInstanceOf(Outcome.ClasspathExtended.class);
+        indexIsUpToDate();
+    }
+
+    @When("that jar is taken back with {string}")
+    public void thatJarIsTakenBack(String command) {
+        fixture.submit(command + " " + addedJar);
+        assertThat(fixture.lastOutcome()).isNotInstanceOf(Outcome.Rejected.class);
+        indexIsUpToDate();
+    }
+
+    @Then("{string} has not been loaded and its static initializer has not run")
+    public void hasNotBeenLoaded(String binaryName) {
+        assertThat(((SessionClassLoader) fixture.shell().sessionClassLoader()).hasLoaded(binaryName)).isFalse();
+        assertThat(System.getProperty(MARK)).isNull();
+    }
+
+    private static final String MARK = "drlshell.us38.static-initializer";
+
+    /**
+     * What the interactive driver does after every line: tell the index the session's classpath,
+     * and let it work. Waited for here only so a scenario is deterministic; the prompt never waits,
+     * which TypeNameIndexTest proves.
+     */
+    private void indexIsUpToDate() {
+        TypeNameIndex.shared().track(fixture.shell().classpathEntries());
+        TypeNameIndex.shared().awaitIdle();
     }
 
     @Then("no path ending with {string} is offered")

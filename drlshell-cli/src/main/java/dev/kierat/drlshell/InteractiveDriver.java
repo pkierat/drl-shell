@@ -266,6 +266,10 @@ final class InteractiveDriver {
         // was actually typed, address and all.
         int before = currentShell().historyEntries().size();
         Optional<Outcome> result = router.execute(line);
+        // The index learns a classpath change on the line that made it, not on the next Tab (US-38).
+        if (currentShell().hasLocalContent()) {
+            TypeNameIndex.shared().track(currentShell().classpathEntries());
+        }
         List<HistoryStore.Entry> after = currentShell().historyEntries();
         if (after.size() > before && jlineHistory instanceof SessionHistory sessionHistory) {
             sessionHistory.record(after.getLast().text());
