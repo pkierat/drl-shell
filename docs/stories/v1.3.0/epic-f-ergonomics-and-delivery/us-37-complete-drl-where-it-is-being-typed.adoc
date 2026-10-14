@@ -53,8 +53,10 @@ Scenario: Complete inside a declaration
   Given a pending "declare Order" with one field typed
   When I press Tab at the start of a line
   Then "end" is offered
+  When I type "total : " and press Tab
+  Then "int", "Integer" and "String" are offered, beside the declared and imported type names
   When I type "total : In" and press Tab
-  Then "Integer" and "int" are offered, beside the declared and imported type names
+  Then "Integer" is offered
 
 Scenario: Nothing is offered inside a literal or a comment
   When I press Tab inside a string literal or a text block, or on a line inside a pending
@@ -127,6 +129,55 @@ pattern half is this story's, and `US-33` records that it was only partly satisf
 * *The MVEL dialect, DSL and DSLR.* The shell does not accept them as input.
 * *Correcting what was typed.* Completion offers; it never rewrites earlier text.
 
+== Implementation notes
+
+Implemented 2026-10-14.
+
+=== What shipped
+
+`ShellCompleter.completeDrl`, reached for every line that does not start with `/`, through
+`SessionAwareCompleter` as well, which used to drop those lines. It reads
+`Shell.pendingSnippetText()` and the typed line together, masks them with
+`InputClassifier.maskStringsCommentsAndTextBlocks`, and decides by the first word of the definition
+and by the last `when` and `then` standing alone in the masked text. A cursor sentinel appended
+before masking answers "inside a literal or a comment" exactly: it survives only outside one.
+Inside a pattern's unclosed parenthesis the fields of the type before it are offered; the
+parenthesis of `not`, `exists`, `forall`, `accumulate` or `collect` takes a pattern, so it offers
+type names; anything else, such as `max(`, is skipped for the parenthesis around it.
+
+The word lists are `DrlVocabulary`, in the engine module.
+
+=== What was measured
+
+* *Drools 10.2 parses DRL with the classic DRL6 parser*, not DRL10: `DrlParser.ANTLR4_PARSER_ENABLED`
+  is `false` on the shipped jar. Its `DroolsSoftKeywords` holds fragments (`no`, `loop`), and it
+  recognises an attribute in hand-written code, so no list can be read from it. `DRL10Lexer`, in
+  the same artifact, has literals for thirteen attributes and none for `agenda-group`, which the
+  classic parser accepts. So `DrlVocabularyContractTest` compiles every listed word in its position
+  through the engine, refuses a misspelled attribute as its control, and requires the list to
+  cover the DRL10 lexer's attribute range.
+* *A whole rule typed by hand through a pseudo-terminal*, Tab at every step: `ru` → `rule`, `no-l`
+  → `no-loop`, `wh` → `when`, `$o : Ord` → `Order`, `(to` → `total`, the bell inside
+  `note == "Ord`, `th` → `then`, `mod` → `modify`, `en` → `end`, and the rule defined. The harness
+  cannot send a Tab; this is the evidence that the terminal does what the harness computes.
+
+=== What the first test runs got wrong
+
+* *The literal-and-comment scenario passed before anything was implemented*, and kept passing with
+  the sentinel check removed. The harness's JLine filter dropped the wrong candidates anyway, and a
+  line starting with `//` is taken for a command and never reaches this path. Unit tests in
+  `ShellCompleterTest` now assert the completer's own output for `note == "to` and `$o : // Ord`,
+  each of which would offer something without the sentinel; both were seen to fail with it
+  removed. The scenario is kept as the acceptance view.
+* *"Integer and int after In"* was the story's own mistake: JLine filters by prefix, case
+  sensitively, so `int` can never follow `In`. The scenario now asks for both at an empty type
+  position.
+
+=== Left as it is
+
+Completing a type adds a space, so a pattern typed with Tab reads `Order (total > 5)`. That is
+valid DRL and compiles; removing the space would make a type followed by anything but `(` worse.
+
 == Status
 
-Accepted 2026-10-14, for `1.3.0`. Not implemented.
+Accepted 2026-10-14, for `1.3.0`. Implemented 2026-10-14.

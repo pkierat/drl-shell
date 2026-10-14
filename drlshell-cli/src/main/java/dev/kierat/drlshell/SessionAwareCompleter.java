@@ -38,7 +38,9 @@ public final class SessionAwareCompleter implements Completer {
         String beforeCursor = parsedLine.line().substring(0, parsedLine.cursor());
         int slash = firstNonWhitespace(beforeCursor);
         if (slash < 0 || beforeCursor.charAt(slash) != '/') {
-            return; // only a /command context is completable - ShellCompleter's own rule
+            // A definition being typed belongs to the current session, as its pending buffer does (US-37).
+            delegate(registry.currentShell(), reader, parsedLine, candidates);
+            return;
         }
         String afterSlash = beforeCursor.substring(slash + 1);
 

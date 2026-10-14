@@ -105,7 +105,7 @@ module and running a test harness.
 4+^s| Epic F: Ergonomics and Delivery
 
 | US-32 | xref:v1.2.0/epic-f-ergonomics-and-delivery/us-32-launch-the-shell-with-one-command.adoc[Launch the shell with one command] | Must | 1.0.0, 1.2.0
-| US-33 | xref:v1.2.2/epic-f-ergonomics-and-delivery/us-33-complete-names-with-tab.adoc[Complete names with Tab] | Should | 1.0.0, 1.2.2
+| US-33 | xref:v1.3.0/epic-f-ergonomics-and-delivery/us-33-complete-names-with-tab.adoc[Complete names with Tab] | Should | 1.0.0, 1.2.2, 1.3.0
 | US-34 | xref:v1.0.0/epic-f-ergonomics-and-delivery/us-34-keep-history-between-sessions.adoc[Keep history between sessions] | Should | 1.0.0
 | US-35 | xref:v1.0.0/epic-f-ergonomics-and-delivery/us-35-run-a-script-non-interactively.adoc[Run a script non-interactively] | Should | 1.0.0
 | US-35a | xref:v1.0.0/epic-f-ergonomics-and-delivery/us-35a-emit-machine-readable-output.adoc[Emit machine-readable output] | Could | 1.0.0

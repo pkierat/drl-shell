@@ -163,9 +163,11 @@ class ShellCompleterTest {
         shell.execute("declare Person\n    name : String\n    age : int\nend");
         shell.execute("/insert Person(name = \"Ann\", age = 30)");
 
-        List<String> values = complete("/update $1 Person(na").stream().map(Candidate::value).toList();
+        List<Candidate> candidates = complete("/update $1 Person(na");
 
-        assertThat(values).contains("name = ");
+        // Displayed as the field; inserted in place of JLine's whole word, "Person(na".
+        assertThat(candidates).extracting(Candidate::displ).contains("name = ");
+        assertThat(candidates).extracting(Candidate::value).contains("Person(name = ");
     }
 
     @Test
@@ -175,8 +177,7 @@ class ShellCompleterTest {
 
         assertThat(complete("/delete --all Per").stream().map(Candidate::value).toList())
                 .contains("Person");
-        assertThat(complete("/delete --all Person(na").stream().map(Candidate::value).toList())
-                .contains("name = ");
+        assertThat(complete("/delete --all Person(na")).extracting(Candidate::displ).contains("name = ");
     }
 
     @Test
@@ -194,5 +195,43 @@ class ShellCompleterTest {
     @DisplayName("/fire with no --agenda-group flag offers nothing - a bare numeric bound has no completion source")
     void firePlainOffersNothing() {
         assertThat(complete("/fire ")).isEmpty();
+    }
+
+    // ---------------------------------------------------------------- US-37: inside a definition
+
+    private void pendingRuleAfterWhen() {
+        shell.execute("declare Order\n    total : int\n    note : String\nend");
+        shell.execute("rule \"r\"");
+        shell.execute("when");
+        assertThat(shell.isPending()).isTrue();
+    }
+
+    @Test
+    @DisplayName("US-37: the cursor inside a string literal completes nothing, though the text there names a field")
+    void nothingInsideAStringLiteral() {
+        pendingRuleAfterWhen();
+        assertThat(complete("    $o : Order(note == \"to")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("US-37: the cursor in a trailing // comment completes nothing, though the text names a type")
+    void nothingInsideATrailingComment() {
+        pendingRuleAfterWhen();
+        assertThat(complete("    $o : // Ord")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("US-37: the control - the same text outside a literal does complete")
+    void theSameTextOutsideALiteralCompletes() {
+        pendingRuleAfterWhen();
+        assertThat(complete("    $o : Order(to")).extracting(Candidate::displ).contains("total");
+        assertThat(complete("    Ord")).extracting(Candidate::displ).contains("Order");
+    }
+
+    @Test
+    @DisplayName("US-37: a keyword inside a rule's quoted name is not structure - 'when' in the name does not open the conditions")
+    void aKeywordInTheRuleNameIsNotStructure() {
+        shell.execute("rule \"fires when late\"");
+        assertThat(complete("")).extracting(Candidate::displ).contains("salience").doesNotContain("not");
     }
 }

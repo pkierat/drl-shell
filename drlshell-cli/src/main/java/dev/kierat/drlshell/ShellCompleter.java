@@ -17,6 +17,7 @@ import dev.kierat.drlshell.command.ShellCommand;
 import dev.kierat.drlshell.definitions.SnippetKind;
 import dev.kierat.drlshell.definitions.SnippetStatus;
 import dev.kierat.drlshell.definitions.Snippet;
+import dev.kierat.drlshell.engine.DrlVocabulary;
 import dev.kierat.drlshell.engine.RuleBaseInspector;
 import dev.kierat.drlshell.memory.FieldDetail;
 import dev.kierat.drlshell.spi.FieldDescriptor;
@@ -59,12 +60,66 @@ public final class ShellCompleter implements Completer {
         this.shell = shell;
     }
 
+    /**
+     * The parser the interactive reader splits words with, and this completer aligns candidates
+     * to. No escape characters: JLine's default escapes a candidate's spaces with {@code \} as it
+     * inserts it, so choosing {@code name = } left {@code name\ =\ } on the line - and nothing in
+     * this shell ever unescapes a line, so a completed path holding a space would have reached
+     * {@code /open} with its backslash too. A line reaches {@code Shell.execute} as typed.
+     */
+    public static DefaultParser parser() {
+        return new DefaultParser().escapeChars(new char[0]);
+    }
+
+    /**
+     * Every candidate below is computed for the token it completes - {@code na} in
+     * {@code /insert Person(na} - but JLine replaces, and filters by, its own word, which its
+     * parser splits on whitespace only: {@code Person(na}. A candidate that does not start with
+     * that word is dropped before the author sees it, so field completion after {@code Person(}
+     * offered nothing in a real terminal from {@code US-33} on, while every test, calling this
+     * method directly, passed. Each candidate's value is therefore prefixed with the part of
+     * JLine's word that comes before the token, and keeps its own text as what is displayed.
+     */
     @Override
     public void complete(LineReader reader, ParsedLine parsedLine, List<Candidate> candidates) {
+        List<Candidate> forToken = new java.util.ArrayList<>();
+        completeToken(reader, parsedLine, forToken);
+        String word = parsedLine.word().substring(0, parsedLine.wordCursor());
+        for (Candidate candidate : forToken) {
+            candidates.add(alignedWithWord(candidate, word));
+        }
+    }
+
+    /**
+     * A candidate that continues the token - the trailing run of name characters before the
+     * cursor - but not JLine's whole word gets the rest of the word in front of it. Any other
+     * candidate is left as it is: a path completer returns every entry of a directory and relies
+     * on JLine to drop those that do not match, and prefixing them would make every one match.
+     */
+    private static Candidate alignedWithWord(Candidate candidate, String word) {
+        String value = candidate.value();
+        int tokenStart = word.length();
+        while (tokenStart > 0 && isTokenChar(word.charAt(tokenStart - 1))) {
+            tokenStart--;
+        }
+        if (value.startsWith(word) || !value.startsWith(word.substring(tokenStart))) {
+            return candidate;
+        }
+        return new Candidate(word.substring(0, tokenStart) + value, candidate.displ(),
+                candidate.group(), candidate.descr(), candidate.suffix(), candidate.key(), candidate.complete());
+    }
+
+    /** A name character: an identifier's, or the {@code -} of a rule attribute such as {@code no-loop}. */
+    private static boolean isTokenChar(char c) {
+        return Character.isJavaIdentifierPart(c) || c == '-';
+    }
+
+    private void completeToken(LineReader reader, ParsedLine parsedLine, List<Candidate> candidates) {
         String beforeCursor = parsedLine.line().substring(0, parsedLine.cursor());
         int slash = firstNonWhitespace(beforeCursor);
         if (slash < 0 || beforeCursor.charAt(slash) != '/') {
-            return; // only a /command context is completable
+            completeDrl(beforeCursor, candidates);
+            return;
         }
         String afterSlash = beforeCursor.substring(slash + 1);
         int space = afterSlash.indexOf(' ');
@@ -186,6 +241,197 @@ public final class ShellCompleter implements Completer {
         return handleId.find() ? remaining.substring(handleId.end()) : remaining;
     }
 
+    // ----------------------------------------------------------------------------- DRL (US-37)
+
+    /** Appended at the cursor: it survives masking only where the cursor is outside a literal or a comment. */
+    private static final char CURSOR = 'x';
+
+    private static final List<String> OPENING_KEYWORDS = java.util.Arrays.stream(SnippetKind.values())
+            .map(kind -> kind.name().toLowerCase(java.util.Locale.ROOT))
+            .toList();
+
+    /** A pattern may follow these, inside their parentheses or after them on the line. */
+    private static final List<String> PATTERN_KEYWORDS = List.of("not", "exists", "forall", "accumulate", "collect");
+
+    /** The types a declared field may have without any import: the primitives and java.lang's. */
+    private static final List<String> FIELD_TYPES = List.of(
+            "boolean", "byte", "char", "short", "int", "long", "float", "double",
+            "Boolean", "Byte", "Character", "Short", "Integer", "Long", "Float", "Double",
+            "Number", "Object", "String");
+
+    /**
+     * A line that is not a command: the first word of a definition at a fresh prompt, or a line of
+     * the definition already pending. Where the cursor stands is read from the pending text and
+     * the line together, through {@code InputClassifier}'s own masking, so a keyword in a rule's
+     * name, a string or a comment is never mistaken for structure, and the cursor inside one of
+     * those completes nothing.
+     */
+    private void completeDrl(String beforeCursor, List<Candidate> candidates) {
+        if (!shell.hasLocalContent()) {
+            return; // a definition is refused on an attached session; offering one would advertise it
+        }
+        String pending = shell.pendingSnippetText().orElse("");
+        String text = pending.isEmpty() ? beforeCursor : pending + "\n" + beforeCursor;
+        String masked = InputClassifier.maskStringsCommentsAndTextBlocks(text + CURSOR);
+        if (masked.charAt(masked.length() - 1) != CURSOR) {
+            return; // inside a string, a text block or a comment
+        }
+        masked = masked.substring(0, masked.length() - 1);
+        int tokenStart = masked.length();
+        while (tokenStart > 0 && isTokenChar(masked.charAt(tokenStart - 1))) {
+            tokenStart--;
+        }
+        String token = masked.substring(tokenStart);
+        String before = masked.substring(0, tokenStart);
+        String lineBefore = before.substring(before.lastIndexOf('\n') + 1);
+        boolean lineStart = lineBefore.isBlank();
+
+        if (before.isBlank()) {
+            offerWords(OPENING_KEYWORDS, token, candidates);
+            if (token.isEmpty()) {
+                completeCommandName("", candidates);
+            }
+            return;
+        }
+        int firstLineEnd = before.indexOf('\n');
+        switch (firstWord(before)) {
+            case "rule" -> completeInRule(before, lineBefore, lineStart, firstLineEnd >= 0, token, candidates);
+            case "query" -> {
+                if (firstLineEnd >= 0) {
+                    completeInConditions(before.substring(firstLineEnd), lineBefore, lineStart, "end", token, candidates);
+                }
+            }
+            case "declare" -> completeInDeclaration(lineBefore, lineStart, firstLineEnd >= 0, token, candidates);
+            default -> { /* a function body is Java; an import or a global is one line */ }
+        }
+    }
+
+    private void completeInRule(String before, String lineBefore, boolean lineStart, boolean pastFirstLine,
+            String token, List<Candidate> candidates) {
+        int when = lastWordIndex(before, "when");
+        int then = lastWordIndex(before, "then");
+        if (then > when) {
+            if (lineStart) {
+                offerWords(DrlVocabulary.CONSEQUENCE_ACTIONS, token, candidates);
+                offerWords(List.of("end"), token, candidates);
+            }
+        } else if (when >= 0) {
+            completeInConditions(before.substring(when + "when".length()), lineBefore, lineStart, "then", token,
+                    candidates);
+        } else if (lineStart && pastFirstLine) {
+            offerWords(DrlVocabulary.RULE_ATTRIBUTES, token, candidates);
+            offerWords(List.of("when"), token, candidates);
+        }
+    }
+
+    /**
+     * Inside an unclosed pattern's parentheses, its fields; a keyword's parentheses take a
+     * pattern, so type names; at the start of a line, the condition keywords, the word that ends
+     * the section, and type names; after a binding's {@code :} or a pattern keyword, type names.
+     */
+    private void completeInConditions(String region, String lineBefore, boolean lineStart, String closer,
+            String token, List<Candidate> candidates) {
+        java.util.Deque<Integer> open = new java.util.ArrayDeque<>();
+        for (int i = 0; i < region.length(); i++) {
+            char c = region.charAt(i);
+            if (c == '(') {
+                open.push(i);
+            } else if (c == ')' && !open.isEmpty()) {
+                open.pop();
+            }
+        }
+        for (int paren : open) { // innermost first
+            String owner = identifierBefore(region, paren);
+            if (PATTERN_KEYWORDS.contains(owner)) {
+                completeTypeName(token, candidates);
+                return;
+            }
+            int found = candidates.size();
+            completeFieldName(owner, token, List.of(), false, candidates);
+            if (candidates.size() > found) {
+                return;
+            }
+        }
+        if (!open.isEmpty()) {
+            return;
+        }
+        if (lineStart) {
+            offerWords(DrlVocabulary.CONDITION_KEYWORDS, token, candidates);
+            offerWords(List.of(closer), token, candidates);
+            completeTypeName(token, candidates);
+            return;
+        }
+        String trimmed = lineBefore.stripTrailing();
+        if (trimmed.endsWith(":") || PATTERN_KEYWORDS.contains(lastWord(trimmed))) {
+            completeTypeName(token, candidates);
+        }
+    }
+
+    private void completeInDeclaration(String lineBefore, boolean lineStart, boolean pastFirstLine, String token,
+            List<Candidate> candidates) {
+        if (!pastFirstLine) {
+            return;
+        }
+        if (lineStart) {
+            offerWords(List.of("end"), token, candidates);
+        } else if (lineBefore.contains(":")) {
+            offerWords(FIELD_TYPES, token, candidates);
+            completeTypeName(token, candidates);
+        }
+    }
+
+    private static void offerWords(List<String> words, String token, List<Candidate> candidates) {
+        for (String word : words) {
+            if (word.startsWith(token)) {
+                candidates.add(new Candidate(word));
+            }
+        }
+    }
+
+    private static String firstWord(String text) {
+        String stripped = text.stripLeading();
+        int end = 0;
+        while (end < stripped.length() && isTokenChar(stripped.charAt(end))) {
+            end++;
+        }
+        return stripped.substring(0, end);
+    }
+
+    private static String lastWord(String text) {
+        int end = text.length();
+        int start = end;
+        while (start > 0 && isTokenChar(text.charAt(start - 1))) {
+            start--;
+        }
+        return text.substring(start, end);
+    }
+
+    /** The identifier just before {@code index}, skipping whitespace - a pattern's type before its {@code (}. */
+    private static String identifierBefore(String text, int index) {
+        int end = index;
+        while (end > 0 && Character.isWhitespace(text.charAt(end - 1))) {
+            end--;
+        }
+        return lastWord(text.substring(0, end));
+    }
+
+    /** The last index of {@code word} standing alone in {@code masked}, or -1. */
+    private static int lastWordIndex(String masked, String word) {
+        int index = masked.length();
+        while ((index = masked.lastIndexOf(word, index - 1)) >= 0) {
+            boolean startsAlone = index == 0 || !isTokenChar(masked.charAt(index - 1));
+            int end = index + word.length();
+            boolean endsAlone = end == masked.length() || !isTokenChar(masked.charAt(end));
+            if (startsAlone && endsAlone) {
+                return index;
+            }
+            if (index == 0) {
+                break;
+            }
+        }
+        return -1;
+    }
+
     // --------------------------------------------------------------------------------- paths
 
     private void completePath(LineReader reader, String pathFragment, List<Candidate> candidates) {
@@ -215,7 +461,7 @@ public final class ShellCompleter implements Completer {
                 .map(ShellCompleter::fieldNameOf)
                 .flatMap(Optional::stream)
                 .toList();
-        completeFieldName(typeName, fieldPrefix, alreadyUsed, candidates);
+        completeFieldName(typeName, fieldPrefix, alreadyUsed, true, candidates);
     }
 
     private static Optional<String> fieldNameOf(String segment) {
@@ -258,15 +504,19 @@ public final class ShellCompleter implements Completer {
         }
     }
 
+    /**
+     * {@code asAssignment}: {@code total = } for an {@code /insert} argument list, which assigns;
+     * {@code total} for a pattern, which constrains.
+     */
     private void completeFieldName(String typeName, String fieldPrefix, List<String> alreadyUsed,
-            List<Candidate> candidates) {
+            boolean asAssignment, List<Candidate> candidates) {
         if (!shell.hasLocalContent()) {
             shell.completionTypesSnapshot().stream()
                     .filter(type -> type.name().equals(typeName))
                     .findFirst()
                     .ifPresent(type -> {
                         for (FieldDescriptor field : type.fields()) {
-                            offerField(field.name(), fieldPrefix, alreadyUsed, candidates);
+                            offerField(field.name(), fieldPrefix, alreadyUsed, asAssignment, candidates);
                         }
                     });
             return;
@@ -276,7 +526,7 @@ public final class ShellCompleter implements Completer {
                 .findFirst();
         if (declared.isPresent()) {
             for (RuleBaseInspector.FieldAttribute field : declared.get().fields()) {
-                offerField(field.name(), fieldPrefix, alreadyUsed, candidates);
+                offerField(field.name(), fieldPrefix, alreadyUsed, asAssignment, candidates);
             }
             return;
         }
@@ -292,15 +542,21 @@ public final class ShellCompleter implements Completer {
                 .findFirst()
                 .ifPresent(fields -> {
                     for (FieldDetail field : fields) {
-                        offerField(field.name(), fieldPrefix, alreadyUsed, candidates);
+                        offerField(field.name(), fieldPrefix, alreadyUsed, asAssignment, candidates);
                     }
                 });
     }
 
     private static void offerField(String fieldName, String fieldPrefix, List<String> alreadyUsed,
-            List<Candidate> candidates) {
-        if (fieldName.startsWith(fieldPrefix) && !alreadyUsed.contains(fieldName)) {
-            candidates.add(new Candidate(fieldName + " = "));
+            boolean asAssignment, List<Candidate> candidates) {
+        if (!fieldName.startsWith(fieldPrefix) || alreadyUsed.contains(fieldName)) {
+            return;
+        }
+        if (asAssignment) {
+            // Not complete: the value follows, so JLine must not add a space after "= ".
+            candidates.add(new Candidate(fieldName + " = ", fieldName + " = ", null, null, null, null, false));
+        } else {
+            candidates.add(new Candidate(fieldName));
         }
     }
 

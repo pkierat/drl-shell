@@ -102,7 +102,7 @@ class AttachedCompletionTest {
 
             List<Candidate> candidates = complete(completer, reader, "/insert Person(");
 
-            assertThat(candidates).extracting(Candidate::value).contains("name = ", "age = ");
+            assertThat(candidates).extracting(Candidate::displ).contains("name = ", "age = ");
         } finally {
             shell.close();
         }
@@ -122,6 +122,21 @@ class AttachedCompletionTest {
 
             assertThat(elapsedMillis).isLessThan(SLOW_MILLIS);
             assertThat(candidates).isEmpty();
+        } finally {
+            shell.close();
+        }
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("US-37: an attached session is offered no DRL - a definition is refused there")
+    void anAttachedSessionIsOfferedNoDrl() {
+        Shell shell = new Shell(new ShellContext(), new SlowEngine());
+        try {
+            shell.refreshCompletionSnapshot();
+            ShellCompleter completer = new ShellCompleter(shell);
+
+            assertThat(complete(completer, reader, "ru")).isEmpty();
+            assertThat(complete(completer, reader, "de")).isEmpty();
         } finally {
             shell.close();
         }

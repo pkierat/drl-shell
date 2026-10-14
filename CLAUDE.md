@@ -228,6 +228,14 @@ work since M6 to touch JLine again, and it adds three collaborators around the o
   `LineReader.HISTORY_FILE` and its siblings are read only at build time. The completer is a
   `SessionAwareCompleter` over the registry (`T-10`), which delegates every non-session case to a
   `ShellCompleter` built around whichever session the line addresses.
+  The reader's parser is `ShellCompleter.parser()` (no escape characters), and that is not
+  cosmetic. JLine filters candidates by *its* word, split on whitespace only, so a candidate for
+  the token after `Person(` must carry `Person(` in its value or it is silently dropped -
+  `ShellCompleter.complete` does that alignment, and only for a candidate continuing the token, or
+  every path in a directory matches. With JLine's default parser a chosen `name = ` is inserted as
+  `name\ =\ `. A test that calls the completer directly sees none of this, which is why field
+  completion never worked in a terminal until 1.3.0; the completion steps now apply JLine's filter
+  and insertion, and anything they cannot reach is measured through a pseudo-terminal.
   `Terminal.handle(Signal.INT, ...)` (`US-21`'s interrupt fragment) is registered separately, on the built `LineReader`'s own terminal, once, before
   `InteractiveDriver.run()`'s read loop starts — see that class's own Javadoc for why one
   registration is correct for the whole session. Nothing below `Shell.execute` (`D-7`) knows any

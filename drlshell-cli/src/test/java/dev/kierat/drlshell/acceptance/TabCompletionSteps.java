@@ -15,6 +15,7 @@ import io.cucumber.java.en.Given;
 import io.cucumber.java.en.Then;
 import io.cucumber.java.en.When;
 import org.jline.reader.Candidate;
+import org.jline.reader.CompletingParsedLine;
 import org.jline.reader.LineReader;
 import org.jline.reader.LineReaderBuilder;
 import org.jline.reader.ParsedLine;
@@ -40,6 +41,8 @@ public class TabCompletionSteps {
     private final Terminal terminal;
     private final LineReader reader;
     private List<Candidate> candidates = List.of();
+    private String typedLine = "";
+    private ParsedLine parsedLine;
     private long elapsedMillis;
 
     public TabCompletionSteps(ShellFixture fixture) throws IOException {
@@ -97,24 +100,49 @@ public class TabCompletionSteps {
     public void iPressTabAfterTyping(String typedSoFar) {
         String line = typedSoFar.replace("<dir>", sandboxDir.toString());
         ShellCompleter completer = new ShellCompleter(fixture.shell());
-        ParsedLine parsedLine = new DefaultParser().parse(line, line.length());
+        // The parser the interactive reader is built with, so words split and escape as they do there.
+        ParsedLine parsedLine = ShellCompleter.parser().parse(line, line.length());
+        this.typedLine = line;
+        this.parsedLine = parsedLine;
         List<Candidate> collected = new ArrayList<>();
         long start = System.nanoTime();
         completer.complete(reader, parsedLine, collected);
         elapsedMillis = (System.nanoTime() - start) / 1_000_000;
-        this.candidates = collected;
+        // What a real terminal shows, not what the completer returned: JLine keeps only the
+        // candidates whose value starts with the word before the cursor, as its own parser splits
+        // words. Calling the completer directly skips that filter, which is how field completion
+        // after "Person(" passed here while a real terminal offered nothing (US-33, 1.3.0).
+        String wordBeforeCursor = parsedLine.word().substring(0, parsedLine.wordCursor());
+        this.candidates = collected.stream()
+                .filter(candidate -> candidate.value().startsWith(wordBeforeCursor))
+                .toList();
     }
 
+    /** Matched on what the candidate list displays, which is what the author reads. */
     @Then("{string} is offered")
     public void isOffered(String expected) {
-        assertThat(candidates.stream().map(Candidate::value))
-                .as("candidates offered for the typed prefix")
+        assertThat(candidates.stream().map(Candidate::displ))
+                .as("candidates a terminal would show for the typed prefix")
                 .contains(expected);
+    }
+
+    /**
+     * What choosing a candidate leaves on the line, computed the way JLine inserts it: the raw
+     * word replaced by the parser's escaped value, and a space after a candidate marked complete.
+     */
+    @Then("choosing {string} leaves the line {string}")
+    public void choosingLeavesTheLine(String displayed, String expectedLine) {
+        Candidate chosen = candidates.stream().filter(candidate -> candidate.displ().equals(displayed))
+                .findFirst().orElseThrow();
+        CompletingParsedLine completing = (CompletingParsedLine) parsedLine;
+        String inserted = completing.escape(chosen.value(), chosen.complete()) + (chosen.complete() ? " " : "");
+        String kept = typedLine.substring(0, typedLine.length() - completing.rawWordCursor());
+        assertThat(kept + inserted).isEqualTo(expectedLine);
     }
 
     @Then("{string} is not offered")
     public void isNotOffered(String unexpected) {
-        assertThat(candidates.stream().map(Candidate::value)).doesNotContain(unexpected);
+        assertThat(candidates.stream().map(Candidate::displ)).doesNotContain(unexpected);
     }
 
     @Then("a path ending with {string} is offered")
@@ -122,6 +150,54 @@ public class TabCompletionSteps {
         assertThat(candidates.stream().map(Candidate::value))
                 .as("candidates: %s", candidates)
                 .anyMatch(value -> value.endsWith(suffix));
+    }
+
+    // ---------------------------------------------------------------- US-37: pending definitions
+
+    @Given("a type {string} with a field {string} has been declared")
+    public void aTypeWithAFieldHasBeenDeclared(String type, String field) {
+        fixture.submit("declare " + type + "\n    " + field + " : int\n    note : String\nend");
+        assertThat(fixture.lastOutcome()).isInstanceOf(Outcome.Defined.class);
+    }
+
+    @Given("a pending rule whose name has been typed and whose \"when\" has not")
+    public void aPendingRuleBeforeWhen() {
+        typePending("rule \"r\"");
+    }
+
+    @Given("a pending rule whose \"when\" has been typed")
+    public void aPendingRuleAfterWhen() {
+        typePending("rule \"r\"", "when");
+    }
+
+    @Given("a pending rule whose \"then\" has been typed")
+    public void aPendingRuleAfterThen() {
+        typePending("rule \"r\"", "when", "    $o : Order()", "then");
+    }
+
+    @Given("a pending {string} with one field typed")
+    public void aPendingDeclarationWithOneField(String header) {
+        typePending(header, "    id : int");
+    }
+
+    @Then("nothing is offered")
+    public void nothingIsOffered() {
+        assertThat(candidates).isEmpty();
+    }
+
+    /** Each line through Shell.execute, as typed, leaving the definition pending. */
+    private void typePending(String... lines) {
+        for (String line : lines) {
+            fixture.shell().execute(line);
+        }
+        assertThat(fixture.shell().isPending()).as("the definition is still being typed").isTrue();
+    }
+
+    @Then("no path ending with {string} is offered")
+    public void noPathEndingWithIsOffered(String suffix) {
+        assertThat(candidates.stream().map(Candidate::value))
+                .as("candidates: %s", candidates)
+                .noneMatch(value -> value.endsWith(suffix));
     }
 
     @Then("the completion call returns promptly")

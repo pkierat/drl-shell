@@ -363,7 +363,8 @@ public final class DrlShell implements Callable<Integer> {
         LineReaderBuilder readerBuilder = LineReaderBuilder.builder()
                 .terminal(terminal)
                 .history(jlineHistory)
-                .completer(new SessionAwareCompleter(registry));
+                .completer(new SessionAwareCompleter(registry))
+                .parser(ShellCompleter.parser());
         historyPersistence.configure(readerBuilder);
         return readerBuilder.build();
     }

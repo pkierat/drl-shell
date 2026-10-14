@@ -113,6 +113,24 @@ read loop calls rather than simulations of them.
 
 === Defects found since
 
+* *Field completion never worked in a real terminal* (found 2026-10-14, fixed for 1.3.0). Measured
+  through a pseudo-terminal against the 1.2.2 jar: `/insert Person(` followed by Tab rang the bell
+  and offered nothing, though every scenario here passed. JLine replaces, and filters candidates
+  by, its own word, which its parser splits on whitespace only - `Person(` - and drops a candidate
+  that does not start with it. `name = ` did not. The tests called the completer directly and so
+  skipped that filter. Making the candidate match uncovered a second half: JLine's default parser
+  escapes a candidate's spaces as it inserts it, leaving `name\ =\ ` and a further space on the
+  line. Fixed in three places. A candidate that continues the completer's own token gets the rest
+  of JLine's word in front of it, and keeps its own text as what is displayed. The reader's parser
+  has no escape character; nothing in this shell unescapes a line, so a completed path holding a
+  space would have reached `/open` with its backslash too. A field candidate is not complete, so
+  no space follows `= `. The first attempt prefixed every candidate and made every path in a
+  directory match `/open /tm`, which is why only a candidate continuing the token is touched. The
+  harness now applies JLine's filter, matches on what is displayed, and computes what choosing a
+  candidate leaves on the line, the way JLine inserts it. Both halves failed there before the fix.
+  The commit that fixed it ran the feature file only and left three unit tests asserting the old
+  candidate value; they were corrected with `US-37`.
+
 * *A wildcard import offered `*` as a type name, and the fields of its classes were never offered*
   (1.2.2). The completer took the last segment of every import as the type it names, which for
   `com.acme.*` is `*`. Field completion looked a type up by single-type import only. Now a wildcard
@@ -139,6 +157,9 @@ Notes from `tab-completion.feature` on what that feature file does and does not 
 and "below"
 refer to the feature file.
 
+* Since 1.3.0 the steps also do what JLine does with the result: keep only the candidates whose
+  value starts with JLine's word before the cursor, match on the displayed text, and compute what
+  choosing one leaves on the line. Without that, a candidate a real terminal never shows passed.
 * Every "When I press Tab..." step below calls ShellCompleter.complete(...) directly rather than
   simulating a keypress - the same substitution US-31's own browse-command-history.feature already
   made for its two JLine-terminal-only scenarios, and for the identical reason: a dumb, streams-
