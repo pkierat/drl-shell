@@ -127,6 +127,16 @@ Feature: Insert a fact
     And the inserted Order's total is 900
     And "/insert Order(discount = 5)" is rejected naming "Order" and "discount", and nothing more is inserted
 
+  Scenario: A classpath class is printed in the assignment notation too
+    Given "com.acme.pricing.Order" is compiled into a directory the shell cannot already see
+    And I have added that directory to the session classpath
+    And I type "import com.acme.pricing.*"
+    When I type "/insert Order(total = 900)"
+    Then the shell prints "Order(total=900)"
+    And "/facts" prints "Order(total=900)"
+    And "/query Order(total > 100)" prints "Order(total=900)"
+    And "/insert new java.util.ArrayList()" is printed without fields
+
   Scenario: Reject an unknown type
     When I type "/insert Ghost(x = 1)"
     Then an error names the type

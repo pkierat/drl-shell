@@ -246,6 +246,11 @@ public final class ShellCompleter implements Completer {
             }
         }
         for (String fullyQualifiedName : shell.activeImportedTypeNames()) {
+            if (fullyQualifiedName.endsWith(".*")) {
+                // A wildcard names no type. Listing what it reaches would mean scanning the
+                // session classpath for every class in the package, which completion never does.
+                continue;
+            }
             String simpleName = simpleNameOf(fullyQualifiedName);
             if (simpleName.startsWith(typedSoFar)) {
                 candidates.add(new Candidate(simpleName));
@@ -275,11 +280,18 @@ public final class ShellCompleter implements Completer {
             }
             return;
         }
+        // A single-type import naming it, or else the first wildcard package holding a class of
+        // that name - one named class loaded locally, never a package listed. Single-type imports
+        // are tried first, as they take precedence in DRL and Java alike.
         shell.activeImportedTypeNames().stream()
+                .sorted(java.util.Comparator.comparing((String fqn) -> fqn.endsWith(".*")))
+                .map(fqn -> fqn.endsWith(".*") ? fqn.substring(0, fqn.length() - 1) + typeName : fqn)
                 .filter(fqn -> simpleNameOf(fqn).equals(typeName))
+                .map(fqn -> shell.factCodec().propertiesOf(fqn, shell.sessionClassLoader()))
+                .filter(fields -> !fields.isEmpty())
                 .findFirst()
-                .ifPresent(fqn -> {
-                    for (FieldDetail field : shell.factCodec().propertiesOf(fqn, shell.sessionClassLoader())) {
+                .ifPresent(fields -> {
+                    for (FieldDetail field : fields) {
                         offerField(field.name(), fieldPrefix, alreadyUsed, candidates);
                     }
                 });

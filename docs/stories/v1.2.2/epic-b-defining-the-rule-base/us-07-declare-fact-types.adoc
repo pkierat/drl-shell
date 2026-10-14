@@ -29,6 +29,12 @@ Scenario: Extend a declared or imported type
   Then the supertype is resolved from declared types and imports
   And an unresolvable supertype is reported as an error
 
+Scenario: Extend a type imported by a wildcard
+  Given "com.acme.pricing.Order" is on the session classpath
+  And "import com.acme.pricing.*" has been typed
+  When I declare "BigOrder extends Order"
+  Then the supertype is resolved, exactly as after "import com.acme.pricing.Order"
+
 Scenario: Redeclaring a type is a type change, not an edit
   Given a type Person has already been declared
   When I declare Person again, in any way
@@ -80,6 +86,16 @@ original design did not anticipate that. It trades per-submission build cost for
 and the cost was measured rather than assumed.
 
 === Defects found since
+
+*A supertype imported by a wildcard was refused* (1.2.2). `import com.acme.*` followed by
+`declare Child extends Base` answered `cannot resolve supertype 'Base'`, while the same `declare`
+after `import com.acme.Base` compiled. The shell checks a supertype before the engine sees it,
+because the engine answers an unresolvable one with a raw `NullPointerException` (see above), and
+that check knew single-type imports only. Every file with a `package` line has made a wildcard
+import since `US-30`'s 1.2.1 amendment, so this became common. The check now also tries each
+wildcard's package. A supertype class the JVM refuses to load, such as one compiled for a newer
+Java, is no longer thrown out of the check either. It counts as resolvable there, so that the build
+reports it in `US-04`'s wording.
 
 A valid rule was refused because a comment or a string literal in its consequence happened to
 contain `declare X extends Y`. The extends-clause pre-check scanned raw text. It now scans a

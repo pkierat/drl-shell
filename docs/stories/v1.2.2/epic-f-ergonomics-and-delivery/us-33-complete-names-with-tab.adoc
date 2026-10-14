@@ -29,6 +29,14 @@ Scenario: Complete a definition name
   When I press Tab after /query, /drop, /rules or /fire --agenda-group
   Then defined query names, snippet names, rule names or agenda groups are offered
 
+Scenario: A wildcard import completes no type name of its own, but the fields of a type it names
+  Given "com.acme.pricing.Order" is on the session classpath
+  And "import com.acme.pricing.*" has been typed
+  When I press Tab after typing "/insert "
+  Then "*" is not offered
+  When I press Tab after typing "/insert Order("
+  Then "total = " is offered
+
 Scenario: Complete a path
   When I press Tab after /open, /save or /classpath add
   Then file system paths are completed
@@ -98,6 +106,15 @@ function and the completer are both asserted against directly, which are the exa
 read loop calls rather than simulations of them.
 
 === Defects found since
+
+* *A wildcard import offered `*` as a type name, and the fields of its classes were never offered*
+  (1.2.2). The completer took the last segment of every import as the type it names, which for
+  `com.acme.*` is `*`. Field completion looked a type up by single-type import only. Now a wildcard
+  is skipped as a type-name candidate, and a typed type name that is neither declared nor
+  single-imported is looked up in each wildcard's package. That lookup loads one named class from
+  the session classpath and never lists a package. *Still open, and a design question:* the
+  classes a wildcard reaches are not offered as type names, and `/types` does not list them. Both
+  would need the session classpath scanned for every class in the package.
 
 * *Tab completion offered a `/drop` spelling that `/drop` refuses* — the completer spelled a kind
   one way while the command parsed another.

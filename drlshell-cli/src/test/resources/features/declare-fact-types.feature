@@ -53,6 +53,18 @@ Feature: Declare fact types
     Then the supertype is resolved from declared types and imports
     And an instance of the new type is also an instance of the supertype
 
+  Scenario: Extend a type imported by a wildcard
+    Given "com.acme.pricing.Order" is on the session classpath
+    And I type "import com.acme.pricing.*"
+    When I enter a complete "declare ... end" block:
+      """
+      declare BigOrder extends Order
+          note : String
+      end
+      """
+    Then the supertype is resolved from declared types and imports
+    And an instance of the new type is also an instance of the supertype
+
   Scenario: An unresolvable supertype is reported as an error
     When I enter a complete "declare ... end" block:
       """

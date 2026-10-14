@@ -21,6 +21,7 @@ import org.mvel2.ParserContext;
 
 import dev.kierat.drlshell.engine.ResourceNamer;
 import dev.kierat.drlshell.engine.RuleBase;
+import dev.kierat.drlshell.engine.SessionClassLoader;
 
 /**
  * The single reflection boundary: constructs a fact of a declared type from either input
@@ -319,7 +320,9 @@ public final class FactCodec {
                 .map(factType -> factType.getFields().stream()
                         .map(field -> new FieldValue(field.getName(), ValueText.renderValue(factType.get(fact, field.getName()))))
                         .toList())
-                .orElseGet(List::of);
+                .orElseGet(() -> beanPropertiesOf(fact).stream()
+                        .map(property -> new FieldValue(property.name(), property.renderedValue()))
+                        .toList());
     }
 
     /**
@@ -334,7 +337,49 @@ public final class FactCodec {
                         .map(field -> new FieldDetail(field.getName(), field.getType().getSimpleName(),
                                 ValueText.renderValue(factType.get(fact, field.getName()))))
                         .toList())
-                .orElseGet(List::of);
+                .orElseGet(() -> beanPropertiesOf(fact));
+    }
+
+    /**
+     * The readable properties of a fact whose class came from the session classpath - a project
+     * class - read through its getters and sorted by name, as {@link #propertiesOf} lists them
+     * for {@code /types}. This is what prints {@code Order(total=900)} rather than {@code Order()}.
+     *
+     * <p>Empty for anything else, which keeps its own rendering. A record's {@code toString}
+     * already reads well and a record has no getters; a JDK class's getters are not its state, so
+     * an {@code ArrayList} would print as {@code ArrayList(empty=false)}. A getter that throws
+     * reads as the exception's class name, since rendering must never fail.
+     */
+    private static List<FieldDetail> beanPropertiesOf(Object fact) {
+        Class<?> type = fact.getClass();
+        if (!isProjectClass(type)) {
+            return List.of();
+        }
+        return java.util.Arrays.stream(type.getMethods())
+                .filter(method -> method.getParameterCount() == 0)
+                .filter(method -> !Modifier.isStatic(method.getModifiers()))
+                .filter(method -> !method.getDeclaringClass().equals(Object.class))
+                .flatMap(method -> propertyNameOf(method).map(name -> Map.entry(name, method)).stream())
+                .collect(java.util.stream.Collectors.toMap(entry -> entry.getKey().name(), entry -> entry,
+                        (first, second) -> first, java.util.TreeMap::new))
+                .values().stream()
+                .map(entry -> new FieldDetail(entry.getKey().name(), entry.getKey().type(),
+                        readProperty(entry.getValue(), fact)))
+                .toList();
+    }
+
+    private static boolean isProjectClass(Class<?> type) {
+        return type.getClassLoader() instanceof SessionClassLoader && !type.isRecord() && !type.isEnum();
+    }
+
+    private static String readProperty(Method getter, Object fact) {
+        try {
+            return ValueText.renderValue(getter.invoke(fact));
+        } catch (InvocationTargetException e) {
+            return "<" + e.getCause().getClass().getSimpleName() + ">";
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return "<" + e.getClass().getSimpleName() + ">";
+        }
     }
 
     /**
@@ -447,7 +492,7 @@ public final class FactCodec {
         if (value == null) {
             return ValueText.renderValue(null);
         }
-        if (!isDeclaredType(value)) {
+        if (!isDeclaredType(value) && !isProjectClass(value.getClass())) {
             return ValueText.renderValue(value);
         }
         List<FieldValue> fields = fieldsOf(value);
@@ -468,12 +513,18 @@ public final class FactCodec {
      * <em>different</em> non-declared values (a record, say) would otherwise always compare
      * equal.
      *
+     * <p>A project class is compared the declared-type way, by the properties it prints, so an
+     * update that changes nothing it shows is a no-op whether or not the class defines
+     * {@code equals}.
+     *
      * <p>{@code a} and {@code b} are assumed to share a runtime {@link Class} - the caller's
      * own type-change guard runs first - so {@link #isDeclaredType(Object)} agreeing for both
      * is not re-checked here.
      */
     public boolean fieldsEqual(Object a, Object b) {
-        return isDeclaredType(a) ? fieldsOf(a).equals(fieldsOf(b)) : Objects.equals(a, b);
+        return isDeclaredType(a) || isProjectClass(a.getClass())
+                ? fieldsOf(a).equals(fieldsOf(b))
+                : Objects.equals(a, b);
     }
 
     /**

@@ -32,6 +32,14 @@ Feature: Complete names with Tab
     Then "name = " is offered
     And "age = " is offered
 
+  Scenario: A wildcard import completes no type name of its own, but the fields of a type it names
+    Given "com.acme.pricing.Order" is on the session classpath
+    And I type "import com.acme.pricing.*"
+    When I press Tab after typing "/insert "
+    Then "*" is not offered
+    When I press Tab after typing "/insert Order("
+    Then "total = " is offered
+
   Scenario: Complete a definition name
     Given a type "Person" has already been declared:
       """

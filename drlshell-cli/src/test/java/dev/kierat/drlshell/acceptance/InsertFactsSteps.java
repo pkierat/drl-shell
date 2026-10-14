@@ -23,6 +23,9 @@ import dev.kierat.drlshell.render.TextRenderer;
  */
 public class InsertFactsSteps {
 
+    private static final TextRenderer.Options RENDERED =
+            new TextRenderer.Options(false, false, TextRenderer.DEFAULT_TABLE_WIDTH);
+
     private final ShellFixture fixture;
 
     public InsertFactsSteps(ShellFixture fixture) {
@@ -118,6 +121,24 @@ public class InsertFactsSteps {
                 rejected -> assertThat(rejected.diagnostics().getFirst().message())
                         .contains(typeName).contains(field));
         assertThat(fixture.factCount()).isEqualTo(before);
+    }
+
+    @Then("the shell prints {string}")
+    public void theShellPrintsSomewhere(String expected) {
+        assertThat(TextRenderer.render(fixture.lastOutcome(), RENDERED).orElseThrow()).contains(expected);
+    }
+
+    @Then("{string} prints {string}")
+    public void commandPrints(String command, String expected) {
+        fixture.submit(command);
+        theShellPrintsSomewhere(expected);
+    }
+
+    @Then("{string} is printed without fields")
+    public void isPrintedWithoutFields(String command) {
+        fixture.submit(command);
+        assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.Inserted.class,
+                inserted -> assertThat(inserted.fields()).isEmpty());
     }
 
     @Then("a value written as named fields is read as an assignment list")

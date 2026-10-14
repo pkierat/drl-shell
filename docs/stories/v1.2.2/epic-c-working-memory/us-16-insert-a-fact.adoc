@@ -40,6 +40,12 @@ Scenario: Assignment is the notation the shell prints
       constructor's parameters
   And what it prints can be copied back into /insert or /update
 
+Scenario: A classpath class is printed in the assignment notation too
+  Given a class "com.acme.pricing.Order" is on the session classpath, with a getter for "total"
+  When I type "/insert new com.acme.pricing.Order()" and set its total to 900
+  Then the shell prints it as "Order(total=900)", in /facts and in a query result alike
+  And a record, or a class from the JDK, is printed as it always was
+
 Scenario: Insert several facts at once
   When I type "/insert" with two patterns separated by ";"
   Then both facts are inserted and both ids are printed
@@ -186,6 +192,14 @@ here rather than left for the fire story to discover independently.
   known. It de-duplicates by identity now, and one lookup method that was left behind on the first
   pass was corrected later.
 * *The DRL package name was hardcoded in four places.*
+* *A classpath class printed no fields* (1.2.2). `/insert`, `/update` and `/facts` printed
+  `Order()` for an order whose total was 900, and a query result printed
+  `com.acme.Order@6272c96f`. The field reader knew declared types only. A class loaded from the
+  session classpath is now read through its getters, sorted by name, as `/types` already lists
+  it. The printed form copies back into `/insert` when every property it shows has a setter.
+  Other classes are left alone. A record's own `toString` already reads well. A JDK class's
+  getters are not its state: an `ArrayList` would print as `ArrayList(empty=false)`. A getter that
+  throws prints as the exception's class name in that field, since rendering must never fail.
 * *A value could not name an imported class by its simple name* (1.2.2). Found on a real Maven
   project after `US-30` made a file's `package` line a wildcard import: `/insert Test()` answered
   `unknown type 'Test'`, and `/insert new Test()` answered `could not resolve class: Test`, with

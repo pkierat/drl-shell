@@ -1110,10 +1110,14 @@ public final class RuleBase implements AutoCloseable {
         return classExists(name) || classExists("java.lang." + name) || isImported(name);
     }
 
-    /** Whether an import in force ends in {@code .name} - see {@link #importsInForce}. */
+    /**
+     * Whether an import in force ends in {@code .name}, or is a wildcard whose package holds a
+     * class of that name - see {@link #importsInForce}.
+     */
     private boolean isImported(String simpleName) {
-        return activeImports.get().stream()
-                .anyMatch(imported -> imported.endsWith("." + simpleName) && classExists(imported));
+        return activeImports.get().stream().anyMatch(imported -> imported.endsWith(".*")
+                ? classExists(imported.substring(0, imported.length() - 1) + simpleName)
+                : imported.endsWith("." + simpleName) && classExists(imported));
     }
 
     private boolean classExists(String fullyQualifiedName) {
@@ -1122,6 +1126,11 @@ public final class RuleBase implements AutoCloseable {
             return true;
         } catch (ClassNotFoundException e) {
             return false;
+        } catch (LinkageError e) {
+            // The class is there, but the JVM will not define it - one compiled for a newer Java,
+            // say. It exists for this check, so the build goes ahead and reports the real reason,
+            // where the build's own catch words it; thrown from here, it would end the process.
+            return true;
         }
     }
 
