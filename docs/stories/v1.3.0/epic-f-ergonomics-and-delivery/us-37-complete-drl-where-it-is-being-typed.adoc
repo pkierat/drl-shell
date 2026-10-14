@@ -1,0 +1,132 @@
+= US-37 Complete DRL where it is being typed
+:icons: font
+:source-highlighter: rouge
+
+Epic F: Ergonomics and Delivery | Priority: Should | Release: 1.3.0
+
+
+[quote]
+____
+*As a* rule author, *I want* Tab to work while I type a definition, as it does after a slash
+command, *so that* I can write a rule without keeping the grammar and my own type names in my
+head.
+____
+
+[source,gherkin]
+----
+Scenario: Complete an opening keyword at a fresh prompt
+  When I type "de" at a fresh prompt and press Tab
+  Then "declare" is offered
+  And at an empty fresh prompt, every keyword that may open a snippet is offered, beside the
+      slash commands that are offered today
+
+Scenario: Complete a rule attribute
+  Given a pending rule whose name has been typed and whose "when" has not
+  When I press Tab at the start of a line
+  Then the rule attributes the engine accepts are offered, and "when"
+
+Scenario: Complete inside a rule's conditions
+  Given a pending rule whose "when" has been typed
+  When I press Tab at the start of a line
+  Then the condition keywords are offered - not, exists, forall, accumulate, collect, eval -
+      and "then"
+  And the declared and imported type names are offered, as a pattern may begin there
+
+Scenario: Complete a type name in a pattern
+  Given a type "Order" has been declared or imported
+  And a pending rule whose "when" has been typed
+  When I type "$o : Ord" and press Tab
+  Then "Order" is offered
+
+Scenario: Complete a field name in a pattern
+  Given a type "Order" with a field "total" has been declared or imported
+  And a pending rule whose "when" has been typed
+  When I type "$o : Order(to" and press Tab
+  Then "total" is offered, without the " = " that "/insert Order(" offers
+
+Scenario: Complete inside a rule's consequence
+  Given a pending rule whose "then" has been typed
+  When I press Tab at the start of a line
+  Then the working-memory actions are offered - insert, update, modify, delete - and "end"
+
+Scenario: Complete inside a declaration
+  Given a pending "declare Order" with one field typed
+  When I press Tab at the start of a line
+  Then "end" is offered
+  When I type "total : In" and press Tab
+  Then "Integer" and "int" are offered, beside the declared and imported type names
+
+Scenario: Nothing is offered inside a literal or a comment
+  When I press Tab inside a string literal or a text block, or on a line inside a pending
+      snippet that is a "//" comment
+  Then nothing is offered
+
+Scenario: An attached session is offered no DRL
+  Given the current session is attached to an engine this shell does not own
+  When I press Tab at a fresh prompt
+  Then no DRL keyword is offered, since a definition cannot be submitted there
+----
+
+[source,text]
+----
+drl> rule "big order"
+...> when
+...>     $o : Ord<Tab>
+...>     $o : Order(to<Tab>
+...>     $o : Order(total > 500)
+...> then
+...>     mod<Tab>
+----
+
+== Where this comes from
+
+Proposed as `US-37` in `docs/next-release-proposal.adoc` ("Complete DRL keywords where they are
+legal") and accepted 2026-10-14, widened by two scenarios on the way in.
+
+*Type and field names in a pattern.* `US-33`'s own field scenario reads "inside a pattern or an
+/insert argument list". Only the `/insert` half was built: `ShellCompleter.complete` returns no
+candidate for any line that does not start with `/`, so nothing in a definition completes. The
+pattern half is this story's, and `US-33` records that it was only partly satisfied.
+
+*Declarations.* A field's type is the other place a type name is typed by hand.
+
+== What it has to get right
+
+* *Position comes from the pending snippet and the line being typed, together.* `ShellCompleter`
+  sees one JLine line. The rest of the definition is in `Shell`'s pending buffer, readable through
+  `Shell.pendingSnippetText()`. Whether the cursor is before `when`, between `when` and `then`, or
+  after `then` is a property of both together. That reading is a new non-JLine accessor, the way
+  every other completion source is (`US-33`), and it never calls `Shell.execute`.
+* *One masker.* Comments, string literals and text blocks are masked by
+  `InputClassifier.maskStringsCommentsAndTextBlocks`, the one the classifier already uses to decide
+  whether a snippet is complete. This project already keeps two deliberately independent maskers
+  (that one and `RuleBase.maskCommentsAndLiterals`). A third, written for completion, is how the
+  literal-and-comment scenario would fail: `M10`'s `T1`/`T2` were what an unmasked scan cost the
+  agenda-group check.
+* *`//` inside a pending snippet is part of the snippet* (`US-30`; CLAUDE.md, "Before touching the
+  input layer"). At a fresh prompt it is skipped; inside a definition it is text, and Tab on it
+  offers nothing.
+* *The keyword lists come from the engine, not from memory* (`P-3`). Which attributes a rule
+  accepts, and which condition keywords exist, is read from the DRL parser the shell ships, or
+  pinned against it by a characterization test the way `C-15` pins `RuleImpl`. A list typed in from
+  documentation goes stale on the next Drools upgrade without anything failing.
+* *Field names come from where `/insert`'s do,* with the declared-type, single-type-import and
+  wildcard lookup `US-33` already has. Only the spelling differs: a pattern takes a constraint, so
+  `total`, not `total = `.
+* *Never blocks, never mutates* (`US-33`). Every candidate here is a string scan or an in-memory
+  lookup.
+* *Per session.* The pending buffer belongs to the session the line is typed into.
+  `SessionAwareCompleter` already routes to that session's `Shell`. An attached session has no rule
+  base, and `Shell.submit` refuses every definition there, so offering `rule` would advertise what
+  is refused.
+
+== Out of scope, with the reason stated
+
+* *Java inside a consequence or a function body,* beyond the four working-memory actions and `end`.
+  That is an IDE's job; the shell has no Java model of the consequence.
+* *The MVEL dialect, DSL and DSLR.* The shell does not accept them as input.
+* *Correcting what was typed.* Completion offers; it never rewrites earlier text.
+
+== Status
+
+Accepted 2026-10-14, for `1.3.0`. Not implemented.

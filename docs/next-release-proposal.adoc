@@ -101,6 +101,9 @@ than tested-for:
 
 === US-37 Complete DRL keywords where they are legal
 
+*Accepted 2026-10-14*, widened, as `US-37` "Complete DRL where it is being typed" in
+`docs/stories/`. The story file is the authority; the text below is the proposal as it stood.
+
 Epic F | Proposed priority: Should | Size: M
 
 [quote]
@@ -152,6 +155,9 @@ buffer complete?" after every line. The position a completion needs is that stat
   defect). The completer must not treat it the way `classifyFresh` does.
 
 === US-38 Complete types the session classpath already carries
+
+*Accepted 2026-10-14*, widened, as `US-38` "Complete the types the classpath carries" in
+`docs/stories/`. The story file is the authority; the text below is the proposal as it stood.
 
 Epic F | Proposed priority: Should | Size: M
 

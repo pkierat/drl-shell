@@ -1,0 +1,96 @@
+= US-38 Complete the types the classpath carries
+:icons: font
+:source-highlighter: rouge
+
+Epic F: Ergonomics and Delivery | Priority: Should | Release: 1.3.0
+
+
+[quote]
+____
+*As a* rule author, *I want* Tab to offer the packages and classes on my session classpath and in
+the JDK, *so that* I can import a type, or name one a wildcard import reaches, without leaving the
+shell to look it up.
+____
+
+[source,gherkin]
+----
+Scenario: Complete a package and a class after "import"
+  Given a jar holding "com.acme.pricing.Order" has been added with "/classpath add"
+  When I type "import com.acme." and press Tab
+  Then "com.acme.pricing" is offered
+  When I type "import com.acme.pricing.Or" and press Tab
+  Then "com.acme.pricing.Order" is offered
+
+Scenario: The JDK's own types are offered too
+  When I type "import java.util.Li" and press Tab
+  Then "java.util.List" and "java.util.LinkedList" are offered
+
+Scenario: A type a wildcard import reaches is offered by its simple name
+  Given "import com.acme.pricing.*" has been typed
+  When I press Tab where a type name is expected - "/insert Or", or a pattern in a rule
+  Then "Order" is offered
+
+Scenario: Completion loads no class
+  When a type name is offered
+  Then no class has been loaded and no static initializer has run
+
+Scenario: The offer follows the classpath
+  When "/classpath add" appends an entry
+  Then the types it carries become available to completion
+  When "/classpath remove" takes an entry back
+  Then the types only it carried are no longer offered
+
+Scenario: The prompt never waits for an index
+  Given a classpath of 150 jars
+  When I press Tab after "import "
+  Then the prompt answers at once, offering whatever has been indexed so far
+----
+
+== Where this comes from
+
+Proposed as `US-38` in `docs/next-release-proposal.adoc` ("Complete types the session classpath
+already carries") and accepted 2026-10-14, widened by two scenarios on the way in.
+
+*The JDK.* Most imports an author types are from `java.util` and `java.time`, and those are not on
+the session classpath.
+
+*Classes a wildcard reaches.* 1.2.2 left this open as a design question (`US-33`'s notes): offering
+them needs every class of a package listed, which completion could not do without scanning the
+classpath. This story's index is that scan, done once, so the question is answered here.
+
+== What it has to get right
+
+* *Read entry names; never load a class.* Loading runs static initializers, and a class the JVM
+  refuses to define throws a `LinkageError` (`US-04`, 1.2.1). A jar's entry listing, a directory
+  walk and the JDK's `jrt:` file system all name classes without loading one. A simple name is
+  also a session-lifetime commitment once an import binds it (`C-20`), so completion must never
+  look like it took one.
+* *Index off the prompt path.* 150 jars measured at about 0.5 s to add at startup (`US-71`).
+  Indexing them on the first Tab is the stall `US-33`'s "never blocks" forbids. Index when an entry
+  is added, in the background, and let Tab offer what is ready.
+* *The index follows the generation, not only the appends.* `SessionClassLoader` is append-only
+  *within* a generation (`C-18`), but `/classpath remove` (`US-52`) and a `/reset` that drops a
+  vanished entry (`US-50`) replace the generation. The index has to be rebuilt or filtered then,
+  or it offers types that no longer resolve.
+* *Only the session's classpath and the JDK.* The shaded jar's own Drools, KIE, JLine and picocli
+  classes are on the shell's classpath, not the author's, and are never offered.
+* *Per session, and local only.* Each session has its own classpath. An attached session's classes
+  are in another process, and completion there keeps reading the snapshot `/connect` took
+  (CLAUDE.md, "Before touching the attachment layer").
+
+== Out of scope, with the reason stated
+
+* *`/types` listing every class a wildcard reaches.* `/types` describes the session; `import
+  java.util.*` would put hundreds of rows in it. The completion offer is the browsing tool. What
+  `/types` shows for a wildcard stays as it is, and the question can be reopened by its own story.
+* *Members after a type name* (`Order.` followed by Tab). That needs loading the class, which this
+  story rules out.
+
+== Open questions
+
+* *How long indexing the JDK takes, and how much it holds.* Not measured. It decides whether the
+  JDK is indexed at startup or on first use.
+
+== Status
+
+Accepted 2026-10-14, for `1.3.0`. Not implemented.
