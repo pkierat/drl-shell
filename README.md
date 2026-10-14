@@ -105,8 +105,8 @@ What the goal does, case by case:
 - **With `-pl` on one module of a reactor, sibling modules come from the local repository** and
   may be stale. Add `-am`, or build the siblings first.
 - **The shell runs on the JVM Maven runs on.** Maven Toolchains are not consulted.
-- **The classpath is joined with `:`,** which is how the shell splits `--classpath`, so an entry
-  containing `:` (a Windows drive letter) cannot be passed. The plugin has not been run on Windows.
+- **The plugin has not been run on Windows.** The classpath is joined with the platform's path
+  separator (`;` there), which is what the shell splits `--classpath` on.
 - **Rule files are loaded by name, never discovered.** `kmodule.xml` and the `.drl` files under
   `src/main/resources` are not read unless named.
 - **A project class is inserted with an expression,** `/insert new com.acme.Order(...)`. The

@@ -91,4 +91,20 @@ class DrlShellTest {
             assertThat(shell.commandRegistry().find("help")).isPresent();
         }
     }
+
+    @Test
+    @DisplayName("US-32: --classpath splits on the platform's separator, so a Windows drive letter stays in its entry")
+    void windowsClasspathKeepsDriveLetters() {
+        assertThat(DrlShell.classpathEntries(List.of("C:\\work\\classes;C:\\m2\\x.jar"), ";"))
+                .map(Path::toString)
+                .containsExactly("C:\\work\\classes", "C:\\m2\\x.jar");
+    }
+
+    @Test
+    @DisplayName("US-32: on Linux and macOS --classpath still splits on ':', and repeated options keep their order")
+    void unixClasspathSplitsOnColonAcrossRepeatedOptions() {
+        assertThat(DrlShell.classpathEntries(List.of("a:b.jar", "c"), ":"))
+                .map(Path::toString)
+                .containsExactly("a", "b.jar", "c");
+    }
 }

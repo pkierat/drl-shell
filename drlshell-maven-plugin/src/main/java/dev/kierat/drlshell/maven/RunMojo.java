@@ -85,7 +85,7 @@ public class RunMojo extends AbstractMojo {
                 .ifPresent(getLog()::warn);
 
         List<String> command = ShellCommandLine.build(
-                javaExecutable(), shellJar().getAbsolutePath(), classpath,
+                File.pathSeparator, javaExecutable(), shellJar().getAbsolutePath(), classpath,
                 LoadFiles.resolve(load, project.getBasedir().toPath()));
         getLog().debug("Starting " + command);
 

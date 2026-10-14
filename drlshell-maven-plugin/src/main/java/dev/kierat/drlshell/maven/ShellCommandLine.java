@@ -11,14 +11,15 @@ final class ShellCommandLine {
 
     private ShellCommandLine() {}
 
-    /** {@code loadFiles} are absolute paths, each its own {@code --drl}, after the classpath they may depend on. */
-    static List<String> build(String java, String shellJar, List<String> classpath, List<String> loadFiles) {
+    /**
+     * {@code loadFiles} are absolute paths, each its own {@code --drl}, after the classpath they may
+     * depend on. {@code pathSeparator} is the one the shell splits {@code --classpath} on.
+     */
+    static List<String> build(String pathSeparator, String java, String shellJar, List<String> classpath, List<String> loadFiles) {
         List<String> command = new ArrayList<>(List.of(java, "-jar", shellJar));
         if (!classpath.isEmpty()) {
             command.add("--classpath");
-            // The shell splits this option on ':' on every platform, so ':' and not
-            // File.pathSeparator: joining with ';' on Windows would hand it one unsplit entry.
-            command.add(String.join(":", classpath));
+            command.add(String.join(pathSeparator, classpath));
         }
         for (String file : loadFiles) {
             command.add("--drl");

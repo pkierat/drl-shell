@@ -4044,9 +4044,11 @@ into a `MojoFailureException` naming it. In-process was rejected for three reaso
 records: Maven's own JVM carries its own JLine and SLF4J, the shell's entry point ends in
 `System.exit`, and a Ctrl-C delivered to Maven would end the build before it reached the shell's
 own handler (`D-23`). The fork also runs the artifact that ships, which is what `P-3` asks for.
-The classpath is joined with `:`, never `File.pathSeparator`, because the shell splits
-`--classpath` on `:` on every platform: an entry containing `:` cannot be passed, and the plugin
-has not been run on Windows.
+The classpath is joined with `File.pathSeparator`, which is the separator the shell splits
+`--classpath` on. *Corrected 2026-10-14:* this paragraph first said the plugin joined with `:`,
+because the shell then split on `:` on every platform, so a Windows drive letter could not be
+passed. Both now use the platform's separator (`US-32`, amended). The plugin has still not been run
+on Windows.
 
 *The interrupt (`d-interrupt`): a handler and a hook, both load-bearing.* A terminal delivers
 `SIGINT` to the whole foreground process group, so Maven receives every Ctrl-C the shell does.

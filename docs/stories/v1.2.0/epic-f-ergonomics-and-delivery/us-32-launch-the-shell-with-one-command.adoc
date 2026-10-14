@@ -23,6 +23,12 @@ Scenario: Startup options
   Then "--drl <file>", "--classpath <path>", "-f/--file <script>", "--version"
   and "--help" are all accepted, and unknown options are rejected with usage text
 
+Scenario: Several classpath entries are separated the platform's way
+  Given the platform's path separator - ":" on Linux and macOS, ";" on Windows
+  When I run "java -jar drlshell.jar --classpath <entries>" with entries joined by it
+  Then each entry is added on its own
+  And on Windows a drive letter such as "C:\classes" stays one entry
+
 Scenario: Fast enough to be disposable
   Then the prompt appears in about a second on a warm machine
   And "--version" and "--help" do not start an engine
@@ -61,6 +67,19 @@ a project's classpath can run to hundreds of entries, and hundreds of "Added" li
 prompt are noise. Exactly one `--classpath` entry is unchanged, in what it prints and in how it
 fails. `--drl` may also be repeated; each file is opened in the order given, stopping at the first
 that fails, and one `--drl` is unchanged.
+
+=== Amended 2026-10-14 (1.2.0)
+
+`--classpath` is split on the platform's path separator (`File.pathSeparator`), as `java
+-classpath` itself is. Until now it was split on `:` everywhere, which made the option unusable on
+Windows: `C:\classes;C:\lib\x.jar` was cut at each drive letter into `C`, `\classes;C`, and
+`\lib\x.jar`. The Maven goal (`US-71`) joins the project's classpath with the same separator. Before
+this, it joined with `:` to match the shell, so on Windows it passed every drive letter as an entry
+of its own. Linux and macOS are unchanged.
+
+The splitting is `DrlShell.classpathEntries`, which takes the separator as an argument. That is
+what lets a test on Linux prove the Windows case. No Windows machine has run the goal or the jar:
+the evidence is that unit test and nothing more.
 
 === An invariant that had to survive this story's own refactor
 

@@ -1,16 +1,19 @@
 package dev.kierat.drlshell;
 
 import java.io.BufferedReader;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.PrintWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.concurrent.Callable;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import org.jline.reader.Completer;
@@ -60,9 +63,9 @@ public final class DrlShell implements Callable<Integer> {
                     + "Repeatable: files load in the order given, and the first failure stops startup.")
     private List<Path> drlFiles = new ArrayList<>();
 
-    @Option(names = "--classpath", paramLabel = "<path>", split = ":",
-            description = "Entries to add to the session classpath.")
-    private Path[] classpath = new Path[0];
+    @Option(names = "--classpath", paramLabel = "<path>",
+            description = "Entries to add to the session classpath, separated as for java -classpath.")
+    private List<String> classpathOptions = new ArrayList<>();
 
     @Option(names = "--connector", paramLabel = "<path>",
             description = "A jar or directory to discover Connector implementations from (Q-12) - "
@@ -212,6 +215,18 @@ public final class DrlShell implements Callable<Integer> {
     }
 
     /**
+     * Every entry the {@code --classpath} options name, in the order given, each option split on
+     * {@code separator} - the platform's own, as {@code java -classpath} splits, since a fixed
+     * {@code ':'} cuts a Windows path at its drive letter.
+     */
+    static List<Path> classpathEntries(List<String> options, String separator) {
+        return options.stream()
+                .flatMap(option -> Arrays.stream(option.split(Pattern.quote(separator))))
+                .map(Path::of)
+                .toList();
+    }
+
+    /**
      * Applies {@code --classpath} entries, then {@code --drl}, to the current session through
      * the commands that already exist for them - {@code /classpath add} and {@code /open} - in
      * that order, before either driver runs. Routed through {@link SessionRouter} rather than
@@ -226,18 +241,19 @@ public final class DrlShell implements Callable<Integer> {
      * @return the process exit code if startup composition failed, empty to continue
      */
     private Optional<Integer> applyStartupOptions(SessionRouter router) {
-        if (classpath.length > 1) {
+        List<Path> classpath = classpathEntries(classpathOptions, File.pathSeparator);
+        if (classpath.size() > 1) {
             // One batch, so the classpath is proved and reported once and a bad entry leaves
             // none of its neighbours behind. Straight to the current session rather than
             // through the router: a line of text cannot carry several paths, and the router
             // has nothing to add to an address nobody typed.
-            Outcome batch = router.registry().currentShell().addClasspathEntries(List.of(classpath));
+            Outcome batch = router.registry().currentShell().addClasspathEntries(classpath);
             Optional<Integer> failure = reportStartupOutcome(batch);
             if (failure.isPresent()) {
                 return failure;
             }
-        } else if (classpath.length == 1) {
-            Optional<Integer> failure = reportStartupOutcome(router.execute("/classpath add " + classpath[0]).orElseThrow());
+        } else if (classpath.size() == 1) {
+            Optional<Integer> failure = reportStartupOutcome(router.execute("/classpath add " + classpath.getFirst()).orElseThrow());
             if (failure.isPresent()) {
                 return failure;
             }
