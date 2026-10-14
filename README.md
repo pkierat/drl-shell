@@ -50,10 +50,10 @@ shell starts, names the missing directory, and prints the command to run instead
 
 The plugin is not published anywhere by this repository. Where Maven can resolve it, a project
 that does not declare it is run by full coordinates, with the version of this repository's root
-`pom.xml` (`1.2.1` at the time of writing):
+`pom.xml` (`1.2.2` at the time of writing):
 
 ```bash
-mvn compile dev.kierat:drlshell-maven-plugin:1.2.1:run
+mvn compile dev.kierat:drlshell-maven-plugin:1.2.2:run
 ```
 
 Declaring it in the project's `pom.xml` makes the short `drlshell:run` form work, and is the
@@ -63,7 +63,7 @@ place to put a `<load>` list:
 <plugin>
   <groupId>dev.kierat</groupId>
   <artifactId>drlshell-maven-plugin</artifactId>
-  <version>1.2.1</version>
+  <version>1.2.2</version>
   <configuration>
     <load>
       <param>src/main/resources/rules/types.drl</param>
