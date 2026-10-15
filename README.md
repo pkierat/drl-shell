@@ -18,7 +18,7 @@ Two documents govern the project:
 [`CLAUDE.md`](CLAUDE.md) points AI coding agents at both. This README explains how to
 build and run; it decides nothing.
 
-**Status:** `1.3.0` is the current release, and every story in the index is implemented: defining
+**Status:** `1.3.1` is the current release, and every story in the index is implemented: defining
 the rule base, working memory, querying, introspection and persistence, completion, several
 sessions in one shell, and the Maven plugin. Attaching to a rule engine in another JVM is
 implemented up to the connector interface, but no connector ships with this repository yet.
@@ -57,10 +57,10 @@ shell starts, names the missing directory, and prints the command to run instead
 
 The plugin is not published anywhere by this repository. Where Maven can resolve it, a project
 that does not declare it is run by full coordinates, with the version of this repository's root
-`pom.xml` (`1.3.0` at the time of writing):
+`pom.xml` (`1.3.1` at the time of writing):
 
 ```bash
-mvn compile dev.kierat:drlshell-maven-plugin:1.3.0:run
+mvn compile dev.kierat:drlshell-maven-plugin:1.3.1:run
 ```
 
 Declaring it in the project's `pom.xml` makes the short `drlshell:run` form work, and is the
@@ -70,7 +70,7 @@ place to put a `<load>` list:
 <plugin>
   <groupId>dev.kierat</groupId>
   <artifactId>drlshell-maven-plugin</artifactId>
-  <version>1.3.0</version>
+  <version>1.3.1</version>
   <configuration>
     <load>
       <param>src/main/resources/rules/types.drl</param>
