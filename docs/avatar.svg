@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  DRLShell avatar: the prompt "DRL>" in a terminal window, on a rounded square. Letters are stroked
+  paths, not text, so the mark renders identically without any font. Two colours: #16191d
+  (background), #f2f4f7 (ink).
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 256 256">
+  <title>DRLShell</title>
+  <style>
+    .bg { fill: #16191d; }
+    .frame { fill: none; stroke: #f2f4f7; stroke-width: 10; stroke-linejoin: round; }
+    .dot { fill: #f2f4f7; }
+    .ink { fill: none; stroke: #f2f4f7; stroke-width: 13; stroke-linecap: round; stroke-linejoin: round; }
+  </style>
+  <rect class="bg" width="256" height="256" rx="56"/>
+  <rect class="frame" x="30" y="44" width="196" height="168" rx="18"/>
+  <path class="frame" d="M30,80 H226"/>
+  <circle class="dot" cx="52" cy="62" r="6"/>
+  <circle class="dot" cx="70" cy="62" r="6"/>
+  <circle class="dot" cx="88" cy="62" r="6"/>
+  <g transform="translate(128 146) scale(0.7) translate(-128 -128)">
+    <path class="ink" d="M35,96 H45 A20,32 0 0 1 45,160 H35 Z"/>
+    <path class="ink" d="M87,160 V96 H103 A14,16 0 0 1 103,128 H87 M101,128 L117,160"/>
+    <path class="ink" d="M139,96 V160 H169"/>
+    <path class="ink" d="M191,100 L219,128 L191,156"/>
+  </g>
+</svg>
