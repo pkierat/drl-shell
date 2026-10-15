@@ -1,6 +1,11 @@
 # DRLShell
 
-An interactive, stateful REPL for the Drools rule engine, in the spirit of `jshell` for Java.
+An interactive, stateful REPL for writing and running DRL rules on the Drools rule engine of
+[Apache KIE (incubating)](https://kie.apache.org/), in the spirit of `jshell` for Java.
+
+DRLShell is an independent project. It is not part of, affiliated with, or endorsed by the
+Apache Software Foundation, the Apache KIE project, or the owners of the Drools name. See
+[Trademarks](#trademarks).
 
 Two documents govern the project:
 
@@ -13,13 +18,15 @@ Two documents govern the project:
 [`CLAUDE.md`](CLAUDE.md) points AI coding agents at both. This README explains how to
 build and run; it decides nothing.
 
-**Status:** project skeleton. The launcher, terminal and exit paths exist; snippet
-compilation, working-memory commands and querying are not implemented yet.
+**Status:** `1.3.0` is the current release, and every story in the index is implemented: defining
+the rule base, working memory, querying, introspection and persistence, completion, several
+sessions in one shell, and the Maven plugin. Attaching to a rule engine in another JVM is
+implemented up to the connector interface, but no connector ships with this repository yet.
 
 ## Requirements
 
 - JDK 21 or newer
-- Maven 3.9 or newer
+- Apache Maven 3.9 or newer
 
 Both are enforced by `maven-enforcer-plugin`, so a wrong toolchain fails the build
 immediately rather than at some later, confusing point.
@@ -126,16 +133,16 @@ docs/solution-design.adoc               architecture and design decisions (D-25:
                                         D-34: the Maven plugin module)
 CLAUDE.md                               agent entry point
 pom.xml                                 reactor parent - versions, plugins, shared config
-drlshell-spi/                       the engine abstraction (Engine, Primitive, the
+drlshell-spi/                           the engine abstraction (Engine, Primitive, the
                                         failure vocabulary) - no Drools/kie-api
-drlshell-engine/                    RuleBase, LocalEngine, the DRL-facing memory/
+drlshell-engine/                        RuleBase, LocalEngine, the DRL-facing memory/
                                         package, and every engine characterization test
-drlshell-cli/                       Shell, the commands, the renderers, the drivers,
+drlshell-cli/                           Shell, the commands, the renderers, the drivers,
                                         Outcome - and the acceptance suite
                                         (src/test/resources/features/, Cucumber runner)
-drlshell-dist/                      the shaded, runnable jar (target/drlshell.jar)
+drlshell-dist/                          the shaded, runnable jar (target/drlshell.jar)
                                         and ShadedJarIT
-drlshell-maven-plugin/              the drlshell:run goal: forks the dist jar on a
+drlshell-maven-plugin/                  the drlshell:run goal: forks the dist jar on a
                                         project's classpath; integration tests run a real mvn
 ```
 
@@ -169,3 +176,14 @@ mvn -Pexecutable-model verify
   merged manifest and would report the shell's own version.
 - **Test terminals.** Surefire and failsafe set `org.jline.terminal.dumb=true`, so a test
   can never block waiting on a real TTY.
+
+## Trademarks
+
+DRLShell's name and avatar are its own. It uses other projects' names only to say what it works
+with, and it does not use their logos.
+
+Apache®, Apache KIE and Apache Maven are trademarks or registered trademarks of the Apache Software
+Foundation in the United States and/or other countries. Drools is a trademark of its respective
+owner. Java is a registered trademark of Oracle and/or its affiliates. Other names may be
+trademarks of their respective owners. No endorsement by any of them is implied by the use of
+these names.

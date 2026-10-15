@@ -14,7 +14,7 @@ ____
 [source,gherkin]
 ----
 Scenario: Self-contained artifact
-  Given a JDK 17+ is installed
+  Given a JDK 21+ is installed
   When I run "java -jar drlshell.jar"
   Then the shell starts with the Drools engine bundled
   And no other installation step is required
@@ -80,6 +80,13 @@ of its own. Linux and macOS are unchanged.
 The splitting is `DrlShell.classpathEntries`, which takes the separator as an argument. That is
 what lets a test on Linux prove the Windows case. No Windows machine has run the goal or the jar:
 the evidence is that unit test and nothing more.
+
+=== Corrected 2026-10-15
+
+The first scenario said "a JDK 17+", and the index's target platform said Java 17. Neither was ever
+true: the build has compiled for Java 21 (`maven.compiler.release`) and its enforcer has required
+it since the project's first commit, so the jar cannot load on 17. The scenario now says 21, as the
+README does. No behaviour changed.
 
 === An invariant that had to survive this story's own refactor
 
