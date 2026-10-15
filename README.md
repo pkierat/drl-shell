@@ -177,6 +177,10 @@ mvn -Pexecutable-model verify
 - **Test terminals.** Surefire and failsafe set `org.jline.terminal.dumb=true`, so a test
   can never block waiting on a real TTY.
 
+## License
+
+DRLShell is licensed under the [Apache License, Version 2.0](LICENSE). See [`NOTICE`](NOTICE).
+
 ## Trademarks
 
 DRLShell's name and avatar are its own. It uses other projects' names only to say what it works
