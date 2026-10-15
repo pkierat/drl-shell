@@ -13,6 +13,8 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -34,6 +36,9 @@ class ShadedJarIT {
 
     private static final Path JAR = Path.of("target", "drlshell.jar");
     private static final String JAVA = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+
+    /** One THIRD-PARTY.txt line: {@code (licence) [(licence) ...] Name (groupId:artifactId:version - url)}. */
+    private static final Pattern THIRD_PARTY_LINE = Pattern.compile("^\\s+(\\(.*?\\)) .* \\(([^:() ]+):[^:() ]+:[^ ]+ - .*\\)$");
 
     /** The startup-composition fixture - a class the shaded jar's own classpath cannot see. */
     private static final String ORDER_SOURCE = """
@@ -614,6 +619,63 @@ class ShadedJarIT {
                             + "reverted to a shared name would need an AppendingTransformer")
                     .contains("META-INF/kie.default.properties.conf",
                             "META-INF/kie.default.mvel.properties.conf");
+        }
+    }
+
+    @Test
+    @DisplayName("the jar's LICENSE is the repository's own Apache-2.0 text, not a dependency's")
+    void licenseIsTheRepositorysOwn() throws Exception {
+        assertThat(readEntry("META-INF/LICENSE")).isEqualTo(Files.readString(Path.of("..", "LICENSE")));
+    }
+
+    @Test
+    @DisplayName("the jar's NOTICE opens with DRLShell's own notice and keeps every bundled one after it")
+    void noticeOpensWithTheShellsOwn() throws Exception {
+        String notice = readEntry("META-INF/NOTICE");
+
+        // the transformer always writes an empty first line when it adds no header of its own
+        assertThat(notice.stripLeading()).startsWith(Files.readString(Path.of("..", "NOTICE")));
+        assertThat(notice).doesNotContain("DRLShell\nCopyright 2006")
+                .contains("Drools :: Core").contains("The Apache Software Foundation");
+    }
+
+    @Test
+    @DisplayName("THIRD-PARTY.txt names every library the jar bundles")
+    void thirdPartyListNamesEveryBundledLibrary() throws Exception {
+        String thirdParty = readEntry("META-INF/THIRD-PARTY.txt");
+
+        assertThat(bundledArtifacts())
+                .isNotEmpty()
+                .allSatisfy(artifact -> assertThat(thirdParty).contains("(" + artifact + ":"));
+    }
+
+    @Test
+    @DisplayName("every library under a licence other than Apache-2.0 has its licence text in the jar")
+    void everyNonApacheLicenceTextIsBundled() throws Exception {
+        List<String> groups = new ArrayList<>();
+        for (String line : readEntry("META-INF/THIRD-PARTY.txt").lines().toList()) {
+            Matcher m = THIRD_PARTY_LINE.matcher(line);
+            if (m.matches() && !m.group(1).contains("Apache") && !m.group(1).contains("Public Domain")) {
+                groups.add(m.group(2));
+            }
+        }
+
+        assertThat(groups)
+                .as("a new licence family needs its text in META-INF/third-party-licenses/<groupId>.txt")
+                .isNotEmpty()
+                .allSatisfy(group -> readEntry("META-INF/third-party-licenses/" + group + ".txt"));
+    }
+
+    /** {@code groupId:artifactId} of every bundled artifact that carries its Maven metadata, the shell's own excepted. */
+    private static List<String> bundledArtifacts() throws IOException {
+        try (JarFile jar = new JarFile(JAR.toFile())) {
+            return jar.stream()
+                    .map(JarEntry::getName)
+                    .filter(name -> name.startsWith("META-INF/maven/") && name.endsWith("/pom.properties"))
+                    .map(name -> name.split("/"))
+                    .map(parts -> parts[2] + ":" + parts[3])
+                    .filter(artifact -> !artifact.startsWith("dev.kierat:"))
+                    .toList();
         }
     }
 

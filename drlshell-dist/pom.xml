@@ -37,6 +37,24 @@
     -->
     <finalName>drlshell</finalName>
 
+    <!--
+      The repository's own NOTICE goes into this module's jar, so that the shade plugin's
+      ApacheNoticeResourceTransformer below merges it with the dependencies' notices. Its
+      projectName, not the order the jars are read in, is what puts this one first.
+    -->
+    <resources>
+      <resource>
+        <directory>src/main/resources</directory>
+      </resource>
+      <resource>
+        <directory>${project.basedir}/..</directory>
+        <includes>
+          <include>NOTICE</include>
+        </includes>
+        <targetPath>META-INF</targetPath>
+      </resource>
+    </resources>
+
     <plugins>
 
       <plugin>
@@ -51,6 +69,34 @@
             </manifest>
           </archive>
         </configuration>
+      </plugin>
+
+      <!--
+        META-INF/THIRD-PARTY.txt: every bundled library, its version and its licence, read from
+        the dependencies' own poms on every build so it cannot go stale. A library whose pom
+        declares no licence fails the build. The full text of every licence other than
+        Apache-2.0 is kept by hand in src/main/resources/META-INF/third-party-licenses/, one file
+        per groupId, and ShadedJarIT fails when a new one is missing.
+      -->
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>license-maven-plugin</artifactId>
+        <version>${license-maven-plugin.version}</version>
+        <executions>
+          <execution>
+            <id>third-party</id>
+            <goals>
+              <goal>add-third-party</goal>
+            </goals>
+            <configuration>
+              <excludedScopes>test,provided,system</excludedScopes>
+              <excludedGroups>^dev\.kierat\b</excludedGroups>
+              <failOnMissing>true</failOnMissing>
+              <outputDirectory>${project.build.directory}/generated-resources/third-party</outputDirectory>
+              <thirdPartyFilename>META-INF/THIRD-PARTY.txt</thirdPartyFilename>
+            </configuration>
+          </execution>
+        </executions>
       </plugin>
 
       <!--
@@ -87,12 +133,26 @@
                 </transformer>
                 <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
                 <!--
-                  The uber jar redistributes Apache-2.0 licensed code (Drools, KIE, SLF4J),
-                  so the LICENSE and NOTICE files of every bundled artifact must be
-                  aggregated rather than silently overwritten by whichever jar shades last.
+                  META-INF/LICENSE is the repository's own Apache-2.0 text. The dependencies'
+                  LICENSE files are filtered out below rather than left to overwrite each other;
+                  THIRD-PARTY.txt and third-party-licenses/ say what each one was.
+                  ApacheLicenseResourceTransformer is not used: it discards every LICENSE file,
+                  this one included, and the jar up to 1.3.0 shipped with no LICENSE at all.
+                  NOTICE files are merged, DRLShell's own first.
                 -->
-                <transformer implementation="org.apache.maven.plugins.shade.resource.ApacheLicenseResourceTransformer"/>
+                <transformer implementation="org.apache.maven.plugins.shade.resource.IncludeResourceTransformer">
+                  <resource>META-INF/LICENSE</resource>
+                  <file>${project.basedir}/../LICENSE</file>
+                </transformer>
                 <transformer implementation="org.apache.maven.plugins.shade.resource.ApacheNoticeResourceTransformer">
+                  <!--
+                    The paragraph opening with projectName and a Copyright line is written first.
+                    The transformer recognises it only when a blank line ends it, which is why the
+                    repository's NOTICE ends with one; without it, the jar's NOTICE opens with an
+                    invented "Copyright ... The Apache Software Foundation" line for DRLShell.
+                  -->
+                  <projectName>DRLShell</projectName>
+                  <encoding>UTF-8</encoding>
                   <addHeader>false</addHeader>
                 </transformer>
               </transformers>
@@ -104,6 +164,9 @@
                     <exclude>META-INF/*.DSA</exclude>
                     <exclude>META-INF/*.RSA</exclude>
                     <exclude>META-INF/MANIFEST.MF</exclude>
+                    <exclude>META-INF/LICENSE</exclude>
+                    <exclude>META-INF/LICENSE.txt</exclude>
+                    <exclude>META-INF/LICENSE.md</exclude>
                     <exclude>module-info.class</exclude>
                     <exclude>META-INF/versions/*/module-info.class</exclude>
                   </excludes>

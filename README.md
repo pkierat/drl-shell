@@ -171,6 +171,12 @@ mvn -Pexecutable-model verify
   `META-INF/services/org.drools.wiring.api.ComponentsSupplier`, and overwriting rather
   than merging them breaks the engine at runtime with no build-time symptom.
   `ShadedJarIT` asserts the merge survives.
+- **Licences in the jar.** `META-INF/LICENSE` is this repository's own, and `META-INF/NOTICE`
+  opens with this repository's notice, followed by the bundled libraries' notices.
+  `META-INF/THIRD-PARTY.txt` lists every bundled library with its version and licence, generated
+  from their poms by `license-maven-plugin`. The full text of each licence other than Apache-2.0
+  is in `META-INF/third-party-licenses/`, one file per groupId. A new dependency under a new
+  licence fails `ShadedJarIT` until its text is added there.
 - **Engine version reporting.** Taken from the `drools.versions.properties` resource, not
   from a package manifest: in a shaded jar every package resolves against the single
   merged manifest and would report the shell's own version.
