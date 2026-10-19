@@ -34,6 +34,7 @@ import dev.kierat.drlshell.spi.OperationBoundary;
 import dev.kierat.drlshell.spi.PendingActivation;
 import dev.kierat.drlshell.spi.Primitive;
 import dev.kierat.drlshell.spi.QueryDescriptor;
+import dev.kierat.drlshell.spi.ReadBudget;
 import dev.kierat.drlshell.spi.RuleDescriptor;
 import dev.kierat.drlshell.spi.TypeDescriptor;
 import dev.kierat.drlshell.spi.WaitDeadline;
@@ -144,12 +145,15 @@ public final class JdiEngine implements Engine {
         // M21 / d-order: park first, frozen second, never the other way round - a working
         // service answers through the shallower kie-api coupling, and only a target that could
         // not offer a park at all falls all the way to a walk of drools-core's own object store.
+        // Read here, on the caller's thread: the budget is ambient per thread, and a park's work
+        // need not run on the thread that asked for it.
+        int maxFacts = ReadBudget.current().orElse(WorkingMemoryReader.DEFAULT_MAX_FACTS_PER_READ);
         try {
             return attachment.park(effectiveBound(JdiAttachment.FALLBACK_PARK_TIMEOUT),
-                    thread -> readFacts(thread, typeName));
+                    thread -> readFacts(thread, typeName, maxFacts));
         } catch (EngineIdleException e) {
             return attachment.frozenAtQuiescence(effectiveBound(JdiAttachment.DEFAULT_FROZEN_QUIESCENCE_TIMEOUT),
-                    () -> readFactsFrozen(typeName));
+                    () -> readFactsFrozen(typeName, maxFacts));
         }
     }
 
@@ -271,14 +275,13 @@ public final class JdiEngine implements Engine {
 
     // -------------------------------------------------------------------- facts
 
-    private List<FactSnapshot> readFacts(ThreadReference thread, @Nullable String typeName) {
+    private List<FactSnapshot> readFacts(ThreadReference thread, @Nullable String typeName, int maxFacts) {
         // A narrowed listing walks the object store even at a park: getObjects() answers every fact,
         // so it can neither skip another type's facts nor bound the listing by the type's own count.
         List<ObjectReference> facts = typeName == null
                 ? WorkingMemoryReader.readAllFactReferences(attachment.sessionInstance(), attachment.sessionType(),
-                        thread, WorkingMemoryReader.DEFAULT_MAX_FACTS_PER_READ)
-                : WorkingMemoryReader.readFactReferencesOfType(attachment.sessionInstance(), typeName,
-                        WorkingMemoryReader.DEFAULT_MAX_FACTS_PER_READ);
+                        thread, maxFacts)
+                : WorkingMemoryReader.readFactReferencesOfType(attachment.sessionInstance(), typeName, maxFacts);
         return listing(facts, typeName, JdiEngine::typeNameOf, fact -> toSnapshot(fact, thread));
     }
 
@@ -328,12 +331,10 @@ public final class JdiEngine implements Engine {
 
     // -------------------------------------------------------------------- facts (frozen, T-7)
 
-    private List<FactSnapshot> readFactsFrozen(@Nullable String typeName) {
+    private List<FactSnapshot> readFactsFrozen(@Nullable String typeName, int maxFacts) {
         List<ObjectReference> facts = typeName == null
-                ? WorkingMemoryReader.readAllFactReferencesFrozen(attachment.sessionInstance(),
-                        WorkingMemoryReader.DEFAULT_MAX_FACTS_PER_READ)
-                : WorkingMemoryReader.readFactReferencesOfType(attachment.sessionInstance(), typeName,
-                        WorkingMemoryReader.DEFAULT_MAX_FACTS_PER_READ);
+                ? WorkingMemoryReader.readAllFactReferencesFrozen(attachment.sessionInstance(), maxFacts)
+                : WorkingMemoryReader.readFactReferencesOfType(attachment.sessionInstance(), typeName, maxFacts);
         return listing(facts, typeName, JdiEngine::typeNameOf, this::toSnapshotFrozen);
     }
 

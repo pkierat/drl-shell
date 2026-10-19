@@ -97,3 +97,33 @@ the implementation has an answer rather than an accident.
 
 `--max-facts <n>`, on `/facts`. Completion gains it free of `US-63`; like `--limit` it has no
 enumerable values.
+
+=== What shipped, 2026-10-19
+
+*The budget travels as ambient state,* `ReadBudget` in the SPI beside `WaitDeadline`: decided when
+it was built, since a value has to cross the module boundary somehow and an `Engine` parameter is
+ruled out above. `FactsCommand` sets it around one dispatch and clears it in a `finally`;
+`JdiEngine` reads it for a listing, on both read paths, and falls back to its own default of 2000.
+Any other engine ignores it, so on a local session `--max-facts` is accepted and changes nothing -
+there is no budget there to raise. A transport that declares whether it has a budget, and a refusal
+on one that does not, is the branch not taken; it would have meant a declaration in the SPI too.
+
+*Read on the caller's thread.* The budget is per thread, and a park's work need not run on the
+thread that asked for it, so `JdiEngine.facts` reads it before parking - as it already reads
+`WaitDeadline`.
+
+*What the scenarios do* (`RaisedBudgetIT`, 2010 facts, at a park and frozen): a budget of 2510
+answers all 2010, unnarrowed and narrowed; a budget of 2005 is refused naming 2010 and 2005; with
+the budget cleared the default 2000 applies again. Seen red first, refused at 2000 while the
+transport ignored the budget. The shell side (`FactsMaxFactsTest`): the budget is in effect for
+the one listing that names it and gone for the next - seen red first against an implementation
+that set it without clearing it, which is the failure the second scenario exists to catch; a value
+that is not a positive whole number is refused before anything is read.
+
+*With `--limit`, the limit wins,* as specified above: no budget is set at all, since a limited
+read applies none. The parsing is shared with `--limit` (`CountFlag`), and both are recognised in
+the same leading or trailing positions as `--wait`, after it and the boundary flags.
+
+*Not changed:* the refusal's wording, which already named the budget it was compared against, so a
+raised budget is named in its own refusal with no new text.
+

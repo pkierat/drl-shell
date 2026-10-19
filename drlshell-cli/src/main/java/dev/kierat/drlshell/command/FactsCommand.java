@@ -20,6 +20,7 @@ import dev.kierat.drlshell.spi.FactSnapshot;
 import dev.kierat.drlshell.spi.LimitedFacts;
 import dev.kierat.drlshell.spi.OperationBoundary;
 import dev.kierat.drlshell.spi.Primitive;
+import dev.kierat.drlshell.spi.ReadBudget;
 
 /**
  * {@code /facts [<TypeName> | $N | <pattern>]}: reads working memory back, in four shapes -
@@ -64,7 +65,8 @@ final class FactsCommand implements ShellCommand {
 
     @Override
     public String syntax() {
-        return "/facts [--wait <duration|forever>] [--after=<op>|--before=<op>] [--limit <n>] [<TypeName> | $N]";
+        return "/facts [--wait <duration|forever>] [--after=<op>|--before=<op>] [--limit <n>] [--max-facts <n>] "
+                + "[<TypeName> | $N]";
     }
 
     @Override
@@ -102,21 +104,37 @@ final class FactsCommand implements ShellCommand {
         if (boundaryStripped.error() != null) {
             return new Outcome.NoOp(boundaryStripped.error());
         }
-        LimitFlag.Stripped limited = LimitFlag.strip(boundaryStripped.remaining());
+        CountFlag.Stripped limited = CountFlag.LIMIT.strip(boundaryStripped.remaining());
         if (limited.error() != null) {
             return new Outcome.NoOp(limited.error());
         }
-        Integer limit = limited.limit();
+        Integer limit = limited.count();
+        CountFlag.Stripped budgeted = CountFlag.MAX_FACTS.strip(limited.remaining());
+        if (budgeted.error() != null) {
+            return new Outcome.NoOp(budgeted.error());
+        }
+        // A limit reads at most its own count whatever the budget, so with one there is nothing
+        // to raise.
+        Integer maxFacts = limit == null ? budgeted.count() : null;
+        String remaining = budgeted.remaining();
         Waits.Resolution resolution = waits.resolve(waited.waitValue());
         if (resolution instanceof Waits.Refused(String reason)) {
             return new Outcome.NoOp(reason);
         }
         Duration deadline = ((Waits.Bound) resolution).deadline();
 
-        if (boundaryStripped.boundary() != null) {
-            return atBoundary(boundaryStripped.boundary(), deadline, limited.remaining(), limit);
+        if (maxFacts != null) {
+            ReadBudget.set(maxFacts);
         }
-        return waits.applying(deadline, () -> dispatch(limited.remaining(), limit));
+        try {
+            if (boundaryStripped.boundary() != null) {
+                return atBoundary(boundaryStripped.boundary(), deadline, remaining, limit);
+            }
+            return waits.applying(deadline, () -> dispatch(remaining, limit));
+        } finally {
+            // A raise is for this one command; left set, it would apply to the next.
+            ReadBudget.clear();
+        }
     }
 
     /**

@@ -12,7 +12,28 @@ for. This milestone makes a listing cost what it returns.
 walk that makes the budget honest (`US-67`), a limit (`US-68`), a per-command budget override
 (`US-70`), and the reference-read repair `US-42`'s own amendment records. *What it does not
 build:* constraint pre-filtering (`US-69`, written and deliberately not scheduled - see
-<<not-scheduled>>), any change to what the transport can match, and any new SPI vocabulary.
+<<not-scheduled>>), any change to what the transport can match, and any new SPI vocabulary -
+*a claim the milestone did not keep;* see <<spi-deviation>>.
+
+[#spi-deviation]
+== Deviation: the SPI did gain vocabulary
+
+Recorded under the constitution's rule that a deviation is never silent, 2026-10-19.
+
+*What was added.* `Engine.facts(typeName, limit)` and the `LimitedFacts` record (`T-5`, `T-6`),
+and `ReadBudget` (`T-7`), an ambient value beside `WaitDeadline`.
+
+*Why the plan's claim could not hold.* The shell reaches a transport only through the SPI.
+`US-68` needs the limit to reach the transport's own read, and needs the count of what was left
+out to come back from the same read; ambient state can carry a value down but not one back up, so
+the limit is a method with a return type. `US-70` rules out an `Engine` parameter for the budget,
+so it travels ambient, as `WaitDeadline` does - the precedent that story names. Neither was
+noticed as a deviation when `T-5` shipped; it was named when `T-7` made the question unavoidable.
+
+*What would have had to be true to comply:* a transport-specific channel from the shell to the
+JDI module that bypasses the SPI, which `D-25`'s module layout exists to prevent.
+
+*Where it is recorded for good:* `D-33`, when `T-9` writes it.
 
 [#p1]
 == The stories govern this, and they were written first (`P-1`)
@@ -273,7 +294,7 @@ looking for its problem.
 | ✓ | `--limit` is provable by facts *not read*, not by output length
 | ✓ | A narrowed refusal names the narrowed count; the unnarrowed wording is byte-identical to today (shipped with `T-2`)
 | ✓ | `/facts $N` answers on a session larger than the budget
-| ☐ | `--max-facts` lasts one command, and there is no setting for it
+| ✓ | `--max-facts` lasts one command, and there is no setting for it
 | ✓ | Every new Drools name is in `DroolsInternals` with a characterization row (`storedClass`, so far the only one)
 | ☐ | `D-33` records what shipped, and each story's notes record what was measured
 |===
