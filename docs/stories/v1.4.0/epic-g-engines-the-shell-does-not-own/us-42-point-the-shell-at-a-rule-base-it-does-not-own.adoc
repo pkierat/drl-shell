@@ -356,6 +356,15 @@ not free either - and the honest fix for it is a reference read that never gathe
 which this transport has no route to today and which `US-67`'s per-class store walk only narrows
 rather than eliminates.
 
+*Repaired 2026-10-19, on both read paths.* `JdiEngine.readOneFact` and `readOneFactFrozen` gather
+through budget-free forms of the two reference gathers (`WorkingMemoryReader.readAllFactReferences`
+without a `maxFacts`, and its frozen counterpart), while every listing keeps the bounded forms.
+`ReferenceReadBudgetIT` mints `$N` ids while the fixture is still small, lets it grow past the
+budget - checked by an unnarrowed listing being refused, since a slow machine inserts fewer facts
+than asked - and reads one back: at a park and frozen, against 2113 live facts in the run that
+first saw it red, where both reads had been refused with "listing 2113 facts exceeds ...". The
+residual above is unchanged and still named.
+
 == Status
 
 Implemented, M18, against the twelve-task plan in `docs/tasks/M18/us-42-us-43.adoc` (which covers

@@ -52,17 +52,30 @@ final class WorkingMemoryReader {
      */
     static List<ObjectReference> readAllFactReferences(ObjectReference sessionInstance, ReferenceType sessionType,
             ThreadReference thread, int maxFacts) {
-        Value objectsResult = JdiInvoke.invokeNoArg(sessionInstance, thread, DroolsInternals.GET_OBJECTS_METHOD);
-        ObjectReference objectStore = (ObjectReference) objectsResult;
-
-        Value arrayResult = JdiInvoke.invokeNoArg(objectStore, thread, DroolsInternals.TO_ARRAY_METHOD);
-        ArrayReference array = (ArrayReference) arrayResult;
-
+        ArrayReference array = factArray(sessionInstance, thread);
         int length = array.length();
         if (length > maxFacts) {
             throw overBudget(length + " facts", maxFacts);
         }
+        return references(array);
+    }
 
+    /**
+     * As {@link #readAllFactReferences(ObjectReference, ReferenceType, ThreadReference, int)}, with
+     * no budget: for reading one fact back by reference, which snapshots one fact however many it
+     * gathers. The gather is still one transfer of every reference, which grows with the session.
+     */
+    static List<ObjectReference> readAllFactReferences(ObjectReference sessionInstance, ThreadReference thread) {
+        return references(factArray(sessionInstance, thread));
+    }
+
+    private static ArrayReference factArray(ObjectReference sessionInstance, ThreadReference thread) {
+        Value objectsResult = JdiInvoke.invokeNoArg(sessionInstance, thread, DroolsInternals.GET_OBJECTS_METHOD);
+        ObjectReference objectStore = (ObjectReference) objectsResult;
+        return (ArrayReference) JdiInvoke.invokeNoArg(objectStore, thread, DroolsInternals.TO_ARRAY_METHOD);
+    }
+
+    private static List<ObjectReference> references(ArrayReference array) {
         List<Value> elements = array.getValues();
         List<ObjectReference> facts = new ArrayList<>(elements.size());
         for (Value element : elements) {
@@ -135,7 +148,18 @@ final class WorkingMemoryReader {
         if (size > maxFacts) {
             throw overBudget(size + " facts", maxFacts);
         }
+        return allFactReferences(objectStore);
+    }
 
+    /**
+     * As {@link #readAllFactReferencesFrozen(ObjectReference, int)}, with no budget, for reading one
+     * fact back by reference.
+     */
+    static List<ObjectReference> readAllFactReferencesFrozen(ObjectReference sessionInstance) {
+        return allFactReferences(objectStoreOf(sessionInstance));
+    }
+
+    private static List<ObjectReference> allFactReferences(ObjectReference objectStore) {
         List<ObjectReference> facts = new ArrayList<>();
         for (ObjectReference store : concreteStoresOf(objectStore)) {
             facts.addAll(identityHashMapKeys(factsMapOf(store)));

@@ -277,9 +277,12 @@ public final class JdiEngine implements Engine {
         return simpleNameOf(fact.referenceType().name());
     }
 
+    /**
+     * Not a listing, so not bounded by the listing budget: it snapshots one fact, however many
+     * references it has to gather to find it.
+     */
     private Optional<FactSnapshot> readOneFact(ThreadReference thread, long uniqueId) {
-        List<ObjectReference> facts = WorkingMemoryReader.readAllFactReferences(attachment.sessionInstance(),
-                attachment.sessionType(), thread, WorkingMemoryReader.DEFAULT_MAX_FACTS_PER_READ);
+        List<ObjectReference> facts = WorkingMemoryReader.readAllFactReferences(attachment.sessionInstance(), thread);
         for (ObjectReference fact : facts) {
             if (fact.uniqueID() == uniqueId) {
                 return Optional.of(toSnapshot(fact, thread));
@@ -304,8 +307,7 @@ public final class JdiEngine implements Engine {
     }
 
     private Optional<FactSnapshot> readOneFactFrozen(long uniqueId) {
-        List<ObjectReference> facts = WorkingMemoryReader.readAllFactReferencesFrozen(attachment.sessionInstance(),
-                WorkingMemoryReader.DEFAULT_MAX_FACTS_PER_READ);
+        List<ObjectReference> facts = WorkingMemoryReader.readAllFactReferencesFrozen(attachment.sessionInstance());
         for (ObjectReference fact : facts) {
             if (fact.uniqueID() == uniqueId) {
                 return Optional.of(toSnapshotFrozen(fact));
