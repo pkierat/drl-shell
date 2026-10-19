@@ -13,7 +13,7 @@ import dev.kierat.drlshell.spi.Primitive;
  * a service running under {@code -agentlib:jdwp} costs a connector path rather than a project.
  *
  * <pre>{@code
- * java -jar drlshell.jar --connector-path /path/to/drlshell-jdi-1.1.0.jar
+ * java -jar drlshell.jar --connector-path /path/to/drlshell-jdi-1.3.1.jar
  * drl> /connect localhost:8000 --mode read-only
  * }</pre>
  *
