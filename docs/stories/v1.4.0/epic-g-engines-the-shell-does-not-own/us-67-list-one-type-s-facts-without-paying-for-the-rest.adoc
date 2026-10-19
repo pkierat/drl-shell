@@ -278,8 +278,13 @@ narrowed refusal, through the same walk.
 of a type with nothing live at 27.92 ms against 27.84 ms for an empty park; with `T-1` alone it
 was 28-30 ms. The floor the spike predicted, and as it predicted, marginal next to the refusals.
 
-*Not yet under acceptance:* the scenarios are proved against `JdiEngine` and the fixture, not
-through the shell. The milestone's own acceptance suite task covers that.
+*Under acceptance since 2026-10-19,* through the shell: `list-one-types-facts-without-paying-for-the-rest.feature`
+in `drlshell-jdi`, which types `/connect` and `/facts` into the real router against the fixture
+service. The story's "Order" is played by whichever type a scenario needs - `Person` the many,
+`String` the few (inserted by the fixture itself as its active window closes), `PersonId` a
+declared type never held as a fact - and the second scenario runs on a quiet service as well.
+Run against the tree before this milestone, every scenario but the last fails, each for the
+reason this story exists. `D-33` has why the suite lives in that module.
 
 === The route not taken
 

@@ -169,3 +169,11 @@ as the live one. The local default counts the list it read in full.
 *Machine-readable output carries it in `message`,* like the rest of a fact listing; `FactsListed`
 has no structured fields in `--format json`, and this adds none.
 
+=== Under acceptance, 2026-10-19
+
+`read-only-as-many-facts-as-i-asked-for.feature`, in `drlshell-jdi`: every scenario typed into the real router, attached with
+`/connect` to the fixture service through `JdiConnector`. That a refused value reads nothing is
+asserted shell-side instead, against an engine that records every read, since a transport offers no
+way to observe a read that did not happen. Run against the tree before this milestone, every
+scenario fails, each for this story's reason; `D-33` has why the suite lives in that module.
+

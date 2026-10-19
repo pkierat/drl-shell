@@ -145,6 +145,19 @@ which is why the acceptance suite (`confirm-a-mutation.feature`) proves every "a
 asks" scenario through `/delete`/`/update` instead, a deliberate, named deviation from the story's
 own generic wording, not a gap.
 
+**M26** turned `US-67`, `US-68` and `US-70` into shipped code, against the nine-task plan in
+`docs/tasks/M26/what-a-listing-reads.adoc` — `docs/solution-design.adoc`'s own `D-33` is the
+authority for what shipped, and `docs/tasks/M26/` may be deleted now that its lasting content is
+folded there and into each story's implementation notes. A listing on an attached session now
+costs what it returns: narrowed to a type, it reads only that type's stores and is bounded by that
+type's own count; `/facts --limit <n>` bounds the read itself and says how many it left out, in no
+particular order; `/facts --max-facts <n>` raises the 2000-fact budget for one command, and there
+is no setting for it. A fact addressed by `$N` — read, updated or deleted — pays no listing
+budget at all, two `US-42` repairs made on the way. **The SPI gained vocabulary the plan said it
+would not** (`Engine.facts(typeName, limit)`, `LimitedFacts`, `ReadBudget`), a deviation `D-33`
+names. The three stories' acceptance suites run in `drlshell-jdi`, against the real transport —
+see the JDI section below for what that costs to get right.
+
 **M25** turned Epic F's own gap into `US-63`–`US-66`, against the nine-task plan in
 `docs/tasks/M25/completing-options.adoc` — `docs/solution-design.adoc`'s own `D-32` is the
 authority for what shipped, and `docs/tasks/M25/` may be deleted now that its lasting content is
@@ -852,6 +865,29 @@ writing a service-specific connector against it:
   and `Process.destroy()` did not. A new fixture-based test stops the process by closing its
   stdin (`FixtureServiceHandle.stopAndAwaitReport`), never by expecting a signal-driven shutdown
   hook to run.
+* **A listing's budget is a listing's only.** `WorkingMemoryReader` has a bounded and a budget-free
+  form of each reference gather. A listing uses the bounded one, with `ReadBudget.current()` or the
+  default of 2000; anything that addresses one fact by `$N` — a read, an update, a delete — uses the
+  budget-free one, and so does a `--limit` listing, which is bounded by its limit instead. A new
+  path that reaches a fact by reference and calls the bounded form is `US-42`'s defect again; it
+  has shipped twice, once for reads and once for writes.
+* **A narrowed listing walks the stores, at a park too** (`D-33`). `getObjects()` answers every
+  fact, so it cannot narrow and cannot bound by a type's count; do not route a narrowed listing
+  back through it "because the park allows invocation" — the refusal would then depend on whether
+  the service happened to be busy.
+* **Ambient values are per thread, and a park's work may run on another.** Read `ReadBudget` and
+  `WaitDeadline` before calling `JdiAttachment.park`, on the caller's thread, as `JdiEngine.facts`
+  does — never inside the parked lambda.
+* **The listing acceptance suites (`RunListingAcceptanceIT`, `src/test/resources/features`) drive
+  the real shell and pay for three things measured while writing them.** An interactive shell waits
+  for a quiet service *forever* by default (`US-60`), so `ListingFixture.attach` sets a 30 s wait
+  as a hang guard and a quiet-service scenario sets `1s` itself, which is how an author reaches a
+  frozen read. `JdiEngine` reads the rule base's types once, at attach, and a service already quiet
+  then leaves them unknown, so the fixture attaches while the service is working and then waits for
+  it to settle. And this JVM's debug agent does not accept a second debugger within 10 s of the
+  first detaching, so a second fact type cannot be inserted from outside before the shell
+  connects: `FixtureService` takes an optional fifth argument, a `String` it inserts itself when
+  its active window closes.
 
 ## Before touching the Maven plugin
 

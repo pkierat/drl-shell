@@ -127,3 +127,11 @@ the same leading or trailing positions as `--wait`, after it and the boundary fl
 *Not changed:* the refusal's wording, which already named the budget it was compared against, so a
 raised budget is named in its own refusal with no new text.
 
+=== Under acceptance, 2026-10-19
+
+`raise-the-read-budget-for-one-command.feature`, in `drlshell-jdi`: every scenario typed into the real router, attached with
+`/connect` to the fixture service through `JdiConnector`. That a refused value reads nothing is
+asserted shell-side instead, against an engine that records every read, since a transport offers no
+way to observe a read that did not happen. Run against the tree before this milestone, every
+scenario fails, each for this story's reason; `D-33` has why the suite lives in that module.
+

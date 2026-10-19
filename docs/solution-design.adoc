@@ -28,6 +28,15 @@ running it - see <<constraints>>. Nothing in that section is inference.
 |===
 | Version | Date | Change
 
+| 1.46 | 2026-10-19
+| **`US-67`, `US-68` and `US-70` ship: a listing on an attached session costs what it returns**
+  (`<<d33>>`, M26's own plan, `docs/tasks/M26/what-a-listing-reads.adoc`). A narrowed listing
+  reads only its own type's stores and is bounded by its own count; `--limit` bounds the read and
+  says what it left out; `--max-facts` raises the budget for one command. Two `US-42` repairs on
+  the way: a read and a write by `$N` no longer pay a listing's budget. The SPI gains
+  `Engine.facts(typeName, limit)`, `LimitedFacts` and `ReadBudget`, against the plan's own claim -
+  a named deviation, recorded in `<<d33>>`. One new Drools name, `storedClass`.
+
 | 1.45 | 2026-10-07
 | **`US-71` ships: the shell can be started from a Maven project on that project's classpath**
   (`<<d34>>`, M27's own task plan, `docs/tasks/M27/maven-plugin.adoc`). A sixth reactor module,
@@ -4909,6 +4918,82 @@ package) can switch on it directly, with no `default` arm - a sixth `ValueType` 
 too, not only `Settings.set`'s own switch, the identical discipline `JdiEngine`'s dispatch over
 `Primitive` already established. `Settings.typeOf`/`enumValuesOf` are the two new accessors;
 `ShellCompleter` holds no second copy of `Settings.ASK_VALUES`.
+
+[#d33]
+=== D-33 A listing costs what it returns, and a limit or a raised budget bounds the read, not the answer
+
+*Built by `M26`'s own plan (`docs/tasks/M26/what-a-listing-reads.adoc`), turning `US-67`, `US-68`
+and `US-70` into shipped code, with two repairs to `US-42` on the way.* Every number below was
+measured against a real JVM under `-agentlib:jdwp`, and each story's implementation notes carry
+the tables.
+
+*`d-reorder`: the type is checked before the snapshot.* Both read paths list through one helper,
+`JdiEngine.listing`, which compares a fact's simple class name - JDI metadata, no round trip -
+before it reads a field. Against 200 facts, a listing of a type with none live fell from 83-86 ms
+to 28-30 ms through `JdiEngine.facts`, which is what an empty park costs. The plan predicted two
+orders of magnitude from a spike that timed only the work inside the park; the park itself, about
+28 ms, is a floor no ordering touches, so the end-to-end saving is roughly threefold.
+
+*`d-budget`: a narrowed listing walks only its own type's stores, on both read paths.* With a type
+named, `WorkingMemoryReader.readFactReferencesOfType` walks the object store's concrete class
+stores, opens those whose `storedClass` has that simple name, and compares the budget against their
+own `IdentityHashMap.size`. At a park this replaces `getObjects()`, which answers every fact and so
+can neither skip another type nor bound a listing by the type's count; the structural walk was
+measured safe and in agreement with it at a park. That is what keeps a narrowed refusal from
+depending on whether the service was busy. An unnarrowed listing is untouched, wording included.
+One new Drools name, `storedClass`, pinned by `DroolsInternalsCharacterizationIT`. Each store's
+`identityMap` holds every fact in equality mode too - read off drools-core 10.2.0's bytecode, not
+run against an equality-mode session.
+
+*`d-refusal`:* a narrowed refusal names the narrowed count - "listing 2010 Person facts exceeds
+..." - since naming the session total would describe work the shell did not attempt.
+
+*`d-oneread`, and its write counterpart: a fact addressed by reference pays no listing budget.*
+`readOneFact`, `readOneFactFrozen` and `findFactByUniqueId` - the last behind `/update $N` and
+`/delete $N` - gather through budget-free forms of the two reference gathers. The write half was
+found while this decision was being built, not by any scenario. The residual is named in `US-42`:
+the gather still transfers every reference, one round trip that grows with the session.
+
+*`d-limit`: `--limit <n>` bounds the read and replaces the budget.* `Engine.facts(typeName, limit)`
+returns `LimitedFacts` - the facts read, and how many live facts the listing could have held,
+counted by the same read so they agree on a changing service. Its default reads every fact and
+keeps `n`, which `LocalEngine` keeps; `JdiEngine` overrides it, transferring only the first `n`
+elements of the reference array at a park and stopping the store walk once it has enough. A
+limited listing applies no budget. "Read" is proved by the ids each read mints, not by the length
+of the answer. The answer says what it left out - "2 of 500 fact(s) listed, in no particular
+order; 498 not listed" - because working memory has no order and "the first twenty" would be a
+promise the engine cannot keep. `--limit` is refused on `$N` and on a pattern, neither of which it
+could bound. `GuardedEngine` forwards the method explicitly: a default method reaches that wrapper
+unmodified, and falling to it there would read everything.
+
+*`d-max`: `--max-facts <n>` raises the budget for one command, as ambient state.* `ReadBudget` sits
+in the SPI beside `WaitDeadline`; `FactsCommand` sets it around one dispatch and clears it in a
+`finally`, and `JdiEngine` reads it - on the caller's thread, before parking, since a park's work
+need not run on that thread. Other engines ignore it. There is no setting, by design: a standing
+licence to hold someone else's thread longer is the shape that outlives the reason it was set.
+With `--limit`, the limit wins and no budget is set. Both options share one parser, `CountFlag`.
+
+*A named deviation from the plan.* `M26` said it would add no SPI vocabulary, and it added
+`Engine.facts(typeName, limit)`, `LimitedFacts` and `ReadBudget`. The claim could not hold: the
+shell reaches a transport only through the SPI, `US-68` needs a value down and a count back up,
+and `US-70` rules out an `Engine` parameter for the budget. To comply, the shell would need a
+channel to the JDI module that bypasses the SPI, which `<<d25>>` exists to prevent. The plan's own
+deviation section has the detail; it was named when `T-7` made it unavoidable, not when `T-5`
+introduced it.
+
+*Acceptance runs against the real transport.* The suites for these three stories live in
+`drlshell-jdi`, not with the rest in `drlshell-cli`: every scenario is about a budget only this
+transport has, and a scripted engine would test itself. `RunListingAcceptanceIT` drives the real
+`SessionRouter` - `/connect` through this module's `JdiConnector`, then typed `/facts` lines -
+against the fixture service, which is why `drlshell-jdi` has `drlshell-cli` and Cucumber at test
+scope; its main code still compiles against `drlshell-spi` alone. Written after the code, so seen
+red the only way left: the same suites, run against the tree at `be712ae` before `M26`'s first
+task, fail 19 scenarios of 20, each for its own story's reason. The one that passes there,
+"An unnarrowed listing is unchanged", pins what `M26` promised not to change. A second had passed
+there vacuously - the raise it said lasted one command had never taken effect - and now asserts
+the raised listing first.
+
+*Not done:* `US-69`, constraint pre-filtering, written and deliberately not scheduled.
 
 [#d34]
 === D-34 The Maven plugin forks the shaded jar and never compiles against the shell
