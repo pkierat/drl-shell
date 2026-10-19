@@ -16,11 +16,12 @@ import org.jline.reader.Candidate;
 import org.jline.reader.LineReader;
 import org.jline.reader.LineReaderBuilder;
 import org.jline.reader.ParsedLine;
-import org.jline.reader.impl.DefaultParser;
+import org.jline.reader.Parser;
 import org.jline.terminal.Terminal;
 import org.jline.terminal.TerminalBuilder;
 
 import dev.kierat.drlshell.SessionAwareCompleter;
+import dev.kierat.drlshell.ShellCompleter;
 import dev.kierat.drlshell.fixtures.FakeConnector;
 
 /**
@@ -80,22 +81,28 @@ public class CompletingOptionsSteps {
     @When("I complete {string}")
     public void iComplete(String typedSoFar) {
         SessionAwareCompleter completer = new SessionAwareCompleter(fixture.registry());
-        ParsedLine parsedLine = new DefaultParser().parse(typedSoFar, typedSoFar.length());
+        // Parsed as a Tab press parses it, then filtered as JLine filters it: by the word before the
+        // cursor, which a candidate aligned to that word (ShellCompleter.alignedWithWord) survives.
+        ParsedLine parsedLine = ShellCompleter.parser()
+                .parse(typedSoFar, typedSoFar.length(), Parser.ParseContext.COMPLETE);
         List<Candidate> collected = new ArrayList<>();
         completer.complete(reader, parsedLine, collected);
-        this.candidates = collected;
+        String wordBeforeCursor = parsedLine.word().substring(0, parsedLine.wordCursor());
+        this.candidates = collected.stream()
+                .filter(candidate -> candidate.value().startsWith(wordBeforeCursor))
+                .toList();
     }
 
     @Then("{string} is among the candidates")
     public void isAmongTheCandidates(String expected) {
-        assertThat(candidates.stream().map(Candidate::value))
+        assertThat(candidates.stream().map(Candidate::displ))
                 .as("candidates: %s", candidates)
                 .contains(expected);
     }
 
     @Then("{string} is not among the candidates")
     public void isNotAmongTheCandidates(String unexpected) {
-        assertThat(candidates.stream().map(Candidate::value)).doesNotContain(unexpected);
+        assertThat(candidates.stream().map(Candidate::displ)).doesNotContain(unexpected);
     }
 
     @Then("no candidates are offered")

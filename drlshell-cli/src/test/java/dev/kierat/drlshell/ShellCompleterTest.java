@@ -12,6 +12,7 @@ import org.jline.reader.Candidate;
 import org.jline.reader.LineReader;
 import org.jline.reader.LineReaderBuilder;
 import org.jline.reader.ParsedLine;
+import org.jline.reader.Parser;
 import org.jline.reader.impl.DefaultParser;
 import org.jline.terminal.Terminal;
 import org.jline.terminal.TerminalBuilder;
@@ -55,7 +56,7 @@ class ShellCompleterTest {
 
     private List<Candidate> complete(String typedSoFar) {
         List<Candidate> candidates = new ArrayList<>();
-        ParsedLine parsedLine = new DefaultParser().parse(typedSoFar, typedSoFar.length());
+        ParsedLine parsedLine = ShellCompleter.parser().parse(typedSoFar, typedSoFar.length(), Parser.ParseContext.COMPLETE);
         completer.complete(reader, parsedLine, candidates);
         return candidates;
     }
@@ -239,7 +240,7 @@ class ShellCompleterTest {
         shell.execute("/insert Person(name = \"Ann\", age = 30)");
 
         assertThat(complete("/insert Pers").stream().map(Candidate::value)).contains("Person");
-        assertThat(complete("/insert Person(na").stream().map(Candidate::value)).contains("name = ");
+        assertThat(complete("/insert Person(na").stream().map(Candidate::value)).contains("Person(name = ");
         assertThat(complete("/drop ").stream().map(Candidate::value)).contains("type Person");
         assertThat(complete("/frobnicate some")).isEmpty();
     }
@@ -300,7 +301,8 @@ class ShellCompleterTest {
     void factsAfterOffersOperationNames() {
         List<String> values = complete("/facts --after=").stream().map(Candidate::value).toList();
 
-        assertThat(values).containsExactlyInAnyOrder("fire", "insert", "update", "delete", "set-global");
+        assertThat(values).containsExactlyInAnyOrder(
+                "--after=fire", "--after=insert", "--after=update", "--after=delete", "--after=set-global");
     }
 
     @Test
@@ -308,7 +310,7 @@ class ShellCompleterTest {
     void factsBeforeOffersOperationNames() {
         List<String> values = complete("/facts --before=fi").stream().map(Candidate::value).toList();
 
-        assertThat(values).containsExactly("fire");
+        assertThat(values).containsExactly("--before=fire");
     }
 
     @Test
