@@ -4836,7 +4836,7 @@ time for what the block's own single question already covered.
 *Built by `M25`'s own nine-task plan (`docs/tasks/M25/completing-options.adoc`), closing the gap
 `US-33` left standing since `1.0.0`: three releases of new flags (`--force`, `--wait`, `--after=`,
 `--mode`, `--ask`) had arrived with none of them reachable by typing. Four stories carry it -
-`US-63`-`US-66`, all under `docs/stories/v1.2.0/epic-f-ergonomics-and-delivery/`, all written
+`US-63`-`US-66`, all under `docs/stories/v1.4.0/epic-f-ergonomics-and-delivery/`, all written
 before any code (`P-1`).*
 
 *`d-source`: no `Set<String> options()` on `ShellCommand`.* `CommandOptions.of` (a new, small,

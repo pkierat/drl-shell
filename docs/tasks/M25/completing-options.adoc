@@ -22,7 +22,7 @@ expression, `/connect`'s address, a free-text duration, an invented alias).
 
 Unlike `M20`-`M23`, this milestone is *behaviour*: an author presses Tab and sees something they
 did not see before. Four stories carry it - `US-63`, `US-64`, `US-65`, `US-66` - all written before
-any code, all under `docs/stories/v1.2.0/epic-f-ergonomics-and-delivery/`.
+any code, all under `docs/stories/v1.4.0/epic-f-ergonomics-and-delivery/`.
 
 *`US-33` is deliberately not amended.* Its six scenarios are all still true and still pass
 unchanged; this milestone adds beside it rather than correcting it. That is why `US-33` stays under

@@ -112,27 +112,27 @@ module and running a test harness.
 | US-36 | xref:v1.0.0/epic-f-ergonomics-and-delivery/us-36-get-concise-feedback-for-every-command.adoc[Get concise feedback for every command] | Must | 1.0.0
 | US-37 | xref:v1.3.0/epic-f-ergonomics-and-delivery/us-37-complete-drl-where-it-is-being-typed.adoc[Complete DRL where it is being typed] | Should | 1.3.0
 | US-38 | xref:v1.3.0/epic-f-ergonomics-and-delivery/us-38-complete-the-types-the-classpath-carries.adoc[Complete the types the classpath carries] | Should | 1.3.0
-| US-63 | xref:v1.2.0/epic-f-ergonomics-and-delivery/us-63-complete-a-command-s-options-with-tab.adoc[Complete a command's options with Tab] | Should | 1.2.0
-| US-64 | xref:v1.2.0/epic-f-ergonomics-and-delivery/us-64-complete-an-option-s-value-with-tab.adoc[Complete an option's value with Tab] | Should | 1.2.0
-| US-65 | xref:v1.2.0/epic-f-ergonomics-and-delivery/us-65-complete-a-setting-s-name-and-value.adoc[Complete a setting's name and value] | Could | 1.2.0
-| US-66 | xref:v1.2.0/epic-f-ergonomics-and-delivery/us-66-complete-a-command-s-arguments-with-tab.adoc[Complete a command's arguments with Tab] | Should | 1.2.0
+| US-63 | xref:v1.4.0/epic-f-ergonomics-and-delivery/us-63-complete-a-command-s-options-with-tab.adoc[Complete a command's options with Tab] | Should | 1.4.0
+| US-64 | xref:v1.4.0/epic-f-ergonomics-and-delivery/us-64-complete-an-option-s-value-with-tab.adoc[Complete an option's value with Tab] | Should | 1.4.0
+| US-65 | xref:v1.4.0/epic-f-ergonomics-and-delivery/us-65-complete-a-setting-s-name-and-value.adoc[Complete a setting's name and value] | Could | 1.4.0
+| US-66 | xref:v1.4.0/epic-f-ergonomics-and-delivery/us-66-complete-a-command-s-arguments-with-tab.adoc[Complete a command's arguments with Tab] | Should | 1.4.0
 | US-71 | xref:v1.2.0/epic-f-ergonomics-and-delivery/us-71-run-the-shell-on-a-maven-project-s-classpath.adoc[Run the shell on a Maven project's classpath] | Should | 1.2.0
 4+^s| Epic G: Engines the Shell Does Not Own
 
-| US-42 | xref:v1.2.0/epic-g-engines-the-shell-does-not-own/us-42-point-the-shell-at-a-rule-base-it-does-not-own.adoc[Point the shell at a rule base it does not own] | Should | 1.2.0
-| US-43 | xref:v1.2.0/epic-g-engines-the-shell-does-not-own/us-43-know-what-an-attached-session-will-not-do.adoc[Know what an attached session will not do] | Must | 1.2.0
-| US-55 | xref:v1.2.0/epic-g-engines-the-shell-does-not-own/us-55-more-than-one-session-in-one-shell.adoc[More than one session in one shell] | Must | 1.2.0
-| US-56 | xref:v1.2.0/epic-g-engines-the-shell-does-not-own/us-56-confirm-a-mutation-you-may-not-mean.adoc[Confirm a mutation you may not mean] | Should | 1.2.0
-| US-57 | xref:v1.2.0/epic-g-engines-the-shell-does-not-own/us-57-ask-before-every-write-to-an-engine-i-do-not-own.adoc[Ask before every write to an engine I do not own] | Should | 1.2.0
-| US-58 | xref:v1.2.0/epic-g-engines-the-shell-does-not-own/us-58-find-the-commands-that-are-not-commands.adoc[Find the commands that are not commands] | Should | 1.2.0
-| US-59 | xref:v1.2.0/epic-g-engines-the-shell-does-not-own/us-59-attach-over-jdi-without-writing-a-connector.adoc[Attach over JDI without writing a connector] | Should | 1.2.0
-| US-60 | xref:v1.2.0/epic-g-engines-the-shell-does-not-own/us-60-wait-for-the-service-rather-than-give-up-on-it.adoc[Wait for the service rather than give up on it] | Should | 1.2.0
-| US-61 | xref:v1.2.0/epic-g-engines-the-shell-does-not-own/us-61-run-a-command-at-an-operation-boundary.adoc[Run a command at an operation boundary] | Should | 1.2.0
-| US-62 | xref:v1.2.0/epic-g-engines-the-shell-does-not-own/us-62-group-several-actions-into-one-watch.adoc[Group several actions into one watch] | Should | 1.2.0
-| US-67 | xref:v1.2.0/epic-g-engines-the-shell-does-not-own/us-67-list-one-type-s-facts-without-paying-for-the-rest.adoc[List one type's facts without paying for the rest] | Should | 1.2.0
-| US-68 | xref:v1.2.0/epic-g-engines-the-shell-does-not-own/us-68-read-only-as-many-facts-as-i-asked-for.adoc[Read only as many facts as I asked for] | Should | 1.2.0
-| US-69 | xref:v1.2.0/epic-g-engines-the-shell-does-not-own/us-69-narrow-a-listing-by-a-constraint-without-reading-everything.adoc[Narrow a listing by a constraint without reading everything] | Could | 1.2.0
-| US-70 | xref:v1.2.0/epic-g-engines-the-shell-does-not-own/us-70-raise-the-read-budget-for-one-command.adoc[Raise the read budget for one command] | Could | 1.2.0
+| US-42 | xref:v1.4.0/epic-g-engines-the-shell-does-not-own/us-42-point-the-shell-at-a-rule-base-it-does-not-own.adoc[Point the shell at a rule base it does not own] | Should | 1.2.0, 1.4.0
+| US-43 | xref:v1.4.0/epic-g-engines-the-shell-does-not-own/us-43-know-what-an-attached-session-will-not-do.adoc[Know what an attached session will not do] | Must | 1.2.0, 1.4.0
+| US-55 | xref:v1.4.0/epic-g-engines-the-shell-does-not-own/us-55-more-than-one-session-in-one-shell.adoc[More than one session in one shell] | Must | 1.2.0, 1.4.0
+| US-56 | xref:v1.4.0/epic-g-engines-the-shell-does-not-own/us-56-confirm-a-mutation-you-may-not-mean.adoc[Confirm a mutation you may not mean] | Should | 1.4.0
+| US-57 | xref:v1.4.0/epic-g-engines-the-shell-does-not-own/us-57-ask-before-every-write-to-an-engine-i-do-not-own.adoc[Ask before every write to an engine I do not own] | Should | 1.4.0
+| US-58 | xref:v1.4.0/epic-g-engines-the-shell-does-not-own/us-58-find-the-commands-that-are-not-commands.adoc[Find the commands that are not commands] | Should | 1.4.0
+| US-59 | xref:v1.4.0/epic-g-engines-the-shell-does-not-own/us-59-attach-over-jdi-without-writing-a-connector.adoc[Attach over JDI without writing a connector] | Should | 1.4.0
+| US-60 | xref:v1.4.0/epic-g-engines-the-shell-does-not-own/us-60-wait-for-the-service-rather-than-give-up-on-it.adoc[Wait for the service rather than give up on it] | Should | 1.4.0
+| US-61 | xref:v1.4.0/epic-g-engines-the-shell-does-not-own/us-61-run-a-command-at-an-operation-boundary.adoc[Run a command at an operation boundary] | Should | 1.4.0
+| US-62 | xref:v1.4.0/epic-g-engines-the-shell-does-not-own/us-62-group-several-actions-into-one-watch.adoc[Group several actions into one watch] | Should | 1.4.0
+| US-67 | xref:v1.4.0/epic-g-engines-the-shell-does-not-own/us-67-list-one-type-s-facts-without-paying-for-the-rest.adoc[List one type's facts without paying for the rest] | Should | 1.4.0
+| US-68 | xref:v1.4.0/epic-g-engines-the-shell-does-not-own/us-68-read-only-as-many-facts-as-i-asked-for.adoc[Read only as many facts as I asked for] | Should | 1.4.0
+| US-69 | xref:v1.4.0/epic-g-engines-the-shell-does-not-own/us-69-narrow-a-listing-by-a-constraint-without-reading-everything.adoc[Narrow a listing by a constraint without reading everything] | Could | 1.4.0
+| US-70 | xref:v1.4.0/epic-g-engines-the-shell-does-not-own/us-70-raise-the-read-budget-for-one-command.adoc[Raise the read budget for one command] | Could | 1.4.0
 |===
 
 == Appendices

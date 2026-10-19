@@ -22,7 +22,7 @@ shell does, and `docs/solution-design.adoc` governs *how it is built*; where thi
 disagrees with any of them, this document is wrong.
 
 *Epic G was accepted for `1.2.0` on 2026-09-06,* on the strength of the answers below.
-`US-42` and `US-43` are now stories under `docs/stories/v1.2.0/`, and what they promise is
+`US-42` and `US-43` are now stories under `docs/stories/v1.4.0/`, and what they promise is
 their own text rather than this document's. `US-44` is not yet written: <<q15>>'s trigger says
 it cannot be specified until that question is answered, and it is still deferred.
 

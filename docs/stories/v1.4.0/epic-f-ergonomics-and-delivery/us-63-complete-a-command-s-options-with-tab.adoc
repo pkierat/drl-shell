@@ -2,7 +2,7 @@
 :icons: font
 :source-highlighter: rouge
 
-Epic F: Ergonomics and Delivery | Priority: Should | Release: 1.2.0
+Epic F: Ergonomics and Delivery | Priority: Should | Release: 1.4.0
 
 
 [quote]

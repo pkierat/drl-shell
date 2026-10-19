@@ -16,7 +16,7 @@ choice into the decisions it obliges, so each can be settled deliberately rather
 during implementation. *It is a proposal and binds nothing.* Once decided, the answer folds into
 `Q-19`'s own entry and the resolution log in
 `docs/epic-g-engines-the-shell-does-not-own.adoc`, and the behaviour becomes stories under
-`docs/stories/v1.2.0/` per `P-1`.
+`docs/stories/v1.4.0/` per `P-1`.
 --
 
 == Decided, 2026-09-07

@@ -339,7 +339,7 @@ can ship without the other.
 NOTE: *Taken.* Accepted for `1.2.0` as Epic G on 2026-09-06, after the nineteen design questions
 in xref:epic-g-engines-the-shell-does-not-own.adoc[`docs/epic-g-engines-the-shell-does-not-own.adoc`]
 were answered - fifteen decided, four deferred with triggers. `US-42` and `US-43` are stories
-under `docs/stories/v1.2.0/`; `US-44` waits on `Q-15`. Where the story files disagree with the
+under `docs/stories/v1.4.0/`; `US-44` waits on `Q-15`. Where the story files disagree with the
 text below, the story files are what was accepted: two of `US-42`'s original scenarios were
 amended by what the measurements showed.
 

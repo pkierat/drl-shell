@@ -76,7 +76,7 @@ every story's lasting content is folded into its own implementation notes. Candi
 this release is in `docs/next-release-proposal.adoc`, which is a proposal and binds nothing.
 
 Its **Epic G** — attaching the shell to a rule engine in another process — has since been
-**accepted for 1.2.0**: `US-42`, `US-43` and `US-55` live under `docs/stories/v1.2.0/`, and
+**accepted for 1.2.0**: `US-42`, `US-43` and `US-55` live under `docs/stories/v1.4.0/`, which amends them, and
 `US-44` is deliberately unwritten because `Q-15` gates it. The nineteen design questions behind that
 acceptance, their answers, and the JDI measurements that produced them are in
 `docs/epic-g-engines-the-shell-does-not-own.adoc` — working material, not authority. Two things
