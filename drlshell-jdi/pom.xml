@@ -41,6 +41,38 @@
       <artifactId>drools-engine-classic</artifactId>
       <scope>test</scope>
     </dependency>
+
+    <!--
+      The acceptance suites for the stories only this transport can satisfy - a listing budget, a
+      limit that bounds the read - drive the real shell: its SessionRouter, /connect and the
+      commands, through this module's own JdiConnector, against the fixture service. Test scope
+      only, so the module itself still compiles against drlshell-spi alone.
+    -->
+    <dependency>
+      <groupId>dev.kierat</groupId>
+      <artifactId>drlshell-cli</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.platform</groupId>
+      <artifactId>junit-platform-suite</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>io.cucumber</groupId>
+      <artifactId>cucumber-java</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>io.cucumber</groupId>
+      <artifactId>cucumber-junit-platform-engine</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>io.cucumber</groupId>
+      <artifactId>cucumber-picocontainer</artifactId>
+      <scope>test</scope>
+    </dependency>
   </dependencies>
 
   <build>

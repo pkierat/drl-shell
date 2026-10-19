@@ -6,6 +6,8 @@ import java.util.Deque;
 import java.util.Random;
 import java.util.concurrent.atomic.AtomicLong;
 
+import org.jspecify.annotations.Nullable;
+
 import org.kie.api.KieServices;
 import org.kie.api.builder.KieFileSystem;
 import org.kie.api.definition.type.FactType;
@@ -45,6 +47,12 @@ public final class FixtureService {
     private final long periodMillis;
     private final long activeForMillis;
     private final boolean tickWhenQuiescent;
+    // A second type of fact, for a scenario that needs one: inserted once, by this process itself,
+    // the first time the active window has closed, so the fact-count check doOneUnitOfWork makes
+    // never sees it. From outside it cannot be done in time: measured, this JVM's debug agent does
+    // not accept a second debugger within 10 s of the first detaching.
+    private final @Nullable String closingFact;
+    private boolean closingFactInserted;
     private long activeWindowStartNanos;
     private final Random random = new Random(42);
 
@@ -58,8 +66,10 @@ public final class FixtureService {
         int windowSize = args.length > 1 ? Integer.parseInt(args[1]) : DEFAULT_WINDOW;
         long activeForMillis = args.length > 2 ? Long.parseLong(args[2]) : DEFAULT_ACTIVE_FOR_MILLIS;
         boolean tickWhenQuiescent = args.length > 3 && Boolean.parseBoolean(args[3]);
+        String closingFact = args.length > 4 ? args[4] : null;
 
-        FixtureService service = new FixtureService(periodMillis, windowSize, activeForMillis, tickWhenQuiescent);
+        FixtureService service =
+                new FixtureService(periodMillis, windowSize, activeForMillis, tickWhenQuiescent, closingFact);
         Runtime.getRuntime().addShutdownHook(new Thread(service::reportFinalState));
 
         // Stopped by stdin closing (EOF), not by a signal: measured directly that
@@ -88,7 +98,9 @@ public final class FixtureService {
         service.runForever();
     }
 
-    private FixtureService(long periodMillis, int windowSize, long activeForMillis, boolean tickWhenQuiescent) {
+    private FixtureService(long periodMillis, int windowSize, long activeForMillis, boolean tickWhenQuiescent,
+            @Nullable String closingFact) {
+        this.closingFact = closingFact;
         this.periodMillis = periodMillis;
         this.windowSize = windowSize;
         this.activeForMillis = activeForMillis;
@@ -207,7 +219,13 @@ public final class FixtureService {
             }
             if (elapsedMillis() < activeForMillis) {
                 doOneUnitOfWork();
-            } else if (tickWhenQuiescent) {
+                continue;
+            }
+            if (closingFact != null && !closingFactInserted) {
+                session.insert(closingFact);
+                closingFactInserted = true;
+            }
+            if (tickWhenQuiescent) {
                 session.fireAllRules();
             }
         }

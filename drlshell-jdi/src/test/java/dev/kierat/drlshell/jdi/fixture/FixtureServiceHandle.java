@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -15,6 +16,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+
+import org.jspecify.annotations.Nullable;
 
 /**
  * {@code T-1}: one running {@link FixtureService}, started under {@code -agentlib:jdwp} on an
@@ -83,15 +86,29 @@ public final class FixtureServiceHandle implements AutoCloseable {
      */
     public static FixtureServiceHandle start(long periodMillis, int windowSize, long activeForMillis,
             boolean tickWhenQuiescent) throws IOException {
+        return start(periodMillis, windowSize, activeForMillis, tickWhenQuiescent, null);
+    }
+
+    /**
+     * As {@link #start(long, int, long, boolean)}, and once its active window has closed the
+     * service also inserts {@code closingFact}, a {@code java.lang.String} - a second type of fact,
+     * for a scenario that needs one.
+     */
+    public static FixtureServiceHandle start(long periodMillis, int windowSize, long activeForMillis,
+            boolean tickWhenQuiescent, @Nullable String closingFact) throws IOException {
         String javaBin = System.getProperty("java.home") + File.separator + "bin" + File.separator + "java";
         String classpath = System.getProperty("java.class.path");
 
-        ProcessBuilder builder = new ProcessBuilder(javaBin,
+        List<String> command = new ArrayList<>(List.of(javaBin,
                 "-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=127.0.0.1:0",
                 "-cp", classpath,
                 FixtureService.class.getName(),
                 String.valueOf(periodMillis), String.valueOf(windowSize), String.valueOf(activeForMillis),
-                String.valueOf(tickWhenQuiescent));
+                String.valueOf(tickWhenQuiescent)));
+        if (closingFact != null) {
+            command.add(closingFact);
+        }
+        ProcessBuilder builder = new ProcessBuilder(command);
         builder.redirectErrorStream(true);
         Process process = builder.start();
         BufferedReader reader = new BufferedReader(
