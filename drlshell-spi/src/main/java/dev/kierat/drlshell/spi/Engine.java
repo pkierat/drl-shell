@@ -74,6 +74,20 @@ public interface Engine {
         return List.of();
     }
 
+    /**
+     * At most {@code limit} live facts, filtered by type as {@link #facts(String)} is, in whatever
+     * order the engine enumerates them - not the first ones inserted. A limit bounds the read, so an
+     * engine that pays per fact read overrides this to stop once it has {@code limit}, and does not
+     * refuse a listing for the facts it never reads. The default reads every fact and keeps
+     * {@code limit} of them, which is right only where reading a fact costs nothing.
+     *
+     * @param limit a positive count
+     */
+    default List<FactSnapshot> facts(@Nullable String typeName, int limit) {
+        List<FactSnapshot> all = facts(typeName);
+        return all.size() <= limit ? all : List.copyOf(all.subList(0, limit));
+    }
+
     /** One fact by the reference it was addressed by, if it is still live under this generation. */
     default Optional<FactSnapshot> fact(FactRef ref) {
         return Optional.empty();

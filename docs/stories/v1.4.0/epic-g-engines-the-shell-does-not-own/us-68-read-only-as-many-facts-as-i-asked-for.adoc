@@ -105,3 +105,43 @@ this is not a primitive.
 `--limit <n>`, on `/facts`. Not `--first`, which would promise the order this story has just said
 does not exist. Tab completion comes free of `US-63`'s command-agnostic option branch as soon as
 it appears in `syntax()`; it has no enumerable values, so `US-64`'s table gains no row.
+
+=== What shipped first: the limit bounds the read, 2026-10-19
+
+The option, its refusals, and a read that stops at the limit. *Not yet:* saying what was left out
+(the second and third scenarios), which is the next task.
+
+*The SPI gained one method,* `Engine.facts(typeName, limit)`. Its default reads every fact and
+keeps `limit` of them, which is right only where a read costs nothing per fact - `LocalEngine`
+keeps it, and that is the fifth scenario's truncation. `JdiEngine` overrides it on both read paths:
+
+* *At a park, unnarrowed:* `getObjects().toArray()` still builds the whole array target-side, but
+  only its first `limit` elements are transferred (`ArrayReference.getValues(0, n)`).
+* *Narrowed, either path, and unnarrowed frozen:* the store walk stops opening stores once it has
+  enough. A store it does open has its table read in one transfer, so the last one may be read
+  further than the limit needs; no fact past the limit is returned, and so none is snapshotted.
+* *No budget is applied to a limited listing* - it reads fewer facts than any budget allows.
+
+`GuardedEngine` forwards the new method explicitly. A default method reaches that wrapper
+unmodified, and falling to it there would read every fact and refuse a listing over the budget -
+which `GuardedEngineTest` now pins, seen red without the forwarding.
+
+*Proved by facts not read* (`LimitedListingIT`, 2010 facts against a budget of 2000, at a park and
+frozen, unnarrowed and narrowed): a limit of 20 answers 20, and every id is at most 20. An engine
+mints a `$N` per fact it snapshots, from 1 on a fresh attachment, so a read past the limit would
+leave a larger id. Seen red first against the default truncation, refused on all four paths.
+
+*`--limit` is refused where it could not bound the read,* a decision this story did not state:
+on `$N`, which reads one fact anyway, and on a pattern, which an attached session filters after
+reading every fact of the type - so a limit there would cut the answer, not the read. Both refusals
+say where the option applies. A value that is zero, negative or not a whole number is refused
+before anything is read, naming what a limit looks like (`FactsLimitTest`).
+
+*One change to the unlimited path came with it.* `/facts <Type>` for a type that is not declared
+checks whether it is live by asking for one fact (`facts(type, 1)`) instead of listing them all,
+so the check is never refused for the size of the listing that follows it.
+
+*Completion:* `--limit` is offered by option-name completion because `syntax()` names it, as the
+spelling section predicted; `CommandOptionsTest`'s table, which pins every command's options
+against its own syntax, failed until `/facts`'s row named it. It has no enumerable values.
+

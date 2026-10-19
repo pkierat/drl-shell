@@ -152,6 +152,29 @@ public final class JdiEngine implements Engine {
         }
     }
 
+    /**
+     * Reads at most {@code limit} facts, on either read path, and so is never refused for the size
+     * of the session: the budget bounds how many facts a listing reads, and this reads fewer.
+     */
+    @Override
+    public List<FactSnapshot> facts(@Nullable String typeName, int limit) {
+        try {
+            return attachment.park(effectiveBound(JdiAttachment.FALLBACK_PARK_TIMEOUT), thread -> listing(
+                    typeName == null
+                            ? WorkingMemoryReader.readSomeFactReferences(attachment.sessionInstance(), thread, limit)
+                            : WorkingMemoryReader.readSomeFactReferencesOfType(attachment.sessionInstance(),
+                                    typeName, limit),
+                    typeName, JdiEngine::typeNameOf, fact -> toSnapshot(fact, thread)));
+        } catch (EngineIdleException e) {
+            return attachment.frozenAtQuiescence(effectiveBound(JdiAttachment.DEFAULT_FROZEN_QUIESCENCE_TIMEOUT),
+                    () -> listing(typeName == null
+                            ? WorkingMemoryReader.readSomeFactReferencesFrozen(attachment.sessionInstance(), limit)
+                            : WorkingMemoryReader.readSomeFactReferencesOfType(attachment.sessionInstance(),
+                                    typeName, limit),
+                            typeName, JdiEngine::typeNameOf, this::toSnapshotFrozen));
+        }
+    }
+
     @Override
     public Optional<FactSnapshot> fact(FactRef ref) {
         // US-42's tenth scenario: a reference minted under a generation this engine no longer

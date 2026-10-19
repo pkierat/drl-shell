@@ -30,7 +30,7 @@ class CommandOptionsTest {
             Map.entry("drop", Set.of("--force")),
             Map.entry("edit", Set.of()),
             Map.entry("eval", Set.of()),
-            Map.entry("facts", Set.of("--wait", "--after", "--before")),
+            Map.entry("facts", Set.of("--wait", "--after", "--before", "--limit")),
             Map.entry("fire", Set.of("--force", "--wait", "--agenda-group")),
             Map.entry("global", Set.of("--force", "--wait")),
             Map.entry("globals", Set.of("--wait")),

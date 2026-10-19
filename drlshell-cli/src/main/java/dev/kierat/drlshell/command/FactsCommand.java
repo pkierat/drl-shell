@@ -63,7 +63,7 @@ final class FactsCommand implements ShellCommand {
 
     @Override
     public String syntax() {
-        return "/facts [--wait <duration|forever>] [--after=<op>|--before=<op>] [<TypeName> | $N]";
+        return "/facts [--wait <duration|forever>] [--after=<op>|--before=<op>] [--limit <n>] [<TypeName> | $N]";
     }
 
     @Override
@@ -101,6 +101,11 @@ final class FactsCommand implements ShellCommand {
         if (boundaryStripped.error() != null) {
             return new Outcome.NoOp(boundaryStripped.error());
         }
+        LimitFlag.Stripped limited = LimitFlag.strip(boundaryStripped.remaining());
+        if (limited.error() != null) {
+            return new Outcome.NoOp(limited.error());
+        }
+        Integer limit = limited.limit();
         Waits.Resolution resolution = waits.resolve(waited.waitValue());
         if (resolution instanceof Waits.Refused(String reason)) {
             return new Outcome.NoOp(reason);
@@ -108,9 +113,9 @@ final class FactsCommand implements ShellCommand {
         Duration deadline = ((Waits.Bound) resolution).deadline();
 
         if (boundaryStripped.boundary() != null) {
-            return atBoundary(boundaryStripped.boundary(), deadline, boundaryStripped.remaining());
+            return atBoundary(boundaryStripped.boundary(), deadline, limited.remaining(), limit);
         }
-        return waits.applying(deadline, () -> dispatch(boundaryStripped.remaining()));
+        return waits.applying(deadline, () -> dispatch(limited.remaining(), limit));
     }
 
     /**
@@ -120,7 +125,8 @@ final class FactsCommand implements ShellCommand {
      * is passed explicitly rather than read back off the ambient {@code WaitDeadline} - the
      * announcement is the only thing this borrows from it here.
      */
-    private Outcome atBoundary(OperationBoundary boundary, @Nullable Duration deadline, String remaining) {
+    private Outcome atBoundary(OperationBoundary boundary, @Nullable Duration deadline, String remaining,
+            @Nullable Integer limit) {
         if (!engine.supports(Primitive.AWAIT)) {
             return new Outcome.NoOp("this attachment does not support waiting for an operation boundary");
         }
@@ -138,21 +144,26 @@ final class FactsCommand implements ShellCommand {
                 return new Outcome.NoOp("not triggered - " + BoundaryFlag.describe(boundary) + " did not happen");
             }
             try {
-                return dispatch(remaining);
+                return dispatch(remaining, limit);
             } finally {
                 engine.resume();
             }
         });
     }
 
-    private Outcome dispatch(String trimmed) {
+    private Outcome dispatch(String trimmed, @Nullable Integer limit) {
         if (trimmed.isEmpty()) {
-            return listAll(null);
+            return listAll(null, limit);
         }
         if (trimmed.startsWith("$")) {
-            return inspect(trimmed);
+            return limit != null ? limitDoesNotApply("a fact read by its id") : inspect(trimmed);
         }
         if (trimmed.contains("(")) {
+            if (limit != null) {
+                // An attached session filters a pattern after reading the facts it is narrowed to,
+                // so a limit here could only cut the answer down, never the read.
+                return limitDoesNotApply("a pattern");
+            }
             return hasLocalContent.get() ? listByPattern(trimmed) : listByReducedPattern(trimmed);
         }
         // A declared type is not the only kind of fact working memory can hold: /insert takes
@@ -160,11 +171,17 @@ final class FactsCommand implements ShellCommand {
         // rather than by whether the type resolves. Refusing on the declared-type list alone
         // said a type was unknown while the listing had just printed a fact of exactly that
         // name, so the live facts are checked too, against the same value the listing compares.
+        // One fact is enough to know the type is live, and asking for one is never refused for
+        // the size of the listing that follows.
         boolean declared = engine.types().stream().anyMatch(type -> type.name().equals(trimmed));
-        if (!declared && engine.facts(trimmed).isEmpty()) {
+        if (!declared && engine.facts(trimmed, 1).isEmpty()) {
             return new Outcome.NoOp("unknown type '" + trimmed + "'");
         }
-        return listAll(trimmed);
+        return listAll(trimmed, limit);
+    }
+
+    private static Outcome limitDoesNotApply(String what) {
+        return new Outcome.NoOp("--limit applies to a listing of every fact or of one type, not to " + what);
     }
 
     /**
@@ -215,8 +232,9 @@ final class FactsCommand implements ShellCommand {
         };
     }
 
-    private Outcome listAll(@Nullable String typeFilter) {
-        List<Outcome.FactRow> rows = engine.facts(typeFilter).stream().map(FactsCommand::toFactRow).toList();
+    private Outcome listAll(@Nullable String typeFilter, @Nullable Integer limit) {
+        List<FactSnapshot> facts = limit == null ? engine.facts(typeFilter) : engine.facts(typeFilter, limit);
+        List<Outcome.FactRow> rows = facts.stream().map(FactsCommand::toFactRow).toList();
         return new Outcome.FactsListed(rows);
     }
 

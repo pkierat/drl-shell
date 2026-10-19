@@ -11,6 +11,8 @@ import org.junit.jupiter.api.Test;
 
 import dev.kierat.drlshell.spi.AwaitResult;
 import dev.kierat.drlshell.spi.Engine;
+import dev.kierat.drlshell.spi.FactRef;
+import dev.kierat.drlshell.spi.FactSnapshot;
 import dev.kierat.drlshell.spi.IncompatibleEngineException;
 import dev.kierat.drlshell.spi.OperationBoundary;
 import dev.kierat.drlshell.spi.Primitive;
@@ -95,5 +97,29 @@ class GuardedEngineTest {
                 OperationBoundary.Phase.AFTER), Duration.ofSeconds(1))).isEqualTo(AwaitResult.TRIGGERED);
         guarded.resume();
         assertThat(resumed[0]).isTrue();
+    }
+
+    /**
+     * A limited listing reaches the delegate's own limited read. Falling to the interface's default
+     * instead would read every fact and keep a few - and a transport over its listing budget would
+     * refuse a listing the limit exists to allow.
+     */
+    @Test
+    void aLimitedListingDelegatesRatherThanFallingToTheInterfacesOwnDefault() {
+        FactSnapshot limited = new FactSnapshot(new FactRef(1, 0), "Person", List.of());
+        Engine delegate = new Engine() {
+            @Override
+            public List<FactSnapshot> facts(String typeName) {
+                throw new AssertionError("an unlimited read for a limited listing");
+            }
+
+            @Override
+            public List<FactSnapshot> facts(String typeName, int limit) {
+                return List.of(limited);
+            }
+        };
+        Engine guarded = new GuardedEngine(delegate);
+
+        assertThat(guarded.facts("Person", 3)).containsExactly(limited);
     }
 }

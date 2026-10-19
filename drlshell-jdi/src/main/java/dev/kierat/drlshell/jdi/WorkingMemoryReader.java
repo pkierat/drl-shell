@@ -69,6 +69,25 @@ final class WorkingMemoryReader {
         return references(factArray(sessionInstance, thread));
     }
 
+    /**
+     * At most {@code limit} live facts' references, for a limited listing: bounded by the limit and
+     * never by the budget, since it reads fewer facts than any budget allows. The array of every
+     * reference is built target-side by the same invocation, but only its first {@code limit}
+     * elements are transferred.
+     */
+    static List<ObjectReference> readSomeFactReferences(ObjectReference sessionInstance, ThreadReference thread,
+            int limit) {
+        ArrayReference array = factArray(sessionInstance, thread);
+        int length = Math.min(limit, array.length());
+        List<ObjectReference> facts = new ArrayList<>(length);
+        if (length > 0) {
+            for (Value element : array.getValues(0, length)) {
+                facts.add((ObjectReference) element);
+            }
+        }
+        return facts;
+    }
+
     private static ArrayReference factArray(ObjectReference sessionInstance, ThreadReference thread) {
         Value objectsResult = JdiInvoke.invokeNoArg(sessionInstance, thread, DroolsInternals.GET_OBJECTS_METHOD);
         ObjectReference objectStore = (ObjectReference) objectsResult;
@@ -160,9 +179,42 @@ final class WorkingMemoryReader {
     }
 
     private static List<ObjectReference> allFactReferences(ObjectReference objectStore) {
+        return keysUpTo(concreteStoresOf(objectStore).stream().map(WorkingMemoryReader::factsMapOf).toList(),
+                Integer.MAX_VALUE);
+    }
+
+    /**
+     * At most {@code limit} live facts' references by field walk, for a limited listing on a frozen
+     * target; the walk stops opening stores once it has enough. Bounded by the limit, never by the
+     * budget.
+     */
+    static List<ObjectReference> readSomeFactReferencesFrozen(ObjectReference sessionInstance, int limit) {
+        return keysUpTo(concreteStoresOf(objectStoreOf(sessionInstance)).stream()
+                .map(WorkingMemoryReader::factsMapOf).toList(), limit);
+    }
+
+    /**
+     * As {@link #readFactReferencesOfType}, but at most {@code limit} of them, bounded by the limit
+     * and never by the budget.
+     */
+    static List<ObjectReference> readSomeFactReferencesOfType(ObjectReference sessionInstance, String simpleTypeName,
+            int limit) {
+        return keysUpTo(factsMapsOfType(sessionInstance, simpleTypeName), limit);
+    }
+
+    /**
+     * The keys of {@code factsMaps} in order, stopping at {@code limit}. Each map's table is read in
+     * one transfer, so the last map opened may be read further than the limit needs; no fact past
+     * the limit is ever returned, and so none is snapshotted.
+     */
+    private static List<ObjectReference> keysUpTo(List<ObjectReference> factsMaps, int limit) {
         List<ObjectReference> facts = new ArrayList<>();
-        for (ObjectReference store : concreteStoresOf(objectStore)) {
-            facts.addAll(identityHashMapKeys(factsMapOf(store)));
+        for (ObjectReference factsMap : factsMaps) {
+            if (facts.size() >= limit) {
+                break;
+            }
+            List<ObjectReference> keys = identityHashMapKeys(factsMap);
+            facts.addAll(keys.subList(0, Math.min(keys.size(), limit - facts.size())));
         }
         return facts;
     }
@@ -181,14 +233,7 @@ final class WorkingMemoryReader {
      */
     static List<ObjectReference> readFactReferencesOfType(ObjectReference sessionInstance, String simpleTypeName,
             int maxFacts) {
-        List<ObjectReference> selected = new ArrayList<>();
-        for (ObjectReference store : concreteStoresOf(objectStoreOf(sessionInstance))) {
-            Value storedClass = structField(store, DroolsInternals.STORED_CLASS_FIELD);
-            if (storedClass instanceof ClassObjectReference type
-                    && simpleTypeName.equals(JdiEngine.simpleNameOf(type.reflectedType().name()))) {
-                selected.add(factsMapOf(store));
-            }
-        }
+        List<ObjectReference> selected = factsMapsOfType(sessionInstance, simpleTypeName);
 
         int size = 0;
         for (ObjectReference factsMap : selected) {
@@ -203,6 +248,19 @@ final class WorkingMemoryReader {
             facts.addAll(identityHashMapKeys(factsMap));
         }
         return facts;
+    }
+
+    /** The facts maps of the concrete stores whose {@code storedClass} has {@code simpleTypeName}. */
+    private static List<ObjectReference> factsMapsOfType(ObjectReference sessionInstance, String simpleTypeName) {
+        List<ObjectReference> selected = new ArrayList<>();
+        for (ObjectReference store : concreteStoresOf(objectStoreOf(sessionInstance))) {
+            Value storedClass = structField(store, DroolsInternals.STORED_CLASS_FIELD);
+            if (storedClass instanceof ClassObjectReference type
+                    && simpleTypeName.equals(JdiEngine.simpleNameOf(type.reflectedType().name()))) {
+                selected.add(factsMapOf(store));
+            }
+        }
+        return selected;
     }
 
     private static EngineRefusedException overBudget(String listing, int maxFacts) {

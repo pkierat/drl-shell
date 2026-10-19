@@ -119,6 +119,11 @@ final class GuardedEngine implements Engine {
     }
 
     @Override
+    public List<FactSnapshot> facts(@Nullable String typeName, int limit) {
+        return observed(guarded("facts", () -> delegate.facts(typeName, limit)));
+    }
+
+    @Override
     public Optional<FactSnapshot> fact(FactRef ref) {
         return observed(guarded("fact", () -> delegate.fact(ref)).orElse(null));
     }
