@@ -365,6 +365,16 @@ than asked - and reads one back: at a park and frozen, against 2113 live facts i
 first saw it red, where both reads had been refused with "listing 2113 facts exceeds ...". The
 residual above is unchanged and still named.
 
+*The same defect in the writes, found 2026-10-19 and repaired the same day.* `/update $N` and
+`/delete $N` find the fact they act on through `JdiEngine.findFactByUniqueId`, which still gathered
+through the budgeted listing read - so a write to one fact was refused once working memory passed
+2000 facts, exactly as the read had been. Found while `US-70` was being built, by looking for every
+remaining use of the default budget rather than by any scenario: like the read, nothing exercised a
+write on a session that large. The lookup now uses the same budget-free gather.
+`ReferenceWriteBudgetIT` updates one fact and deletes another by reference on a session over the
+budget; seen red first, the update refused at 2102 facts and, run separately, the delete at 2111.
+Writes take a park only, so this has no frozen counterpart.
+
 == Status
 
 Implemented, M18, against the twelve-task plan in `docs/tasks/M18/us-42-us-43.adoc` (which covers

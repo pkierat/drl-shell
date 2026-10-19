@@ -749,9 +749,12 @@ public final class JdiEngine implements Engine {
         return fact;
     }
 
+    /**
+     * The fact an update or a delete by reference acts on. Not a listing, so not bounded by the
+     * listing budget, for the same reason {@link #readOneFact} is not.
+     */
     private @Nullable ObjectReference findFactByUniqueId(ThreadReference thread, long uniqueId) {
-        List<ObjectReference> facts = WorkingMemoryReader.readAllFactReferences(attachment.sessionInstance(),
-                attachment.sessionType(), thread, WorkingMemoryReader.DEFAULT_MAX_FACTS_PER_READ);
+        List<ObjectReference> facts = WorkingMemoryReader.readAllFactReferences(attachment.sessionInstance(), thread);
         for (ObjectReference fact : facts) {
             if (fact.uniqueID() == uniqueId) {
                 return fact;
