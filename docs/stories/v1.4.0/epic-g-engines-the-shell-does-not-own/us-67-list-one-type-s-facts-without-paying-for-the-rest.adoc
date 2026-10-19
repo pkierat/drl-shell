@@ -191,6 +191,46 @@ this, and the frozen path keeps its own separate justification. The agreement re
 having on its own: until now the frozen walk was checked against the fixture's own count, and it
 is now checked against `kie-api`'s own `getObjects()` on the same instant.
 
+=== The type is checked before the snapshot, shipped 2026-10-19
+
+The first half of the change, shipped on its own ahead of the store walk: both read paths list
+through one helper, `JdiEngine.listing`, which compares a fact's simple class name - JDI metadata,
+no round trip - before it reads or renders any field. A fact of another type is still *gathered*
+as a reference, which is what the store walk removes; it is no longer *read*.
+
+*Measured through `JdiEngine.facts` itself* (`NarrowedListingCostIT`), at a park, against 200
+`Person` facts with five fields each, five rounds averaged per run, two runs before and four after
+(the empty park was timed in one run before and two after):
+
+[cols="2,1,1",options="header"]
+|===
+| | Snapshot first (before) | Type first (now)
+
+| An empty park, nothing read | 28.06 ms | 27.87-28.03 ms
+| `/facts`, all 200 | 88.99-91.39 ms | 88.63-97.33 ms
+| `/facts Order`, none live | 83.00-86.41 ms | 28.13-29.80 ms
+|===
+
+A narrowed listing that matches nothing now costs what an empty park costs, to within 2 ms: the
+reference gather, which the spike put at 0.63 ms. The park itself, about 28 ms here, is the floor
+under every parked read and no reordering touches it, which is why the end-to-end saving is
+roughly threefold and not the 26.39 ms against 0.63 ms the spike measured inside the park. The
+spike's own figure was described as "two orders of magnitude" in the milestone plan; inside the
+park it is about forty times.
+
+*Seen red first:* `ListingTest`, counting snapshots rather than timing them, failed with all three
+facts of the wrong type snapshotted while the listed result was already correct; and
+`NarrowedListingCostIT` failed against the old order on the rows above. The frozen path is not
+timed end to end, because against an idle service `facts` first spends its bounded park attempt
+and that wait swamps the difference; it lists through the same helper, which `ListingTest` pins.
+
+*One side effect, not promised either way:* a `$N` is minted when a fact is first snapshotted, so a
+narrowed listing no longer mints ids for the facts it discards. Ids stay stable once minted; only
+the order in which facts first receive one can differ.
+
+*Still open after this:* every refusal scenario above. The budget is still compared against the
+whole session, which is the store walk's job.
+
 === The route not taken
 
 *Invoking `ClassAwareObjectStore.getStoreForClass(Class)`* was the other way to narrow the parked

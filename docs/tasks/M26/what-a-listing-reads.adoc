@@ -267,7 +267,7 @@ looking for its problem.
 |===
 | ✓ | Check
 
-| ☐ | `T-1` shipped and measured on its own, before `T-2`, with the saving recorded
+| ✓ | `T-1` shipped and measured on its own, before `T-2`, with the saving recorded (`US-67`'s notes)
 | ☐ | Every `US-67` scenario passes, including the three `T-1` alone cannot satisfy
 | ☐ | Both read paths narrow; no listing's refusal depends on whether the service was busy
 | ☐ | `--limit` is provable by facts *not read*, not by output length

@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
+import java.util.function.Function;
 
 import com.sun.jdi.BooleanValue;
 import com.sun.jdi.IntegerValue;
@@ -242,14 +243,33 @@ public final class JdiEngine implements Engine {
     private List<FactSnapshot> readFacts(ThreadReference thread, @Nullable String typeName) {
         List<ObjectReference> facts = WorkingMemoryReader.readAllFactReferences(attachment.sessionInstance(),
                 attachment.sessionType(), thread, WorkingMemoryReader.DEFAULT_MAX_FACTS_PER_READ);
+        return listing(facts, typeName, JdiEngine::typeNameOf, fact -> toSnapshot(fact, thread));
+    }
+
+    /**
+     * The facts a listing returns: all of them when {@code typeName} is null, otherwise those whose
+     * simple class name is {@code typeName}. Both read paths list through here.
+     *
+     * <p>The type is checked before the snapshot, never after it. A fact's type is JDI metadata the
+     * shell already holds, while a snapshot costs a {@code getValues} round trip and an invocation
+     * per object-valued field, all of it spent on a thread the service is waiting for. Checked
+     * afterwards, a listing of a type with no live facts among 200 others snapshotted all 200: it
+     * cost 83-86 ms against 89-91 ms for the full listing, where checked first it costs 28-30 ms,
+     * the price of an empty park ({@code NarrowedListingCostIT}).
+     */
+    static <F> List<FactSnapshot> listing(List<F> facts, @Nullable String typeName,
+            Function<F, String> typeOf, Function<F, FactSnapshot> snapshot) {
         List<FactSnapshot> result = new ArrayList<>();
-        for (ObjectReference fact : facts) {
-            FactSnapshot snapshot = toSnapshot(fact, thread);
-            if (typeName == null || typeName.equals(snapshot.typeName())) {
-                result.add(snapshot);
+        for (F fact : facts) {
+            if (typeName == null || typeName.equals(typeOf.apply(fact))) {
+                result.add(snapshot.apply(fact));
             }
         }
         return result;
+    }
+
+    private static String typeNameOf(ObjectReference fact) {
+        return simpleNameOf(fact.referenceType().name());
     }
 
     private Optional<FactSnapshot> readOneFact(ThreadReference thread, long uniqueId) {
@@ -272,14 +292,7 @@ public final class JdiEngine implements Engine {
     private List<FactSnapshot> readFactsFrozen(@Nullable String typeName) {
         List<ObjectReference> facts = WorkingMemoryReader.readAllFactReferencesFrozen(attachment.sessionInstance(),
                 WorkingMemoryReader.DEFAULT_MAX_FACTS_PER_READ);
-        List<FactSnapshot> result = new ArrayList<>();
-        for (ObjectReference fact : facts) {
-            FactSnapshot snapshot = toSnapshotFrozen(fact);
-            if (typeName == null || typeName.equals(snapshot.typeName())) {
-                result.add(snapshot);
-            }
-        }
-        return result;
+        return listing(facts, typeName, JdiEngine::typeNameOf, this::toSnapshotFrozen);
     }
 
     private Optional<FactSnapshot> readOneFactFrozen(long uniqueId) {
@@ -301,9 +314,9 @@ public final class JdiEngine implements Engine {
         return toSnapshot(fact, ValueRendering.frozenRenderer(fact));
     }
 
-    private FactSnapshot toSnapshot(ObjectReference fact, java.util.function.Function<Value, String> renderer) {
+    private FactSnapshot toSnapshot(ObjectReference fact, Function<Value, String> renderer) {
         int id = factIds.idFor(fact.uniqueID());
-        String typeName = simpleNameOf(fact.referenceType().name());
+        String typeName = typeNameOf(fact);
         List<FactSnapshot.Field> fields = WorkingMemoryReader.readAllFields(fact).entrySet().stream()
                 .map(entry -> new FactSnapshot.Field(entry.getKey().name(), simpleNameOf(entry.getKey().typeName()),
                         renderer.apply(entry.getValue())))
