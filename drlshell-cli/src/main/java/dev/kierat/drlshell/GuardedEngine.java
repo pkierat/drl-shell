@@ -16,6 +16,7 @@ import dev.kierat.drlshell.spi.FactSnapshot;
 import dev.kierat.drlshell.spi.FireReport;
 import dev.kierat.drlshell.spi.GlobalDescriptor;
 import dev.kierat.drlshell.spi.IncompatibleEngineException;
+import dev.kierat.drlshell.spi.LimitedFacts;
 import dev.kierat.drlshell.spi.OperationBoundary;
 import dev.kierat.drlshell.spi.PendingActivation;
 import dev.kierat.drlshell.spi.Primitive;
@@ -119,8 +120,9 @@ final class GuardedEngine implements Engine {
     }
 
     @Override
-    public List<FactSnapshot> facts(@Nullable String typeName, int limit) {
-        return observed(guarded("facts", () -> delegate.facts(typeName, limit)));
+    public LimitedFacts facts(@Nullable String typeName, int limit) {
+        LimitedFacts limited = guarded("facts", () -> delegate.facts(typeName, limit));
+        return new LimitedFacts(observed(limited.facts()), limited.live());
     }
 
     @Override

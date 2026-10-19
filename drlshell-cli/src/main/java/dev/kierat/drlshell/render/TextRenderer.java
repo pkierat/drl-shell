@@ -360,8 +360,9 @@ public final class TextRenderer {
      * {@code type}/{@code fact} columns, each padded to the widest value it holds (header
      * included) plus a fixed gap, left-aligned - followed by {@code "N fact(s)"}. An empty
      * listing renders the literal text {@code "no facts"}, not an empty table. The count
-     * printed is always the real row count, and nothing here bounds the listing, so there is
-     * nothing to disclose as truncated.
+     * printed is always the real row count. A listing a {@code --limit} cut short says so, with
+     * how many it left out and that the ones listed are in no particular order: a limit takes
+     * whichever facts the engine enumerates first, which is not the order they were inserted.
      */
     private static String factsListed(Outcome.FactsListed listed) {
         String note = listed.reducedNote();
@@ -389,7 +390,13 @@ public final class TextRenderer {
                     .append(facts.get(i))
                     .append('\n');
         }
-        text.append(listed.rows().size()).append(" fact(s)").append(reducedSuffix);
+        if (listed.notListed() > 0) {
+            text.append(listed.rows().size()).append(" of ").append(listed.rows().size() + listed.notListed())
+                    .append(" fact(s) listed, in no particular order; ").append(listed.notListed())
+                    .append(" not listed").append(reducedSuffix);
+        } else {
+            text.append(listed.rows().size()).append(" fact(s)").append(reducedSuffix);
+        }
         return text.toString();
     }
 

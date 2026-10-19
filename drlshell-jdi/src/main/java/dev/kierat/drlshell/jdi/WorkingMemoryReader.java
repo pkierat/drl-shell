@@ -45,6 +45,13 @@ final class WorkingMemoryReader {
     }
 
     /**
+     * The references a limited listing gathered, and how many live facts it could have listed -
+     * read in the same walk or park, so the two agree.
+     */
+    record Gathered(List<ObjectReference> references, int live) {
+    }
+
+    /**
      * Every live fact, as its own {@link ObjectReference} - always exactly 3 round trips
      * regardless of how many facts come back. {@code maxFacts} is the round-trip budget: a
      * listing whose length would exceed it is refused here, before a single per-fact round trip
@@ -75,8 +82,7 @@ final class WorkingMemoryReader {
      * reference is built target-side by the same invocation, but only its first {@code limit}
      * elements are transferred.
      */
-    static List<ObjectReference> readSomeFactReferences(ObjectReference sessionInstance, ThreadReference thread,
-            int limit) {
+    static Gathered readSomeFactReferences(ObjectReference sessionInstance, ThreadReference thread, int limit) {
         ArrayReference array = factArray(sessionInstance, thread);
         int length = Math.min(limit, array.length());
         List<ObjectReference> facts = new ArrayList<>(length);
@@ -85,7 +91,7 @@ final class WorkingMemoryReader {
                 facts.add((ObjectReference) element);
             }
         }
-        return facts;
+        return new Gathered(facts, array.length());
     }
 
     private static ArrayReference factArray(ObjectReference sessionInstance, ThreadReference thread) {
@@ -188,18 +194,25 @@ final class WorkingMemoryReader {
      * target; the walk stops opening stores once it has enough. Bounded by the limit, never by the
      * budget.
      */
-    static List<ObjectReference> readSomeFactReferencesFrozen(ObjectReference sessionInstance, int limit) {
-        return keysUpTo(concreteStoresOf(objectStoreOf(sessionInstance)).stream()
-                .map(WorkingMemoryReader::factsMapOf).toList(), limit);
+    static Gathered readSomeFactReferencesFrozen(ObjectReference sessionInstance, int limit) {
+        ObjectReference objectStore = objectStoreOf(sessionInstance);
+        Field sizeField = requiredField(objectStore.referenceType(), DroolsInternals.OBJECT_STORE_SIZE_FIELD);
+        int live = ((IntegerValue) objectStore.getValue(sizeField)).value();
+        return new Gathered(keysUpTo(concreteStoresOf(objectStore).stream()
+                .map(WorkingMemoryReader::factsMapOf).toList(), limit), live);
     }
 
     /**
      * As {@link #readFactReferencesOfType}, but at most {@code limit} of them, bounded by the limit
      * and never by the budget.
      */
-    static List<ObjectReference> readSomeFactReferencesOfType(ObjectReference sessionInstance, String simpleTypeName,
-            int limit) {
-        return keysUpTo(factsMapsOfType(sessionInstance, simpleTypeName), limit);
+    static Gathered readSomeFactReferencesOfType(ObjectReference sessionInstance, String simpleTypeName, int limit) {
+        List<ObjectReference> selected = factsMapsOfType(sessionInstance, simpleTypeName);
+        int live = 0;
+        for (ObjectReference factsMap : selected) {
+            live += identityHashMapSize(factsMap);
+        }
+        return new Gathered(keysUpTo(selected, limit), live);
     }
 
     /**

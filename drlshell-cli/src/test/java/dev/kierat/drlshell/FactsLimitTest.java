@@ -16,6 +16,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import dev.kierat.drlshell.spi.Engine;
 import dev.kierat.drlshell.spi.FactRef;
 import dev.kierat.drlshell.spi.FactSnapshot;
+import dev.kierat.drlshell.spi.LimitedFacts;
 import dev.kierat.drlshell.spi.Primitive;
 import dev.kierat.drlshell.spi.TypeDescriptor;
 
@@ -48,9 +49,9 @@ class FactsLimitTest {
         }
 
         @Override
-        public List<FactSnapshot> facts(@Nullable String typeName, int limit) {
+        public LimitedFacts facts(@Nullable String typeName, int limit) {
             reads.add("facts(" + typeName + ", " + limit + ")");
-            return persons(Math.min(5, limit));
+            return new LimitedFacts(persons(Math.min(5, limit)), 5);
         }
 
         @Override
@@ -82,6 +83,24 @@ class FactsLimitTest {
         assertThat(result).isInstanceOfSatisfying(Outcome.FactsListed.class,
                 listed -> assertThat(listed.rows()).hasSize(2));
         assertThat(engine.reads).containsExactly("facts(null, 2)");
+    }
+
+    @Test
+    void aLimitedListingCarriesHowManyItLeftOut() {
+        Outcome result = attached.execute("/facts --limit 2").orElseThrow();
+
+        assertThat(result).isInstanceOfSatisfying(Outcome.FactsListed.class,
+                listed -> assertThat(listed.notListed()).isEqualTo(3));
+    }
+
+    @Test
+    void aListingUnderItsLimitLeavesNothingOut() {
+        Outcome result = attached.execute("/facts Person --limit 20").orElseThrow();
+
+        assertThat(result).isInstanceOfSatisfying(Outcome.FactsListed.class, listed -> {
+            assertThat(listed.rows()).hasSize(5);
+            assertThat(listed.notListed()).isZero();
+        });
     }
 
     @ParameterizedTest
@@ -116,8 +135,8 @@ class FactsLimitTest {
     void aLimitIsRefusedWhereItCouldNotBoundTheRead(String line) {
         Outcome result = attached.execute(line).orElseThrow();
 
-        assertThat(result).isInstanceOfSatisfying(Outcome.NoOp.class,
-                refused -> assertThat(refused.explanation()).contains("--limit"));
+        assertThat(result).isInstanceOfSatisfying(Outcome.NoOp.class, refused -> assertThat(refused.explanation())
+                .startsWith("--limit applies to a listing of every fact or of one type"));
         assertThat(engine.reads).isEmpty();
     }
 
@@ -132,8 +151,10 @@ class FactsLimitTest {
 
             Outcome result = local.execute("/facts Order --limit 20").orElseThrow();
 
-            assertThat(result).isInstanceOfSatisfying(Outcome.FactsListed.class,
-                    listed -> assertThat(listed.rows()).hasSize(20));
+            assertThat(result).isInstanceOfSatisfying(Outcome.FactsListed.class, listed -> {
+                assertThat(listed.rows()).hasSize(20);
+                assertThat(listed.notListed()).isEqualTo(5);
+            });
         } finally {
             local.close();
         }

@@ -602,6 +602,28 @@ class TextRendererTest {
 
             assertThat(TextRenderer.render(listed, PLAIN).orElseThrow()).endsWith("3 fact(s)");
         }
+
+        @Test
+        @DisplayName("a listing a limit cut short says how many it left out, and never that it took the first ones")
+        void aLimitedListingSaysHowManyItLeftOut() {
+            Outcome.FactsListed listed = new Outcome.FactsListed(List.of(
+                    new Outcome.FactRow(4, "Order", List.of()),
+                    new Outcome.FactRow(9, "Order", List.of())), null, 498);
+
+            assertThat(TextRenderer.render(listed, PLAIN).orElseThrow())
+                    .endsWith("2 of 500 fact(s) listed, in no particular order; 498 not listed");
+        }
+
+        @Test
+        @DisplayName("a limited listing that left nothing out renders as any other listing")
+        void aLimitedListingThatLeftNothingOutSaysNothingAboutIt() {
+            Outcome.FactsListed listed = new Outcome.FactsListed(List.of(
+                    new Outcome.FactRow(1, "Order", List.of())), null, 0);
+
+            String rendered = TextRenderer.render(listed, PLAIN).orElseThrow();
+            assertThat(rendered).endsWith("1 fact(s)");
+            assertThat(rendered).doesNotContain("not listed");
+        }
     }
 
     @Nested

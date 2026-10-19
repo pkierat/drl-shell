@@ -17,6 +17,7 @@ import dev.kierat.drlshell.spi.AwaitResult;
 import dev.kierat.drlshell.spi.Engine;
 import dev.kierat.drlshell.spi.FactRef;
 import dev.kierat.drlshell.spi.FactSnapshot;
+import dev.kierat.drlshell.spi.LimitedFacts;
 import dev.kierat.drlshell.spi.OperationBoundary;
 import dev.kierat.drlshell.spi.Primitive;
 
@@ -174,7 +175,7 @@ final class FactsCommand implements ShellCommand {
         // One fact is enough to know the type is live, and asking for one is never refused for
         // the size of the listing that follows.
         boolean declared = engine.types().stream().anyMatch(type -> type.name().equals(trimmed));
-        if (!declared && engine.facts(trimmed, 1).isEmpty()) {
+        if (!declared && engine.facts(trimmed, 1).facts().isEmpty()) {
             return new Outcome.NoOp("unknown type '" + trimmed + "'");
         }
         return listAll(trimmed, limit);
@@ -233,9 +234,12 @@ final class FactsCommand implements ShellCommand {
     }
 
     private Outcome listAll(@Nullable String typeFilter, @Nullable Integer limit) {
-        List<FactSnapshot> facts = limit == null ? engine.facts(typeFilter) : engine.facts(typeFilter, limit);
-        List<Outcome.FactRow> rows = facts.stream().map(FactsCommand::toFactRow).toList();
-        return new Outcome.FactsListed(rows);
+        if (limit == null) {
+            return new Outcome.FactsListed(engine.facts(typeFilter).stream().map(FactsCommand::toFactRow).toList());
+        }
+        LimitedFacts limited = engine.facts(typeFilter, limit);
+        return new Outcome.FactsListed(limited.facts().stream().map(FactsCommand::toFactRow).toList(), null,
+                limited.notListed());
     }
 
     private Outcome inspect(String token) {

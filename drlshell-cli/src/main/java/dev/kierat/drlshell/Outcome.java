@@ -354,16 +354,22 @@ public sealed interface Outcome {
      * {@code /facts}, with no argument or filtered to a bare type name: every live fact this
      * command found, in {@code FactHandleRegistry}'s own assignment order. An empty {@code
      * rows} is what "no facts" renders from - the emptiness is carried here as data, not as a
-     * separate outcome case.
+     * separate outcome case. {@code notListed} is how many live facts a {@code --limit} left out,
+     * zero for every listing that left nothing out.
      */
-    record FactsListed(List<FactRow> rows, @Nullable String reducedNote) implements Outcome {
+    record FactsListed(List<FactRow> rows, @Nullable String reducedNote, int notListed) implements Outcome {
         public FactsListed {
             rows = List.copyOf(rows);
         }
 
         /** The ordinary, full-semantics form every caller but the reduced pattern path uses. */
         public FactsListed(List<FactRow> rows) {
-            this(rows, null);
+            this(rows, null, 0);
+        }
+
+        /** A listing that left nothing out. */
+        public FactsListed(List<FactRow> rows, @Nullable String reducedNote) {
+            this(rows, reducedNote, 0);
         }
     }
 

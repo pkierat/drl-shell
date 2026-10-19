@@ -14,6 +14,7 @@ import dev.kierat.drlshell.spi.Engine;
 import dev.kierat.drlshell.spi.FactRef;
 import dev.kierat.drlshell.spi.FactSnapshot;
 import dev.kierat.drlshell.spi.IncompatibleEngineException;
+import dev.kierat.drlshell.spi.LimitedFacts;
 import dev.kierat.drlshell.spi.OperationBoundary;
 import dev.kierat.drlshell.spi.Primitive;
 import dev.kierat.drlshell.spi.TypeDescriptor;
@@ -114,12 +115,12 @@ class GuardedEngineTest {
             }
 
             @Override
-            public List<FactSnapshot> facts(String typeName, int limit) {
-                return List.of(limited);
+            public LimitedFacts facts(String typeName, int limit) {
+                return new LimitedFacts(List.of(limited), 1);
             }
         };
         Engine guarded = new GuardedEngine(delegate);
 
-        assertThat(guarded.facts("Person", 3)).containsExactly(limited);
+        assertThat(guarded.facts("Person", 3).facts()).containsExactly(limited);
     }
 }

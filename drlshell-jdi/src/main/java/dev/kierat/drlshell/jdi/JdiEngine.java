@@ -29,6 +29,7 @@ import dev.kierat.drlshell.spi.FactSnapshot;
 import dev.kierat.drlshell.spi.FieldDescriptor;
 import dev.kierat.drlshell.spi.FireReport;
 import dev.kierat.drlshell.spi.GlobalDescriptor;
+import dev.kierat.drlshell.spi.LimitedFacts;
 import dev.kierat.drlshell.spi.OperationBoundary;
 import dev.kierat.drlshell.spi.PendingActivation;
 import dev.kierat.drlshell.spi.Primitive;
@@ -157,22 +158,29 @@ public final class JdiEngine implements Engine {
      * of the session: the budget bounds how many facts a listing reads, and this reads fewer.
      */
     @Override
-    public List<FactSnapshot> facts(@Nullable String typeName, int limit) {
+    public LimitedFacts facts(@Nullable String typeName, int limit) {
         try {
-            return attachment.park(effectiveBound(JdiAttachment.FALLBACK_PARK_TIMEOUT), thread -> listing(
-                    typeName == null
-                            ? WorkingMemoryReader.readSomeFactReferences(attachment.sessionInstance(), thread, limit)
-                            : WorkingMemoryReader.readSomeFactReferencesOfType(attachment.sessionInstance(),
-                                    typeName, limit),
-                    typeName, JdiEngine::typeNameOf, fact -> toSnapshot(fact, thread)));
+            return attachment.park(effectiveBound(JdiAttachment.FALLBACK_PARK_TIMEOUT), thread -> {
+                WorkingMemoryReader.Gathered gathered = typeName == null
+                        ? WorkingMemoryReader.readSomeFactReferences(attachment.sessionInstance(), thread, limit)
+                        : WorkingMemoryReader.readSomeFactReferencesOfType(attachment.sessionInstance(), typeName,
+                                limit);
+                return limited(gathered, typeName, fact -> toSnapshot(fact, thread));
+            });
         } catch (EngineIdleException e) {
             return attachment.frozenAtQuiescence(effectiveBound(JdiAttachment.DEFAULT_FROZEN_QUIESCENCE_TIMEOUT),
-                    () -> listing(typeName == null
+                    () -> limited(typeName == null
                             ? WorkingMemoryReader.readSomeFactReferencesFrozen(attachment.sessionInstance(), limit)
                             : WorkingMemoryReader.readSomeFactReferencesOfType(attachment.sessionInstance(),
                                     typeName, limit),
-                            typeName, JdiEngine::typeNameOf, this::toSnapshotFrozen));
+                            typeName, this::toSnapshotFrozen));
         }
+    }
+
+    private static LimitedFacts limited(WorkingMemoryReader.Gathered gathered, @Nullable String typeName,
+            Function<ObjectReference, FactSnapshot> snapshot) {
+        return new LimitedFacts(listing(gathered.references(), typeName, JdiEngine::typeNameOf, snapshot),
+                gathered.live());
     }
 
     @Override

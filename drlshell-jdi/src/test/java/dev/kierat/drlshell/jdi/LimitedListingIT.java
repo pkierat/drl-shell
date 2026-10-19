@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Timeout;
 import dev.kierat.drlshell.jdi.fixture.FixtureServiceHandle;
 import dev.kierat.drlshell.spi.Engine;
 import dev.kierat.drlshell.spi.FactSnapshot;
+import dev.kierat.drlshell.spi.LimitedFacts;
 import dev.kierat.drlshell.spi.Primitive;
 
 /**
@@ -61,7 +62,9 @@ class LimitedListingIT {
                 Engine engine = new JdiEngine(attachment, EnumSet.allOf(Primitive.class), Capability.Mode.READ_ONLY);
                 Thread.sleep(ACTIVE_FOR_MILLIS + 1500);
 
-                List<FactSnapshot> listed = engine.facts(typeName, LIMIT);
+                LimitedFacts limited = engine.facts(typeName, LIMIT);
+                List<FactSnapshot> listed = limited.facts();
+                assertThat(limited.notListed()).as("left out, counted by the same read").isEqualTo(PERSONS - LIMIT);
 
                 assertThat(listed).hasSize(LIMIT);
                 assertThat(listed).extracting(FactSnapshot::typeName).containsOnly("Person");

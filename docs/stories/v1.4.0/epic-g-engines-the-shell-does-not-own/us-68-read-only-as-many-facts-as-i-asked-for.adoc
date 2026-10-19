@@ -108,8 +108,8 @@ it appears in `syntax()`; it has no enumerable values, so `US-64`'s table gains 
 
 === What shipped first: the limit bounds the read, 2026-10-19
 
-The option, its refusals, and a read that stops at the limit. *Not yet:* saying what was left out
-(the second and third scenarios), which is the next task.
+The option, its refusals, and a read that stops at the limit. Saying what was left out shipped
+separately, below.
 
 *The SPI gained one method,* `Engine.facts(typeName, limit)`. Its default reads every fact and
 keeps `limit` of them, which is right only where a read costs nothing per fact - `LocalEngine`
@@ -144,4 +144,28 @@ so the check is never refused for the size of the listing that follows it.
 *Completion:* `--limit` is offered by option-name completion because `syntax()` names it, as the
 spelling section predicted; `CommandOptionsTest`'s table, which pins every command's options
 against its own syntax, failed until `/facts`'s row named it. It has no enumerable values.
+
+=== Saying what was left out, 2026-10-19
+
+A limited listing that left facts out ends with
+
+----
+2 of 500 fact(s) listed, in no particular order; 498 not listed
+----
+
+and one that left nothing out ends with the ordinary `3 fact(s)`, with no mention of a limit
+(`TextRendererTest`). "In no particular order" is the wording this story's own first section asks
+for: it names the limitation instead of letting "20 of 500" read as the first twenty.
+
+*The count comes from the read that produced the listing,* never from a second one. The SPI's
+`facts(typeName, limit)` returns `LimitedFacts` - the facts and how many live facts the listing
+could have held - so on a service that is changing the two agree, and an attached listing pays
+for one park, not two. The JDI transport reads the count where it is already in hand: the
+array's length at a park, the object store's own `size` frozen, and the selected stores'
+`IdentityHashMap.size` when narrowed. None is a new Drools name. `LimitedListingIT` asserts 1990
+left out of 2010 on all four paths, seen red first while the transport reported the listed count
+as the live one. The local default counts the list it read in full.
+
+*Machine-readable output carries it in `message`,* like the rest of a fact listing; `FactsListed`
+has no structured fields in `--format json`, and this adds none.
 
