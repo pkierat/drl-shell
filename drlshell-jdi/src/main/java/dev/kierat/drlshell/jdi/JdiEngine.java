@@ -241,8 +241,13 @@ public final class JdiEngine implements Engine {
     // -------------------------------------------------------------------- facts
 
     private List<FactSnapshot> readFacts(ThreadReference thread, @Nullable String typeName) {
-        List<ObjectReference> facts = WorkingMemoryReader.readAllFactReferences(attachment.sessionInstance(),
-                attachment.sessionType(), thread, WorkingMemoryReader.DEFAULT_MAX_FACTS_PER_READ);
+        // A narrowed listing walks the object store even at a park: getObjects() answers every fact,
+        // so it can neither skip another type's facts nor bound the listing by the type's own count.
+        List<ObjectReference> facts = typeName == null
+                ? WorkingMemoryReader.readAllFactReferences(attachment.sessionInstance(), attachment.sessionType(),
+                        thread, WorkingMemoryReader.DEFAULT_MAX_FACTS_PER_READ)
+                : WorkingMemoryReader.readFactReferencesOfType(attachment.sessionInstance(), typeName,
+                        WorkingMemoryReader.DEFAULT_MAX_FACTS_PER_READ);
         return listing(facts, typeName, JdiEngine::typeNameOf, fact -> toSnapshot(fact, thread));
     }
 
@@ -290,8 +295,11 @@ public final class JdiEngine implements Engine {
     // -------------------------------------------------------------------- facts (frozen, T-7)
 
     private List<FactSnapshot> readFactsFrozen(@Nullable String typeName) {
-        List<ObjectReference> facts = WorkingMemoryReader.readAllFactReferencesFrozen(attachment.sessionInstance(),
-                WorkingMemoryReader.DEFAULT_MAX_FACTS_PER_READ);
+        List<ObjectReference> facts = typeName == null
+                ? WorkingMemoryReader.readAllFactReferencesFrozen(attachment.sessionInstance(),
+                        WorkingMemoryReader.DEFAULT_MAX_FACTS_PER_READ)
+                : WorkingMemoryReader.readFactReferencesOfType(attachment.sessionInstance(), typeName,
+                        WorkingMemoryReader.DEFAULT_MAX_FACTS_PER_READ);
         return listing(facts, typeName, JdiEngine::typeNameOf, this::toSnapshotFrozen);
     }
 
@@ -762,7 +770,7 @@ public final class JdiEngine implements Engine {
         return ((BooleanValue) value).value();
     }
 
-    private static String simpleNameOf(String fullyQualifiedName) {
+    static String simpleNameOf(String fullyQualifiedName) {
         int dot = fullyQualifiedName.lastIndexOf('.');
         return dot < 0 ? fullyQualifiedName : fullyQualifiedName.substring(dot + 1);
     }

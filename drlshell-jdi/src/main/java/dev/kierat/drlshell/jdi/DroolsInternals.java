@@ -172,6 +172,13 @@ public final class DroolsInternals {
     /** {@code FactHandleMap}'s own field - an {@code IdentityHashMap} keyed by the fact itself. */
     public static final String FACTS_FIELD = "facts";
 
+    /**
+     * The {@code Class} each concrete class store holds, declared private on {@code
+     * AbstractClassStore}. Read to skip a store whose type a listing did not name, before a single
+     * fact is read out of it.
+     */
+    public static final String STORED_CLASS_FIELD = "storedClass";
+
     /** {@code ClassAwareObjectStore}'s own fact count - one round trip, no walk. */
     public static final String OBJECT_STORE_SIZE_FIELD = "size";
 

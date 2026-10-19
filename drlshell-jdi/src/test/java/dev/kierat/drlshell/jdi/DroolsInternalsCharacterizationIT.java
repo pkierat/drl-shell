@@ -192,6 +192,11 @@ class DroolsInternalsCharacterizationIT {
                 DroolsInternals.CONCRETE_STORES_FIELD).isNotNull();
 
         ObjectReference firstConcreteStore = firstConcreteStore(concreteStores);
+        Field storedClassField = requireField(firstConcreteStore.referenceType(), DroolsInternals.STORED_CLASS_FIELD,
+                "java.lang.Class");
+        assertThat(firstConcreteStore.getValue(storedClassField)).as("%s.%s", firstConcreteStore.referenceType().name(),
+                DroolsInternals.STORED_CLASS_FIELD).isInstanceOf(com.sun.jdi.ClassObjectReference.class);
+
         ObjectReference identityMap = fieldOfType(firstConcreteStore, firstConcreteStore.referenceType(),
                 DroolsInternals.IDENTITY_MAP_FIELD, null);
         Field factsField = requireField(identityMap.referenceType(), DroolsInternals.FACTS_FIELD, "java.util.Map");

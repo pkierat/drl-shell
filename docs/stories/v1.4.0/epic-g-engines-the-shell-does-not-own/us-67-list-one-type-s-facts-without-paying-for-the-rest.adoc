@@ -231,6 +231,56 @@ the order in which facts first receive one can differ.
 *Still open after this:* every refusal scenario above. The budget is still compared against the
 whole session, which is the store walk's job.
 
+=== A narrowed listing reads only its own type's stores, shipped 2026-10-19
+
+The second half, and the one the refusal scenarios needed. A listing that names a type now walks
+the object store's concrete class stores on *both* read paths, opens only those whose
+`storedClass` has that simple name, and compares the budget against those stores' own
+`IdentityHashMap.size`. An unnarrowed listing is untouched: `getObjects()` at a park, the
+whole-store walk when frozen, and the same refusal wording, byte for byte.
+
+*The parked path changed route, deliberately.* `getObjects()` answers every fact, so it can neither
+skip another type's facts nor bound a listing by the type's own count; the measurement above
+settled that the structural walk is safe and agrees with it at a park. Using it for a narrowed
+listing on both paths is what keeps a refusal from depending on whether the service was busy.
+
+*Equality-mode sessions are covered, read off the jar rather than assumed.* The walk reads each
+store's `identityMap.facts` as an `IdentityHashMap`. In drools-core 10.2.0
+`ConcreteIdentityClassStore` builds `identityMap` as `new FactHandleMap(true)`, which is an
+`IdentityHashMap`, and `ConcreteEqualityClassStore` extends it, adds a separate `equalityMap` and
+calls the identity store's own `addHandle` first - so `identityMap` holds every asserted fact in
+either mode. Not run against an equality-mode session; that is reasoning from bytecode.
+
+*One new Drools name,* `storedClass`, in `DroolsInternals` and pinned by
+`DroolsInternalsCharacterizationIT` (declared `java.lang.Class`, holding a
+`ClassObjectReference`); seen failing first under a deliberately wrong name. `IdentityHashMap.size`
+is a JDK name and stays local to the reader, as `table` already does.
+
+*What the scenarios now do, against a fixture over the budget* (`NarrowedListingBudgetIT`, 2010
+`Person` facts against a budget of 2000):
+
+[cols="2,1,1",options="header"]
+|===
+| Listing | Before | Now
+
+| `String` (one live, at a park) | refused, "listing 2011 facts" | answers with it
+| `Order` (none live), at a park and frozen | refused | answers empty
+| `Person` (2010 live) | refused, "listing 2011 facts" | refused, "listing 2010 Person facts"
+| everything | refused, "listing 2011 facts" | unchanged
+|===
+
+All seen red first against the previous code, the narrowed wording separately from the others.
+The second scenario is proved at a park only: a frozen fixture has gone silent and offers no park
+to insert a second type through, so the frozen path is shown narrowing by the empty answer and the
+narrowed refusal, through the same walk.
+
+*The saving the walk adds is the reference gather.* `NarrowedListingCostIT` now measures a listing
+of a type with nothing live at 27.92 ms against 27.84 ms for an empty park; with `T-1` alone it
+was 28-30 ms. The floor the spike predicted, and as it predicted, marginal next to the refusals.
+
+*Not yet under acceptance:* the scenarios are proved against `JdiEngine` and the fixture, not
+through the shell. The milestone's own acceptance suite task covers that.
+
 === The route not taken
 
 *Invoking `ClassAwareObjectStore.getStoreForClass(Class)`* was the other way to narrow the parked

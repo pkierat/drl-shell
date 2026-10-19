@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 
 import com.sun.jdi.ArrayReference;
+import com.sun.jdi.ClassObjectReference;
 import com.sun.jdi.Field;
 import com.sun.jdi.IntegerValue;
 import com.sun.jdi.ObjectReference;
@@ -59,9 +60,7 @@ final class WorkingMemoryReader {
 
         int length = array.length();
         if (length > maxFacts) {
-            throw new EngineRefusedException("listing " + length + " facts exceeds this machinery's own "
-                    + "per-park budget of " + maxFacts + " round trips - refused rather than holding the "
-                    + "service thread for it");
+            throw overBudget(length + " facts", maxFacts);
         }
 
         List<Value> elements = array.getValues();
@@ -129,34 +128,88 @@ final class WorkingMemoryReader {
      * null} key - {@code IdentityHashMap} forbids one).
      */
     static List<ObjectReference> readAllFactReferencesFrozen(ObjectReference sessionInstance, int maxFacts) {
-        ObjectReference entryPointsManager =
-                asObject(structField(sessionInstance, DroolsInternals.ENTRY_POINTS_MANAGER_FIELD));
-        ObjectReference defaultEntryPoint =
-                asObject(structField(entryPointsManager, DroolsInternals.DEFAULT_ENTRY_POINT_FIELD));
-        ObjectReference objectStore = asObject(structField(defaultEntryPoint, DroolsInternals.OBJECT_STORE_FIELD));
+        ObjectReference objectStore = objectStoreOf(sessionInstance);
 
         Field sizeField = requiredField(objectStore.referenceType(), DroolsInternals.OBJECT_STORE_SIZE_FIELD);
         int size = ((IntegerValue) objectStore.getValue(sizeField)).value();
         if (size > maxFacts) {
-            throw new EngineRefusedException("listing " + size + " facts exceeds this machinery's own "
-                    + "per-park budget of " + maxFacts + " round trips - refused rather than holding the "
-                    + "service thread for it");
+            throw overBudget(size + " facts", maxFacts);
         }
 
-        ObjectReference concreteStores = asObject(structField(objectStore, DroolsInternals.CONCRETE_STORES_FIELD));
         List<ObjectReference> facts = new ArrayList<>();
-        for (Value storeValue : copyOnWriteArrayListElements(concreteStores)) {
-            if (storeValue == null) {
-                // A CopyOnWriteArrayList.array slot can be null between a remove and its own
-                // compaction - the measured Trap idle-reads.adoc names.
-                continue;
+        for (ObjectReference store : concreteStoresOf(objectStore)) {
+            facts.addAll(identityHashMapKeys(factsMapOf(store)));
+        }
+        return facts;
+    }
+
+    /**
+     * Every live fact whose class has the simple name {@code simpleTypeName}, gathered by field walk
+     * alone as {@link #readAllFactReferencesFrozen} gathers every fact, so it works at a park and on
+     * a frozen target alike. A concrete class store whose {@code storedClass} has another simple name
+     * is skipped before anything is read out of it, and the budget is compared against the selected
+     * stores' own sizes: facts of other types neither cost a read nor count against the bound, and a
+     * refusal names the count of the type that was asked for.
+     *
+     * <p>Each store's {@code identityMap} holds every fact asserted into it whether the session uses
+     * identity or equality: drools-core 10.2.0 builds it as an {@code IdentityHashMap} in both, and
+     * an equality store keeps its own map beside it, read off the jar's bytecode.
+     */
+    static List<ObjectReference> readFactReferencesOfType(ObjectReference sessionInstance, String simpleTypeName,
+            int maxFacts) {
+        List<ObjectReference> selected = new ArrayList<>();
+        for (ObjectReference store : concreteStoresOf(objectStoreOf(sessionInstance))) {
+            Value storedClass = structField(store, DroolsInternals.STORED_CLASS_FIELD);
+            if (storedClass instanceof ClassObjectReference type
+                    && simpleTypeName.equals(JdiEngine.simpleNameOf(type.reflectedType().name()))) {
+                selected.add(factsMapOf(store));
             }
-            ObjectReference store = (ObjectReference) storeValue;
-            ObjectReference identityMap = asObject(structField(store, DroolsInternals.IDENTITY_MAP_FIELD));
-            ObjectReference factsMap = asObject(structField(identityMap, DroolsInternals.FACTS_FIELD));
+        }
+
+        int size = 0;
+        for (ObjectReference factsMap : selected) {
+            size += identityHashMapSize(factsMap);
+        }
+        if (size > maxFacts) {
+            throw overBudget(size + " " + simpleTypeName + " facts", maxFacts);
+        }
+
+        List<ObjectReference> facts = new ArrayList<>(size);
+        for (ObjectReference factsMap : selected) {
             facts.addAll(identityHashMapKeys(factsMap));
         }
         return facts;
+    }
+
+    private static EngineRefusedException overBudget(String listing, int maxFacts) {
+        return new EngineRefusedException("listing " + listing + " exceeds this machinery's own per-park budget of "
+                + maxFacts + " round trips - refused rather than holding the service thread for it");
+    }
+
+    private static ObjectReference objectStoreOf(ObjectReference sessionInstance) {
+        ObjectReference entryPointsManager =
+                asObject(structField(sessionInstance, DroolsInternals.ENTRY_POINTS_MANAGER_FIELD));
+        ObjectReference defaultEntryPoint =
+                asObject(structField(entryPointsManager, DroolsInternals.DEFAULT_ENTRY_POINT_FIELD));
+        return asObject(structField(defaultEntryPoint, DroolsInternals.OBJECT_STORE_FIELD));
+    }
+
+    private static List<ObjectReference> concreteStoresOf(ObjectReference objectStore) {
+        ObjectReference concreteStores = asObject(structField(objectStore, DroolsInternals.CONCRETE_STORES_FIELD));
+        List<ObjectReference> stores = new ArrayList<>();
+        for (Value storeValue : copyOnWriteArrayListElements(concreteStores)) {
+            // A CopyOnWriteArrayList.array slot can be null between a remove and its own
+            // compaction - the measured Trap idle-reads.adoc names.
+            if (storeValue != null) {
+                stores.add((ObjectReference) storeValue);
+            }
+        }
+        return stores;
+    }
+
+    private static ObjectReference factsMapOf(ObjectReference store) {
+        ObjectReference identityMap = asObject(structField(store, DroolsInternals.IDENTITY_MAP_FIELD));
+        return asObject(structField(identityMap, DroolsInternals.FACTS_FIELD));
     }
 
     private static Value structField(ObjectReference owner, String fieldName) {
@@ -191,6 +244,12 @@ final class WorkingMemoryReader {
         Field arrayField = requiredField(copyOnWriteArrayList.referenceType(), "array");
         ArrayReference array = (ArrayReference) copyOnWriteArrayList.getValue(arrayField);
         return array.getValues();
+    }
+
+    /** {@code IdentityHashMap}'s own {@code size} - a JDK name, never a {@link DroolsInternals} one. */
+    private static int identityHashMapSize(ObjectReference identityHashMap) {
+        Field sizeField = requiredField(identityHashMap.referenceType(), "size");
+        return ((IntegerValue) identityHashMap.getValue(sizeField)).value();
     }
 
     /** {@code IdentityHashMap}'s own {@code table} - a JDK name, never a {@link DroolsInternals} one. */
