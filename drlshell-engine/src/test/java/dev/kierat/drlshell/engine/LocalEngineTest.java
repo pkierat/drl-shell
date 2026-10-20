@@ -14,14 +14,14 @@ import dev.kierat.drlshell.spi.Engine;
 import dev.kierat.drlshell.spi.FactSnapshot;
 
 /**
- * Drives {@link LocalEngine} directly - nothing above it calls it yet (T-4 of the M16 plan) - for
+ * Drives {@link LocalEngine} directly, for
  * one read, one write and one build, asserting the same values {@code ShellTest} already asserts
  * for the identical DRL and insert text through {@code Shell} itself
  * ({@code ShellTest.Rules.submittingARuleReturnsDefinedNamingIt} and
  * {@code ShellTest.Insert.namedFieldInsertReturnsIncrementingHandles}).
  *
  * <p>Builds its own {@code FactCodec}/{@code FactHandleRegistry}/{@code RuleBaseInspector} the
- * same way {@code Shell} does, per T-8's own correction to this class's constructor - this test
+ * same way {@code Shell} does - this test
  * has no {@code Shell} to share them with, so it mirrors {@code Shell}'s own construction instead.
  */
 class LocalEngineTest {

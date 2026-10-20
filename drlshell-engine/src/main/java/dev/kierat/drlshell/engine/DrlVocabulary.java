@@ -3,7 +3,7 @@ package dev.kierat.drlshell.engine;
 import java.util.List;
 
 /**
- * The DRL words Tab completion offers inside a definition ({@code US-37}).
+ * The DRL words Tab completion offers inside a definition.
  *
  * <p>Typed here, because the parser Drools 10 runs cannot list them: it is the classic DRL6
  * parser ({@code DrlParser.ANTLR4_PARSER_ENABLED} is {@code false}), whose

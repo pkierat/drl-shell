@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 /**
- * {@link ValueText}'s own scanners, split out of {@code FactCodecTest} (T-6 of the M16 plan) when
+ * {@link ValueText}'s own scanners, split out of {@code FactCodecTest} when
  * the class they test moved with them - both halves unchanged in what they assert.
  */
 class ValueTextTest {

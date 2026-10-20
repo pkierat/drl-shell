@@ -10,8 +10,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Proves the two claims {@link Engine}'s own class Javadoc makes: a class implementing nothing
- * but the interface compiles, answers "unsupported" for everything, and throws nothing (T-3 of
- * the M16 plan); and a connector can be written by overriding only the primitives it actually
+ * but the interface compiles, answers "unsupported" for everything, and throws nothing; and a
+ * connector can be written by overriding only the primitives it actually
  * offers, leaving every other one declining on its own.
  */
 class EngineDefaultsTest {

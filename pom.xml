@@ -14,7 +14,7 @@
   <description>
     An interactive, stateful REPL for the Drools rule engine, in the spirit of jshell for Java.
     See docs/stories/index.adoc for the behaviour this project implements, and
-    docs/solution-design.adoc (D-25) for the module layout below.
+    docs/solution-design.adoc for the module layout below.
   </description>
 
   <licenses>
@@ -79,7 +79,7 @@
   <!--
     Versions every module resolves from, so a child's own <dependencies> never repeats one.
     Module-specific artifacts (the two Drools engine profiles, JLine, picocli, Cucumber) are
-    NOT here - each lives in the one module that actually uses it, per D-25's module table.
+    NOT here - each lives in the one module that actually uses it, per the design's module table.
   -->
   <dependencyManagement>
     <dependencies>
@@ -201,7 +201,7 @@
         to the topmost directory - rather than the project's own relative
         `config/checkstyle/checkstyle.xml`, which resolved per-module before the split and would
         now silently find nothing in any module but the one this file used to live in alone
-        (D-25's own decision).
+        (the module layout's own decision).
       -->
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>

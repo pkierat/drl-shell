@@ -3,7 +3,7 @@ package dev.kierat.drlshell.spi;
 /**
  * The capability vocabulary: one value per {@link Engine} primitive, so "what can this attachment
  * do" is a question about data ({@link Engine#supports(Primitive)}), never about calling an
- * operation to find out. {@code US-43}'s {@code /help} is built on exactly this - it marks every
+ * operation to find out. {@code /help}'s availability marking is built on exactly this - it marks every
  * command's availability from a {@code supports} call alone, never from invoking the primitive
  * behind it.
  *

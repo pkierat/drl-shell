@@ -1303,7 +1303,7 @@ class RuleBaseTest {
     }
 
     @Nested
-    @DisplayName("rebuiltOn - the generation replacement /classpath remove needs (US-52)")
+    @DisplayName("rebuiltOn - the generation replacement /classpath remove needs")
     class RebuiltOn {
 
         @Test

@@ -18,15 +18,16 @@
   <description>
     The REPL: Shell, the commands, the renderers, the drivers, Outcome, InputClassifier, and the
     definitions bookkeeping (SnippetStore, Snippet*, DrlWriter, DiagnosticMapper) about what the
-    author typed. The acceptance suite lives here too, local pass only, until US-44 exists.
+    author typed. The acceptance suite lives here too, against local sessions and a scripted engine;
+    the suites only a real transport can satisfy live in drlshell-jdi.
 
     Depends on drlshell-engine at compile time, which the epic document's own layout
-    describes as avoidable - see this module's docs/solution-design.adoc entry (D-25) for why
+    describes as avoidable - see the module layout in docs/solution-design.adoc for why
     that is not true yet for every command: TypesCommand, RulesCommand, ClasspathCommand,
     DropCommand, QueryCommand, EvalCommand, PatternAddress and Shell's own RuleBase ownership
     all act on real submitted content, which only ever exists in RuleBase today - moving that
-    would mean moving Shell's entire snippet-submission pipeline behind the SPI, which the M16
-    plan itself named out of scope ("Not a rewrite of the engine").
+    would mean moving Shell's entire snippet-submission pipeline behind the SPI, which the SPI
+    extraction named out of scope ("Not a rewrite of the engine").
   </description>
 
   <dependencies>

@@ -17,12 +17,12 @@
   <name>DRLShell JDI Machinery</name>
   <description>
     The transport machinery a JDI-based connector is assembled from - attach, park, invoke, read,
-    and the mapping of all of it onto drlshell-spi's own primitives (docs/tasks/M20/jdi-machinery.adoc).
-    Depends on drlshell-spi and the JDK's own com.sun.jdi - never on drlshell-engine,
-    drlshell-cli, kie-api or drools-core, since every Drools type it touches lives in another
-    process and is reached as a JDI mirror looked up by name (d-strings). Drools is a test-scope
-    dependency only, for the fixture service the tests attach to (d-real). No connector ships from
-    this module or from this repository (Q-14); drlshell-dist does not depend on it (d-nodist).
+    and the mapping of all of it onto drlshell-spi's own primitives, plus one generic connector
+    built on them, discovered from this jar. Depends on drlshell-spi and the JDK's own com.sun.jdi -
+    never on drlshell-engine, drlshell-cli, kie-api or drools-core, since every Drools type it
+    touches lives in another process and is reached as a JDI mirror looked up by name. Drools is a
+    test-scope dependency only, for the fixture service the tests attach to. drlshell-dist does not
+    include this module: an author names its jar on --connector-path.
   </description>
 
   <dependencies>
@@ -32,9 +32,10 @@
     </dependency>
 
     <!--
-      The fixture service (T-1) and its characterization/IT tests hold a real KieSession -
-      d-real: every test here drives a real JVM over a real socket, not a mock of one. Test scope
-      only; d-strings is what keeps src/main/java free of these, enforced by ImportGuardTest.
+      The fixture service and its characterization/IT tests hold a real KieSession: every test
+      here drives a real JVM over a real socket, not a mock of one. Test scope only; holding every
+      Drools name as a string is what keeps src/main/java free of these, enforced by
+      ImportGuardTest.
     -->
     <dependency>
       <groupId>org.drools</groupId>
@@ -78,7 +79,7 @@
   <build>
     <plugins>
       <!--
-        A stable JPMS name (d-nodist): this jar's consumers are outside this project, exactly
+        A stable JPMS name: this jar's consumers are outside the shaded shell, exactly
         drlshell-spi's own reason for carrying one.
       -->
       <plugin>

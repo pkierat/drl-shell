@@ -33,7 +33,7 @@
     <!--
       Pinned rather than left as the artifactId-derived default (drlshell-dist): without
       this, `java -jar target/drlshell.jar` silently stops working, and the README and
-      CLAUDE.md stop being true (D-25 in docs/solution-design.adoc).
+      CLAUDE.md stop being true (the module layout in docs/solution-design.adoc).
     -->
     <finalName>drlshell</finalName>
 

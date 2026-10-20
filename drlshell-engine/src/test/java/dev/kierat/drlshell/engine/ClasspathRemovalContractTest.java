@@ -16,18 +16,17 @@ import org.kie.api.definition.type.FactType;
 import dev.kierat.drlshell.fixtures.CompiledClasses;
 
 /**
- * The two engine measurements {@code US-52} (`/classpath remove`) rests on, taken before any of
- * its code was written - {@code M1} and {@code M2} of
- * {@code docs/tasks/M15/milestone-nothing-left-undecided.adoc}.
+ * The two engine measurements {@code /classpath remove} rests on, taken before any of its code
+ * was written.
  *
  * <p>Like every test in this package these assert how <em>Drools</em> behaves, not how this
  * project's code behaves, and they are the regression suite for the next engine upgrade. When one
- * fails, the engine has changed and {@code US-52}'s design needs revisiting - do not adjust the
+ * fails, the engine has changed and the design of {@code /classpath remove} needs revisiting - do not adjust the
  * assertion to make it pass.
  *
- * <p>Both answers are load-bearing in opposite directions. {@code M1} says a *narrower*
+ * <p>Both answers are load-bearing in opposite directions. The first says a *narrower*
  * classloader is a thing {@code RuleBase.probeWith} can be asked about at all, which is what lets
- * a removal be refused before anything live is touched. {@code M2} says a rebuild really does
+ * a removal be refused before anything live is touched. The second says a rebuild really does
  * cost the facts - silently - which is what makes the confirmation, rather than a quiet swap,
  * the only honest design.
  */
@@ -45,7 +44,7 @@ class ClasspathRemovalContractTest {
             """;
 
     @Test
-    @DisplayName("M1: probeWith answers Rejected for a classloader that no longer carries a type "
+    @DisplayName("probeWith answers Rejected for a classloader that no longer carries a type "
             + "the session's own resources import - a narrower candidate is a question the probe "
             + "can be asked, not only a wider one")
     void probeWithANarrowerClassloaderRejectsWhatCanNoLongerResolve() {
@@ -90,7 +89,7 @@ class ClasspathRemovalContractTest {
     }
 
     @Test
-    @DisplayName("M2: a fresh rule base regenerates a declared type's class, so a fact carried "
+    @DisplayName("a fresh rule base regenerates a declared type's class, so a fact carried "
             + "over by reference stops matching - and the engine says nothing about it")
     void aFactCarriedIntoAFreshRuleBaseStopsMatchingSilently() throws Exception {
         String declarePerson = """

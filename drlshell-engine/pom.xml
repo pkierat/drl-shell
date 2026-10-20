@@ -21,10 +21,10 @@
     the ad-hoc query/pattern-addressing machinery (QueryRunner), and every engine
     characterization test - they assert Drools itself, so they belong with the Drools
     implementation. Never seen by drlshell-cli's own compile classpath in the layout the
-    epic document describes; see this project's docs/solution-design.adoc (D-25) for the one
+    epic document describes; see the module layout in docs/solution-design.adoc for the one
     named deviation from that (drlshell-cli does compile against this module, for the
     commands whose real content lives entirely in RuleBase - classpath management, ad-hoc
-    query/eval, snippet removal and pattern-based fact addressing - none of which M16's own SPI
+    query/eval, snippet removal and pattern-based fact addressing - none of which the SPI
     extraction moved, since the plan named "not a rewrite of the engine" as out of scope for it).
   </description>
 
@@ -35,7 +35,7 @@
     </dependency>
 
     <!--
-      D-6's own structural-parsing tool: QueryRunner uses it to find each ad-hoc query
+      The structural-parsing tool behind ad-hoc queries: QueryRunner uses it to find each ad-hoc query
       pattern's binding, if any, and its exact source position, for implicit binding. Declared
       explicitly, not left to arrive transitively through drools-engine-classic - both engine
       profiles below must carry it, and only one of the two pulls in drools-compiler, which is
@@ -48,7 +48,7 @@
 
     <!--
       RuleBaseInspector reads a compiled rule's salience and agenda group through RuleImpl,
-      since kie-api's own Rule exposes neither (C-15) - measured identical under both engine
+      since kie-api's own Rule exposes neither - measured identical under both engine
       profiles below, but still an internal class, not kie-api. Declared explicitly for the
       same reason drools-drl-parser is above.
     -->
@@ -120,8 +120,8 @@
       Both profiles live here, on the one module that actually needs a concrete Drools engine
       artifact - not in the parent, where an inherited profile's own <dependencies> would be
       added unconditionally to every reactor module once activated, including
-      drlshell-spi, whose entire reason for existing is carrying none of this (D-25 in
-      docs/solution-design.adoc records this as a deliberate departure from the epic document's
+      drlshell-spi, whose entire reason for existing is carrying none of this (the module layout
+      in docs/solution-design.adoc records this as a deliberate departure from the epic document's
       own "keep the executable-model profile in the parent" phrasing). `-Pexecutable-model` from
       the reactor root still works exactly as before: Maven activates a same-named profile in
       every project that declares it, wherever that is, and drlshell-cli/drlshell-dist

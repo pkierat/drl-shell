@@ -333,8 +333,8 @@ public final class RuleBase implements AutoCloseable {
 
     /**
      * Assembles a resource's own preamble - {@link PreambleBuilder} and {@link ResourceNamer}
-     * exist only because this, the local engine, needs generated resources with generated names
-     * (M16's own {@code T-5}), so nothing above this package names either class directly; a
+     * exist only because this, the local engine, needs generated resources with generated names,
+     * so nothing above this package names either class directly; a
      * caller that needs a preamble asks for one here instead.
      */
     public Preamble buildPreamble(List<String> imports, List<String> globals) {
@@ -372,7 +372,7 @@ public final class RuleBase implements AutoCloseable {
 
     /**
      * Retracts every live fact and answers how many there were - {@code Shell.resetFacts}'s own
-     * primitive ({@code /reset --facts}), pulled down here (M16's own {@code T-9}) so the
+     * primitive ({@code /reset --facts}), pulled down here so the
      * caller never has to name {@code FactHandle} to iterate {@code getFactHandles()} itself.
      * {@code getFactHandles()} is copied into a plain list before any {@code delete} runs -
      * deleting while iterating the session's own live collection is not safe.
@@ -1166,10 +1166,10 @@ public final class RuleBase implements AutoCloseable {
     /**
      * A build failure in the engine's own coordinates - not yet located in the user's text.
      * {@code DiagnosticMapper} still subtracts the preamble's line count to produce a diagnostic
-     * the user can act on, but never inverts {@code path} itself any more (M16's own {@code T-7}):
+     * the user can act on, but never inverts {@code path} itself any more:
      * {@code snippetId} is resolved once, here, at construction, via {@link #snippetIdFor} - the
-     * one place in the codebase that still names {@link ResourceNamer}, now that {@code T-5}
-     * moved it into this package. Every caller above the SPI reads {@code snippetId} directly.
+     * one place in the codebase that still names {@link ResourceNamer}, now that it lives in this
+     * package. Every caller above the SPI reads {@code snippetId} directly.
      *
      * <p>{@code path} is kept alongside it rather than dropped, for the one caller that still
      * needs the literal string: a failure naming a path this shell never wrote (an engine bug,

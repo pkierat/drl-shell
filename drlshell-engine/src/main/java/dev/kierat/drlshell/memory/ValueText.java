@@ -13,7 +13,7 @@ import org.jspecify.annotations.Nullable;
  * and no MVEL: rendering a value to the notation this shell always shows it in, and the
  * structural, quote-aware scanning several commands need to make sense of call-shaped value and
  * pattern text - {@code Type(field = value, …)} - before any of it reaches the compiler or the
- * engine (T-6 of the M16 plan). Every method here is a pure function of the text or value handed
+ * engine. Every method here is a pure function of the text or value handed
  * to it; nothing here resolves a type or reads a fact's fields, which is why this class, unlike
  * {@link FactCodec}, imports no Drools type at all.
  *

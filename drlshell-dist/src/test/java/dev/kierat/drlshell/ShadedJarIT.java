@@ -537,7 +537,7 @@ class ShadedJarIT {
 
     @Test
     @DisplayName("--connector-path discovers a Connector implementation through a child classloader and "
-            + "reports it, without attaching (T-6, M18) - the shaded jar keeps "
+            + "reports it, without attaching - the shaded jar keeps "
             + "its java -jar launch")
     void connectorDiscoversAndReportsWithoutAttaching() throws Exception {
         Path classes = CompiledClasses.intoDirectory(tempDir, "connector-classes", List.of(new CompiledClasses.Unit(
@@ -574,7 +574,7 @@ class ShadedJarIT {
 
     @Test
     @DisplayName("--connector-path is a colon-separated search path: every entry is searched, and "
-            + "every connector found on any of them is reported (US-42, amended 2026-09-14)")
+            + "every connector found on any of them is reported")
     void connectorPathSearchesEveryEntry() throws Exception {
         Path first = fixtureConnectorDirectory("FirstConnector", "first");
         Path second = fixtureConnectorDirectory("SecondConnector", "second");
@@ -607,8 +607,7 @@ class ShadedJarIT {
     }
 
     @Test
-    @DisplayName("--connect attaches at startup and reports what it attached to and in which mode "
-            + "(US-42's first scenario, T-7, M18)")
+    @DisplayName("--connect attaches at startup and reports what it attached to and in which mode")
     void connectAttachesAtStartupAndReportsIt() throws Exception {
         Path classes = CompiledClasses.intoDirectory(tempDir, "startup-connector-classes", List.of(
                 new CompiledClasses.Unit("com.example.StartupConnector", """

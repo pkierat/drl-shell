@@ -57,15 +57,15 @@ import dev.kierat.drlshell.engine.RuleBase;
 public final class FactHandleRegistry {
 
     private final Map<Integer, FactHandle> byId = new LinkedHashMap<>();
-    // T-10, M18 (d-stale): the generation current when each id was minted, kept separately from
+    // The generation current when each id was minted, kept separately from
     // byId because remapAfterEngineReplacement needs the two to diverge - it leaves an orphaned
     // (already-retracted-before-the-swap) id's entry in byId untouched while this map is what
     // lets a later lookup see that its generation no longer matches. Every *removal* path clears
-    // both together (reset, release, releaseAll - the last two corrected by the post-M19 review,
-    // Y6): an id that no longer resolves must not still report a generation. Never read directly by a caller outside generationOf/bumpGeneration -
-    // every $N-minting call site asks this registry, never engine.engineGeneration() fresh,
-    // which is the defect US-42's fourth scenario names ("an id is always paired with the
-    // current generation and can never be stale").
+    // both together (reset, release, releaseAll - the last two corrected by a code review): an id
+    // that no longer resolves must not still report a generation. Never read directly by a caller
+    // outside generationOf/bumpGeneration - every $N-minting call site asks this registry, never
+    // engine.engineGeneration() fresh, which is the defect of an id always paired with the current
+    // generation and so never able to be stale.
     private final Map<Integer, Long> generationById = new LinkedHashMap<>();
     private long currentGeneration = 0;
     private int nextId = 1;
@@ -98,17 +98,17 @@ public final class FactHandleRegistry {
      * Records the generation an id was <em>seen</em> under, for an id this registry never minted -
      * an attached session's {@code $N} belongs to the engine, not to this map's own {@code byId}.
      *
-     * <p><b>Added by the post-M19 review ({@code Y10}, found by {@code Y9}'s own new acceptance
-     * suite).</b> Without it, every {@code FactRef} the shell built for an attached session read
+     * <p><b>Added by a code review, found by the attached-session acceptance suite it added.</b>
+     * Without it, every {@code FactRef} the shell built for an attached session read
      * {@code Engine.engineGeneration()} fresh and therefore always looked current - so a service
      * that restarted answered "no such fact $1" instead of "$1 belongs to a session that no longer
-     * exists", which is exactly the distinction {@code US-42}'s tenth scenario exists to make.
+     * exists", which is exactly the distinction a restarted service has to be reported by.
      * The generation travels back out on every {@link dev.kierat.drlshell.spi.FactSnapshot}
      * the engine returns; this is where it is kept, so {@link #generationOf} can answer with the
      * generation the author's id actually belongs to.
      *
      * <p>Never called for a local session: {@link #assign} already records the generation there,
-     * and overwriting it from a later read would defeat {@code d-stale}'s own orphan detection.
+     * and overwriting it from a later read would defeat the orphan detection stale ids rely on.
      */
     public void rememberGeneration(int id, long generation) {
         generationById.put(id, generation);
@@ -217,7 +217,7 @@ public final class FactHandleRegistry {
         if (parsed.isEmpty()) {
             return Optional.empty();
         }
-        // Post-M19 review (Y6): the generation record goes with the handle. An id that no longer
+        // The generation record goes with the handle. An id that no longer
         // resolves must not still answer generationOf - the two maps are separate because
         // remapAfterEngineReplacement needs them to diverge for an *orphaned* id, never because a
         // removal may leave one of them behind.
@@ -234,7 +234,7 @@ public final class FactHandleRegistry {
     public List<Entry> releaseAll() {
         List<Entry> released = entries();
         byId.clear();
-        // Post-M19 review (Y6), for release()'s own reason: every id released here stops
+        // For release()'s own reason: every id released here stops
         // resolving, so none of them may keep answering generationOf either.
         generationById.clear();
         return released;
@@ -248,7 +248,7 @@ public final class FactHandleRegistry {
      * opposite: fact handle ids restart at {@code $1}, which is why this method exists beside
      * {@link #releaseAll} rather than a flag bent onto it.
      *
-     * <p><b>T-10, M18:</b> also clears {@link #generationById}. No {@link #bumpGeneration} call
+     * <p>Also clears {@link #generationById}. No {@link #bumpGeneration} call
      * belongs here: a {@code FactRef} is always built fresh from this registry's own current
      * state at the point it is used ({@link #generationOf}), never held across commands, so
      * there is no surviving reference a generation change on this path could ever be compared
@@ -286,7 +286,7 @@ public final class FactHandleRegistry {
             FactHandle newHandle = byOldIdentity.get(entry.getValue());
             if (newHandle != null) {
                 entry.setValue(newHandle);
-                // T-10: this id survives into the new generation - tagged with it, so a FactRef
+                // This id survives into the new generation - tagged with it, so a FactRef
                 // minted for it from here on matches. An id with no entry here (its fact was
                 // already retracted before the swap) is left at whatever generation it already
                 // had, which generationOf now reports as stale once the caller bumped it.

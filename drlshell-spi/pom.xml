@@ -17,13 +17,13 @@
   <name>DRLShell SPI</name>
   <description>
     The engine abstraction a shell command addresses: primitives, the capability vocabulary,
-    the failure vocabulary (Q-4 of docs/epic-g-engines-the-shell-does-not-own.adoc). The
+    the failure vocabulary. The
     published artifact an external connector compiles against - deliberately unable to see
     Drools, kie-api, JLine or picocli, which is enforced here by simply never depending on them.
   </description>
 
   <!-- No dependencies beyond what the parent already contributes to every module
-       (jspecify, JUnit, AssertJ) - see D-25 in docs/solution-design.adoc. -->
+       (jspecify, JUnit, AssertJ) - see the module layout in docs/solution-design.adoc. -->
 
   <build>
     <plugins>

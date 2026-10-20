@@ -14,10 +14,9 @@ import org.kie.api.builder.Message;
 import org.kie.api.builder.ReleaseId;
 
 /**
- * {@code M3} of {@code docs/tasks/M15/milestone-nothing-left-undecided.adoc}: what the engine's
- * three compile-error message shapes actually look like, measured before {@code US-53}'s caret
- * was written. This is that story's real deliverable - the caret is the smaller half - and it is
- * what closes open question 11.
+ * What the engine's three compile-error message shapes actually look like, measured before the
+ * diagnostic caret was written. This is that work's real deliverable - the caret is the smaller
+ * half - and it is what settled whether a caret could be placed at all.
  *
  * <p>Like every test in this package it asserts how <em>Drools</em> behaves, not how this
  * project's code behaves, and it is the regression suite for the next engine upgrade. When one
@@ -25,7 +24,7 @@ import org.kie.api.builder.ReleaseId;
  * revisiting - do not adjust the assertion to make it pass.
  *
  * <p><b>What was measured, and what follows from it.</b> Only the unresolved-type shape carries a
- * single-quoted identifier, so only it can produce a caret under {@code US-53}'s rule. The
+ * single-quoted identifier, so only it can produce a caret under the caret's rule. The
  * unresolved-field shape carries none - it names the method it could not resolve inside a
  * multi-line MVEL report that already draws its own caret under the offending expression - and
  * the syntax-error shape quotes a punctuation token rather than an identifier. Both therefore
@@ -34,7 +33,7 @@ import org.kie.api.builder.ReleaseId;
  */
 class CompileMessageShapeContractTest {
 
-    /** {@code US-53}'s own extraction: every single-quoted run in the message. */
+    /** The caret's own extraction: every single-quoted run in the message. */
     private static final Pattern QUOTED = Pattern.compile("'([^']*)'");
 
     private static List<Message> errorsFor(String drl) {
@@ -55,7 +54,7 @@ class CompileMessageShapeContractTest {
 
     @Test
     @DisplayName("unresolved type: one message, no column, and exactly one single-quoted "
-            + "identifier - the shape US-53's caret is actually built on")
+            + "identifier - the shape the caret is actually built on")
     void unresolvedTypeCarriesExactlyOneQuotedIdentifier() {
         List<Message> errors = errorsFor("""
                 package shell;
@@ -125,7 +124,7 @@ class CompileMessageShapeContractTest {
         assertThat(errors.getFirst().getColumn()).isZero();
         assertThat(quotedRunsIn(errors.getFirst().getText()))
                 .as("the offending token is quoted, but it is ')' - a word-boundary scan cannot "
-                        + "match it, so US-53's rule degrades to no caret rather than guessing")
+                        + "match it, so the caret's rule degrades to no caret rather than guessing")
                 .containsExactly(")");
         assertThat(errors.getLast().getText())
                 .as("and the follow-up message names no position in the author's text at all")
