@@ -3,20 +3,26 @@ package dev.kierat.drlshell.jdi;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 import com.sun.jdi.Field;
 import com.sun.jdi.IntegerValue;
+import com.sun.jdi.Location;
 import com.sun.jdi.Method;
 import com.sun.jdi.ObjectReference;
 import com.sun.jdi.ReferenceType;
+import com.sun.jdi.Value;
 import com.sun.jdi.VirtualMachine;
+import com.sun.jdi.event.BreakpointEvent;
 import com.sun.jdi.event.Event;
 import com.sun.jdi.event.EventQueue;
 import com.sun.jdi.event.EventSet;
 import com.sun.jdi.event.MethodEntryEvent;
 import com.sun.jdi.event.MethodExitEvent;
+import com.sun.jdi.request.BreakpointRequest;
 import com.sun.jdi.request.EventRequest;
 import com.sun.jdi.request.EventRequestManager;
 import com.sun.jdi.request.MethodEntryRequest;
@@ -109,9 +115,8 @@ class DroolsInternalsCharacterizationIT {
      * Pins the one class the operation-boundary trigger relies on - {@code
      * InternalOperationType}, a nested enum with exactly the five constants {@code
      * OperationBoundary.OperationType} names, each a distinct object identity a breakpoint's own
-     * argument value can be compared against structurally, with no invocation. {@code
-     * startOperation} itself is not pinned here, although {@code BoundaryWatch} reads its location
-     * for {@code --before} - a gap: a rename would fail that option, not this test.
+     * argument value can be compared against structurally, with no invocation. The method that
+     * carries one of them as its argument is pinned by the test after this one.
      */
     @Test
     void internalOperationTypeHasTheFiveConstantsThisMachineryReliesOn(FixtureServiceHandle handle) {
@@ -138,6 +143,54 @@ class DroolsInternalsCharacterizationIT {
             }
             assertThat(distinctValues).as("all five constants must be distinct object identities")
                     .hasSize(constantNames.size());
+        } finally {
+            attachment.close();
+        }
+    }
+
+    /**
+     * What {@code --before} relies on: {@code startOperation} has a concrete override carrying line
+     * information, and a breakpoint at its last line, filtered to the session instance, is hit
+     * with {@code opCounter} already raised and one of the five {@code InternalOperationType}
+     * constants as the first argument - the value {@code BoundaryWatch} compares by identity to
+     * decide which operation is starting. A rename already fails every attach, since attaching
+     * builds that watch; a reordered signature or a moved increment would not, and would leave
+     * {@code --before} waiting for a match that never comes. This test fails by name on either.
+     */
+    @Test
+    void startOperationCarriesTheOperationTypeAtItsLastLine(FixtureServiceHandle handle) throws Exception {
+        AttachOutcome outcome = JdiAttachment.attach("127.0.0.1", handle.port(), Duration.ofSeconds(5));
+        assertThat(outcome).isInstanceOf(AttachOutcome.Attached.class);
+        JdiAttachment attachment = ((AttachOutcome.Attached) outcome).attachment();
+        try {
+            VirtualMachine vm = attachment.virtualMachine();
+            ReferenceType sessionType = attachment.sessionType();
+            ObjectReference sessionInstance = attachment.sessionInstance();
+
+            List<Method> concrete = sessionType.methodsByName(DroolsInternals.START_OPERATION_METHOD).stream()
+                    .filter(method -> !method.isAbstract() && !method.isBridge())
+                    .toList();
+            assertThat(concrete).as("%s must declare a concrete %s", DroolsInternals.SESSION_CLASS,
+                    DroolsInternals.START_OPERATION_METHOD).isNotEmpty();
+            List<Location> locations = concrete.get(0).allLineLocations();
+            assertThat(locations).as("%s.%s must carry line information for a breakpoint to name",
+                    DroolsInternals.SESSION_CLASS, DroolsInternals.START_OPERATION_METHOD).isNotEmpty();
+
+            ReferenceType enumType = vm.classesByName(DroolsInternals.INTERNAL_OPERATION_TYPE_CLASS).get(0);
+            Set<Value> constants = new HashSet<>();
+            for (String name : List.of("FIRE", "INSERT", "UPDATE", "DELETE", "SET_GLOBAL")) {
+                constants.add(enumType.getValue(enumType.fieldByName(name)));
+            }
+            Field opCounterField = sessionType.fieldByName(DroolsInternals.OP_COUNTER_FIELD);
+
+            StartOperationHit hit = awaitStartOperationHit(vm, sessionInstance, opCounterField,
+                    locations.get(locations.size() - 1));
+
+            assertThat(hit.firstArgument()).as("%s's first argument must be one of the five %s constants",
+                    DroolsInternals.START_OPERATION_METHOD, DroolsInternals.INTERNAL_OPERATION_TYPE_CLASS)
+                    .isIn(constants);
+            assertThat(hit.opCounter()).as("opCounter at %s's last line", DroolsInternals.START_OPERATION_METHOD)
+                    .isGreaterThanOrEqualTo(1);
         } finally {
             attachment.close();
         }
@@ -246,6 +299,52 @@ class DroolsInternalsCharacterizationIT {
                     .isEqualTo(expectedDeclaredTypeName);
         }
         return field;
+    }
+
+    private record StartOperationHit(Value firstArgument, int opCounter) {}
+
+    private static StartOperationHit awaitStartOperationHit(VirtualMachine vm, ObjectReference sessionInstance,
+            Field opCounterField, Location lastLine) throws Exception {
+        BreakpointRequest request = vm.eventRequestManager().createBreakpointRequest(lastLine);
+        request.addInstanceFilter(sessionInstance);
+        request.setSuspendPolicy(EventRequest.SUSPEND_EVENT_THREAD);
+        request.enable();
+        try {
+            EventQueue queue = vm.eventQueue();
+            long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+            while (System.nanoTime() < deadline) {
+                EventSet events = queue.remove(500);
+                if (events == null) {
+                    continue;
+                }
+                try {
+                    for (Event event : events) {
+                        if (event instanceof BreakpointEvent breakpoint) {
+                            List<Value> arguments = breakpoint.thread().frame(0).getArgumentValues();
+                            assertThat(arguments).as("%s's arguments", DroolsInternals.START_OPERATION_METHOD)
+                                    .isNotEmpty();
+                            return new StartOperationHit(arguments.get(0),
+                                    readOpCounter(sessionInstance, opCounterField));
+                        }
+                    }
+                } finally {
+                    events.resume();
+                }
+            }
+            throw new AssertionError("no " + DroolsInternals.START_OPERATION_METHOD
+                    + " breakpoint was hit within 10 s on a working service");
+        } finally {
+            request.disable();
+            drainAbandoned(vm.eventQueue());
+        }
+    }
+
+    /** An event raised before the disable took effect would leave the service's thread suspended. */
+    private static void drainAbandoned(EventQueue queue) throws InterruptedException {
+        EventSet events;
+        while ((events = queue.remove(100)) != null) {
+            events.resume();
+        }
     }
 
     private record OpCounterAtEntryAndExit(int atEntry, int atExit) {}
