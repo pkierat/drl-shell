@@ -674,6 +674,12 @@ says which.
 
 Epic B | Proposed priority: Should | Size: L
 
+*Accepted for `1.5.0`, narrowed (2026-10-20).* The story lives under
+`docs/stories/v1.5.0/epic-b-defining-the-rule-base/` and is the authority; what follows is the
+proposal as written. Two decisions narrowed it: a fact is kept only when no value would be
+invented or lost, judged per type from the definitions, and a type that does not fit costs its
+own facts as today rather than refusing the redefinition.
+
 [quote]
 ____
 *As a* rule author, *I want* a `declare` I change to keep the facts I have already inserted,

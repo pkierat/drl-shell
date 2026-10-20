@@ -76,10 +76,11 @@ module and running a test harness.
 | US-11b | xref:v1.0.0/epic-b-defining-the-rule-base/us-11b-distinguish-assignment-from-comparison.adoc[Distinguish assignment from comparison] | Must | 1.0.0
 | US-12 | xref:v1.0.0/epic-b-defining-the-rule-base/us-12-type-multi-line-snippets.adoc[Type multi-line snippets] | Must | 1.0.0
 | US-13 | xref:v1.1.0/epic-b-defining-the-rule-base/us-13-edit-a-snippet-in-an-external-editor.adoc[Edit a snippet in an external editor] | Should | 1.0.0, 1.1.0
-| US-14 | xref:v1.0.0/epic-b-defining-the-rule-base/us-14-redefine-an-existing-snippet.adoc[Redefine an existing snippet] | Must | 1.0.0
+| US-14 | xref:v1.5.0/epic-b-defining-the-rule-base/us-14-redefine-an-existing-snippet.adoc[Redefine an existing snippet] | Must | 1.0.0, 1.5.0
 | US-15 | xref:v1.0.0/epic-b-defining-the-rule-base/us-15-recover-from-a-compilation-error.adoc[Recover from a compilation error] | Must | 1.0.0
 | US-51 | xref:v1.1.0/epic-b-defining-the-rule-base/us-51-abandon-an-edit-the-editor-rejected.adoc[Abandon an edit the editor rejected] | Should | 1.1.0
 | US-53 | xref:v1.1.0/epic-b-defining-the-rule-base/us-53-point-at-the-column.adoc[Point at the column, not just the line] | Could | 1.1.0
+| US-49 | xref:v1.5.0/epic-b-defining-the-rule-base/us-49-redefine-a-declared-type-without-losing-its-facts.adoc[Redefine a declared type without losing its facts] | Should | 1.5.0
 4+^s| Epic C: Working Memory
 
 | US-16 | xref:v1.2.2/epic-c-working-memory/us-16-insert-a-fact.adoc[Insert a fact] | Must | 1.0.0, 1.2.0, 1.2.2

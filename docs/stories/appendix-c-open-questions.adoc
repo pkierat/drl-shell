@@ -17,7 +17,9 @@
 . *Resolved.* Any redeclaration of a type retracts every fact of that type and lists them
   for re-insertion (US-14). Field-by-field migration was rejected: it would have the shell
   invent values the author never wrote, which is the opposite of the whole-value discipline
-  `/insert` and `/update` follow.
+  `/insert` and `/update` follow. Since `1.5.0` (US-49) a redefinition keeps a type's facts
+  when they fit the new type without gaining or losing a field, and a type the author did not
+  change keeps its facts always; that invents nothing, so this resolution stands.
 . *Resolved.* `/insert` and `/update` accept either an assignment list,
   `Person(name = "Ann", age = 30)`, or any Java expression yielding an object -
   `new Person("Ann", 30)`, `Invoice.builder()…build()`, `Coord.of(7, 8)`. Immutable types,

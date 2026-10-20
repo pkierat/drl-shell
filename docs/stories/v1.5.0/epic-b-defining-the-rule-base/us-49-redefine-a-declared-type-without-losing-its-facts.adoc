@@ -1,0 +1,142 @@
+= US-49 Redefine a declared type without losing its facts
+:icons: font
+:source-highlighter: rouge
+
+Epic B: Defining the Rule Base | Priority: Should | Release: 1.5.0
+
+
+[quote]
+____
+*As a* rule author, *I want* a `declare` I change to keep the facts I have already inserted
+wherever it can do so without inventing or losing a value, *so that* refining a type mid-scenario
+does not cost me the working memory I built up.
+____
+
+[source,gherkin]
+----
+Scenario: A redefinition that fits keeps its facts
+  Given a declared type Person with Person facts in working memory
+  When I redeclare Person with the same field names, each field's new type accepting
+      every value its old type could hold
+  Then every Person fact is still in working memory, with the values it had
+  And each keeps the $N id it had
+  And each is matched by the rules under the new definition
+  And the shell reports how many facts it kept, and lists none as retracted
+
+Scenario: What fits
+  When I redeclare a type
+  Then its facts fit when every field they had still exists, matched by name in any order
+  And each field's new type is the same type, a wider primitive (int to long), the box of
+      its own primitive (int to Integer), or a supertype of the old one (String to Object)
+  And the type gains no field
+  And a change of annotation, field order or supertype is judged by those rules alone,
+      inherited fields included
+
+Scenario: A redefinition that does not fit costs that type's facts, as it does today
+  Given a declared type Person with Person facts in working memory
+  When I redeclare Person adding a field, removing one, or narrowing one's type
+  Then every Person fact is retracted
+  And each is listed in the notation /insert accepts, so it can be re-inserted by copying it back
+  And the shell states that the type change invalidates them
+
+Scenario: A type I did not change keeps its facts
+  Given declared types Person and Order, with facts of both in working memory
+  When I redeclare Person with an actual change, whether or not Person's facts fit
+  Then every Order fact is still in working memory, with its values and its $N id
+  And only Person's facts are retracted, if Person's do not fit
+
+Scenario: A value of a type that does not fit does not fit either
+  Given a declared type Person with a field whose type is the declared type PersonId
+  When I redeclare PersonId so that it does not fit
+  Then Person's facts do not fit either, and are retracted and listed with PersonId's
+
+Scenario: Facts of a classpath type are untouched
+  Given facts of a type from the session classpath, not declared in the session
+  When I redeclare any declared type
+  Then those facts are still in working memory, the same objects they were
+
+Scenario: The cost of keeping facts is reported
+  When a redefinition keeps any fact
+  Then the shell says the kept facts are eligible to match and fire again,
+      as it does when working memory is refreshed for a new agenda group
+
+Scenario: A rejected redefinition touches nothing
+  When the redefinition does not compile
+  Then the previous definition remains in force
+  And every fact of every type is still in working memory, readable through its handle
+      and matched by the rules
+----
+
+[source,text]
+----
+drl> declare Person
+...>     age   : long
+...>     name  : String
+...> end
+Replaced type Person  [snippet 7, was snippet 2]. Kept 3 fact(s).
+Working memory refreshed for the redefinition - 3 live fact(s) carried over and eligible to match and fire again.
+
+drl> declare Person
+...>     name  : String
+...>     age   : long
+...>     email : String
+...> end
+Replaced type Person  [snippet 8, was snippet 7]. Kept 1 fact(s).
+Retracted 2 fact(s) - a type change invalidates them:
+  Person(name="Ann", age=31)
+  Person(name="Bob", age=12)
+Copy the values above to re-insert them.
+Working memory refreshed for the redefinition - 1 live fact(s) carried over and eligible to match and fire again.
+----
+
+The transcript's wording is illustrative; the scenarios bind. In it, one `Order` fact is live
+alongside the two `Person` facts: the first redefinition only reorders and widens, so all three
+are kept; the second adds a field, so `Person`'s two are retracted and `Order`'s one is kept.
+
+NOTE: *Why "fits" is judged from the definitions, not from the values.* A narrowing such as `long`
+to `int`, or `Object` to `String`, would fit some facts and not others. Judging it per fact would
+keep some of a type's facts and retract the rest, which is one command reporting two answers for
+one type, so it was decided against. A narrowing never fits, whatever the values. An added field
+never fits either, whatever its type: arriving as `null`, `0` or `false` is a value the author
+never wrote, which is the reason `D-5` reversed field-by-field migration in version 1.3, and that
+reason still stands.
+
+NOTE: *This amends `US-14`, which must change first* (`P-1`). Three of its scenarios change:
+"Redefine a fact type" now holds only for a redefinition that does not fit; "A genuine redefinition
+costs every declared type's facts, not only the one named" is retired, replaced by "A type I did
+not change keeps its facts" above; "The shell never invents a fact value" is unchanged, and is the
+reason an added field does not fit. Appendix C question 4's resolution stands, since nothing here
+migrates a fact into a shape that needs a value it lacks.
+
+== Implementation notes, before it is built
+
+=== Decided with the story (2026-10-20)
+
+* *Fit is judged per type.* A type the author did not change is regenerated only as a side effect
+  of rebuilding the rule base (`C-14`), so its facts always fit and are always kept. The redefined
+  type's facts are kept when it fits and retracted and listed, as today, when it does not.
+* *A misfit falls back to today's behavior for that type,* never to a refusal. `D-5` already
+  rejected refusing the redefinition while facts exist, because it turns one step into two.
+* *Not considered further:* carrying the facts that fit and retracting the ones that do not
+  within one type, and defaulting added fields.
+
+=== What it has to get right
+
+These come from `docs/next-release-proposal.adoc` and `docs/solution-design.adoc`, and none is
+measured for this story yet:
+
+* *A fact handle from before the replace cannot be retracted* (`C-13`), and a regenerated type's
+  facts stop matching silently (`C-3`). Keeping facts therefore means reconstructing them into
+  the new classes, in a session built off to the side, and swapping it in only once every kept
+  fact is in it. That is the shadow session that open question 12's entry in the design
+  records as deferred until a session supplier existed (`D-22`); it does now.
+* *The swapped-in session arrives with a loaded agenda* (`C-19`). This is the cost the
+  "reported" scenario names; reuse the refresh outcome rather than inventing a second report.
+* *`$N` ids must survive the swap.* Pair old and new handles by list position, never by
+  `equals()`, as `RuleBase.installCarryingAgendaGroup` already does, and move the registry's
+  two maps together (`bumpGeneration` before `remapAfterEngineReplacement`).
+* *A value shared between two facts must stay shared,* and a declared-type value that is also a
+  fact must be reconstructed once: map each old object to its one new object.
+* *Never compare `Class` identity to decide anything* (`C-6`).
+* *`US-14`'s "The two builds disagree" scenario* may become unreachable once the candidate is the
+  session that is swapped in. Whether it does is for the implementation to measure, not assume.

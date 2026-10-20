@@ -2,7 +2,7 @@
 :icons: font
 :source-highlighter: rouge
 
-Epic B: Defining the Rule Base | Priority: Must
+Epic B: Defining the Rule Base | Priority: Must | Release: 1.0.0, 1.5.0
 
 
 [quote]
@@ -23,18 +23,12 @@ Scenario: Redefine a rule
 
 Scenario: Redefine a fact type
   Given a declared type Person with Person facts in working memory
-  When I redeclare Person in any way
+  When I redeclare Person in a way its facts do not fit (US-49)
   Then every fact of that type is retracted
   And each retracted fact is listed in the notation /insert accepts, so it can be
       re-inserted by copying it back
   And the shell states that a type change invalidates facts of that type
   And the session stays consistent with the new definition
-
-Scenario: A genuine redefinition costs every declared type's facts, not only the one named
-  Given declared types Person and Order, with facts of both in working memory
-  When I redeclare Person with an actual change
-  Then facts of Order are retracted too, and listed the same way Person's are
-  And the shell states that a type change invalidates them, the same wording either type uses
 
 Scenario: The shell never invents a fact value
   When a redeclaration adds a field
@@ -95,6 +89,15 @@ Retracted 2 Person fact(s) - a type change invalidates them:
   Person(name = "Bob", age = 12)
 Copy the values above to re-insert them.
 ----
+
+NOTE: *Amendment, 2026-10-20 (1.5.0, `US-49`).* A redefinition whose facts fit the new type
+keeps them, and a type the author did not change keeps its facts whatever happens to the one they
+did. "Redefine a fact type" therefore holds only for a redefinition that does not fit, as `US-49`
+defines it, and "A genuine redefinition costs every declared type's facts, not only the one named"
+is retired: `US-49`'s "A type I did not change keeps its facts" replaces it. "The shell never
+invents a fact value" is unchanged, and is why an added field does not fit. The notes below that
+explain the retired scenario, and the one saying preserving facts "is a different story", are
+kept as the record of why it took one.
 
 NOTE: A rule, query or function may be redefined freely with working memory intact. A
 *type* may not: the engine regenerates the class, and facts of the previous generation
@@ -291,14 +294,15 @@ Notes from `redefine-fact-type.feature` on what that feature file does and does 
 "Here" and "below"
 refer to the feature file.
 
-* story's own NOTEs, and for the retirement that replaced "A broken redefinition still costs the
-  facts of that type" with "A broken redefinition costs nothing").
+* It transcribes the story as amended: see the story's own notes, and the M4 task plan for open
+  question 12 (since deleted) for the retirement that replaced "A broken redefinition still costs
+  the facts of that type" with "A broken redefinition costs nothing".
 * Only US-14's *type* half is transcribed here, plus "Redefine an import", which US-06 made
   implementable. "Redefine a rule" already shipped with US-08 (define-rules.feature); "History is
   retained" is SnippetStore's own existing bookkeeping, unrelated to working memory.
 * "The two builds disagree" is deliberately not transcribed here. It is still in user-
   stories.adoc, on purpose - solution-design.adoc's D-5 keeps the narrowed deviation coded and
-  reachable in principle, not deleted on the strength of an assumption. But's own spike could not
+  reachable in principle, not deleted on the strength of an assumption. But the M4 spike could not
   reproduce a disagreement between the candidate probe and the live build for a plain `declare`
   with no globals involved (the one confirmed phase-1-vs-phase-2 gap, C-5's own, needs two
   resources added to a live container at different times - a single content-overlay redefinition
