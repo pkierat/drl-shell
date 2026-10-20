@@ -61,7 +61,7 @@ In `drlshell-jdi`, discovered by `ServiceLoader` from that module's own jar:
 
 [source,console]
 ----
-java -jar drlshell.jar --connector-path /path/to/drlshell-jdi-1.1.0.jar
+java -jar drlshell.jar --connector-path /path/to/drlshell-jdi-<version>.jar
 drl> /connect localhost:8000 --mode read-only
 ----
 
@@ -138,3 +138,10 @@ memory are different JDI connectors with different arguments; supporting them is
 machinery, not new connector code, and no measurement in this project has been run against either.
 Refusing an address this connector cannot read - rather than guessing at it - is what keeps that
 honest.
+
+== Status
+
+Shipped 2026-09-14: `JdiConnector`, in `drlshell-jdi`, registered for `ServiceLoader` in that
+module's own jar. `D-29`'s amendment of that date is the authority. `drlshell-dist` does not
+include it, deliberately, so an author names the jar on `--connector-path`; `ConnectorPackagingIT`
+proves the jar carries the registration and that a child loader built the shell's way finds it.

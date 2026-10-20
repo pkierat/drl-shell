@@ -45,7 +45,7 @@ story, and that has bitten more than once.
 
 Two documents besides the stories are authoritative. `docs/constitution.adoc` governs how work
 is done. `docs/solution-design.adoc` governs how the shell is built — its components, its
-decisions `D-1`–`D-24`, the engine constraints `C-1`–`C-26` established by experiment, and a
+decisions `D-1`–`D-34`, the engine constraints `C-1`–`C-26` established by experiment, and a
 summary of the recurring defect shapes seven whole-tree code reviews have found.
 
 Milestones M1–M14 shipped as `1.0.0`; M15 shipped as **`1.1.0`**, and closed everything `1.0.0`
@@ -70,9 +70,9 @@ left open. Its four stories live under `docs/stories/v1.1.0/`:
   from us — a partial satisfaction of that story's first scenario, recorded in its own notes.
 
 Open questions 8 and
-11 are closed, and `D-11` carries a correction in place. Each `1.1.0` story has a task plan under
-`docs/tasks/M15/`, which also records the milestone's own decisions and may be deleted now that
-every story's lasting content is folded into its own implementation notes. Candidate work beyond
+11 are closed, and `D-11` carries a correction in place. Each `1.1.0` story had a task plan under
+`docs/tasks/M15/`, which also recorded the milestone's own decisions and was deleted once every
+story's lasting content was folded into its own implementation notes. Candidate work beyond
 this release is in `docs/next-release-proposal.adoc`, which is a proposal and binds nothing.
 
 Its **Epic G** — attaching the shell to a rule engine in another process — has since been
@@ -112,7 +112,7 @@ is what made this a decision.
 **M16** turned that acceptance into the module layout Epic G obliges: an `Engine` SPI
 (`dev.kierat.drlshell.spi`, per `docs/tasks/M16/spi-extraction.adoc`) extracted
 first, inside the single module that existed through `1.1.0`, then split into the five-module
-reactor (six, since M27 — below)
+reactor (seven since `drlshell-jdi`, M20, and `drlshell-maven-plugin`, M27 — both below)
 `docs/solution-design.adoc` now records as `D-25` — `drlshell-spi`, `drlshell-engine`,
 `drlshell-cli`, `drlshell-dist`, under a reactor parent. `D-25` is the authority for the
 layout and, importantly, for the one place it departs from what the epic document originally
@@ -121,12 +121,11 @@ proposed: `drlshell-cli` does depend on `drlshell-engine` at compile time, becau
 `PatternAddress` and `Shell`'s own ownership of `RuleBase` all act on real submitted content that
 M16 never moved behind the SPI — doing so would have meant moving `Shell`'s entire
 snippet-submission pipeline too, which the plan named out of scope in its own words ("Not a
-rewrite of the engine"). `docs/tasks/M16/` may be deleted now that its lasting content is folded
+rewrite of the engine"). `docs/tasks/M16/` was deleted once its lasting content was folded
 into `D-25` and into `ImportGuardTest`'s own module-scoped successor in `drlshell-cli`.
 
 **M19** turned `US-56` into shipped code, against the nine-task plan in `docs/tasks/M19/us-56.adoc`
-— `solution-design.adoc`'s own `D-28` is the authority for what shipped, and `docs/tasks/M19/` may
-be deleted now that its lasting content is folded there. `/delete`, `/update` and `/drop` all ask
+— `solution-design.adoc`'s own `D-28` is the authority for what shipped, and `docs/tasks/M19/` was deleted once its lasting content was folded there. `/delete`, `/update` and `/drop` all ask
 before they change a session under the standing `ask` policy (`none`/`local`/`remote`/`all`,
 defaulting `remote` — the value under which no shell before `1.2.0` could have begun asking, since
 none could attach to anything) — reachable as `--ask[=<value>]` at startup or `/set ask <value>`
@@ -147,8 +146,7 @@ own generic wording, not a gap.
 
 **M26** turned `US-67`, `US-68` and `US-70` into shipped code, against the nine-task plan in
 `docs/tasks/M26/what-a-listing-reads.adoc` — `docs/solution-design.adoc`'s own `D-33` is the
-authority for what shipped, and `docs/tasks/M26/` may be deleted now that its lasting content is
-folded there and into each story's implementation notes. A listing on an attached session now
+authority for what shipped, and `docs/tasks/M26/` was deleted once its lasting content was folded there and into each story's implementation notes. A listing on an attached session now
 costs what it returns: narrowed to a type, it reads only that type's stores and is bounded by that
 type's own count; `/facts --limit <n>` bounds the read itself and says how many it left out, in no
 particular order; `/facts --max-facts <n>` raises the 2000-fact budget for one command, and there
@@ -160,8 +158,7 @@ see the JDI section below for what that costs to get right.
 
 **M25** turned Epic F's own gap into `US-63`–`US-66`, against the nine-task plan in
 `docs/tasks/M25/completing-options.adoc` — `docs/solution-design.adoc`'s own `D-32` is the
-authority for what shipped, and `docs/tasks/M25/` may be deleted now that its lasting content is
-folded there and into the "Before touching the interactive layer" section above. `US-33` shipped
+authority for what shipped, and `docs/tasks/M25/` was deleted once its lasting content was folded there and into the "Before touching the interactive layer" section above. `US-33` shipped
 Tab completion for every name this shell knows in `1.0.0`; it never reached an *option*, and three
 releases of new flags (`--force`, `--wait`, `--after=`, `--mode`, `--ask`) had arrived with none of
 them reachable by typing until now. All nine tasks are done: the option source and its
@@ -182,8 +179,7 @@ assertion had to be corrected to check the command-declared options specifically
 
 **M24** turned `Q-22`'s answer into shipped code, against the ten-task plan in
 `docs/tasks/M24/waiting-and-watching.adoc` — `docs/solution-design.adoc`'s own `D-31` is the
-authority for what shipped, and `docs/tasks/M24/` may be deleted once its lasting content is
-folded there. Unlike `M20`–`M23`, **this is behaviour** — a command waits where it used to give
+authority for what shipped, and `docs/tasks/M24/` was deleted once its lasting content was folded there. Unlike `M20`–`M23`, **this is behaviour** — a command waits where it used to give
 up, Ctrl-C reaches an attached session, and `/watch` exists — so three stories carried it,
 `US-60`–`US-62`, each written before any of the code (`P-1`). `--wait <duration|forever>`/
 `/set wait` resolve into a `Duration` applied around a command's own engine calls through the
@@ -216,8 +212,7 @@ and nothing about adding it to the interface makes that wrapper forward it.
 
 **M23** is `Q-22`'s own transport-only opening move — *waiting for a service that is not doing
 anything yet* — against the plan in `docs/tasks/M23/waiting-for-a-service.adoc`; `D-30`'s own
-amendment of 2026-09-15 is the authority for what shipped, and `docs/tasks/M23/` may be deleted
-now that its lasting content is folded into `D-31`. The question came from use: **throwing an
+amendment of 2026-09-15 is the authority for what shipped, and `docs/tasks/M23/` was deleted once its lasting content was folded into `D-31`. The question came from use: **throwing an
 error after two seconds makes little sense given that JDI is for debugging**, and the case neither
 `M20` nor `M21` covered is a service that is neither working nor stopped, but *between* pieces of
 work, about to be poked through a REST call or a UI. Only the transport corrections shipped here
@@ -233,7 +228,7 @@ with exactly five constants — `FIRE`, `INSERT`, `UPDATE`, `DELETE`, `SET_GLOBA
 
 **M21** turned `Q-20`'s answer into shipped code, against the nine-task plan in
 `docs/tasks/M21/idle-reads.adoc` — `solution-design.adoc`'s own `D-30` is the authority for what
-shipped, and `docs/tasks/M21/` may be deleted now that its lasting content is folded there and
+shipped, and `docs/tasks/M21/` was deleted once its lasting content was folded there and
 into `docs/epic-g-engines-the-shell-does-not-own.adoc`'s own `Q-20` entry. All nine tasks are
 done, entirely inside `drlshell-jdi` — no line of `drlshell-cli` changes, and
 `drlshell-dist` gains no new dependency, so a shell built from this milestone behaves byte for
@@ -284,7 +279,7 @@ none perturbing the fixture's own self-checked invariant.
 
 **M20** turned Epic G's own step 6 into shipped code, against the thirteen-task plan in
 `docs/tasks/M20/jdi-machinery.adoc` — `solution-design.adoc`'s own `D-29` is the authority for
-what shipped, and `docs/tasks/M20/` may be deleted now that its lasting content is folded there
+what shipped, and `docs/tasks/M20/` was deleted once its lasting content was folded there
 and into `docs/epic-g-engines-the-shell-does-not-own.adoc`'s own `Q-1`/`Q-18` entries (`T-5`'s and
 `T-9`'s measurements). A sixth reactor module, `drlshell-jdi`, depending on `drlshell-spi`
 alone — never `kie-api` or `drools-core`, every Drools name it touches held as a string in one
@@ -345,7 +340,7 @@ and `D-28` carry the full account; the smaller ones (`Y4`–`Y6`, `Y8`) are in r
 
 **M18** turned `US-42`/`US-43` into shipped code, against the twelve-task plan in
 `docs/tasks/M18/us-42-us-43.adoc` — `solution-design.adoc`'s own `D-27` is the authority for what
-shipped, and `docs/tasks/M18/` may be deleted now that its lasting content is folded there. All
+shipped, and `docs/tasks/M18/` was deleted once its lasting content was folded there. All
 twelve tasks are done: the `d-requires` gate (`ShellCommand.requires()`/`needsLocalContent()`/
 `reducedWithoutLocalContent()`, evaluated by `CommandAvailability`, enforced once above
 `Shell.execute`'s dispatch and read again by `/help`'s own marking), `Shell`'s attached
@@ -385,16 +380,15 @@ a wrapper for `/! n`, and `Shell` learning its own identity. `D-26` carries the 
 `US-55`'s own amendment carries the argument.
 
 
-**M27** turned `US-71` into a sixth reactor module, `drlshell-maven-plugin`, whose one goal
+**M27** turned `US-71` into a further reactor module, `drlshell-maven-plugin`, whose one goal
 (`mvn compile drlshell:run`) forks the shaded jar on a Maven project's own classpath;
-`solution-design.adoc`'s own `D-34` is the authority for what shipped, and `docs/tasks/M27/` may be
-deleted now that its lasting content is folded there and into `US-71`'s own implementation notes.
+`solution-design.adoc`'s own `D-34` is the authority for what shipped, and `docs/tasks/M27/` was deleted once its lasting content was folded there and into `US-71`'s own implementation notes.
 Two small changes to the shell itself came with it — `--drl` is repeatable and several `--classpath`
 entries are added as one batch, reported once (`US-32`, amended) — and one `1.1.0` defect was
 repaired on the way: `/insert` of a classpath class failed until some type was declared
 (`RuleBase.declaredTypeClassLoader`; `US-16`, amended). The numbers `US-71` and `D-34` skip
-`US-56`–`US-70` and `D-28`–`D-33` because those are taken on the unmerged branch
-`t-6-dropped-us-56-accepted`. Not done, and recorded as open in `D-34`: recognising `mvnd` (the goal
+`US-56`–`US-70` and `D-28`–`D-33` because those were taken on the branch
+`t-6-dropped-us-56-accepted`, unmerged when M27 shipped and rebased onto it since. Not done, and recorded as open in `D-34`: recognising `mvnd` (the goal
 hangs under it), any IDE's Maven runner, and a project built on the executable model. (`/insert`'s
 assignment notation for project classes, also listed there, was closed in 1.2.2 by `US-16`.)
 

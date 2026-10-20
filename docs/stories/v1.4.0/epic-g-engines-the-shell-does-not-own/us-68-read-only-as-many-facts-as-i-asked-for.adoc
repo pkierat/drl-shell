@@ -177,3 +177,8 @@ asserted shell-side instead, against an engine that records every read, since a 
 way to observe a read that did not happen. Run against the tree before this milestone, every
 scenario fails, each for this story's reason; `D-33` has why the suite lives in that module.
 
+== Status
+
+Shipped in `M26` `T-5` and `T-6` (`docs/tasks/M26/what-a-listing-reads.adoc`, since deleted);
+`docs/solution-design.adoc`'s `D-33` is the authority. Under acceptance in `drlshell-jdi`'s
+`read-only-as-many-facts-as-i-asked-for.feature`.

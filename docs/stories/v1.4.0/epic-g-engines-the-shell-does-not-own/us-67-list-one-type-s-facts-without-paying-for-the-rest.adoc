@@ -293,3 +293,9 @@ path. It is public and would suit that path's existing invocation style, at the 
 a `Class` target-side and a deeper coupling than `getObjects()`. With the structural walk measured
 safe at a park it buys nothing, and it is recorded here so the option is not rediscovered as
 though it were new.
+
+== Status
+
+Shipped in `M26` `T-1`, `T-2` and `T-4` (`docs/tasks/M26/what-a-listing-reads.adoc`, since
+deleted); `docs/solution-design.adoc`'s `D-33` is the authority. Under acceptance in
+`drlshell-jdi`'s `list-one-types-facts-without-paying-for-the-rest.feature`.

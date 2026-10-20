@@ -4999,10 +4999,11 @@ the raised listing first.
 === D-34 The Maven plugin forks the shaded jar and never compiles against the shell
 
 *Built by M27's own plan (`docs/tasks/M27/maven-plugin.adoc`), turning `US-71` into shipped
-code.* *Why the number skips:* `D-28`-`D-33` are taken on the unmerged branch
-`t-6-dropped-us-56-accepted`, so this decision takes the first number after them, exactly as the
-plan's "Numbering" paragraph says for `US-71` and M27; the revision history above skips `1.41`-`1.44`
-for the same reason.
+code.* *Why the number skips:* `D-28`-`D-33` were taken on the branch
+`t-6-dropped-us-56-accepted`, unmerged when this was written, so this decision takes the first
+number after them, exactly as the plan's "Numbering" paragraph says for `US-71` and M27; for the
+same reason the revision history went from `1.40` to `1.45` on `master`, and holds `1.41`-`1.44`
+only since that branch was rebased onto it.
 
 *The module (`d-module`).* `drlshell-maven-plugin`, packaging `maven-plugin`, goal prefix
 `drlshell` (stated in the pom, so that renaming the module cannot silently rename the goal),
