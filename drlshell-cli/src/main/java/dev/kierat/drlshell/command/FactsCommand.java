@@ -190,13 +190,14 @@ final class FactsCommand implements ShellCommand {
         // rather than by whether the type resolves. Refusing on the declared-type list alone
         // said a type was unknown while the listing had just printed a fact of exactly that
         // name, so the live facts are checked too, against the same value the listing compares.
-        // One fact is enough to know the type is live, and asking for one is never refused for
-        // the size of the listing that follows.
+        // The listing itself is that check: an attached session pauses the service for every
+        // read, so asking first whether the type is live would pay for two reads to answer one.
+        Outcome listing = listAll(trimmed, limit);
         boolean declared = engine.types().stream().anyMatch(type -> type.name().equals(trimmed));
-        if (!declared && engine.facts(trimmed, 1).facts().isEmpty()) {
+        if (!declared && listing instanceof Outcome.FactsListed listed && listed.rows().isEmpty()) {
             return new Outcome.NoOp("unknown type '" + trimmed + "'");
         }
-        return listAll(trimmed, limit);
+        return listing;
     }
 
     private static Outcome limitDoesNotApply(String what) {
