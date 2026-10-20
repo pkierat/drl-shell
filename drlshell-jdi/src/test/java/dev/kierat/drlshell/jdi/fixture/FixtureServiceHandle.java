@@ -79,9 +79,9 @@ public final class FixtureServiceHandle implements AutoCloseable {
 
     /**
      * As {@link #start(long, int, long)}, but past {@code activeForMillis} the fixture keeps
-     * calling {@code fireAllRules()} on the same period forever instead of falling silent - the
-     * fixture declares no rules, so it fires nothing and mutates nothing, but it is a bracketed
-     * top-level operation and so still offers a park. What a measurement needing a stable,
+     * calling {@code fireAllRules()} on the same period forever instead of falling silent - on its
+     * own that fires nothing and changes no fact (see {@code FixtureService.runForever}), but it is
+     * a bracketed top-level operation and so still offers a park. What a measurement needing a stable,
      * repeatedly readable fact count needs, as opposed to an idle-service scenario.
      */
     public static FixtureServiceHandle start(long periodMillis, int windowSize, long activeForMillis,

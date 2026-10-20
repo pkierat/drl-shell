@@ -199,9 +199,10 @@ public final class FixtureService {
      * false} (the default) stops calling any session method at all, which is what an idle-service
      * scenario needs - a genuinely silent target offers no park, ever again, since there
      * is no further {@code endOperation} exit to catch. {@code true} keeps calling {@code
-     * fireAllRules()} on the same period forever instead - this fixture declares no rules, so it
-     * fires nothing and mutates nothing, but it is a top-level operation ({@code FIRE}) that
-     * still brackets {@code startOperation}/{@code endOperation} and so still offers a park.
+     * fireAllRules()} on the same period forever instead - on its own it fires nothing and changes
+     * no fact, since {@code grownups} sits in an agenda group never given focus and {@code echo}
+     * matches only a Person a test inserts by that name, but it is a top-level operation ({@code
+     * FIRE}) that still brackets {@code startOperation}/{@code endOperation} and so still offers a park.
      * <b>{@code getFactCount()} was tried first and does not work for this</b> - measured
      * directly against {@code drools-kiesession}'s own sources: it reads {@code
      * getObjectStore().size()} directly, with no operation bracket at all, so calling it
