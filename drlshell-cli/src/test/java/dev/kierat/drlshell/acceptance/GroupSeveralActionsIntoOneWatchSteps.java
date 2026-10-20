@@ -10,7 +10,7 @@ import dev.kierat.drlshell.Outcome;
 import dev.kierat.drlshell.spi.AwaitResult;
 
 /**
- * Steps for {@code features/group-several-actions-into-one-watch.feature} - {@code US-62}.
+ * Steps for {@code features/group-several-actions-into-one-watch.feature}.
  * Reuses "a service I am attached to", "I switch to the local session and declare a type",
  * "I run {string}", "I answer the question with {string}", "the fact is in the service's working
  * memory" and "nothing is asked" from {@link ConfirmEveryWriteSteps}/{@link

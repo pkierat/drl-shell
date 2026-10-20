@@ -26,9 +26,9 @@ import dev.kierat.drlshell.spi.TypeDescriptor;
  * The service an attached scenario is pointed at - one scripted {@link Engine} shared by every
  * step class that needs one, held per scenario the way {@link SessionRouterFixture} is.
  *
- * <p><b>Added by the post-M19 review's own {@code Y9}:</b> {@code US-42} and {@code US-43}
- * shipped in M18 with no acceptance feature at all, proved only by JUnit tests over doubles
- * written per test - which is why the four branches finding {@code Y1} names went unnoticed.
+ * <p><b>Added by a code review:</b> attaching and its capability marking first shipped with no
+ * acceptance feature at all, proved only by JUnit tests over doubles written per test - which is
+ * why four crashing command branches went unnoticed.
  * This is the one double those features drive, and it behaves like a service rather than like a
  * stub: it holds facts, it can be read-only, and it can be told to fail the way a real one does.
  */
@@ -53,7 +53,7 @@ public class AttachmentFixture {
         private long generation;
         private int nextId = 1;
         private int fires;
-        // M24 T-9: scriptable AWAIT, the identical "behaves like a service" shape this class
+        // Scriptable AWAIT, the identical "behaves like a service" shape this class
         // already has for reads/writes - a scenario decides whether the next await() triggers,
         // and this class remembers what it was asked to wait for and whether it was resumed.
         private AwaitResult scriptedAwaitResult = AwaitResult.TRIGGERED;
@@ -74,7 +74,7 @@ public class AttachmentFixture {
             generation++;
             // A restarted service holds nothing the old one held - which is exactly why the id
             // has to be reported stale rather than merely absent: "retracted" and "belonged to
-            // an incarnation that is gone" are different facts about the world (US-42).
+            // an incarnation that is gone" are different facts about the world.
             facts.clear();
         }
 

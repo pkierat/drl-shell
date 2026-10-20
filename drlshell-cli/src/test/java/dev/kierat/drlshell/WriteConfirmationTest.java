@@ -25,8 +25,8 @@ import dev.kierat.drlshell.spi.GlobalDescriptor;
 import dev.kierat.drlshell.spi.Primitive;
 
 /**
- * {@code US-57}: every command that declares one of the engine's write primitives asks before it
- * changes an engine this shell does not own - not only the three {@code US-56} happened to name.
+ * Every command that declares one of the engine's write primitives asks before it
+ * changes an engine this shell does not own - not only the three the first confirmation named.
  * The last test here is the one that matters most: it enumerates the registry rather than a list
  * of command names, so a mutating command added later cannot quietly escape the policy.
  */
@@ -124,7 +124,7 @@ class WriteConfirmationTest {
     }
 
     @Test
-    @DisplayName("US-57: inserting into an attached session asks first, and the question names "
+    @DisplayName("inserting into an attached session asks first, and the question names "
             + "the value about to be inserted")
     void insertAsksFirst() {
         try (Attached attached = attached()) {
@@ -139,7 +139,7 @@ class WriteConfirmationTest {
     }
 
     @Test
-    @DisplayName("US-57: answering yes inserts exactly what the question named")
+    @DisplayName("answering yes inserts exactly what the question named")
     void answeringYesInserts() {
         try (Attached attached = attached()) {
             attached.run("/insert Person(name = \"Ann\")");
@@ -152,7 +152,7 @@ class WriteConfirmationTest {
     }
 
     @Test
-    @DisplayName("US-57: firing an attached session asks first, and nothing fires until I answer")
+    @DisplayName("firing an attached session asks first, and nothing fires until I answer")
     void fireAsksFirst() {
         try (Attached attached = attached()) {
             Outcome result = attached.run("/fire");
@@ -166,7 +166,7 @@ class WriteConfirmationTest {
     }
 
     @Test
-    @DisplayName("US-57: /fire --agenda-group asks too - the bounded and grouped forms are the "
+    @DisplayName("/fire --agenda-group asks too - the bounded and grouped forms are the "
             + "same write")
     void fireAgendaGroupAsksFirst() {
         try (Attached attached = attached()) {
@@ -178,7 +178,7 @@ class WriteConfirmationTest {
     }
 
     @Test
-    @DisplayName("US-57: assigning a global on an attached session asks first, naming the "
+    @DisplayName("assigning a global on an attached session asks first, naming the "
             + "global and the value")
     void globalAsksFirst() {
         try (Attached attached = attached()) {
@@ -191,7 +191,7 @@ class WriteConfirmationTest {
     }
 
     @Test
-    @DisplayName("US-57: --force runs a write without a question, exactly as /delete's does")
+    @DisplayName("--force runs a write without a question, exactly as /delete's does")
     void forceSkipsTheQuestion() {
         try (Attached attached = attached()) {
             Outcome result = attached.run("/insert --force Person(name = \"Ann\")");
@@ -202,7 +202,7 @@ class WriteConfirmationTest {
     }
 
     @Test
-    @DisplayName("US-57: --ask=none runs every write without a question")
+    @DisplayName("--ask=none runs every write without a question")
     void askNoneSkipsTheQuestion() {
         try (Attached attached = attached()) {
             attached.run("/set ask none");
@@ -214,7 +214,7 @@ class WriteConfirmationTest {
     }
 
     @Test
-    @DisplayName("US-57: a read against an attached session never asks")
+    @DisplayName("a read against an attached session never asks")
     void readsNeverAsk() {
         try (Attached attached = attached()) {
             assertThat(attached.run("/facts")).isNotInstanceOf(Outcome.ConfirmationRequired.class);
@@ -224,7 +224,7 @@ class WriteConfirmationTest {
     }
 
     @Test
-    @DisplayName("US-57: a local session is unchanged under the default policy - inserting, "
+    @DisplayName("a local session is unchanged under the default policy - inserting, "
             + "firing and assigning all happen immediately, exactly as before this story")
     void aLocalSessionNeverAsksUnderTheDefaultPolicy() {
         try (SessionRouter router = new SessionRouter(new SessionRegistry(() -> SessionRouter.SUBCOMMAND_NAMES))) {
@@ -239,7 +239,7 @@ class WriteConfirmationTest {
     }
 
     @Test
-    @DisplayName("US-57: the gate is the primitive, not the command name - every registered "
+    @DisplayName("the gate is the primitive, not the command name - every registered "
             + "command declaring a write primitive asks on an attached session under --ask=all, "
             + "and this test enumerates the registry so a new one cannot escape the policy")
     void everyCommandDeclaringAWritePrimitiveAsks() {

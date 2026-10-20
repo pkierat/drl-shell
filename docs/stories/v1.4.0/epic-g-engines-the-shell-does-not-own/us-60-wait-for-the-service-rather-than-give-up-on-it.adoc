@@ -93,6 +93,15 @@ are `US-61`/`US-62` and a rejected idea respectively; this story is the wait its
 bounds it, and the interrupt that ends it early - nothing about *when* a waiting command is told to
 look.
 
+=== Acceptance suite notes
+
+Moved here from the header of `wait-for-the-service.feature`, which now carries only the story's id.
+
+The shell-level proof, against the fake connector - WaitDeadlineOverrideIT (drlshell-jdi)
+proves the ambient deadline actually reaches a real park; WaitAnnouncementTest proves the
+"waiting..." line. This suite proves --wait/--set wait/d-forever's refusal from the author's
+own point of view: what a command answers, not how JdiAttachment gets there.
+
 == Status
 
 Shipped in `M24` `T-2`/`T-3`. Ctrl-C reaches an attached session through a new `Engine.cancel()`

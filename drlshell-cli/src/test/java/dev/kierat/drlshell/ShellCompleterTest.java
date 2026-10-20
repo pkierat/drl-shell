@@ -175,17 +175,17 @@ class ShellCompleterTest {
     }
 
     @Test
-    @DisplayName("US-63: '/fire --' offers every option /fire declares that the session can honour")
+    @DisplayName("'/fire --' offers every option /fire declares that the session can honour")
     void fireDashDashOffersAllThreeOptions() {
-        // --wait needs Primitive.AWAIT, which a local session declines (US-63 sixth scenario,
-        // its own test below) - --force and --agenda-group need nothing and are offered here.
+        // --wait needs Primitive.AWAIT, which a local session declines (its own test is
+        // below) - --force and --agenda-group need nothing and are offered here.
         List<String> values = complete("/fire --").stream().map(Candidate::value).toList();
 
         assertThat(values).containsExactlyInAnyOrder("--force", "--agenda-group");
     }
 
     @Test
-    @DisplayName("US-63: '/delete --f' completes to '--force'")
+    @DisplayName("'/delete --f' completes to '--force'")
     void deleteDashFCompletesToForce() {
         List<String> values = complete("/delete --f").stream().map(Candidate::value).toList();
 
@@ -193,13 +193,13 @@ class ShellCompleterTest {
     }
 
     @Test
-    @DisplayName("US-63: a command with no options of its own offers none")
+    @DisplayName("a command with no options of its own offers none")
     void typesDashDashOffersNothing() {
         assertThat(complete("/types --")).isEmpty();
     }
 
     @Test
-    @DisplayName("US-63: an option already on the line is not offered again")
+    @DisplayName("an option already on the line is not offered again")
     void anOptionAlreadyOnTheLineIsNotOfferedAgain() {
         // insert declares --force and --wait; --force is already on the line and must not
         // repeat, and --wait needs Primitive.AWAIT, which this local session declines - so
@@ -210,7 +210,7 @@ class ShellCompleterTest {
     }
 
     @Test
-    @DisplayName("US-63: an option already on the line is not offered again, on an "
+    @DisplayName("an option already on the line is not offered again, on an "
             + "attachment where the other option is otherwise honourable")
     void anOptionAlreadyOnTheLineIsNotOfferedAgainWhenTheOtherIsHonourable() {
         class AwaitCapableEngine implements Engine {
@@ -234,7 +234,7 @@ class ShellCompleterTest {
     }
 
     @Test
-    @DisplayName("US-63 seventh scenario: option completion does not disturb argument completion")
+    @DisplayName("option completion does not disturb argument completion")
     void completingAnArgumentIsUnaffected() {
         shell.execute("declare Person\n    name : String\n    age : int\nend");
         shell.execute("/insert Person(name = \"Ann\", age = 30)");
@@ -246,7 +246,7 @@ class ShellCompleterTest {
     }
 
     @Test
-    @DisplayName("US-63 sixth scenario: a local session declines Primitive.AWAIT, "
+    @DisplayName("a local session declines Primitive.AWAIT, "
             + "so --wait/--after/--before are not offered")
     void awaitOptionsNotOfferedOnALocalSession() {
         assertThat(complete("/facts --").stream().map(Candidate::value))
@@ -254,7 +254,7 @@ class ShellCompleterTest {
     }
 
     @Test
-    @DisplayName("US-63 sixth scenario: an attachment supporting AWAIT offers --wait/--after/--before, "
+    @DisplayName("an attachment supporting AWAIT offers --wait/--after/--before, "
             + "and the check never reaches beyond Engine.supports")
     void awaitOptionsOfferedOnAnAttachmentThatSupportsThem() {
         class AwaitOnlyEngine implements Engine {
@@ -288,7 +288,7 @@ class ShellCompleterTest {
     }
 
     @Test
-    @DisplayName("US-64: /connect --mode r<TAB> offers read-only and read-write")
+    @DisplayName("/connect --mode r<TAB> offers read-only and read-write")
     void connectModeOffersBothSpellings() {
         List<String> values = complete("/connect localhost:8000 --mode r").stream()
                 .map(Candidate::value).toList();
@@ -297,7 +297,7 @@ class ShellCompleterTest {
     }
 
     @Test
-    @DisplayName("US-64: /facts --after=<TAB> offers the five operation names, one spelling of set-global")
+    @DisplayName("/facts --after=<TAB> offers the five operation names, one spelling of set-global")
     void factsAfterOffersOperationNames() {
         List<String> values = complete("/facts --after=").stream().map(Candidate::value).toList();
 
@@ -306,7 +306,7 @@ class ShellCompleterTest {
     }
 
     @Test
-    @DisplayName("US-64: --before= completes from the same five operation names")
+    @DisplayName("--before= completes from the same five operation names")
     void factsBeforeOffersOperationNames() {
         List<String> values = complete("/facts --before=fi").stream().map(Candidate::value).toList();
 
@@ -314,7 +314,7 @@ class ShellCompleterTest {
     }
 
     @Test
-    @DisplayName("US-64: /connect --connector <TAB> offers every connector discovered at startup, no attach")
+    @DisplayName("/connect --connector <TAB> offers every connector discovered at startup, no attach")
     void connectConnectorOffersDiscoveredConnectors() {
         class NamedConnector implements dev.kierat.drlshell.spi.Connector {
             private final String name;
@@ -355,7 +355,7 @@ class ShellCompleterTest {
     }
 
     @Test
-    @DisplayName("US-64: /facts --wait <TAB> offers 'forever', a duration is free text")
+    @DisplayName("/facts --wait <TAB> offers 'forever', a duration is free text")
     void factsWaitOffersForever() {
         List<String> values = complete("/facts --wait ").stream().map(Candidate::value).toList();
 
@@ -363,7 +363,7 @@ class ShellCompleterTest {
     }
 
     @Test
-    @DisplayName("US-64: the two values that already completed are unaffected by moving onto the table")
+    @DisplayName("the two values that already completed are unaffected by moving onto the table")
     void agendaGroupAndSessionValuesAreUnaffectedByTheMove() {
         shell.execute("declare Person\n    name : String\nend");
         shell.execute("rule \"r1\"\n    agenda-group \"grp\"\nwhen\nthen\nend");
@@ -374,13 +374,13 @@ class ShellCompleterTest {
     }
 
     @Test
-    @DisplayName("US-64: /session new --alias <TAB> offers nothing - the name is one the author is inventing")
+    @DisplayName("/session new --alias <TAB> offers nothing - the name is one the author is inventing")
     void aliasOffersNothing() {
         assertThat(complete("/session new --alias ")).isEmpty();
     }
 
     @Test
-    @DisplayName("US-65: /set <TAB> offers every registered setting name")
+    @DisplayName("/set <TAB> offers every registered setting name")
     void setOffersEverySettingName() {
         List<String> values = complete("/set ").stream().map(Candidate::value).toList();
 
@@ -389,7 +389,7 @@ class ShellCompleterTest {
     }
 
     @Test
-    @DisplayName("US-65: /set fire.<TAB> completes to fire.stack-trace")
+    @DisplayName("/set fire.<TAB> completes to fire.stack-trace")
     void setPartialNameCompletes() {
         List<String> values = complete("/set fire.").stream().map(Candidate::value).toList();
 
@@ -397,7 +397,7 @@ class ShellCompleterTest {
     }
 
     @Test
-    @DisplayName("US-65: /set ask <TAB> offers the four policy values")
+    @DisplayName("/set ask <TAB> offers the four policy values")
     void setAskOffersPolicyValues() {
         List<String> values = complete("/set ask ").stream().map(Candidate::value).toList();
 
@@ -405,7 +405,7 @@ class ShellCompleterTest {
     }
 
     @Test
-    @DisplayName("US-65: /set fire.stack-trace <TAB> offers true and false")
+    @DisplayName("/set fire.stack-trace <TAB> offers true and false")
     void setBooleanOffersTrueFalse() {
         List<String> values = complete("/set fire.stack-trace ").stream().map(Candidate::value).toList();
 
@@ -413,7 +413,7 @@ class ShellCompleterTest {
     }
 
     @Test
-    @DisplayName("US-65: /set wait <TAB> offers forever")
+    @DisplayName("/set wait <TAB> offers forever")
     void setWaitOffersForever() {
         List<String> values = complete("/set wait ").stream().map(Candidate::value).toList();
 
@@ -421,14 +421,14 @@ class ShellCompleterTest {
     }
 
     @Test
-    @DisplayName("US-65: a free-form setting offers no value")
+    @DisplayName("a free-form setting offers no value")
     void setFreeFormOffersNothing() {
         assertThat(complete("/set table.max-width ")).isEmpty();
         assertThat(complete("/set package ")).isEmpty();
     }
 
     @Test
-    @DisplayName("US-65: completion never changes a setting")
+    @DisplayName("completion never changes a setting")
     void setCompletionNeverChangesASetting() {
         complete("/set ask remote");
         complete("/set wait forever");
@@ -440,7 +440,7 @@ class ShellCompleterTest {
     }
 
     @Test
-    @DisplayName("US-66: /help fi<TAB> completes to 'fire', exactly as /fi does")
+    @DisplayName("/help fi<TAB> completes to 'fire', exactly as /fi does")
     void helpCompletesBareCommandNames() {
         List<String> values = complete("/help fi").stream().map(Candidate::value).toList();
 
@@ -448,7 +448,7 @@ class ShellCompleterTest {
     }
 
     @Test
-    @DisplayName("US-66: /edit <TAB> offers every recorded snippet id, each showing its definition")
+    @DisplayName("/edit <TAB> offers every recorded snippet id, each showing its definition")
     void editOffersSnippetIdsWithDefinitions() {
         Outcome.Defined declared = (Outcome.Defined) shell.execute(
                 "declare Person\n    name : String\nend").orElseThrow();
@@ -461,7 +461,7 @@ class ShellCompleterTest {
     }
 
     @Test
-    @DisplayName("US-66: /list <TAB> offers the plural filter keywords, never /drop's singular labels")
+    @DisplayName("/list <TAB> offers the plural filter keywords, never /drop's singular labels")
     void listOffersPluralKindsOnly() {
         List<String> values = complete("/list ").stream().map(Candidate::value).toList();
 
@@ -470,7 +470,7 @@ class ShellCompleterTest {
     }
 
     @Test
-    @DisplayName("US-66: /save out.drl <TAB> offers snippet ids, and the path position still completes paths")
+    @DisplayName("/save out.drl <TAB> offers snippet ids, and the path position still completes paths")
     void saveOffersIdsPastThePathPosition() {
         Outcome.Defined declared = (Outcome.Defined) shell.execute(
                 "declare Person\n    name : String\nend").orElseThrow();
@@ -482,7 +482,7 @@ class ShellCompleterTest {
     }
 
     @Test
-    @DisplayName("US-66: /! <TAB> offers the recorded history indices, reading the same source as --rerun")
+    @DisplayName("/! <TAB> offers the recorded history indices, reading the same source as --rerun")
     void bangOffersHistoryIndices() {
         shell.execute("declare Person\n    name : String\nend");
 
@@ -492,7 +492,7 @@ class ShellCompleterTest {
     }
 
     @Test
-    @DisplayName("US-66: /global au<TAB> offers a declared global, and not one whose declaring snippet was dropped")
+    @DisplayName("/global au<TAB> offers a declared global, and not one whose declaring snippet was dropped")
     void globalOffersDeclaredNamesOnly() {
         shell.execute("global String audit");
         shell.execute("global String other");
@@ -506,7 +506,7 @@ class ShellCompleterTest {
     }
 
     @Test
-    @DisplayName("US-66: a position nothing can enumerate offers nothing")
+    @DisplayName("a position nothing can enumerate offers nothing")
     void freeTextPositionsOfferNothing() {
         assertThat(complete("/eval ")).isEmpty();
         assertThat(complete("/connect ")).isEmpty();
@@ -539,7 +539,7 @@ class ShellCompleterTest {
         assertThat(complete("/fire ")).isEmpty();
     }
 
-    // ---------------------------------------------------------------- US-37: inside a definition
+    // ---------------------------------------------------------------- inside a definition
 
     private void pendingRuleAfterWhen() {
         shell.execute("declare Order\n    total : int\n    note : String\nend");
@@ -549,21 +549,21 @@ class ShellCompleterTest {
     }
 
     @Test
-    @DisplayName("US-37: the cursor inside a string literal completes nothing, though the text there names a field")
+    @DisplayName("the cursor inside a string literal completes nothing, though the text there names a field")
     void nothingInsideAStringLiteral() {
         pendingRuleAfterWhen();
         assertThat(complete("    $o : Order(note == \"to")).isEmpty();
     }
 
     @Test
-    @DisplayName("US-37: the cursor in a trailing // comment completes nothing, though the text names a type")
+    @DisplayName("the cursor in a trailing // comment completes nothing, though the text names a type")
     void nothingInsideATrailingComment() {
         pendingRuleAfterWhen();
         assertThat(complete("    $o : // Ord")).isEmpty();
     }
 
     @Test
-    @DisplayName("US-37: the control - the same text outside a literal does complete")
+    @DisplayName("the control - the same text outside a literal does complete")
     void theSameTextOutsideALiteralCompletes() {
         pendingRuleAfterWhen();
         assertThat(complete("    $o : Order(to")).extracting(Candidate::displ).contains("total");
@@ -571,7 +571,7 @@ class ShellCompleterTest {
     }
 
     @Test
-    @DisplayName("US-37: a keyword inside a rule's quoted name is not structure - 'when' in the name does not open the conditions")
+    @DisplayName("a keyword inside a rule's quoted name is not structure - 'when' in the name does not open the conditions")
     void aKeywordInTheRuleNameIsNotStructure() {
         shell.execute("rule \"fires when late\"");
         assertThat(complete("")).extracting(Candidate::displ).contains("salience").doesNotContain("not");

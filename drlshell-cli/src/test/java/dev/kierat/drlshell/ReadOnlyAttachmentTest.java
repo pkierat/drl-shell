@@ -19,8 +19,7 @@ import dev.kierat.drlshell.spi.Primitive;
 import dev.kierat.drlshell.render.TextRenderer;
 
 /**
- * {@code T-8} of {@code docs/tasks/M18/us-42-us-43.adoc}, {@code d-mode}, {@code US-42}'s sixth
- * and seventh scenarios: the mode is chosen when the connection is made, and a write against a
+ * The mode is chosen when the connection is made, and a write against a
  * read-only attachment is refused naming what would permit it - reconnecting in read-write,
  * where the connector offers it at all.
  */

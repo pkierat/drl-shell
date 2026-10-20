@@ -8,10 +8,10 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 /**
- * {@code T-3} of {@code docs/tasks/M18/us-42-us-43.adoc}, {@code US-43}'s fifth scenario: once
+ * Once
  * more than one session is live, a {@link Outcome.SessionAttributable} outcome names which
  * session it came from. Tested against the extracted pure function directly - no real {@code
- * Engine} can decline anything yet (before {@code T-6}), so no genuine {@link
+ * Engine} could decline anything when this was written, so no genuine {@link
  * Outcome.CommandUnavailable} can be produced end to end; the attribution logic itself needs
  * none of that machinery.
  */

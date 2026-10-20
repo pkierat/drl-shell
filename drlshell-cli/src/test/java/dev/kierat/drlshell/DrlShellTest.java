@@ -46,7 +46,7 @@ class DrlShellTest {
 
 
     @Test
-    @DisplayName("T-10: the interactive LineReader is built with a SessionAwareCompleter over the whole registry - "
+    @DisplayName("the interactive LineReader is built with a SessionAwareCompleter over the whole registry - "
             + "Tab reaches session names, which a ShellCompleter over one Shell cannot see at all")
     void theInteractiveReaderCompletesOverSessionNames() throws IOException {
         try (SessionRegistry registry = new SessionRegistry(() -> SessionRouter.SUBCOMMAND_NAMES);
@@ -89,19 +89,19 @@ class DrlShellTest {
     }
 
     @Test
-    @DisplayName("US-56 T-2: bare --ask falls back to 'all'")
+    @DisplayName("bare --ask falls back to 'all'")
     void bareAskFallsBackToAll() throws Exception {
         assertThat(askOptionField("--ask")).isEqualTo("all");
     }
 
     @Test
-    @DisplayName("US-56 T-2: --ask=local sets 'local'")
+    @DisplayName("--ask=local sets 'local'")
     void askEqualsLocalSetsLocal() throws Exception {
         assertThat(askOptionField("--ask=local")).isEqualTo("local");
     }
 
     @Test
-    @DisplayName("US-56 T-2: --ask=rubbish exits non-zero naming the four recognised values, "
+    @DisplayName("--ask=rubbish exits non-zero naming the four recognised values, "
             + "from the same source as /set ask's own refusal")
     void askEqualsRubbishExitsNonZeroNamingTheFour() throws IOException {
         Path script = tempDir.resolve("empty.txt");
@@ -124,7 +124,7 @@ class DrlShellTest {
     }
 
     @Test
-    @DisplayName("post-M19 review (Y5): --ask is case-insensitive, exactly as /set ask already "
+    @DisplayName("--ask is case-insensitive, exactly as /set ask already "
             + "is - one setting, two entry points, one answer about what is valid")
     void askOptionIsCaseInsensitiveLikeSetAsk() throws IOException {
         Path script = tempDir.resolve("show-settings.txt");
@@ -261,7 +261,7 @@ class DrlShellTest {
     }
 
     @Test
-    @DisplayName("US-32: --classpath splits on the platform's separator, so a Windows drive letter stays in its entry")
+    @DisplayName("--classpath splits on the platform's separator, so a Windows drive letter stays in its entry")
     void windowsClasspathKeepsDriveLetters() {
         assertThat(DrlShell.classpathEntries(List.of("C:\\work\\classes;C:\\m2\\x.jar"), ";"))
                 .map(Path::toString)
@@ -269,7 +269,7 @@ class DrlShellTest {
     }
 
     @Test
-    @DisplayName("US-32: on Linux and macOS --classpath still splits on ':', and repeated options keep their order")
+    @DisplayName("on Linux and macOS --classpath still splits on ':', and repeated options keep their order")
     void unixClasspathSplitsOnColonAcrossRepeatedOptions() {
         assertThat(DrlShell.classpathEntries(List.of("a:b.jar", "c"), ":"))
                 .map(Path::toString)

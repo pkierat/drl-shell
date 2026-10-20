@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import org.junit.jupiter.api.Test;
 
 /**
- * {@code US-56}'s {@code T-1}: {@code ask} is the first setting whose validity is a fixed set
+ * {@code ask} is the first setting whose validity is a fixed set
  * rather than a parse - the default, each of the four values round-tripping, and an unrecognised
  * value refused naming all four.
  */
@@ -54,7 +54,7 @@ class SettingsTest {
         assertThat(settings.askPolicy()).isEqualTo("remote");
     }
 
-    /** {@code M24 T-3}: wait defaults to unset - {@code Waits} reads a blank as "no standing override". */
+    /** Wait defaults to unset - {@code Waits} reads a blank as "no standing override". */
     @Test
     void waitDefaultsToUnset() {
         Settings settings = new Settings();

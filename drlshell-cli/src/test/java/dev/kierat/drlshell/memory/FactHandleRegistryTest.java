@@ -391,7 +391,7 @@ class FactHandleRegistryTest {
     }
 
     @Test
-    @DisplayName("T-10 (M18): a remapped id is tagged with the generation it survives into - "
+    @DisplayName("a remapped id is tagged with the generation it survives into - "
             + "the live swap, with bumpGeneration called first the way LocalEngine.install "
             + "always calls it, before remapAfterEngineReplacement")
     void aRemappedIdIsTaggedWithTheNewGeneration() {
@@ -409,7 +409,7 @@ class FactHandleRegistryTest {
     }
 
     @Test
-    @DisplayName("T-10 (M18), the discarded-session case: an orphaned id - already "
+    @DisplayName("the discarded-session case: an orphaned id - already "
             + "retracted before a live swap - keeps its old generation, which is what lets a "
             + "later lookup see it no longer matches and report it stale rather than as an "
             + "ordinary retracted fact")
@@ -429,7 +429,7 @@ class FactHandleRegistryTest {
     }
 
     @Test
-    @DisplayName("post-M19 review (Y6): release() drops the released id's generation with its "
+    @DisplayName("release() drops the released id's generation with its "
             + "handle - the two maps move together on every removal path, not only on reset()")
     void releaseClearsTheRecordedGeneration() {
         FactHandleRegistry registry = new FactHandleRegistry();
@@ -444,7 +444,7 @@ class FactHandleRegistryTest {
     }
 
     @Test
-    @DisplayName("post-M19 review (Y6): releaseAll() drops every released id's generation too - "
+    @DisplayName("releaseAll() drops every released id's generation too - "
             + "/delete --all leaves no half-entry behind")
     void releaseAllClearsEveryRecordedGeneration() {
         FactHandleRegistry registry = new FactHandleRegistry();
@@ -458,7 +458,7 @@ class FactHandleRegistryTest {
     }
 
     @Test
-    @DisplayName("T-10 (M18): reset() clears the generation record along with the id map, so a "
+    @DisplayName("reset() clears the generation record along with the id map, so a "
             + "reissued id starts fresh rather than carrying a stale tag forward")
     void resetClearsRecordedGenerations() {
         FactHandleRegistry registry = new FactHandleRegistry();

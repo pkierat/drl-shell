@@ -17,7 +17,7 @@ import dev.kierat.drlshell.spi.FactSnapshot;
 import dev.kierat.drlshell.spi.Primitive;
 
 /**
- * {@code US-56}'s {@code T-6}: {@code ConfirmationRequired} implements {@code
+ * {@code ConfirmationRequired} implements {@code
  * SessionAttributable}, so {@code SessionRouter} names which session is asking exactly as it
  * already does for {@code CommandUnavailable} - a no-op in a one-session shell, and the session's
  * id/alias once more than one session is live.

@@ -27,7 +27,7 @@ Feature: Session lifecycle
     Then all facts are retracted and fact handle ids restart at $1
     And every definition remains in force
 
-  # US-50: /reset with a classpath entry that has vanished from disk since it was added.
+  # /reset with a classpath entry that has vanished from disk since it was added.
 
   Scenario: Reset with a classpath entry that no longer exists
     Given the session has definitions and facts

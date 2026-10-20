@@ -214,6 +214,18 @@ process boundary at the same time. `US-42` then adds one more way to create a se
 working memory, and whether that ever becomes several is a different story with a different
 command.
 
+=== Acceptance suite notes
+
+Moved here from the header of `many-sessions.feature`, which now carries only the story's id.
+
+This
+feature proves the part provable with two local sessions and no connector - creation,
+switching, closing and aliasing (T-3) - directly against SessionRouter, the seam above
+Shell.execute Q-19's D-1 obliges. --session addressing (T-4), the prompt (T-5) and completion
+(T-7) are proved where those tasks land. T-6 - qualified ids - was designed and dropped
+(2026-09-08, see the story's own amendment and D-26); the scenario below is what replaced its
+two, and it asserts the invariant that survived: an id can never reach another session.
+
 == Status
 
 *Implemented, in full,* against the ten-task plan in `docs/tasks/M17/us-55.adoc` plus the

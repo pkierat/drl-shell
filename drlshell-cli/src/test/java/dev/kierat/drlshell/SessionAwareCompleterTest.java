@@ -21,7 +21,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * {@code T-7}: session-name completion, above {@link ShellCompleter}. Same direct-call
+ * Session-name completion, above {@link ShellCompleter}. Same direct-call
  * technique {@code TabCompletionSteps} uses for {@link ShellCompleter}
  * itself: a real, streams-backed {@link Terminal}/{@link LineReader} pair {@code
  * org.jline.builtins.Completers.FileNameCompleter} dereferences, never used to read a line.
@@ -126,7 +126,7 @@ class SessionAwareCompleterTest {
     }
 
     @Test
-    @DisplayName("US-63 fifth scenario: --session is offered after a SESSION-scoped command's own '--'")
+    @DisplayName("--session is offered after a SESSION-scoped command's own '--'")
     void sessionFlagOfferedAfterSessionScopedCommand() {
         try (SessionRegistry registry = newRegistry()) {
             SessionAwareCompleter completer = new SessionAwareCompleter(registry);
@@ -138,7 +138,7 @@ class SessionAwareCompleterTest {
     }
 
     @Test
-    @DisplayName("US-63 fifth scenario: --session is not offered after a SHELL-scoped command's own '--'")
+    @DisplayName("--session is not offered after a SHELL-scoped command's own '--'")
     void sessionFlagNotOfferedAfterShellScopedCommand() {
         try (SessionRegistry registry = newRegistry()) {
             SessionAwareCompleter completer = new SessionAwareCompleter(registry);

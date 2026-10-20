@@ -37,7 +37,7 @@ class DiagnosticMapperTest {
         assertThat(diagnostic.message()).isEqualTo("Unable to resolve ObjectType 'Persn'");
         assertThat(diagnostic.line()).isEqualTo(2);
         assertThat(diagnostic.sourceLine()).isEqualTo("when $p : Persn()");
-        assertThat(diagnostic.column()).as("US-53: Message.getColumn() is still 0 for this class "
+        assertThat(diagnostic.column()).as("Message.getColumn() is still 0 for this class "
                 + "of error, but the message's own quoted identifier occurs exactly once in the "
                 + "author's line, so the column is located rather than read - 'Persn' starts at "
                 + "column 11 of \"when $p : Persn()\"")
@@ -87,7 +87,7 @@ class DiagnosticMapperTest {
             + "invariant violation, not user input to degrade gracefully around")
     void rejectsAFailureWithNoResolvableSnippetId() {
         // RuleBase itself is what would refuse to resolve a snippetId for a path outside
-        // ResourceNamer's convention (T-7: this class no longer inverts the path itself) - the
+        // ResourceNamer's convention (this class no longer inverts the path itself) - the
         // fixture states that outcome directly rather than a path shaped to provoke it.
         RuleBase.BuildFailure failure = new RuleBase.BuildFailure("irrelevant", "not-a-shell-path", 1, null, null);
 
@@ -139,7 +139,7 @@ class DiagnosticMapperTest {
         assertThat(diagnostic.sourceLine()).isEqualTo("when $p : Persn()");
     }
 
-    // ------------------------------------------------------------------ US-53: locating a column
+    // ------------------------------------------------------------------ locating a column
 
     /**
      * The ambiguity cases come first, and deliberately: they are what make a partial answer safe

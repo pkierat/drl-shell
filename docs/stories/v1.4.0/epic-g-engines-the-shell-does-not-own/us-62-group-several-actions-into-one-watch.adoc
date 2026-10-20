@@ -110,6 +110,15 @@ the identical operation instance, a different and larger feature this task does 
 whose own lines disagree on either the operation or the phase is refused at validation, naming
 both values found - "on FIRE" (or "before FIRE") is one report line, not a list.
 
+=== Acceptance suite notes
+
+Moved here from the header of `group-several-actions-into-one-watch.feature`, which now carries only the story's id.
+
+The real breakpoint mechanism (one location per phase, held-park reuse, the hold-budget
+watchdog) is proved against a real target by drlshell-jdi's own AwaitBoundaryIT. This suite
+proves the block's own state machine - the new buffer mode, its refusals, the single
+confirmation - against the fake connector, scripting Engine#await's own answer per scenario.
+
 == Status
 
 Shipped in `M24 T-7`, `--before` unblocked by `T-8`. `/watch [--wait <duration|forever>]` opens the

@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import org.junit.jupiter.api.Test;
 
 /**
- * {@code US-56}'s {@code T-4}: one implementation, both positions - leading and trailing - and
+ * One implementation, both positions - leading and trailing - and
  * {@code --force} appearing inside a pattern's own text is left untouched.
  */
 class ForceFlagTest {

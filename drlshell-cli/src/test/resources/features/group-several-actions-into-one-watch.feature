@@ -1,9 +1,4 @@
-# US-62: Group several actions into one watch.
-#
-# The real breakpoint mechanism (one location per phase, held-park reuse, the hold-budget
-# watchdog) is proved against a real target by drlshell-jdi's own AwaitBoundaryIT. This suite
-# proves the block's own state machine - the new buffer mode, its refusals, the single
-# confirmation - against the fake connector, scripting Engine#await's own answer per scenario.
+# Acceptance criteria for US-62, transcribed from its story file under docs/stories/.
 
 Feature: Group several actions into one watch
   As a rule author watching a live service, I want to arm several actions against one operation

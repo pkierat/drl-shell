@@ -22,7 +22,7 @@ import dev.kierat.drlshell.spi.RuleDescriptor;
 import dev.kierat.drlshell.spi.WaitDeadline;
 
 /**
- * {@code M24 T-3}'s {@code d-flag}: "a registry-enumerating test that fails by name when a
+ * "a registry-enumerating test that fails by name when a
  * waiting command does not accept it" - the same discipline {@code
  * CommandCapabilityDeclarationsTest}'s own {@code engineReading} set already established for the
  * eight SPI-only commands ({@code insert}, {@code facts}, {@code fire}, {@code agenda},

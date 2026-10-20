@@ -12,9 +12,9 @@ import dev.kierat.drlshell.spi.GlobalDescriptor;
 import dev.kierat.drlshell.spi.Primitive;
 
 /**
- * D-attached ({@code T-7} of {@code docs/tasks/M18/us-42-us-43.adoc}): a {@link Shell} with an
+ * An attached session: a {@link Shell} with an
  * {@link Engine} and no rule base of its own. Every command declaring {@code
- * needsLocalContent()} is refused above dispatch (T-3); a bare DRL construct - which never goes
+ * needsLocalContent()} is refused above dispatch; a bare DRL construct - which never goes
  * through {@code CommandRegistry} at all - is refused too, before it can reach the null field.
  */
 class AttachedShellTest {
@@ -22,7 +22,7 @@ class AttachedShellTest {
     private static final class EmptyEngine implements Engine {
     }
 
-    /** {@code M24 T-2}: records whether {@link #cancel()} was ever called. */
+    /** Records whether {@link #cancel()} was ever called. */
     private static final class CancelRecordingEngine implements Engine {
         private boolean cancelled;
 

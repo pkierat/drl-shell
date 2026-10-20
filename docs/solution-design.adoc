@@ -4987,8 +4987,8 @@ transport has, and a scripted engine would test itself. `RunListingAcceptanceIT`
 `SessionRouter` - `/connect` through this module's `JdiConnector`, then typed `/facts` lines -
 against the fixture service, which is why `drlshell-jdi` has `drlshell-cli` and Cucumber at test
 scope; its main code still compiles against `drlshell-spi` alone. Written after the code, so seen
-red the only way left: the same suites, run against the tree at `be712ae` before `M26`'s first
-task, fail 19 scenarios of 20, each for its own story's reason. The one that passes there,
+red the only way left: the same suites, run against the tree at the commit "Start 1.4.0-SNAPSHOT",
+before `M26`'s first task, fail 19 scenarios of 20, each for its own story's reason. The one that passes there,
 "An unnarrowed listing is unchanged", pins what `M26` promised not to change. A second had passed
 there vacuously - the raise it said lasted one command had never taken effect - and now asserts
 the raised listing first.

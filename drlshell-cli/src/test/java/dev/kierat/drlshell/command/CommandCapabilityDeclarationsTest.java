@@ -8,10 +8,10 @@ import dev.kierat.drlshell.Shell;
 import dev.kierat.drlshell.spi.Engine;
 
 /**
- * {@code T-2} of {@code docs/tasks/M18/us-42-us-43.adoc}: every registered {@link ShellCommand}
- * declares what it needs (M18's {@code d-requires}) - {@link ShellCommand#requires()} and
+ * Every registered {@link ShellCommand}
+ * declares what it needs - {@link ShellCommand#requires()} and
  * {@link ShellCommand#needsLocalContent()} - and the classification is asserted here rather than
- * merely described. Nothing yet reads these declarations to gate dispatch (that is {@code T-3});
+ * merely described. Gating dispatch on them is {@code ShellCommandGateTest}'s concern;
  * this only proves the declarations themselves are right, against two engines: {@link
  * dev.kierat.drlshell.engine.LocalEngine} (real {@link Shell}, everything
  * supported - {@code LocalEngine.supports} answers {@code true} unconditionally) and a bare
@@ -30,7 +30,7 @@ class CommandCapabilityDeclarationsTest {
             Engine engine = shell.engine();
             for (ShellCommand command : shell.commandRegistry().all()) {
                 if (command.name().equals("watch")) {
-                    // M24 T-7 / d-local: the one deliberate exception - LocalEngine declines
+                    // The one deliberate exception - LocalEngine declines
                     // Primitive.AWAIT alone among everything else it answers true for, since
                     // watching the local engine is meaningless when the author is the one
                     // driving it. Covered on its own in AttachedShellTest/GuardedEngineTest's
@@ -47,7 +47,7 @@ class CommandCapabilityDeclarationsTest {
         }
     }
 
-    /** {@code M24 T-7} / {@code d-local}: the one command a local session refuses that {@code requires()} alone explains. */
+    /** The one command a local session refuses that {@code requires()} alone explains. */
     @Test
     void watchIsTheOneCommandALocalSessionDeclines() {
         Shell shell = new Shell();

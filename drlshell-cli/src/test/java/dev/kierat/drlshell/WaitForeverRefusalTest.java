@@ -7,7 +7,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 /**
- * {@code M24 T-3}'s {@code d-forever}: "{@code --wait forever} is refused where nobody is present
+ * "{@code --wait forever} is refused where nobody is present
  * to interrupt it" (Settings' own {@code DEFAULT_WAIT}'s Javadoc points here). Proved in script
  * mode - {@link Shell#disableConfirmations()}, exactly what {@code ScriptDriver} calls once
  * before the first line runs - rather than merely argued, per this plan's own instruction that

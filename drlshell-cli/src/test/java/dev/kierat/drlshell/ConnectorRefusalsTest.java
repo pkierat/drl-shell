@@ -12,8 +12,7 @@ import dev.kierat.drlshell.fixtures.FakeConnector;
 import dev.kierat.drlshell.spi.EngineIdleException;
 
 /**
- * {@code T-9} of {@code docs/tasks/M18/us-42-us-43.adoc}, {@code US-42}'s fifth and eighth
- * scenarios: the two refusals a service earns for reasons that are its own, not this shell's -
+ * The two refusals a service earns for reasons that are its own, not this shell's -
  * more than one user, and a service too idle to offer a quiescent instant within its own bound.
  */
 class ConnectorRefusalsTest {
@@ -42,7 +41,7 @@ class ConnectorRefusalsTest {
     /**
      * A connector that says yes to every primitive and implements none of them - the SPI's own
      * defaults then answer empty. Nothing stops a real connector being written this way, and the
-     * shell's answer must be about the connector, not about itself (post-M19 review, {@code Y7}).
+     * shell's answer must be about the connector, not about itself.
      */
     private static final class LyingEngine implements dev.kierat.drlshell.spi.Engine {
         @Override public boolean supports(dev.kierat.drlshell.spi.Primitive primitive) {

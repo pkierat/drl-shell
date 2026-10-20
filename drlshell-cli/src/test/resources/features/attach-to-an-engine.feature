@@ -1,22 +1,4 @@
-# US-42: Point the shell at a rule base it does not own.
-#
-# Added by the post-M19 whole-tree review (finding Y9). US-42 shipped in M18 with no acceptance
-# feature at all - it was proved by JUnit tests over per-test Engine doubles, every one of which
-# drove $N-shaped commands, which is exactly why the four crashing branches finding Y1 names
-# survived the milestone. These scenarios drive the shell the way an author does.
-#
-# Two deliberate, named substitutions, in the same spirit as tab-completion.feature's own
-# (which calls ShellCompleter directly rather than simulating a keypress):
-#
-#   * "Attach at startup" is exercised through the /connect line that DrlShell's own startup
-#     composition builds and runs (applyStartupOptions -> router.execute("/connect ...")).
-#     Option parsing itself is DrlShellTest's; what is proved here is what the author sees.
-#     That scenario's second half - the prompt naming the target once two sessions are live -
-#     is InteractiveDriver.targetLabel's own (T-5, US-55), proved where the prompt is built,
-#     exactly as many-sessions.feature's own header already records for the same reason.
-#   * No real connector exists in this repository at all (Q-14), so every scenario attaches
-#     through the fake one this repository is obliged to ship. Nothing here proves anything
-#     about a concrete connector's own behaviour - that is US-44's honest limit.
+# Acceptance criteria for US-42, transcribed from its story file under docs/stories/.
 
 Feature: Point the shell at a rule base it does not own
   As a rule author, I want to point this shell at a rule engine running in another process,

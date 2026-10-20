@@ -1,11 +1,4 @@
-# US-58: Find the commands that are not commands.
-#
-# /session and /connect are answered by SessionRouter, above Shell.execute, because minting or
-# switching a session needs SessionRegistry and no single Shell is ever handed one (D-1, D-7).
-# That is unchanged here. What this feature proves is that being answered up there costs nothing
-# in discoverability: each declares itself to CommandRegistry exactly as every other command does,
-# so /help's listing, /help <name> and the spelling correction all see it without a second,
-# hand-maintained table anywhere.
+# Acceptance criteria for US-58, transcribed from its story file under docs/stories/.
 
 Feature: Find the commands that are not commands
   As a rule author, I want /session and /connect to be listed, explained and mistyped like every

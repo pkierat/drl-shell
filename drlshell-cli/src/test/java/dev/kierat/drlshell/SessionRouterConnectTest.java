@@ -13,7 +13,6 @@ import dev.kierat.drlshell.spi.Connector;
 import dev.kierat.drlshell.spi.Engine;
 
 /**
- * {@code T-7} of {@code docs/tasks/M18/us-42-us-43.adoc}, {@code US-42}'s first four scenarios:
  * {@code /connect} mints an attached session through {@link SessionRegistry}, never {@link
  * Shell} directly. Driven against {@link FakeConnector} - no
  * real connector exists in this repository.

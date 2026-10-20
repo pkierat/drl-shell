@@ -11,9 +11,9 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 /**
- * {@code T-2}: the registry is exercised directly here, below {@code /session} itself
- * ({@code T-3}, {@code SessionRouter}) and {@code --session} ({@code T-4}, still to come). Every
- * scenario below is a unit of {@code US-55}'s own acceptance criteria, proved at the class that
+ * The registry is exercised directly here, below {@code /session} itself
+ * ({@code SessionRouter}) and {@code --session}. Every
+ * scenario below is a unit of the multi-session story's own acceptance criteria, proved at the class that
  * implements it - {@code features/many-sessions.feature} proves the same behaviour again through
  * {@code SessionRouter}, the seam a real command line reaches.
  */

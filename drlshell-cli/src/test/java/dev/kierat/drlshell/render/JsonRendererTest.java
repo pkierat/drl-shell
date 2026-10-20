@@ -94,7 +94,7 @@ class JsonRendererTest {
         }
 
         @Test
-        @DisplayName("US-52: a completed removal is a success envelope, a refused one is not, "
+        @DisplayName("a completed removal is a success envelope, a refused one is not, "
                 + "and both are deliberately left generic")
         void classpathRemovalOutcomesGetGenericEnvelopes() {
             assertThat(JsonRenderer.render(new Outcome.ClasspathRemoved(
@@ -108,7 +108,7 @@ class JsonRendererTest {
         }
 
         @Test
-        @DisplayName("US-51: an abandoned edit is a success envelope naming the status, and is "
+        @DisplayName("an abandoned edit is a success envelope naming the status, and is "
                 + "deliberately left generic - kind is what a consumer tells it apart by")
         void abandonedEditGetsAGenericSuccessEnvelope() {
             String json = JsonRenderer.render(new Outcome.EditAbandoned(3));
@@ -129,7 +129,7 @@ class JsonRendererTest {
         }
 
         @Test
-        @DisplayName("US-50: SessionReset stays generic - dropped classpath entries appear in "
+        @DisplayName("SessionReset stays generic - dropped classpath entries appear in "
                 + "message, not as their own structured field")
         void sessionResetDroppedEntriesAppearInMessage() {
             Outcome.SessionReset reset = new Outcome.SessionReset(

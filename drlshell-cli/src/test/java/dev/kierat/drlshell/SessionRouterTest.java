@@ -9,7 +9,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * {@code T-4}: {@code --session} address parsing, isolated from the fixture-level scenarios in
+ * {@code --session} address parsing, isolated from the fixture-level scenarios in
  * {@code features/many-sessions.feature} - position-only detection is an implementation-level
  * guarantee, better proved directly against {@link SessionRouter} than through a
  * full Cucumber scenario.

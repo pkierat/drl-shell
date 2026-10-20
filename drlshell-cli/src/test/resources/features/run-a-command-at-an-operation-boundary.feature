@@ -1,9 +1,4 @@
-# US-61: Run a command at an operation boundary.
-#
-# The real trigger - the target actually reaching the boundary while this shell waits - is
-# drlshell-jdi's own AwaitBoundaryIT: a fake connector has no operation boundary to reach
-# (T-9's own instruction). This suite proves the command-layer half against the fake connector,
-# scripting Engine#await's own answer per scenario.
+# Acceptance criteria for US-61, transcribed from its story file under docs/stories/.
 
 Feature: Run a command at an operation boundary
   As a rule author watching a live service, I want a single command that arms itself against a

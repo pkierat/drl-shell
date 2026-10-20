@@ -74,9 +74,9 @@ class GuardedEngineTest {
     }
 
     /**
-     * {@code M24 T-4}: {@code await}/{@code resume} must be added to this class's own delegation
+     * {@code await}/{@code resume} must be added to this class's own delegation
      * table, not merely inherited from {@link Engine}'s no-op default the way {@code cancel()}
-     * briefly was in {@code M24 T-2} - found there by exactly this shape of test, seen red first.
+     * briefly was once - found by exactly this shape of test, seen red first.
      */
     @Test
     void awaitAndResumeDelegateRatherThanFallingToTheInterfacesOwnDefault() {

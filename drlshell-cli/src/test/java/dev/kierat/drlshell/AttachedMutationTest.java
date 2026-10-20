@@ -22,13 +22,13 @@ import dev.kierat.drlshell.spi.FactSnapshot;
 import dev.kierat.drlshell.spi.Primitive;
 
 /**
- * The post-M19 whole-tree review's own finding {@code Y1}: {@code /insert}, {@code /delete
+ * A whole-tree code review found that {@code /insert}, {@code /delete
  * <pattern>}, {@code /delete --all} and {@code /update <pattern>} all reached {@code
  * Shell.ruleBase()} against a session that has none, so every one of them answered {@code
  * Outcome.InternalError} - the shell reporting its own bug to the author - on any attachment.
  *
- * <p>The repair degrades them the way {@code /facts <pattern>} already degrades ({@code US-43}'s
- * third state, {@code ReducedPatternFilter}): the pattern is matched here, over {@link
+ * <p>The repair degrades them the way {@code /facts <pattern>} already degrades (the reduced
+ * answer, {@code ReducedPatternFilter}): the pattern is matched here, over {@link
  * Engine#facts}'s own enumeration, and the answer says so. {@code /insert} is not reduced at all -
  * it stops constructing the value locally and lets {@link Engine#insert} do it, which is what the
  * SPI's own contract already said ("construction against session classes is this engine's own
@@ -137,16 +137,16 @@ class AttachedMutationTest {
         SessionRouter router = new SessionRouter(new SessionRegistry(() -> SessionRouter.SUBCOMMAND_NAMES));
         router.registry().context().registerConnector(FakeConnector.attaching("fake", engine));
         router.execute("/connect host:1 --mode read-write --alias api");
-        // /connect mints a session without switching to it (US-55), so every line below would
+        // /connect mints a session without switching to it, so every line below would
         // otherwise be answered by the local session #1 this shell started with.
         router.execute("/session api");
-        // The policy's own question is not what this class is about - US-56 already proves it.
+        // The policy's own question is not what this class is about - the confirmation tests prove it.
         router.execute("/set ask none");
         return new Attached(router, engine);
     }
 
     @Test
-    @DisplayName("Y1: /delete <pattern> matches here rather than in the engine, retracts what "
+    @DisplayName("/delete <pattern> matches here rather than in the engine, retracts what "
             + "matched, and says the match was this shell's")
     void deleteByPatternDegradesInsteadOfCrashing() {
         try (Attached attached = attachedWith("Ann", "Bo")) {
@@ -159,7 +159,7 @@ class AttachedMutationTest {
     }
 
     @Test
-    @DisplayName("Y1: a pattern matching more than one fact without --all is refused, and "
+    @DisplayName("a pattern matching more than one fact without --all is refused, and "
             + "nothing is retracted - the local path's own rule, kept")
     void ambiguousPatternIsRefusedAndRetractsNothing() {
         try (Attached attached = attachedWith("Ann", "Ann")) {
@@ -171,7 +171,7 @@ class AttachedMutationTest {
     }
 
     @Test
-    @DisplayName("Y1: /delete --all <pattern> retracts every match and leaves the rest")
+    @DisplayName("/delete --all <pattern> retracts every match and leaves the rest")
     void deleteAllByPatternDegrades() {
         try (Attached attached = attachedWith("Ann", "Ann", "Bo")) {
             Outcome result = attached.run("/delete --all Person(name == \"Ann\")");
@@ -185,7 +185,7 @@ class AttachedMutationTest {
     }
 
     @Test
-    @DisplayName("Y1: bare /delete --all retracts every fact the engine enumerates - no local "
+    @DisplayName("bare /delete --all retracts every fact the engine enumerates - no local "
             + "registry, and no note, since nothing was matched here")
     void bareDeleteAllDegrades() {
         try (Attached attached = attachedWith("Ann", "Bo")) {
@@ -200,7 +200,7 @@ class AttachedMutationTest {
     }
 
     @Test
-    @DisplayName("Y1: /update <pattern> <value> replaces the one match, and says the match "
+    @DisplayName("/update <pattern> <value> replaces the one match, and says the match "
             + "was this shell's")
     void updateByPatternDegrades() {
         try (Attached attached = attachedWith("Ann", "Bo")) {
@@ -214,7 +214,7 @@ class AttachedMutationTest {
     }
 
     @Test
-    @DisplayName("Y1: /update --all <pattern> <value> replaces every match")
+    @DisplayName("/update --all <pattern> <value> replaces every match")
     void updateAllByPatternDegrades() {
         try (Attached attached = attachedWith("Ann", "Ann", "Bo")) {
             Outcome result = attached.run("/update --all Person(name == \"Ann\") Person(name = \"Cy\")");
@@ -230,7 +230,7 @@ class AttachedMutationTest {
     }
 
     @Test
-    @DisplayName("Y1: a pattern this shell cannot filter is reported as such, and changes "
+    @DisplayName("a pattern this shell cannot filter is reported as such, and changes "
             + "nothing")
     void anUnfilterablePatternChangesNothing() {
         try (Attached attached = attachedWith("Ann")) {
@@ -242,7 +242,7 @@ class AttachedMutationTest {
     }
 
     @Test
-    @DisplayName("Y1: /insert constructs through the engine, never through a local FactCodec - "
+    @DisplayName("/insert constructs through the engine, never through a local FactCodec - "
             + "the SPI's own contract, and the only thing an attachment can honour")
     void insertGoesThroughTheEngine() {
         try (Attached attached = attachedWith("Ann")) {
@@ -254,7 +254,7 @@ class AttachedMutationTest {
     }
 
     @Test
-    @DisplayName("Y1: a value the engine refuses is reported as a refusal, never as an "
+    @DisplayName("a value the engine refuses is reported as a refusal, never as an "
             + "internal error, and nothing is inserted")
     void aRefusedInsertIsReportedAsARefusal() {
         try (Attached attached = attachedWith()) {
@@ -266,7 +266,7 @@ class AttachedMutationTest {
     }
 
     @Test
-    @DisplayName("Y1: a multi-value insert this session cannot pre-validate says so when a "
+    @DisplayName("a multi-value insert this session cannot pre-validate says so when a "
             + "later value is refused - the values already inserted are named, not silently kept")
     void aPartiallyRefusedMultiValueInsertNamesWhatSurvived() {
         try (Attached attached = attachedWith()) {

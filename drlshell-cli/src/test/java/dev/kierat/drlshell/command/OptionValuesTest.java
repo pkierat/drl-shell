@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import org.junit.jupiter.api.Test;
 
 /**
- * {@code T-5} of {@code docs/tasks/M25/completing-options.adoc}: {@link OptionValues} reads its
+ * {@link OptionValues} reads its
  * vocabulary from the classes that already own it rather than restating either list.
  */
 class OptionValuesTest {

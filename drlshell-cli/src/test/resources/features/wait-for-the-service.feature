@@ -1,9 +1,4 @@
-# US-60: Wait for the service rather than give up on it.
-#
-# The shell-level proof, against the fake connector - WaitDeadlineOverrideIT (drlshell-jdi)
-# proves the ambient deadline actually reaches a real park; WaitAnnouncementTest proves the
-# "waiting..." line. This suite proves --wait/--set wait/d-forever's refusal from the author's
-# own point of view: what a command answers, not how JdiAttachment gets there.
+# Acceptance criteria for US-60, transcribed from its story file under docs/stories/.
 
 Feature: Wait for the service rather than give up on it
   As a rule author attached to a service that is between pieces of work, I want a command that

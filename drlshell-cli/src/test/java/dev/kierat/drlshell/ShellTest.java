@@ -1587,7 +1587,7 @@ class ShellTest {
                 assertThat(loaded).isInstanceOfSatisfying(Outcome.FileLoaded.class, fileLoaded -> {
                     assertThat(fileLoaded.failed()).as("failures: %s", fileLoaded.failures()).isZero();
                     // The two declarations, and the file's own "package rules;" line, which is
-                    // installed as "import rules.*" - US-30's known limitation.
+                    // installed as "import rules.*" - a known limitation of /open.
                     assertThat(fileLoaded.succeeded()).isEqualTo(3);
                 });
                 assertThat(fresh.ruleBase().factType("Child").orElse(null)).isNotNull();
@@ -3740,7 +3740,7 @@ class ShellTest {
 
         @Test
         @DisplayName("a classpath entry deleted from disk mid-session does not end the shell - "
-                + "US-50: the fresh rule base from a completed reset is usable, not merely a "
+                + "the fresh rule base from a completed reset is usable, not merely a "
                 + "non-throw")
         void resetSurvivesAClasspathEntryDeletedFromDisk(@TempDir Path parent) throws Exception {
             Path entry = parent.resolve("cptest");
@@ -3751,7 +3751,7 @@ class ShellTest {
 
             assertThatNoException().isThrownBy(() -> shell.execute("/reset"));
 
-            // Before US-50, /reset threw for this case and Shell.execute's backstop turned the
+            // Once, /reset threw for this case and Shell.execute's backstop turned the
             // escaping exception into Outcome.InternalError - the swap never happened, and the
             // session left running was the pre-reset one. Now the swap does happen (the vanished
             // entry is dropped, not fatal), so this proves the *new* rule base is live and
@@ -3762,7 +3762,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("US-50: a vanished classpath entry is dropped and named on the reset's own "
+        @DisplayName("a vanished classpath entry is dropped and named on the reset's own "
                 + "outcome, and the reset completes rather than reaching Outcome.InternalError")
         void resetDropsAVanishedClasspathEntryAndNamesIt(@TempDir Path parent) throws IOException {
             Path entry = parent.resolve("cptest");
@@ -3783,7 +3783,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("US-50: an entry that exists but is no longer readable is dropped the same way")
+        @DisplayName("an entry that exists but is no longer readable is dropped the same way")
         void resetDropsAnUnreadableClasspathEntry(@TempDir Path parent) throws IOException {
             Path entry = parent.resolve("unreadable");
             Files.createDirectory(entry);
@@ -3807,7 +3807,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("US-50: only the entries that vanished are dropped - a survivor stays on "
+        @DisplayName("only the entries that vanished are dropped - a survivor stays on "
                 + "the fresh rule base's classloader")
         void replaceRuleBaseKeepsTheSurvivingEntry(@TempDir Path parent) throws IOException {
             Path vanished = parent.resolve("vanished");
@@ -3830,7 +3830,7 @@ class ShellTest {
         }
 
         @Test
-        @DisplayName("US-50: /reset --facts never touches the classpath, so nothing about it is "
+        @DisplayName("/reset --facts never touches the classpath, so nothing about it is "
                 + "reported even when an entry has vanished")
         void factsOnlyResetNeverTouchesTheClasspath(@TempDir Path parent) throws IOException {
             Path entry = parent.resolve("cptest");
@@ -4608,7 +4608,7 @@ class ShellTest {
                     new Outcome.SettingRow("package", "rules", "rules"),
                     new Outcome.SettingRow("fire.stack-trace", "false", "false"),
                     new Outcome.SettingRow("ask", "remote", "remote"),
-                    new Outcome.SettingRow("wait", "", "")))); // M24 T-3
+                    new Outcome.SettingRow("wait", "", ""))));
         }
 
         @Test
@@ -4624,7 +4624,7 @@ class ShellTest {
                     new Outcome.SettingRow("package", "rules", "rules"),
                     new Outcome.SettingRow("fire.stack-trace", "false", "false"),
                     new Outcome.SettingRow("ask", "remote", "remote"),
-                    new Outcome.SettingRow("wait", "", "")))); // M24 T-3
+                    new Outcome.SettingRow("wait", "", ""))));
         }
 
         @Test
@@ -4644,7 +4644,7 @@ class ShellTest {
                     new Outcome.SettingRow("package", "rules", "rules"),
                     new Outcome.SettingRow("fire.stack-trace", "false", "false"),
                     new Outcome.SettingRow("ask", "remote", "remote"),
-                    new Outcome.SettingRow("wait", "", "")))); // M24 T-3
+                    new Outcome.SettingRow("wait", "", ""))));
         }
 
         @Test
@@ -4653,7 +4653,7 @@ class ShellTest {
             Outcome result = shell.execute("/set bogus 1").orElseThrow();
 
             assertThat(result).isEqualTo(new Outcome.UnknownSetting("bogus",
-                    List.of("table.max-width", "package", "fire.stack-trace", "ask", "wait"))); // M24 T-3
+                    List.of("table.max-width", "package", "fire.stack-trace", "ask", "wait")));
         }
 
         @Test
@@ -4668,7 +4668,7 @@ class ShellTest {
                     new Outcome.SettingRow("package", "rules", "rules"),
                     new Outcome.SettingRow("fire.stack-trace", "false", "false"),
                     new Outcome.SettingRow("ask", "remote", "remote"),
-                    new Outcome.SettingRow("wait", "", "")))); // M24 T-3
+                    new Outcome.SettingRow("wait", "", ""))));
         }
 
         @Test
@@ -4687,7 +4687,7 @@ class ShellTest {
                     new Outcome.SettingRow("package", "rules", "rules"),
                     new Outcome.SettingRow("fire.stack-trace", "false", "false"),
                     new Outcome.SettingRow("ask", "remote", "remote"),
-                    new Outcome.SettingRow("wait", "", "")))); // M24 T-3
+                    new Outcome.SettingRow("wait", "", ""))));
         }
 
         @Test
@@ -5487,7 +5487,7 @@ class ShellTest {
     }
 
     @Nested
-    @DisplayName("/classpath remove (US-52)")
+    @DisplayName("/classpath remove")
     class ClasspathRemoval {
 
         @TempDir

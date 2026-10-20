@@ -16,7 +16,7 @@ import dev.kierat.drlshell.spi.OperationBoundary;
 import dev.kierat.drlshell.spi.Primitive;
 
 /**
- * {@code M24 T-7} (US-62): {@code /watch ... /end} - the new buffer mode, its four refusal
+ * {@code /watch ... /end} - the new buffer mode, its four refusal
  * rules, the single confirmation, and the triggered run. {@code drlshell-jdi}'s own
  * {@code AwaitBoundaryIT} proves the real breakpoint mechanism {@link Engine#await} rests on;
  * this proves the command-layer state machine against a fake {@link Engine}.
@@ -134,7 +134,7 @@ class WatchBlockTest {
         }
     }
 
-    /** {@code M24 T-8} unblocked {@code Phase.BEFORE} - a block sharing it alone now arms and runs. */
+    /** {@code Phase.BEFORE} works - a block sharing it alone arms and runs. */
     @Test
     void aSharedBeforePhaseArmsAndRuns() {
         FakeAwaitEngine engine = new FakeAwaitEngine(AwaitResult.TRIGGERED);
@@ -150,7 +150,7 @@ class WatchBlockTest {
     }
 
     /**
-     * {@code T-8} unblocked the primitive; this block still shares one hold and so one trigger -
+     * The primitive supports it; this block still shares one hold and so one trigger -
      * spanning from before an occurrence through its own after is a larger feature not built here.
      */
     @Test

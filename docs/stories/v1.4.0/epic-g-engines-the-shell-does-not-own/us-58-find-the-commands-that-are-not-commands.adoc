@@ -72,6 +72,17 @@ command is not recognized, because only `InteractiveDriver` answers it. Whether 
 to stop early is a separate question with its own semantics (what exit code, and what happens to
 the rest of the file), and it is not decided here.
 
+=== Acceptance suite notes
+
+Moved here from the header of `discover-router-commands.feature`, which now carries only the story's id.
+
+/session and /connect are answered by SessionRouter, above Shell.execute, because minting or
+switching a session needs SessionRegistry and no single Shell is ever handed one (D-1, D-7).
+That is unchanged here. What this feature proves is that being answered up there costs nothing
+in discoverability: each declares itself to CommandRegistry exactly as every other command does,
+so /help's listing, /help <name> and the spelling correction all see it without a second,
+hand-maintained table anywhere.
+
 == Status
 
 *Written and implemented 2026-09-09.* `SessionCommand` and `ConnectCommand` are declarations, not

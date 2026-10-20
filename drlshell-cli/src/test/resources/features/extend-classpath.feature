@@ -48,8 +48,8 @@ Feature: Extend the session classpath
     Then the definition is rejected with a message naming the class, the Java it was compiled for and the Java the shell runs on
     And the session is still usable: working memory is intact and the next snippet still builds
 
-  # US-52: taking one entry back. Not the opposite of an add - the session classloader is
-  # append-only within a rule-base generation (C-18, D-11), so a removal replaces the generation.
+  # Taking one entry back. Not the opposite of an add - the session classloader is
+  # append-only within a rule-base generation, so a removal replaces the generation.
 
   Scenario: Remove an entry nothing depends on
     Given the session has definitions and facts

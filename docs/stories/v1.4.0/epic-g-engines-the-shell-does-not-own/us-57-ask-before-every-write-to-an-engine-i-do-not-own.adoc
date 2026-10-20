@@ -92,6 +92,17 @@ definition declares `needsLocalContent()` (`D-27`), so `CommandAvailability` ref
 dispatch and there is nothing to confirm. When a story makes definitions submittable to an
 attached engine, the primitive is already in the set and the question comes with it.
 
+=== Acceptance suite notes
+
+Moved here from the header of `confirm-every-write.feature`, which now carries only the story's id.
+
+US-56 shipped the standing ask policy wired at three call sites by hand, which covered two of
+the engine's eight write primitives; the post-M19 review measured that /insert, /fire and
+/global changed an attached engine with no question under any value of --ask. What decides now
+is the primitive a command declares, and the scenario that matters most is the last one, which
+enumerates the registry rather than naming commands - a mutating command added later cannot
+escape the policy without failing it.
+
 == Status
 
 *Written and implemented 2026-09-09.* `ConfirmationGate.shouldAsk` is unchanged - it was already

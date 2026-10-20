@@ -15,10 +15,10 @@ import dev.kierat.drlshell.spi.TypeDescriptor;
 import dev.kierat.drlshell.spi.Engine;
 
 /**
- * {@code T-5} of {@code docs/tasks/M18/us-42-us-43.adoc}, {@code US-43}'s second scenario: with
+ * With
  * no local rule base, {@code /facts <pattern>} degrades to filtering the shell's own way over
  * {@link Engine#facts}, and says so. Driven through {@code Shell}'s own attached-session
- * constructor (D-attached, T-7), which is what gives {@link Shell#hasLocalContent()} a genuine
+ * constructor, which is what gives {@link Shell#hasLocalContent()} a genuine
  * {@code false} to answer here.
  */
 class FactsReducedPatternTest {

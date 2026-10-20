@@ -109,7 +109,7 @@ Feature: Complete names with Tab
     Then the completion call returns promptly
     And the session is unchanged by completion
 
-  # US-37: completion while a definition is typed.
+  # Completion while a definition is typed.
 
   Scenario: Complete an opening keyword at a fresh prompt
     When I press Tab after typing "de"
@@ -183,7 +183,7 @@ Feature: Complete names with Tab
     When I press Tab after typing "    $o : // Ord"
     Then nothing is offered
 
-  # US-38: the types the session classpath and the JDK carry.
+  # The types the session classpath and the JDK carry.
 
   Scenario: Complete a package and a class after "import"
     Given a jar holding "com.acme.pricing.Order" has been added with "/classpath add"

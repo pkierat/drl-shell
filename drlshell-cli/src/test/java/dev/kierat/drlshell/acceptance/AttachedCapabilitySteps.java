@@ -13,8 +13,7 @@ import dev.kierat.drlshell.Outcome;
 import dev.kierat.drlshell.fixtures.FakeConnector;
 
 /**
- * Steps for {@code features/know-what-an-attached-session-will-not-do.feature} - {@code US-43}
- * (post-M19 review, {@code Y9}).
+ * Steps for {@code features/know-what-an-attached-session-will-not-do.feature}.
  */
 public class AttachedCapabilitySteps {
 
@@ -123,7 +122,7 @@ public class AttachedCapabilitySteps {
 
     @Then("every command is available, exactly as it is in a shell with no attachment at all")
     public void everyCommandIsAvailable() {
-        // M24 T-7 / d-local: watch is the one deliberate exception even on a plain local
+        // Watch is the one deliberate exception even on a plain local
         // session (it needs Primitive.AWAIT, which LocalEngine alone among every primitive
         // declines) - "exactly as it is in a shell with no attachment at all" still holds,
         // since that baseline shell marks watch unavailable too.

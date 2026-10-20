@@ -25,10 +25,10 @@ import dev.kierat.drlshell.ShellCompleter;
 import dev.kierat.drlshell.fixtures.FakeConnector;
 
 /**
- * Steps for {@code features/complete-command-options.feature} (US-63),
- * {@code features/complete-option-values.feature} (US-64),
- * {@code features/complete-settings.feature} (US-65) and
- * {@code features/complete-command-arguments.feature} (US-66) - {@code M25 T-8}.
+ * Steps for {@code features/complete-command-options.feature},
+ * {@code features/complete-option-values.feature},
+ * {@code features/complete-settings.feature} and
+ * {@code features/complete-command-arguments.feature}.
  *
  * <p>Always completes through {@link SessionAwareCompleter} over {@link SessionRouterFixture}'s
  * own registry, never a bare {@code ShellCompleter} over a second, unrelated {@link

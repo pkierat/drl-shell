@@ -10,7 +10,7 @@ import dev.kierat.drlshell.Outcome;
 import dev.kierat.drlshell.fixtures.FakeConnector;
 import dev.kierat.drlshell.spi.Connector;
 
-/** Steps for {@code features/attach-to-an-engine.feature} - {@code US-42} (post-M19 review, {@code Y9}). */
+/** Steps for {@code features/attach-to-an-engine.feature}. */
 public class AttachToAnEngineSteps {
 
     private final SessionRouterFixture fixture;

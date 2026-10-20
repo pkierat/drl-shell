@@ -8,7 +8,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 /**
- * {@code US-56}'s {@code T-3}: the whole matrix - four policy values x local/attached x
+ * The whole matrix - four policy values x local/attached x
  * force/no-force, plus "the caller has its own reason to ask" - each asserting which branch was
  * taken, not merely that nothing threw.
  */
@@ -58,7 +58,7 @@ class ConfirmationGateTest {
         }
     }
 
-    /** {@code US-56}'s own Scenario Outline, transcribed: policy, kind (local=true/false), asked. */
+    /** The confirmation story's own Scenario Outline, transcribed: policy, kind (local=true/false), asked. */
     @ParameterizedTest
     @CsvSource({
         "NONE,   true,  false",

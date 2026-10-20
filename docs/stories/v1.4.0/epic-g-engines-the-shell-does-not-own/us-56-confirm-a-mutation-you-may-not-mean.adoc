@@ -122,6 +122,18 @@ oversight, is that a local session is the user's own to get wrong, and that forc
 every local mutation would defeat the point of having a current session at all. `--ask=all` is
 what a user who disagrees types.
 
+=== Acceptance suite notes
+
+Moved here from the header of `confirm-a-mutation.feature`, which now carries only the story's id.
+
+One deliberate, named deviation from the story's own generic "delete, update or drop" wording:
+/drop always needs local content (M18's own d-requires gate, D-attached), so it can never reach
+an attached session at all - CommandAvailability refuses it above dispatch before any
+confirmation could be asked. Every "attached" scenario below therefore mutates through
+/delete, an SPI-only command that genuinely can run against either kind of session; /drop is
+used only for "One question, not two", which is inherently about a local DECLARE's own live
+facts. D-28 carries this same note.
+
 == Status
 
 *Accepted 2026-09-08, implemented 2026-09-08 (M19).* Arrived at while deciding what to do about

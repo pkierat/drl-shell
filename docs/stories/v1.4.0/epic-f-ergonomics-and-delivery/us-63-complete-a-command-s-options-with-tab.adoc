@@ -129,6 +129,14 @@ option-enumerating branch.
 Completing the *value* after an option is `US-64`; completing `/set`'s own name and value is
 `US-65`.
 
+=== Acceptance suite notes
+
+Moved here from the header of `complete-command-options.feature`, which now carries only the story's id.
+
+"Given I have
+typed X, When I press Tab" is folded into one "When I complete X" step, the same kind of
+deliberate substitution tab-completion.feature's own header already documents.
+
 == Status
 
 Shipped in `M25` `T-2`/`T-3`/`T-4` (`docs/tasks/M25/completing-options.adoc`) - `docs/

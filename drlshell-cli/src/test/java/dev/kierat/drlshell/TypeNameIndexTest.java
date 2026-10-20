@@ -17,7 +17,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/** US-38's index, below completion: what it reads, and that reading it never makes the prompt wait. */
+/** The type-name index, below completion: what it reads, and that reading it never makes the prompt wait. */
 class TypeNameIndexTest {
 
     @TempDir

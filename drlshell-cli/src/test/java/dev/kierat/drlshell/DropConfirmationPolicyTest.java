@@ -7,11 +7,11 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 /**
- * {@code US-56}'s {@code T-5}: {@code /drop} composes its own reason to ask (live facts a
+ * {@code /drop} composes its own reason to ask (live facts a
  * {@code DECLARE} removal would retract) with the standing policy, rather than being replaced by
  * it - "one question, not two" - and a rule/query/function/import drop, which has no facts of
  * its own, is still asked about under {@code --ask=local}/{@code --ask=all}, never under the
- * default policy ({@code M17} survival: byte-identical to {@code 1.1.0} for a local session).
+ * default policy (byte-identical to {@code 1.1.0} for a local session).
  */
 class DropConfirmationPolicyTest {
 
@@ -48,7 +48,7 @@ class DropConfirmationPolicyTest {
         try (Shell shell = new Shell()) {
             shell.changeSetting("ask", "all");
             shell.execute("declare Person\n    name : String\n    age : int\nend");
-            // --force on the setup insert: US-57 made /insert answer to the same standing
+            // --force on the setup insert: /insert answers to the same standing
             // policy, and what this test is about is the question the command under test asks.
             shell.execute("/insert --force Person(name = \"Ann\", age = 30)");
 
@@ -73,7 +73,7 @@ class DropConfirmationPolicyTest {
         try (Shell shell = new Shell()) {
             shell.changeSetting("ask", "none");
             shell.execute("declare Person\n    name : String\n    age : int\nend");
-            // --force on the setup insert: US-57 made /insert answer to the same standing
+            // --force on the setup insert: /insert answers to the same standing
             // policy, and what this test is about is the question the command under test asks.
             shell.execute("/insert --force Person(name = \"Ann\", age = 30)");
 

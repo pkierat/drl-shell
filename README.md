@@ -12,7 +12,7 @@ Two documents govern the project:
 | Document | Authority |
 | --- | --- |
 | [`docs/constitution.adoc`](docs/constitution.adoc) | How work is done — binding principles, compliance checklist, amendment procedure. |
-| [`docs/stories/index.adoc`](docs/stories/index.adoc) | What the shell does — stories `US-01` … `US-55` and `US-71` with acceptance criteria (`US-56`–`US-70` are on another branch). Source and tests cite these ids. |
+| [`docs/stories/index.adoc`](docs/stories/index.adoc) | What the shell does — stories `US-01` … `US-71` with acceptance criteria. Each acceptance feature file names the story it transcribes. |
 | [`docs/solution-design.adoc`](docs/solution-design.adoc) | How it is built — components, key decisions, and the Drools constraints established by experiment. |
 
 [`CLAUDE.md`](CLAUDE.md) points AI coding agents at both. This README explains how to

@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 
 import dev.kierat.drlshell.WaitValue;
 
-/** {@code M24 T-3}'s {@code d-flag}: leading/trailing {@code --wait <value>}, mirroring {@link ForceFlagTest}. */
+/** Leading/trailing {@code --wait <value>}, mirroring {@link ForceFlagTest}. */
 class WaitFlagTest {
 
     @Test

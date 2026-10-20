@@ -95,6 +95,15 @@ is `US-62`; repeated triggering is deliberately out of both stories - a hook tha
 occurrence of an operation is something an author has to ask for in as many words, and neither
 story's vocabulary offers it.
 
+=== Acceptance suite notes
+
+Moved here from the header of `run-a-command-at-an-operation-boundary.feature`, which now carries only the story's id.
+
+The real trigger - the target actually reaching the boundary while this shell waits - is
+drlshell-jdi's own AwaitBoundaryIT: a fake connector has no operation boundary to reach
+(T-9's own instruction). This suite proves the command-layer half against the fake connector,
+scripting Engine#await's own answer per scenario.
+
 == Status
 
 The mechanism shipped in `M24` `T-5`/`T-6`/`T-8`: `BoundaryWatch` (two instance-filtered

@@ -1,11 +1,4 @@
-# US-43: Know what an attached session will not do.
-#
-# Added by the post-M19 whole-tree review (finding Y9), alongside attach-to-an-engine.feature and
-# for the same reason: this story shipped in M18 with no acceptance feature at all.
-#
-# The three states this story exists for - available, reduced, unavailable - are asserted through
-# /help's own marking and through what a command answers, which is the same pair of readers
-# CommandAvailability serves in the shipped code, so a divergence between them would fail here.
+# Acceptance criteria for US-43, transcribed from its story file under docs/stories/.
 
 Feature: Know what an attached session will not do
   As a rule author, I want every command that cannot work against an attached session - or that

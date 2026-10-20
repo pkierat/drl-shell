@@ -32,7 +32,7 @@ public class ConfigureTheShellSteps {
                 new Outcome.SettingRow("package", "rules", "rules"),
                 new Outcome.SettingRow("fire.stack-trace", "false", "false"),
                 new Outcome.SettingRow("ask", "remote", "remote"),
-                new Outcome.SettingRow("wait", "", "")))); // M24 T-3
+                new Outcome.SettingRow("wait", "", ""))));
     }
 
     @Then("the setting takes effect immediately and is confirmed")
@@ -48,7 +48,7 @@ public class ConfigureTheShellSteps {
                 new Outcome.SettingRow("package", "rules", "rules"),
                 new Outcome.SettingRow("fire.stack-trace", "false", "false"),
                 new Outcome.SettingRow("ask", "remote", "remote"),
-                new Outcome.SettingRow("wait", "", "")))); // M24 T-3
+                new Outcome.SettingRow("wait", "", ""))));
     }
 
     @Given("a shell setting has been changed and a global has been assigned")
@@ -71,7 +71,7 @@ public class ConfigureTheShellSteps {
                 new Outcome.SettingRow("package", "rules", "rules"),
                 new Outcome.SettingRow("fire.stack-trace", "false", "false"),
                 new Outcome.SettingRow("ask", "remote", "remote"),
-                new Outcome.SettingRow("wait", "", "")))); // M24 T-3
+                new Outcome.SettingRow("wait", "", ""))));
     }
 
     @Then("the global is gone with the rest of the rule base")
@@ -88,7 +88,7 @@ public class ConfigureTheShellSteps {
     @Then("an error lists the settings that do")
     public void anErrorListsTheSettingsThatDo() {
         assertThat(fixture.lastOutcome()).isEqualTo(new Outcome.UnknownSetting("bogus",
-                List.of("table.max-width", "package", "fire.stack-trace", "ask", "wait"))); // M24 T-3
+                List.of("table.max-width", "package", "fire.stack-trace", "ask", "wait")));
 
         // The story's own "an error", never suppressed by --quiet - UnknownCommand's own
         // treatment, checked directly against TextRenderer since ShellFixture never renders.

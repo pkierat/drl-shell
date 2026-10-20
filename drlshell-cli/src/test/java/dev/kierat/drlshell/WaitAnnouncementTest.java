@@ -9,7 +9,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * {@code M24 T-3}: "the waiting line names the bound and names Ctrl-C" - {@link
+ * "the waiting line names the bound and names Ctrl-C" - {@link
  * Shell#announceWaiting}, reached by {@code command.Waits.applying}, is where that line is
  * actually produced. {@link WaitAnnouncer} keeps this free of any real {@code Terminal}, the
  * same seam {@link EditorInvoker} already proved out.

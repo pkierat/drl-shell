@@ -166,7 +166,7 @@ class ScriptDriverTest {
         }
 
         @Test
-        @DisplayName("US-56 d-script: a /delete needing confirmation under --ask=all is refused, "
+        @DisplayName("a /delete needing confirmation under --ask=all is refused, "
                 + "naming both --force and --ask=none as the ways out")
         void aPolicyDrivenConfirmationIsRefusedNamingBothWaysOut() {
             ScriptDriver driver = new ScriptDriver(router, "script.dsh", List.of(
@@ -174,7 +174,7 @@ class ScriptDriverTest {
                     "declare Person",
                     "    age : int",
                     "end",
-                    // --force: US-57 made /insert answer to the policy this script sets, and
+                    // --force: /insert answers to the policy this script sets, and
                     // what these two scenarios prove is /delete's own refusal.
                     "/insert --force Person(age = 30)",
                     "/delete $1"), true, out, err, false);
@@ -190,7 +190,7 @@ class ScriptDriverTest {
         }
 
         @Test
-        @DisplayName("US-56 d-script: running the same script with --force on the command completes it")
+        @DisplayName("running the same script with --force on the command completes it")
         void forceOnTheCommandCompletesTheSameScript() {
             ScriptDriver driver = new ScriptDriver(router, "script.dsh", List.of(
                     "/set ask all",
@@ -207,14 +207,14 @@ class ScriptDriverTest {
         }
 
         @Test
-        @DisplayName("US-56 d-script: running the same script with --ask=none for the whole run completes it")
+        @DisplayName("running the same script with --ask=none for the whole run completes it")
         void askEqualsNoneForTheRunCompletesTheSameScript() {
             ScriptDriver driver = new ScriptDriver(router, "script.dsh", List.of(
                     "/set ask none",
                     "declare Person",
                     "    age : int",
                     "end",
-                    // --force: US-57 made /insert answer to the policy this script sets, and
+                    // --force: /insert answers to the policy this script sets, and
                     // what these two scenarios prove is /delete's own refusal.
                     "/insert --force Person(age = 30)",
                     "/delete $1"), true, out, err, false);
@@ -227,7 +227,7 @@ class ScriptDriverTest {
     }
 
     @Test
-    @DisplayName("T-8: a script that creates a second session and addresses both - "
+    @DisplayName("a script that creates a second session and addresses both - "
             + "/session new works as a script line, and --session reaches the session it names")
     void aScriptCanCreateASecondSessionAndAddressBoth() {
         ScriptDriver driver = new ScriptDriver(router, "sessions.dsh", List.of(

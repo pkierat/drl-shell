@@ -16,7 +16,7 @@ import dev.kierat.drlshell.spi.FactSnapshot;
 import dev.kierat.drlshell.spi.Primitive;
 
 /**
- * {@code US-56}'s {@code T-5}: {@code /delete} routes its mutation through {@code
+ * {@code /delete} routes its mutation through {@code
  * ConfirmationGate} - an attached session asks under the default policy, a local one does not,
  * {@code --force} skips the question, and answering "no" leaves the session exactly as it was
  * the session unchanged.
@@ -130,14 +130,14 @@ class DeleteConfirmationTest {
     void aLocalSessionDoesNotAskUnderTheDefaultPolicy() {
         try (Shell shell = new Shell()) {
             shell.execute("declare Person\n    name : String\n    age : int\nend");
-            // --force on the setup insert: US-57 made /insert answer to the same standing
+            // --force on the setup insert: /insert answers to the same standing
             // policy, and what this test is about is the question the command under test asks.
             shell.execute("/insert --force Person(name = \"Ann\", age = 30)");
 
             Outcome outcome = shell.execute("/delete $1").orElseThrow();
 
             assertThat(outcome)
-                    .as("M17 survival: a shell holding one local session behaves byte for byte as 1.1.0 does")
+                    .as("a shell holding one local session behaves byte for byte as 1.1.0 does")
                     .isInstanceOf(Outcome.Retracted.class);
         }
     }
@@ -147,7 +147,7 @@ class DeleteConfirmationTest {
         try (Shell shell = new Shell()) {
             shell.changeSetting("ask", "all");
             shell.execute("declare Person\n    name : String\n    age : int\nend");
-            // --force on the setup insert: US-57 made /insert answer to the same standing
+            // --force on the setup insert: /insert answers to the same standing
             // policy, and what this test is about is the question the command under test asks.
             shell.execute("/insert --force Person(name = \"Ann\", age = 30)");
 

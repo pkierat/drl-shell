@@ -1,12 +1,5 @@
 # Acceptance criteria for US-56, transcribed from its story file under docs/stories/.
-#
-# One deliberate, named deviation from the story's own generic "delete, update or drop" wording:
-# /drop always needs local content (M18's own d-requires gate, D-attached), so it can never reach
-# an attached session at all - CommandAvailability refuses it above dispatch before any
-# confirmation could be asked. Every "attached" scenario below therefore mutates through
-# /delete, an SPI-only command that genuinely can run against either kind of session; /drop is
-# used only for "One question, not two", which is inherently about a local DECLARE's own live
-# facts. D-28 carries this same note.
+
 Feature: Confirm a mutation you may not mean
   As a rule author with a shell attached to somebody else's running engine, I want to be asked
   before I change that engine's working memory, so that a command I typed for my own scratch

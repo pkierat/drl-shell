@@ -6,7 +6,7 @@ import org.junit.jupiter.api.Test;
 
 import dev.kierat.drlshell.spi.OperationBoundary;
 
-/** {@code M24 T-6}'s {@code --after=<op>}/{@code --before=<op>} parser. */
+/** The {@code --after=<op>}/{@code --before=<op>} parser. */
 class BoundaryFlagTest {
 
     @Test

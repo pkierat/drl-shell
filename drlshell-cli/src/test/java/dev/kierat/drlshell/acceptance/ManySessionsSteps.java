@@ -10,7 +10,7 @@ import dev.kierat.drlshell.Outcome;
 import dev.kierat.drlshell.SessionId;
 import dev.kierat.drlshell.Shell;
 
-/** Steps for {@code features/many-sessions.feature} - {@code US-55}'s {@code T-3}/{@code T-4} subset. */
+/** Steps for {@code features/many-sessions.feature}. */
 public class ManySessionsSteps {
 
     private final SessionRouterFixture fixture;

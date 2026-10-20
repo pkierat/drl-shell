@@ -15,7 +15,7 @@ import dev.kierat.drlshell.spi.OperationBoundary;
 import dev.kierat.drlshell.spi.Primitive;
 
 /**
- * {@code M24 T-6} (US-61): the single-action boundary trigger, wired into {@code /facts}. The
+ * The single-action boundary trigger, wired into {@code /facts}. The
  * real breakpoint mechanism is {@code drlshell-jdi}'s own {@code AwaitBoundaryIT}; this
  * proves the command-layer wiring around {@link Engine#await}/{@link Engine#resume()} - deadline
  * resolution, the two refusals, and that a trigger runs the ordinary command while an untriggered
@@ -117,7 +117,7 @@ class FactsBoundaryTriggerTest {
 
     @Test
     void beforeParsesAndReachesTheEngineUnrefusedAtThisLayer() {
-        // M24 T-8 unblocked Phase.BEFORE at the JDI layer; this proves BoundaryFlag itself never
+        // Phase.BEFORE works at the JDI layer; this proves BoundaryFlag itself never
         // hardcoded any phase-specific refusal - both phases were always reachable through the
         // command layer, and only JdiEngine's own gate (now removed) had ever said otherwise.
         FakeAwaitEngine engine = new FakeAwaitEngine(AwaitResult.TRIGGERED);

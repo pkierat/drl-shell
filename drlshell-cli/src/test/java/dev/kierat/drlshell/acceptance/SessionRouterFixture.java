@@ -29,7 +29,7 @@ public class SessionRouterFixture {
         lastOutcome = router.execute(line).orElse(null);
     }
 
-    /** {@code US-56}'s own steps need a {@code FakeConnector} - {@link SessionRouter}'s own public seam for it. */
+    /** The confirmation steps need a {@code FakeConnector} - {@link SessionRouter}'s own public seam for it. */
     public void registerConnector(Connector connector) {
         router.registerConnector(connector);
     }

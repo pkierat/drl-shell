@@ -1488,7 +1488,7 @@ class TextRendererTest {
         }
 
         @Test
-        @DisplayName("US-56 T-6: once attributed, names which session is asking")
+        @DisplayName("once attributed, names which session is asking")
         void namesTheSessionOnceAttributed() {
             Outcome.ConfirmationRequired confirmation = new Outcome.ConfirmationRequired(
                     "drop type \"Person\"",
@@ -1501,7 +1501,7 @@ class TextRendererTest {
         }
 
         @Test
-        @DisplayName("post-M19 review (Y8): an attached session's question says so - US-56's own "
+        @DisplayName("an attached session's question says so - the story's own "
                 + "example form names the attachment, and it is the half that says why the "
                 + "question is being asked at all")
         void namesTheAttachmentNotOnlyTheSession() {
@@ -1516,7 +1516,7 @@ class TextRendererTest {
         }
 
         @Test
-        @DisplayName("post-M19 review (Y8): a local session's question is unchanged - naming "
+        @DisplayName("a local session's question is unchanged - naming "
                 + "an attachment must not leak into the case that has none")
         void aLocalSessionsQuestionSaysNothingAboutAttachment() {
             Outcome.ConfirmationRequired local = new Outcome.ConfirmationRequired(
@@ -1530,7 +1530,7 @@ class TextRendererTest {
         }
 
         @Test
-        @DisplayName("US-56 T-6: with no session attributed, the rendering is byte-identical "
+        @DisplayName("with no session attributed, the rendering is byte-identical "
                 + "to what a one-session shell already produced")
         void unattributedRenderingIsByteIdenticalToBefore() {
             Outcome.ConfirmationRequired confirmation = new Outcome.ConfirmationRequired(
@@ -1725,7 +1725,7 @@ class TextRendererTest {
         }
 
         @Test
-        @DisplayName("US-56 T-7: a policy-driven refusal names both --force and --ask=none")
+        @DisplayName("a policy-driven refusal names both --force and --ask=none")
         void policyDrivenRefusalNamesBothWaysOut() {
             Outcome.NonInteractiveConfirmationRefused refused =
                     new Outcome.NonInteractiveConfirmationRefused("delete 1 fact", true);
@@ -1736,7 +1736,7 @@ class TextRendererTest {
         }
 
         @Test
-        @DisplayName("US-56 T-7: a non-policy refusal (/save's overwrite) names only --force")
+        @DisplayName("a non-policy refusal (/save's overwrite) names only --force")
         void nonPolicyRefusalNamesOnlyForce() {
             Outcome.NonInteractiveConfirmationRefused refused =
                     new Outcome.NonInteractiveConfirmationRefused("overwrite rules.drl");
@@ -2033,7 +2033,7 @@ class TextRendererTest {
     }
 
     @Nested
-    @DisplayName("the caret under a located column (US-53)")
+    @DisplayName("the caret under a located column")
     class CaretRendering {
 
         private static Outcome.Rejected rejectedWith(String sourceLine, Integer column) {
@@ -2087,7 +2087,7 @@ class TextRendererTest {
     }
 
     @Nested
-    @DisplayName("ClasspathRemoved / ClasspathRemovalRefused (US-52)")
+    @DisplayName("ClasspathRemoved / ClasspathRemovalRefused")
     class ClasspathRemovalRendering {
 
         private static final Outcome.FactRow PERSON = new Outcome.FactRow(1, "Person",
@@ -2172,7 +2172,7 @@ class TextRendererTest {
         }
 
         @Test
-        @DisplayName("suppressed by --quiet, exactly as an unchanged edit is - unlike US-50's "
+        @DisplayName("suppressed by --quiet, exactly as an unchanged edit is - unlike a "
                 + "dropped classpath entry, nothing here is irreversible")
         void suppressedByQuiet() {
             TextRenderer.Options quiet = new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH);
@@ -2201,7 +2201,7 @@ class TextRendererTest {
         }
 
         @Test
-        @DisplayName("US-50: a dropped classpath entry is named, alongside 'Session reset.'")
+        @DisplayName("a dropped classpath entry is named, alongside 'Session reset.'")
         void namesADroppedClasspathEntry() {
             Outcome.SessionReset reset = new Outcome.SessionReset(
                     List.of(new Outcome.DroppedClasspathEntry("/tmp/gone", "no longer exists")));
@@ -2213,7 +2213,7 @@ class TextRendererTest {
         }
 
         @Test
-        @DisplayName("US-50: a drop is never suppressed by --quiet, even though a clean reset is - "
+        @DisplayName("a drop is never suppressed by --quiet, even though a clean reset is - "
                 + "it is a warning, not a confirmation")
         void aDropIsNeverSuppressedByQuiet() {
             TextRenderer.Options quiet = new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH);
@@ -2224,7 +2224,7 @@ class TextRendererTest {
         }
 
         @Test
-        @DisplayName("US-50: --quiet still suppresses a reset that dropped nothing - the naive "
+        @DisplayName("--quiet still suppresses a reset that dropped nothing - the naive "
                 + "'any drops present' check that this guards against would flip that")
         void quietStillSuppressesAResetWithNoDrops() {
             TextRenderer.Options quiet = new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH);

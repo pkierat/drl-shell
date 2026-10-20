@@ -121,6 +121,17 @@ locally and lets `Engine.insert` do it, which is the engine's own full semantics
 engine's own classes - better than the local path, not a degraded version of it. Marking it
 reduced would claim a loss of fidelity that does not happen.
 
+=== Acceptance suite notes
+
+Moved here from the header of `know-what-an-attached-session-will-not-do.feature`, which now carries only the story's id.
+
+Added by the post-M19 whole-tree review (finding Y9), alongside attach-to-an-engine.feature and
+for the same reason: this story shipped in M18 with no acceptance feature at all.
+
+The three states this story exists for - available, reduced, unavailable - are asserted through
+/help's own marking and through what a command answers, which is the same pair of readers
+CommandAvailability serves in the shipped code, so a divergence between them would fail here.
+
 == Status
 
 Implemented, M18, against `docs/tasks/M18/us-42-us-43.adoc`, together with `US-42` -

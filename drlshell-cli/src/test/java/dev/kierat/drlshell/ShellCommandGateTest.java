@@ -15,11 +15,11 @@ import dev.kierat.drlshell.spi.Engine;
 import dev.kierat.drlshell.spi.Primitive;
 
 /**
- * {@code T-3} of {@code docs/tasks/M18/us-42-us-43.adoc}: the {@code d-requires} gate refuses a
+ * The capability gate refuses a
  * command whose declarations {@code CommandAvailability} finds unsatisfied <em>above</em> {@link
  * ShellCommand#execute} - it never runs, so nothing half-changes, by construction rather than by the
  * command's own discipline. Driven through {@link Shell}'s own test seam against a fake {@link
- * Engine} that declines everything, since no real {@code Connector} exists before {@code T-6}.
+ * Engine} that declines everything.
  */
 class ShellCommandGateTest {
 
@@ -102,13 +102,13 @@ class ShellCommandGateTest {
     @Test
     void aRealShellsSingleSessionWordingIsUnchanged() {
         // LocalEngine.supports answers true unconditionally, so every real command's own
-        // declarations - however classified in T-2 - are satisfied on an ordinary, single-session
-        // Shell: this is the "no user-visible change" half of T-3's own Definition of Done.
+        // declarations - however classified - are satisfied on an ordinary, single-session
+        // Shell: the gate makes no user-visible change for a local session.
         Shell shell = new Shell();
         try {
             for (ShellCommand command : shell.commandRegistry().all()) {
                 if (command.name().equals("watch")) {
-                    // M24 T-7 / d-local: the one deliberate exception - see
+                    // The one deliberate exception - see
                     // CommandCapabilityDeclarationsTest.watchIsTheOneCommandALocalSessionDeclines.
                     continue;
                 }

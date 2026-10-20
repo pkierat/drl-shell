@@ -1,6 +1,4 @@
-# Acceptance criteria for US-63, adapted from its story file under docs/stories/ - "Given I have
-# typed X, When I press Tab" is folded into one "When I complete X" step, the same kind of
-# deliberate substitution tab-completion.feature's own header already documents.
+# Acceptance criteria for US-63, adapted from its story file under docs/stories/.
 
 Feature: Complete a command's options with Tab
 

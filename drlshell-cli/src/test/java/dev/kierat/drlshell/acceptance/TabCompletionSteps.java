@@ -114,7 +114,7 @@ public class TabCompletionSteps {
         // What a real terminal shows, not what the completer returned: JLine keeps only the
         // candidates whose value starts with the word before the cursor, as its own parser splits
         // words. Calling the completer directly skips that filter, which is how field completion
-        // after "Person(" passed here while a real terminal offered nothing (US-33, 1.3.0).
+        // after "Person(" passed here while a real terminal offered nothing, until 1.3.0.
         String wordBeforeCursor = parsedLine.word().substring(0, parsedLine.wordCursor());
         this.candidates = collected.stream()
                 .filter(candidate -> candidate.value().startsWith(wordBeforeCursor))
@@ -155,7 +155,7 @@ public class TabCompletionSteps {
                 .anyMatch(value -> value.endsWith(suffix));
     }
 
-    // ---------------------------------------------------------------- US-37: pending definitions
+    // ---------------------------------------------------------------- pending definitions
 
     @Given("a type {string} with a field {string} has been declared")
     public void aTypeWithAFieldHasBeenDeclared(String type, String field) {
@@ -196,7 +196,7 @@ public class TabCompletionSteps {
         assertThat(fixture.shell().isPending()).as("the definition is still being typed").isTrue();
     }
 
-    // ------------------------------------------------------- US-38: types the classpath carries
+    // ------------------------------------------------------- types the classpath carries
 
     private Path addedJar;
 

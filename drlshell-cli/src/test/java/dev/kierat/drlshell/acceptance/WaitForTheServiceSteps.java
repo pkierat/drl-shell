@@ -9,7 +9,7 @@ import io.cucumber.java.en.When;
 import dev.kierat.drlshell.Outcome;
 
 /**
- * Steps for {@code features/wait-for-the-service.feature} - {@code US-60}. Reuses "a service I
+ * Steps for {@code features/wait-for-the-service.feature}. Reuses "a service I
  * am attached to" and "I switch to the local session and declare a type" from {@link
  * ConfirmEveryWriteSteps} - Cucumber shares one glue path across every step class, and redefining
  * an identical pattern here would make it ambiguous rather than merely redundant.

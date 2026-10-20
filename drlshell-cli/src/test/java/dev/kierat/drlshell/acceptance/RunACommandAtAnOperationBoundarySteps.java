@@ -7,7 +7,7 @@ import io.cucumber.java.en.Then;
 import dev.kierat.drlshell.Outcome;
 
 /**
- * Steps for {@code features/run-a-command-at-an-operation-boundary.feature} - {@code US-61}.
+ * Steps for {@code features/run-a-command-at-an-operation-boundary.feature}.
  * Reuses "a service I am attached to", "nobody is present to answer a confirmation", "I switch to
  * the local session and declare a type", "I run {string}" and "the service will not trigger the
  * next wait" from {@link ConfirmEveryWriteSteps}/{@link WaitForTheServiceSteps}/{@link

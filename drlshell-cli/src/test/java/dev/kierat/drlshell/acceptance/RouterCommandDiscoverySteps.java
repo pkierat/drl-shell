@@ -10,7 +10,7 @@ import io.cucumber.java.en.When;
 
 import dev.kierat.drlshell.Outcome;
 
-/** Steps for {@code features/discover-router-commands.feature} - {@code US-58}. */
+/** Steps for {@code features/discover-router-commands.feature}. */
 public class RouterCommandDiscoverySteps {
 
     private final SessionRouterFixture fixture;

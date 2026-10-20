@@ -12,8 +12,7 @@ import dev.kierat.drlshell.command.ShellCommand;
 import dev.kierat.drlshell.spi.EngineStaleReferenceException;
 
 /**
- * {@code T-10} of {@code docs/tasks/M18/us-42-us-43.adoc}, {@code d-stale}, {@code US-42}'s own
- * last scenario: a {@code $N} minted under a generation this engine no longer holds is reported
+ * A {@code $N} minted under a generation this engine no longer holds is reported
  * stale, never as an ordinary retracted fact.
  *
  * <p>The local reproduction drives the exact mechanism the live-session swap uses

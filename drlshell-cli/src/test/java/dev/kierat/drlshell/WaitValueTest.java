@@ -6,7 +6,7 @@ import java.time.Duration;
 
 import org.junit.jupiter.api.Test;
 
-/** {@code M24 T-3}: the one {@code <duration|forever>} parser {@code WaitFlag} and {@code Settings} share. */
+/** The one {@code <duration|forever>} parser {@code WaitFlag} and {@code Settings} share. */
 class WaitValueTest {
 
     @Test

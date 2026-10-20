@@ -14,17 +14,16 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
- * No file in this module imports {@code org.kie} or {@code org.drools} - the bar M16's own
- * extraction plan ({@code docs/tasks/M16/spi-extraction.adoc}) set for T-9, closed in that
- * task, and now enforced structurally as well: {@code drlshell-cli}'s own dependency on
+ * No file in this module imports {@code org.kie} or {@code org.drools} - the bar the SPI
+ * extraction set itself, now enforced structurally as well: {@code drlshell-cli}'s own dependency on
  * {@code drlshell-spi} carries no such package to import in the first place.
  *
  * <p>Before the module split (see {@code docs/solution-design.adoc}) this test was a
  * ratchet scanning the whole single-module tree, with an {@code engine/}/{@code memory/}
- * carve-out and an explicit, shrinking allow-list - the mechanism T-1 through T-9 used to track
+ * carve-out and an explicit, shrinking allow-list - the mechanism the extraction used to track
  * the extraction's own progress. Both are gone now: {@code engine/} and {@code memory/} are a
  * different module entirely, not a subdirectory this one can see, and the allow-list emptied out
- * in T-9's own commit. What is left is a plain regression guard - this module compiles against
+ * with the extraction's last step. What is left is a plain regression guard - this module compiles against
  * {@code drlshell-engine} for the reasons {@code docs/solution-design.adoc} records,
  * but none of that need ever mean naming a {@code kie-api}/{@code drools} type directly here
  * again.

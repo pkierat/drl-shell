@@ -1,10 +1,4 @@
-# Acceptance criteria for US-55, transcribed from its story file under docs/stories/. This
-# feature proves the part provable with two local sessions and no connector - creation,
-# switching, closing and aliasing (T-3) - directly against SessionRouter, the seam above
-# Shell.execute Q-19's D-1 obliges. --session addressing (T-4), the prompt (T-5) and completion
-# (T-7) are proved where those tasks land. T-6 - qualified ids - was designed and dropped
-# (2026-09-08, see the story's own amendment and D-26); the scenario below is what replaced its
-# two, and it asserts the invariant that survived: an id can never reach another session.
+# Acceptance criteria for US-55, transcribed from its story file under docs/stories/.
 
 Feature: More than one session in one shell
   As a rule author I want to keep several sessions open at once, switch between them, and give

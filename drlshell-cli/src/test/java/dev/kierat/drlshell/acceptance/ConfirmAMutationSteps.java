@@ -19,7 +19,7 @@ import dev.kierat.drlshell.spi.FactRef;
 import dev.kierat.drlshell.spi.FactSnapshot;
 import dev.kierat.drlshell.spi.Primitive;
 
-/** Steps for {@code features/confirm-a-mutation.feature} - {@code US-56}. */
+/** Steps for {@code features/confirm-a-mutation.feature}. */
 public class ConfirmAMutationSteps {
 
     private final SessionRouterFixture fixture;
@@ -92,7 +92,7 @@ public class ConfirmAMutationSteps {
     }
 
     @Given("a fact is live in it")
-    // --force on both setup inserts (US-57): /insert now answers to the same standing policy
+    // --force on both setup inserts: /insert now answers to the same standing policy
     // these scenarios set, and a Given that stopped to ask would be proving the wrong command.
     public void aFactIsLiveInIt() {
         if (attachedEngine != null) {

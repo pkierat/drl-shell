@@ -45,7 +45,7 @@ public class DiscoverCommandsSteps {
     public void theFullSyntaxOfInsertIsShownWithAtLeastOneExample() {
         assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.CommandDetailed.class, detailed -> {
             assertThat(detailed.name()).isEqualTo("insert");
-            // US-57 gave /insert the same --force every other mutating command has; the
+            // /insert has the same --force every other mutating command has; the
             // syntax line is generated from the command itself, so this expectation moves
             // with it. The claim being proved - "the full syntax is shown" - is unchanged.
             assertThat(detailed.syntax()).isEqualTo("/insert [--force] [--wait <duration|forever>] <value>[; <value>]");

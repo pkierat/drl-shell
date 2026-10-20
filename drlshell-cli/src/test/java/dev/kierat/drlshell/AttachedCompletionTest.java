@@ -22,8 +22,7 @@ import dev.kierat.drlshell.spi.FieldDescriptor;
 import dev.kierat.drlshell.spi.TypeDescriptor;
 
 /**
- * {@code T-11} of {@code docs/tasks/M18/us-42-us-43.adoc}, {@code US-33}/{@code US-42}:
- * completion against an attachment reads a cached snapshot, never the engine itself - proved
+ * Completion against an attachment reads a cached snapshot, never the engine itself - proved
  * here against a fake {@link Engine} whose {@code types()} is deliberately slow, the identical
  * shape {@code tab-completion.feature}'s own "Completion never blocks" scenario already uses
  * locally.
@@ -128,7 +127,7 @@ class AttachedCompletionTest {
     }
 
     @Test
-    @org.junit.jupiter.api.DisplayName("US-37: an attached session is offered no DRL - a definition is refused there")
+    @org.junit.jupiter.api.DisplayName("an attached session is offered no DRL - a definition is refused there")
     void anAttachedSessionIsOfferedNoDrl() {
         Shell shell = new Shell(new ShellContext(), new SlowEngine());
         try {

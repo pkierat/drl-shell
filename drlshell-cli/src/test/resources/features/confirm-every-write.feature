@@ -1,11 +1,4 @@
-# US-57: Ask before every write to an engine I do not own.
-#
-# US-56 shipped the standing ask policy wired at three call sites by hand, which covered two of
-# the engine's eight write primitives; the post-M19 review measured that /insert, /fire and
-# /global changed an attached engine with no question under any value of --ask. What decides now
-# is the primitive a command declares, and the scenario that matters most is the last one, which
-# enumerates the registry rather than naming commands - a mutating command added later cannot
-# escape the policy without failing it.
+# Acceptance criteria for US-57, transcribed from its story file under docs/stories/.
 
 Feature: Ask before every write to an engine I do not own
   As a rule author with a shell attached to somebody else's running engine, I want every command

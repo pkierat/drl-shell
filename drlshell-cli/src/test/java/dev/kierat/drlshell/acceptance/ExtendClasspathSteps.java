@@ -144,7 +144,7 @@ public class ExtendClasspathSteps {
     }
 
     /**
-     * US-50's second classpath entry - deliberately an empty directory rather than a second
+     * The second classpath entry of a reset scenario - deliberately an empty directory rather than a second
      * compiled class: proving the survivor is kept needs a harmless entry, not another type,
      * and an empty directory is the cheapest thing {@code SessionClassLoader.append} accepts.
      */
@@ -155,7 +155,7 @@ public class ExtendClasspathSteps {
         assertThat(fixture.lastOutcome()).isInstanceOf(Outcome.ClasspathExtended.class);
     }
 
-    /** US-50: the entry a prior step added has since vanished from disk. */
+    /** The entry a prior step added has since vanished from disk. */
     @Given("that directory is deleted from disk")
     public void thatDirectoryIsDeletedFromDisk() throws IOException {
         deleteRecursively(entry);
@@ -322,7 +322,7 @@ public class ExtendClasspathSteps {
                         .containsExactly(entry.toAbsolutePath().normalize().toString()));
     }
 
-    // ---------------------------------------------------------------------------- US-50 assertions
+    // ---------------------------------------------------------------------------- vanished-entry assertions
 
     @Then("the entry is dropped from the session classpath")
     public void theEntryIsDroppedFromTheClasspath() {
@@ -360,7 +360,7 @@ public class ExtendClasspathSteps {
 
     @Then("the reset still completes")
     public void theResetStillCompletes() {
-        // The regression guard: before US-50, this path threw and Shell.execute's backstop
+        // The regression guard: this path once threw and Shell.execute's backstop
         // turned the escaping exception into Outcome.InternalError instead. Read by type,
         // like every other assertion here that runs after a step already moved lastOutcome on.
         assertThat(fixture.lastOutcomeOfType(Outcome.SessionReset.class)).isNotNull();
@@ -371,7 +371,7 @@ public class ExtendClasspathSteps {
         assertThat(currentClasspath()).containsExactly(resolvedEntry());
     }
 
-    // ---------------------------------------------------------------------------- US-52 steps
+    // ---------------------------------------------------------------------------- /classpath remove steps
 
     private List<String> definitionsBeforeRemoval = List.of();
     private long factCountBeforeRemoval;

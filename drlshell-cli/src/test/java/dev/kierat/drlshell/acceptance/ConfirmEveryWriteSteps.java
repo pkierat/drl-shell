@@ -19,7 +19,7 @@ import dev.kierat.drlshell.command.ShellCommand;
 import dev.kierat.drlshell.fixtures.FakeConnector;
 import dev.kierat.drlshell.spi.Primitive;
 
-/** Steps for {@code features/confirm-every-write.feature} - {@code US-57}. */
+/** Steps for {@code features/confirm-every-write.feature}. */
 public class ConfirmEveryWriteSteps {
 
     private final SessionRouterFixture fixture;

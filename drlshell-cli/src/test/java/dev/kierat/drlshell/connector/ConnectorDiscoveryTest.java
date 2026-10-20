@@ -14,7 +14,7 @@ import dev.kierat.drlshell.fixtures.CompiledClasses;
 import dev.kierat.drlshell.spi.Connector;
 
 /**
- * {@code T-6} of {@code docs/tasks/M18/us-42-us-43.adoc}: a connector jar (or directory - both
+ * A connector jar (or directory - both
  * are valid {@link java.net.URLClassLoader} roots, and this class special-cases neither) can be
  * discovered through a child classloader, and one bad provider must not stop discovery of the
  * rest.

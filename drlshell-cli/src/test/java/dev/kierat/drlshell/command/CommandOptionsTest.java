@@ -11,9 +11,9 @@ import dev.kierat.drlshell.Shell;
 import dev.kierat.drlshell.spi.Primitive;
 
 /**
- * {@code T-1} of {@code docs/tasks/M25/completing-options.adoc}: {@link CommandOptions} extracts
- * every {@code --<name>} option from {@link ShellCommand#syntax()} - {@code d-source} - and this
- * test is {@code d-guard}: a table, one row per command, written from each command's own
+ * {@link CommandOptions} extracts
+ * every {@code --<name>} option from {@link ShellCommand#syntax()}, and this
+ * test is the guard: a table, one row per command, written from each command's own
  * behaviour rather than from its source, so drift between a command's options and its usage line
  * fails here by name. Mirrors {@link CommandCapabilityDeclarationsTest}'s own registry-enumerating
  * shape.

@@ -11,7 +11,7 @@ import dev.kierat.drlshell.spi.Engine;
 import dev.kierat.drlshell.spi.Primitive;
 
 /**
- * {@code T-2}/{@code T-3} of {@code docs/tasks/M18/us-42-us-43.adoc}: {@link
+ * {@link
  * CommandAvailability#evaluate} turns a command's own declarations into one of three answers,
  * with no {@code Shell} involved at all - the point of extracting it as a pure function.
  */

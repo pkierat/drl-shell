@@ -211,7 +211,7 @@ class InteractiveDriverTest {
     }
 
     @Test
-    @DisplayName("US-51: an editor that saves and then exits non-zero abandons the edit, through "
+    @DisplayName("an editor that saves and then exits non-zero abandons the edit, through "
             + "a real InteractiveDriver, a real Terminal and a real subprocess - :cq means "
             + "discard here as it does everywhere else")
     void editorExitingNonZeroThroughTheRealDriverDefinesNothing() throws Exception {
@@ -238,7 +238,7 @@ class InteractiveDriverTest {
                 PrintWriter out = terminal.writer();
                 // Not quiet, unlike the sibling test above: the point here is that the author is
                 // told, and --quiet is exactly what suppresses that (it suppressed it while this
-                // test was being written, which is the behaviour US-51 asks for).
+                // test was being written, which is the behaviour an abandoned edit asks for).
                 exitCode = new InteractiveDriver(new SessionRouter(registry), reader, out, false, false).run();
             }
 
@@ -424,7 +424,7 @@ class InteractiveDriverTest {
     }
 
     @Nested
-    @DisplayName("T-10: the interactive loop reaches SessionRouter, not one bare Shell")
+    @DisplayName("the interactive loop reaches SessionRouter, not one bare Shell")
     class RoutedThroughTheSessionRouter {
 
         @Test
