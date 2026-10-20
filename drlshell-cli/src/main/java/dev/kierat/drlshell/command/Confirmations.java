@@ -15,8 +15,8 @@ import dev.kierat.drlshell.spi.WaitDeadline;
  * policy, ask the gate, and - if the answer is "ask" - park the deferred commit in {@code Shell}
  * and hand back the question.
  *
- * <p><b>Added by {@code US-57}, which is what made the duplication matter.</b> {@code US-56}
- * shipped this same six-line dance copied into {@code /delete}, {@code /update} and {@code /drop};
+ * <p><b>Added when every write came under the ask policy, which is what made the duplication
+ * matter.</b> The confirmation first shipped this same six-line dance copied into {@code /delete}, {@code /update} and {@code /drop};
  * extending it to {@code /insert}, {@code /fire} and {@code /global} would have made six copies of
  * one rule. The <em>decision</em> was already in one place ({@code ConfirmationGate.shouldAsk});
  * this puts the <em>wiring</em> there too, so a new mutating command spends one line rather than
@@ -52,13 +52,13 @@ record Confirmations(Supplier<Boolean> hasLocalContent, Supplier<String> askPoli
             return deadlineAware.get();
         }
         requestConfirmation.accept(deadlineAware);
-        // US-56's d-name, plus the post-M19 review's Y8: the command knows whether the session it
+        // The command knows whether the session it
         // is asking about is attached; SessionRouter fills in that session's name, not this.
         return new Outcome.ConfirmationRequired(action, rows, !hasLocalContent.get());
     }
 
     /**
-     * {@code M24 T-3}: captures {@link WaitDeadline#current()} at the moment the command asks to
+     * Captures {@link WaitDeadline#current()} at the moment the command asks to
      * be confirmed - still inside whatever {@code Waits.applying} scope the command's own body
      * is running in - and re-applies it whenever {@code commit} actually runs. That may be right
      * now (nothing to ask), in which case this is a redundant re-set of the identical value

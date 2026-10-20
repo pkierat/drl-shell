@@ -27,8 +27,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The package and class names Tab completion offers from the session classpath and the JDK
- * ({@code US-38}), read from file names and class-file headers. No class is ever loaded.
+ * The package and class names Tab completion offers from the session classpath and the JDK,
+ * read from file names and class-file headers. No class is ever loaded.
  *
  * <p>Built the way jshell builds its own ({@code SourceCodeAnalysisImpl}): nothing here is ever
  * computed on the Tab path except what is cheap there.

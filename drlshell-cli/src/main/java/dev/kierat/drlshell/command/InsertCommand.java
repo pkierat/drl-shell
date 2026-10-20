@@ -39,11 +39,11 @@ final class InsertCommand implements ShellCommand {
 
     private final Engine engine;
     private final FactCodec factCodec;
-    // Post-M19 review (Y1): the local pre-validation pass below reaches FactCodec, which is
+    // Found by a code review: the local pre-validation pass below reaches FactCodec, which is
     // bound to this shell's own RuleBase - so an attached session has to skip it entirely
     // rather than crash inside it.
     private final Supplier<Boolean> hasLocalContent;
-    // US-57: /insert declares Primitive.INSERT, so the standing ask policy has something to say
+    // /insert declares Primitive.INSERT, so the standing ask policy has something to say
     // about it - through the same one decision point /delete and /update already call.
     private final Confirmations confirmations;
     private final Waits waits;
@@ -132,7 +132,7 @@ final class InsertCommand implements ShellCommand {
     }
 
     /**
-     * {@code US-56}'s "the question names what changes, not just the verb", for a command whose
+     * The question names what changes, not just the verb - for a command whose
      * change is a value that does not exist yet: there are no {@code FactRow}s to preview, so the
      * author's own value text is the question. Local sessions never see it under the default
      * policy, exactly as before.
@@ -142,7 +142,7 @@ final class InsertCommand implements ShellCommand {
     }
 
     /**
-     * {@code Y1} (post-M19 review): an attached session has no {@code FactCodec} that can
+     * Found by a code review: an attached session has no {@code FactCodec} that can
      * construct anything - {@code Shell.factCodec()} is bound to a {@code RuleBase} this session
      * does not have - so the value text goes to {@link Engine#insert} unexamined, which is what
      * that primitive's own contract already required ("construction against session classes is
@@ -178,7 +178,7 @@ final class InsertCommand implements ShellCommand {
     }
 
     private Outcome.Inserted insertOne(String valueText) {
-        // Post-M19 review (Y7), for FireCommand.contradiction's own reason: Engine#insert answers
+        // For FireCommand.contradiction's own reason: Engine#insert answers
         // empty only for "unsupported", and the gate above dispatch has already been told the
         // opposite by supports(). A connector contradicting itself is a refusal, not this shell's
         // internal error - which is what the IllegalStateException here used to produce.

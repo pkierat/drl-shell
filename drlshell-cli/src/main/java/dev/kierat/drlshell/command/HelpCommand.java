@@ -17,14 +17,14 @@ import dev.kierat.drlshell.spi.Engine;
  * so the registry does not exist yet at the point this command is built. The supplier is only
  * ever called from {@link #execute}, always after that constructor has returned.
  *
- * <p><b>{@code US-43}'s marking is answered from this shell's own {@link Engine} and {@link
+ * <p><b>The availability marking is answered from this shell's own {@link Engine} and {@link
  * Shell#hasLocalContent()}, never a second gate.</b> {@code --session} addressing already
  * resolves to a different session's own {@code Shell} - and therefore its own {@code
  * CommandRegistry}, built around its own {@code HelpCommand} instance - before {@code /help}
  * itself ever runs ({@code SessionRouter}), so "help can describe a session I am not currently
  * addressing" needs no code here at all: this instance only ever marks the session it was built
  * for. {@code CommandAvailability} is the identical evaluator {@code Shell}'s own dispatch gate
- * uses (T-3), so a marking here can never disagree with what actually happens when the command
+ * uses, so a marking here can never disagree with what actually happens when the command
  * is used.
  */
 final class HelpCommand implements ShellCommand {

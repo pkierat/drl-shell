@@ -107,22 +107,22 @@ public final class Shell implements AutoCloseable {
 
     private final SnippetStore snippetStore = new SnippetStore();
     // Shell-wide, not session-wide - hoisted out to ShellContext so a
-    // registry holding several Shells (US-55) can hand every one of them the same instance.
+    // registry holding several Shells can hand every one of them the same instance.
     // See that class's own Javadoc for why these four fields and no others.
     private final ShellContext context;
     // Not final: every other collaborator in this class can be built once, but the rule base
     // must be replaceable or /reset cannot exist. Read through ruleBase(), never captured -
-    // see newRuleBase and replaceRuleBase. Null exactly for an attached session (T-7, M18) -
+    // see newRuleBase and replaceRuleBase. Null exactly for an attached session -
     // Shell gains no rule base at all rather than one nobody addresses (disposal duties
     // attached to a KieSession this shell would then own for nothing). Every
     // local constructor sets this explicitly, in its own body, rather than a field initializer -
     // a field initializer cannot answer "which kind of session is this" per constructor.
     private @Nullable RuleBase ruleBase;
-    // Empty/empty (CommandAvailability.ModeContext.NONE) for every local session - d-mode (T-8,
-    // M18) is data on the attachment, never on Shell in general, and this default is what keeps
+    // Empty/empty (CommandAvailability.ModeContext.NONE) for every local session - the mode
+    // is data on the attachment, never on Shell in general, and this default is what keeps
     // a local session's refusal wording exactly as it was before this field existed.
     private CommandAvailability.ModeContext modeContext = CommandAvailability.ModeContext.NONE;
-    // T-11, M18 (US-33/US-42): completion's own cached copy of a remote engine's declared types,
+    // Completion's own cached copy of a remote engine's declared types,
     // for an attached session only - a local session's completion keeps reading
     // ruleBaseInspector() live, unaffected by this field, which stays empty for it. Populated
     // once, by refreshCompletionSnapshot(), never by ShellCompleter itself calling Engine.types()
@@ -137,9 +137,9 @@ public final class Shell implements AutoCloseable {
     // pending, rather than Optional.empty() - a field, never wrapped for its own sake; every
     // caller sees Optional only at the method boundaries that already returned one.
     private @Nullable Supplier<Outcome> pendingConfirmation = null;
-    // M24 T-7 (US-62): a third SnippetBuffer-shaped pause, the mirror image of buffer - it
+    // A third SnippetBuffer-shaped pause, the mirror image of buffer - it
     // accepts only /command lines and refuses DRL, where buffer accepts DRL and refuses
-    // /command lines (US-12). A field of Shell, like buffer and pendingConfirmation, never
+    // /command lines. A field of Shell, like buffer and pendingConfirmation, never
     // ShellContext - CLAUDE.md's own session-layer rule names exactly this hazard.
     private @Nullable WatchBlock watchBlock = null;
     private final FactCodec factCodec = new FactCodec(name -> ruleBase().factType(name),
@@ -153,7 +153,7 @@ public final class Shell implements AutoCloseable {
     private final RuleBaseInspector ruleBaseInspector;
     // Same construction discipline as ruleBaseInspector just above, and for the identical
     // reason: LocalEngine takes factCodec/factHandleRegistry/ruleBaseInspector by reference
-    // (T-8) - a second, independent set inside it would fork the $N id space the moment a
+    // - a second, independent set inside it would fork the $N id space the moment a
     // flipped command inserted a fact through it - so it cannot be built until all three exist.
     private final Engine engine;
     // "Facts have changed since the last /fire" - a shell-level flag, deliberately not an engine
@@ -168,7 +168,7 @@ public final class Shell implements AutoCloseable {
 
     /**
      * The constructor a caller handing several {@link Shell}s the same shell-wide state uses
-     * (a {@code SessionRegistry}, {@code US-55}) - {@link #Shell()} is sugar for {@code
+     * (a {@code SessionRegistry}) - {@link #Shell()} is sugar for {@code
      * this(new ShellContext())}, which is what keeps a single-session shell's behavior
      * unaffected by this constructor's existence.
      */
@@ -208,10 +208,10 @@ public final class Shell implements AutoCloseable {
     }
 
     /**
-     * Test seam (T-3, M18): a registry of test doubles dispatched against a caller-supplied
-     * {@link Engine} rather than {@link LocalEngine} - the {@code d-requires} gate's
+     * Test seam: a registry of test doubles dispatched against a caller-supplied
+     * {@link Engine} rather than {@link LocalEngine} - the capability gate's
      * {@link CommandAvailability.Result.UnsupportedPrimitives} arm has no other way to be driven
-     * before a real {@code Connector} exists (T-6). Still builds a real local rule base, so
+     * before a real {@code Connector} exists. Still builds a real local rule base, so
      * {@link #hasLocalContent()} answers {@code true} - only {@link ShellCommand#requires()}
      * gating is reachable through this seam, never {@link ShellCommand#needsLocalContent()}'s.
      */
@@ -224,10 +224,10 @@ public final class Shell implements AutoCloseable {
     }
 
     /**
-     * Test seam (T-4, M18): the real 23 registered commands - {@code HelpCommand} among them -
+     * Test seam: the real 23 registered commands - {@code HelpCommand} among them -
      * dispatched against a caller-supplied {@link Engine} rather than {@link LocalEngine}, so
      * {@code /help}'s own marking can be exercised against a restrictive engine before a real
-     * {@code Connector} exists (T-6), with local content still present. Mirrors
+     * {@code Connector} exists, with local content still present. Mirrors
      * {@link #Shell(ShellContext)}'s own construction order exactly, substituting only the
      * engine.
      */
@@ -240,23 +240,23 @@ public final class Shell implements AutoCloseable {
     }
 
     /**
-     * D-attached (T-7, M18): a session {@code SessionRegistry.attach} mints - a {@link Shell}
+     * An attached session: a session {@code SessionRegistry.attach} mints - a {@link Shell}
      * with an {@link Engine} and <em>no</em> rule base of its own ({@link #ruleBase} stays
      * {@code null}). {@link #ruleBase()} throws if anything ever reaches it; {@link
      * #hasLocalContent()} answers {@code false}; {@link #submit} refuses every bare DRL
      * construct before touching the null field. Nothing above this constructor may special-case
-     * "attached" - {@link CommandAvailability}'s gate (T-3) is what keeps every one of the ten
+     * "attached" - {@link CommandAvailability}'s gate is what keeps every one of the ten
      * local-content commands from ever calling in.
      *
-     * <p><b>Corrected by the post-M19 review ({@code Y1}).</b> This once said that everything
+     * <p><b>Corrected by a code review.</b> This once said that everything
      * else - the eight SPI commands, {@code /help}, {@code /history}, {@code /!}, {@code /set} -
      * "works exactly as it does on a local session, addressing {@link #engine} the identical
      * way". That was not true of four of them: {@code /insert} constructed its value through a
      * {@link dev.kierat.drlshell.memory.FactCodec} bound to this field, and
      * {@code /delete}/{@code /update}'s {@code <pattern>} and {@code --all} forms resolved
      * through {@code PatternAddress}, which takes a {@code RuleBase} - so each reached {@link
-     * #ruleBase()} and answered {@code Outcome.InternalError}. They now degrade instead
-     * ({@code d-degrade}): a pattern is matched by this shell over {@code Engine#facts}, and a
+     * #ruleBase()} and answered {@code Outcome.InternalError}. They now degrade instead:
+     * a pattern is matched by this shell over {@code Engine#facts}, and a
      * value is constructed by {@code Engine#insert}. A command declaring only SPI primitives may
      * not read local content on <em>any</em> of its branches - the gate cannot see a branch.
      */
@@ -265,23 +265,23 @@ public final class Shell implements AutoCloseable {
     }
 
     /**
-     * D-attached, with {@code d-mode}'s own data (T-8, M18): {@code modeContext} is what {@link
+     * An attached session, with its mode: {@code modeContext} is what {@link
      * CommandAvailability#reasonFor(CommandAvailability.Result, CommandAvailability.ModeContext)}
      * needs to word a read-only refusal as "reconnect in read-write" rather than a bare
      * "unsupported" - {@code SessionRegistry.attach} is the real caller; the two-argument form
-     * above is sugar for a mode-less attachment, used by tests that predate T-8 and by any future
+     * above is sugar for a mode-less attachment, used by tests that predate modes and by any future
      * caller that genuinely has no mode to report.
      */
     Shell(ShellContext context, Engine engineOverride, CommandAvailability.ModeContext modeContext) {
         this.context = context;
         this.ruleBaseInspector = new RuleBaseInspector(() -> ruleBase().kiePackage());
-        // Y10 (post-M19 review): an attached session's $N ids are the engine's own, so the
+        // Found by a code review: an attached session's $N ids are the engine's own, so the
         // generation each was seen under arrives with the snapshot and is kept here - otherwise
         // every FactRef this shell builds for a typed $N reads engineGeneration() fresh, always
-        // looks current, and a restarted service answers "no such fact" where US-42's tenth
-        // scenario requires "belongs to a session that no longer exists". A local session passes
+        // looks current, and a restarted service answers "no such fact" where it must answer
+        // "belongs to a session that no longer exists". A local session passes
         // no observer: FactHandleRegistry.assign already records that, and a read must not
-        // overwrite it (d-stale's own orphan detection).
+        // overwrite it (stale-id detection relies on the generation assign recorded).
         this.engine = new GuardedEngine(engineOverride, factHandleRegistry::rememberGeneration);
         this.commandRegistry = new CommandRegistry(this);
         this.modeContext = modeContext;
@@ -318,8 +318,8 @@ public final class Shell implements AutoCloseable {
     }
 
     /**
-     * The local engine, as an {@link Engine} - what the nine flipped commands (M16's own
-     * {@code T-8}) address instead of {@link #ruleBase()}/{@link
+     * The local engine, as an {@link Engine} - what the commands moved onto the SPI
+     * address instead of {@link #ruleBase()}/{@link
      * #factCodec()}/{@link #factHandleRegistry()} directly. One instance for this shell's whole
      * lifetime, backed by {@link #ruleBase()} through a {@code Supplier} so it keeps addressing
      * whichever {@code RuleBase} is currently live across a {@code /reset} or a {@code /classpath
@@ -355,7 +355,7 @@ public final class Shell implements AutoCloseable {
     }
 
     /**
-     * {@code M25 T-5} (US-64): the connectors discovered at startup, for {@code
+     * The connectors discovered at startup, for {@code
      * ShellCompleter}'s own {@code --connector} value completion - reads {@link ShellContext}'s
      * own registry rather than a second copy, and never attaches to anything, the same "read
      * what is already known" discipline {@link #completionTypesSnapshot()} already established.
@@ -395,7 +395,7 @@ public final class Shell implements AutoCloseable {
     }
 
     /**
-     * {@code M24 T-3}: shows an author a wait is starting - a no-op wherever {@link
+     * Shows an author a wait is starting - a no-op wherever {@link
      * #enableWaitAnnouncements} was never called (a script, or startup composition), the
      * identical degradation {@link #editorInvoker()} already has. {@code command.Waits} is the
      * one caller, reached through this public method rather than {@code context} directly, the
@@ -426,7 +426,7 @@ public final class Shell implements AutoCloseable {
         } catch (EngineCancelledException e) {
             // The author asked to stop waiting, which is neither the engine refusing nor the
             // service being idle - and must not reach the backstop below and be reported as a
-            // shell bug. Rendered as an ordinary rejection: US-60 (M24 T-2/T-3) made this
+            // shell bug. Rendered as an ordinary rejection: waiting for a service made this
             // reachable - Ctrl-C now calls Shell.haltFiring() -> Engine.cancel() for an attached
             // session, and every interactive attached wait is interruptible by construction.
             result = Optional.of(Outcome.Rejected.of(e.getMessage(), line.strip()));
@@ -527,8 +527,8 @@ public final class Shell implements AutoCloseable {
      * Called once by script mode before its first line, and by the startup path before the
      * classpath and DRL options are composed - never by {@code /open} on its own, whose
      * mid-session behavior is unaffected. Once set, a command that would otherwise pause on a
-     * confirmation is refused outright instead - the same predicate {@code M24}'s {@code
-     * d-forever} reads for "nobody is present to interrupt an unbounded wait." Public rather than
+     * confirmation is refused outright instead - the same predicate the wait settings
+     * read for "nobody is present to interrupt an unbounded wait." Public rather than
      * package-private so an acceptance fixture outside this package can simulate script mode's
      * own "nobody is present" condition without standing up a real {@code ScriptDriver}.
      */
@@ -573,7 +573,7 @@ public final class Shell implements AutoCloseable {
      * at construction would go on addressing whichever rule base happened to be live at that
      * moment.
      *
-     * <p>Stays public past M16's own T-9, which flips every command it can onto {@link #engine}
+     * <p>Stays public although every command that could was moved onto {@link #engine}
      * instead: {@code ClasspathCommand}, {@code DropCommand}, {@code QueryCommand} and {@code
      * EvalCommand} are deliberately outside that plan's own nine, and still address {@code
      * RuleBase} directly for reasons the SPI's own primitive set does not yet cover - classpath
@@ -583,7 +583,7 @@ public final class Shell implements AutoCloseable {
      * unlike {@code session()} and {@code factType(String)}, both gone rather than kept, since
      * every caller that used either reaches the identical value through {@code ruleBase()} now.
      *
-     * <p><b>Throws for an attached session (D-attached, T-7, M18).</b> Every one of the four
+     * <p><b>Throws for an attached session.</b> Every one of the four
      * callers named above declares {@link ShellCommand#needsLocalContent()} {@code true}, so
      * {@link CommandAvailability}'s gate refuses them above dispatch before this is ever reached
      * on a session with none - reaching this exception is that gate having failed, not an
@@ -592,7 +592,7 @@ public final class Shell implements AutoCloseable {
     public RuleBase ruleBase() {
         if (ruleBase == null) {
             throw new IllegalStateException("this session has no rule base of its own - it is "
-                    + "attached to an engine this shell does not own, and the d-requires gate "
+                    + "attached to an engine this shell does not own, and the capability check "
                     + "should have refused whatever reached this before it got here");
         }
         return ruleBase;
@@ -605,7 +605,7 @@ public final class Shell implements AutoCloseable {
      * class still needs from the live session directly. Harmless when nothing is firing - the
      * engine's own halt on an idle session does not linger into a later, unrelated fire.
      *
-     * <p>{@code M24 T-2}: for an attached session, routes to {@link Engine#cancel()} instead -
+     * <p>For an attached session, routes to {@link Engine#cancel()} instead -
      * whatever this engine is currently waiting on this shell's behalf gives up, the same way a
      * local halt gives up on a fire in progress. Harmless either way when nothing is happening,
      * since both {@link Engine#cancel()}'s own default and a halt on an idle session decline
@@ -668,7 +668,7 @@ public final class Shell implements AutoCloseable {
      * working, rather than the shell holding a disposed rule base while finding out.
      *
      * <p>An entry that can no longer be replayed - deleted from disk, or made unreadable, since
-     * it was added - is checked for and skipped before {@code append} ever sees it (US-50), and
+     * it was added - is checked for and skipped before {@code append} ever sees it, and
      * returned so {@link #resetSession()} can report it; it is never a reason to fail the swap,
      * since {@code /reset} is this project's own documented recovery path for a broken
      * classpath and a reset that can itself fail leaves no route back at all.
@@ -750,7 +750,7 @@ public final class Shell implements AutoCloseable {
 
     /**
      * {@code /classpath remove <path>}: replaces the current rule-base generation with one built
-     * on the same resources and a classpath that no longer carries {@code entry} (US-52).
+     * on the same resources and a classpath that no longer carries {@code entry}.
      *
      * <p><b>A removal is a generation replacement, never a subtraction.</b>
      * {@code SessionClassLoader} is append-only within a generation, so there is nothing to
@@ -876,7 +876,7 @@ public final class Shell implements AutoCloseable {
     }
 
     /**
-     * {@code US-56}'s standing confirmation policy, read fresh on every call - the same
+     * The standing confirmation policy, read fresh on every call - the same
      * "read through, never capture" discipline {@link #tableMaxWidth} already establishes, so a
      * {@code /set ask} typed mid-session reaches the very next mutating command. {@code
      * ConfirmationGate} is the one place this raw value becomes a {@code Policy}; nothing else
@@ -886,13 +886,13 @@ public final class Shell implements AutoCloseable {
         return context.settings().askPolicy();
     }
 
-    /** {@code M24 T-3}'s standing {@code --wait} default, read fresh on every call - {@link #askPolicy()}'s own reason. */
+    /** The standing {@code --wait} default, read fresh on every call - {@link #askPolicy()}'s own reason. */
     public String waitSetting() {
         return context.settings().waitSetting();
     }
 
     /**
-     * {@code M24 T-3}'s {@code d-forever} predicate: whether a human is currently able to answer
+     * The predicate behind refusing an unbounded wait: whether a human is currently able to answer
      * a Ctrl-C - true once an interactive prompt has been reached and startup commands have
      * finished, false in a script and false during startup composition. {@code Waits} is the one
      * reader outside this class and {@link #refuseIfNonInteractiveConfirmation}.
@@ -902,7 +902,7 @@ public final class Shell implements AutoCloseable {
     }
 
     /**
-     * {@code M25 T-6} (US-65): {@code ShellCompleter}'s own read of the settings registry, for
+     * {@code ShellCompleter}'s own read of the settings registry, for
      * {@code /set} name and value completion - package-private, since {@link Settings} itself is.
      */
     Settings settings() {
@@ -930,7 +930,7 @@ public final class Shell implements AutoCloseable {
         if (!settings.has(name)) {
             return new Outcome.UnknownSetting(name, settings.names());
         }
-        // M24 T-3 / d-forever: checked before Settings.set ever stores it - a standing default of
+        // Checked before Settings.set ever stores it - a standing default of
         // "forever" is exactly as unanswerable as a --wait forever on one command, and the same
         // predicate refuses both. Settings itself stays free of this: it validates shape, not
         // who is present to answer a Ctrl-C.
@@ -1072,7 +1072,7 @@ public final class Shell implements AutoCloseable {
     }
 
     /**
-     * {@code M24 T-7} (US-62): {@code /watch}'s own call, once {@code /watch}'s own {@code
+     * {@code /watch}'s own call, once {@code /watch}'s own {@code
      * execute} has resolved {@code --wait} and confirmed nothing else is pending - structurally
      * guaranteed, since {@link #execute} only ever reaches {@code classifyFresh} (and so a
      * fresh {@code /watch} dispatch) when {@link #watchBlock}, {@link #pendingConfirmation} and
@@ -1083,7 +1083,7 @@ public final class Shell implements AutoCloseable {
     }
 
     /**
-     * {@link #continueBuffering}'s own mirror image ({@code d-block}'s new buffer mode): accepts
+     * {@link #continueBuffering}'s own mirror image, the watch block's buffer mode: accepts
      * only {@code /command} lines, refusing DRL, blank text and anything else - the exact
      * opposite of what a pending snippet accepts. {@code /cancel} discards the whole block, the
      * identical treatment a pending snippet already gets; {@code /end} closes it, delegating the
@@ -1155,15 +1155,15 @@ public final class Shell implements AutoCloseable {
     }
 
     /**
-     * {@code M18}'s {@code d-requires} gate, the one place it is enforced (T-3 of {@code
-     * docs/tasks/M18/us-42-us-43.adoc}): a command whose own declarations {@link
+     * The capability gate, the one place it is enforced:
+     * a command whose own declarations {@link
      * CommandAvailability} finds unsatisfied against this session's engine never reaches {@link
      * ShellCommand#execute}, so it cannot half-change anything and an unsupported
      * primitive is never called merely to discover it is unsupported. Every command evaluates
      * {@link CommandAvailability.Result.Available} and runs exactly as {@code 1.1.0} did -
      * {@link dev.kierat.drlshell.engine.LocalEngine#supports} answers {@code true}
      * unconditionally and {@link #hasLocalContent()} answers {@code true} until an attached
-     * session (T-7) can answer otherwise, so this is unconditionally a no-op for every session
+     * session can answer otherwise, so this is unconditionally a no-op for every session
      * this milestone can build today.
      */
     private Outcome dispatch(ShellCommand command, String stripped) {
@@ -1186,7 +1186,7 @@ public final class Shell implements AutoCloseable {
     /**
      * Whether this session has content only a session the shell itself built has - its own
      * {@link RuleBase}, {@link SnippetStore}, session classloader. {@code false} exactly for an
-     * attached session ({@link #Shell(ShellContext, Engine)}, D-attached, T-7) - {@link
+     * attached session ({@link #Shell(ShellContext, Engine)}) - {@link
      * #ruleBase} is the one field that tells the two kinds apart, so this reads it directly
      * rather than keeping a second, independently-set flag that could drift from it.
      */
@@ -1195,7 +1195,7 @@ public final class Shell implements AutoCloseable {
     }
 
     /**
-     * {@code d-mode}'s own data (T-8, M18) - empty/empty for a local session. {@code /help}
+     * The attachment's mode, as data - empty/empty for a local session. {@code /help}
      * reads this the identical way {@link #dispatch} does, so a command's marking and its actual
      * refusal are worded from the same information rather than two independently-read copies.
      */
@@ -1204,7 +1204,7 @@ public final class Shell implements AutoCloseable {
     }
 
     /**
-     * {@code T-11}'s own cache: every declared type this attachment reported, the one time
+     * The completion cache: every declared type this attachment reported, the one time
      * {@link #refreshCompletionSnapshot()} was called for it. Empty for a local session -
      * {@code ShellCompleter} never reads this when {@link #hasLocalContent()} is {@code true},
      * reading {@code ruleBaseInspector()} live instead, exactly as it always has.
@@ -1216,14 +1216,14 @@ public final class Shell implements AutoCloseable {
     /**
      * {@code SessionRouter}'s own call, once, right after a successful {@code /connect} - never
      * {@code ShellCompleter}'s, which is what makes "completion never makes a round trip"
-     * ({@code US-33}, {@code US-42}) true by construction rather than by discipline: nothing in
+     * true by construction rather than by discipline: nothing in
      * the completion path can reach {@link #engine} at all. A later change to what this
      * attachment declares is not observed until the next explicit refresh - there is no command
      * in this milestone that changes an attached session's own declared types, so no such
      * refresh trigger exists yet either.
      */
     void refreshCompletionSnapshot() {
-        // Post-M19 review (Y9's own first find): this runs inside SessionRouter.handleConnect,
+        // Found by a code review: this runs inside SessionRouter.handleConnect,
         // above Shell.execute and therefore outside every catch that turns an SPI exception into
         // an Outcome - so a service that is idle or unreachable at exactly this moment used to
         // throw EngineIdleException/EngineUnavailableException straight past the router and out
@@ -1239,7 +1239,7 @@ public final class Shell implements AutoCloseable {
     /**
      * {@code Available} and {@code Reduced} both run - the difference between the two is answered
      * inside the command's own {@link ShellCommand#execute}, which reads {@link
-     * #hasLocalContent()} itself to decide how ({@code T-5}). Only {@code NeedsLocalContent} and
+     * #hasLocalContent()} itself to decide how. Only {@code NeedsLocalContent} and
      * {@code UnsupportedPrimitives} are refused above dispatch.
      */
     private static boolean isRunnable(CommandAvailability.Result availability) {
@@ -1265,7 +1265,7 @@ public final class Shell implements AutoCloseable {
             case Outcome.OverwriteConfirmationRequired(var path) -> "overwrite " + path;
             default -> "this action";
         };
-        // US-56's d-script: only a ConfirmationRequired is governed by the ask policy - /save's
+        // Only a ConfirmationRequired is governed by the ask policy - /save's
         // own OverwriteConfirmationRequired takes --force alone, so --ask=none is not a second
         // way out for it and must not be named as though it were.
         boolean policyDriven = outcome instanceof Outcome.ConfirmationRequired;
@@ -1291,12 +1291,12 @@ public final class Shell implements AutoCloseable {
     // ------------------------------------------------------------------------------- submission
 
     private Outcome submit(SnippetKind kind, String verbatimSource) {
-        // D-attached (T-7, M18): an attached session has no RuleBase of its own, and none of the
-        // 23 ShellCommand-shaped commands' d-requires gate (T-3) ever runs for a bare DRL
+        // An attached session has no RuleBase of its own, and the capability gate
+        // never runs for a bare DRL
         // construct - classifyFresh routes straight here, never through CommandRegistry. Without
         // this check, every branch below reaches the null ruleBase field directly and this
         // shell's own execute() backstop would report it as an internal error, precisely what
-        // US-43 says an ordinary unsupported operation must never be.
+        // an ordinary unsupported operation must never be reported as.
         if (ruleBase == null) {
             return Outcome.Rejected.of("this session is attached to an engine this shell does not "
                     + "own - it has no rule base of its own, so a DRL definition cannot be "
@@ -2215,7 +2215,7 @@ public final class Shell implements AutoCloseable {
 
     /**
      * {@code failure}'s own snippet id, already resolved by {@code RuleBase} at construction
-     * (M16's own {@code T-7}) - never {@link RuleBase#snippetIdFor} against {@code failure.path()}
+     * - never {@link RuleBase#snippetIdFor} against {@code failure.path()}
      * again here, now that the failure already carries the answer.
      */
     private static Optional<SnippetId> snippetIdOf(RuleBase.BuildFailure failure) {

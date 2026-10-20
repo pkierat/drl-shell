@@ -26,17 +26,17 @@ import dev.kierat.drlshell.spi.Primitive;
  * the others. A repeated id is de-duplicated in first-occurrence order rather than processed
  * twice.
  *
- * <p>A pattern is resolved to entries elsewhere ({@link PatternAddress}, flipped to the SPI in
- * M16's own T-9), and the resulting entries run through the same retraction path an explicit id
+ * <p>A pattern is resolved to entries elsewhere ({@link PatternAddress}, moved onto the SPI),
+ * and the resulting entries run through the same retraction path an explicit id
  * uses. Zero matches is a warning; more than one match without {@code --all} refuses the whole
  * command and lists the matching ids.
  *
  * <p>Each fact's fields are read <em>before</em> the delete: a handle's object cannot be read
- * back once retracted - which is also what {@code US-56}'s own confirmation shows, before
+ * back once retracted - which is also what the confirmation shows, before
  * anything is committed. {@code --all}, alone or scoped to a pattern, reports only the count, and
  * never touches a definition.
  *
- * <p><b>{@code US-56}'s {@code d-ask-where}:</b> every branch reads what it is about to retract,
+ * <p><b>Where it asks:</b> every branch reads what it is about to retract,
  * then asks {@link ConfirmationGate#shouldAsk} - never the policy itself - whether to run now or
  * park the read-only preview behind a confirmation. {@code /delete} has no reason of its own to
  * ask beyond the standing policy, unlike {@code /drop}'s live facts.
@@ -57,9 +57,9 @@ final class DeleteCommand implements ShellCommand {
     // PatternAddress.resolve, which takes the RuleBase itself and resolves its session inline.
     private final Supplier<RuleBase> ruleBaseSupplier;
     private final Supplier<RuleBase.Preamble> preambleSupplier;
-    // US-56: the one decision point (ConfirmationGate) reads these two, never Settings directly.
+    // The one decision point (ConfirmationGate) reads these two, never Settings directly.
     private final Supplier<Boolean> hasLocalContent;
-    // US-57: the shared plumbing around ConfirmationGate, replacing this command's own copy.
+    // The shared plumbing around ConfirmationGate, replacing this command's own copy.
     private final Confirmations confirmations;
     private final Waits waits;
 
@@ -104,7 +104,7 @@ final class DeleteCommand implements ShellCommand {
     }
 
     /**
-     * {@code US-43}'s third state ({@code Y1}, post-M19 review): every {@code $N} form is exact
+     * The reduced answer, found missing by a code review: every {@code $N} form is exact
      * against an attachment, and every {@code <pattern>} form is matched by this shell rather
      * than by the engine - the identical standing {@code /facts} already declares, and for the
      * identical reason.
@@ -144,7 +144,7 @@ final class DeleteCommand implements ShellCommand {
         List<String> tokens = new ArrayList<>(new LinkedHashSet<>(List.of(trimmed.split("\\s+"))));
         List<FactSnapshot> snapshots = new ArrayList<>();
         List<String> unresolved = new ArrayList<>();
-        // T-10: each token's own minting generation, never engine.engineGeneration() read fresh
+        // Each token's own minting generation, never engine.engineGeneration() read fresh
         // here - see FactsCommand.snapshotOf's identical fix for why.
         for (String token : tokens) {
             Optional<FactSnapshot> snapshot = parseHandleId(token).flatMap(id -> engine.fact(
@@ -187,10 +187,10 @@ final class DeleteCommand implements ShellCommand {
     }
 
     /**
-     * {@code US-43}'s third state for {@code /delete}, added by the post-M19 review ({@code Y1}):
+     * The reduced answer for {@code /delete}, added by a code review:
      * with no local rule base to build a transient query against, the pattern is matched here,
      * over {@link Engine#facts}'s own enumeration ({@link ReducedPatternAddress}) - the identical
-     * degradation {@code /facts <pattern>} shipped with in {@code M18}, and the identical
+     * degradation {@code /facts <pattern>} already shipped with, and the identical
      * single-addressable rule the local path applies. Every retraction still goes through
      * {@link Engine#delete}, so nothing here needs a {@code RuleBase} - which is exactly what
      * this path exists to stop reaching for.
@@ -228,7 +228,7 @@ final class DeleteCommand implements ShellCommand {
      * is the authority on what working memory holds, exactly as {@code RuleBase.session()} is
      * for the local path - and no {@link FactHandleRegistry} is involved at all, since an
      * attachment's {@code $N} ids are the engine's own. No reduced note: nothing was matched
-     * here, so there is no filtering to disclose (post-M19 review, {@code Y1}).
+     * here, so there is no filtering to disclose.
      */
     private Outcome deleteAllReduced(boolean force) {
         return maybeAsk(force, rowsOf(engine.facts(null)), () -> {
@@ -294,7 +294,7 @@ final class DeleteCommand implements ShellCommand {
      * <p>Every id is released either way: an entry whose fact is already gone has nothing left
      * to name, so keeping it would only preserve the trap the liveness check exists to catch.
      *
-     * <p>{@code US-56}: the registry is reconciled once, read-only, before the question is even
+     * <p>The registry is reconciled once, read-only, before the question is even
      * asked, so the preview names what is actually live - the mutation itself (another
      * reconcile, then {@code releaseAll}/session deletes) happens only in the deferred commit.
      */
@@ -331,7 +331,7 @@ final class DeleteCommand implements ShellCommand {
     }
 
     /**
-     * {@code US-56}'s {@code d-ask-where}: {@code /delete} has no reason of its own to ask - only
+     * {@code /delete} has no reason of its own to ask - only
      * the standing policy can - so {@code ownReason} is always {@code false} here, unlike
      * {@code DropCommand}'s live-facts case.
      */

@@ -21,7 +21,7 @@ import dev.kierat.drlshell.PatternAddress;
  * the whole decision away: the arm that says what the command actually does stays where it can
  * be read beside the refusals it shares.
  *
- * <p><b>The liveness check this class once shared (M16's own T-8) is gone, not moved.</b> {@code
+ * <p><b>The liveness check this class once shared is gone, not moved.</b> {@code
  * /delete} and {@code /update} both now resolve a handle through {@link
  * dev.kierat.drlshell.spi.Engine#fact}/{@code update}, which already answers
  * "unknown or has been retracted" for a stale entry itself - the same check, performed once,

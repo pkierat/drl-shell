@@ -40,13 +40,13 @@ final class DropCommand implements ShellCommand {
     private final Supplier<RuleBase> ruleBaseSupplier;
     private final Function<String, List<Outcome.FactRow>> factsOfType;
     private final Consumer<List<Integer>> retractByIds;
-    // US-57: the shared plumbing around ConfirmationGate, replacing this command's own copy.
+    // The shared plumbing around ConfirmationGate, replacing this command's own copy.
     private final Confirmations confirmations;
     // A global needs its own drop path. The rule base's rejection cannot serve as its
     // dependency check, because a rule depends on the copy of the declaration embedded in its
     // own preamble rather than on the global's resource.
     private final Function<Snippet, Outcome> dropGlobal;
-    // US-56: the one decision point (ConfirmationGate) reads these two, never Settings directly.
+    // The one decision point (ConfirmationGate) reads these two, never Settings directly.
 
     DropCommand(Shell shell) {
         this.snippetStore = shell.snippetStore();
@@ -116,7 +116,7 @@ final class DropCommand implements ShellCommand {
     }
 
     /**
-     * {@code US-56}'s {@code d-ask-where}: {@code /drop} composes its own reason to ask (live
+     * {@code /drop} composes its own reason to ask (live
      * facts a {@code DECLARE} removal would retract) with the standing policy, through the one
      * decision point every mutating command calls - it never reads the policy itself. A rule,
      * query, function or import removal has no facts of its own, so its own reason is always

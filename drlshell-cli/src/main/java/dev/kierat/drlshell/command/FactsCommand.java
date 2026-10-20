@@ -34,7 +34,7 @@ import dev.kierat.drlshell.spi.ReadBudget;
  *
  * <p>An argument containing {@code (} is a constraint pattern, resolved through the same
  * single-addressable-pattern machinery {@code /delete} and {@code /update} use -
- * {@link PatternAddress}, flipped to the SPI in M16's own T-9. Anything else is a bare type
+ * {@link PatternAddress}, moved onto the SPI. Anything else is a bare type
  * name, filtering the listing if it resolves and named as unknown if it does not.
  */
 final class FactsCommand implements ShellCommand {
@@ -138,8 +138,8 @@ final class FactsCommand implements ShellCommand {
     }
 
     /**
-     * {@code M24 T-6} (US-61), the single-action form of the boundary trigger - {@code d-wait}'s
-     * own "the same feature with a list of one." Reuses {@link Waits#applying} for its existing
+     * The single-action form of the boundary trigger - the same feature as a watch block, with a
+     * list of one. Reuses {@link Waits#applying} for its existing
      * announcement ("waiting up to…"/"waiting…"), even though {@link Engine#await}'s own deadline
      * is passed explicitly rather than read back off the ambient {@code WaitDeadline} - the
      * announcement is the only thing this borrows from it here.
@@ -150,7 +150,7 @@ final class FactsCommand implements ShellCommand {
             return new Outcome.NoOp("this attachment does not support waiting for an operation boundary");
         }
         if (deadline == null) {
-            // d-forever's own reasoning, one level up: a script's implicit default leaves an
+            // The reasoning behind refusing an unbounded wait, one level up: a script's implicit default leaves an
             // ordinary command's own connector bound untouched, but an operation-boundary wait
             // has no such fallback to leave untouched - the author has to say how long they mean.
             return new Outcome.NoOp("an operation-boundary wait needs an explicit --wait in a script - "
@@ -231,7 +231,7 @@ final class FactsCommand implements ShellCommand {
      * {@link Engine#facts}'s own enumeration - one type, {@code AND}-only field constraints, no
      * joins, no {@code eval}, no bound variables, this shell's own coercion
      * ({@link ReducedPatternFilter}). The answer says so, naming what the filter cannot do
-     * ({@code US-43}'s second scenario) - never silently indistinguishable from the full-DRL
+     * - never silently indistinguishable from the full-DRL
      * answer {@link #listByPattern} gives when local content exists.
      */
     private Outcome listByReducedPattern(String pattern) {
@@ -274,9 +274,9 @@ final class FactsCommand implements ShellCommand {
 
     /**
      * {@code $N}'s numeric suffix, resolved with the generation <em>this id</em> was minted
-     * under - {@code T-10}'s own fix: reading {@code engine.engineGeneration()} fresh here would
+     * under, deliberately: reading {@code engine.engineGeneration()} fresh here would
      * always match today's generation by construction, and a stale reference could never be
-     * told apart from an ordinary unknown one ({@code US-42}'s last scenario). A live,
+     * told apart from an ordinary unknown one. A live,
      * just-matched id (the pattern path this method also serves) is always tagged with the
      * current generation anyway, so this is never a behavior change for it.
      */

@@ -28,8 +28,8 @@ import dev.kierat.drlshell.spi.Primitive;
  * update preserves handle identity, so a single-target update never touches the fact-handle
  * registry.
  *
- * <p>A pattern is resolved to entries elsewhere ({@link PatternAddress}, flipped to the SPI in
- * M16's own T-9). One match runs through the same single-target path an explicit id uses. Under
+ * <p>A pattern is resolved to entries elsewhere ({@link PatternAddress}, moved onto the SPI). One
+ * match runs through the same single-target path an explicit id uses. Under
  * {@code --all}, every match is updated unconditionally - no per-fact no-op skip, since
  * {@code --all} is a bulk
  * instruction rather than the single deliberate edit the no-op guard protects. {@link
@@ -42,8 +42,8 @@ import dev.kierat.drlshell.spi.Primitive;
  * them is found by scanning for the end of the leading call shape.
  *
  * <p>Every read - resolving the target, constructing the new value, both guards - happens before
- * any mutation, so a rejection at any point leaves the session exactly as it was. {@code
- * US-56}'s own confirmation is one more such read: every branch previews the current value(s)
+ * any mutation, so a rejection at any point leaves the session exactly as it was. The
+ * confirmation is one more such read: every branch previews the current value(s)
  * before deciding, through {@link ConfirmationGate#shouldAsk}, whether to run now or park the
  * preview behind a "yes"/"no" question - {@code /update} has no reason of its own to ask beyond
  * the standing policy.
@@ -63,9 +63,9 @@ final class UpdateCommand implements ShellCommand {
     // PatternAddress.resolve, which takes the RuleBase itself and resolves its session inline.
     private final Supplier<RuleBase> ruleBaseSupplier;
     private final Supplier<RuleBase.Preamble> preambleSupplier;
-    // US-56: the one decision point (ConfirmationGate) reads these two, never Settings directly.
+    // The one decision point (ConfirmationGate) reads these two, never Settings directly.
     private final Supplier<Boolean> hasLocalContent;
-    // US-57: the shared plumbing around ConfirmationGate, replacing this command's own copy.
+    // The shared plumbing around ConfirmationGate, replacing this command's own copy.
     private final Confirmations confirmations;
     private final Waits waits;
 
@@ -112,7 +112,7 @@ final class UpdateCommand implements ShellCommand {
     }
 
     /**
-     * {@code US-43}'s third state ({@code Y1}, post-M19 review), for {@code DeleteCommand}'s own
+     * The reduced answer, found missing by a code review, for {@code DeleteCommand}'s own
      * reason: {@code $N} is exact against an attachment, {@code <pattern>} is matched by this
      * shell rather than by the engine.
      */
@@ -190,7 +190,7 @@ final class UpdateCommand implements ShellCommand {
     }
 
     /**
-     * {@code US-43}'s third state for {@code /update}, added by the post-M19 review ({@code Y1}),
+     * The reduced answer for {@code /update}, added by a code review,
      * exactly as {@code DeleteCommand.deleteByReducedPattern} is: with no local rule base to
      * build a transient query against, the pattern is matched here over {@link Engine#facts}'s
      * own enumeration ({@link ReducedPatternAddress}), and every replacement then goes through
@@ -248,7 +248,7 @@ final class UpdateCommand implements ShellCommand {
 
     /** The single-target path both an explicit id and a one-match pattern share, with both guards. */
     private Outcome updateOne(int handleId, String valueText) {
-        // T-10: handleId's own minting generation, never engine.engineGeneration() read fresh -
+        // handleId's own minting generation, never engine.engineGeneration() read fresh -
         // see FactsCommand.snapshotOf's identical fix for why.
         long generation = factHandleRegistry.generationOf("$" + handleId).orElse(engine.engineGeneration().orElse(0));
         try {
@@ -311,7 +311,7 @@ final class UpdateCommand implements ShellCommand {
     }
 
     /**
-     * {@code US-56}'s {@code d-ask-where}: {@code /update} has no reason of its own to ask - only
+     * {@code /update} has no reason of its own to ask - only
      * the standing policy can - so {@code ownReason} is always {@code false} here, unlike
      * {@code DropCommand}'s live-facts case.
      */

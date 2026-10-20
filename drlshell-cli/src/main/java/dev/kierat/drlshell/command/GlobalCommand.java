@@ -27,7 +27,7 @@ import dev.kierat.drlshell.spi.Primitive;
  * has never heard of at all - from the caller's point of view the two are the same claim.
  *
  * <p>This check now runs <em>before</em> the expression is evaluated, not after (a deliberate,
- * minimal change from this command's pre-SPI shape, per M16's own T-8): {@link Engine#setGlobal}
+ * minimal change from this command's pre-SPI shape): {@link Engine#setGlobal}
  * evaluates and assigns in one call, so there is no point between the two left to check anything
  * against. A malformed expression against an inactive global therefore now reports "unexpected
  * global" rather than the expression's own error - untested before this change, and named here
@@ -40,9 +40,9 @@ final class GlobalCommand implements ShellCommand {
     private final Engine engine;
     // Never a Supplier, unlike the rule base: the snippet store is never replaced.
     private final SnippetStore snippetStore;
-    // US-57: /global declares Primitive.SET_GLOBAL, so the standing ask policy governs it.
+    // /global declares Primitive.SET_GLOBAL, so the standing ask policy governs it.
     private final Confirmations confirmations;
-    // Post-M19 review: the snippet store is this shell's own record of what it declared, so an
+    // Found by a code review: the snippet store is this shell's own record of what it declared, so an
     // attached session's store is empty and the "is this global active?" guard below has to ask
     // the engine instead - otherwise every /global against an attachment is refused as unexpected.
     private final Supplier<Boolean> hasLocalContent;
@@ -119,7 +119,7 @@ final class GlobalCommand implements ShellCommand {
 
     private Outcome assign(String name, String expression) {
         try {
-            // Post-M19 review (Y7), FireCommand.contradiction's own reason: setGlobal answers
+            // For FireCommand.contradiction's own reason: setGlobal answers
             // empty only for "unsupported", and the gate above dispatch was told otherwise.
             String renderedValue = engine.setGlobal(name, expression).orElseThrow(
                     () -> new EngineRefusedException("this engine declares it supports set_global and then "

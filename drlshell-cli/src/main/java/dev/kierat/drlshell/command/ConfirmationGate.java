@@ -1,7 +1,7 @@
 package dev.kierat.drlshell.command;
 
 /**
- * {@code US-56}'s {@code d-ask-where}: the one place "run it, or ask first?" is decided, from
+ * The one place "run it, or ask first?" is decided, from
  * four inputs - the standing {@code ask} policy, whether the addressed session has local content
  * ({@code Shell.hasLocalContent()}), whether {@code --force} was given on this one command, and
  * whether the command has its own independent reason to ask (e.g. {@code /drop}'s live facts).
@@ -40,8 +40,8 @@ public final class ConfirmationGate {
      * runs.
      *
      * <p>Two ways out are checked first and win outright: {@code --force} (the flag's own "skip
-     * this one question", which {@code US-56} extends to every mutating command rather than
-     * narrowing it) and {@code --ask=none}, which {@code US-56} defines as having the effect of
+     * this one question", extended to every mutating command rather than narrowed) and
+     * {@code --ask=none}, which is defined as having the effect of
      * {@code --force} everywhere. Both therefore skip the command's <em>own</em> reason to ask
      * (the facts a {@code /drop} would retract) as well as the policy's.
      *

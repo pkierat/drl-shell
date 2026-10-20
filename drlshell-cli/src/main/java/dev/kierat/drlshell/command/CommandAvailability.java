@@ -13,11 +13,11 @@ import dev.kierat.drlshell.spi.Engine;
 import dev.kierat.drlshell.spi.Primitive;
 
 /**
- * {@code M18}'s {@code d-requires}: turns a {@link ShellCommand}'s own declarations -
+ * The capability gate: turns a {@link ShellCommand}'s own declarations -
  * {@link ShellCommand#requires()} and {@link ShellCommand#needsLocalContent()} - into one of
  * three answers against a particular engine and a particular session's local-content standing.
- * Pure and stateless, so the gate {@code Shell.execute} applies above dispatch (T-3) and the
- * classification tests (T-2) both read it the same way, and so it is testable with no {@link
+ * Pure and stateless, so the gate {@code Shell.execute} applies above dispatch and the
+ * classification tests both read it the same way, and so it is testable with no {@link
  * dev.kierat.drlshell.Shell} at all - {@code Primitive}-level unavailability needs
  * no rule base, no snippet store, nothing but a command's own declarations and an {@link Engine}.
  *
@@ -41,7 +41,7 @@ public final class CommandAvailability {
 
         /**
          * {@link ShellCommand#reducedWithoutLocalContent()} was {@code true} and this session has
-         * none - {@code US-43}'s third state ({@code T-5}). The command still runs; it is the
+         * none - the reduced answer. The command still runs; it is the
          * command's own {@link ShellCommand#execute} that decides how to degrade, reading local
          * content's own availability itself. This gate only marks the fact of it.
          */
@@ -72,14 +72,14 @@ public final class CommandAvailability {
     }
 
     /**
-     * {@code d-mode} (T-8, M18): the primitives a read-only attachment's own {@link Engine}
+     * The primitives a read-only attachment's own {@link Engine}
      * declines - {@link Engine}'s own class Javadoc names exactly these seven as "Writes, every
      * one of them optional and gated," plus {@link Primitive#FIRE_AGENDA_GROUP}, {@link
      * Primitive#FIRE}'s own sibling. Never derived from a command's {@link ShellCommand#requires()}
      * - a command can declare a mix of read and write primitives, and only the write ones are
      * mode's own business.
      *
-     * <p><b>Public since {@code US-57}:</b> this set is also the answer to "is this command a
+     * <p><b>Public because</b> this set is also the answer to "is this command a
      * mutation?", which is what decides whether the standing {@code ask} policy has anything to
      * say about it. Deliberately the same set for both questions - a second enumeration of "what
      * writes" is the stale-table shape this codebase has been bitten by before, and the two
@@ -92,13 +92,13 @@ public final class CommandAvailability {
     /**
      * What a session carries about its own attachment's mode - empty/empty for a local session,
      * which is what keeps every existing {@link #reasonFor(Result)} caller's wording unchanged
-     * ({@code T-8}'s own "no user-visible change" requirement).
+     * - modes added no user-visible change for them.
      */
     public record ModeContext(Connector.@Nullable Mode mode, Set<Connector.Mode> connectorModes) {
         public static final ModeContext NONE = new ModeContext(null, Set.of());
     }
 
-    /** {@link #reasonFor(Result, ModeContext)} with {@link ModeContext#NONE} - every T-3/T-4/T-5 call site. */
+    /** {@link #reasonFor(Result, ModeContext)} with {@link ModeContext#NONE} - every mode-less call site. */
     public static Optional<String> reasonFor(Result result) {
         return reasonFor(result, ModeContext.NONE);
     }
@@ -107,7 +107,7 @@ public final class CommandAvailability {
      * The one place {@code result}'s reason is worded, so {@code Shell}'s own dispatch gate and
      * {@code /help}'s marking can never say two different things about the same refusal.
      *
-     * <p>{@code d-mode}'s three-way wording for {@link Result.UnsupportedPrimitives}, applied
+     * <p>The three-way wording for {@link Result.UnsupportedPrimitives}, applied
      * only when <em>every</em> missing primitive is write-shaped and the attachment is read-only
      * - a mix of read and write primitives missing together falls back to the plain listing,
      * since naming "reconnect in read-write" would be only half true.

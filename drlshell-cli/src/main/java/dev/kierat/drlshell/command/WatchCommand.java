@@ -10,14 +10,14 @@ import dev.kierat.drlshell.spi.Primitive;
 
 /**
  * {@code /watch [--wait <duration|forever>]}: opens a block of commands armed to run together at
- * an operation boundary, closed with {@code /end} ({@code M24 T-7}, US-62). Only ever reached by
+ * an operation boundary, closed with {@code /end}. Only ever reached by
  * {@code Shell.execute} while nothing else is pending - {@code Shell.continueWatching} is where
  * every subsequent line in the block, including {@code /end} and {@code /cancel}, is actually
  * handled; this command's own job is only to resolve {@code --wait} once and open the buffer.
  *
  * <p>{@code requires() = Set.of(Primitive.AWAIT)}, unlike {@code /facts}'s own inline {@code
- * supports} check: unlike a plain read, this command is meaningless without it - {@code d-local}'s
- * own "watching the local engine is meaningless when the author is the one driving it" - so
+ * supports} check: unlike a plain read, this command is meaningless without it - watching the local
+ * engine is meaningless when the author is the one driving it - so
  * {@code CommandAvailability}'s ordinary gate is the whole of the refusal, with no special case.
  */
 final class WatchCommand implements ShellCommand {

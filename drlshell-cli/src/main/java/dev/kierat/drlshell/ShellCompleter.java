@@ -86,7 +86,7 @@ public final class ShellCompleter implements Completer {
      * {@code /insert Person(na} - but JLine replaces, and filters by, its own word, which its
      * parser splits on whitespace only: {@code Person(na}. A candidate that does not start with
      * that word is dropped before the author sees it, so field completion after {@code Person(}
-     * offered nothing in a real terminal from {@code US-33} on, while every test, calling this
+     * offered nothing in a real terminal from the first release on, while every test, calling this
      * method directly, passed. Each candidate's value is therefore prefixed with the part of
      * JLine's word that comes before the token, and keeps its own text as what is displayed.
      */
@@ -226,7 +226,7 @@ public final class ShellCompleter implements Completer {
     // ----------------------------------------------------------------------------------- options
 
     /**
-     * {@code M25 d-before}: an option position is recognized by the token being typed starting
+     * An option position is recognized by the token being typed starting
      * with {@code -}, for every command alike - ahead of, and never as an arm inside, the
      * per-command switch above. This is what makes option completion reach a command added
      * tomorrow with no change here.
@@ -238,7 +238,7 @@ public final class ShellCompleter implements Completer {
     }
 
     /**
-     * {@code US-63}: every option {@code commandName} accepts ({@link CommandOptions#of}),
+     * Every option {@code commandName} accepts ({@link CommandOptions#of}),
      * matching what has already been typed and not already present earlier on the line. A
      * command this registry does not recognize offers nothing, the same "degrade, never throw"
      * discipline every other arm here follows.
@@ -265,12 +265,12 @@ public final class ShellCompleter implements Completer {
     }
 
     /**
-     * {@code US-63} sixth scenario, {@code d-available}: an option needing a {@link Primitive}
+     * An option needing a {@link Primitive}
      * the addressed session declines is not offered. {@link Shell#engine()}'s own {@code
      * supports} is a lookup in the already-computed capability set (a local {@code
      * declared ∩ possible} for an attachment, unconditional {@code true} for {@code
      * LocalEngine}) - never a call that could round-trip, so this never disturbs {@code
-     * US-33}'s "never blocks" promise.
+     * completion's "never blocks" promise.
      */
     private boolean isHonourable(String option) {
         return CommandOptions.primitiveFor(option).map(shell.engine()::supports).orElse(true);
@@ -279,7 +279,7 @@ public final class ShellCompleter implements Completer {
     // ------------------------------------------------------------------------------ option values
 
     /**
-     * {@code US-64}, {@code d-value}: one table mapping an option, spelled with the separator its
+     * One table mapping an option, spelled with the separator its
      * own command accepts (space or {@code =}), to where its candidate values come from - rather
      * than {@code --mode}, {@code --after=}/{@code --before=}, {@code --connector} and
      * {@code --wait} each becoming a fifth, sixth, seventh and eighth hand-wired call site.
@@ -307,8 +307,7 @@ public final class ShellCompleter implements Completer {
      * value source to be reached at all - otherwise a command that happens to have typed text
      * resembling another command's flag would offer that command's values.
      *
-     * <p>Two shapes, since {@code =} and space are both real ({@code CLAUDE.md}, {@code
-     * d-value}): a {@code --after=}/{@code --before=}-style option is glued to its value in one
+     * <p>Two shapes, since {@code =} and space are both real: a {@code --after=}/{@code --before=}-style option is glued to its value in one
      * token, so the token being typed must itself start with the flag; a space-separated one
      * (every other entry in {@link #VALUE_SOURCES}) is recognized by the <em>token before</em>
      * the one being typed being exactly the flag - never by scanning {@code argsSoFar} as a
@@ -391,7 +390,7 @@ public final class ShellCompleter implements Completer {
      */
     private static List<Candidate> completeAgendaGroupValues(Shell shell, String typedSoFar) {
         if (!shell.hasLocalContent()) {
-            // T-11: no cached rule snapshot exists for an attachment - degrades to no
+            // No cached rule snapshot exists for an attachment - degrades to no
             // candidates rather than reaching ruleBaseInspector(), which would throw.
             return List.of();
         }
@@ -407,8 +406,8 @@ public final class ShellCompleter implements Completer {
     }
 
     /**
-     * {@code --rerun <TAB>} ({@code US-64}) and {@code /! <TAB>} ({@code US-66}) read this one
-     * source ({@code d-history}) rather than each inventing a history lookup: the indices {@code
+     * {@code --rerun <TAB>} and {@code /! <TAB>} read this one
+     * source rather than each inventing a history lookup: the indices {@code
      * HistoryStore} currently holds, each candidate's description showing the line it would
      * replay - offering the bare index alone would be unreadable at a prompt.
      */
@@ -430,7 +429,7 @@ public final class ShellCompleter implements Completer {
      */
     private void completeClasspathEntries(String fragment, List<Candidate> candidates) {
         if (!shell.hasLocalContent()) {
-            return; // T-11: no session classpath to read - /classpath itself is refused here too
+            return; // no session classpath to read - /classpath itself is refused here too
         }
         for (String entry : shell.classpathEntries()) {
             if (entry.startsWith(fragment)) {
@@ -440,7 +439,7 @@ public final class ShellCompleter implements Completer {
     }
 
     /**
-     * A value slot holds either notation (US-16). After {@code new} only the type name completes:
+     * A value slot holds either notation. After {@code new} only the type name completes:
      * once its {@code (} is typed, what follows is constructor arguments, not {@code field = value}.
      */
     private void completeValueSlot(String slot, List<Candidate> candidates) {
@@ -485,7 +484,7 @@ public final class ShellCompleter implements Completer {
         return handleId.find() ? remaining.substring(handleId.end()) : remaining;
     }
 
-    // ----------------------------------------------------------------------------- DRL (US-37)
+    // ----------------------------------------------------------------------------- DRL
 
     /** Appended at the cursor: it survives masking only where the cursor is outside a literal or a comment. */
     private static final char CURSOR = 'x';
@@ -715,8 +714,8 @@ public final class ShellCompleter implements Completer {
     }
 
     /**
-     * {@code T-11}: an attached session has no {@code RuleBaseInspector} to read ({@code
-     * ruleBase()} throws for one, {@code D-attached}) - completion reads {@link
+     * An attached session has no {@code RuleBaseInspector} to read ({@code
+     * ruleBase()} throws for one) - completion reads {@link
      * Shell#completionTypesSnapshot()} instead, the cache {@code SessionRouter} populated once
      * at attach time, never calling into {@link #shell}'s engine from here. A local session's
      * own path is unchanged: {@code ruleBaseInspector()} and imported names, read live, exactly
@@ -738,7 +737,7 @@ public final class ShellCompleter implements Completer {
         List<String> classpath = shell.classpathEntries();
         for (String fullyQualifiedName : shell.activeImportedTypeNames()) {
             if (fullyQualifiedName.endsWith(".*")) {
-                // The classes a wildcard reaches, from the index (US-38): never a class loaded.
+                // The classes a wildcard reaches, from the index: never a class loaded.
                 String packageName = fullyQualifiedName.substring(0, fullyQualifiedName.length() - 2);
                 offered.addAll(TypeNameIndex.shared().classesIn(packageName, classpath));
             } else {
@@ -754,7 +753,7 @@ public final class ShellCompleter implements Completer {
 
     /**
      * {@code import com.acme.pr}: the next segment of every package under what is typed, and the
-     * classes of the package it names, from the session classpath and the JDK (US-38). A package
+     * classes of the package it names, from the session classpath and the JDK. A package
      * is not complete - a dot and more follow - so JLine adds no space after it.
      */
     private void completeImport(String typedLine, List<Candidate> candidates) {
@@ -857,7 +856,7 @@ public final class ShellCompleter implements Completer {
 
     private void completeRuleNames(String typedSoFar, List<Candidate> candidates) {
         if (!shell.hasLocalContent()) {
-            return; // T-11: no cached rule snapshot exists yet - /rules itself needs local content too
+            return; // no cached rule snapshot exists yet - /rules itself needs local content too
         }
         for (RuleBaseInspector.RuleAttributes rule : shell.ruleBaseInspector().rules()) {
             if (rule.name().startsWith(typedSoFar)) {
@@ -869,7 +868,7 @@ public final class ShellCompleter implements Completer {
     // ------------------------------------------------------------------------------- /set
 
     /**
-     * {@code US-65}: no space yet completes the setting's own name; past it, {@code name}'s own
+     * No space yet completes the setting's own name; past it, {@code name}'s own
      * declared value position - only while that value's own token is still being typed, never
      * once a further token follows it.
      */
@@ -896,7 +895,7 @@ public final class ShellCompleter implements Completer {
     }
 
     /**
-     * {@code d-type}: branches on {@code name}'s own declared {@code ValueType}, never on {@code
+     * Branches on {@code name}'s own declared {@code ValueType}, never on {@code
      * name} itself - no {@code default} arm, so a sixth {@code ValueType} fails the build here
      * rather than silently offering nothing for it.
      */
@@ -917,7 +916,7 @@ public final class ShellCompleter implements Completer {
         }
     }
 
-    // ---------------------------------------------------------------- US-66: bare-argument positions
+    // ---------------------------------------------------------------- bare-argument positions
 
     /** {@code /help <command>}: bare command names, exactly {@code completeCommandName}'s own vocabulary, no leading '/'. */
     private void completeHelpTarget(String typedSoFar, List<Candidate> candidates) {
@@ -932,7 +931,7 @@ public final class ShellCompleter implements Completer {
      * {@code /edit [id]} and {@code /list <kind>|<id>}: every snippet id this store holds,
      * {@code snippetStore.byId}'s own whole-store reach - a superseded snippet is a legitimate
      * target for either command, unlike {@code /drop}'s and {@code /save}'s {@code ACTIVE}-only
-     * acceptance ({@code d-vocab}: a snippet id is not one set, match each command's own).
+     * acceptance (a snippet id is not one set; match each command's own).
      */
     private void completeAnySnippetIds(String typedSoFar, List<Candidate> candidates) {
         for (Snippet snippet : shell.snippetStore().all()) {

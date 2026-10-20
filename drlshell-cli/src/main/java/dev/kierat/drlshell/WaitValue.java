@@ -6,7 +6,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * {@code M24 T-3}: the one text-to-value parser for {@code <duration|forever>}, shared by
+ * The one text-to-value parser for {@code <duration|forever>}, shared by
  * {@code command.WaitFlag} (a per-command {@code --wait <value>}) and {@link Settings} (the
  * standing {@code /set wait <value>} default) - the identical reason {@code ConfirmationGate.
  * Policy} is parsed in one place rather than twice. A duration is a whole number followed by

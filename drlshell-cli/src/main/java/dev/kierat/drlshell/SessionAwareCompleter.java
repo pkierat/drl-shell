@@ -40,7 +40,7 @@ public final class SessionAwareCompleter implements Completer {
         String beforeCursor = parsedLine.line().substring(0, parsedLine.cursor());
         int slash = firstNonWhitespace(beforeCursor);
         if (slash < 0 || beforeCursor.charAt(slash) != '/') {
-            // A definition being typed belongs to the current session, as its pending buffer does (US-37).
+            // A definition being typed belongs to the current session, as its pending buffer does.
             delegate(registry.currentShell(), reader, parsedLine, candidates);
             return;
         }
@@ -101,7 +101,7 @@ public final class SessionAwareCompleter implements Completer {
     }
 
     /**
-     * {@code US-63} fifth scenario: {@code --session} belongs to the router, not to any command
+     * {@code --session} belongs to the router, not to any command
      * ({@code CLAUDE.md}), so {@link ShellCompleter} never offers it - this is the one place it
      * is offered, and only where the router would actually accept it: the token being typed is
      * the first argument token (the only position {@code --session <id|alias>} is ever

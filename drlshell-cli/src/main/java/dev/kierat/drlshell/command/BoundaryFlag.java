@@ -8,7 +8,7 @@ import org.jspecify.annotations.Nullable;
 import dev.kierat.drlshell.spi.OperationBoundary;
 
 /**
- * {@code M24 T-6} of {@code docs/tasks/M24/waiting-and-watching.adoc}: strips a leading
+ * Strips a leading
  * {@code --after=<op>} or {@code --before=<op>} - {@code =}-separated, unlike {@code --wait}'s
  * own space-separated value, matching the plan's own literal examples ({@code --after=fire},
  * {@code /facts --before=fire Order}). Leading position only: every example in the plan and in

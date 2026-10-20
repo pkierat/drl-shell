@@ -123,7 +123,7 @@ final class EditCommand implements ShellCommand {
             // The editor ran and the author said no. Deliberately not folded into the
             // Unchanged arm above: whether the text changed is a question about the diff, and
             // the answer here was about the edit. Nothing is replayed and no /cancel is issued,
-            // so a pending buffer survives untouched - which is the whole of US-51's second
+            // so a pending buffer survives untouched - which is the whole of an abandoned edit's second
             // scenario, and is a property of *where* this arm sits rather than of any guard.
             case EditResult.Abandoned(int exitStatus) -> new Outcome.EditAbandoned(exitStatus);
             case EditResult.Edited(String content) -> {

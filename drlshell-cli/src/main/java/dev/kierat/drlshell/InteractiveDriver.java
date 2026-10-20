@@ -21,7 +21,7 @@ import dev.kierat.drlshell.render.TextRenderer;
  * {@code Shell.execute} knows a terminal exists - this class, and {@code DrlShell} which owns
  * the {@code Terminal} and {@code LineReader} this class is handed, are the only things that do.
  *
- * <p><b>Driven through a {@link SessionRouter}, not a bare {@link Shell}</b> ({@code T-10}) -
+ * <p><b>Driven through a {@link SessionRouter}, not a bare {@link Shell}</b> -
  * the same seam {@link ScriptDriver} already had, so {@code /session} and {@code --session} work
  * typed at the prompt exactly as they do in a script. <b>No {@link Shell} is ever held in a
  * field:</b> every read resolves the current session fresh, because {@code /session} moves the
@@ -96,7 +96,7 @@ final class InteractiveDriver {
         this.out = out;
         // A Supplier, called per rendered line rather than an Options frozen here:
         // table.max-width and fire.stack-trace are read through Shell so a /set typed
-        // mid-session reaches the very next line rendered. Both are shell-wide (T-1), so
+        // mid-session reaches the very next line rendered. Both are shell-wide, so
         // which session currentShell() answers with never changes what they say - it is read
         // through rather than captured for the reason every other collaborator here is: a
         // captured Shell would outlive a /session close of the session it named.
@@ -266,7 +266,7 @@ final class InteractiveDriver {
         // was actually typed, address and all.
         int before = currentShell().historyEntries().size();
         Optional<Outcome> result = router.execute(line);
-        // The index learns a classpath change on the line that made it, not on the next Tab (US-38).
+        // The index learns a classpath change on the line that made it, not on the next Tab.
         if (currentShell().hasLocalContent()) {
             TypeNameIndex.shared().track(currentShell().classpathEntries());
         }

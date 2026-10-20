@@ -6,7 +6,7 @@ import java.util.List;
 import dev.kierat.drlshell.spi.OperationBoundary;
 
 /**
- * {@code M25 T-5} (US-64, {@code d-value}): the candidate values for the two options whose
+ * The candidate values for the two options whose
  * vocabulary lives in this package - read from the classes that already own each rendering
  * rather than restated here, so completion can never offer a spelling the command's own parser
  * would then refuse. {@code ShellCompleter}'s own value-source table (in the {@code shell}

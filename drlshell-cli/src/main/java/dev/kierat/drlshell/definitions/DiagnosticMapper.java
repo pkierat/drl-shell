@@ -18,7 +18,7 @@ import dev.kierat.drlshell.engine.SnippetId;
  * class's own design - into an {@code Outcome.Diagnostic} located in the text the user
  * actually typed.
  *
- * <p><b>{@code ResourceNamer.idFor} no longer runs here</b> (M16's own {@code T-7}): {@code
+ * <p><b>{@code ResourceNamer.idFor} no longer runs here</b>: {@code
  * BuildFailure} now names its own snippet, resolved once by {@code RuleBase} itself at
  * construction, in the one place that still needs {@link ResourceNamer} for that purpose. This
  * class only reads {@link RuleBase.BuildFailure#snippetId()} - the one invariant it still
@@ -29,7 +29,7 @@ import dev.kierat.drlshell.engine.SnippetId;
  * message's text is a different concern from identifying a snippet, and stays here.
  *
  * <p><b>The preamble-line-count offset stays a caller-supplied argument</b>, not yet "the
- * adapter's own business" the way {@code T-7}'s own text also asks for: unifying it with {@code
+ * adapter's own business": unifying it with {@code
  * BuildFailure} construction would need {@code RuleBase} to track a preamble line count per
  * resource, real snippets and {@code QueryRunner}'s synthetic, never-installed ones alike, under
  * two different offset formulas ({@link #map} versus {@link #mapSyntheticQuery}) that do not
@@ -57,7 +57,7 @@ import dev.kierat.drlshell.engine.SnippetId;
  * <p>{@code column} is passed through unchanged rather than offset: unlike {@code line}, it
  * is intra-line, and the preamble only ever prepends whole lines, so it never shifts a
  * column. {@code Message.getColumn()} is always {@code 0} for an ordinary compile error, so
- * where the engine reports no column this class <em>locates</em> one instead (US-53) - see
+ * where the engine reports no column this class <em>locates</em> one instead - see
  * {@link #locateColumn}. A column the engine or {@code RuleBase} did report always wins:
  * {@code checkExtendsClause} knows its position because its own regex matched it, and an
  * inferred position must never displace a known one.
@@ -76,7 +76,7 @@ public final class DiagnosticMapper {
     private static final Pattern IMPORT_FAILURE =
             Pattern.compile("^Error importing\\s*:\\s*'([^']+)'\\s*$");
 
-    /** {@code US-53}: every single-quoted run in an engine message is a candidate identifier. */
+    /** Every single-quoted run in an engine message is a candidate identifier. */
     private static final Pattern QUOTED_IDENTIFIER = Pattern.compile("'([^']*)'");
 
     /** {@code  in shell/snippet-3.drl]} - the tail of the engine's own {@code [Rule "x" in <path>]} form. */

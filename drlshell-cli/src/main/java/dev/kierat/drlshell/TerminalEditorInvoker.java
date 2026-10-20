@@ -18,7 +18,7 @@ import org.jline.terminal.Terminal;
  * ({@code Terminal.pause()}): {@code terminal.pause()}, {@code new
  * ProcessBuilder(editor).inheritIO().start()}, {@code process.waitFor()},
  * {@code terminal.resume()}. {@code waitFor()}'s own return value decides whether the edit is
- * taken at all ({@link EditResult.Abandoned}, US-51); {@code resume()} still runs on every path
+ * taken at all ({@link EditResult.Abandoned}); {@code resume()} still runs on every path
  * out, since an abandonment must not change the terminal handback. {@code pause()}/{@code resume()} are documented no-ops on a
  * terminal that does not support them ({@code AbstractTerminal}), so calling them
  * unconditionally is always safe, including under a dumb, streams-backed {@code Terminal}.

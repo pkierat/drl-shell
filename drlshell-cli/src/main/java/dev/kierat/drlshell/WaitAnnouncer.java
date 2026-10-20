@@ -1,7 +1,7 @@
 package dev.kierat.drlshell;
 
 /**
- * {@code M24 T-3}: shows an author a wait is in progress, the exact reason {@link EditorInvoker}
+ * Shows an author a wait is in progress, the exact reason {@link EditorInvoker}
  * exists - free of any JLine or {@code Terminal} type in its own signature, so that {@code
  * command.Waits} stays as plain as every other collaborator in that package. {@code ShellContext}
  * starts with none at all, exactly as it starts with no {@link EditorInvoker}; only {@code

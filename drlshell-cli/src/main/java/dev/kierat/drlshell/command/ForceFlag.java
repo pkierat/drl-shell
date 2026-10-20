@@ -1,7 +1,7 @@
 package dev.kierat.drlshell.command;
 
 /**
- * {@code US-56}'s {@code d-force}: strips a leading or trailing {@code --force} from a command's
+ * Strips a leading or trailing {@code --force} from a command's
  * raw argument string, in the two positions {@code /drop} and {@code /classpath remove} already
  * shipped - the one implementation {@code /delete} and {@code /update} gain rather than each
  * growing its own copy. Applied before any branch decides what kind of argument the remainder is,

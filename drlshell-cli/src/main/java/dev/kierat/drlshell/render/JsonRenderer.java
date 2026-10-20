@@ -28,17 +28,17 @@ import dev.kierat.drlshell.Outcome;
  * a CI pipeline needs a line/column from). Every other variant - including the two outcomes
  * that wrap another one, {@link Outcome.WorkingMemoryRefreshed} and {@link Outcome.EditSubmitted} -
  * is deliberately, not silently, left to the generic envelope. {@link Outcome.SessionReset}
- * (US-50) is one of them: its dropped-classpath-entries list is not given its own field, since
+ * is one of them: its dropped-classpath-entries list is not given its own field, since
  * no story asks a CI pipeline to consume it structurally and the plain text {@link
  * #renderedMessage} already carries every dropped entry and why - revisit if a story asks.
- * {@link Outcome.EditAbandoned} (US-51) is another: {@code kind} already tells an abandoned edit
+ * {@link Outcome.EditAbandoned} is another: {@code kind} already tells an abandoned edit
  * apart from an unchanged one, which is the distinction a consumer would act on, and the exit
  * status itself is in {@code message}. A structured {@code exitStatus} field would be a shape
  * frozen for nobody - revisit if a story asks. {@link Outcome.ClasspathRemoved} and
- * {@link Outcome.ClasspathRemovalRefused} (US-52) are two more: {@code ok} already separates a
+ * {@link Outcome.ClasspathRemovalRefused} are two more: {@code ok} already separates a
  * completed removal from a refused one, and the retracted facts, the lost global values and the
  * dependent snippets are all in {@code message} - the same standing {@code ClasspathExtended}
- * and {@code ClasspathRejected} have had since US-04.
+ * and {@code ClasspathRejected} have always had.
  *
  * <p>Hand-written, not Jackson: the value tree this class ever produces is a fixed set of JDK
  * types (an ordered map, a list, a string, a boolean, an integer, or {@code null}), so a

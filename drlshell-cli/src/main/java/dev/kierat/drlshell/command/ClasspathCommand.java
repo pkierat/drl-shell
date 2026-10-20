@@ -46,7 +46,7 @@ import dev.kierat.drlshell.engine.RuleBaseInspector;
  *
  * <h2>Removal is not the opposite of an add</h2>
  *
- * An entry cannot be withdrawn from the live classloader at all, so {@code remove} (US-52)
+ * An entry cannot be withdrawn from the live classloader at all, so {@code remove}
  * replaces the whole rule-base generation: a fresh loader carrying every other entry, a fresh
  * rule base, every current resource replayed into it under its own path so no snippet id moves.
  *
@@ -133,7 +133,7 @@ public final class ClasspathCommand implements ShellCommand {
                 + "expected nothing, 'add <path>', or 'remove <path> [--force]'");
     }
 
-    /** {@code US-56}'s {@code d-force}: the one {@code --force} implementation every command that takes it shares. */
+    /** The one {@code --force} implementation every command that takes it shares. */
     private Outcome remove(String rawArguments) {
         ForceFlag.Stripped stripped = ForceFlag.strip(rawArguments);
         String trimmed = stripped.remaining();
@@ -288,8 +288,7 @@ public final class ClasspathCommand implements ShellCommand {
      */
     private List<Outcome.BrokenSnippet> brokenSnippets(List<RuleBase.BuildFailure> failures) {
         Map<String, List<String>> reasonsByPath = new LinkedHashMap<>();
-        // A failure's own snippetId, resolved once by RuleBase at construction (M16's own
-        // T-7) - never re-derived from the path here, since every failure sharing a path
+        // A failure's own snippetId, resolved once by RuleBase at construction - never re-derived from the path here, since every failure sharing a path
         // shares the same id.
         Map<String, Integer> snippetIdByPath = new LinkedHashMap<>();
         for (RuleBase.BuildFailure failure : failures) {

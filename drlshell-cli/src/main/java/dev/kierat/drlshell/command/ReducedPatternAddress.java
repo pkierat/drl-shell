@@ -12,8 +12,8 @@ import dev.kierat.drlshell.spi.FactSnapshot;
  * {@code PatternAddress} applies - one match acts, several without {@code --all} are refused and
  * listed, none is reported as no matches.
  *
- * <p><b>Added by the post-M19 whole-tree review ({@code Y1}).</b> {@code /facts <pattern>} was
- * the one command degraded this way when {@code M18} shipped ({@code US-43}'s third state);
+ * <p><b>Added by a whole-tree code review.</b> {@code /facts <pattern>} was
+ * the one command degraded this way when attaching first shipped;
  * {@code /delete <pattern>}, {@code /delete --all}, and {@code /update <pattern>} were left
  * reaching {@code Shell.ruleBase()} through {@code PatternAddress} and so answered {@code
  * Outcome.InternalError} on every attachment. The rule they share is here, once, rather than
@@ -25,7 +25,7 @@ import dev.kierat.drlshell.spi.FactSnapshot;
  */
 final class ReducedPatternAddress {
 
-    /** {@code US-43}'s second scenario: the answer names what the filter cannot do. */
+    /** The answer names what the filter cannot do. */
     static final String NOTE = "matched here, by this shell, not by the engine - no joins, no eval, "
             + "no bound variables, and this shell's own coercion, never DRL's";
 

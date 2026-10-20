@@ -30,9 +30,9 @@ final class Settings {
     static final String TABLE_MAX_WIDTH = "table.max-width";
     static final String PACKAGE = "package";
     static final String STACK_TRACE = "fire.stack-trace";
-    /** {@code US-56}: the standing confirmation policy - a mutation on a session matching this is asked about. */
+    /** The standing confirmation policy - a mutation on a session matching this is asked about. */
     static final String ASK = "ask";
-    /** {@code M24 T-3}: the standing {@code --wait} default - a duration, {@code "forever"}, or unset. */
+    /** The standing {@code --wait} default - a duration, {@code "forever"}, or unset. */
     static final String WAIT = "wait";
 
     private static final String DEFAULT_TABLE_MAX_WIDTH = "80";
@@ -47,19 +47,19 @@ final class Settings {
     private static final String DEFAULT_PACKAGE = "rules";
     private static final String DEFAULT_STACK_TRACE = "false";
     /**
-     * {@code US-56}'s own default: no shell before {@code 1.2.0} could attach to anything, so a
-     * local-only shell asks nothing extra under this value - the {@code M17} survival rule
+     * The default: no shell before {@code 1.2.0} could attach to anything, so a
+     * local-only shell asks nothing extra under this value - the multi-session survival rule
      * ("a shell holding one local session behaves byte for byte as {@code 1.1.0} does").
      */
     private static final String DEFAULT_ASK = "remote";
     /**
-     * {@code US-56}'s four recognised values, exposed package-wide so {@code DrlShell}'s own
+     * The four recognised values, exposed package-wide so {@code DrlShell}'s own
      * {@code --ask} startup validation names exactly these - from this one source, never a second,
      * independently typed list.
      */
     static final List<String> ASK_VALUES = List.of("none", "local", "remote", "all");
     /**
-     * {@code M24 T-3}: unset, stored as-is rather than run through {@link WaitValue#parse} -
+     * Unset, stored as-is rather than run through {@link WaitValue#parse} -
      * {@link #set} never accepts it as an author-typed value, so it can only ever be this
      * registration's own default. {@code Waits} reads a blank value as "no standing override";
      * see its own class Javadoc for what that means interactively versus in a script.
@@ -67,8 +67,8 @@ final class Settings {
     private static final String DEFAULT_WAIT = "";
 
     /**
-     * {@code M25 d-type}: package-private, not {@code private}, since {@code ShellCompleter}'s
-     * own {@code /set} value completion (T-6) branches on this directly - a {@code switch} with
+     * Package-private, not {@code private}, since {@code ShellCompleter}'s
+     * own {@code /set} value completion branches on this directly - a {@code switch} with
      * no {@code default} arm, so a sixth constant here is a compile-time obligation at that call
      * site too, the same discipline {@code JdiEngine}'s own dispatch over {@code Primitive}
      * already established.
@@ -115,13 +115,13 @@ final class Settings {
         return defaults.get(name);
     }
 
-    /** {@code M25 T-6}: the declared type of {@code name}, for {@code ShellCompleter}'s own value completion. */
+    /** The declared type of {@code name}, for {@code ShellCompleter}'s own value completion. */
     ValueType typeOf(String name) {
         return types.get(name);
     }
 
     /**
-     * {@code M25 T-6}, {@code d-type}: {@code name}'s own allowed values - {@code name} must be
+     * {@code name}'s own allowed values - {@code name} must be
      * {@link ValueType#ENUM}, the same precondition {@link #has} already extends to every other
      * accessor here. {@code ShellCompleter} never holds a second copy of this list ({@code
      * Settings.ASK_VALUES} has no completer-side twin).
@@ -144,13 +144,13 @@ final class Settings {
         return Boolean.parseBoolean(values.get(STACK_TRACE));
     }
 
-    /** {@code US-56}'s standing confirmation policy - one of {@link #ASK_VALUES}, never anything else. */
+    /** The standing confirmation policy - one of {@link #ASK_VALUES}, never anything else. */
     String askPolicy() {
         return values.get(ASK);
     }
 
     /**
-     * {@code M24 T-3}'s standing {@code --wait} default - a duration, {@code "forever"}, or
+     * The standing {@code --wait} default - a duration, {@code "forever"}, or
      * blank when nothing was ever set. {@code Waits} is the one reader; nothing else parses it.
      */
     String waitSetting() {

@@ -5,7 +5,7 @@ import org.jspecify.annotations.Nullable;
 import dev.kierat.drlshell.WaitValue;
 
 /**
- * {@code M24 T-3}'s {@code d-flag}: strips a leading {@code --wait <value>} or a trailing one -
+ * Strips a leading {@code --wait <value>} or a trailing one -
  * the last two tokens - from a command's raw argument string, the identical leading/trailing
  * symmetry {@link ForceFlag} already established for a bare flag, extended to one that takes a
  * value. Recognised in those two positions only, never scanned for anywhere in the remainder -

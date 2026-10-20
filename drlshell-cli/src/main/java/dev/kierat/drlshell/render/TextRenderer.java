@@ -68,7 +68,7 @@ public final class TextRenderer {
             // treatment every other failure-shaped outcome gets.
             case Outcome.InternalError error -> Optional.of(internalError(error, options));
             // An error, never suppressed by --quiet - a process boundary failing is exactly as
-            // real as a rejected submission (US-42's "a dropped connection is reported,
+            // real as a rejected submission: a dropped connection is reported,
             // not swallowed").
             case Outcome.EngineUnavailable unavailable ->
                     Optional.of(asError("the engine could not be reached - " + unavailable.message(), options));
@@ -76,13 +76,13 @@ public final class TextRenderer {
                     "this connector was built for a different version of the shell - " + incompatible.message(),
                     options));
             // An error, never suppressed - a real, bounded wait that still failed, not the
-            // command hanging and not an internal error (US-42's eighth scenario).
+            // command hanging and not an internal error.
             case Outcome.EngineIdle idle -> Optional.of(asError(
                     "the service is idle - " + idle.message(), options));
             // An error, never suppressed - a discarded local session and "the server restarted"
             // remotely, the same failure reported the same way, never as an ordinary retracted fact.
             case Outcome.StaleReference stale -> Optional.of(asError(stale.message(), options));
-            // Not an error (US-43: "unsupported is a first-class answer, not an error") - never
+            // Not an error (unsupported is a first-class answer, not an error) - never
             // suppressed by --quiet all the same, since the command the author typed did not
             // run and they must be told so. Deliberately never routed through confirmation(),
             // which --quiet would silence.
@@ -177,7 +177,7 @@ public final class TextRenderer {
             }
             // A warning, suppressible exactly as an unchanged edit is: nothing was submitted and
             // nothing changed, so this belongs on NoOp's path rather than on the never-suppressed
-            // one US-50's dropped classpath entry uses - that drop is irreversible, and an
+            // one a dropped classpath entry uses - that drop is irreversible, and an
             // abandoned edit costs nothing the author's own editor buffer does not still hold.
             // The status is what tells this apart from "no changes made" at the prompt.
             case Outcome.EditAbandoned(var exitStatus) -> confirmation(options,
@@ -203,7 +203,7 @@ public final class TextRenderer {
             case Outcome.ClasspathRejected rejected -> Optional.of(asError(classpathRejected(rejected), options));
             // A confirmation of a mutation - suppressible by --quiet like Dropped/Saved - except
             // when the rebuild cost something. A retracted fact and a lost global value are
-            // warnings the author acts on, and US-50's own split applies: suppressible only when
+            // warnings the author acts on, and the dropped-entry split applies: suppressible only when
             // there was nothing to warn about.
             case Outcome.ClasspathRemoved removed -> removed.retracted().isEmpty()
                             && removed.globalsWhoseValueWasLost().isEmpty()
@@ -273,7 +273,7 @@ public final class TextRenderer {
     }
 
     /**
-     * {@code M24 T-7}: each action's own rendering, in order, plus a trailing line naming a
+     * Each action's own rendering, in order, plus a trailing line naming a
      * budget overrun when one happened - never suppressed by {@code --quiet}, the same treatment
      * {@code /fire}'s own report already gets, since "fewer actions ran than were armed" is a
      * real behavioral fact, not a confirmation to be silenced.
@@ -319,9 +319,9 @@ public final class TextRenderer {
     }
 
     /**
-     * The one place {@code US-43}'s "matched here, not by the engine" caveat is appended, in the
-     * identical {@code " (…)"} shape {@link #factsListed} already renders it in - added by the
-     * post-M19 review ({@code Y1}) when {@code /delete}/{@code /update} gained the same reduced
+     * The one place the "matched here, not by the engine" caveat is appended, in the
+     * identical {@code " (…)"} shape {@link #factsListed} already renders it in - added by a
+     * code review when {@code /delete}/{@code /update} gained the same reduced
      * pattern path {@code /facts} already had. Empty for every local mutation, so a local
      * rendering is byte-identical to what {@code 1.1.0} produced.
      */
@@ -476,9 +476,9 @@ public final class TextRenderer {
 
     /**
      * Empty for {@link Outcome.CommandAvailabilityMark#AVAILABLE} - the identical text {@code
-     * 1.1.0} rendered, on a session with nothing to mark ({@code T-4}'s own "byte-identical"
+     * 1.1.0} rendered, on a session with nothing to mark (a byte-identical
      * requirement). {@code REDUCED} is declared in the enum ahead of any command that can
-     * produce it ({@code T-5}), and rendered here the moment one does.
+     * produce it, and rendered here the moment one does.
      */
     private static String availabilitySuffix(Outcome.CommandAvailabilityMark availability,
             @Nullable String unavailableReason) {
@@ -669,7 +669,7 @@ public final class TextRenderer {
 
     /**
      * {@code /drop}, {@code /delete} or {@code /update}: the action being confirmed - naming
-     * which session it addresses once {@code US-56}'s own attribution has filled that in, the
+     * which session it addresses once the router's own attribution has filled that in, the
      * identical no-op-until-more-than-one-session-is-live gate {@link #commandUnavailable}
      * already uses - then each fact the mutation affects in the same notation {@link
      * #factLiteral} always uses, then a fixed trailer. Never suppressed by {@code --quiet}: a
@@ -677,7 +677,7 @@ public final class TextRenderer {
      */
     private static String confirmationRequired(Outcome.ConfirmationRequired confirmation) {
         StringBuilder text = new StringBuilder(confirmation.action());
-        // Post-M19 review (Y8): "attached" is the half of US-56's own example question that says
+        // "attached" is the half of the confirmation question that says
         // why it is being asked - a local question in a two-session shell and a remote one were
         // otherwise word-for-word identical. Rendered only when there is a session name to hang
         // it on, and never for a local session, so 1.1.0's own wording is untouched.
@@ -759,7 +759,7 @@ public final class TextRenderer {
     }
 
     /**
-     * {@code /reset} with at least one classpath entry it could not replay (US-50) - "Session
+     * {@code /reset} with at least one classpath entry it could not replay - "Session
      * reset." plus one indented line per drop, naming the entry and why.
      */
     private static String sessionReset(Outcome.SessionReset reset) {
@@ -775,7 +775,7 @@ public final class TextRenderer {
     }
 
     /**
-     * {@code US-56}'s {@code d-script}: names both ways out of a policy-driven confirmation a
+     * Names both ways out of a policy-driven confirmation a
      * script hit - {@code --force} on the command, or {@code --ask=none} for the whole run -
      * since a script author needs the answer in the message, not in the manual. A non-policy
      * confirmation ({@code /save}'s own overwrite question) names only {@code --force}, the one
@@ -1010,7 +1010,7 @@ public final class TextRenderer {
     }
 
     /**
-     * {@code /connect}: what it attached to and in which mode ({@code US-42}'s first scenario),
+     * {@code /connect}: what it attached to and in which mode,
      * and which session - {@code sessionLabel}'s own id/alias rendering, {@code sessionCreated}'s
      * own register, since attaching mints a session exactly the way {@code /session new} does.
      */
@@ -1022,7 +1022,7 @@ public final class TextRenderer {
 
     /**
      * {@code /session close}: which session closed, then - only when it was the one being
-     * addressed - which one is current now ({@code US-55}'s own "Closing a session" scenario).
+     * addressed - which one is current now.
      */
     private static String sessionClosed(Outcome.SessionClosed closed) {
         String label = "closed " + sessionLabel(closed.id(), closed.alias(), false);

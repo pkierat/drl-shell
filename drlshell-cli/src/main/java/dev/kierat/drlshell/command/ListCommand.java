@@ -55,10 +55,10 @@ final class ListCommand implements ShellCommand {
         return "/list rules";
     }
 
-    // X2 (docs/tasks/M18/us-42-us-43.adoc) leaves open whether an attached session should
+    // It is still open whether an attached session should
     // instead be gated on SOURCE_OF - SnippetStore's own status/kind bookkeeping (ACTIVE,
     // REPLACED, ...) has no engine equivalent at all today, so this is what the current
-    // implementation actually needs, not a guess at what X2 will eventually decide.
+    // implementation actually needs, not a guess at how that will eventually be decided.
     @Override
     public boolean needsLocalContent() {
         return true;

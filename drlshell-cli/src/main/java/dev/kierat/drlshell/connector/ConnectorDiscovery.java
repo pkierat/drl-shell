@@ -14,7 +14,7 @@ import java.util.ServiceLoader;
 import dev.kierat.drlshell.spi.Connector;
 
 /**
- * {@code --connector-path <path>[:<path>...]} ({@code US-42}, amended 2026-09-14): a child
+ * {@code --connector-path <path>[:<path>...]}: a child
  * {@link URLClassLoader} over <em>every</em> entry on that path, parented at this class's own
  * loader - never {@code SessionClassLoader}, the author's own append-only domain classpath,
  * which {@code /classpath add} is not the plugin mechanism for - and {@link ServiceLoader}

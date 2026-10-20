@@ -21,9 +21,8 @@ import dev.kierat.drlshell.spi.Connector;
  *
  * <p>This is deliberately the reason a router sits <em>above</em> {@code Shell.execute} rather
  * than {@code Shell} learning to delegate: a pending buffer or a pending confirmation in the
- * current session must never block a {@code /session} switch - {@code US-55}'s own "A half-typed
- * definition survives a switch" and "A pending confirmation belongs to the session that asked"
- * scenarios both depend on {@code /session} being recognized before either ever reaches {@link
+ * current session must never block a {@code /session} switch. A half-typed definition survives a
+ * switch, and a pending confirmation belongs to the session that asked; both depend on {@code /session} being recognized before either ever reaches {@link
  * Shell#execute}.
  */
 public final class SessionRouter implements AutoCloseable {
@@ -81,7 +80,7 @@ public final class SessionRouter implements AutoCloseable {
     }
 
     /**
-     * {@code US-58}: both commands this router answers are shell-scoped, so {@code --session}
+     * Both commands this router answers are shell-scoped, so {@code --session}
      * written where an address would go is refused rather than being read as an argument -
      * the same answer {@link #executeAddressed} gives for {@code /history}, {@code /!} and
      * {@code /set}. Checked here because these two lines never reach that method at all.
@@ -149,7 +148,7 @@ public final class SessionRouter implements AutoCloseable {
     }
 
     /**
-     * {@code US-43}'s fifth scenario: once more than one session is live, a reduced or refused
+     * Once more than one session is live, a reduced or refused
      * answer names which one it came from. {@code Shell} never knows this about itself, so this
      * is the one place it is filled in - by {@code instanceof}
      * against {@link Outcome.SessionAttributable}, the outcome's own declaration, never a switch
@@ -175,8 +174,7 @@ public final class SessionRouter implements AutoCloseable {
 
     /**
      * {@code /connect} recognized the same way {@code /session} is - above {@link Shell#execute},
-     * because attaching mints a session and only {@link SessionRegistry} can do that ({@code
-     * D-attached}, T-7, M18). Unlike {@code /session}, {@code /connect} takes no bare form: an
+     * because attaching mints a session and only {@link SessionRegistry} can do that. Unlike {@code /session}, {@code /connect} takes no bare form: an
      * address is always required, so {@code "/connect"} alone falls through to {@link
      * #executeAddressed} and reaches {@code Shell} as an unknown command - naming that plainly
      * ("usage: ...") is this method's own job, not a silent no-op.
@@ -229,9 +227,9 @@ public final class SessionRouter implements AutoCloseable {
     }
 
     /**
-     * {@code T-7}, {@code US-42}'s first four scenarios. The alias, when given, is validated
-     * before {@link Connector#attach} is ever called ({@code US-42}'s fourth scenario: "no
-     * connection was opened") - {@link SessionRegistry#attach} validates it again, which is
+     * The alias, when given, is validated
+     * before {@link Connector#attach} is ever called, so a refused alias opens no connection -
+     * {@link SessionRegistry#attach} validates it again, which is
      * harmless and keeps that method the single source of truth for the grammar, but this
      * earlier check is what keeps a doomed alias from spending a real attach attempt first.
      */
@@ -304,7 +302,7 @@ public final class SessionRouter implements AutoCloseable {
                         registry.attach(alias, engine, modeContext);
                 yield switch (created) {
                     case SessionRegistry.CreateResult.Created c -> {
-                        // T-11: once, here, at attach time - never from ShellCompleter itself.
+                        // Once, here, at attach time - never from ShellCompleter itself.
                         registry.shellOf(c.id()).orElseThrow().refreshCompletionSnapshot();
                         yield new Outcome.Attached(
                                 c.id(), registry.aliasOf(c.id()).orElse(null), connector.name(), address, attachedMode);

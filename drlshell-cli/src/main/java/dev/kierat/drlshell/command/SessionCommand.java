@@ -4,7 +4,7 @@ import dev.kierat.drlshell.Outcome;
 import dev.kierat.drlshell.Shell;
 
 /**
- * {@code US-58}: {@code /session}'s own declaration - its name, syntax, help, topic and example -
+ * {@code /session}'s own declaration - its name, syntax, help, topic and example -
  * so {@code /help}'s listing, {@code /help session} and {@code CommandRegistry.suggest}'s spelling
  * correction all see it, exactly as they see every other command.
  *

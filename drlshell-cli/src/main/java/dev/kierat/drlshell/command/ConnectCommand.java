@@ -4,7 +4,7 @@ import dev.kierat.drlshell.Outcome;
 import dev.kierat.drlshell.Shell;
 
 /**
- * {@code US-58}: {@code /connect}'s own declaration, for {@link SessionCommand}'s reasons - and
+ * {@code /connect}'s own declaration, for {@link SessionCommand}'s reasons - and
  * with one behaviour of its own that {@code SessionRouter} cannot supply.
  *
  * <p><b>A bare {@code /connect} reaches here, and that is the point.</b> The router recognizes

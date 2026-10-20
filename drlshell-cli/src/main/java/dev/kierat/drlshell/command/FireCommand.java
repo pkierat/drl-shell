@@ -36,7 +36,7 @@ final class FireCommand implements ShellCommand {
     private static final String AGENDA_GROUP_FLAG = "--agenda-group";
 
     private final Engine engine;
-    // US-57: /fire declares Primitive.FIRE and FIRE_AGENDA_GROUP - on somebody else's engine it
+    // /fire declares Primitive.FIRE and FIRE_AGENDA_GROUP - on somebody else's engine it
     // runs their rules against their working memory, which is the write the standing policy has
     // most reason to ask about, and the one whose effect cannot be previewed at all.
     private final Confirmations confirmations;
@@ -119,7 +119,7 @@ final class FireCommand implements ShellCommand {
     }
 
     /**
-     * {@code US-57}: {@code /fire} is the write that cannot say what it will change - only that
+     * {@code /fire} is the write that cannot say what it will change - only that
      * it will run the engine's own rules. The question says exactly that rather than implying a
      * preview it does not have; a command that cannot describe its effect is not a reason to skip
      * the question, it is a reason the question matters.
@@ -150,7 +150,7 @@ final class FireCommand implements ShellCommand {
      * Engine#fire} answers empty only for "unsupported", and {@code CommandAvailability}'s gate
      * has already asked {@link Engine#supports} and been told otherwise, so the two disagree.
      * That is the connector's defect, and it is reported as an engine refusal rather than as this
-     * shell's own internal error, which is what it used to be (post-M19 review, {@code Y7}) -
+     * shell's own internal error, which is what it used to be until a code review -
      * the message said "the local engine always supports fire - unreachable", an assumption from
      * before a second {@code Engine} implementation was possible.
      */

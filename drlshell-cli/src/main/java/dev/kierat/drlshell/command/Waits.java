@@ -14,15 +14,14 @@ import dev.kierat.drlshell.WaitValue;
 import dev.kierat.drlshell.spi.WaitDeadline;
 
 /**
- * {@code M24 T-3}'s {@code d-forever}/{@code d-flag}: resolves one command's effective wait -
+ * Resolves one command's effective wait -
  * an explicit {@code --wait}, the standing {@code /set wait} default, or the interactive/script
  * default - into either a refusal or a bound applied around the command's own engine calls,
  * through {@link WaitDeadline}. The plumbing every command that can wait shares, the identical
  * role {@link Confirmations} already plays for the standing {@code ask} policy.
  *
- * <p><b>Defaults, read off {@code confirmationsDisabled} alone - the same predicate {@code
- * d-forever}'s refusal itself reads, never a second script-mode flag</b> ({@code CLAUDE.md}'s
- * own warning against exactly that): when neither {@code --wait} nor {@code /set wait} says
+ * <p><b>Defaults, read off {@code confirmationsDisabled} alone - the same predicate the refusal
+ * of an unbounded wait itself reads, never a second script-mode flag:</b> when neither {@code --wait} nor {@code /set wait} says
  * anything, an interactive command's default is {@link WaitValue.Forever} and a script's default
  * is "no override at all" - {@link Optional#empty()}, which leaves whatever bound the connector
  * already had (today's {@code FALLBACK_PARK_TIMEOUT}/{@code DEFAULT_PARK_TIMEOUT}) untouched.
@@ -45,7 +44,7 @@ import dev.kierat.drlshell.spi.WaitDeadline;
  */
 record Waits(Supplier<String> waitSetting, BooleanSupplier confirmationsDisabled, Consumer<String> announce) {
 
-    /** {@code d-forever}: represents "forever" as a bound long enough that only Ctrl-C ends it. */
+    /** Represents "forever" as a bound long enough that only Ctrl-C ends it. */
     private static final Duration FOREVER = Duration.ofDays(3650);
 
     static Waits of(Shell shell) {

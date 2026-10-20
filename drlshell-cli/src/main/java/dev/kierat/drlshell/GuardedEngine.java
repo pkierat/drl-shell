@@ -44,12 +44,12 @@ import dev.kierat.drlshell.spi.TypeDescriptor;
 final class GuardedEngine implements Engine {
 
     /**
-     * Told the generation of every {@link FactSnapshot} this engine hands back - {@code Y10}
-     * (post-M19 review). Only an <em>attached</em> session supplies one: its {@code $N} ids are
+     * Told the generation of every {@link FactSnapshot} this engine hands back - added by a
+     * code review. Only an <em>attached</em> session supplies one: its {@code $N} ids are
      * the engine's own, so the only record of which incarnation of the service an id belongs to
      * is the one that arrives with the snapshot. A local session supplies none, because {@code
      * FactHandleRegistry.assign} already recorded that at minting time and a later read must not
-     * overwrite it ({@code d-stale}'s orphan detection depends on it not being overwritten).
+     * overwrite it (stale-id detection depends on it not being overwritten).
      */
     interface GenerationObserver {
         void seen(int id, long generation);

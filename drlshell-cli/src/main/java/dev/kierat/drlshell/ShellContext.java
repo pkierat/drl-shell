@@ -24,18 +24,18 @@ import dev.kierat.drlshell.spi.Connector;
  *
  * <p>{@code new Shell()} builds its own {@code ShellContext}, so a single-session shell is
  * unaffected. A caller that hands several {@link Shell}s the same instance - {@code
- * SessionRegistry}, {@code US-55} - is what makes the state shell-wide rather than per session:
+ * SessionRegistry} - is what makes the state shell-wide rather than per session:
  * one history, one set of settings, one editor invoker, one confirmations flag, no matter how
  * many sessions are live.
  *
- * <p>A fifth field, {@code connectors} (T-7, M18), joins the original four: a
+ * <p>A fifth field, {@code connectors}, joins the original four: a
  * connector is discovered once, at startup ({@code --connector-path}), and every
  * session {@code /connect} ever attaches is attached through one of these same instances - it is
  * exactly as shell-wide as the history or the settings, never touched by {@code
  * replaceRuleBase}/{@code resetSession}, and reachable by every session regardless of which one
  * happens to be current when {@code /connect} runs.
  *
- * <p>A sixth, {@code waitAnnouncer} ({@code M24 T-3}), is {@link #editorInvoker}'s own argument
+ * <p>A sixth, {@code waitAnnouncer}, is {@link #editorInvoker}'s own argument
  * repeated verbatim: a terminal the whole process shares, not a per-session resource, started
  * absent and wired in exactly once by {@code DrlShell.runInteractive}.
  */
@@ -48,9 +48,9 @@ public final class ShellContext {
     private boolean confirmationsDisabled = false;
     private final Map<String, Connector> connectors = new LinkedHashMap<>();
     // Null until a SessionRouter exists to wire itself in - a bare Shell with no registry above
-    // it (every pre-M17 test, and any caller that never builds a SessionRegistry) has none, and
+    // it (every single-session test, and any caller that never builds a SessionRegistry) has none, and
     // HistoryCommand/BangCommand fall back to the owning Shell's own execute in that case, the
-    // identical behavior this project shipped before US-55.
+    // identical behavior this project shipped before sessions could be several.
     private @Nullable Function<String, Optional<Outcome>> replayExecutor = null;
 
     public HistoryStore historyStore() {
@@ -109,7 +109,7 @@ public final class ShellContext {
      * Registers a connector discovered at startup ({@code --connector-path}), addressable by
      * {@code connector.name()} from then on. Last registration wins for a repeated name - two
      * connectors answering the same {@code name()} leave the earlier one unaddressable by
-     * {@code /connect --connector <name>}, a residual recorded in {@code US-42}'s own
+     * {@code /connect --connector <name>}, a residual recorded in the connector story's
      * 2026-09-14 amendment: it was always reachable from one jar declaring both, and silently
      * keeping the first would be a stranger surprise than replacing it.
      */

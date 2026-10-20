@@ -15,15 +15,15 @@ import dev.kierat.drlshell.spi.Engine;
 import dev.kierat.drlshell.spi.OperationBoundary;
 
 /**
- * {@code M24 T-7} (US-62): {@code /watch ... /end}'s own close - validates every buffered line,
+ * {@code /watch ... /end}'s own close - validates every buffered line,
  * arms one {@link Engine#await}, asks once if anything in the block mutates, then runs the whole
  * list inside the window {@code await} opened. {@code Shell} holds no reference to this class
  * beyond a call at {@code /end}; it is stateless, built fresh each time, the same shape {@link
  * Waits}/{@link Confirmations} already have.
  *
- * <p><b>One shared operation type per block, one shared phase.</b> {@code M24 T-8} unblocked
- * {@code Phase.BEFORE} at the primitive level, but this block still shares one hold and so one
- * trigger - the plan's own illustrative transcript mixes {@code --before} and {@code --after} on
+ * <p><b>One shared operation type per block, one shared phase.</b> {@code Phase.BEFORE} works at
+ * the primitive level, but this block still shares one hold and so one trigger - an illustrative
+ * transcript in the design mixes {@code --before} and {@code --after} on
  * the identical type within one block, which would mean spanning from before an occurrence
  * through its own after, a different and larger feature this task does not build. A block whose
  * own lines disagree on either the operation or the phase is refused at validation, naming both
@@ -34,7 +34,7 @@ public final class WatchBlockRunner {
 
     /**
      * This class's own reporting-level bound - independent of, and not required to equal,
-     * {@code JdiAttachment}'s identical-valued watchdog ({@code d-budget}: "generous... 5 s").
+     * {@code JdiAttachment}'s identical-valued watchdog - a generous 5 s.
      * The JDI-side watchdog protects the target even if this loop itself hangs; this bound is
      * what lets the report say accurately which actions ran before the list gave up on its own.
      */
@@ -81,9 +81,9 @@ public final class WatchBlockRunner {
                         + "nothing was armed");
             }
             OperationBoundary boundary = boundaryStripped.boundary();
-            // M24 T-8 unblocked --before at the primitive level, but a block sharing one hold
+            // --before works at the primitive level, but a block sharing one hold
             // still shares one trigger - a mixed before/after block on one occurrence (the
-            // plan's own illustrative transcript) is a different, larger feature this task does
+            // design's illustrative transcript) is a different, larger feature this code does
             // not build; refused here, at validation, naming the reason, rather than guessed at.
             if (sharedBoundary == null) {
                 sharedBoundary = boundary;

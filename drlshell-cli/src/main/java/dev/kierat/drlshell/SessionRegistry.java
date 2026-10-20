@@ -18,7 +18,7 @@ import dev.kierat.drlshell.command.CommandAvailability;
 import dev.kierat.drlshell.spi.Engine;
 
 /**
- * Every session this shell holds - local for now, attached from {@code US-42} - plus which one
+ * Every session this shell holds - local or attached - plus which one
  * is current. A session <em>is</em> a {@link Shell}; this class
  * is the new code beside it that owns the map, the current target and the alias grammar, so
  * every per-session invariant ({@code $N}, the snippet store, the pending buffer, the pending
@@ -26,8 +26,8 @@ import dev.kierat.drlshell.spi.Engine;
  * other session's, never a shared collection this class or anyone else has to scope by hand.
  *
  * <p>Every {@link Shell} this registry creates shares one {@link ShellContext} - one history,
- * one set of settings, one editor invoker, one confirmations flag - which is the point of
- * {@code T-1}'s own hoist.
+ * one set of settings, one editor invoker, one confirmations flag - which is the whole point of
+ * shell-wide state.
  *
  * <p><b>Creating a session never changes which one is current.</b> {@code /connect}'s own
  * illustrative transcript in {@code docs/epic-g-q19-many-live-sessions.adoc} is explicit: after
@@ -60,7 +60,7 @@ public final class SessionRegistry implements AutoCloseable {
 
     /**
      * {@code reservedWords} is read fresh on every alias validation, never captured as a
-     * {@code Set} at construction - {@code T-3}'s own {@code /session} supplies its own
+     * {@code Set} at construction - {@code /session} supplies its own
      * subcommand names this way, so a subcommand added later cannot leave a stale list behind
      * here, and {@code ScriptRunner}'s own note in {@code CLAUDE.md} is the defect shape it
      * avoids.
@@ -195,9 +195,8 @@ public final class SessionRegistry implements AutoCloseable {
     }
 
     /**
-     * A new, empty local session - no definitions, no facts, no classpath entries of its own
-     * ({@code US-55}'s own "Start a second local session" scenario) - sharing this registry's
-     * one {@link ShellContext}. Never changes {@link #current} - see the class Javadoc.
+     * A new, empty local session - no definitions, no facts, no classpath entries of its own -
+     * sharing this registry's one {@link ShellContext}. Never changes {@link #current} - see the class Javadoc.
      */
     public CreateResult create(@Nullable String alias) {
         if (alias != null) {
@@ -220,7 +219,7 @@ public final class SessionRegistry implements AutoCloseable {
     }
 
     /**
-     * {@code US-42}'s first four scenarios: a new, attached session -
+     * A new, attached session -
      * {@link Shell#hasLocalContent()} answers {@code false} for it - sharing this registry's one
      * {@link ShellContext}, addressing {@code engine} exactly the way {@code /connect} attached
      * it. Same alias grammar as {@link #create}, and the identical "never changes {@link

@@ -57,7 +57,7 @@ public interface ShellCommand {
 
     /**
      * The {@link Primitive}s the addressed session's {@link Engine} must all {@link
-     * Engine#supports support} for this command to be available (M18's {@code d-requires}) - the
+     * Engine#supports support} for this command to be available - the
      * same self-declaration discipline {@link #scope()} already established, so a command's own
      * source is the one place its needs are stated rather than a router-side table that goes
      * stale the next time a command is added. Default empty: a command reading only {@link
@@ -84,7 +84,7 @@ public interface ShellCommand {
 
     /**
      * Whether this command still answers with no local content, only under different rules -
-     * {@code US-43}'s third state ({@code /facts <pattern>} degrades to "enumerate through the
+     * the reduced answer ({@code /facts <pattern>} degrades to "enumerate through the
      * engine, filter here" rather than refusing outright). Mutually exclusive with {@link
      * #needsLocalContent()} in spirit - a command answering {@code true} here is never refused
      * for missing local content, only marked {@code REDUCED} - though nothing enforces that

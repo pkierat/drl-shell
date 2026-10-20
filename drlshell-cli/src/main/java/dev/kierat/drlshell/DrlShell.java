@@ -75,7 +75,7 @@ public final class DrlShell implements Callable<Integer> {
     private Path[] connectorPath = new Path[0];
 
     @Option(names = "--connect", paramLabel = "<address>",
-            description = "Attach to <address> at startup (US-42's first scenario) - requires "
+            description = "Attach to <address> at startup - requires "
                     + "--connector-path and --mode.")
     private String connectAddress;
 
@@ -96,7 +96,7 @@ public final class DrlShell implements Callable<Integer> {
     private boolean quiet;
 
     @Option(names = "--ask", paramLabel = "<policy>", arity = "0..1", fallbackValue = "all",
-            description = "US-56: confirm a mutation on a none|local|remote|all session before it runs "
+            description = "Confirm a mutation on a none|local|remote|all session before it runs "
                     + "(defaults to remote; bare --ask means all).")
     private String askOption;
 
@@ -134,8 +134,8 @@ public final class DrlShell implements Callable<Integer> {
         // read here rather than duplicated, so this message and /set ask's own refusal can never
         // name a different set of values.
         //
-        // Normalized exactly as Settings.set's own ENUM arm normalizes what /set ask is given
-        // (post-M19 review, Y5): one setting reached two ways must not disagree about what is
+        // Normalized exactly as Settings.set's own ENUM arm normalizes what /set ask is given:
+        // one setting reached two ways must not disagree about what is
         // valid, and it did - "--ask=ALL" exited 2 while "/set ask ALL" was accepted and stored
         // as "all". Stripped and lower-cased here, once, so the check below and the
         // changeSetting call further down both see the value Settings would have stored.
@@ -160,13 +160,13 @@ public final class DrlShell implements Callable<Integer> {
             }
         }
 
-        // T-6, M18: discovery only - registered below, once a registry exists to hold them
-        // (ShellContext, T-7); nothing is attached by --connector-path alone (that is /connect's
+        // Discovery only - registered below, once a registry exists to hold them
+        // (ShellContext); nothing is attached by --connector-path alone (that is /connect's
         // own job). Checked before any Shell exists, the same "fail cleanly, nothing to dispose
         // of" discipline --classpath/--drl/-f's own missing-file checks already use.
         //
-        // Every entry is one search path, not several independent discoveries (US-42, amended
-        // 2026-09-14): a refusal names the entry at fault, but "nothing registered" is a claim
+        // Every entry is one search path, not several independent discoveries: a refusal names the
+        // entry at fault, but "nothing registered" is a claim
         // about the path as a whole, since an entry carrying only a connector's dependencies is
         // exactly what a well-formed path looks like.
         List<Connector> discoveredConnectors = List.of();
@@ -198,8 +198,8 @@ public final class DrlShell implements Callable<Integer> {
             return 2;
         }
 
-        // T-8: a session is a Shell, so the top-level resource is the registry that
-        // holds every one this run ever creates, local or (from US-42) attached - closing it,
+        // A session is a Shell, so the top-level resource is the registry that
+        // holds every one this run ever creates, local or attached - closing it,
         // once, is what makes /exit (or falling off the end of a script, or EOF) close every
         // live session, not only the one the process happened to start with.
         try (SessionRegistry registry = new SessionRegistry(() -> SessionRouter.SUBCOMMAND_NAMES)) {
@@ -213,10 +213,10 @@ public final class DrlShell implements Callable<Integer> {
             // inside script mode's own later call. Without this, a confirming command in a --drl
             // file left its question pending with nothing to answer it, the end-of-input check
             // then reported a fabricated "unexpected end of file", and startup failed outright
-            // for a script with no unterminated definition in it at all. Shell-wide (T-1), so it
+            // for a script with no unterminated definition in it at all. Shell-wide, so it
             // reaches every session a startup-composed script goes on to create too.
             shell.disableConfirmations();
-            // Applied before any script line or startup option runs (US-56's own d-policy) -
+            // Applied before any script line or startup option runs -
             // already validated above, so this always succeeds; changeSetting is called directly
             // rather than routed through /set, since only one session exists yet and this is
             // shell-wide state (Settings) regardless of which session happens to be current.
@@ -244,7 +244,7 @@ public final class DrlShell implements Callable<Integer> {
                 // The disablement above must not leak into the interactive session that
                 // follows: a confirmation typed interactively resolves on the next line.
                 shell.enableConfirmations();
-                // Interactive mode goes through the same router script mode does (T-10), so
+                // Interactive mode goes through the same router script mode does, so
                 // /session and --session are typed at the prompt exactly as they are written in
                 // a script; a single-session run is byte-identical to 1.1.0 either way.
                 return runInteractive(router, terminal);
@@ -268,7 +268,7 @@ public final class DrlShell implements Callable<Integer> {
      * Applies {@code --classpath} entries, then {@code --drl}, to the current session through
      * the commands that already exist for them - {@code /classpath add} and {@code /open} - in
      * that order, before either driver runs. Routed through {@link SessionRouter} rather than
-     * {@code Shell} directly ({@code T-8}) - only one session exists yet at this point, so the
+     * {@code Shell} directly - only one session exists yet at this point, so the
      * two are equivalent, but this is what makes {@code --classpath}/{@code --drl} apply to
      * whichever session is current if a future startup option ever composes one before this
      * runs. Each step's own {@link Outcome} is rendered exactly as it would be typed at the
@@ -328,17 +328,17 @@ public final class DrlShell implements Callable<Integer> {
         PrintWriter err = new PrintWriter(System.err, true);
         // A script's own table width is never read from a live terminal - there isn't
         // one - DEFAULT_TABLE_WIDTH is what a dumb/absent terminal already falls back to.
-        // Shell-wide (T-1) - primed once, on whichever session is current, reaches every one.
+        // Shell-wide - primed once, on whichever session is current, reaches every one.
         router.registry().currentShell().primeTableMaxWidth(TextRenderer.DEFAULT_TABLE_WIDTH);
         return new ScriptDriver(router, sourceName, lines, keepGoing, out, err, quiet, format).run();
     }
 
     private Integer runInteractive(SessionRouter router, Terminal terminal) {
         // The session the shell starts in, held only for the two shell-wide primings below and
-        // never past them - unlike InteractiveDriver, which may hold no Shell at all (T-10),
+        // never past them - unlike InteractiveDriver, which may hold no Shell at all,
         // this local is done with before the read loop, and so before any /session switch or
         // close can move or release anything. Both settings it primes are shell-wide
-        // (T-1), so priming through this one session reaches every session this run creates.
+        // so priming through this one session reaches every session this run creates.
         Shell shell = router.registry().currentShell();
         PrintWriter out = terminal.writer();
         if (!quiet) {
@@ -371,11 +371,11 @@ public final class DrlShell implements Callable<Integer> {
         // startup option never calls this, so Shell's own default (always "unavailable")
         // stands for both.
         shell.enableInteractiveEditing(new TerminalEditorInvoker(terminal));
-        // M24 T-3: the same "primed once, from a real terminal" shape as the line above - a
+        // The same "primed once, from a real terminal" shape as the line above - a
         // script or startup composition never calls this, so an attached command's own wait
         // stays silent in both, exactly as /edit already degrades to "unavailable" in both.
         shell.enableWaitAnnouncements(new TerminalWaitAnnouncer(terminal));
-        // Index the startup classpath while the author reads the banner (US-38); never awaited.
+        // Index the startup classpath while the author reads the banner; never awaited.
         Shell startup = router.registry().currentShell();
         if (startup.hasLocalContent()) {
             TypeNameIndex.shared().track(startup.classpathEntries());
@@ -395,7 +395,7 @@ public final class DrlShell implements Callable<Integer> {
      * are read only at build time.
      *
      * <p>The completer is a {@link SessionAwareCompleter} over the whole {@link SessionRegistry}
-     * ({@code T-10}), not a {@link ShellCompleter} over one {@link Shell}: it completes session
+     * - not a {@link ShellCompleter} over one {@link Shell}: it completes session
      * names for {@code /session}/{@code --session}, and delegates every other case to a
      * {@code ShellCompleter} built fresh around whichever session the line addresses. Reading
      * the registry rather than a captured {@code Shell} is also what keeps completion correct

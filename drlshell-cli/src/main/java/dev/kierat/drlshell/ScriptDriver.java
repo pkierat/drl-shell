@@ -15,7 +15,7 @@ import dev.kierat.drlshell.render.TextRenderer;
  * {@link InteractiveDriver} uses - the located form of it, so a failure carries the source name
  * and line the unit began on.
  *
- * <p><b>Driven through a {@link SessionRouter}, not a bare {@link Shell}</b> ({@code T-8}) - a
+ * <p><b>Driven through a {@link SessionRouter}, not a bare {@link Shell}</b> - a
  * script line addressed with {@code --session}, or one that runs {@code /session new}/{@code
  * /session <id|alias>}, works exactly as it would typed interactively. {@code isPending} reads
  * whichever session is <em>current at that moment</em>, fresh on every line - a script that
@@ -24,8 +24,8 @@ import dev.kierat.drlshell.render.TextRenderer;
  * structural command-versus-definition judgment ({@code line.strip().startsWith("/")}) needs no
  * change: an addressed command line still starts with {@code /}, address and all.
  *
- * <p>Calls {@code disableConfirmations()} once, before the first line runs - shell-wide ({@code
- * T-1}'s hoist), so it reaches every session this run creates, not only the one live at start: a
+ * <p>Calls {@code disableConfirmations()} once, before the first line runs - shell-wide, so it
+ * reaches every session this run creates, not only the one live at start: a
  * script line that would ask a pending-confirmation question is refused outright here, never
  * left to consume this class's own next line.
  *
@@ -60,7 +60,7 @@ final class ScriptDriver {
         // Read through, never capture: a supplier called per rendered line, rather than an
         // options value frozen here, is what makes a script's own "/set table.max-width" line
         // take effect on its own next line. table.max-width/fire.stack-trace are shell-wide
-        // (T-1), so which session answers this read never matters.
+        // so which session answers this read never matters.
         this.renderer = format.renderer(() -> new TextRenderer.Options(false, quiet,
                 router.registry().currentShell().tableMaxWidth(),
                 router.registry().currentShell().stackTraceOnRequest()));

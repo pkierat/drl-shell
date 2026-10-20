@@ -166,7 +166,7 @@ public sealed interface Outcome {
      * The engine could not be reached mid-call - caught at {@code Shell.execute} from an
      * uncaught {@code EngineUnavailableException} for whichever of the eight engine-reading
      * commands does not translate the failure into something more specific itself
-     * ({@code US-42}'s "a dropped connection is reported, not swallowed"). Unlike
+     * - a dropped connection is reported, not swallowed. Unlike
      * {@link InternalError}, this is not an argument that went wrong - it is the ordinary shape
      * of a process boundary: only what the engine said, never claiming a change happened that
      * this shell cannot confirm.
@@ -190,7 +190,7 @@ public sealed interface Outcome {
     }
 
     /**
-     * {@code US-42}'s eighth scenario: a command needed the remote session to reach a quiescent
+     * A command needed the remote session to reach a quiescent
      * instant, the connector waited up to its own
      * bound and gave up, and the service is reported idle - a specific, true statement - rather
      * than the command hanging, or the timeout reaching the author as an internal error.
@@ -202,7 +202,7 @@ public sealed interface Outcome {
     }
 
     /**
-     * {@code US-42}'s own last scenario: {@code $N} names a generation this session's engine no
+     * {@code $N} names a generation this session's engine no
      * longer holds - a discarded local session and "the server restarted" remotely, the
      * identical failure reported the identical way. Never conflated
      * with an ordinary retracted or never-issued id, which stays {@code Outcome.NoOp}/{@code
@@ -244,11 +244,11 @@ public sealed interface Outcome {
      * but the handle and its id did not - {@code KieSession.update} preserves handle identity.
      * {@code fields} are the fact's complete new value, rendered exactly as {@link Inserted}
      * renders one, so a field dropped by mistake is visible on the next line.     *
-     * <p>{@code reducedNote}, when present, is {@code US-43}'s third state showing through: the
+     * <p>{@code reducedNote}, when present, is the reduced answer showing through: the
      * facts this acted on were matched <em>here</em>, by {@link
      * dev.kierat.drlshell.command} 's own reduced filter over an attached engine's
      * enumeration, not by the engine's own DRL semantics. Empty for every local mutation, and
-     * empty for a bare {@code --all}, which matched nothing at all (post-M19 review, {@code Y1}).
+     * empty for a bare {@code --all}, which matched nothing at all.
      */
     record FactReplaced(int handleId, String typeName, List<FieldValue> fields,
             @Nullable String reducedNote) implements Outcome {
@@ -290,11 +290,11 @@ public sealed interface Outcome {
      * value at the moment of deletion, read through {@code FactCodec.fieldsOf} <em>before</em>
      * the session-level delete - a handle's object cannot be read back once retracted.
      * Definitions are never touched by a {@code /delete}.     *
-     * <p>{@code reducedNote}, when present, is {@code US-43}'s third state showing through: the
+     * <p>{@code reducedNote}, when present, is the reduced answer showing through: the
      * facts this acted on were matched <em>here</em>, by {@link
      * dev.kierat.drlshell.command} 's own reduced filter over an attached engine's
      * enumeration, not by the engine's own DRL semantics. Empty for every local mutation, and
-     * empty for a bare {@code --all}, which matched nothing at all (post-M19 review, {@code Y1}).
+     * empty for a bare {@code --all}, which matched nothing at all.
      */
     record Retracted(int handleId, String typeName, List<FieldValue> fields,
             @Nullable String reducedNote) implements Outcome {
@@ -563,7 +563,7 @@ public sealed interface Outcome {
 
     /**
      * One row of a {@link CommandsListed} listing - a command's name, topic, syntax and one-line
-     * help, plus {@code US-43}'s own marking against the session {@code /help} was addressed at.
+     * help, plus its availability marking against the session {@code /help} was addressed at.
      * {@code availability} is {@link CommandAvailabilityMark#AVAILABLE} with an empty {@code
      * unavailableReason} for every command on an ordinary, single-engine local session -
      * {@code LocalEngine.supports} answers {@code true} unconditionally - which is what keeps a
@@ -575,15 +575,15 @@ public sealed interface Outcome {
     /**
      * {@code /help <command>}: one command's full syntax, its help text and one concrete
      * example invocation, read straight from {@code ShellCommand} - nothing here is computed,
-     * only carried through - plus the same {@code US-43} marking {@link CommandSummary} carries.
+     * only carried through - plus the same availability marking {@link CommandSummary} carries.
      */
     record CommandDetailed(String name, String syntax, String help, String example,
             CommandAvailabilityMark availability, @Nullable String unavailableReason) implements Outcome {}
 
     /**
-     * {@code US-43}'s three states for a command against the session {@code /help} was addressed
-     * at - {@code REDUCED} is declared here, ahead of any command that can produce it yet
-     * ({@code T-5}'s own job), so the vocabulary exists in one place from the start rather than
+     * The three states for a command against the session {@code /help} was addressed
+     * at - available, reduced and unavailable. {@code REDUCED} was declared here before any
+     * command could produce it, so the vocabulary existed in one place from the start rather than
      * being added as a fourth case later.
      */
     enum CommandAvailabilityMark { AVAILABLE, REDUCED, UNAVAILABLE }
@@ -694,21 +694,21 @@ public sealed interface Outcome {
     enum TypeOrigin { DECLARED, IMPORTED }
 
     /**
-     * A mutating command ({@code /drop}, and since {@code US-56}, {@code /delete}/{@code
-     * /update}) asks whether to proceed - either because the command has its own reason to
+     * A mutating command ({@code /drop}, {@code /delete}, {@code /update} and the other writes)
+     * asks whether to proceed - either because the command has its own reason to
      * (a type's live facts a {@code /drop} would retract), or because {@code ConfirmationGate}
      * says the standing {@code ask} policy requires it for this session. {@code affectedFacts}
      * holds the facts the mutation is about to affect, whichever command built it - it is not
      * "facts to retract", since {@code /update} fills it with what a replacement is about to
-     * overwrite (renamed by the post-M19 review, Y8). <b>It is empty where a command genuinely
-     * has none to show</b> ({@code US-57}): {@code /insert}'s value does not exist yet, and
+     * overwrite. <b>It is empty where a command genuinely
+     * has none to show</b>: {@code /insert}'s value does not exist yet, and
      * {@code /fire}'s effect is whatever the engine's own rules do. In both cases the whole
      * question is in {@code action}, which is why that field, not this one, is what {@code
      * Shell.refuseIfNonInteractiveConfirmation} quotes. Carries no callback - the deferred action lives in {@code Shell}'s own
      * {@code pendingConfirmation} field, resolved by the next call to {@link Shell#execute},
      * never part of this record, so this stays ordinary, comparable data.
      *
-     * <p>{@code US-56}: implements {@link SessionAttributable} so {@code
+     * <p>Implements {@link SessionAttributable} so {@code
      * SessionRouter} can name which session is asking, exactly as it already does for {@link
      * CommandUnavailable} - {@code Shell} still does not know its own name.
      * {@code session}/{@code sessionAlias} are empty until attributed, which is a no-op in a
@@ -716,8 +716,8 @@ public sealed interface Outcome {
      *
      * <p>{@code attached} is the command's own {@code !hasLocalContent()} at the moment it
      * asked - not something {@code SessionRouter} fills in later, because the session that
-     * answers the question is the one that built this, and it already knows (post-M19 review,
-     * Y8: {@code US-56}'s own example question names the attachment, which is the half that says
+     * answers the question is the one that built this, and it already knows: the example
+     * question names the attachment, which is the half that says
      * why the question is being asked at all). {@code false} for every local session, which is
      * what keeps a local rendering byte-identical to what {@code 1.1.0} produced.
      */
@@ -806,7 +806,7 @@ public sealed interface Outcome {
      * needs to know non-interactive mode exists.
      */
     /**
-     * {@code US-56}'s {@code d-script}: {@code policyDriven} is {@code true} exactly when the
+     * {@code policyDriven} is {@code true} exactly when the
      * refused question came from {@link ConfirmationRequired} (a {@code /delete}/{@code /update}/
      * {@code /drop} mutation, governed by the {@code ask} policy) rather than {@link
      * OverwriteConfirmationRequired} (an {@code /save} overwrite, {@code --force}-only) - it is
@@ -814,7 +814,7 @@ public sealed interface Outcome {
      * alongside {@code --force}, since the policy has nothing to say about the latter.
      */
     record NonInteractiveConfirmationRefused(String question, boolean policyDriven) implements Outcome {
-        /** The pre-{@code US-56} form every non-policy-driven confirmation (e.g. {@code /save}'s overwrite) still uses. */
+        /** The form every non-policy-driven confirmation (e.g. {@code /save}'s overwrite) uses. */
         public NonInteractiveConfirmationRefused(String question) {
             this(question, false);
         }
@@ -1150,7 +1150,7 @@ public sealed interface Outcome {
 
     /**
      * {@code /classpath remove <path> [--force]}: the entry is gone and the rule base was
-     * rebuilt on the narrower classpath (US-52). Carries what the rebuild cost, because a
+     * rebuilt on the narrower classpath. Carries what the rebuild cost, because a
      * removal is a generation replacement rather than a subtraction: {@code retracted} is every
      * fact working memory held (a fresh rule base regenerates every declared type's class, so
      * a carried-over fact would match nothing and say nothing about it), and
@@ -1223,7 +1223,7 @@ public sealed interface Outcome {
      * classpath itself is preserved, not a fourth thing this command wipes. {@code dropped} is
      * empty for the ordinary case, where "Session reset." is the whole of what there is to say;
      * it names every classpath entry the replay could not carry forward because it had vanished
-     * from disk or become unreadable since it was added (US-50) - a warning on an otherwise
+     * from disk or become unreadable since it was added - a warning on an otherwise
      * successful reset, never a reason to refuse one.
      *
      * <p>{@code /reset --facts} needs no dedicated record: it means exactly what {@link
@@ -1296,7 +1296,7 @@ public sealed interface Outcome {
      * from {@code RuleBase.BuildFailure} by {@code DiagnosticMapper}, which subtracts the
      * preamble's line count and inverts the resource path back to {@code snippetId} through
      * {@code ResourceNamer}. {@code column} comes from one of two places and the record does not
-     * distinguish them, deliberately (US-53): the engine's own position where there is one -
+     * distinguish them, deliberately: the engine's own position where there is one -
      * only {@code RuleBase}'s manufactured extends-clause diagnostic, since {@code
      * Message.getColumn()} is measured {@code 0} for every ordinary compile error - and
      * otherwise a position <em>located</em> by finding the message's own quoted identifier in
@@ -1335,8 +1335,7 @@ public sealed interface Outcome {
     record SessionSwitched(SessionId id, @Nullable String alias) implements Outcome {}
 
     /**
-     * {@code /session new [--alias a]}: a new, empty local session now exists - {@code US-55}'s
-     * own "Start a second local session" scenario. The current target is unchanged; creating a
+     * {@code /session new [--alias a]}: a new, empty local session now exists. The current target is unchanged; creating a
      * session never switches to it (matches the {@code /connect} transcript in {@code
      * docs/epic-g-q19-many-live-sessions.adoc} - comparison is the reason to attach at all).
      */
@@ -1345,8 +1344,8 @@ public sealed interface Outcome {
     /**
      * {@code /session close <id|alias>}: the named session's rule base and working memory were
      * released. {@code newCurrent}/{@code newCurrentAlias} are present only when
-     * the closed session was the one being addressed - {@code US-55}'s own "Closing a session"
-     * scenario obliges the shell to say which one is current now.
+     * the closed session was the one being addressed, since the shell then has to say which one
+     * is current now.
      */
     record SessionClosed(SessionId id, @Nullable String alias, @Nullable SessionId newCurrent,
             @Nullable String newCurrentAlias) implements Outcome {}
@@ -1356,7 +1355,7 @@ public sealed interface Outcome {
 
     /**
      * {@code <id|alias>} named nowhere a session may be addressed - a {@code /session} argument
-     * today, and (from {@code T-4}) a {@code --session} address on any command. {@code live} is
+     * today, and a {@code --session} address on any command. {@code live} is
      * every currently live session, rendered id-and-alias, exhaustive - the same register {@link
      * UnknownSetting} already uses rather than a Levenshtein-suggested subset. An error, never
      * suppressed by {@code --quiet}.
@@ -1373,7 +1372,7 @@ public sealed interface Outcome {
     /**
      * An alias given to {@code /session new}/{@code /session rename} fails the alias grammar -
      * {@code reason} is {@code SessionRegistry.validateAlias}'s own message, naming
-     * exactly what is wrong with it ({@code US-55}'s own "An ambiguous alias is refused" scenario).
+     * exactly what is wrong with it.
      * An error, never suppressed by {@code --quiet}.
      */
     record SessionAliasRefused(String reason) implements Outcome {
@@ -1383,8 +1382,8 @@ public sealed interface Outcome {
     }
 
     /**
-     * {@code /session close} on the only live session: a shell always has one ({@code US-55}'s
-     * own "The last session cannot be closed" scenario). An error, never suppressed by
+     * {@code /session close} on the only live session: a shell always has one, so the last
+     * session cannot be closed. An error, never suppressed by
      * {@code --quiet}.
      */
     record LastSessionCannotBeClosed() implements Outcome {
@@ -1396,8 +1395,7 @@ public sealed interface Outcome {
     /**
      * {@code --session} named a command whose {@code ShellCommand.Scope} is {@code SHELL} -
      * {@code /history}, {@code /!}, {@code /set} - refused, naming
-     * the command, rather than silently ignoring the address ({@code US-55}'s own "A command
-     * that belongs to the shell refuses an address" scenario). The command did not run. An
+     * the command, rather than silently ignoring the address. The command did not run. An
      * error, never suppressed by {@code --quiet}.
      */
     record CommandNotSessionScoped(String commandName) implements Outcome {
@@ -1407,11 +1405,10 @@ public sealed interface Outcome {
     }
 
     /**
-     * {@code /connect} (T-7, M18), {@code US-42}'s first through fourth scenarios: a new,
+     * {@code /connect}: a new,
      * attached session is live - {@code SessionRouter}'s own answer, never {@code Shell}'s.
      * Reports the connector's own name, the address it was given, and the
-     * {@link Connector.Mode} it attached in - {@code US-42}'s own "reports what it attached to
-     * and in which mode." The current target is unchanged (attaching adds a session); {@code
+     * {@link Connector.Mode} it attached in. The current target is unchanged (attaching adds a session); {@code
      * alias} is present exactly when {@code --alias} was given.
      */
     record Attached(SessionId id, @Nullable String alias, String connectorName, String address,
@@ -1419,8 +1416,8 @@ public sealed interface Outcome {
 
     /**
      * {@code /connect} refused - by the connector itself ({@code Connector.AttachResult.Refused},
-     * e.g. a service with more than one user already, {@code US-42}'s fifth scenario, or a mode
-     * it does not offer, {@code US-42}'s seventh), naming which connector refused and why.
+     * e.g. a service with more than one user already, or a mode
+     * it does not offer), naming which connector refused and why.
      * No connection was left open. An error, never suppressed by {@code --quiet}.
      */
     record ConnectRefused(String connectorName, String reason) implements Outcome {
@@ -1431,8 +1428,8 @@ public sealed interface Outcome {
 
     /**
      * An outcome {@code Shell.execute} produces with no notion of which session it came from
-     * ({@code Shell} is never handed the registry) but that
-     * {@code US-43}'s fifth scenario obliges to name it once more than one session is live.
+     * ({@code Shell} is never handed the registry) but that has to name its session once more
+     * than one session is live.
      * {@code SessionRouter} - the one place that knows both the registry and which session an
      * addressed line reached - fills this in after the fact, on whichever outcome came back,
      * without switching over every {@code Outcome} case to find the ones that qualify: an
@@ -1445,16 +1442,16 @@ public sealed interface Outcome {
     }
 
     /**
-     * {@code M18}'s {@code d-requires} gate: {@code commandName} was refused above dispatch
+     * The capability gate: {@code commandName} was refused above dispatch
      * because the addressed session's engine cannot do what it declared it needs ({@code
      * CommandAvailability}) - nothing ran, working memory and the rule base are exactly as they
      * were. {@code reason} says why in the caller's own words; {@code
      * availableInstead} names every other command this same session can still run, so {@code
-     * US-43}'s "names what is available instead" is answered from data, never a fixed list.
+     * "what is available instead" is answered from data, never a fixed list.
      * {@code session}/{@code sessionAlias} are empty until {@code SessionRouter} attributes them
      * ({@link SessionAttributable}) - a one-session shell's wording is exactly {@code 1.1.0}'s
      * silence on the subject, since the fifth scenario only obliges naming a session once more
-     * than one exists. Not rendered as an internal error ({@code US-43}: "unsupported is a
+     * than one exists. Not rendered as an internal error (unsupported is a
      * first-class answer") - never suppressed by {@code --quiet} all the same, since the command
      * the author typed did not run and they must be told so.
      */
@@ -1479,12 +1476,12 @@ public sealed interface Outcome {
     }
 
     /**
-     * {@code M24 T-6}/{@code T-7} (US-61/US-62): the boundary was reached and every action ran -
+     * The boundary was reached and every action ran -
      * {@code operation} is the author's own spelling, phase included ({@code BoundaryFlag.describe}'s
-     * {@code "--after=fire"}/{@code "--before=fire"} - {@code T-8} unblocked the latter), {@code
+     * {@code "--after=fire"}/{@code "--before=fire"}), {@code
      * results} one inner {@code Outcome} per action, in the order run. {@code
      * releasedByBudget} is {@code true} when the hold budget expired before every action had run
-     * ({@code d-budget}) - {@code results} then holds fewer entries than the block armed, and the
+     * - {@code results} then holds fewer entries than the block armed, and the
      * caller is expected to say so in its own rendering rather than this record inventing wording
      * for "how many were left."
      */
@@ -1495,7 +1492,7 @@ public sealed interface Outcome {
     }
 
     /**
-     * {@code M24 T-6}/{@code T-7}: the wait elapsed with {@code operation} never observed -
+     * The wait elapsed with {@code operation} never observed -
      * nothing is armed on the target afterward, and nothing ran.
      */
     record WatchNotTriggered(String operation) implements Outcome {
