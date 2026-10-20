@@ -40,28 +40,20 @@ import dev.kierat.drlshell.spi.TypeDescriptor;
 import dev.kierat.drlshell.spi.WaitDeadline;
 
 /**
- * {@code T-6} of {@code docs/tasks/M20/jdi-machinery.adoc}: {@link Engine}, backed by one {@link
- * JdiAttachment}. Every read primitive parks ({@code d-park}) - including the rule-base metadata
- * ones ({@code types}/{@code rules}/{@code queries}/{@code globals}), which {@code d-park}'s own
- * ideal has unparked and cached. <b>That is a named, deliberate deviation from the plan, not an
- * oversight:</b> building the genuinely structural (invocation-free) path for {@code KieBase}
- * navigation would mean walking {@code drools-core}'s internal package/rule/type graph by field
- * rather than by method, the same depth of reverse engineering the facts probe needed - and
- * unlike facts, nothing measured here suggested the metadata path is hot enough to
- * need it. Every one of these primitives is still correct and parks safely; only the "free"
- * unparked-and-cached property is deferred, tracked as future work rather than silently dropped.
+ * {@link Engine}, backed by one {@link JdiAttachment}. Facts are read at a park, and from a frozen
+ * target when the service offers no park. Types, rules and queries are read once, at construction,
+ * and served from a cache: a rule base changes only when someone updates it, and this transport
+ * offers no way to. Globals are read live, because a global's value does change.
  *
- * <p><b>{@code T-7} / {@code d-ids}:</b> ids are minted by a {@link FactIdRegistry} this class
+ * <p>Ids are minted by a {@link FactIdRegistry} this class
  * owns - one per {@code JdiEngine}, matching one per attachment - keyed by the target's own
  * {@code ObjectReference.uniqueID()}. The generation is {@link JdiAttachment#generation()},
  * minted locally rather than read from the target: {@code ObjectReference.uniqueID()} is unique
  * only <em>within</em> one target VM, not across separate VM instances, so two independent
  * fixture restarts measured identical during this task minted the identical session uniqueID -
- * reusing it as the generation would have made a restart invisible, exactly the hazard {@code
- * d-ids} exists to name. {@link #fact} checks a reference's generation before its id, so a
- * {@code $N} minted by an engine this one has never heard of is reported stale rather than
- * absent - {@code US-42}'s tenth scenario, {@code Y10}'s own shape, now proved on the transport
- * side too.
+ * reusing it as the generation would have made a restart invisible. {@link #fact} checks a
+ * reference's generation before its id, so a {@code $N} minted by an engine this one has never
+ * heard of is reported stale rather than absent - a restarted service, not a retracted fact.
  */
 public final class JdiEngine implements Engine {
 
@@ -72,7 +64,7 @@ public final class JdiEngine implements Engine {
     private final MetadataCache metadataCache;
 
     /**
-     * {@code declared} is the connector's own business ({@code d-capability}); {@code mode} is
+     * {@code declared} is the connector's own business; {@code mode} is
      * what the connector attached under. {@code threadSafe} is not a parameter here - {@link
      * JdiAttachment#attach} already refuses any attachment whose session reports {@code
      * isThreadSafe()=false} before a {@link JdiAttachment} can exist at all, so it is always
@@ -101,7 +93,7 @@ public final class JdiEngine implements Engine {
     }
 
     /**
-     * {@code M24 T-3}: the bound a read or write actually parks with - the ambient {@link
+     * The bound a read or write actually parks with - the ambient {@link
      * WaitDeadline} when a command set one, {@code fallback} (this primitive's own standing
      * bound) when nothing overrode it. Every write keeps {@code DEFAULT_PARK_TIMEOUT} as its own
      * fallback today, exactly as before this milestone - only an explicit {@code --wait} changes
@@ -142,7 +134,7 @@ public final class JdiEngine implements Engine {
 
     @Override
     public List<FactSnapshot> facts(@Nullable String typeName) {
-        // M21 / d-order: park first, frozen second, never the other way round - a working
+        // Park first, frozen second, never the other way round - a working
         // service answers through the shallower kie-api coupling, and only a target that could
         // not offer a park at all falls all the way to a walk of drools-core's own object store.
         // Read here, on the caller's thread: the budget is ambient per thread, and a park's work
@@ -189,7 +181,7 @@ public final class JdiEngine implements Engine {
 
     @Override
     public Optional<FactSnapshot> fact(FactRef ref) {
-        // US-42's tenth scenario: a reference minted under a generation this engine no longer
+        // A reference minted under a generation this engine no longer
         // holds is reported stale, never as an ordinary "not found" - a discarded local session
         // and "the service restarted" here are the same failure shape either way. Checked before
         // the id registry lookup: a fresh JdiEngine after reattachment has an empty
@@ -221,14 +213,14 @@ public final class JdiEngine implements Engine {
 
     @Override
     public List<GlobalDescriptor> globals() {
-        // US-59: read live, with the cached snapshot as the idle fallback - the one departure
-        // from d-metadata's own "cache it once" treatment of the other three, and for a reason
+        // Read live, with the cached snapshot as the idle fallback - the one departure
+        // from the "cache it once" treatment of the other three, and for a reason
         // that only applies here. That argument is "a rule base changes only when someone
         // updates it and this transport never offers a way to", which is true of types, rules
-        // and queries and false of a global's *value*: setGlobal ships (T-10), so this engine
+        // and queries and false of a global's *value*: setGlobal ships, so this engine
         // itself can change what a cached answer would go on reporting. Found by WritesIT, which
         // wrote "reassigned" and read back the value cached at construction. The shape is
-        // d-order's, deliberately: park first, fall back second, so a service too idle to offer
+        // that of facts(), deliberately: park first, fall back second, so a service too idle to offer
         // a park still answers from the snapshot rather than failing outright.
         try {
             return attachment.park(effectiveBound(JdiAttachment.FALLBACK_PARK_TIMEOUT), this::readGlobals);
@@ -329,7 +321,7 @@ public final class JdiEngine implements Engine {
         return toSnapshot(fact, value -> ValueRendering.render(value, thread));
     }
 
-    // -------------------------------------------------------------------- facts (frozen, T-7)
+    // -------------------------------------------------------------------- facts (frozen)
 
     private List<FactSnapshot> readFactsFrozen(@Nullable String typeName, int maxFacts) {
         List<ObjectReference> facts = typeName == null
@@ -486,7 +478,7 @@ public final class JdiEngine implements Engine {
         return new PendingActivation(ruleName, salience, matchedFacts);
     }
 
-    // -------------------------------------------------------------------- writes (T-10)
+    // -------------------------------------------------------------------- writes
 
     @Override
     public Optional<FactSnapshot> insert(String expression) {
@@ -610,7 +602,7 @@ public final class JdiEngine implements Engine {
                 ? JdiInvoke.invokeNoArg(attachment.sessionInstance(), thread, DroolsInternals.FIRE_ALL_RULES_METHOD)
                 : JdiInvoke.invoke(attachment.sessionInstance(), thread, DroolsInternals.FIRE_ALL_RULES_METHOD, 1,
                         List.of(attachment.virtualMachine().mirrorOf(bound)));
-        // T-10's own named simplification: the machinery has no remote AgendaEventListener to
+        // A named simplification: the machinery has no remote AgendaEventListener to
         // build a per-rule breakdown from (the same reason pendingActivations() walks the agenda
         // directly rather than tracking matches) - total only, matching FireReport's own shape
         // for "nothing to report beyond the count".
@@ -813,7 +805,7 @@ public final class JdiEngine implements Engine {
     }
 
     /**
-     * {@code M24 T-2}: routes to {@link JdiAttachment#requestCancellation()} - the connector-side
+     * Routes to {@link JdiAttachment#requestCancellation()} - the connector-side
      * half of {@code Shell.haltFiring()}'s new attached path. Not gated by {@link #declared}: a
      * cancellation is not a capability an attachment offers or withholds, it is always safe to
      * ask for, and a park with nothing waiting simply discards it, exactly as {@link
@@ -825,11 +817,11 @@ public final class JdiEngine implements Engine {
     }
 
     /**
-     * {@code M24 T-8} unblocked {@code Phase.BEFORE}: {@code d-after-first}'s own refusal is
-     * gone, cleared by {@code StartOperationInvocationSpikeIT}'s measurement - 50 rounds of
+     * Both phases are supported. {@code Phase.BEFORE} was once refused, until
+     * {@code StartOperationInvocationSpikeIT}'s measurement cleared it: 50 rounds of
      * construct-insert-fire at {@code startOperation}'s own exit ({@code opCounter >= 1},
      * genuinely nested on the thread still inside the bracket this trigger caught), zero lost or
-     * torn state. Both phases now reach {@link JdiAttachment#awaitBoundary} identically.
+     * torn state. Both phases reach {@link JdiAttachment#awaitBoundary} identically.
      *
      * <p>{@code deadline} is used directly, never read through {@link #effectiveBound} - unlike
      * every other primitive here, this one's own deadline <em>is</em> the primitive's own

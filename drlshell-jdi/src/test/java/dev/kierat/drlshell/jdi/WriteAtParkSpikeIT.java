@@ -49,9 +49,9 @@ class WriteAtParkSpikeIT {
     @Test
     void manyMutatingInvocationsAtTheParkLeaveNoLostOrTornState() throws Exception {
         // Active only long enough to fill its own window and settle, then ticks on a harmless
-        // fireAllRules() forever (T-5's own pattern) - the fixture's own doOneUnitOfWork, and the
+        // fireAllRules() forever, as the read measurements do - the fixture's own doOneUnitOfWork, and the
         // invariant check inside it, never runs again once quiescent. That matters here for a
-        // reason T-5 did not have: every fact this test inserts from outside is invisible to the
+        // reason the reads did not have: every fact this test inserts from outside is invisible to the
         // fixture's own window bookkeeping, so the fixture's own invariant would otherwise
         // (correctly) start reporting violations the moment an externally-inserted fact made
         // getFactCount() disagree with a window it never touched - a defect in this test's own
@@ -79,7 +79,7 @@ class WriteAtParkSpikeIT {
                     assertThat(factCountAfterInsertAndFire).as("fact count after round %d", i)
                             .isEqualTo(startingCount + i);
                 }
-                System.out.printf("T-9 measurement: %d insert+fire rounds, mean hold %.2f ms%n",
+                System.out.printf("measurement: %d insert+fire rounds, mean hold %.2f ms%n",
                         rounds, (totalHeldNanos / (double) rounds) / 1_000_000.0);
             } finally {
                 attachment.close();

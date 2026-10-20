@@ -15,7 +15,7 @@ import org.kie.api.runtime.KieContainer;
 import org.kie.api.runtime.KieSession;
 
 /**
- * {@code T-1} of {@code docs/tasks/M20/jdi-machinery.adoc}: a test-only program holding one
+ * A test-only program holding one
  * {@link KieSession}, used by exactly one thread, doing a fixed-period unit of work and checking
  * its own invariant - the working-memory fact count matches this class's own idea of what is
  * live - after every one. Never started directly by a build step; {@link FixtureServiceHandle}
@@ -23,7 +23,7 @@ import org.kie.api.runtime.KieSession;
  * instance it starts.
  *
  * <p>This class is itself the object every read/write test measures against - it is the oracle,
- * since it is what built the session ({@code T-6}'s own "the fixture is the oracle"). It never
+ * since it is what built the session. It never
  * imports anything from {@code dev.kierat.drlshell.jdi} - it is a plain Drools
  * program, indistinguishable from anything a real deployment would run, which is the entire
  * point of testing against it rather than against a mock.
@@ -108,12 +108,12 @@ public final class FixtureService {
 
         KieServices kieServices = KieServices.get();
         KieFileSystem fileSystem = kieServices.newKieFileSystem();
-        // T-6's own oracle: one rule (with non-default salience and no-loop, and an agenda group
+        // The oracle: one rule (with non-default salience and no-loop, and an agenda group
         // it is never given focus for - so it matches but never fires, keeping every consequence
         // out of the fixture's own invariant checks entirely), one query, one global. All three
         // exist purely so JdiEngine's rules()/queries()/globals()/pendingActivations() have a
         // real, non-empty value to read - the fixture is the oracle for what those primitives
-        // ought to answer, the same discipline T-5's own facts already followed.
+        // ought to answer, the same discipline the facts already follow.
         fileSystem.write("src/main/resources/fixture/person.drl", """
                 package fixture;
 
@@ -161,8 +161,8 @@ public final class FixtureService {
                 when
                     $p : Person(name == "echo-trigger")
                 then
-                    // Park's own d-pin regression oracle. Deliberately in the *default* agenda
-                    // group - fired automatically by the fixture's own independent
+                    // Park's own regression oracle for nested operations. Deliberately in the
+                    // *default* agenda group - fired automatically by the fixture's own independent
                     // fireAllRules() tick, never by anything a test explicitly invokes, since an
                     // event this module's own invocation causes is generated (if at all) only
                     // after the invoking park's own request is re-enabled - too late to be
@@ -196,8 +196,8 @@ public final class FixtureService {
      * Every fixture is active forever by default.
      *
      * <p>Past that window, {@code tickWhenQuiescent} decides what "quiescent" means: {@code
-     * false} (the default) stops calling any session method at all, which is what {@code T-4}'s
-     * own idle scenario needs - a genuinely silent target offers no park, ever again, since there
+     * false} (the default) stops calling any session method at all, which is what an idle-service
+     * scenario needs - a genuinely silent target offers no park, ever again, since there
      * is no further {@code endOperation} exit to catch. {@code true} keeps calling {@code
      * fireAllRules()} on the same period forever instead - this fixture declares no rules, so it
      * fires nothing and mutates nothing, but it is a top-level operation ({@code FIRE}) that

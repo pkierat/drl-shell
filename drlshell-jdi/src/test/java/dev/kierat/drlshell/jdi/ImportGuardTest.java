@@ -14,10 +14,10 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
- * {@code d-strings} of {@code docs/tasks/M20/jdi-machinery.adoc}: this module never loads a
+ * This module never loads a
  * Drools class - every engine type it touches lives in another process and arrives as a JDI
  * mirror looked up by name, held as a string constant in {@link DroolsInternals} alone. Drools is
- * a test-scope dependency for the fixture service ({@code d-real}), which is exactly why this
+ * a test-scope dependency for the fixture service, which is exactly why this
  * guard scans only {@code src/main/java}.
  */
 class ImportGuardTest {

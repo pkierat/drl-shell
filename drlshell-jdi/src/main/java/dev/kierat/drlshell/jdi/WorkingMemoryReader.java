@@ -16,19 +16,19 @@ import com.sun.jdi.Value;
 import dev.kierat.drlshell.spi.EngineRefusedException;
 
 /**
- * {@code T-5} / {@code d-batch} of {@code docs/tasks/M20/jdi-machinery.adoc}: the shape a
- * working-memory read takes inside one park - invoke one aggregate accessor that answers a
+ * The shape a working-memory read takes inside one park - invoke one aggregate accessor that answers a
  * collection, turn it into an array in one more invocation, read the array in one round trip,
  * then one {@code getValues} per fact. {@code N + 3} round trips for {@code N} facts, never
  * {@code N x F}.
  *
- * <p><b>{@code X1} answered:</b> the aggregate accessor is {@code KieSession.getObjects()} - the
+ * <p>The aggregate accessor is {@code KieSession.getObjects()} - the
  * public {@code kie-api} method, not a {@code drools-core} object-store field reached by name.
  * Both were candidates; {@code getObjects()} won because it is the same "reached by name, but at
  * least the name is a published contract" trade the rest of this module already makes for {@code
  * endOperation}/{@code opCounter} - reaching one layer deeper, into whatever concrete collection
  * {@code drools-core} happens to store facts in this version, would widen {@code DroolsInternals}
- * for a saving {@code T-5}'s own measurement did not show was needed.
+ * for a saving the read's own measurement did not show was needed. A listing narrowed to a type
+ * does walk the store, at a park too, because only the store can be narrowed by type.
  */
 final class WorkingMemoryReader {
 
@@ -313,8 +313,7 @@ final class WorkingMemoryReader {
 
     /**
      * An {@link EngineRefusedException} rather than an {@code IllegalStateException}, which is
-     * what this threw until 2026-09-14, and the distinction is the post-{@code M19} review's own
-     * {@code Y7}: a transport that cannot answer is the engine refusing, never this shell
+     * what this threw until 2026-09-14, a distinction a code review drew: a transport that cannot answer is the engine refusing, never this shell
      * failing. {@code Shell.execute} maps a refusal to an ordinary rejection and maps nothing at
      * all to {@code Outcome.InternalError} ("this is a bug, please report it"), so the old shape
      * told an author whose Drools had moved underneath this machinery to report a shell defect.

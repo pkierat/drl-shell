@@ -8,7 +8,7 @@ import dev.kierat.drlshell.spi.Connector;
 import dev.kierat.drlshell.spi.Primitive;
 
 /**
- * {@code US-59}: the built-in, generic connector - a {@link Connector} over this module's own JDI
+ * The built-in, generic connector - a {@link Connector} over this module's own JDI
  * machinery, discovered by {@link java.util.ServiceLoader} straight from this jar, so attaching to
  * a service running under {@code -agentlib:jdwp} costs a connector path rather than a project.
  *
@@ -62,8 +62,8 @@ public final class JdiConnector implements Connector {
     }
 
     /**
-     * Both, since {@code M20}'s own {@code T-10} shipped six write primitives and {@code US-59}
-     * put them into {@link Capability}'s {@code possible} set. What any one attachment actually
+     * Both, since the machinery implements six write primitives and {@link Capability}'s
+     * {@code possible} set carries them. What any one attachment actually
      * offers is still {@code declared ∩ possible(mode)}, which is why this set is about the
      * connector and not about the attachment.
      */

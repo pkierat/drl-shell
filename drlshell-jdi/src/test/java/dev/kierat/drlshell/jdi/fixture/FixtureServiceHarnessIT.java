@@ -10,10 +10,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
 /**
- * {@code T-1}'s own test: the fixture process starts, reports a real JDWP port, answers a socket
+ * The fixture process starts, reports a real JDWP port, answers a socket
  * connection on it, and is gone once the harness closes it. Nothing here touches {@code
- * com.sun.jdi} yet - that arrives with {@code T-2}'s attachment, which is what this class exists
- * to make possible without its own process plumbing.
+ * com.sun.jdi} - that is {@code JdiAttachment}'s, which this class exists to give a real process
+ * to without plumbing of its own.
  */
 @ExtendWith(FixtureServiceExtension.class)
 class FixtureServiceHarnessIT {

@@ -27,7 +27,7 @@ import dev.kierat.drlshell.spi.Primitive;
  * <p><b>Why this needed a second design.</b> A first attempt drove the nested call by explicitly
  * invoking {@code fireAllRules} from this test's own side - and never observed the hazard,
  * because {@code Park} disables its own request for the whole duration of any invocation it
- * makes (the identical mechanism that prevents {@code T-2}'s own deadlock). Whatever happens
+ * makes (the identical mechanism that prevents a deadlock {@code JdiAttachment.attach} once hit). Whatever happens
  * <em>inside</em> a call this module invokes generates no events at all - the hazard can only
  * come from the target's <em>own</em> independent activity, generated while this side is merely
  * waiting, request enabled, nobody invoking anything yet. The fixture's {@code "echo"} rule is

@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 import dev.kierat.drlshell.spi.Connector;
 
 /**
- * {@code US-59}: the built-in connector's own declarations and its address grammar - everything
+ * The built-in connector's own declarations and its address grammar - everything
  * decidable without a target VM. What needs one is {@code JdiConnectorIT}.
  */
 class JdiConnectorTest {
@@ -25,7 +25,7 @@ class JdiConnectorTest {
     }
 
     @Test
-    @DisplayName("US-59: it is discoverable through ServiceLoader - which is the only way the "
+    @DisplayName("it is discoverable through ServiceLoader - which is the only way the "
             + "shell will ever reach it, so the provider file is part of the behaviour")
     void itIsRegisteredAsAServiceProvider() {
         assertThat(ServiceLoader.load(Connector.class))
@@ -58,7 +58,7 @@ class JdiConnectorTest {
     }
 
     @Test
-    @DisplayName("US-59: a bare port means 127.0.0.1 - the shape a JDWP transport listening "
+    @DisplayName("a bare port means 127.0.0.1 - the shape a JDWP transport listening "
             + "locally actually takes; proved by the refusal naming that host, since nothing is "
             + "listening on it here")
     void aBarePortMeansLoopback() {

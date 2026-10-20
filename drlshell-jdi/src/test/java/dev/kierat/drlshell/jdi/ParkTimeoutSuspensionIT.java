@@ -20,7 +20,7 @@ import dev.kierat.drlshell.jdi.fixture.FixtureServiceHandle;
 import dev.kierat.drlshell.spi.EngineIdleException;
 
 /**
- * {@code T-2} of {@code docs/tasks/M23/waiting-for-a-service.adoc}: <b>a park that times out must
+ * <b>A park that times out must
  * leave nothing suspended.</b>
  *
  * <p>Found by {@link ArmedRequestCostMeasurementIT}, not reasoned: its first run measured the
@@ -38,7 +38,7 @@ import dev.kierat.drlshell.spi.EngineIdleException;
  * since that is the only path that stops reading the queue while the request is still armed.
  *
  * <p>A busy target is the one that reproduces it: at ~47 filtered events per unit of work
- * ({@code T-1}), the window between the last read and the disable is rarely empty.
+ * (measured when the wait work was planned), the window between the last read and the disable is rarely empty.
  */
 @Timeout(value = 180, unit = TimeUnit.SECONDS)
 class ParkTimeoutSuspensionIT {

@@ -17,9 +17,9 @@ import dev.kierat.drlshell.jdi.fixture.FixtureServiceHandle;
 import dev.kierat.drlshell.spi.EngineIdleException;
 
 /**
- * {@code M21} / {@code d-quiescent} / {@code T-3}: a frozen read only ever runs at a genuinely
+ * A frozen read only ever runs at a genuinely
  * quiescent instant ({@code opCounter == 0}), and the retry that waits for one is bounded - an
- * unbounded retry would be the exact hang this milestone exists to avoid.
+ * unbounded retry would be the exact hang a frozen read exists to avoid.
  *
  * <p><b>How a target is held permanently "mid-operation" without a second fixture feature.</b>
  * The fixture is first driven fully idle ({@code tickWhenQuiescent=false}, past its own

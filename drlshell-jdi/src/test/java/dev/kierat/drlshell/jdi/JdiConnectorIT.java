@@ -16,7 +16,7 @@ import dev.kierat.drlshell.spi.Engine;
 import dev.kierat.drlshell.spi.Primitive;
 
 /**
- * {@code US-59}'s first, third and fourth scenarios, against the real fixture service - the same
+ * The generic connector against the real fixture service - the same
  * JVM under {@code -agentlib:jdwp} every other IT in this module attaches to, reached here
  * through the {@code Connector} SPI rather than through {@link JdiAttachment} directly.
  */
@@ -27,7 +27,7 @@ class JdiConnectorIT {
     private final Connector connector = new JdiConnector();
 
     @Test
-    @DisplayName("US-59: it attaches to a real service and the engine it answers with reads that "
+    @DisplayName("it attaches to a real service and the engine it answers with reads that "
             + "service's own working memory")
     void itAttachesAndReads(FixtureServiceHandle handle) {
         Connector.AttachResult result =
@@ -54,7 +54,7 @@ class JdiConnectorIT {
      */
 
     @Test
-    @DisplayName("US-59: a read-write attachment offers the six writes M20 shipped, and nothing "
+    @DisplayName("a read-write attachment offers the six writes the machinery implements, and nothing "
             + "this machinery never implemented")
     void aReadWriteAttachmentOffersTheImplementedWrites(FixtureServiceHandle handle) {
         Engine engine = attachedEngine(handle, Connector.Mode.READ_WRITE);
@@ -69,7 +69,7 @@ class JdiConnectorIT {
     }
 
     @Test
-    @DisplayName("US-59: a read-only attachment through the same connector offers no write at "
+    @DisplayName("a read-only attachment through the same connector offers no write at "
             + "all - the mode is what separates them, not the connector")
     void aReadOnlyAttachmentOffersNoWrite(FixtureServiceHandle handle) {
         Engine engine = attachedEngine(handle, Connector.Mode.READ_ONLY);
@@ -89,7 +89,7 @@ class JdiConnectorIT {
     }
 
     @Test
-    @DisplayName("US-59's fourth scenario: an address nothing is listening on is an ordinary "
+    @DisplayName("an address nothing is listening on is an ordinary "
             + "refusal carrying the transport's own reason, never an exception")
     void anAddressNothingIsListeningOnIsRefused() {
         Connector.AttachResult result = connector.attach("127.0.0.1:59998", Connector.Mode.READ_ONLY);

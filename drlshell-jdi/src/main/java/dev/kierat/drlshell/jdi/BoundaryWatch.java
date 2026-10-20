@@ -30,15 +30,14 @@ import dev.kierat.drlshell.spi.EngineCancelledException;
 import dev.kierat.drlshell.spi.OperationBoundary;
 
 /**
- * {@code M24 T-5}/{@code T-8} of {@code docs/tasks/M24/waiting-and-watching.adoc}, {@code
- * d-trigger}: two instance-filtered {@code BreakpointRequest}s, one per phase - {@code
+ * Two instance-filtered {@code BreakpointRequest}s, one per phase - {@code
  * endOperation}'s own last line location for {@link OperationBoundary.Phase#AFTER} ({@code
  * Park}'s own instant), {@code startOperation}'s for {@link OperationBoundary.Phase#BEFORE},
- * cleared to invoke by {@code T-8}'s own measurement (50 rounds of construct-insert-fire at
+ * cleared to invoke by a measurement (50 rounds of construct-insert-fire at
  * {@code startOperation}'s exit, zero lost or torn state - {@code
  * StartOperationInvocationSpikeIT}). Reached by a sibling mechanism rather than by extending
  * {@code Park} itself, the identical relationship {@code JdiAttachment.frozen} already has to
- * {@code park} ({@code M21}).
+ * {@code park}.
  *
  * <p>"One breakpoint location per phase catches all five operation types": neither request is
  * filtered by type (JDI's own filters cannot express it), and every hit is read back structurally
@@ -50,7 +49,7 @@ import dev.kierat.drlshell.spi.OperationBoundary;
  * (the wrong type, or - {@code AFTER} only - the right type but not genuinely quiescent, a
  * nested exit; {@code Park}'s own class Javadoc explains why that matters) is resumed immediately
  * so the target keeps running normally while this waits for the one it wants. {@code BEFORE} has
- * no such nested-exit guard: {@code T-8}'s own measurement invoked at {@code opCounter >= 1}
+ * no such nested-exit guard: that measurement invoked at {@code opCounter >= 1}
  * without distinguishing an outer bracket from a nested one, and found it safe either way.
  */
 final class BoundaryWatch {

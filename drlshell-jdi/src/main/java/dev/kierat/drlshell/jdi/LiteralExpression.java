@@ -8,7 +8,7 @@ import java.util.regex.Pattern;
 import dev.kierat.drlshell.spi.EngineRefusedException;
 
 /**
- * {@code T-10} of {@code docs/tasks/M20/jdi-machinery.adoc}: the author's value text is
+ * The author's value text is
  * constructed target-side, which this machinery can do only for a constructor call with literal
  * arguments - {@code Type(field = literal, field = literal, ...)}, where a literal is a quoted
  * string, {@code true}/{@code false}, {@code null}, or a number. Anything else - a nested

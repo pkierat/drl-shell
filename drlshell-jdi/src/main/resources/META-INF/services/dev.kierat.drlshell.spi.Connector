@@ -1,3 +1,3 @@
-# US-59: the built-in, generic JDI connector - discovered straight from this jar, so a shell can
+# The built-in, generic JDI connector - discovered straight from this jar, so a shell can
 # attach to a service running under -agentlib:jdwp without anyone building a connector first.
 dev.kierat.drlshell.jdi.JdiConnector

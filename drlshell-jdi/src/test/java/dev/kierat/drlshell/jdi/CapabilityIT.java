@@ -16,9 +16,9 @@ import dev.kierat.drlshell.jdi.fixture.FixtureServiceHandle;
 import dev.kierat.drlshell.spi.Primitive;
 
 /**
- * {@code T-8}: proves {@link Capability}'s own logic against a real, live attachment - a
- * maximally generous connector declaration still never offers a write, in either mode, because
- * this machinery's own upper bound excludes them regardless.
+ * Proves {@link Capability}'s own logic against a real, live attachment - a maximally generous
+ * connector declaration offers exactly what this machinery can perform: every read in either mode,
+ * the six writes in read-write only, and never a primitive it does not implement.
  */
 @ExtendWith(FixtureServiceExtension.class)
 @Timeout(value = 30, unit = TimeUnit.SECONDS)
@@ -44,9 +44,9 @@ class CapabilityIT {
     }
 
     /**
-     * Corrected by {@code US-59}. This test asserted that a read-write attachment declines every
-     * write "until the spike ships them" - but {@code T-9}'s spike had already run and {@code
-     * T-10} had already shipped six of them on {@link JdiEngine}; only {@link Capability}'s own
+     * Corrected when the generic connector shipped. This test asserted that a read-write
+     * attachment declines every write "until the spike ships them" - but the spike had already run
+     * and six of them had already shipped on {@link JdiEngine}; only {@link Capability}'s own
      * set was never filled in. The assertion was pinning an oversight as though it were the
      * intent, which is what a test over this machinery's own capability must never do.
      */
@@ -60,7 +60,7 @@ class CapabilityIT {
             JdiEngine readWrite = new JdiEngine(attachment, declaredEverything, Capability.Mode.READ_WRITE);
 
             for (Primitive write : implementedWritePrimitives()) {
-                assertThat(readWrite.supports(write)).as("%s under READ_WRITE, shipped by T-10", write)
+                assertThat(readWrite.supports(write)).as("%s under READ_WRITE, implemented", write)
                         .isTrue();
             }
             for (Primitive never : Set.of(Primitive.INSTALL, Primitive.REMOVE)) {

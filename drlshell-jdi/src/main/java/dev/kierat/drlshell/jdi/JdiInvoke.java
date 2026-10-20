@@ -69,7 +69,7 @@ final class JdiInvoke {
     /**
      * Every element of a {@code java.util.Collection} mirror, batched: one invocation of {@link
      * DroolsInternals#TO_ARRAY_METHOD}, then one round trip ({@code ArrayReference.getValues()})
-     * for every element - {@code d-batch}.
+     * for every element.
      */
     static List<Value> collectionElements(ObjectReference collection, ThreadReference thread) {
         Value arrayValue = invokeNoArg(collection, thread, DroolsInternals.TO_ARRAY_METHOD);
@@ -77,7 +77,7 @@ final class JdiInvoke {
     }
 
     /**
-     * {@code T-10}: JDI does not autobox. Measured directly, not assumed: passing a bare
+     * JDI does not autobox. Measured directly, not assumed: passing a bare
      * primitive {@link Value} as the argument to a parameter declared {@code Object} (the
      * exact shape {@code FactType.set(Object, String, Object)} and {@code KieSession.setGlobal(
      * String, Object)} both need) fails with {@code InvalidTypeException: Can't assign primitive

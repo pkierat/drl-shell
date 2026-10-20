@@ -127,7 +127,7 @@ final class Park {
     /**
      * Waits up to {@code waitBound} for a quiescent instant, then runs {@code work} against the
      * suspended thread. {@code waitBound}'s own default is the connector's business
-     * ({@code d-bounds}: 2000 ms, never unbounded) - a quiet service never offers a park, so a
+     * (2000 ms, never unbounded) - a quiet service never offers a park, so a
      * timeout here becomes {@link EngineIdleException} rather than a hang.
      */
     <T> T run(Duration waitBound, ParkedWork<T> work) {
@@ -222,7 +222,7 @@ final class Park {
      * matching event already holds) - {@code 0} means the outermost operation genuinely finished;
      * anything else means this exit is nested inside one still in progress (the class Javadoc's
      * own note). {@code opCounter} is a {@code java.util.concurrent.atomic.AtomicInteger}, not a
-     * raw {@code int} (measured in {@code d-pin}'s own characterization test), so reading it
+     * raw {@code int} (measured in {@code DroolsInternalsCharacterizationIT}), so reading it
      * needs one more hop into the boxed value - a JDK field name, not a Drools one, so it stays
      * local here rather than in {@link DroolsInternals}.
      */
@@ -246,7 +246,7 @@ final class Park {
      * does throw must land on the same answer as the flag check in {@link #waitAndRun}, not on
      * the opposite one. It is a cancellation either way, never {@link EngineIdleException}: the
      * two are opposite claims, and {@code JdiEngine.facts} treats only the latter as permission
-     * to suspend the whole target ({@code d-order}).
+     * to suspend the whole target.
      */
     private static EventSet waitForEvents(EventQueue queue, long timeoutMillis) {
         try {

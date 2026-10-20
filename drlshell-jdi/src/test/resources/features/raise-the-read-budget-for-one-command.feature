@@ -1,7 +1,5 @@
-# Acceptance criteria for US-70, transcribed from its story file under docs/stories/, against a
-# real service in its own JVM. "More facts than the default budget" is 2010 against 2000. That
-# nothing is read for a budget that is not a positive count is asserted shell-side, against an
-# engine that records every read (FactsMaxFactsTest).
+# Acceptance criteria for US-70, transcribed from its story file under docs/stories/.
+
 Feature: Raise the read budget for one command
 
   Scenario: A listing larger than the default budget

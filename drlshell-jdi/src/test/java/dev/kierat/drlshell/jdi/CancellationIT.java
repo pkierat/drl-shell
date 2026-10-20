@@ -18,7 +18,7 @@ import dev.kierat.drlshell.spi.EngineIdleException;
 import dev.kierat.drlshell.spi.Primitive;
 
 /**
- * {@code T-3} of {@code docs/tasks/M23/waiting-for-a-service.adoc}: <b>cancelling a wait is not
+ * <b>Cancelling a wait is not
  * the same as discovering the service is idle,</b> and the JDI transport is where confusing them
  * does real damage.
  *
@@ -92,7 +92,7 @@ class CancellationIT {
 
     /**
      * The half that matters. Against a genuinely idle target the park cannot succeed, so this is
-     * exactly the call {@code d-order} routes onward to a frozen read - and a cancellation must
+     * exactly the call the park-then-frozen fallback routes onward to a frozen read - and a cancellation must
      * stop it there rather than licensing it.
      */
     @Test
@@ -120,8 +120,7 @@ class CancellationIT {
     }
 
     /**
-     * {@code M24 T-2} of {@code docs/tasks/M24/waiting-and-watching.adoc}: {@code
-     * JdiEngine.cancel()} is the connector-side half of {@code Shell.haltFiring()}'s new routing
+     * {@code JdiEngine.cancel()} is the connector-side half of {@code Shell.haltFiring()}'s new routing
      * - proves it reaches {@link JdiAttachment#requestCancellation()} rather than being a second,
      * unwired no-op sitting next to the one {@link Engine#cancel()}'s own default already is.
      */

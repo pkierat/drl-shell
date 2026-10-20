@@ -11,9 +11,9 @@ import org.junit.jupiter.api.Timeout;
 import dev.kierat.drlshell.jdi.fixture.FixtureServiceHandle;
 
 /**
- * {@code M21} / {@code d-preflight} / {@code T-5}: {@code attach} stops parking - a service
+ * {@code attach} does not park - a service
  * already idle before this shell ever connects to it must still be attachable, with a narrower
- * capability set, rather than refused outright. Before this task, the preflight's own park at
+ * capability set, rather than refused outright. Before that, the preflight's own park at
  * {@code isThreadSafe()} timed out against exactly this fixture, and the refusal named it
  * ("never quiesced during preflight") - that refusal is the failure this test was first seen
  * against.

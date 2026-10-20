@@ -11,7 +11,7 @@ import org.junit.jupiter.api.extension.ParameterResolutionException;
 import org.junit.jupiter.api.extension.ParameterResolver;
 
 /**
- * {@code T-1}: starts one {@link FixtureServiceHandle} before each test method and stops it
+ * Starts one {@link FixtureServiceHandle} before each test method and stops it
  * after, resolving it as a test-method parameter - the same shape {@code @TempDir} already
  * establishes in this project's own test stack. Declared with {@code @ExtendWith} rather than
  * {@code @RegisterExtension}: no per-test configuration is needed, so nothing benefits from a

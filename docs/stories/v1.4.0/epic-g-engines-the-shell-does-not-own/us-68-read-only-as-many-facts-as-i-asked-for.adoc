@@ -171,11 +171,13 @@ has no structured fields in `--format json`, and this adds none.
 
 === Under acceptance, 2026-10-19
 
-`read-only-as-many-facts-as-i-asked-for.feature`, in `drlshell-jdi`: every scenario typed into the real router, attached with
-`/connect` to the fixture service through `JdiConnector`. That a refused value reads nothing is
-asserted shell-side instead, against an engine that records every read, since a transport offers no
-way to observe a read that did not happen. Run against the tree before this milestone, every
-scenario fails, each for this story's reason; `D-33` has why the suite lives in that module.
+`read-only-as-many-facts-as-i-asked-for.feature`, in `drlshell-jdi`: every scenario typed into the
+real router, attached with `/connect` to the fixture service through `JdiConnector`. The story's
+"Order" is played by the service's `Person` type, and "more facts than the listing budget" is 2010
+against 2000. That a refused value reads nothing is asserted shell-side instead, against an engine
+that records every read, since a transport offers no way to observe a read that did not happen. Run
+against the tree before this milestone, every scenario fails, each for this story's reason; `D-33`
+has why the suite lives in that module.
 
 == Status
 

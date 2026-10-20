@@ -17,14 +17,14 @@ import dev.kierat.drlshell.spi.Primitive;
 import dev.kierat.drlshell.spi.WaitDeadline;
 
 /**
- * {@code M24 T-3}: "{@code JdiEngine}'s reads keep {@code FALLBACK_PARK_TIMEOUT} when no deadline
+ * "{@code JdiEngine}'s reads keep {@code FALLBACK_PARK_TIMEOUT} when no deadline
  * is set; an explicit {@code --wait} overrides it, including for the writes that today have no
  * fallback at all." Proved against a real fixture, not merely the CLI-level unit tests that stop
  * at {@code WaitDeadline.current()} - {@link
  * dev.kierat.drlshell.WaitAcceptedByEveryEngineReadingCommandTest} proves a command
  * sets the ambient value; this proves {@link JdiEngine} actually parks by it.
  *
- * <p>{@link Engine#pendingActivations()} has no frozen fallback at all ({@code d-nowrites}), so
+ * <p>{@link Engine#pendingActivations()} has no frozen fallback at all, so
  * it always parks for exactly the bound it is given - the cleanest primitive to measure an
  * override against, since nothing else on the path could explain a faster-or-slower failure.
  */

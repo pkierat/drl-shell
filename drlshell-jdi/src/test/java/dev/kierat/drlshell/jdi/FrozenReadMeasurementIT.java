@@ -47,7 +47,7 @@ class FrozenReadMeasurementIT {
         // buildAll()/newKieSession()'s own warmup deterministically rather than against a flat
         // sleep - a margin ReadStrategyMeasurementIT's own class comment already found too tight
         // once, at exactly this fact count. Nothing about the frozen read itself needs the target
-        // to have gone genuinely silent; that half is T-5's and T-7's own proof, not this one's.
+        // to have gone genuinely silent; that half is IdleAttachIT's and FrozenRoutingIT's proof.
         long activeForMillis = factCount * PERIOD_MILLIS + 500;
         try (FixtureServiceHandle handle = FixtureServiceHandle.start(PERIOD_MILLIS, factCount, activeForMillis,
                 true)) {
@@ -68,7 +68,7 @@ class FrozenReadMeasurementIT {
                 assertThat(Duration.ofNanos(heldNanos)).as("frozen hold time for %d facts", factCount)
                         .isLessThan(GENEROUS_HOLD_BOUND);
 
-                System.out.printf("T-8 measurement: %d facts, frozen read held %.2f ms%n",
+                System.out.printf("measurement: %d facts, frozen read held %.2f ms%n",
                         factCount, heldNanos / 1_000_000.0);
             } finally {
                 attachment.close();

@@ -56,7 +56,7 @@ public class ListingFixture {
         }
         // /connect leaves the current session where it was; an author switches with /session.
         registry.switchTo(attached.id());
-        // An interactive shell waits for a service forever by default (US-60), which against a
+        // An interactive shell waits for a service forever by default, which against a
         // quiet one never ends. Bounded here so a regression fails the scenario instead of hanging
         // the build; a scenario that means to reach a quiet service's frozen read says so itself.
         submit("/set wait 30s");

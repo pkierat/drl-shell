@@ -45,7 +45,7 @@ final class ValueRendering {
     static final int MAX_DEPTH = 2;
 
     /**
-     * A second bound, and the one that actually protects {@code d-bounds}' budget: depth alone
+     * A second bound, and the one that actually protects the read budget: depth alone
      * bounds how *deep* a walk goes, never how *wide*. An object with forty object-valued fields
      * whose values each have forty more is two levels deep and sixteen hundred round trips, with
      * the target suspended for all of them.
@@ -223,7 +223,7 @@ final class ValueRendering {
             }
             StringBuilder sb = new StringBuilder(name).append('{');
             // One round trip for all of this object's fields, never one per field - the same
-            // d-batch discipline WorkingMemoryReader.readAllFields already follows a level up.
+            // batching discipline WorkingMemoryReader.readAllFields already follows a level up.
             Map<Field, Value> values = object.getValues(fields);
             for (int i = 0; i < fields.size(); i++) {
                 Field field = fields.get(i);

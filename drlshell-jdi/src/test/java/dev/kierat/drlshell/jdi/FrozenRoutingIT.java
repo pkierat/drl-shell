@@ -49,7 +49,7 @@ class FrozenRoutingIT {
         AttachOutcome outcome = JdiAttachment.attach("127.0.0.1", handle.port(), Duration.ofSeconds(5));
         assertThat(outcome).isInstanceOf(AttachOutcome.Attached.class);
         attachment = ((AttachOutcome.Attached) outcome).attachment();
-        // Constructed while still active, so metadata caching (T-6) does not itself interfere.
+        // Constructed while still active, so metadata caching does not itself interfere.
         engine = new JdiEngine(attachment, EnumSet.allOf(Primitive.class), Capability.Mode.READ_WRITE);
         sleepUninterruptibly(Duration.ofMillis(ACTIVE_FOR_MILLIS + 1500));
     }

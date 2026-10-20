@@ -10,8 +10,8 @@ import org.junit.platform.suite.api.Suite;
 
 /**
  * Runs the acceptance suites for the stories only an attached transport with a listing budget can
- * satisfy - {@code US-67}, {@code US-68} and {@code US-70} - through the real shell, against the
- * fixture service. Named {@code *IT}, so failsafe runs it after packaging.
+ * satisfy - listing one type, {@code --limit} and {@code --max-facts} - through the real shell,
+ * against the fixture service. Named {@code *IT}, so failsafe runs it after packaging.
  */
 @Suite
 @IncludeEngines("cucumber")

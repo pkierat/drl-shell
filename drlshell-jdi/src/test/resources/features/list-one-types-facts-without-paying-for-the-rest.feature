@@ -1,8 +1,5 @@
-# Acceptance criteria for US-67, transcribed from its story file under docs/stories/, against a
-# real service in its own JVM. The story's "Order" stands for whichever type a scenario needs: here
-# Person is the type there are many of, String the type there are few of, and PersonId a type the
-# service declares but never holds as a fact. "More facts than the listing budget" is 2010 against
-# the budget of 2000.
+# Acceptance criteria for US-67, transcribed from its story file under docs/stories/.
+
 Feature: List one type's facts without paying for the rest
 
   Scenario: A narrowed listing costs what it returns

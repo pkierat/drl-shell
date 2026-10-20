@@ -25,8 +25,8 @@ import dev.kierat.drlshell.spi.OperationBoundary;
 import dev.kierat.drlshell.spi.Primitive;
 
 /**
- * {@code M24 T-5} of {@code docs/tasks/M24/waiting-and-watching.adoc}: proves {@code d-trigger},
- * {@code d-held} and {@code d-budget} against a real target - one breakpoint location, filtered
+ * Proves the operation-boundary trigger, the hold it leaves and the hold's time budget against a
+ * real target - one breakpoint location, filtered
  * to one requested {@link OperationBoundary.OperationType} by reading its argument, holding
  * rather than resuming on a match, released either explicitly or by the hold-budget watchdog.
  *
@@ -58,7 +58,7 @@ class AwaitBoundaryIT {
                 assertThat(result).isEqualTo(AwaitResult.TRIGGERED);
                 assertThat(attachment.isHolding()).as("the target must be held on a trigger").isTrue();
 
-                // d-held: an ordinary read reuses the hold rather than arming (or timing out) a
+                // An ordinary read reuses the hold rather than arming (or timing out) a
                 // second park - proved by timing it well under FALLBACK_PARK_TIMEOUT (250 ms),
                 // which is what a park-then-frozen fallback would cost if the hold were not reused.
                 long startNanos = System.nanoTime();
@@ -126,7 +126,7 @@ class AwaitBoundaryIT {
                 assertThat(attachment.isHolding()).isTrue();
 
                 // Deliberately never calls resume() - the whole point of this test - and waits
-                // past d-budget's own 5 s bound.
+                // past the hold budget's own 5 s bound.
                 Thread.sleep(6000);
                 assertThat(attachment.isHolding())
                         .as("the hold-budget watchdog must release an unresumed hold on its own").isFalse();
@@ -145,8 +145,8 @@ class AwaitBoundaryIT {
     }
 
     /**
-     * {@code M24 T-8} unblocked {@code Phase.BEFORE} ({@code StartOperationInvocationSpikeIT}'s
-     * own measurement cleared it) - this is {@link #awaitTriggersOnTheRequestedTypeAndHoldsUntilResumed}'s
+     * {@code Phase.BEFORE}, cleared by {@code StartOperationInvocationSpikeIT}'s own measurement -
+     * this is {@link #awaitTriggersOnTheRequestedTypeAndHoldsUntilResumed}'s
      * own scenario, at the opposite bracket edge: {@code startOperation}'s exit (`opCounter >= 1`,
      * genuinely inside the operation) rather than {@code endOperation}'s.
      */

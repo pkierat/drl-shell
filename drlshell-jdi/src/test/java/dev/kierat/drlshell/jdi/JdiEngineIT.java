@@ -28,7 +28,7 @@ import dev.kierat.drlshell.spi.RuleDescriptor;
 import dev.kierat.drlshell.spi.TypeDescriptor;
 
 /**
- * {@code T-6}: per-primitive tests against the real fixture, which is the oracle for every value
+ * Per-primitive tests against the real fixture, which is the oracle for every value
  * asserted here - it declared the {@code Person} type, the {@code "grownups"} rule, the {@code
  * "adults"} query and the {@code label} global that make every one of these non-empty.
  */

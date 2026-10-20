@@ -14,9 +14,9 @@ import dev.kierat.drlshell.jdi.fixture.FixtureServiceExtension;
 import dev.kierat.drlshell.jdi.fixture.FixtureServiceHandle;
 
 /**
- * {@code M21} / {@code d-freeze} / {@code T-2}: {@code JdiAttachment.frozen} suspends the whole
+ * {@code JdiAttachment.frozen} suspends the whole
  * target, runs, and resumes it - on every path, including a thrown one. A leaked {@code
- * vm.suspend()} has no diagnostic of its own ({@code idle-reads.adoc}'s own Traps section): the
+ * vm.suspend()} has no diagnostic of its own: the
  * target simply stops, forever. The oracle here is indirect but load-bearing - after a frozen
  * read throws, {@code park} must still be able to observe a quiescent instant, which is only
  * possible if the fixture's own worker thread is actually running again to produce one.

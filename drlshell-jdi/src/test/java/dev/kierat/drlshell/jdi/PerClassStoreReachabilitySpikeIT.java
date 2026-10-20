@@ -135,7 +135,7 @@ class PerClassStoreReachabilitySpikeIT {
     }
 
     /**
-     * `US-67`'s own open question: is the structural walk callable from inside a <em>park</em>,
+     * The open question: is the structural walk callable from inside a <em>park</em>,
      * not only from a frozen target? If it is, both read paths narrow together and a narrowed
      * listing's refusal stops depending on whether the service happened to be busy.
      *

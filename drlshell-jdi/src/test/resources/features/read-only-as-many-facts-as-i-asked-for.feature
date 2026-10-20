@@ -1,8 +1,5 @@
-# Acceptance criteria for US-68, transcribed from its story file under docs/stories/, against a
-# real service in its own JVM. The story's "Order" is the service's Person type; "more facts than
-# the listing budget" is 2010 against the budget of 2000. That nothing is read for a limit that is
-# not a positive count is asserted shell-side, against an engine that records every read
-# (FactsLimitTest): a transport offers no way to observe a read that did not happen.
+# Acceptance criteria for US-68, transcribed from its story file under docs/stories/.
+
 Feature: Read only as many facts as I asked for
 
   Scenario: A handful, not all of them

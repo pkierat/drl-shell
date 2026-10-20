@@ -32,24 +32,23 @@ import dev.kierat.drlshell.spi.EngineUnavailableException;
 import dev.kierat.drlshell.spi.OperationBoundary;
 
 /**
- * {@code T-2} of {@code docs/tasks/M20/jdi-machinery.adoc}: the transport's two ends, opened and
- * lost, both ordinary named results. {@link #attach} connects over {@code com.sun.jdi.SocketAttach}
+ * The transport's two ends, opened and lost, both ordinary named results. {@link #attach} connects over {@code com.sun.jdi.SocketAttach}
  * and runs the preflight every later task depends on before it ever hands back a usable
  * attachment - a target can be attachable and still useless in ways worth refusing up front
  * rather than failing confusingly three commands later.
  *
- * <p><b>{@code T-4}:</b> {@link #park} is the one entry point every read/write primitive built on
- * this class uses to reach a quiescent instant ({@code d-park}) - the same {@link Park} the
+ * <p>{@link #park} is the one entry point every read/write primitive built on this class uses to
+ * reach a quiescent instant - the same {@link Park} the
  * preflight's own {@code isThreadSafe()} check uses, constructed once, right after the session is
  * located and before {@link #attach} even knows whether the attachment will succeed.
  */
 public final class JdiAttachment implements AutoCloseable {
 
-    /** {@code d-bounds}: the default wait for a quiescent instant - never unbounded. */
+    /** The default wait for a quiescent instant - never unbounded. */
     public static final Duration DEFAULT_PARK_TIMEOUT = Duration.ofMillis(2000);
 
     /**
-     * The bound for a read that has somewhere to go when the park fails - {@code d-order}'s own
+     * The bound for a read that has somewhere to go when the park fails - the
      * park-then-frozen fallback ({@code JdiEngine.facts}/{@code fact}/{@code globals}).
      *
      * <p><b>Why it is not {@link #DEFAULT_PARK_TIMEOUT}.</b> For those reads the park's timeout is
@@ -67,10 +66,10 @@ public final class JdiAttachment implements AutoCloseable {
     public static final Duration FALLBACK_PARK_TIMEOUT = Duration.ofMillis(250);
 
     /**
-     * {@code d-ids}' own generation source - measured, not assumed: {@code
+     * The source of every generation - measured, not assumed: {@code
      * ObjectReference.uniqueID()} is unique only <em>within</em> one target VM, not across
      * separate VM instances, so two independent fixture processes minted the identical session
-     * uniqueID in the IT this class's own T-7 test first wrote, defeating the staleness check
+     * uniqueID in the IT first written for ids, defeating the staleness check
      * entirely. A generation is minted here instead, locally, once per successful {@link #attach}
      * - guaranteed distinct for every attachment this process ever makes, regardless of what the
      * target's own object ids happen to be.
@@ -93,7 +92,7 @@ public final class JdiAttachment implements AutoCloseable {
     private final AtomicBoolean cancellationRequested;
 
     /**
-     * {@code M24 T-5}'s {@code d-held}/{@code d-budget}: guards {@link #held} and the watchdog
+     * Guards {@link #held} and the watchdog
      * task together, so a park that finds a hold and reuses it ({@link #park}) can never race the
      * hold-budget watchdog releasing the identical hold out from under it - each holds this lock
      * for the whole of its own critical section, never released mid-operation.
@@ -211,11 +210,11 @@ public final class JdiAttachment implements AutoCloseable {
         return connector.attach(args);
     }
 
-    /** {@code threadSafe}'s own answer, plus a second look at the session while frozen ({@code d-preflight}). */
+    /** {@code threadSafe}'s own answer, plus a second look at the session while frozen. */
     private record PreflightCheck(boolean threadSafe, @Nullable ObjectReference reconfirmedInstance) {}
 
     /**
-     * {@code M21} / {@code d-preflight} (T-5): the whole preflight, structural - {@code
+     * The whole preflight, structural - {@code
      * threadSafe} read off {@code session.ruleSessionConfig} with no invocation, and the TOCTOU
      * re-scan run while every thread in the target is frozen, so there is no window for the
      * target to swap sessions between the two reads. {@code attach} contains no park at all;
@@ -242,13 +241,13 @@ public final class JdiAttachment implements AutoCloseable {
     }
 
     /**
-     * The one entry point every read/write primitive parks through ({@code d-park}). {@code
+     * The one entry point every read/write primitive parks through. {@code
      * work} runs against the suspended session thread and may invoke as many times as it needs
-     * ({@code d-batch}) before returning; every {@link VMDisconnectedException} it lets escape,
+     * before returning; every {@link VMDisconnectedException} it lets escape,
      * and every one this call itself hits while waiting, becomes {@link EngineUnavailableException}
      * rather than a raw JDI type crossing this module's own boundary.
      *
-     * <p><b>{@code M24 T-5} / {@code d-held}:</b> when {@link #awaitBoundary} currently has a
+     * <p>When {@link #awaitBoundary} currently has a
      * target held, this reuses that identical suspension instead of arming a second one - never
      * a timeout, since the thread is already suspended. Run entirely inside {@link #holdLock},
      * the same lock the hold-budget watchdog takes to release a hold - so a park reusing a hold
@@ -257,7 +256,7 @@ public final class JdiAttachment implements AutoCloseable {
     <T> T park(Duration waitBound, Park.ParkedWork<T> work) {
         // Cleared once per command, here, so a cancellation nobody consumed cannot kill the next
         // command instead of the one it was aimed at. Every read reaches this before it can reach
-        // frozenAtQuiescence (d-order), so one clear per command covers both paths.
+        // frozenAtQuiescence, so one clear per command covers both paths.
         cancellationRequested.set(false);
         synchronized (holdLock) {
             if (held != null) {
@@ -292,12 +291,12 @@ public final class JdiAttachment implements AutoCloseable {
     }
 
     /**
-     * {@code M24 T-5}'s {@code d-await} / {@code d-held}: waits up to {@code deadline} for
+     * Waits up to {@code deadline} for
      * {@code trigger}, and on {@link AwaitResult#TRIGGERED} leaves the target held - every
      * {@link #park} call made before {@link #resumeHeld()} reuses that identical suspension. A
      * hold-budget watchdog is armed the instant this returns triggered, so a caller that never
      * calls {@link #resumeHeld()} at all still cannot hold the target past {@link #HOLD_BUDGET}
-     * ({@code d-budget}: "protecting the target beats completing the list").
+     * - protecting the target beats completing the list.
      */
     AwaitResult awaitBoundary(OperationBoundary trigger, Duration deadline) {
         cancellationRequested.set(false);
@@ -326,7 +325,7 @@ public final class JdiAttachment implements AutoCloseable {
         }
     }
 
-    /** The watchdog's own release path - {@code d-budget}'s "released the moment the budget expires." */
+    /** The watchdog's own release path - released the moment the budget expires. */
     private void releaseHeldByWatchdog() {
         synchronized (holdLock) {
             holdBudgetTask = null;
@@ -373,12 +372,12 @@ public final class JdiAttachment implements AutoCloseable {
     }
 
     /**
-     * {@code M21} / {@code d-freeze} (T-2): the frozen read's own entry point, one sibling to
+     * The frozen read's own entry point, one sibling to
      * {@link #park} with the identical release discipline - {@code vm.suspend()}, the work, {@code
      * vm.resume()} on every path including a thrown one. {@code work} takes no thread and invokes
      * nothing: everything a frozen read does is a field walk, and {@link JdiInvoke#invoke} would
-     * throw against a fully suspended target anyway ({@code d-nowrites} - there is no "suspend it
-     * and ask" mode). Every {@link VMDisconnectedException} becomes {@link
+     * throw against a fully suspended target anyway - there is no "suspend it and ask" mode, so no
+     * write ever comes here. Every {@link VMDisconnectedException} becomes {@link
      * EngineUnavailableException}, exactly as {@link #park} already maps it.
      */
     <T> T frozen(FrozenWork<T> work) {
@@ -400,13 +399,13 @@ public final class JdiAttachment implements AutoCloseable {
         T run();
     }
 
-    /** {@code d-quiescent}'s own default bound - the frozen path's own, never shared with park's. */
+    /** The quiescence wait's own default bound - the frozen path's own, never shared with park's. */
     static final Duration DEFAULT_FROZEN_QUIESCENCE_TIMEOUT = Duration.ofSeconds(2);
 
     private static final Duration FROZEN_RETRY_BACKOFF = Duration.ofMillis(5);
 
     /**
-     * {@code M21} / {@code d-quiescent} (T-3): {@link #frozen}, plus the one precondition a walk
+     * {@link #frozen}, plus the one precondition a walk
      * of the object store actually needs - {@code opCounter == 0}, read structurally, so that no
      * thread is left mid-operation while the store is walked. On a non-quiescent instant the
      * suspension is released ({@link #frozen}'s own {@code finally}) and retried after a short
@@ -466,7 +465,7 @@ public final class JdiAttachment implements AutoCloseable {
     /**
      * A cancellation, never {@link EngineIdleException} - the same distinction {@link
      * Park#waitForEvents} draws, for the same reason: this retry loop is already <em>inside</em>
-     * {@code d-order}'s fallback, and answering "idle" here would leave a cancelled read
+     * the park-then-frozen fallback, and answering "idle" here would leave a cancelled read
      * retrying suspensions of the target it was asked to stop bothering.
      */
     private static void sleepBriefly(Duration duration) {
@@ -481,8 +480,7 @@ public final class JdiAttachment implements AutoCloseable {
      * A real round trip to the target - a structural walk, at the cheapest
      * granularity that still proves the connection is alive: re-counting instances of the
      * session class. Every {@code VMDisconnectedException} from here or anything built on this
-     * class becomes {@link EngineUnavailableException} - the transport's own second named bound
-     * ({@code d-bounds}).
+     * class becomes {@link EngineUnavailableException} - the transport's own second named bound.
      */
     public boolean stillHasExactlyOneSessionInstance() {
         try {
@@ -494,7 +492,7 @@ public final class JdiAttachment implements AutoCloseable {
 
     /**
      * The generation this attachment mints {@link dev.kierat.drlshell.spi.FactRef}s
-     * under - {@code d-ids}, minted locally at construction (see {@link #NEXT_GENERATION}'s own
+     * under - minted locally at construction (see {@link #NEXT_GENERATION}'s own
      * note for why the target's own object identity cannot be reused for this).
      */
     long generation() {

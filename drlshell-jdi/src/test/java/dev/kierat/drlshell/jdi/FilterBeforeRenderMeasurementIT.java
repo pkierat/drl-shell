@@ -75,7 +75,7 @@ class FilterBeforeRenderMeasurementIT {
                 assertThat(nothingMatches.snapshotsSnapshotFirst()).isEqualTo(PERSONS);
                 assertThat(nothingMatches.snapshotsFilterFirst()).isZero();
 
-                // The hold on somebody else's service thread - what d-bounds exists to protect.
+                // The hold on somebody else's service thread - what the read budget exists to protect.
                 assertThat(nothingMatches.filterFirstMillis()).isLessThan(nothingMatches.snapshotFirstMillis() / 5);
             } finally {
                 attachment.close();

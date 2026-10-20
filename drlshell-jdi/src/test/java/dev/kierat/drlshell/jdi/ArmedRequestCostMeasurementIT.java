@@ -104,7 +104,7 @@ class ArmedRequestCostMeasurementIT {
                 report(baseline, methodExit, breakpoint, polled);
 
                 // The fixture must have survived every condition: a measurement that killed the
-                // thing it measured is not a measurement (T-8's own discipline).
+                // thing it measured is not a measurement.
                 assertThat(handle.isAlive()).as("fixture still running after every condition").isTrue();
                 assertThat(baseline.units()).as("baseline units of work in %s", SAMPLE).isPositive();
 

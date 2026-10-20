@@ -17,7 +17,7 @@ import dev.kierat.drlshell.spi.Primitive;
 /**
  * The defect a real service found on 2026-09-14, and the bound the repair ships with. An earlier
  * design had named "a field whose value is a genuine object" as something a frozen read refuses
- * rather than misrenders, and named it unmeasured - every fixture and every scenario M21 proved
+ * rather than misrenders, and named it unmeasured - every fixture and every scenario then proved
  * reads a type with only {@code String}/primitive fields. Measured against a real domain
  * model it is not a reduced answer but no answer at all: one object-valued field aborted the
  * whole {@code /facts} listing, and did it as {@code Outcome.InternalError} ("this is a bug,
@@ -27,7 +27,7 @@ import dev.kierat.drlshell.spi.Primitive;
  * Person}'s five fields and built the three-deep {@code PersonId} chain each of these asserts
  * against. Every read here goes through {@link JdiEngine#facts} rather than through {@link
  * ValueRendering} directly, so what is pinned is the path the author's own {@code /facts} takes -
- * {@code d-order}'s park attempt failing on a genuinely idle target and falling to the frozen
+ * the park attempt failing on a genuinely idle target and falling to the frozen
  * walk.
  */
 @Timeout(value = 60, unit = TimeUnit.SECONDS)
@@ -116,7 +116,7 @@ class FrozenValueRenderingIT {
     }
 
     /**
-     * A fixture that has stopped calling its session entirely, so {@code d-order}'s park attempt
+     * A fixture that has stopped calling its session entirely, so the park attempt
      * can never succeed and every read here is necessarily the frozen one. A JDWP agent accepts
      * one debugger connection per process lifetime, so each test method starts its own.
      */

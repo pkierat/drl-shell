@@ -19,14 +19,14 @@ import org.junit.jupiter.api.Test;
 import dev.kierat.drlshell.spi.Connector;
 
 /**
- * {@code US-59}: the connector is only reachable if it is <em>in the jar</em> and discoverable
+ * The connector is only reachable if it is <em>in the jar</em> and discoverable
  * the way the shell discovers it. This runs against the packaged artifact - the same claim
  * {@code ShadedJarIT} makes for the distributable, made here for the one jar an author is told to
  * name on {@code --connector-path}.
  *
  * <p>The child loader is built exactly as {@code ConnectorDiscovery} builds it: the shell's own
  * loader as parent, so {@code Connector} resolves to the parent's copy rather than to a duplicate
- * inside the child - the property {@code T-11}'s own composition test proved is load-bearing.
+ * inside the child - the property {@code ConnectorCompositionTest} proved is load-bearing.
  */
 class ConnectorPackagingIT {
 
@@ -34,7 +34,7 @@ class ConnectorPackagingIT {
             "META-INF/services/dev.kierat.drlshell.spi.Connector";
 
     @Test
-    @DisplayName("US-59: the built jar carries both halves of the registration - the provider "
+    @DisplayName("the built jar carries both halves of the registration - the provider "
             + "file and the class it names - since a shell only ever sees this artifact")
     void thePackagedJarCarriesTheProviderRegistration() throws Exception {
         try (JarFile jar = new JarFile(moduleJar().toFile())) {
@@ -48,8 +48,8 @@ class ConnectorPackagingIT {
     }
 
     @Test
-    @DisplayName("US-59: ServiceLoader over a child loader built the shell's own way - the "
-            + "shell's loader as parent, so Connector resolves to the parent's copy (T-11) - "
+    @DisplayName("ServiceLoader over a child loader built the shell's own way - the "
+            + "shell's loader as parent, so Connector resolves to the parent's copy - "
             + "finds the connector by name")
     void aChildLoaderOverTheJarDiscoversTheConnector() throws Exception {
         URLClassLoader child = new URLClassLoader(new URL[] {moduleJar().toUri().toURL()},

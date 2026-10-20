@@ -20,7 +20,7 @@ import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
 /**
- * {@code T-1}: one running {@link FixtureService}, started under {@code -agentlib:jdwp} on an
+ * One running {@link FixtureService}, started under {@code -agentlib:jdwp} on an
  * OS-chosen port ({@code address=127.0.0.1:0}), which the JDWP agent itself announces on the
  * process's own stdout as {@code "Listening for transport dt_socket at address: <port>"} -
  * measured directly against a real JVM before this class was written, not assumed from
@@ -67,8 +67,8 @@ public final class FixtureServiceHandle implements AutoCloseable {
     /**
      * As {@link #start(long, int)}, but the fixture stops calling any session method at all once
      * {@code activeForMillis} has elapsed since its own start - active long enough to satisfy
-     * attach's preflight, quiescing on purpose afterward. What {@code T-4}'s own "an idle service
-     * is reported, not hung on" scenario needs: a fixture indistinguishable from a working one
+     * attach's preflight, quiescing on purpose afterward. What an "idle service is reported, not
+     * hung on" scenario needs: a fixture indistinguishable from a working one
      * until the moment it deliberately goes silent - and silent means no further park is ever
      * offered again, not merely no further mutation.
      */
@@ -82,7 +82,7 @@ public final class FixtureServiceHandle implements AutoCloseable {
      * calling {@code fireAllRules()} on the same period forever instead of falling silent - the
      * fixture declares no rules, so it fires nothing and mutates nothing, but it is a bracketed
      * top-level operation and so still offers a park. What a measurement needing a stable,
-     * repeatedly readable fact count needs, as opposed to {@code T-4}'s own idle scenario.
+     * repeatedly readable fact count needs, as opposed to an idle-service scenario.
      */
     public static FixtureServiceHandle start(long periodMillis, int windowSize, long activeForMillis,
             boolean tickWhenQuiescent) throws IOException {

@@ -22,9 +22,9 @@ import dev.kierat.drlshell.spi.FireReport;
 import dev.kierat.drlshell.spi.Primitive;
 
 /**
- * {@code T-10}: {@code insert}/{@code update}/{@code delete}/{@code setGlobal}/{@code fire}/
- * {@code fireAgendaGroup} against the fixture. Each attachment is quiesced first (T-5's own
- * pattern) so the fixture's own invariant check never runs again once these tests start writing
+ * {@code insert}/{@code update}/{@code delete}/{@code setGlobal}/{@code fire}/
+ * {@code fireAgendaGroup} against the fixture. Each attachment is quiesced first, as the read
+ * measurements do, so the fixture's own invariant check never runs again once these tests start writing
  * facts it never bookkeeps - the check is instead the fixture's own reported violation count,
  * asserted zero at the end of every test, and the exact fact/field values these primitives
  * themselves answer.

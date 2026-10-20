@@ -18,11 +18,11 @@ import dev.kierat.drlshell.spi.FactSnapshot;
 import dev.kierat.drlshell.spi.Primitive;
 
 /**
- * {@code T-7} / {@code d-ids}: a {@code $N} is an object identity in the target, and a
+ * A {@code $N} is an object identity in the target, and a
  * generation is a session identity. Reads a fact, restarts the fixture entirely (a new process,
  * a new session, a new port), reattaches, and asserts the old reference is reported stale rather
- * than as an ordinary "not found" - the exact shape {@code US-42}'s tenth scenario names and
- * {@code Y10} repaired on the shell side, now proved on the transport side.
+ * than as an ordinary "not found" - a restarted service, not a retracted fact, proved here on the
+ * transport side as it is on the shell side.
  */
 @Timeout(value = 30, unit = TimeUnit.SECONDS)
 class IdsAndGenerationsIT {

@@ -70,7 +70,7 @@ class ReadStrategyMeasurementIT {
                 assertThat(Duration.ofNanos(heldNanos)).as("hold time for %d facts", factCount)
                         .isLessThan(GENEROUS_HOLD_BOUND);
 
-                System.out.printf("T-5 measurement: %d facts, %d round trips, held %.2f ms%n",
+                System.out.printf("measurement: %d facts, %d round trips, held %.2f ms%n",
                         factCount, factCount + 3, heldNanos / 1_000_000.0);
             } finally {
                 attachment.close();

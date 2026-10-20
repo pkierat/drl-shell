@@ -31,8 +31,7 @@ import org.junit.jupiter.api.Timeout;
 import dev.kierat.drlshell.jdi.fixture.FixtureServiceHandle;
 
 /**
- * {@code M24 T-8} of {@code docs/tasks/M24/waiting-and-watching.adoc}: {@code T-9}-of-{@code M20}'s
- * own spike, re-run one bracket deeper. That spike measured mutating invocation safe at {@code
+ * {@code WriteAtParkSpikeIT}'s spike, re-run one bracket deeper. That spike measured mutating invocation safe at {@code
  * endOperation}'s exit (park's own instant, {@code opCounter == 0}); this measures the identical
  * question at {@code startOperation}'s exit instead - {@code opCounter == 1}, <em>inside</em> an
  * operation another thread (here, the fixture's own worker) is still in the middle of. The
@@ -41,13 +40,10 @@ import dev.kierat.drlshell.jdi.fixture.FixtureServiceHandle;
  * operation."
  *
  * <p>A standalone rig, not {@link Park}/{@link BoundaryWatch}: neither one arms a breakpoint at
- * {@code startOperation} at all (only {@code T-8} needs to, and only to measure, never to ship
- * unconditionally) - see {@code DroolsInternals.START_OPERATION_METHOD}'s own note.
+ * {@code startOperation} unconditionally, and this only measures - see {@code DroolsInternals.START_OPERATION_METHOD}'s own note.
  *
- * <p><b>Outcome, recorded rather than asserted as a foregone conclusion</b> ({@code d-after-first}):
- * green here is what unblocks {@code --before}; red keeps the refusal already shipped in {@code
- * T-6}/{@code T-7} and this test records why, which the plan itself calls "a perfectly good
- * outcome for this task."
+ * <p><b>Outcome, recorded rather than asserted as a foregone conclusion:</b> green here is what
+ * unblocked {@code --before}; red would have kept it refused, with this test recording why.
  */
 @Timeout(value = 30, unit = TimeUnit.SECONDS)
 class StartOperationInvocationSpikeIT {
@@ -59,7 +55,7 @@ class StartOperationInvocationSpikeIT {
     void manyMutatingInvocationsAtStartOperationsExitLeaveNoLostOrTornState() throws Exception {
         int windowSize = 20;
         long activeForMillis = windowSize * 2L + 500;
-        // tickWhenQuiescent=true, T-5/T-9's own precedent: past activeForMillis the fixture
+        // tickWhenQuiescent=true, as the other measurements do: past activeForMillis the fixture
         // keeps calling fireAllRules() on its own period forever, which keeps raising
         // startOperation(FIRE) for this test to catch, without ever again running
         // doOneUnitOfWork's own invariant check against facts this test inserts from outside.
@@ -105,7 +101,7 @@ class StartOperationInvocationSpikeIT {
                 assertThat(finalCount).as("fact count settles at exactly what this test itself inserted")
                         .isEqualTo(startingCount + ROUNDS);
 
-                System.out.printf("M24 T-8 measurement: %d insert+fire rounds at startOperation's exit "
+                System.out.printf("measurement: %d insert+fire rounds at startOperation's exit "
                         + "(opCounter>=1), mean hold %.2f ms%n", ROUNDS, (totalHeldNanos / (double) ROUNDS) / 1_000_000.0);
             } finally {
                 attachment.close();

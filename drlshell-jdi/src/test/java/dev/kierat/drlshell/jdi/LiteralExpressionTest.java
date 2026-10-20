@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 
 import dev.kierat.drlshell.spi.EngineRefusedException;
 
-/** {@code T-10}: the literal-only subset this machinery can construct target-side, and its limit. */
+/** The literal-only subset this machinery can construct target-side, and its limit. */
 class LiteralExpressionTest {
 
     @Test

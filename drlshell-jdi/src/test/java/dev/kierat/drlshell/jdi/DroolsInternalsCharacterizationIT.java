@@ -75,8 +75,7 @@ class DroolsInternalsCharacterizationIT {
     }
 
     /**
-     * {@code M24} {@code T-1} of {@code docs/tasks/M24/waiting-and-watching.adoc}: the one new
-     * fact {@code Park} makes load-bearing by moving from a {@code MethodExitRequest} to a
+     * The one fact {@code Park} makes load-bearing by moving from a {@code MethodExitRequest} to a
      * {@code BreakpointRequest} - that {@code endOperation}'s own concrete override carries line
      * information at all. A breakpoint needs a {@link com.sun.jdi.Location} to name; a jar built
      * without debug info (e.g. a stripped production build) has none, and {@code Park}'s own
@@ -107,13 +106,12 @@ class DroolsInternalsCharacterizationIT {
     }
 
     /**
-     * {@code M24 T-5} of {@code docs/tasks/M24/waiting-and-watching.adoc}, {@code d-trigger}:
-     * pins the one new class this task's boundary trigger relies on - {@code
+     * Pins the one class the operation-boundary trigger relies on - {@code
      * InternalOperationType}, a nested enum with exactly the five constants {@code
      * OperationBoundary.OperationType} names, each a distinct object identity a breakpoint's own
      * argument value can be compared against structurally, with no invocation. {@code
-     * startOperation} itself is not pinned here - {@code --before} stays refused until {@code
-     * T-8} measures it, so nothing in this milestone reads its location yet.
+     * startOperation} itself is not pinned here, although {@code BoundaryWatch} reads its location
+     * for {@code --before} - a gap: a rename would fail that option, not this test.
      */
     @Test
     void internalOperationTypeHasTheFiveConstantsThisMachineryReliesOn(FixtureServiceHandle handle) {
@@ -146,8 +144,7 @@ class DroolsInternalsCharacterizationIT {
     }
 
     /**
-     * {@code M21} / {@code d-names} / {@code T-1}: the nine field names the frozen-read path
-     * (`docs/tasks/M21/idle-reads.adoc`) relies on, pinned the identical way the test above
+     * The field names the frozen-read path relies on, pinned the identical way the test above
      * already pins {@code endOperation}/{@code opCounter}/{@code isThreadSafe} - asserting each
      * field exists on the runtime type it is actually read from, with the declared type the
      * reader assumes. <b>When this fails, the engine changed and the design needs
@@ -213,7 +210,7 @@ class DroolsInternalsCharacterizationIT {
 
     /**
      * This module never reaches {@code CopyOnWriteArrayList} through a class name - only through
-     * the JDK's own {@code array} field, read structurally by {@code T-4}'s reader. Here, for the
+     * the JDK's own {@code array} field, read structurally by {@code WorkingMemoryReader}. Here, for the
      * one purpose of finding a concrete class store to assert {@code identityMap}'s own shape
      * against, the array is walked the identical way.
      */

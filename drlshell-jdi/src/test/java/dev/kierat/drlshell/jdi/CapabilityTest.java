@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 import dev.kierat.drlshell.spi.Primitive;
 
 /**
- * {@code T-8} / {@code d-capability}: {@code declared ∩ possible}, over every axis - no VM
+ * {@code declared ∩ possible}, over every axis - no VM
  * needed, since {@link Capability} is a pure function of its three inputs.
  */
 class CapabilityTest {
@@ -29,8 +29,7 @@ class CapabilityTest {
     }
 
     /**
-     * {@code US-59}: the six {@code M20}'s own {@code T-10} implemented, after {@code T-9}'s
-     * spike cleared mutating invocation at a park. They were implemented on {@link JdiEngine}
+     * The six writes the machinery implements, after a spike cleared mutating invocation at a park. They were implemented on {@link JdiEngine}
      * and never added to {@code possible}, so {@code supports} denied them in both modes until a
      * connector shipped and something finally asked.
      */
@@ -60,7 +59,7 @@ class CapabilityTest {
         }
     }
 
-    /** {@code M24 T-5}: awaiting a boundary observes, it does not mutate - offered in both modes, like any other read. */
+    /** Awaiting a boundary observes, it does not mutate - offered in both modes, like any other read. */
     @Test
     void awaitIsOfferedInEitherModeLikeAnyOtherRead() {
         Set<Primitive> declared = Set.of(Primitive.AWAIT);

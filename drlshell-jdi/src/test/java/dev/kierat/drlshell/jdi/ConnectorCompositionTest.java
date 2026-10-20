@@ -24,7 +24,7 @@ import org.junit.jupiter.api.io.TempDir;
 import dev.kierat.drlshell.spi.Connector;
 
 /**
- * {@code T-11} / {@code d-nodist}: a connector built on this machinery, loaded exactly the way
+ * A connector built on this machinery, loaded exactly the way
  * {@code ConnectorDiscovery} loads one - a child {@code URLClassLoader} whose parent is the
  * discovering code's own loader, never {@code SessionClassLoader}. Proves the one packaging
  * mistake that fails silently: a connector jar that bundles its own copy of {@code
@@ -89,7 +89,7 @@ class ConnectorCompositionTest {
                 .map(ServiceLoader.Provider::get)
                 .toList();
 
-        // Two providers now, not one: this module's own built-in connector (US-59) is registered
+        // Two providers now, not one: this module's own built-in connector is registered
         // in the parent, and ServiceLoader over a child loader sees the parent's providers too.
         // What this test is about is the external one, so it is selected by name rather than by
         // position - a count assertion here would only ever pin how many connectors happen to

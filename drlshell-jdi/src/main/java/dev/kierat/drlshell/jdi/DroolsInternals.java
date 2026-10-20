@@ -1,12 +1,11 @@
 package dev.kierat.drlshell.jdi;
 
 /**
- * Every Drools-internal name this module names by string rather than by import (`d-strings` of
- * `docs/tasks/M20/jdi-machinery.adoc`). This module never depends on {@code kie-api} or {@code
+ * Every Drools-internal name this module names by string rather than by import. This module never depends on {@code kie-api} or {@code
  * drools-core} - every Drools type it touches lives in another process and is reached as a JDI
  * {@code ReferenceType}/{@code Field}/{@code Method} mirror looked up by name - so the coupling to
- * a Drools upgrade is exactly this one file and the characterization test that pins it ({@code
- * d-pin}, {@code DroolsInternalsCharacterizationIT}).
+ * a Drools upgrade is exactly this one file and the characterization test that pins it,
+ * {@code DroolsInternalsCharacterizationIT}.
  *
  * <p>{@code ImportGuardTest} enforces that nothing else in {@code src/main/java} names {@code
  * org.drools}/{@code org.kie} at all - a class name held as a string here is not an import, and
@@ -26,12 +25,12 @@ public final class DroolsInternals {
     /** False means opCounter is not maintained at all. */
     public static final String IS_THREAD_SAFE_METHOD = "isThreadSafe";
 
-    // T-5/T-6: the working-memory and rule-base-metadata read paths. Every one of these is a
+    // The working-memory and rule-base-metadata read paths. Every one of these is a
     // published kie-api method name - not an internal one, the way endOperation/opCounter are -
-    // but d-strings' own discipline is that every Drools name lives here regardless, so the
+    // but this module's discipline is that every Drools name lives here regardless, so the
     // blast radius of any future rename is this file, not a search across the module.
 
-    /** {@code KieSession.getObjects()} - {@code d-batch}'s own aggregate accessor ({@code X1}). */
+    /** {@code KieSession.getObjects()} - the aggregate accessor a batched read starts from. */
     public static final String GET_OBJECTS_METHOD = "getObjects";
 
     /** {@code Collection.toArray()} - batches every element of a collection into one round trip. */
@@ -100,7 +99,7 @@ public final class DroolsInternals {
 
     public static final String GLOBALS_GET_METHOD = "get";
 
-    // T-6: pendingActivations() has no point-in-time kie-api query at all (this project's own
+    // pendingActivations() has no point-in-time kie-api query at all (this project's own
     // local engine tracks matches with a persistent AgendaEventListener instead, which a
     // stateless remote reader cannot install) - found by reflecting the fixture's own live
     // agenda before writing any of this: session.getAgenda() -> DefaultAgenda ->
@@ -124,7 +123,7 @@ public final class DroolsInternals {
     // A match's own getObjects() shares GET_OBJECTS_METHOD's name with KieSession.getObjects() -
     // genuinely the same text, not a second constant for it.
 
-    // T-10: writes. FactType.newInstance()/set()/getField() are the identical kie-api surface
+    // Writes. FactType.newInstance()/set()/getField() are the identical kie-api surface
     // FactCodec already uses locally; KieSession.insert()/update()/delete()/getFactHandle()/
     // setGlobal()/fireAllRules() are the same published methods every read primitive already
     // reaches through GET_OBJECTS_METHOD/GET_GLOBALS_METHOD.
@@ -140,11 +139,11 @@ public final class DroolsInternals {
     public static final String FIRE_ALL_RULES_METHOD = "fireAllRules";
     public static final String SET_FOCUS_METHOD = "setFocus";
 
-    // M21 (docs/tasks/M21/idle-reads.adoc), d-names/T-1: the frozen-read path - a walk of
+    // The frozen-read path - a walk of
     // drools-core's own object store, entirely by field, so it works against a target with no
     // thread available to run code at all. Confirmed by javap/sources against drools-core and
-    // drools-kiesession 10.2.0 before any code was written, the same discipline T-6/T-10 already
-    // followed for a method name. The chain: session.entryPointsManager (NamedEntryPointsManager)
+    // drools-kiesession 10.2.0 before any code was written, the same discipline every method name
+    // above already followed. The chain: session.entryPointsManager (NamedEntryPointsManager)
     // -> .defaultEntryPoint (NamedEntryPoint, declared InternalWorkingMemoryEntryPoint) ->
     // .objectStore (ClassAwareObjectStore, declared ObjectStore) -> .concreteStores (a
     // CopyOnWriteArrayList, declared List) -> each element's .identityMap (FactHandleMap) ->
@@ -185,11 +184,10 @@ public final class DroolsInternals {
     /** The session's own field holding its {@code RuleSessionConfiguration}. */
     public static final String RULE_SESSION_CONFIG_FIELD = "ruleSessionConfig";
 
-    /** {@code RuleSessionConfiguration}'s own field - {@code d-preflight}'s structural read. */
+    /** {@code RuleSessionConfiguration}'s own field - read structurally by the attach preflight. */
     public static final String THREAD_SAFE_FIELD = "threadSafe";
 
-    // M24 T-5 (docs/tasks/M24/waiting-and-watching.adoc), d-trigger: the operation-boundary
-    // trigger. startOperation and endOperation bracket every one of the five InternalOperationType
+    // The operation-boundary trigger. startOperation and endOperation bracket every one of the five InternalOperationType
     // constants (FIRE, INSERT, UPDATE, DELETE, SET_GLOBAL - no QUERY), on the identical class
     // Park already filters on, so one more breakpoint location plus one nested enum class is the
     // whole of what this needs - no per-type machinery. The five constant names below are never
