@@ -63,9 +63,13 @@ Scenario: A broken redefinition costs nothing
 Scenario: The two builds disagree
   Given a redeclaration that compiled cleanly when tried off to the side
   When the live rule base rejects the very same content
-  Then the facts of every declared type are retracted and listed for re-insertion
+  Then the previous definitions remain in force
+  And every fact that fits the definitions restored is put back under the id it had
+  And any fact that does not is retracted and listed for re-insertion
   And the shell states plainly that this command could not fully honor its usual guarantee
       that a rejected snippet leaves working memory untouched
+  And it reports how many facts it put back, and that every live fact is eligible to
+      match and fire again
 ----
 
 [source,text]
@@ -98,6 +102,13 @@ is retired: `US-49`'s "A type I did not change keeps its facts" replaces it. "Th
 invents a fact value" is unchanged, and is why an added field does not fit. The notes below that
 explain the retired scenario, and the one saying preserving facts "is a different story", are
 kept as the record of why it took one.
+
+NOTE: *Amendment, 2026-10-21 (1.5.0, `US-49`).* "The two builds disagree" is reachable, and
+now keeps what it can. The facts swept before the live build are rebuilt into the definitions its
+compensation restores, judged by `US-49`'s own fit rules, and put back under their ids; only a
+fact that does not fit them is lost and listed. The failed attempt still re-arms every live fact,
+classpath facts included, as a genuine change does (`C-27`), which the shell did not report
+before and now does. See "A deviation that was later retired" below for the trigger.
 
 NOTE: A rule, query or function may be redefined freely with working memory intact. A
 *type* may not: the engine regenerates the class, and facts of the previous generation
@@ -248,6 +259,18 @@ content-overlay redefinition never does. The story's own honesty requirement —
 prove the two builds agree — is met by a probe test rather than by a forced counter-example, and
 the acceptance feature says in its own header why the disagreement scenario is not independently
 transcribed rather than silently dropping it.
+
+*Correction, 2026-10-21 (`US-49`).* The disagreement is reproducible, with today's construct set
+and a single redefinition. A genuine change to a declaration re-evaluates every rule over every
+live fact during promotion (`C-25`, `C-27`), and the probe promotes nothing. So a rule whose
+constraint throws over a live fact the sweep does not retract, a classpath fact, fails the live
+build of a redefinition the probe accepted. Measured: `function int boom(int n)` throwing for a
+positive `n`, a rule `PersonRecord()` with `eval(boom($r.age()) >= 0)`, a `PersonRecord` of age 5
+inserted after that rule, then any genuine change to `Person`. Rule installs before the
+redefinition succeed, because the pre-install flush swallows the same throw. The rejection's
+diagnostic is attributed to the redeclaration, with no line, though it names the rule's own
+`eval`. The restored definitions read back exactly as they were. Since `US-49`, this path keeps
+the facts that fit them.
 
 === Designs considered and rejected
 

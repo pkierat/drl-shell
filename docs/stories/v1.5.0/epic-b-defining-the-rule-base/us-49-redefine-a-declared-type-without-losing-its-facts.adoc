@@ -167,6 +167,17 @@ is still one per type, so a single fact holding one costs its whole type. The sa
 declared-type value in an `Object` field count as the field's type, which the existing "does not
 fit either" scenario now says.
 
+=== Amended 2026-10-21: when the two builds disagree
+
+`US-14`'s "The two builds disagree" was thought unreachable, and is not: a rule whose constraint
+throws over a live classpath fact fails the live promotion of a redefinition the probe accepted
+(`US-14`'s correction note has the trigger). The live build's compensation restores the previous
+definitions. The facts swept for the attempt are therefore judged against those restored
+definitions by the same fit rules and rebuilt into them under their ids, rather than all being
+lost as before; `US-14`'s scenario is amended to say so. The attempt re-arms every live fact as a
+genuine change does, measured with a classpath fact that had already fired, so the report counts
+every live fact here too. Found while building the failure paths, before any of it was built.
+
 === What it has to get right
 
 These come from `docs/next-release-proposal.adoc` and `docs/solution-design.adoc`, and none is
