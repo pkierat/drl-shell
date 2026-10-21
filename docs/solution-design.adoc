@@ -6,8 +6,8 @@
 :sectnumlevels: 3
 :icons: font
 :source-highlighter: rouge
-:revnumber: 1.45
-:revdate: 2026-10-07
+:revnumber: 1.47
+:revdate: 2026-10-21
 
 [abstract]
 --
@@ -27,6 +27,13 @@ running it - see <<constraints>>. Nothing in that section is inference.
 [cols="1,1,4",options="header"]
 |===
 | Version | Date | Change
+
+| 1.47 | 2026-10-21
+| **`C-27`: a genuine change to a declaration re-arms every rule over every live fact,** classpath
+  facts included, though nothing retracts or re-inserts them. Found by the first task of M28's
+  plan (`docs/tasks/M28/us-49.adoc`), which also measured the sequence `US-49` will be built on:
+  the live session survives a replace, and a fact rebuilt from the new type and inserted into it
+  is matched. Pinned by `TypeRedefinitionRebuildContractTest`.
 
 | 1.46 | 2026-10-19
 | **`US-67`, `US-68` and `US-70` ship: a listing on an attached session costs what it returns**
@@ -3328,6 +3335,31 @@ the classloader it opened on the way out, and lets `rebuiltOn` turn the throw in
 answer. It is *not* a second error channel in `<<c5>>`'s sense: there is no promotion here, and
 nothing to compensate. A caller that has already probed the same content against the same
 classloader should never reach it, which is why the log line at that site says so.
+
+[#c27]
+=== C-27 A genuine change to a declaration re-arms every rule over every live fact
+
+Measured by the spike that opens M28 (`docs/tasks/M28/us-49.adoc`, task `T-1`), and pinned by
+`TypeRedefinitionRebuildContractTest`.
+
+After a settled `fireAllRules()`, a `RuleBase.replace` that genuinely changes a `declare` makes
+every rule match every live fact again: a rule over `String` fires a second time for a `String`
+fact that nothing in the redeclaration names, that was never retracted, and that is still the same
+object. A byte-identical redeclaration, a replaced or added rule, and an added type re-arm nothing.
+The cause is not established; the full rebuild a genuine declaration change forces (`<<c8>>`) is
+the likely one.
+
+*Why it matters.* It is `<<c19>>`'s cost without a second session: every redefinition that
+regenerates types has always paid it, silently, for every fact the redefinition did not retract.
+A shell that keeps facts across a redefinition (`US-49`) cannot report the cost as belonging to
+the facts it kept alone, because facts it never touched pay it too.
+
+*Measured alongside, and recorded here because nothing else records it:* the live session itself
+survives the replace; a fact built from the new `FactType` and inserted after the replace is
+matched; a byte-identical redeclaration at a new path keeps the generated class; `getFields()`
+lists inherited fields before the type's own; and `FactType.set` converts rather than refuses -
+an `int` into a `long` field, but also a `long` into an `int` field, narrowed silently, and `null`
+into an `int` field, made `0`.
 
 [#d11]
 === D-11 A single append-only session classloader

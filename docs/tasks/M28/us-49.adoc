@@ -47,10 +47,44 @@ reconstructed from another's facts; it did not measure re-inserting rebuilt fact
 session after a replace, which is what `<<d-inplace>>` proposes. `T-1` measures before anything is
 built on it.
 
+[#t1-results]
+== What `T-1` measured (2026-10-21)
+
+Pinned by `TypeRedefinitionRebuildContractTest`, through `RuleBase` itself; each test was seen
+failing against a deliberately wrong expectation.
+
+* *The in-place sequence holds end to end.* The live session survives a replace (same object); a
+  fact rebuilt from the new `FactType` and inserted after the replace is matched by a rule and
+  fires. `<<d-inplace>>` stands, and the shadow-session design is not needed.
+* *`C-27`, new:* a genuine change to a declaration re-arms every rule over every live fact,
+  including a classpath fact nothing retracted or re-inserted. A byte-identical redeclaration, a
+  replaced or added rule, and an added type re-arm nothing. This is today's behavior, unreported;
+  the in-place design adds nothing to it. It does change what `<<d-report>>` can honestly count:
+  see <<report-question>>.
+* *A byte-identical redeclaration through `RuleBase` keeps the generated class,* unlike the
+  incremental rewrite of the same path that `C-6` measured. Rebuilding its facts is harmless, not
+  required; the plan rebuilds anyway, so no second path exists.
+* *`getFields()` lists inherited fields, before the type's own,* and `set` reaches them, so
+  `<<d-fit>>` can read a subtype's whole field list from its own `FactType`.
+* *`FactType.set` converts and never refuses* - `int` into `long`, but also `long` into `int`,
+  narrowed silently, and `null` into `int`, made `0`. `<<d-convert>>` is revised: widening needs
+  no conversion of its own, and `set` must never be the check that a value fits; `TypeFit`
+  decides before any value is set.
+* *Not measured:* a global holding a declared-type value (out of scope), and the disagreement path
+  of `T-6`, which has never been reproduced and so cannot be measured directly.
+
+[#report-question]
+=== Open: what the refresh report counts
+
+`US-49`'s "The cost of keeping facts is reported" says the *kept* facts are eligible to fire
+again. `C-27` shows every live fact is, kept or never touched. Counting only the kept ones would
+under-report; counting every live fact reports a cost the shell has always paid without saying.
+To be decided with the user before `T-5`, and amended in the story first if it changes (`P-1`).
+
 == The decisions this plan turns on
 
 [#d-inplace]
-=== `d-inplace` Rebuild into the live session, unless `T-1` says otherwise
+=== `d-inplace` Rebuild into the live session (confirmed by `T-1`)
 
 Two designs keep facts across the replace:
 
@@ -99,11 +133,13 @@ through it, so sharing survives and a fact-valued field points at the rebuilt fa
 (`Person.id.owner`) is handled by creating every instance before setting any field.
 
 [#d-convert]
-=== `d-convert` Widening is converted explicitly
+=== `d-convert` Widening needs no conversion; fit is never left to `set`
 
-A value moving from `int` to `long`, or `int` to `Integer`, is converted by the rebuild, not
-handed to `FactType.set` in the hope it widens. `T-1` records what `set` does with each pair, so
-the conversion table rests on a measurement.
+*Revised by `T-1`.* The plan first had the rebuild convert each widening itself. `FactType.set`
+already converts every numeric pair, narrowing included, and turns `null` into a primitive's zero,
+so the rebuild hands it the captured value as it is. The same measurement is why `set` cannot
+catch a misfit: `TypeFit` refuses a narrowing, or a box into its primitive, before any value is
+set.
 
 [#d-report]
 === `d-report` One report, reusing the refresh outcome
@@ -215,7 +251,7 @@ Each row is one commit, with its own failing test first (`P-2`).
 |===
 | ✓ | Check
 
-|   | `T-1`'s measurements are committed, and the design choice they decide is recorded here
+| ✓ | `T-1`'s measurements are committed, and the design choice they decide is recorded here
 |   | Every `US-49` scenario passes, and `US-14`'s amended ones still do
 |   | A kept fact keeps its `$N`; a retracted fact's id is never reused
 |   | A redefinition that keeps nothing reports byte for byte as today

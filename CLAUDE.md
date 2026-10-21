@@ -9,7 +9,7 @@ authority, not this file.
 | --- | --- |
 | [`docs/constitution.adoc`](docs/constitution.adoc) | **How** work is done. 17 binding principles, a compliance checklist, and the amendment procedure. |
 | [`docs/stories/index.adoc`](docs/stories/index.adoc) | **What** the shell does. Stories `US-01`–`US-71` with Gherkin acceptance criteria, plus open technical questions in Appendix C. |
-| [`docs/solution-design.adoc`](docs/solution-design.adoc) | **How** it is built. Components, decisions `D-1`–`D-34`, and — most importantly — the constraints `C-1`–`C-26` that the Drools engine imposes and that were established by running it. |
+| [`docs/solution-design.adoc`](docs/solution-design.adoc) | **How** it is built. Components, decisions `D-1`–`D-34`, and — most importantly — the constraints `C-1`–`C-27` that the Drools engine imposes and that were established by running it. |
 
 The constitution binds human and AI authors equally. Reporting a change as done asserts
 that its compliance checklist (Part II) is satisfied.
@@ -45,7 +45,7 @@ story, and that has bitten more than once.
 
 Two documents besides the stories are authoritative. `docs/constitution.adoc` governs how work
 is done. `docs/solution-design.adoc` governs how the shell is built — its components, its
-decisions `D-1`–`D-34`, the engine constraints `C-1`–`C-26` established by experiment, and a
+decisions `D-1`–`D-34`, the engine constraints `C-1`–`C-27` established by experiment, and a
 summary of the recurring defect shapes seven whole-tree code reviews have found.
 
 Milestones M1–M14 shipped as `1.0.0`; M15 shipped as **`1.1.0`**, and closed everything `1.0.0`
@@ -932,7 +932,7 @@ cost a measurement each to find:
 
 ## Before touching the rule-base layer
 
-Read constraints `C-1`–`C-26` in the design document first. Each was found by experiment,
+Read constraints `C-1`–`C-27` in the design document first. Each was found by experiment,
 usually after a plausible design had already been written down, and each is invisible until
 it bites:
 
@@ -1027,6 +1027,10 @@ it bites:
   than answering with an empty container — the errors are on the documented `Results` channel,
   but the container call is what fails first. Any new build-then-containerize path needs the
   whole sequence in one `try`, not a `Results` check followed by a container.
+- **A genuine change to a `declare` re-arms every rule over every live fact** (`C-27`), classpath
+  facts included, though none is retracted or re-inserted; a byte-identical one, a rule change and
+  an added type do not. Any report of what a redefinition costs the agenda has to count every live
+  fact, not only the ones the shell rebuilt.
 - **A stale fact handle cannot be retracted** (`C-13`). After a `declare` is replaced,
   `delete(handle)` against a fact of that type returns normally and does nothing. Resolved for
   real callers by `US-14`: `Shell.submitDeclaration` now collects, renders and retracts every
