@@ -238,11 +238,14 @@ Each row is one commit, with its own failing test first (`P-2`).
 |===
 
 [#containers]
-== Open: a declared-type value inside a collection
+== Decided: a declared-type value inside a collection does not fit
 
-`TypeFit` judges a field by its declared type, and a `java.util.List` field fits a `List` field.
-If such a list holds declared-type objects, a rebuilt fact would carry the old objects, of a
-class no rule matches any more. Found while writing `T-3`; to be decided before `T-4`.
+`TypeFit` judges a field by its declared type, so a `List` field fits a `List` field even when the
+list holds declared-type objects, which a rebuild would carry over as old objects no rule matches.
+Decided with the user on 2026-10-21: such a type does not fit, and falls back to today's
+retract-and-list; the story was amended first. The capture reports what each type's facts hold,
+a declared-type value in a field (whatever the field's type) or inside a container, and `TypeFit`
+takes those as further dependencies and misfits beside the definitions.
 
 == Traps
 

@@ -50,6 +50,12 @@ Scenario: A value of a type that does not fit does not fit either
   Given a declared type Person with a field whose type is the declared type PersonId
   When I redeclare PersonId so that it does not fit
   Then Person's facts do not fit either, and are retracted and listed with PersonId's
+  And the same holds when a Person fact holds a PersonId in a field typed Object
+
+Scenario: A declared-type value inside a collection does not fit
+  Given a declared type Team whose facts hold Person values inside a list, a map or an array
+  When I redeclare any declared type with an actual change
+  Then Team's facts do not fit, and are retracted and listed, whether or not Person fits
 
 Scenario: Facts of a classpath type are untouched
   Given facts of a type from the session classpath, not declared in the session
@@ -140,6 +146,16 @@ Java calls `int` to `float`, and `long` to `float` or `double`, widening convers
 rounds a large value, which "no value lost" rules out. Unboxing (`Integer` to `int`) was never on
 the list, and is now named as not fitting, since a `null` would become a zero. Found writing
 `TypeFit`'s table, before any of it was committed.
+
+=== Amended 2026-10-21: a declared-type value inside a collection
+
+A rebuild replaces a declared-type value it can reach through a field, and does not reach one
+inside a collection, a map or an array: such a value would be carried over as an object of the old
+class, which no rule matches. Rather than rebuild JDK containers, a type any of whose facts holds
+one does not fit, and falls back to today's retract-and-list. Decided with the user; the verdict
+is still one per type, so a single fact holding one costs its whole type. The same reading makes a
+declared-type value in an `Object` field count as the field's type, which the existing "does not
+fit either" scenario now says.
 
 === What it has to get right
 
