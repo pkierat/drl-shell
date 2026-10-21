@@ -45,7 +45,7 @@ class KeepFactsAcrossRedefinitionTest {
                 end
                 """).orElseThrow();
 
-        assertThat(outcome).isInstanceOfSatisfying(Outcome.TypeRedefined.class,
+        assertThat(typeRedefined(outcome)).satisfies(
                 redefined -> assertThat(redefined.retracted()).isEmpty());
         assertThat(rows()).extracting(Outcome.FactRow::handleId).containsExactly(1, 2);
         assertThat(rows()).first().satisfies(ann -> assertThat(ann.fields())
@@ -95,7 +95,7 @@ class KeepFactsAcrossRedefinitionTest {
                 end
                 """).orElseThrow();
 
-        assertThat(outcome).isInstanceOfSatisfying(Outcome.TypeRedefined.class,
+        assertThat(typeRedefined(outcome)).satisfies(
                 redefined -> assertThat(redefined.retracted()).extracting(Outcome.FactRow::typeName)
                         .containsExactly("Person"));
         assertThat(rows()).singleElement().satisfies(order -> {
@@ -116,7 +116,7 @@ class KeepFactsAcrossRedefinitionTest {
 
         Outcome outcome = shell.execute("declare PersonId\n    value : int\nend").orElseThrow();
 
-        assertThat(outcome).isInstanceOfSatisfying(Outcome.TypeRedefined.class,
+        assertThat(typeRedefined(outcome)).satisfies(
                 redefined -> assertThat(redefined.retracted()).extracting(Outcome.FactRow::typeName)
                         .containsExactly("Person"));
         assertThat(rows()).extracting(Outcome.FactRow::typeName).containsExactly("Order");
@@ -160,7 +160,7 @@ class KeepFactsAcrossRedefinitionTest {
 
         Outcome outcome = shell.execute("declare Person\n    age : long\n    name : String\nend").orElseThrow();
 
-        assertThat(outcome).isInstanceOfSatisfying(Outcome.TypeRedefined.class,
+        assertThat(typeRedefined(outcome)).satisfies(
                 redefined -> assertThat(redefined.retracted()).extracting(Outcome.FactRow::typeName)
                         .containsExactly("Team"));
         assertThat(rows()).extracting(Outcome.FactRow::typeName).containsExactly("Person");
@@ -178,6 +178,132 @@ class KeepFactsAcrossRedefinitionTest {
         assertThat(shell.ruleBase().session().getObject(handle)).isSameAs(text);
     }
 
+    @Test
+    @DisplayName("a genuine change reports the facts it kept, and every live fact as re-armed")
+    void aGenuineChangeReportsEveryLiveFact() {
+        declarePerson();
+        shell.execute("/insert Person(name = \"Ann\", age = 30)");
+        shell.execute("/insert Person(name = \"Bob\", age = 12)");
+        shell.ruleBase().session().insert("classpath");
+
+        Outcome outcome = shell.execute("declare Person\n    age : long\n    name : String\nend").orElseThrow();
+
+        assertThat(outcome).isInstanceOfSatisfying(Outcome.WorkingMemoryRefreshed.class, refreshed -> {
+            assertThat(refreshed.reason()).isEqualTo(Outcome.WorkingMemoryRefreshed.Reason.REDEFINITION);
+            assertThat(refreshed.refiredEligibleCount()).as("both kept, and the classpath fact").isEqualTo(3);
+            assertThat(refreshed.inner()).isInstanceOfSatisfying(Outcome.TypeRedefined.class,
+                    redefined -> assertThat(redefined.kept()).isEqualTo(2));
+        });
+    }
+
+    @Test
+    @DisplayName("a genuine change that keeps nothing still reports the classpath facts it re-armed")
+    void aGenuineChangeThatKeepsNothingReportsTheClasspathFacts() {
+        declarePerson();
+        shell.execute("/insert Person(name = \"Ann\", age = 30)");
+        shell.ruleBase().session().insert("classpath");
+
+        Outcome outcome = shell.execute(
+                "declare Person\n    name : String\n    age : int\n    email : String\nend").orElseThrow();
+
+        assertThat(outcome).isInstanceOfSatisfying(Outcome.WorkingMemoryRefreshed.class, refreshed -> {
+            assertThat(refreshed.refiredEligibleCount()).isEqualTo(1);
+            assertThat(refreshed.inner()).isInstanceOfSatisfying(Outcome.TypeRedefined.class, redefined -> {
+                assertThat(redefined.kept()).isZero();
+                assertThat(redefined.retracted()).hasSize(1);
+            });
+        });
+    }
+
+    @Test
+    @DisplayName("a redefinition that leaves no fact live reports exactly as before")
+    void aRedefinitionLeavingNothingLiveIsUnwrapped() {
+        declarePerson();
+        shell.execute("/insert Person(name = \"Ann\", age = 30)");
+
+        Outcome outcome = shell.execute(
+                "declare Person\n    name : String\n    age : int\n    email : String\nend").orElseThrow();
+
+        assertThat(outcome).isInstanceOfSatisfying(Outcome.TypeRedefined.class,
+                redefined -> assertThat(redefined.kept()).isZero());
+    }
+
+    @Test
+    @DisplayName("an identical redeclaration re-arms only the facts it kept, and the agenda agrees")
+    void anIdenticalRedeclarationCountsOnlyWhatItKept() {
+        declarePerson();
+        shell.execute("""
+                rule "any"
+                when
+                    $o : Object()
+                then
+                end
+                """);
+        shell.execute("/insert Person(name = \"Ann\", age = 30)");
+        shell.ruleBase().session().insert("classpath");
+        shell.execute("/fire");
+
+        Outcome outcome = shell.execute("""
+                declare Person
+                    name : String
+                    age  : int
+                end
+                """).orElseThrow();
+
+        assertThat(outcome).isInstanceOfSatisfying(Outcome.WorkingMemoryRefreshed.class,
+                refreshed -> assertThat(refreshed.refiredEligibleCount()).isEqualTo(1));
+        assertThat(shell.execute("/fire").orElseThrow()).isInstanceOfSatisfying(Outcome.RulesFired.class,
+                fired -> assertThat(fired.total()).as("Ann, re-inserted; the classpath fact is not re-armed")
+                        .isEqualTo(1));
+    }
+
+    @Test
+    @DisplayName("an identical redeclaration with only a classpath fact live reports no refresh, and fires nothing")
+    void anIdenticalRedeclarationWithNothingKeptIsUnwrapped() {
+        declarePerson();
+        shell.execute("""
+                rule "any"
+                when
+                    $o : String()
+                then
+                end
+                """);
+        shell.ruleBase().session().insert("classpath");
+        shell.execute("/fire");
+
+        Outcome outcome = shell.execute("""
+                declare Person
+                    name : String
+                    age  : int
+                end
+                """).orElseThrow();
+
+        assertThat(outcome).isInstanceOf(Outcome.TypeRedefined.class);
+        assertThat(shell.execute("/fire").orElseThrow()).isInstanceOfSatisfying(Outcome.RulesFired.class,
+                fired -> assertThat(fired.total()).isZero());
+    }
+
+    @Test
+    @DisplayName("a genuine change's count agrees with what then fires")
+    void theReportedCountAgreesWithTheAgenda() {
+        declarePerson();
+        shell.execute("""
+                rule "any"
+                when
+                    $o : Object()
+                then
+                end
+                """);
+        shell.execute("/insert Person(name = \"Ann\", age = 30)");
+        shell.ruleBase().session().insert("classpath");
+        shell.execute("/fire");
+
+        shell.execute("declare Person\n    age : long\n    name : String\nend");
+
+        assertThat(shell.execute("/fire").orElseThrow()).isInstanceOfSatisfying(Outcome.RulesFired.class,
+                fired -> assertThat(fired.total()).isEqualTo(2));
+    }
+
     private void declarePerson() {
         shell.execute("""
                 declare Person
@@ -185,6 +311,13 @@ class KeepFactsAcrossRedefinitionTest {
                     age  : int
                 end
                 """);
+    }
+
+    // A redefinition that leaves facts live is wrapped in the refresh report.
+    private static Outcome.TypeRedefined typeRedefined(Outcome outcome) {
+        Outcome inner = outcome instanceof Outcome.WorkingMemoryRefreshed refreshed ? refreshed.inner() : outcome;
+        assertThat(inner).isInstanceOf(Outcome.TypeRedefined.class);
+        return (Outcome.TypeRedefined) inner;
     }
 
     private List<Outcome.FactRow> rows() {

@@ -250,10 +250,11 @@ class ShellTest {
                     end
                     """).orElseThrow();
 
-            assertThat(outcome).isInstanceOfSatisfying(Outcome.TypeRedefined.class,
-                    redefined -> assertThat(redefined.retracted())
-                            .extracting(Outcome.FactRow::typeName)
-                            .containsExactly("Person"));
+            assertThat(outcome).isInstanceOfSatisfying(Outcome.WorkingMemoryRefreshed.class,
+                    refreshed -> assertThat(refreshed.inner()).isInstanceOfSatisfying(Outcome.TypeRedefined.class,
+                            redefined -> assertThat(redefined.retracted())
+                                    .extracting(Outcome.FactRow::typeName)
+                                    .containsExactly("Person")));
             assertThat(shell.ruleBase().session().getFactCount()).isEqualTo(1);
             assertThat(shell.execute("/facts").orElseThrow()).isInstanceOfSatisfying(
                     Outcome.FactsListed.class, listed -> assertThat(listed.rows())

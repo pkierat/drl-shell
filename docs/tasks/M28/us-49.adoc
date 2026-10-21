@@ -222,7 +222,14 @@ Each row is one commit, with its own failing test first (`P-2`).
   `WorkingMemoryRefreshed`, wording generalized, JSON renderer, `ScriptRunner` unchanged.
 | The rendered text and JSON for a kept, a mixed and a fully retracted redefinition, and one
   that leaves only classpath facts live.
-| A redefinition that leaves no fact live renders byte for byte as today.
+| A redefinition that leaves no fact live renders byte for byte as today. *Done 2026-10-21:*
+  `TypeRedefined.kept`, rendered as `. Kept N fact(s).` on the first line when non-zero;
+  `WorkingMemoryRefreshed.Reason` (`NEW_AGENDA_GROUP`, `REDEFINITION`) choosing the wording.
+  The count is every live fact for a genuine change and only the kept facts for a redeclaration
+  identical to the one in force, which re-arms nothing else (`US-49`, amended first). Two
+  `Shell`-level tests compare the count with what `/fire` then fires, so the rule is measured
+  rather than assumed. A redefinition that leaves facts live now reports `kind`
+  `WorkingMemoryRefreshed` in JSON, not `TypeRedefined`, as the agenda-group path always has.
 
 | T-6
 | *The failure paths*: a compile failure still touches nothing (`US-49`'s last scenario); the
@@ -294,7 +301,7 @@ takes those as further dependencies and misfits beside the definitions.
 | ✓ | `T-1`'s measurements are committed, and the design choice they decide is recorded here
 |   | Every `US-49` scenario passes, and `US-14`'s amended ones still do
 |   | A kept fact keeps its `$N`; a retracted fact's id is never reused
-|   | A redefinition that leaves no fact live reports byte for byte as today
+| ✓ | A redefinition that leaves no fact live reports byte for byte as today
 |   | `P-6` holds wherever it held before, and the residual path is described as it now is
 |   | The `Shell.submitRule` generation question is answered by a test
 |   | The record carries what shipped, and `docs/tasks/M28/` is deletable

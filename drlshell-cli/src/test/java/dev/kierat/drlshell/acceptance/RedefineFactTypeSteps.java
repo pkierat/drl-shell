@@ -52,7 +52,11 @@ public class RedefineFactTypeSteps {
 
     @Then("only the {string} fact is retracted and listed")
     public void onlyTheFactIsRetractedAndListed(String typeName) {
-        assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.TypeRedefined.class,
+        // The fact kept live wraps the redefinition in the refresh report.
+        Outcome outcome = fixture.lastOutcome() instanceof Outcome.WorkingMemoryRefreshed refreshed
+                ? refreshed.inner()
+                : fixture.lastOutcome();
+        assertThat(outcome).isInstanceOfSatisfying(Outcome.TypeRedefined.class,
                 redefined -> assertThat(redefined.retracted())
                         .extracting(Outcome.FactRow::typeName)
                         .containsExactly(typeName));

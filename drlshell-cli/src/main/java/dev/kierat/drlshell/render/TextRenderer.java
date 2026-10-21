@@ -293,7 +293,11 @@ public final class TextRenderer {
 
     private static String workingMemoryRefreshed(Outcome.WorkingMemoryRefreshed workingMemoryRefreshed, Options options) {
         Optional<String> innerText = render(workingMemoryRefreshed.inner(), options);
-        String note = "Working memory refreshed for the new agenda group - "
+        String cause = switch (workingMemoryRefreshed.reason()) {
+            case NEW_AGENDA_GROUP -> "the new agenda group";
+            case REDEFINITION -> "the redefinition";
+        };
+        String note = "Working memory refreshed for " + cause + " - "
                 + workingMemoryRefreshed.refiredEligibleCount() + " live fact(s) carried over and eligible to "
                 + "match and fire again.";
         return innerText.map(text -> text + "\n" + note).orElse(note);
@@ -1231,7 +1235,8 @@ public final class TextRenderer {
      */
     private static String typeRedefined(Outcome.TypeRedefined redefined) {
         String first = "Replaced type " + redefined.name() + "  [snippet " + redefined.snippetId()
-                + ", was snippet " + redefined.previousSnippetId() + "]";
+                + ", was snippet " + redefined.previousSnippetId() + "]"
+                + (redefined.kept() > 0 ? ". Kept " + redefined.kept() + " fact(s)." : "");
         return redefined.retracted().isEmpty()
                 ? first
                 : first + "\n" + retractedFactsBlock(redefined.retracted());

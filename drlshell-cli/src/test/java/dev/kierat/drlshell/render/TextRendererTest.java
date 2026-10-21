@@ -169,6 +169,52 @@ class TextRendererTest {
     }
 
     @Nested
+    @DisplayName("a redefinition that keeps facts")
+    class KeptFactsRendering {
+
+        @Test
+        @DisplayName("names how many facts it kept on its first line")
+        void namesTheKeptCount() {
+            Outcome.TypeRedefined redefined = new Outcome.TypeRedefined(7, 2, "Person", List.of(), List.of(), 3);
+
+            assertThat(TextRenderer.render(redefined, PLAIN).orElseThrow())
+                    .isEqualTo("Replaced type Person  [snippet 7, was snippet 2]. Kept 3 fact(s).");
+        }
+
+        @Test
+        @DisplayName("lists what it retracted under the kept count, and the refresh under both")
+        void listsRetractedFactsAndTheRefresh() {
+            Outcome.TypeRedefined redefined = new Outcome.TypeRedefined(8, 7, "Person", List.of(),
+                    List.of(new Outcome.FactRow(1, "Person", List.of(
+                            new Outcome.FieldValue("name", "\"Ann\""),
+                            new Outcome.FieldValue("age", "31")))), 1);
+            Outcome refreshed = new Outcome.WorkingMemoryRefreshed(redefined, 1,
+                    Outcome.WorkingMemoryRefreshed.Reason.REDEFINITION);
+
+            assertThat(TextRenderer.render(refreshed, PLAIN).orElseThrow()).isEqualTo(
+                    """
+                    Replaced type Person  [snippet 8, was snippet 7]. Kept 1 fact(s).
+                    Retracted 1 fact(s) - a type change invalidates them:
+                      Person(name="Ann", age=31)
+                    Copy the values above to re-insert them.
+                    Working memory refreshed for the redefinition - 1 live fact(s) carried over and \
+                    eligible to match and fire again.""");
+        }
+
+        @Test
+        @DisplayName("the agenda-group refresh keeps its own wording")
+        void theAgendaGroupRefreshKeepsItsWording() {
+            Outcome refreshed = new Outcome.WorkingMemoryRefreshed(
+                    new Outcome.Defined(3, SnippetKind.RULE, "grouped", List.of()), 2,
+                    Outcome.WorkingMemoryRefreshed.Reason.NEW_AGENDA_GROUP);
+
+            assertThat(TextRenderer.render(refreshed, PLAIN).orElseThrow()).endsWith(
+                    "Working memory refreshed for the new agenda group - 2 live fact(s) carried over and "
+                            + "eligible to match and fire again.");
+        }
+    }
+
+    @Nested
     @DisplayName("TypeRedefined")
     class TypeRedefinedRendering {
 
@@ -177,7 +223,7 @@ class TextRendererTest {
                 + "same first line Replaced used to, and nothing more")
         void namesBothSnippetsWithNoFactsRetracted() {
             Outcome.TypeRedefined redefined = new Outcome.TypeRedefined(7, 2, "Person",
-                    List.of(new Outcome.FieldSpec("name", "String")), List.of());
+                    List.of(new Outcome.FieldSpec("name", "String")), List.of(), 0);
 
             assertThat(TextRenderer.render(redefined, PLAIN).orElseThrow())
                     .isEqualTo("Replaced type Person  [snippet 7, was snippet 2]");
@@ -194,7 +240,7 @@ class TextRendererTest {
                                     new Outcome.FieldValue("age", "31"))),
                             new Outcome.FactRow(2, "Person", List.of(
                                     new Outcome.FieldValue("name", "\"Bob\""),
-                                    new Outcome.FieldValue("age", "12")))));
+                                    new Outcome.FieldValue("age", "12")))), 0);
 
             assertThat(TextRenderer.render(redefined, PLAIN).orElseThrow()).isEqualTo(
                     """
@@ -214,7 +260,7 @@ class TextRendererTest {
                             new Outcome.FactRow(1, "Person", List.of(
                                     new Outcome.FieldValue("name", "\"Ann\""))),
                             new Outcome.FactRow(2, "Order", List.of(
-                                    new Outcome.FieldValue("total", "9.99")))));
+                                    new Outcome.FieldValue("total", "9.99")))), 0);
 
             assertThat(TextRenderer.render(redefined, PLAIN).orElseThrow()).isEqualTo(
                     """
@@ -686,7 +732,7 @@ class TextRendererTest {
         @DisplayName("suppresses TypeRedefined")
         void suppressesTypeRedefined() {
             Outcome.TypeRedefined redefined = new Outcome.TypeRedefined(7, 2, "Person",
-                    List.of(new Outcome.FieldSpec("name", "String")), List.of());
+                    List.of(new Outcome.FieldSpec("name", "String")), List.of(), 0);
 
             assertThat(TextRenderer.render(redefined, quiet)).isEmpty();
         }

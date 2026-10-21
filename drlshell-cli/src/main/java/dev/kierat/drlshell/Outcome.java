@@ -64,7 +64,11 @@ public sealed interface Outcome {
     }
 
     /**
-     * {@code inner} is the rule's own ordinary {@link Defined}/{@link Replaced} - submitting it
+     * For {@link Reason#REDEFINITION}, {@code inner} is a {@link TypeRedefined}, and {@code
+     * refiredEligibleCount} is how many live facts the redefinition left eligible to match and fire
+     * again: every live fact for a genuine change (C-27), only the kept ones for an identical one.
+     * For {@link Reason#NEW_AGENDA_GROUP}, {@code inner} is the rule's own ordinary {@link
+     * Defined}/{@link Replaced} - submitting it
      * introduced or changed a resource carrying {@code agenda-group}/{@code ruleflow-group},
      * which {@code RuleBase} cannot do without replacing the live session. {@code
      * refiredEligibleCount} is how many live facts were carried across that replacement, by the
@@ -74,21 +78,28 @@ public sealed interface Outcome {
      * isFailure()} defers to {@code inner} - this wrapper states an additional fact about a
      * success, it does not change whether the submission succeeded.
      */
-    record WorkingMemoryRefreshed(Outcome inner, int refiredEligibleCount) implements Outcome {
+    record WorkingMemoryRefreshed(Outcome inner, int refiredEligibleCount, Reason reason) implements Outcome {
         @Override public boolean isFailure() {
             return inner.isFailure();
+        }
+
+        /** Why the facts became eligible to fire again, which the report names. */
+        public enum Reason {
+            NEW_AGENDA_GROUP,
+            REDEFINITION
         }
     }
 
     /**
-     * A declared type was redefined: every live fact of that type was retracted <em>before</em>
-     * the replace was attempted (a stale handle's retraction is a silent no-op, so it must
-     * happen first) and is listed in {@code retracted}, in the assignment notation, so it can
-     * be pasted back in. {@code retracted} is {@code List.of()} when no facts of the type
-     * existed to retract - the common case.
+     * A declared type was redefined. Every live fact of every declared type was retracted
+     * <em>before</em> the replace was attempted (a stale handle's retraction is a silent no-op, so
+     * it must happen first); {@code kept} of them fitted their new definitions and were rebuilt
+     * under the ids they had, and the rest are listed in {@code retracted}, in the assignment
+     * notation, so they can be pasted back in. Wrapped in {@link WorkingMemoryRefreshed} whenever
+     * the redefinition left any fact eligible to fire again.
      */
     record TypeRedefined(int snippetId, int previousSnippetId, String name,
-            List<FieldSpec> fields, List<FactRow> retracted) implements Outcome {
+            List<FieldSpec> fields, List<FactRow> retracted, int kept) implements Outcome {
         public TypeRedefined {
             fields = List.copyOf(fields);
             retracted = List.copyOf(retracted);

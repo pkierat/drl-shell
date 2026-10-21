@@ -40,6 +40,21 @@ class JsonRendererTest {
         }
 
         @Test
+        @DisplayName("a redefinition that keeps facts is the generic refresh envelope, its message both lines")
+        void aRedefinitionThatKeepsFactsIsTheRefreshEnvelope() {
+            Outcome refreshed = new Outcome.WorkingMemoryRefreshed(
+                    new Outcome.TypeRedefined(7, 2, "Person", List.of(), List.of(), 2), 3,
+                    Outcome.WorkingMemoryRefreshed.Reason.REDEFINITION);
+
+            String json = JsonRenderer.render(refreshed);
+
+            assertThat(json).contains("\"ok\":true")
+                    .contains("\"kind\":\"WorkingMemoryRefreshed\"")
+                    .contains("Replaced type Person  [snippet 7, was snippet 2]. Kept 2 fact(s).")
+                    .contains("Working memory refreshed for the redefinition - 3 live fact(s)");
+        }
+
+        @Test
         @DisplayName("a failing outcome: ok=false")
         void failingOutcomeEnvelopeIsFalse() {
             Outcome.SaveFailed failed = new Outcome.SaveFailed("out.drl", "disk full");

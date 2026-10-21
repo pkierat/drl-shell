@@ -505,7 +505,7 @@ public final class Shell implements AutoCloseable {
             case Outcome.RulesFired(var ignored1, var ignored2, boolean limitReached, var ignored3) ->
                     factsChangedSincePriorFire = limitReached;
             case Outcome.FireFailed ignored -> factsChangedSincePriorFire = true;
-            case Outcome.WorkingMemoryRefreshed(var inner, int refiredEligibleCount) -> {
+            case Outcome.WorkingMemoryRefreshed(var inner, int refiredEligibleCount, var ignored) -> {
                 if (refiredEligibleCount > 0) {
                     factsChangedSincePriorFire = true;
                 } else {
@@ -1482,10 +1482,14 @@ public final class Shell implements AutoCloseable {
 
         return switch (result) {
             case RuleBase.BuildResult.Success ignored -> {
-                List<Outcome.FactRow> retracted = sweep.map(this::keepWhatFits).orElse(List.of());
+                KeptFacts kept = sweep.map(this::keepWhatFits).orElse(KeptFacts.NONE);
                 SnippetStore.InstallResult install =
                         snippetStore.installDeclaration(definedName.get(), verbatimSource, path);
-                yield declareOutcome(install, definedName.get(), fieldsOf(definedName.get()), previousActive.orElse(null), retracted);
+                Outcome outcome = declareOutcome(install, definedName.get(), fieldsOf(definedName.get()),
+                        previousActive.orElse(null), kept.retracted(), kept.count());
+                yield previousActive
+                        .map(previous -> refreshedByRedefinition(outcome, previous, verbatimSource, kept.count()))
+                        .orElse(outcome);
             }
             case RuleBase.BuildResult.Rejected(var failures) -> {
                 List<Outcome.FactRow> retracted = sweep.map(this::releaseEveryCapturedId).orElse(List.of());
@@ -1535,13 +1539,13 @@ public final class Shell implements AutoCloseable {
      * TypeFit}, judged once per type from the definitions before and after, and from what the
      * facts were seen holding), inserts it into the live session and points its id at the new
      * handle; releases every other captured id. Answers the rows of every fact not kept, in the
-     * order they were swept.
+     * order they were swept, and how many were kept.
      *
      * <p>No generation is bumped: the working memory is the same one, and a {@code $N} minted
      * before this still addresses the same session. Bumping would make every id a rule's own
      * consequence had already orphaned read as belonging to a session that no longer exists.
      */
-    private List<Outcome.FactRow> keepWhatFits(DeclaredFactSweep sweep) {
+    private KeptFacts keepWhatFits(DeclaredFactSweep sweep) {
         List<TypeFit.Definition> after = sweep.declaredNames().stream()
                 .flatMap(name -> factCodec.definitionOf(name).stream())
                 .toList();
@@ -1567,7 +1571,29 @@ public final class Shell implements AutoCloseable {
             }
         }
         factHandleRegistry.remapAfterEngineReplacement(remaps);
-        return sweep.rows().stream().filter(row -> !kept.contains(row.handleId())).toList();
+        return new KeptFacts(sweep.rows().stream().filter(row -> !kept.contains(row.handleId())).toList(),
+                kept.size());
+    }
+
+    /**
+     * {@code outcome} wrapped in the refresh report whenever the redefinition left any fact
+     * eligible to fire again. A genuine change to a declaration re-arms every rule over every live
+     * fact (C-27), kept, untouched or of a classpath type; one identical to the declaration in force
+     * re-arms nothing itself, and only the facts it kept count, since each was re-inserted. The
+     * declaration preamble is the same for every declare, so identical text is identical content.
+     */
+    private Outcome refreshedByRedefinition(Outcome outcome, Snippet previous, String verbatimSource, int kept) {
+        int eligible = previous.verbatimSource().equals(verbatimSource)
+                ? kept
+                : (int) ruleBase.session().getFactCount();
+        return eligible == 0
+                ? outcome
+                : new Outcome.WorkingMemoryRefreshed(outcome, eligible, Outcome.WorkingMemoryRefreshed.Reason.REDEFINITION);
+    }
+
+    /** What {@link #keepWhatFits} did: the rows of every fact it did not keep, and how many it did. */
+    private record KeptFacts(List<Outcome.FactRow> retracted, int count) {
+        static final KeptFacts NONE = new KeptFacts(List.of(), 0);
     }
 
     /**
@@ -1632,10 +1658,10 @@ public final class Shell implements AutoCloseable {
      */
     private Outcome declareOutcome(SnippetStore.InstallResult install, String definedName,
             List<Outcome.FieldSpec> fields, @Nullable Snippet previousActive,
-            List<Outcome.FactRow> retracted) {
+            List<Outcome.FactRow> retracted, int kept) {
         return Optional.ofNullable(previousActive)
                 .map(prev -> (Outcome) new Outcome.TypeRedefined(install.installed().id().value(),
-                        prev.id().value(), definedName, fields, retracted))
+                        prev.id().value(), definedName, fields, retracted, kept))
                 .orElseGet(() -> new Outcome.Defined(
                         install.installed().id().value(), SnippetKind.DECLARE, definedName, fields));
     }
@@ -1675,7 +1701,8 @@ public final class Shell implements AutoCloseable {
                 // remapped is always empty, so this never fires for the common case.
                 if (!remapped.isEmpty()) {
                     factHandleRegistry.remapAfterEngineReplacement(remapped);
-                    yield new Outcome.WorkingMemoryRefreshed(outcome, remapped.size());
+                    yield new Outcome.WorkingMemoryRefreshed(outcome, remapped.size(),
+                            Outcome.WorkingMemoryRefreshed.Reason.NEW_AGENDA_GROUP);
                 }
                 yield outcome;
             }
@@ -2028,7 +2055,8 @@ public final class Shell implements AutoCloseable {
                 // identical regardless of which submission triggered the swap.
                 yield refiredEligibleCount == 0
                         ? outcome
-                        : new Outcome.WorkingMemoryRefreshed(outcome, refiredEligibleCount);
+                        : new Outcome.WorkingMemoryRefreshed(outcome, refiredEligibleCount,
+                                Outcome.WorkingMemoryRefreshed.Reason.NEW_AGENDA_GROUP);
             }
         };
     }
@@ -2109,7 +2137,8 @@ public final class Shell implements AutoCloseable {
                 // submission triggered the swap.
                 yield refiredEligibleCount == 0
                         ? outcome
-                        : new Outcome.WorkingMemoryRefreshed(outcome, refiredEligibleCount);
+                        : new Outcome.WorkingMemoryRefreshed(outcome, refiredEligibleCount,
+                                Outcome.WorkingMemoryRefreshed.Reason.NEW_AGENDA_GROUP);
             }
         };
     }
