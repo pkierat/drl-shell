@@ -55,10 +55,11 @@ Scenario: Facts of a classpath type are untouched
   When I redeclare any declared type
   Then those facts are still in working memory, the same objects they were
 
-Scenario: The cost of keeping facts is reported
-  When a redefinition keeps any fact
-  Then the shell says the kept facts are eligible to match and fire again,
-      as it does when working memory is refreshed for a new agenda group
+Scenario: The cost of a redefinition is reported
+  When a redefinition changes a declaration and leaves any fact in working memory
+  Then the shell says every live fact is eligible to match and fire again, and how many:
+      the facts it kept, and the facts of a classpath type it never touched
+  And it says so as it does when working memory is refreshed for a new agenda group
 
 Scenario: A rejected redefinition touches nothing
   When the redefinition does not compile
@@ -90,7 +91,7 @@ Working memory refreshed for the redefinition - 1 live fact(s) carried over and 
 ----
 
 The transcript's wording is illustrative; the scenarios bind. In it, one `Order` fact is live
-alongside the two `Person` facts: the first redefinition only reorders and widens, so all three
+alongside the two `Person` facts, and no fact of a classpath type is: the first redefinition only reorders and widens, so all three
 are kept; the second adds a field, so `Person`'s two are retracted and `Order`'s one is kept.
 
 NOTE: *Why "fits" is judged from the definitions, not from the values.* A narrowing such as `long`
@@ -119,6 +120,18 @@ migrates a fact into a shape that needs a value it lacks.
   rejected refusing the redefinition while facts exist, because it turns one step into two.
 * *Not considered further:* carrying the facts that fit and retracting the ones that do not
   within one type, and defaulting added fields.
+
+=== Amended 2026-10-21: what the report counts
+
+`T-1` measured (`C-27`) that a genuine change to a declaration re-arms every rule over every live
+fact, including a classpath fact the redefinition never retracted or re-inserted. The report
+scenario first counted only the kept facts, which would have under-reported; it now counts every
+live fact, a cost the shell has always paid without saying. Decided with the user before any of
+the report was built.
+
+`T-1` also confirmed that the facts can be rebuilt into the live session after the replace, so the
+shadow session the first note below proposes is not needed; `docs/tasks/M28/us-49.adoc` records
+the measurement.
 
 === What it has to get right
 

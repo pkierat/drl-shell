@@ -74,12 +74,12 @@ failing against a deliberately wrong expectation.
   of `T-6`, which has never been reproduced and so cannot be measured directly.
 
 [#report-question]
-=== Open: what the refresh report counts
+=== Decided: the refresh report counts every live fact
 
-`US-49`'s "The cost of keeping facts is reported" says the *kept* facts are eligible to fire
-again. `C-27` shows every live fact is, kept or never touched. Counting only the kept ones would
-under-report; counting every live fact reports a cost the shell has always paid without saying.
-To be decided with the user before `T-5`, and amended in the story first if it changes (`P-1`).
+`US-49`'s report scenario said the *kept* facts are eligible to fire again. `C-27` shows every
+live fact is, kept or never touched. Decided with the user on 2026-10-21: the report counts every
+live fact. The story was amended first (`P-1`), and the scenario is now "The cost of a
+redefinition is reported".
 
 == The decisions this plan turns on
 
@@ -98,7 +98,8 @@ Two designs keep facts across the replace:
   second `KieContainer`, the session supplier (`D-22`) to swap, and re-inserts *every* fact,
   classpath types included, which re-arms them all (`C-19`).
 
-The in-place design is smaller and re-arms only the rebuilt facts. What the shadow design buys is
+The in-place design is smaller. It was first thought to re-arm only the rebuilt facts; `T-1`
+found that a genuine change re-arms every live fact either way (`C-27`). What the shadow design buys is
 `P-6` on the one residual path where the probe and the live build disagree (`US-14`, "The two
 builds disagree"), which has never been reproduced. *`T-1` decides*, by measuring the in-place
 sequence end to end; if any step of it does not hold, the plan switches to the shadow design and
@@ -144,9 +145,11 @@ set.
 [#d-report]
 === `d-report` One report, reusing the refresh outcome
 
-`Outcome.TypeRedefined` gains the count of facts kept. When any fact was kept, it is wrapped in
-`Outcome.WorkingMemoryRefreshed`, the outcome the agenda-group path already reports `C-19`'s cost
-through, with the wording generalized from "for the new agenda group" to the reason it carries.
+`Outcome.TypeRedefined` gains the count of facts kept. When a redefinition changes a declaration
+and any fact is live afterwards, it is wrapped in `Outcome.WorkingMemoryRefreshed` carrying the
+count of *every* live fact (`C-27`, <<report-question>>), the outcome the agenda-group path
+already reports `C-19`'s cost through, with the wording generalized from "for the new agenda
+group" to the reason it carries.
 No second refresh report is invented. The JSON renderer follows.
 
 == Tasks
@@ -191,8 +194,9 @@ Each row is one commit, with its own failing test first (`P-2`).
 | T-5
 | *The report* (`<<d-report>>`): kept count on `TypeRedefined`, wrapped in
   `WorkingMemoryRefreshed`, wording generalized, JSON renderer, `ScriptRunner` unchanged.
-| The rendered text and JSON for a kept, a mixed and a fully retracted redefinition.
-| A redefinition that kept nothing renders byte for byte as today.
+| The rendered text and JSON for a kept, a mixed and a fully retracted redefinition, and one
+  that leaves only classpath facts live.
+| A redefinition that leaves no fact live renders byte for byte as today.
 
 | T-6
 | *The failure paths*: a compile failure still touches nothing (`US-49`'s last scenario); the
@@ -254,7 +258,7 @@ Each row is one commit, with its own failing test first (`P-2`).
 | ✓ | `T-1`'s measurements are committed, and the design choice they decide is recorded here
 |   | Every `US-49` scenario passes, and `US-14`'s amended ones still do
 |   | A kept fact keeps its `$N`; a retracted fact's id is never reused
-|   | A redefinition that keeps nothing reports byte for byte as today
+|   | A redefinition that leaves no fact live reports byte for byte as today
 |   | `P-6` holds wherever it held before, and the residual path is described as it now is
 |   | The `Shell.submitRule` generation question is answered by a test
 |   | The record carries what shipped, and `docs/tasks/M28/` is deletable
