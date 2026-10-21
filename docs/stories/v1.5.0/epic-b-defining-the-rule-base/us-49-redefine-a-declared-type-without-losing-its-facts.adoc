@@ -67,6 +67,9 @@ Scenario: The cost of a redefinition is reported
   Then the shell says every live fact is eligible to match and fire again, and how many:
       the facts it kept, and the facts of a classpath type it never touched
   And it says so as it does when working memory is refreshed for a new agenda group
+  And a redeclaration identical to the one in force counts only the facts it kept,
+      which are re-inserted, since it re-arms no other fact
+  And a redefinition that leaves no fact in working memory reports no refresh
 
 Scenario: A rejected redefinition touches nothing
   When the redefinition does not compile
@@ -139,6 +142,13 @@ the report was built.
 `T-1` also confirmed that the facts can be rebuilt into the live session after the replace, so the
 shadow session the first note below proposes is not needed; `docs/tasks/M28/us-49.adoc` records
 the measurement.
+
+=== Amended 2026-10-21: what an identical redeclaration reports
+
+`C-27` measured that a redeclaration identical to the one in force re-arms nothing by itself. The
+facts it keeps are still retracted and re-inserted, which makes each eligible to fire again, so
+the report counts those and nothing else. Found while writing the report, before any of it was
+built.
 
 === Amended 2026-10-21: "a wider primitive" means one that loses nothing
 
