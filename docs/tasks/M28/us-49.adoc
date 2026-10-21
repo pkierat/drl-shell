@@ -71,7 +71,9 @@ failing against a deliberately wrong expectation.
   no conversion of its own, and `set` must never be the check that a value fits; `TypeFit`
   decides before any value is set.
 * *Not measured:* a global holding a declared-type value (out of scope), and the disagreement path
-  of `T-6`, which has never been reproduced and so cannot be measured directly.
+  of `T-6`, which had never been reproduced. *`T-6` reproduced it* (see that row): a rule whose
+  constraint throws over a live classpath fact fails the live promotion, which the probe never
+  runs.
 
 [#report-question]
 === Decided: the refresh report counts every live fact
@@ -101,7 +103,7 @@ Two designs keep facts across the replace:
 The in-place design is smaller. It was first thought to re-arm only the rebuilt facts; `T-1`
 found that a genuine change re-arms every live fact either way (`C-27`). What the shadow design buys is
 `P-6` on the one residual path where the probe and the live build disagree (`US-14`, "The two
-builds disagree"), which has never been reproduced. *`T-1` decides*, by measuring the in-place
+builds disagree"), which had never been reproduced when this was written (`T-6` reproduced it). *`T-1` decides*, by measuring the in-place
 sequence end to end; if any step of it does not hold, the plan switches to the shadow design and
 this section records why.
 
@@ -154,7 +156,8 @@ and any fact is live afterwards, it is wrapped in `Outcome.WorkingMemoryRefreshe
 count of *every* live fact (`C-27`, <<report-question>>), the outcome the agenda-group path
 already reports `C-19`'s cost through, with the wording generalized from "for the new agenda
 group" to the reason it carries.
-No second refresh report is invented. The JSON renderer follows.
+No second refresh report is invented. The JSON renderer follows. A redefinition the live build
+rejects after its probe accepted it reports the same way, with its own reason (`T-6`).
 
 == Tasks
 
@@ -238,6 +241,25 @@ Each row is one commit, with its own failing test first (`P-2`).
 | The rejected-redefinition scenario re-run against the new path; the disagreement path through
   the existing probe-agreement suite.
 | `P-6` holds wherever it held before, and the record says what changed on the residual path.
+  *Done 2026-10-21:* the disagreement is reachable. Promotion re-evaluates every rule over every
+  live fact when a declaration genuinely changes (`C-25`, `C-27`), and the probe never promotes,
+  so a rule whose constraint throws over a live classpath fact (which the sweep leaves in place)
+  fails the live build of a redefinition the probe accepted. Pinned at `RuleBase` level by
+  `RuleBaseTest`'s `probeAndLiveDisagreeWhenPromotionThrows`, seen failing against a wrong
+  expectation. The compensation restores the previous definitions, which read back unchanged, so
+  `Shell.putBackAfterDisagreement` judges the swept facts against them with `keepWhatFits` and
+  puts back whatever fits, under its id; `releaseEveryCapturedId` is gone. `US-14` and `US-49`
+  were amended first. Measured with a classpath fact that had already fired: the failed attempt
+  re-arms every live fact, as it always did, unreported until now, so the outcome is
+  `TypeRedefinitionFailed` (now carrying `kept`) wrapped in `WorkingMemoryRefreshed` with a new
+  reason, `REJECTED_REDEFINITION`, counting every live fact. It is a plain `Rejected` only when
+  working memory is empty and nothing was lost. `ScriptRunner` now reads a wrapped failure's own
+  diagnostics rather than reducing it to a generic one. Two `Shell`-level tests for the
+  disagreement and the renderer and `ScriptRunner` tests were seen failing. `US-49`'s "A rejected
+  redefinition touches nothing" is a guard that already held (the probe returns before the
+  sweep), now across two declared types and a classpath fact. *Not changed, and worth knowing:*
+  the rejection's diagnostic is attributed to the redeclaration, with no line, though its message
+  names the rule's own `eval`.
 
 | T-7
 | *The generation bump in `Shell.submitRule`*: a test of an id retracted before an agenda-group
@@ -302,7 +324,7 @@ takes those as further dependencies and misfits beside the definitions.
 |   | Every `US-49` scenario passes, and `US-14`'s amended ones still do
 |   | A kept fact keeps its `$N`; a retracted fact's id is never reused
 | ✓ | A redefinition that leaves no fact live reports byte for byte as today
-|   | `P-6` holds wherever it held before, and the residual path is described as it now is
+| ✓ | `P-6` holds wherever it held before, and the residual path is described as it now is
 |   | The `Shell.submitRule` generation question is answered by a test
 |   | The record carries what shipped, and `docs/tasks/M28/` is deletable
 |===

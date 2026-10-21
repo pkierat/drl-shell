@@ -296,6 +296,7 @@ public final class TextRenderer {
         String cause = switch (workingMemoryRefreshed.reason()) {
             case NEW_AGENDA_GROUP -> "the new agenda group";
             case REDEFINITION -> "the redefinition";
+            case REJECTED_REDEFINITION -> "the rejected redefinition";
         };
         String note = "Working memory refreshed for " + cause + " - "
                 + workingMemoryRefreshed.refiredEligibleCount() + " live fact(s) carried over and eligible to "
@@ -1265,12 +1266,13 @@ public final class TextRenderer {
     }
 
     /**
-     * A type redefinition that failed to compile, but whose facts - of every declared type -
-     * were already retracted before the failure could be known. Deliberately does not reuse
+     * A type redefinition the live build rejected after its trial build accepted it, with facts
+     * of every declared type already retracted for the attempt. Deliberately does not reuse
      * {@link #rejected}'s own closing line - "Rule base and working memory unchanged" would be
      * false here - stating instead that the previous definition remains in force (true;
-     * {@code RuleBase.replace}'s own compensation restores it) and listing what could not be
-     * restored, via the same {@link #retractedFactsBlock} the success path uses.
+     * {@code RuleBase.replace}'s own compensation restores it), how many facts were put back
+     * under it, and what could not be, via the same {@link #retractedFactsBlock} the success
+     * path uses. The re-arming is said by the refresh wrapped around it.
      */
     private static String typeRedefinitionFailed(Outcome.TypeRedefinitionFailed failed, Options options) {
         StringBuilder text = new StringBuilder();
@@ -1278,10 +1280,15 @@ public final class TextRenderer {
             text.append(diagnosticBlock(diagnostic, options)).append('\n');
         }
         text.append("Snippet rejected. The previous definition of ").append(failed.name())
-                .append(" remains in force.\n");
-        text.append(retractedFactsBlock(failed.retracted())).append('\n');
-        text.append("These facts could not be restored - a type change invalidates them "
-                + "regardless of whether the redefinition itself succeeds.");
+                .append(" remains in force.");
+        if (failed.kept() > 0) {
+            text.append('\n').append("Put back ").append(failed.kept())
+                    .append(" fact(s) under the restored definitions.");
+        }
+        if (!failed.retracted().isEmpty()) {
+            text.append('\n').append(retractedFactsBlock(failed.retracted())).append('\n');
+            text.append("These facts could not be restored under the definitions now in force.");
+        }
         return text.toString();
     }
 

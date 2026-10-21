@@ -112,7 +112,7 @@ public final class ScriptRunner {
 
     /**
      * The diagnostics a failed unit's outcome carries. A rejection and a failed type
-     * redefinition already carry a real, located list. Every other failure a non-command line can
+     * redefinition already carry a real, located list, and a refresh carries its own failure's. Every other failure a non-command line can
      * produce is translated into one synthetic, unlocated diagnostic carrying that outcome's own
      * message, rather than silently dropped.
      *
@@ -126,6 +126,7 @@ public final class ScriptRunner {
         return switch (outcome) {
             case Outcome.Rejected rejected -> rejected.diagnostics();
             case Outcome.TypeRedefinitionFailed typeFailed -> typeFailed.diagnostics();
+            case Outcome.WorkingMemoryRefreshed refreshed -> diagnosticsOf(refreshed.inner());
             case Outcome.NotADefinition(var input) -> List.of(new Outcome.Diagnostic(
                     null, "'" + input + "' is not a DRL definition.", 0, null, ""));
             case Outcome.InternalError(var input, var cause) -> List.of(new Outcome.Diagnostic(

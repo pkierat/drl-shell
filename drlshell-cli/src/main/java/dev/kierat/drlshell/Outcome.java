@@ -67,6 +67,8 @@ public sealed interface Outcome {
      * For {@link Reason#REDEFINITION}, {@code inner} is a {@link TypeRedefined}, and {@code
      * refiredEligibleCount} is how many live facts the redefinition left eligible to match and fire
      * again: every live fact for a genuine change (C-27), only the kept ones for an identical one.
+     * For {@link Reason#REJECTED_REDEFINITION}, {@code inner} is a {@link TypeRedefinitionFailed},
+     * and the count is every live fact, which the failed attempt and its restoration re-armed.
      * For {@link Reason#NEW_AGENDA_GROUP}, {@code inner} is the rule's own ordinary {@link
      * Defined}/{@link Replaced} - submitting it
      * introduced or changed a resource carrying {@code agenda-group}/{@code ruleflow-group},
@@ -75,8 +77,8 @@ public sealed interface Outcome {
      * same object reference - every one of them is now eligible to match and fire again,
      * including against a rule that had already consumed it once (a session cannot be handed an
      * agenda, so this is not avoidable while the attribute is supported at all). {@code
-     * isFailure()} defers to {@code inner} - this wrapper states an additional fact about a
-     * success, it does not change whether the submission succeeded.
+     * isFailure()} defers to {@code inner} - this wrapper states an additional fact about the
+     * outcome, it does not change whether the submission succeeded.
      */
     record WorkingMemoryRefreshed(Outcome inner, int refiredEligibleCount, Reason reason) implements Outcome {
         @Override public boolean isFailure() {
@@ -86,7 +88,8 @@ public sealed interface Outcome {
         /** Why the facts became eligible to fire again, which the report names. */
         public enum Reason {
             NEW_AGENDA_GROUP,
-            REDEFINITION
+            REDEFINITION,
+            REJECTED_REDEFINITION
         }
     }
 
@@ -107,17 +110,19 @@ public sealed interface Outcome {
     }
 
     /**
-     * A declared type's redefinition failed to compile, but facts of that type had already
-     * been retracted before the attempt could be known to fail - a declared, narrow deviation
-     * from the usual "a rejected submission leaves the session untouched" rule. {@code
-     * diagnostics} is exactly what a plain {@link Rejected} would have carried; {@code
-     * retracted} is never empty when this case is constructed - a failed redefinition with no
-     * facts present stays a plain {@link Rejected}, since nothing was lost. The previous
-     * definition of {@code name} remains in force: {@code RuleBase.replace}'s own existing
-     * compensation restores it, unaffected by this deviation.
+     * A declared type's redefinition was rejected by the live build after its trial build had
+     * accepted it, so every declared fact had already been retracted for the attempt - a
+     * declared, narrow deviation from the usual "a rejected submission leaves the session
+     * untouched" rule. The previous definition of {@code name} remains in force: {@code
+     * RuleBase.replace}'s own compensation restores it. {@code kept} of the retracted facts fitted
+     * the restored definitions and were put back under the ids they had; the rest are listed in
+     * {@code retracted}. {@code diagnostics} is exactly what a plain {@link Rejected} would have
+     * carried. Wrapped in {@link WorkingMemoryRefreshed} whenever any fact is live, since the
+     * attempt re-armed every one; a plain {@link Rejected} instead when working memory is empty
+     * and nothing was lost.
      */
     record TypeRedefinitionFailed(List<Diagnostic> diagnostics, String name,
-            List<FactRow> retracted) implements Outcome {
+            List<FactRow> retracted, int kept) implements Outcome {
         public TypeRedefinitionFailed {
             diagnostics = List.copyOf(diagnostics);
             retracted = List.copyOf(retracted);

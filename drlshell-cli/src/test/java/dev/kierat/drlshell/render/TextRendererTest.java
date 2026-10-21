@@ -285,7 +285,7 @@ class TextRendererTest {
                     "Person",
                     List.of(new Outcome.FactRow(1, "Person", List.of(
                             new Outcome.FieldValue("name", "\"Ann\""),
-                            new Outcome.FieldValue("age", "31")))));
+                            new Outcome.FieldValue("age", "31")))), 0);
 
             String rendered = TextRenderer.render(failed, PLAIN).orElseThrow();
 
@@ -304,11 +304,45 @@ class TextRendererTest {
         }
 
         @Test
+        @DisplayName("names how many facts it put back, and lists nothing when it put back every one")
+        void namesWhatItPutBack() {
+            Outcome.TypeRedefinitionFailed failed = new Outcome.TypeRedefinitionFailed(
+                    List.of(new Outcome.Diagnostic(null, "boom", 1, null, "")), "Person", List.of(), 2);
+            Outcome refreshed = new Outcome.WorkingMemoryRefreshed(failed, 3,
+                    Outcome.WorkingMemoryRefreshed.Reason.REJECTED_REDEFINITION);
+
+            String rendered = TextRenderer.render(refreshed, PLAIN).orElseThrow();
+
+            assertThat(rendered)
+                    .contains("Snippet rejected. The previous definition of Person remains in force.\n"
+                            + "Put back 2 fact(s) under the restored definitions.\n"
+                            + "Working memory refreshed for the rejected redefinition - 3 live fact(s) carried "
+                            + "over and eligible to match and fire again.")
+                    .doesNotContain("could not be restored")
+                    .doesNotContain("Copy the values");
+        }
+
+        @Test
+        @DisplayName("names what it put back above what it could not")
+        void namesWhatItPutBackAboveWhatItCouldNot() {
+            Outcome.TypeRedefinitionFailed failed = new Outcome.TypeRedefinitionFailed(
+                    List.of(new Outcome.Diagnostic(null, "boom", 1, null, "")), "Person",
+                    List.of(new Outcome.FactRow(3, "Order", List.of(new Outcome.FieldValue("total", "9.99")))), 1);
+
+            assertThat(TextRenderer.render(failed, PLAIN).orElseThrow())
+                    .contains("""
+                            Snippet rejected. The previous definition of Person remains in force.
+                            Put back 1 fact(s) under the restored definitions.
+                            Retracted 1 fact(s)""")
+                    .contains("could not be restored");
+        }
+
+        @Test
         @DisplayName("never suppressed by --quiet, the same discipline every error already follows")
         void neverSuppressedByQuiet() {
             Outcome.TypeRedefinitionFailed failed = new Outcome.TypeRedefinitionFailed(
                     List.of(new Outcome.Diagnostic(null, "broken", 1, null, "")),
-                    "Person", List.of(new Outcome.FactRow(1, "Person", List.of())));
+                    "Person", List.of(new Outcome.FactRow(1, "Person", List.of())), 0);
 
             TextRenderer.Options quiet = new TextRenderer.Options(false, true, TextRenderer.DEFAULT_TABLE_WIDTH);
 

@@ -1467,9 +1467,9 @@ public final class Shell implements AutoCloseable {
         // A stale fact handle's retraction is a silent no-op, so every live fact of this type
         // must be collected, rendered and retracted *before* the replace is attempted, never
         // after - regardless of whether the attempt goes on to succeed. Reached now only once
-        // the probe above has already proven the redefinition compiles, so this can leave the
-        // session inconsistent only on the narrow residual path where the candidate and the
-        // live build disagree.
+        // the probe above has already proven the redefinition compiles. The live build can
+        // still reject it, since only it promotes and promotion runs the rules' own constraints;
+        // then the swept facts are put back into the definitions its compensation restores.
         //
         // A genuine redefinition regenerates every currently declared type's class, not only
         // the one named - RuleBase.replace rebuilds the whole rule base from scratch on every
@@ -1492,14 +1492,33 @@ public final class Shell implements AutoCloseable {
                         .orElse(outcome);
             }
             case RuleBase.BuildResult.Rejected(var failures) -> {
-                List<Outcome.FactRow> retracted = sweep.map(this::releaseEveryCapturedId).orElse(List.of());
                 Outcome.Rejected rejectedOutcome = rejected(failures, path, preamble.lineCount(), verbatimSource);
-                yield retracted.isEmpty()
-                        ? rejectedOutcome
-                        : new Outcome.TypeRedefinitionFailed(
-                                rejectedOutcome.diagnostics(), definedName.get(), retracted);
+                yield sweep.map(swept -> putBackAfterDisagreement(swept, rejectedOutcome, definedName.get()))
+                        .orElse(rejectedOutcome);
             }
         };
+    }
+
+    /**
+     * After a live build rejected what the probe accepted: the build's compensation has restored
+     * the previous definitions, so the swept facts are judged against those and put back, by the
+     * same rule a successful replace keeps them by. The attempt still re-armed every live fact,
+     * as a genuine change to a declaration does, and the restoration is a second one, so working
+     * memory is not what it was even when every fact came back: the outcome says so, and is a
+     * plain rejection only when working memory is empty and nothing was lost.
+     */
+    private Outcome putBackAfterDisagreement(DeclaredFactSweep sweep, Outcome.Rejected rejected, String name) {
+        KeptFacts kept = keepWhatFits(sweep);
+        int live = (int) ruleBase.session().getFactCount();
+        if (live == 0 && kept.retracted().isEmpty()) {
+            return rejected;
+        }
+        Outcome failed = new Outcome.TypeRedefinitionFailed(rejected.diagnostics(), name, kept.retracted(),
+                kept.count());
+        return live == 0
+                ? failed
+                : new Outcome.WorkingMemoryRefreshed(failed, live,
+                        Outcome.WorkingMemoryRefreshed.Reason.REJECTED_REDEFINITION);
     }
 
     /**
@@ -1535,9 +1554,10 @@ public final class Shell implements AutoCloseable {
     }
 
     /**
-     * After a successful replace: rebuilds every captured fact whose type still fits ({@link
-     * TypeFit}, judged once per type from the definitions before and after, and from what the
-     * facts were seen holding), inserts it into the live session and points its id at the new
+     * After a replace, or after a failed one whose compensation restored the previous
+     * definitions: rebuilds every captured fact whose type fits the definitions now in force
+     * ({@link TypeFit}, judged once per type from the definitions before and after, and from what
+     * the facts were seen holding), inserts it into the live session and points its id at the new
      * handle; releases every other captured id. Answers the rows of every fact not kept, in the
      * order they were swept, and how many were kept.
      *
@@ -1594,15 +1614,6 @@ public final class Shell implements AutoCloseable {
     /** What {@link #keepWhatFits} did: the rows of every fact it did not keep, and how many it did. */
     private record KeptFacts(List<Outcome.FactRow> retracted, int count) {
         static final KeptFacts NONE = new KeptFacts(List.of(), 0);
-    }
-
-    /**
-     * After a replace that failed in the live build though its probe passed: nothing is rebuilt,
-     * so every captured id is released and every swept fact is listed, as before facts were kept.
-     */
-    private List<Outcome.FactRow> releaseEveryCapturedId(DeclaredFactSweep sweep) {
-        sweep.capture().facts().forEach(fact -> factHandleRegistry.release("$" + fact.id()));
-        return sweep.rows();
     }
 
     /** What {@link #sweepDeclaredFacts} read before a replace: the types, the listing, the capture. */

@@ -4,11 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+
+import dev.kierat.drlshell.engine.SnippetId;
 
 /**
  * {@code ScriptRunner} is the replay primitive /open builds ahead of script mode reusing it .
@@ -55,6 +58,21 @@ class ScriptRunnerTest {
         assertThat(result.failed()).isEqualTo(1);
         assertThat(shell.ruleBase().factType("Person").orElse(null)).isNotNull();
         assertThat(shell.ruleBase().factType("Order").orElse(null)).isNotNull();
+    }
+
+    @Test
+    @DisplayName("a failed redefinition reported with a refresh keeps its own located diagnostic")
+    void aRefreshedFailureKeepsItsDiagnostic() {
+        Outcome.Diagnostic diagnostic = new Outcome.Diagnostic(new SnippetId(5), "boom", 2, null, "");
+        Outcome refreshed = new Outcome.WorkingMemoryRefreshed(
+                new Outcome.TypeRedefinitionFailed(List.of(diagnostic), "Person", List.of(), 1), 2,
+                Outcome.WorkingMemoryRefreshed.Reason.REJECTED_REDEFINITION);
+
+        ScriptRunner.Result result = ScriptRunner.run(List.of("declare Person end"),
+                line -> Optional.of(refreshed), () -> false);
+
+        assertThat(result.failed()).isEqualTo(1);
+        assertThat(result.failures().get(0).diagnostics()).containsExactly(diagnostic);
     }
 
     @Test

@@ -1121,6 +1121,42 @@ class RuleBaseTest {
                 end
                 """;
 
+        /**
+         * Where the two builds do disagree: only the live build promotes, promotion re-evaluates
+         * every rule over every live fact when a declaration genuinely changes, and a constraint
+         * that throws over a fact the redefinition never touches fails it. The compensation
+         * restores the previous definition, which reads back unchanged.
+         */
+        @Test
+        @DisplayName("probe and live disagree: a constraint that throws during the live promotion")
+        void probeAndLiveDisagreeWhenPromotionThrows() {
+            ruleBase = new RuleBase();
+            ruleBase.add("src/main/resources/shell/p1.drl", DECLARE_PERSON);
+            ruleBase.add("src/main/resources/shell/p2.drl", """
+                    package shell;
+                    function int boom(String s) { throw new IllegalStateException("boom"); }
+                    rule "throws"
+                    when
+                        $s : String()
+                        eval(boom($s) >= 0)
+                    then
+                    end
+                    """);
+            ruleBase.session().insert("classpath");
+
+            RuleBase.BuildResult probe = ruleBase.probeReplacement(
+                    List.of("src/main/resources/shell/p1.drl"),
+                    "src/main/resources/shell/p3.drl", DECLARE_PERSON_WITH_EMAIL);
+            RuleBase.BuildResult live = ruleBase.replace(
+                    "src/main/resources/shell/p1.drl", "src/main/resources/shell/p3.drl", DECLARE_PERSON_WITH_EMAIL);
+
+            assertThat(probe).isInstanceOf(RuleBase.BuildResult.Success.class);
+            assertThat(live).isInstanceOf(RuleBase.BuildResult.Rejected.class);
+            assertThat(ruleBase.factType("Person").orElseThrow().getFields())
+                    .as("the previous definition, restored")
+                    .extracting("name").containsExactly("name", "age");
+        }
+
         @Test
         @DisplayName("probe and live agree: an ordinary successful redefinition")
         void probeAndLiveAgreeOnASuccessfulRedefinition() {

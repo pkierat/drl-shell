@@ -304,6 +304,102 @@ class KeepFactsAcrossRedefinitionTest {
                 fired -> assertThat(fired.total()).isEqualTo(2));
     }
 
+    @Test
+    @DisplayName("a redefinition that does not compile touches no fact of any type, nor any id")
+    void aRejectedRedefinitionTouchesNothing() {
+        declarePerson();
+        shell.execute("declare Order\n    total : double\nend");
+        shell.execute("""
+                rule "any"
+                when
+                    $o : Object()
+                then
+                end
+                """);
+        shell.execute("/insert Person(name = \"Ann\", age = 30)");
+        shell.execute("/insert Order(total = 9.99)");
+        shell.execute("/insert new dev.kierat.drlshell.fixtures.PersonRecord(\"Rec\", 5)");
+        List<Outcome.FactRow> before = rows();
+
+        Outcome outcome = shell.execute("""
+                declare Person
+                    name : String
+                    age  : NoSuchType
+                end
+                """).orElseThrow();
+
+        assertThat(outcome).isExactlyInstanceOf(Outcome.Rejected.class);
+        assertThat(rows()).isEqualTo(before);
+        assertThat(shell.execute("/fire").orElseThrow()).isInstanceOfSatisfying(Outcome.RulesFired.class,
+                fired -> assertThat(fired.total()).as("every fact still matched, once").isEqualTo(3));
+    }
+
+    @Test
+    @DisplayName("when the live build rejects what the trial build accepted, every fact is put back under its id")
+    void aDisagreementPutsTheFactsBackUnderTheRestoredDefinitions() {
+        liveBuildThatRejectsAGenuineChange();
+        List<Outcome.FactRow> before = rows();
+
+        Outcome outcome = shell.execute("declare Person\n    name : String\n    age : long\nend").orElseThrow();
+
+        assertThat(outcome.isFailure()).isTrue();
+        assertThat(outcome).isInstanceOfSatisfying(Outcome.WorkingMemoryRefreshed.class, refreshed -> {
+            assertThat(refreshed.reason()).isEqualTo(Outcome.WorkingMemoryRefreshed.Reason.REJECTED_REDEFINITION);
+            assertThat(refreshed.refiredEligibleCount()).as("every live fact").isEqualTo(4);
+            assertThat(refreshed.inner()).isInstanceOfSatisfying(Outcome.TypeRedefinitionFailed.class, failed -> {
+                assertThat(failed.retracted()).isEmpty();
+                assertThat(failed.kept()).isEqualTo(2);
+            });
+        });
+        assertThat(shell.execute("/types").orElseThrow()).isInstanceOfSatisfying(Outcome.TypesListed.class,
+                listed -> assertThat(listed.types()).filteredOn(type -> type.name().equals("Person"))
+                        .singleElement().satisfies(type -> assertThat(type.fields())
+                                .as("the previous definition, restored").contains(new Outcome.FieldSpec("age", "int"))));
+        assertThat(rows()).as("the same ids, the same values").isEqualTo(before);
+    }
+
+    @Test
+    @DisplayName("after a disagreement the facts put back are matched, and the count agrees with what fires")
+    void aDisagreementsFactsAreMatchedAndReArmed() {
+        liveBuildThatRejectsAGenuineChange();
+        shell.execute("declare Person\n    name : String\n    age : long\nend");
+        shell.execute("/delete $4");
+
+        assertThat(shell.execute("/fire").orElseThrow()).isInstanceOfSatisfying(Outcome.RulesFired.class,
+                fired -> assertThat(fired.byRule()).containsExactlyInAnyOrder(
+                        new Outcome.RuleFiring("seesPerson", 1),
+                        new Outcome.RuleFiring("seesOrder", 1),
+                        new Outcome.RuleFiring("throws", 1)));
+        assertThat(shell.execute("/delete $1").orElseThrow()).isInstanceOf(Outcome.Retracted.class);
+    }
+
+    /*
+     * The trial build promotes nothing, and the live one re-evaluates every rule over every live
+     * fact when a declaration genuinely changes: a rule whose constraint throws over a classpath
+     * fact, which the sweep leaves in place, fails only the live build. Ann ($1), an Order ($2)
+     * and a record of age 0 ($3) have all fired; the record of age 5 ($4) is the one that throws.
+     */
+    private void liveBuildThatRejectsAGenuineChange() {
+        declarePerson();
+        shell.execute("declare Order\n    total : double\nend");
+        shell.execute("function int boom(int n) { if (n > 0) { throw new IllegalStateException(\"boom\"); } return n; }");
+        shell.execute("""
+                rule "throws"
+                when
+                    $r : dev.kierat.drlshell.fixtures.PersonRecord()
+                    eval(boom($r.age()) >= 0)
+                then
+                end
+                """);
+        shell.execute("rule \"seesPerson\"\nwhen\n    Person()\nthen\nend");
+        shell.execute("rule \"seesOrder\"\nwhen\n    Order()\nthen\nend");
+        shell.execute("/insert Person(name = \"Ann\", age = 30)");
+        shell.execute("/insert Order(total = 9.99)");
+        shell.execute("/insert new dev.kierat.drlshell.fixtures.PersonRecord(\"Zero\", 0)");
+        assertThat(shell.execute("/fire").orElseThrow()).isInstanceOf(Outcome.RulesFired.class);
+        shell.execute("/insert new dev.kierat.drlshell.fixtures.PersonRecord(\"Rec\", 5)");
+    }
+
     private void declarePerson() {
         shell.execute("""
                 declare Person
