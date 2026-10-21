@@ -26,8 +26,9 @@ Scenario: A redefinition that fits keeps its facts
 Scenario: What fits
   When I redeclare a type
   Then its facts fit when every field they had still exists, matched by name in any order
-  And each field's new type is the same type, a wider primitive (int to long), the box of
-      its own primitive (int to Integer), or a supertype of the old one (String to Object)
+  And each field's new type is the same type, a primitive that holds every value of the old
+      one exactly (int to long, not int to float), the box of its own primitive (int to Integer,
+      not Integer to int), or a supertype of the old one (String to Object)
   And the type gains no field
   And a change of annotation, field order or supertype is judged by those rules alone,
       inherited fields included
@@ -132,6 +133,13 @@ the report was built.
 `T-1` also confirmed that the facts can be rebuilt into the live session after the replace, so the
 shadow session the first note below proposes is not needed; `docs/tasks/M28/us-49.adoc` records
 the measurement.
+
+=== Amended 2026-10-21: "a wider primitive" means one that loses nothing
+
+Java calls `int` to `float`, and `long` to `float` or `double`, widening conversions, but each
+rounds a large value, which "no value lost" rules out. Unboxing (`Integer` to `int`) was never on
+the list, and is now named as not fitting, since a `null` would become a zero. Found writing
+`TypeFit`'s table, before any of it was committed.
 
 === What it has to get right
 

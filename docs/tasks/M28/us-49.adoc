@@ -176,7 +176,11 @@ Each row is one commit, with its own failing test first (`P-2`).
 | *`TypeFit`* (`<<d-fit>>`), a pure function with no engine in it.
 | A table of field-list pairs: reorder, each widening, gained, lost, narrowed, inherited, a
   declared-type field whose type does or does not fit, and a cycle.
-| Every row of `US-49`'s "What fits" scenario has a test.
+| Every row of `US-49`'s "What fits" scenario has a test. *Done 2026-10-21:* `TypeFit` in the
+  `memory` package, 45 cases in `TypeFitTest`, all seen failing against a stub first. Fit takes
+  `Definition`s (name, generated class, fields) for both sides, recognising a declared field by
+  its class within one side and matching across by name. Rounding widenings do not fit; the story
+  was amended to say so.
 
 | T-3
 | *Capture without release* (`<<d-ids>>`, `<<d-graph>>`): read every declared fact's values and
