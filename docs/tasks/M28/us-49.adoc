@@ -1,0 +1,225 @@
+= M28: keeping facts across a type redefinition
+:icons: font
+:source-highlighter: rouge
+
+Epic B. Today a genuine `declare` redefinition retracts every fact of every declared type and lists
+them for pasting back, because the engine regenerates every declared class (`C-14`) and a fact of
+an old class stops matching silently (`C-3`). This milestone keeps the facts that fit the new
+definition, under the same `$N` ids, and keeps every fact of a type the author did not change.
+
+*What this milestone builds:* `US-49`, and `US-14` as amended by it. *What it does not build:* any
+change for a redefinition that does not fit (it costs that type's facts exactly as today), any
+migration that would need a value the author did not write, and anything on an attached session,
+where `declare` is refused before it reaches this code (`needsLocalContent()`).
+
+[#p1]
+== The stories govern this, and they were written first (`P-1`)
+
+* *`US-49`*, written 2026-10-20 with three decisions taken with the user before any code: fit is
+  "no value invented or lost"; fit is judged *per type*, so a type the author did not change keeps
+  its facts always; and a type that does not fit falls back to today's retract-and-list, never to
+  a refusal.
+* *`US-14`, amended the same day:* "Redefine a fact type" now covers only a redefinition that does
+  not fit, and "A genuine redefinition costs every declared type's facts, not only the one named"
+  is retired. Its acceptance scenario still passes, because nothing has changed yet; rewriting it
+  is part of `T-8`.
+
+== What was read before writing this, and what was not measured
+
+Read, not measured:
+
+* `Shell.submitDeclaration` probes the candidate off to the side (`RuleBase.probeReplacement`),
+  then retracts every declared type's facts *before* `RuleBase.replace` (`C-13`: a stale handle's
+  `delete` is a silent no-op), then replaces *in the same live session*. Nothing is re-inserted.
+  Retraction goes through `retractByIds`, which releases each `$N` from the registry.
+* `FactHandleRegistry.remapAfterEngineReplacement` re-points an id's entry from an old handle to a
+  new one, keyed by the old handle's *identity*. An id released before the swap is not remapped.
+  `RuleBase.installCarryingAgendaGroup` is the working precedent: re-insert, pair old and new
+  handles by list position, remap.
+* `FactCodec.fieldsOf` reads a declared fact's fields through its `FactType`; `FactType.newInstance`
+  and `FactType.set` build one.
+* `LocalEngine` calls `bumpGeneration()` before every non-empty remap; `Shell.submitRule` remaps
+  after an agenda-group swap *without* bumping. Whether that is observable is not known; see
+  `T-7`.
+
+*Nothing about the new behavior has been measured.* `C-19` measured a *second* session
+reconstructed from another's facts; it did not measure re-inserting rebuilt facts into the same
+session after a replace, which is what `<<d-inplace>>` proposes. `T-1` measures before anything is
+built on it.
+
+== The decisions this plan turns on
+
+[#d-inplace]
+=== `d-inplace` Rebuild into the live session, unless `T-1` says otherwise
+
+Two designs keep facts across the replace:
+
+* *In place (proposed):* read every declared fact's values while its type still exists, retract
+  the facts without releasing their ids, replace as today, then build the facts whose type fits
+  from the new `FactType`s, insert them into the same session, and remap each id to its new
+  handle. A classpath-type fact is never retracted and never touched. It is today's path, plus a
+  capture before and a rebuild after.
+* *Shadow session (the proposal's):* build the candidate rule base and a whole new session off to
+  the side, rebuild every fact into it, and swap it in only once every fact is in. It needs a
+  second `KieContainer`, the session supplier (`D-22`) to swap, and re-inserts *every* fact,
+  classpath types included, which re-arms them all (`C-19`).
+
+The in-place design is smaller and re-arms only the rebuilt facts. What the shadow design buys is
+`P-6` on the one residual path where the probe and the live build disagree (`US-14`, "The two
+builds disagree"), which has never been reproduced. *`T-1` decides*, by measuring the in-place
+sequence end to end; if any step of it does not hold, the plan switches to the shadow design and
+this section records why.
+
+[#d-fit]
+=== `d-fit` Fit is a pure function of two definitions
+
+`TypeFit.of(oldFields, newFields)` answers fits, or does not fit with a reason, from field names
+and types alone, never from values or `Class` identity (`C-6`). Fields are matched by name in any
+order, inherited fields included. A field's new type fits when it is the same type, a wider
+primitive, the box of its own primitive, or a supertype of the old one. A gained field, a lost
+field, or any other retype does not fit. A field whose type is a *declared* type fits only if
+that type fits too, so the answer for a set of types is a fixed point, computed once per
+redefinition over every declared type.
+
+[#d-ids]
+=== `d-ids` A kept fact keeps its `$N`; a retracted one releases it as today
+
+Kept facts are retracted from the session but *not* released from the registry, so their entries
+survive to be remapped by identity to the rebuilt handles, after `bumpGeneration()`. Facts of a
+type that does not fit are released and listed exactly as today. No id is ever reused, which is
+the registry's tested guarantee; this is a remap, the mechanism the agenda-group path already
+uses.
+
+[#d-graph]
+=== `d-graph` One old object becomes one new object
+
+A declared-type value can sit in a field of another fact, or be shared by two facts, or be a fact
+itself. The rebuild keeps an identity map from each old object to its one new object and builds
+through it, so sharing survives and a fact-valued field points at the rebuilt fact. A cycle
+(`Person.id.owner`) is handled by creating every instance before setting any field.
+
+[#d-convert]
+=== `d-convert` Widening is converted explicitly
+
+A value moving from `int` to `long`, or `int` to `Integer`, is converted by the rebuild, not
+handed to `FactType.set` in the hope it widens. `T-1` records what `set` does with each pair, so
+the conversion table rests on a measurement.
+
+[#d-report]
+=== `d-report` One report, reusing the refresh outcome
+
+`Outcome.TypeRedefined` gains the count of facts kept. When any fact was kept, it is wrapped in
+`Outcome.WorkingMemoryRefreshed`, the outcome the agenda-group path already reports `C-19`'s cost
+through, with the wording generalized from "for the new agenda group" to the reason it carries.
+No second refresh report is invented. The JSON renderer follows.
+
+== Tasks
+
+Each row is one commit, with its own failing test first (`P-2`).
+
+[cols="1,3,3,2",options="header"]
+|===
+| Task | Change | Test seen failing first | Done when
+
+| T-1
+| *Spike* (`<<d-inplace>>`, `<<d-convert>>`): characterization tests in `drlshell-engine`'s
+  `engine` package, against a bare `RuleBase`. Measure: field values of every declared fact are
+  readable after capture and before replace; a fact rebuilt from the new `FactType` and inserted
+  after the replace is matched by a rule; `getFields()` includes inherited fields; what
+  `FactType.set` does with each widening pair; whether a byte-identical redeclaration regenerates
+  the class; and what the agenda holds after the re-insert (`C-19` in the same session).
+| Each test asserts the engine's behavior, seen failing first against a deliberately wrong
+  expectation, as the existing characterization tests were.
+| The in-place sequence is measured end to end, or the plan records why it switches to the
+  shadow design. Any new engine behavior is written up as a constraint.
+
+| T-2
+| *`TypeFit`* (`<<d-fit>>`), a pure function with no engine in it.
+| A table of field-list pairs: reorder, each widening, gained, lost, narrowed, inherited, a
+  declared-type field whose type does or does not fit, and a cycle.
+| Every row of `US-49`'s "What fits" scenario has a test.
+
+| T-3
+| *Capture without release* (`<<d-ids>>`, `<<d-graph>>`): read every declared fact's values and
+  object graph before the replace, and retract them without releasing their ids.
+| A test that a captured fact's id is still registered after retraction, seen failing against
+  today's `retractByIds`.
+| Nothing about today's outcome changes yet; the capture is available to `T-4`.
+
+| T-4
+| *Rebuild and remap*: after a successful replace, rebuild the facts of every type that fits,
+  insert them, bump the generation, remap; release and list the rest as today.
+| `US-49`'s first scenario and its third to sixth, at `Shell` level, seen failing.
+| A fitting redefinition keeps its facts and ids; an unchanged type always keeps its facts.
+
+| T-5
+| *The report* (`<<d-report>>`): kept count on `TypeRedefined`, wrapped in
+  `WorkingMemoryRefreshed`, wording generalized, JSON renderer, `ScriptRunner` unchanged.
+| The rendered text and JSON for a kept, a mixed and a fully retracted redefinition.
+| A redefinition that kept nothing renders byte for byte as today.
+
+| T-6
+| *The failure paths*: a compile failure still touches nothing (`US-49`'s last scenario); the
+  disagreement path rebuilds into the restored old types if `T-1` showed that possible, and
+  otherwise keeps today's narrowed deviation, named.
+| The rejected-redefinition scenario re-run against the new path; the disagreement path through
+  the existing probe-agreement suite.
+| `P-6` holds wherever it held before, and the record says what changed on the residual path.
+
+| T-7
+| *The generation bump in `Shell.submitRule`*: a test of an id retracted before an agenda-group
+  swap and read after it.
+| That test, seen failing if the missing bump is observable.
+| Fixed if observable; otherwise the difference from `LocalEngine` is recorded and justified.
+
+| T-8
+| *Acceptance suites*: `redefine-fact-type.feature` rewritten for amended `US-14` (the retired
+  scenario replaced), and a new feature for `US-49`, one scenario each.
+| The retired scenario's replacement, seen failing before `T-4`.
+| Both stories' scenarios pass in the shaded jar's acceptance run.
+
+| T-9
+| *The record*: `D-5` amended, or a new decision if `D-5` cannot carry it; any constraint `T-1`
+  found; `US-14` and `US-49` implementation notes; the `CLAUDE.md` milestone paragraph.
+| n/a - documentation.
+| The design document is the authority for what shipped, and `docs/tasks/M28/` is deletable.
+|===
+
+== Traps
+
+* *Retract before the replace, always* (`C-13`). Keeping facts changes what happens *after* the
+  replace, never the order before it.
+* *Do not release a kept fact's id.* `retractByIds` releases; the kept path needs a retraction
+  that does not, or every kept fact comes back under a new `$N`.
+* *Judge fit from the definitions.* A per-fact judgment would keep some of a type's facts and
+  retract others, which the story decided against.
+* *Never compare `Class` identity* (`C-6`); `FactType.getFactClass()` conceals a regeneration.
+* *Bump before remap,* never after, or no id can be reported stale again.
+* *Read the facts after reconciling the registry,* as `factsOfType` does, or a fact a rule's own
+  consequence inserted is missed.
+* *Measure the agenda in the same session,* not by analogy with `C-19`'s two-session measurement.
+* *A cold build proves nothing about the live path* (`US-14`'s notes). `T-1` measures through a
+  live container.
+
+== Out of scope, deliberately
+
+* *A global holding a declared-type value.* It goes stale on a redefinition today and will still
+  go stale; `T-1` notes what it does, and a story would be needed to change it.
+* *Keeping some of one type's facts.* Decided against in the story.
+* *Defaulting an added field.* Appendix C, question 4.
+* *Attached sessions.* `declare` needs local content and never reaches this path.
+
+== Definition of Done
+
+[cols="1,6",options="header"]
+|===
+| ✓ | Check
+
+|   | `T-1`'s measurements are committed, and the design choice they decide is recorded here
+|   | Every `US-49` scenario passes, and `US-14`'s amended ones still do
+|   | A kept fact keeps its `$N`; a retracted fact's id is never reused
+|   | A redefinition that keeps nothing reports byte for byte as today
+|   | `P-6` holds wherever it held before, and the residual path is described as it now is
+|   | The `Shell.submitRule` generation question is answered by a test
+|   | The record carries what shipped, and `docs/tasks/M28/` is deletable
+|===
