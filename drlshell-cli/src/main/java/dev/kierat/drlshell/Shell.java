@@ -4,6 +4,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -32,6 +33,7 @@ import dev.kierat.drlshell.definitions.SnippetStore;
 import dev.kierat.drlshell.engine.LocalEngine;
 import dev.kierat.drlshell.engine.RuleBase;
 import dev.kierat.drlshell.engine.RuleBaseInspector;
+import dev.kierat.drlshell.memory.DeclaredFactCapture;
 import dev.kierat.drlshell.memory.FactCodec;
 import dev.kierat.drlshell.memory.FactHandleRegistry;
 import dev.kierat.drlshell.spi.Engine;
@@ -1495,36 +1497,38 @@ public final class Shell implements AutoCloseable {
     }
 
     /**
-     * Every live fact of every currently declared type, retracted and released - a genuine
-     * {@code declare} redefinition regenerates every declared type's class, not only the one
-     * named, so every one of them needs the same treatment {@link #retractFactsOfType} already
-     * gives the redefined type itself. {@code snippetStore.activeByKind(DECLARE)} is read
+     * Every live fact of every currently declared type, rendered, retracted and released - a
+     * genuine {@code declare} redefinition regenerates every declared type's class, not only the
+     * one named, so every one of them is swept, not only the type redefined. Rendered through
+     * {@link #factsOfType}, which reconciles first; retracted through {@link
+     * DeclaredFactCapture}, which keeps each id registered. {@code snippetStore.activeByKind(DECLARE)} is read
      * before the replace runs, so it still includes the type currently being redefined - its
      * old snippet is not marked {@code OVERWRITTEN} until {@code installDeclaration} runs,
      * later in this same call.
      */
     private List<Outcome.FactRow> retractFactsOfAllDeclaredTypes() {
+        List<String> declaredNames = snippetStore.activeByKind(SnippetKind.DECLARE).stream()
+                .map(Snippet::definedName)
+                .toList();
         List<Outcome.FactRow> retracted = new ArrayList<>();
-        for (Snippet declared : snippetStore.activeByKind(SnippetKind.DECLARE)) {
-            retracted.addAll(retractFactsOfType(declared.definedName()));
-        }
-        return retracted;
-    }
+        declaredNames.forEach(name -> retracted.addAll(factsOfType(name)));
 
-    /**
-     * Every live fact whose runtime type's simple name is {@code typeName}, retracted and
-     * released from {@link FactHandleRegistry} - {@code /delete}'s own primitive, reused here
-     * rather than a second implementation. Composed from {@link #factsOfType} (the read) and
-     * {@link #retractByIds} (the mutation) - split apart because {@code DropCommand} needs the
-     * read alone, before a type's removal is even attempted, and the retraction alone, only
-     * after that removal has already succeeded (unlike a redefinition, a plain removal leaves
-     * facts retractable afterward, but their fields become unreadable once the {@code
-     * FactType} is gone).
-     */
-    private List<Outcome.FactRow> retractFactsOfType(String typeName) {
-        List<Outcome.FactRow> rows = factsOfType(typeName);
-        retractByIds(rows.stream().map(Outcome.FactRow::handleId).toList());
-        return rows;
+        // Read and retracted with every id kept, since nothing can be read once the replace has
+        // run. Nothing is rebuilt from it yet, so every captured id is released as before.
+        DeclaredFactCapture capture = DeclaredFactCapture.captureAndRetract(
+                ruleBase.session(), factHandleRegistry, factCodec, declaredNames);
+        Set<Integer> captured = new HashSet<>();
+        capture.facts().forEach(fact -> {
+            captured.add(fact.id());
+            factHandleRegistry.release("$" + fact.id());
+        });
+        // A fact named like a declared type that the capture could not read - one of a class an
+        // earlier drop and redeclaration left behind - is retracted and released as it always was.
+        retractByIds(retracted.stream()
+                .map(Outcome.FactRow::handleId)
+                .filter(id -> !captured.contains(id))
+                .toList());
+        return retracted;
     }
 
     /**
@@ -1569,7 +1573,7 @@ public final class Shell implements AutoCloseable {
 
     /**
      * Mirrors {@link #ruleOutcome}, but for {@code DECLARE}: a redefinition reports {@link
-     * Outcome.TypeRedefined} (carrying whatever {@link #retractFactsOfType} retracted) rather
+     * Outcome.TypeRedefined} (carrying whatever {@link #retractFactsOfAllDeclaredTypes} retracted) rather
      * than the generic {@link Outcome.Replaced} {@code submitRule} still uses - the two
      * diverged once a type redefinition needed to report more than a rule's ever does.
      */

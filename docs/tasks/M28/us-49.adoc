@@ -187,7 +187,15 @@ Each row is one commit, with its own failing test first (`P-2`).
   object graph before the replace, and retract them without releasing their ids.
 | A test that a captured fact's id is still registered after retraction, seen failing against
   today's `retractByIds`.
-| Nothing about today's outcome changes yet; the capture is available to `T-4`.
+| Nothing about today's outcome changes yet; the capture is available to `T-4`. *Done
+  2026-10-21:* `DeclaredFactCapture` in the `memory` package, reading through two new `FactCodec`
+  reads (`valuesOf`, `definitionOf`) so the codec stays the one reflection boundary; six tests in
+  `DeclaredFactCaptureTest`, seen failing against a stub. `Shell.retractFactsOfAllDeclaredTypes`
+  renders as before, captures, then releases every captured id, since nothing is rebuilt yet. A
+  fact named like a declared type that the codec cannot read (its class left behind by an earlier
+  drop and redeclaration) is not captured, and is retracted and released as always; `T-4` treats
+  it as not fitting. A declared-type value inside a collection, map or array is not reached; see
+  <<containers>>.
 
 | T-4
 | *Rebuild and remap*: after a successful replace, rebuild the facts of every type that fits,
@@ -228,6 +236,13 @@ Each row is one commit, with its own failing test first (`P-2`).
 | n/a - documentation.
 | The design document is the authority for what shipped, and `docs/tasks/M28/` is deletable.
 |===
+
+[#containers]
+== Open: a declared-type value inside a collection
+
+`TypeFit` judges a field by its declared type, and a `java.util.List` field fits a `List` field.
+If such a list holds declared-type objects, a rebuilt fact would carry the old objects, of a
+class no rule matches any more. Found while writing `T-3`; to be decided before `T-4`.
 
 == Traps
 

@@ -341,6 +341,33 @@ public final class FactCodec {
     }
 
     /**
+     * Every field of a declared-type {@code fact}, in declaration order and inherited fields
+     * first, holding the value itself rather than its rendering - what a fact is rebuilt from
+     * after its type is redefined. Empty for anything that is not an instance of a declared type
+     * as it is defined now, so it must be read before a redefinition, never after: the {@code
+     * FactType} answers for the new class once the replace has run.
+     */
+    public Optional<Map<String, Object>> valuesOf(Object fact) {
+        return matchingFactType(fact).map(factType -> {
+            Map<String, Object> values = new LinkedHashMap<>();
+            factType.getFields().forEach(field -> values.put(field.getName(), factType.get(fact, field.getName())));
+            return values;
+        });
+    }
+
+    /**
+     * The declared type {@code simpleName} as it is defined now: its generated class and every
+     * field with its type, inherited fields first - one side of what {@link TypeFit} compares.
+     */
+    public Optional<TypeFit.Definition> definitionOf(String simpleName) {
+        return typeResolver.apply(simpleName).map(factType -> new TypeFit.Definition(simpleName,
+                factType.getFactClass(),
+                factType.getFields().stream()
+                        .map(field -> new TypeFit.Field(field.getName(), field.getType()))
+                        .toList()));
+    }
+
+    /**
      * The readable properties of a fact whose class came from the session classpath - a project
      * class - read through its getters and sorted by name, as {@link #propertiesOf} lists them
      * for {@code /types}. This is what prints {@code Order(total=900)} rather than {@code Order()}.
