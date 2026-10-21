@@ -9,7 +9,7 @@ authority, not this file.
 | --- | --- |
 | [`docs/constitution.adoc`](docs/constitution.adoc) | **How** work is done. 17 binding principles, a compliance checklist, and the amendment procedure. |
 | [`docs/stories/index.adoc`](docs/stories/index.adoc) | **What** the shell does. Stories `US-01`–`US-71` with Gherkin acceptance criteria, plus open technical questions in Appendix C. |
-| [`docs/solution-design.adoc`](docs/solution-design.adoc) | **How** it is built. Components, decisions `D-1`–`D-34`, and — most importantly — the constraints `C-1`–`C-27` that the Drools engine imposes and that were established by running it. |
+| [`docs/solution-design.adoc`](docs/solution-design.adoc) | **How** it is built. Components, decisions `D-1`–`D-35`, and — most importantly — the constraints `C-1`–`C-27` that the Drools engine imposes and that were established by running it. |
 
 The constitution binds human and AI authors equally. Reporting a change as done asserts
 that its compliance checklist (Part II) is satisfied.
@@ -45,7 +45,7 @@ story, and that has bitten more than once.
 
 Two documents besides the stories are authoritative. `docs/constitution.adoc` governs how work
 is done. `docs/solution-design.adoc` governs how the shell is built — its components, its
-decisions `D-1`–`D-34`, the engine constraints `C-1`–`C-27` established by experiment, and a
+decisions `D-1`–`D-35`, the engine constraints `C-1`–`C-27` established by experiment, and a
 summary of the recurring defect shapes seven whole-tree code reviews have found.
 
 Milestones M1–M14 shipped as `1.0.0`; M15 shipped as **`1.1.0`**, and closed everything `1.0.0`
@@ -392,6 +392,28 @@ repaired on the way: `/insert` of a classpath class failed until some type was d
 hangs under it), any IDE's Maven runner, and a project built on the executable model. (`/insert`'s
 assignment notation for project classes, also listed there, was closed in 1.2.2 by `US-16`.)
 
+**M28** turned `US-49` into shipped code, against the nine-task plan in `docs/tasks/M28/us-49.adoc`
+— `solution-design.adoc`'s own `D-35` is the authority for what shipped, and `docs/tasks/M28/` was
+deleted once its lasting content was folded there and into `US-14`'s, `US-22`'s and `US-49`'s own
+implementation notes. **A `declare` redefinition keeps every fact that fits, under the `$N` it
+had,** and retracts and lists only the facts of a type that does not — `D-5` is narrowed, not
+reversed, since nothing is ever migrated into a shape needing a value the author did not write.
+The facts are captured before the replace (`DeclaredFactCapture`, retracting without releasing
+ids), judged once per type after it (`TypeFit`, a pure function of the two definitions and of what
+the facts were seen holding), and rebuilt into the **same** working memory — measured to survive
+the replace, so the shadow session open question 12 had deferred was never needed. Four things
+bite anything that touches this path: **`FactType.set` converts and never refuses** (narrowing,
+`null` to `0`), so it is never the check that a value fits; **the in-place remap does not bump the
+generation**, since the working memory is the same one, while an agenda-group swap does; **a
+genuine change re-arms every live fact** (`C-27`), so the refresh report counts every one, kept or
+classpath; and **the probe and the live build can disagree** — a rule whose constraint throws over
+a live classpath fact fails only the live promotion — in which case the facts are put back into the
+definitions the compensation restored. The plan's `T-7` also found that `D-27`'s `d-stale` had
+never been true on the paths a typed rule and a global's rewrite take; fixed, with `US-22` amended.
+**Open, and recorded in `D-35` and `US-14`:** redeclaring an existing type to extend one declared
+after it is rejected with no line and leaves the session unable to insert that type — a `P-6`
+breach that predates this milestone and is not fixed.
+
 
 ## Before touching the input layer
 
@@ -639,7 +661,11 @@ them, or before adding a command that touches `Engine` or local content:
   an orphaned id's generation untouched so a later lookup sees the mismatch. `bumpGeneration()`
   must be called *before* `remapAfterEngineReplacement` for the same swap, never after — reversed,
   every id (remapped or orphaned) reads as current, and no reference can ever be reported stale
-  again. `LocalEngine.engineGeneration`/`currentGeneration` is one counter now, owned by the
+  again. **Every path that replaces the working memory bumps, and only those:** `Shell.submitRule`
+  and `Shell.commitRewrites` (an agenda-group swap) do, a rejection's recovery remap does not, and
+  neither does a `declare` redefinition's in-place remap (`D-35`), whose working memory is the same
+  one. The first two went unbumped until M28, behind a test that simulated the bump instead of
+  driving a swap — drive the real path. `LocalEngine.engineGeneration`/`currentGeneration` is one counter now, owned by the
   registry — do not reintroduce a second field on `LocalEngine` that has to be kept in lockstep
   with it by discipline instead of by construction.
 * **Completion for an attachment reads a cache; it does not populate one.** `Shell.
@@ -1030,16 +1056,20 @@ it bites:
 - **A genuine change to a `declare` re-arms every rule over every live fact** (`C-27`), classpath
   facts included, though none is retracted or re-inserted; a byte-identical one, a rule change and
   an added type do not. Any report of what a redefinition costs the agenda has to count every live
-  fact, not only the ones the shell rebuilt.
+  fact, not only the ones the shell rebuilt. A *failed* genuine redefinition re-arms them too, and
+  because the re-evaluation runs during promotion (`C-25`), a constraint that throws over a live
+  fact fails the live build of a redeclaration the throwaway probe accepted.
 - **A stale fact handle cannot be retracted** (`C-13`). After a `declare` is replaced,
   `delete(handle)` against a fact of that type returns normally and does nothing. Resolved for
   real callers by `US-14`: `Shell.submitDeclaration` now collects, renders and retracts every
-  live fact of *every* declared type *before* attempting the replace, never after.
+  live fact of *every* declared type *before* attempting the replace, never after — since M28
+  without releasing their ids, so the facts that fit can be rebuilt afterwards under them (`D-35`).
 - **A genuine `declare` change regenerates every declared type's class, not only the one
   changed** (`C-14`) — `RuleBase.replace`'s own full-rebuild strategy (`C-8`'s fix) has this
   as an unavoidable side effect; a byte-identical redeclare, or adding a brand-new type or
   rule, does not have it. This is why `US-14`'s retraction sweeps every declared type rather
-  than only the one named in the resubmitted snippet.
+  than only the one named in the resubmitted snippet — and why, since `US-49`, a type the author
+  did not change always fits and keeps its facts.
 - **`kie-api`'s own `Rule` exposes neither salience nor agenda group**, and
   `KiePackage.getRules()` silently includes queries (`C-15`) — both read instead through
   `org.drools.base.definitions.rule.impl.RuleImpl`, confirmed identical under both engine

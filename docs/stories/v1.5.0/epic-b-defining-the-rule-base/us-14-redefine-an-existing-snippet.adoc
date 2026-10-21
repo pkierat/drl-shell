@@ -218,7 +218,8 @@ touching it, which needs no announcement.
 === What shipped
 
 Redefinition by name for every construct kind, and the retraction sweep a declared type's
-redefinition needs.
+redefinition needs. Since `1.5.0` (`US-49`) the sweep keeps every fact that fits and retracts only
+the facts of a type that does not; see that story and `solution-design.adoc`'s `D-35`.
 
 === The defect this story closed
 
@@ -270,7 +271,10 @@ inserted after that rule, then any genuine change to `Person`. Rule installs bef
 redefinition succeed, because the pre-install flush swallows the same throw. The rejection's
 diagnostic is attributed to the redeclaration, with no line, though it names the rule's own
 `eval`. The restored definitions read back exactly as they were. Since `US-49`, this path keeps
-the facts that fit them.
+the facts that fit them, which in practice is every one, and reports how many it put back and that
+every live fact is eligible to fire again. The narrowed deviation survives only for a fact that
+does not fit the restored definitions, which nothing found so far reaches. Pinned at `RuleBase`
+level by `RuleBaseTest`'s `probeAndLiveDisagreeWhenPromotionThrows`.
 
 === Designs considered and rejected
 
@@ -311,6 +315,22 @@ build is not a measurement of anything the live path does, and the characterizat
 the discrepancy in the same file as the live measurements so the cheap probe cannot be repeated
 without contradiction.
 
+*Open: redeclaring an existing type to extend a type declared after it corrupts the session.*
+Found building `US-49`'s acceptance suite, present on `master` as well, and not fixed:
+
+[source,text]
+----
+declare Person  name : String  age : int  end
+declare Named   name : String  end
+declare Person extends Named  age : int  end   -> rejected: a class could not be loaded: shell/Named
+/insert Person(name = "Ann", age = 30)         -> class shell.Person cannot be cast to class shell.Person
+----
+
+The rejection carries no line, and afterwards the session cannot insert the type at all, so a
+rejected snippet has changed the session and `P-6` does not hold on this path. A type declared
+fresh as a subtype of an earlier one works. Whether it is the probe or the live build that rejects
+it, and where the second class comes from, is not established.
+
 === Acceptance coverage
 
 Notes from `redefine-fact-type.feature` on what that feature file does and does not transcribe.
@@ -323,12 +343,10 @@ refer to the feature file.
 * Only US-14's *type* half is transcribed here, plus "Redefine an import", which US-06 made
   implementable. "Redefine a rule" already shipped with US-08 (define-rules.feature); "History is
   retained" is SnippetStore's own existing bookkeeping, unrelated to working memory.
-* "The two builds disagree" is deliberately not transcribed here. It is still in user-
-  stories.adoc, on purpose - solution-design.adoc's D-5 keeps the narrowed deviation coded and
-  reachable in principle, not deleted on the strength of an assumption. But the M4 spike could not
-  reproduce a disagreement between the candidate probe and the live build for a plain `declare`
-  with no globals involved (the one confirmed phase-1-vs-phase-2 gap, C-5's own, needs two
-  resources added to a live container at different times - a single content-overlay redefinition
-  never does that). The story's own stated honesty requirement - "a test must prove the two builds
-  agree" - is met instead by RuleBaseTest's RedefinitionProbe suite.
+* "The two builds disagree" was for a long time deliberately not transcribed, since no trigger for
+  it was known. It is transcribed since `1.5.0`, with the trigger the correction note above gives.
+  Its "a fact that does not fit is listed" half is not reached that way, since the restored
+  definitions are the ones the facts were captured under.
+* "A type I did not change keeps its facts" is `US-49`'s, and lives in
+  `keep-facts-across-a-redefinition.feature`.
 

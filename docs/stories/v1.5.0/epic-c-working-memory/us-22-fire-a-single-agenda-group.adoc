@@ -204,6 +204,15 @@ against masked text.
   cannot conclude nothing is pending. Reading the engine for an exact answer is deliberately not
   done, since that field's own comment rejects engine queries and reversing that is a story's call.
 
+* *A working-memory replacement never advanced the generation on the path a typed rule takes.*
+  The design said every replacement does, so that an id still held for a fact retracted before the
+  swap (a rule's own consequence, which the registry does not see) is reported stale. Only
+  `LocalEngine`'s own install did, and no typed command reaches it; the rule and global-rewrite
+  paths in `Shell` remapped without it, so such an id answered "no such fact". The test of the
+  stale report had simulated the bump rather than driving a swap. Found planning `US-49`, and fixed
+  with this release's new scenario; both real paths are now tested. A handle from the disposed
+  session looked up in the new one answers `null`, never another fact, measured on the way.
+
 === Acceptance coverage
 
 Notes from `fire-a-single-agenda-group.feature` on what that feature file does and does not

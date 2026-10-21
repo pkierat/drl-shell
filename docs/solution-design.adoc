@@ -6,7 +6,7 @@
 :sectnumlevels: 3
 :icons: font
 :source-highlighter: rouge
-:revnumber: 1.47
+:revnumber: 1.48
 :revdate: 2026-10-21
 
 [abstract]
@@ -27,6 +27,17 @@ running it - see <<constraints>>. Nothing in that section is inference.
 [cols="1,1,4",options="header"]
 |===
 | Version | Date | Change
+
+| 1.48 | 2026-10-21
+| **`US-49` ships: a redefinition keeps every fact that fits, under the id it had** (<<d35>>,
+  M28's own plan, `docs/tasks/M28/us-49.adoc`, deleted once folded here and into `US-14`, `US-22`
+  and `US-49`). Facts are captured before the replace, judged per type by `TypeFit` and rebuilt
+  into the same working memory; the report counts every live fact as re-armed (<<c27>>). <<d5>> is
+  narrowed rather than reversed. *Two corrections:* the probe and the live build *can* disagree
+  (<<d5>>'s M4 note and open question 12 said no trigger existed), and <<d27>>'s `d-stale` claimed
+  every working-memory replacement advanced the generation when only `LocalEngine`, which no typed
+  command reaches, did. Both are fixed in shipped code. One defect found and left open, named in
+  <<d35>>.
 
 | 1.47 | 2026-10-21
 | **`C-27`: a genuine change to a declaration re-arms every rule over every live fact,** classpath
@@ -1228,7 +1239,9 @@ still reported in coordinates the user has never seen. (US-15, P-10, C-7)
 | `FactCodec`
 | **The reflection boundary (P-14).** Constructs facts from a value expression - the single
   path shared by `/insert` and `/update` (<<d14>>) - and reads fields for rendering (<<d16>>)
-  and for the no-op comparison. It has no migration path: <<d5>> retracts instead.
+  and for the no-op comparison. It has no migration path; a redefinition rebuilds a fact that
+  fits through `valuesOf`, `definitionOf`, `newInstanceOf` and `assign` (<<d35>>), which keep
+  `FactType` behind this one class.
   Nothing else in the codebase calls `FactType.set` or touches a POJO setter. Resolves a
   declared type's `Class` on every use and never caches it (<<c6>>). It carries the heaviest
   tests in the project.
@@ -1263,6 +1276,17 @@ still reported in coordinates the user has never seen. (US-15, P-10, C-7)
   renders its parameter list from the *snippet source* instead (`QuerySignature
   .parseParameterList`, a regex scan of the raw `query "name"(...)` header), never from this
   API.
+
+| `TypeFit`
+| Whether each declared type's facts fit a redefinition, from the definitions before and after
+  and from what the facts were seen holding - never from values or `Class` identity. A pure
+  function, the greatest fixed point over every declared type (<<d35>>). (US-49)
+
+| `DeclaredFactCapture`
+| Everything a redefinition must read before the replace, because none of it can be read after:
+  every declared fact's values and the declared values it holds, by identity, and every type's
+  definition. Retracts each fact without releasing its `$N`, and rebuilds the fitting ones
+  afterwards (<<d35>>). (US-49)
 
 | `AgendaInspector`
 | Pending activations for `/agenda`, and the per-rule firing breakdown for `/fire`.
@@ -3001,6 +3025,15 @@ Forced by <<c2>>.
 field-by-field into the new type. That is now rejected.
 ====
 
+[IMPORTANT]
+====
+*Narrowed in version 1.48 by <<d35>>.* A redefinition now retracts and lists only the facts of a
+type that does not fit its new definition; the facts of every type that fits, the type the author
+did not change among them, are rebuilt under the ids they had. Nothing is migrated into a shape
+that needs a value the author never wrote, so the reason for the 1.3 reversal stands. What follows
+is the decision as it stood until then, and still describes the misfit path exactly.
+====
+
 Redeclaring a type retracts every fact of that type and lists the retracted values in the
 notation `/insert` accepts, so they can be copied back in.
 
@@ -3070,6 +3103,10 @@ single path where the candidate and the live build disagree, narrowed rather tha
 (the M4 task plan for open question 12). Measured there, not merely argued: three representative
 redeclarations - a clean one, a broken `extends` clause, an ordinary unresolvable field type -
 were run through both the candidate probe and the live build, and every one agreed.
+
+*Corrected in 1.48 (M28):* they do not always agree. A rule whose constraint throws over a live
+classpath fact fails the live promotion of a genuine redefinition, which the probe never runs; see
+<<d35>>, which now puts the facts back into the restored definitions on that path.
 ====
 
 *In practice:* the failure path becomes structurally identical to the success path - collect,
@@ -3078,7 +3115,8 @@ declared type itself changed. A rule author who breaks a redefinition mid-edit l
 facts of that type exactly as they would have lost them by getting the redefinition right,
 with the same paste-back remedy either way.
 
-*Not the last word:* <<open-12-shadow-session>> records a cleaner alternative - build the
+*Not the last word (resolved by <<d35>>, in place rather than through a shadow session):*
+<<open-12-shadow-session>> records a cleaner alternative - build the
 whole redefinition on a throwaway session and only swap it in once every fact is proven to
 still fit - that would retire this deviation outright rather than narrow it. Deferred because
 it needs infrastructure `US-03`/`US-04` are already blocked on, not because the idea itself
@@ -3339,7 +3377,7 @@ classloader should never reach it, which is why the log line at that site says s
 [#c27]
 === C-27 A genuine change to a declaration re-arms every rule over every live fact
 
-Measured by the spike that opens M28 (`docs/tasks/M28/us-49.adoc`, task `T-1`), and pinned by
+Measured by the spike that opened M28 (task `T-1` of `docs/tasks/M28/us-49.adoc`, since deleted), and pinned by
 `TypeRedefinitionRebuildContractTest`.
 
 After a settled `fireAllRules()`, a `RuleBase.replace` that genuinely changes a `declare` makes
@@ -3360,6 +3398,14 @@ matched; a byte-identical redeclaration at a new path keeps the generated class;
 lists inherited fields before the type's own; and `FactType.set` converts rather than refuses -
 an `int` into a `long` field, but also a `long` into an `int` field, narrowed silently, and `null`
 into an `int` field, made `0`.
+
+*Found since (M28's `T-6`).* Two consequences, each measured through the shell. A *failed* genuine
+redefinition re-arms every live fact too: a classpath fact that had fired, fired again after the
+live build rejected the redeclaration and its compensation restored the old one. And because the
+re-evaluation happens during promotion, which runs the author's own constraints (<<c25>>), a rule
+whose constraint throws over a live fact fails the live build of a redeclaration the throwaway probe
+accepted - the disagreement <<d5>> had found no trigger for. Pinned by `RuleBaseTest`'s
+`probeAndLiveDisagreeWhenPromotionThrows`.
 
 [#d11]
 === D-11 A single append-only session classloader
@@ -4206,6 +4252,16 @@ with the generation it survives into and an orphaned one (already retracted befo
 later lookup compares against. `reset()` clears the generation map alongside the id map but does
 *not* bump: nothing in this shell ever holds a `FactRef` across commands to compare against, so a
 bump there would be unobservable by construction, not merely untested.
+
+*Corrected in 1.48 (M28's `T-7`):* "on *every* genuine live-session swap" was true of
+`LocalEngine.install`/`remove` alone, and no typed command reaches either. The paths a typed rule
+and a global's rewrite take, `Shell.submitRule` and `Shell.commitRewrites`, remapped without
+bumping, so an id whose fact a rule had retracted before an agenda-group swap answered "no such
+fact" rather than being reported stale. Both bump now. `StaleReferenceTest` had simulated the bump
+rather than driving a swap, which is how this stayed hidden; it now drives both real paths. A
+redefinition's in-place remap (<<d35>>'s `d-ids`) deliberately does not bump, since its working
+memory is the same one. Measured on the way: an old handle looked up in the new session answers
+`null`, never another fact, even where its internal id matches one there.
 
 *`T-9`'s two connector-earned refusals need no new mechanism beyond what already exists.* "More
 than one user" is an ordinary `Connector.AttachResult.Refused` - `/connect` was already generic
@@ -5185,6 +5241,116 @@ under failsafe, which the plugin's pom hands the locations by system property.
 * *Whether the plugin is released at the shell's version* is assumed (one reactor, one version),
   and decides nothing until release.
 
+[#d35]
+=== D-35 A redefinition keeps every fact that fits, rebuilt into the same working memory under the id it had
+
+*Status:* accepted and shipped, M28 (`US-49`, and `US-14` and `US-22` as amended by it). Narrows
+<<d5>>, which retracted every declared type's facts on every genuine redefinition: now only the
+facts of a type that does not fit are retracted and listed, as before.
+
+*The sequence.* `Shell.submitDeclaration` still probes first (<<d5>>'s M4 correction) and still
+retracts before the replace (<<c13>>). What changed is around that:
+
+[source,text]
+----
+declare Person … end   (facts of declared and classpath types live)
+  ─▶ RuleBase.probeReplacement                    rejected ─▶ Rejected, nothing touched
+  ─▶ sweepDeclaredFacts: render every declared fact, then DeclaredFactCapture
+       reads each one's values and every declared value it holds (by identity),
+       every declared type's definition, and what each object was seen holding;
+       retracts each fact WITHOUT releasing its $N                            (C-13)
+  ─▶ RuleBase.replace
+       ├─ success ─▶ keepWhatFits: TypeFit judges every type, old definitions
+       │             against new; capture.rebuild builds every fitting object
+       │             from the new FactType; insert; remap each $N by its old
+       │             handle's identity; release the rest's ids
+       │             ─▶ TypeRedefined(kept, retracted), wrapped in
+       │                WorkingMemoryRefreshed(REDEFINITION) when any fact is live
+       └─ failure ─▶ the compensation restored the previous definitions;
+                     keepWhatFits again, against those
+                     ─▶ TypeRedefinitionFailed(kept, retracted), wrapped in
+                        WorkingMemoryRefreshed(REJECTED_REDEFINITION) when any fact is live
+----
+
+*`d-inplace`: into the live session, not a shadow one.* `TypeRedefinitionRebuildContractTest`
+measured that the live session survives a replace and that a fact rebuilt from the new `FactType`
+and inserted after it is matched. A shadow session (build the candidate and a fresh `KieSession`
+off to the side, rebuild every fact into it, swap) was the alternative
+`<<open-12-shadow-session>>` had recorded. It needs a second container and the session supplier
+(<<d22>>) to swap, and re-inserts every fact, classpath ones included. What it would have bought,
+`P-6` on the path where the two builds disagree, the in-place design gets anyway: the restored
+definitions are there to rebuild into.
+
+*`d-fit`: fit is a pure function of the two definitions* (`TypeFit`, `memory` package), never of
+values and never of `Class` identity (<<c6>>), judged once per type so a type's facts are kept or
+retracted together. Fields match by name in any order, inherited fields included
+(`FactType.getFields()` lists them first). A field's new type fits when it is the same type, a
+primitive wide enough to hold every old value exactly (so not `int` to `float`, nor `long` to
+`float` or `double`), the box of the old primitive (never the reverse: `null` would become `0`),
+or a supertype. A gained or lost field never fits. A field holding a declared type fits only if
+that type fits; declared types are recognised by class within one side and matched across sides
+by name, and the verdict is the greatest fixed point, so a cycle fits unless something in it fails.
+What the capture saw matters too: a declared value in an `Object` field is a dependency like a
+declared field, and one inside a collection, a map or an array makes its holder not fit, since a
+rebuild does not reach into a container (decided with the user, `US-49` amended).
+
+*`d-convert`: `FactType.set` is never the check.* It converts any number into any numeric field,
+narrowing included, and `null` into a primitive's `0` (measured, <<c27>>'s note), so it is safe to
+hand a widened value as it is and useless as a judge; `TypeFit` refuses before any value is set.
+
+*`d-graph`: one old object becomes one new object.* The capture keys objects by identity, never
+`equals()` (a generated type's `equals` compares its key fields). The rebuild creates every
+instance before setting any field, so a cycle closes, a shared value stays shared, and a
+fact-valued field points at the rebuilt fact.
+
+*`d-ids`: a kept fact keeps its `$N`, and the generation does not move.* Kept facts are retracted
+without being released and remapped by identity, the mechanism the agenda-group path already used.
+The plan first said to bump the generation before the remap; corrected while building it. A
+generation names a working memory, and this is the same one: bumping would make an id that a
+rule's own consequence had orphaned earlier read as belonging to a working memory that no longer
+exists. The agenda-group swap is the opposite case and does bump (<<d27>>'s `d-stale`, corrected).
+
+*`d-report`: the refresh outcome, reused.* `TypeRedefined` carries `kept` (`. Kept N fact(s).` on
+its first line). Whenever any fact is live afterwards it is wrapped in
+`Outcome.WorkingMemoryRefreshed`, now carrying a `Reason`, counting *every* live fact (<<c27>>,
+decided with the user): a genuine change re-arms kept and classpath facts alike. A redeclaration
+identical to the one in force re-arms only what it re-inserted, so only the kept facts count; the
+declare preamble is constant, so identical text means identical content. Nothing live, nothing
+wrapped: such a redefinition renders byte for byte as before. *Visible in JSON:* a redefinition
+that leaves facts live now reports `kind` `WorkingMemoryRefreshed`, as the agenda-group path
+always has. `ScriptRunner` reads a wrapped failure's own located diagnostics.
+
+*When the two builds disagree* (corrects <<d5>>'s M4 note and `<<open-12-shadow-session>>`). They
+do: promotion runs the rules' own constraints over every live fact (<<c25>>, <<c27>>) and the probe
+promotes nothing, so a rule whose constraint throws over a live classpath fact fails only the live
+build. Pinned by `RuleBaseTest`'s `probeAndLiveDisagreeWhenPromotionThrows`. The compensation
+restores the previous definitions, so the swept facts are judged against those and put back under
+their ids; in practice every one fits, since those are the definitions they were captured under.
+The failed attempt still re-arms every live fact, as it always did unreported, and the outcome
+says so. It is a plain `Rejected` only when working memory is empty and nothing was lost.
+
+*Rejected:*
+
+* *Keeping some of one type's facts* and retracting the rest, judged per fact: decided against with
+  the story.
+* *Defaulting an added field:* the reason <<d5>> reversed migration in 1.3 still stands.
+* *Rebuilding JDK containers* to reach a declared value inside one: a type holding one does not fit
+  instead.
+* *Refusing a misfit redefinition while facts exist:* <<d5>> already rejected it.
+
+*What is open.*
+
+* *Redeclaring an existing type to extend a type declared after it corrupts the session* (found
+  building M28's acceptance suite, present on `master`, not fixed). `declare Person`, then
+  `declare Named`, then `declare Person extends Named` is rejected with "a class could not be
+  loaded: shell/Named" and no line; afterwards `/insert Person(...)` fails on a cast between two
+  classes both named `shell.Person`. A rejected snippet changes the session, so `P-6` does not hold
+  there. Recorded in `US-14`'s notes.
+* *The disagreement's diagnostic is attributed to the redeclaration,* with no line, though its
+  message names the rule's own `eval`.
+* *A global holding a declared-type value* still goes stale on a redefinition; a story would be
+  needed to change it.
+
 == Design Patterns
 
 Named because they are load-bearing, not for decoration.
@@ -5386,29 +5552,25 @@ never reasons about C-10 at all.
 
 [CAUTION]
 ====
-*Corrected (`US-14`, `C-13`).* The order below was `replace`, then `retract` through version
-1.4 of this document. Followed literally, that ordering reproduces the exact defect `C-13`
-measures: a stale handle's `delete` silently does nothing, so the "retract" step retracts
-nothing at all, and the facts are left as permanent, invisible zombies. Retraction must
-happen *before* `RuleBase.replace`, which is also why a failed replace cannot fully honor
-`P-6` - see `<<d5>>`'s own amendment for the resolution.
+*Corrected twice.* Through version 1.4 the order below was `replace`, then `retract`, which
+`C-13` shows retracts nothing. Through version 1.47 every declared fact was retracted and listed,
+whether or not it fitted; <<d35>> keeps what fits.
 ====
 
 [source,text]
 ----
 declare Person … end   (Person facts already in working memory)
-  ─▶ FactHandleRegistry: collect every fact of type Person
-  ─▶ render each in the assignment notation                              (D-16)
-  ─▶ retract all of them, release their ids                    (D-5, C-13's ordering)
-  ─▶ RuleBase.replace(declare resource)  ─▶ type regenerated             (C-3)
-       ├─ success ─▶ TypeRedefined(snippet, "Person", retracted)
-       │             renderer lists the values so they can be pasted back  (P-7)
-       └─ failure ─▶ RuleBase's own compensation restores the old        (D-2)
-                     declare resource - the *type* is intact, but the
-                     retraction above is not undone (D-5's declared P-6
-                     deviation) ─▶ TypeRedefinitionFailed(diagnostics,
-                     "Person", retracted) ─▶ renderer states the failure
-                     and lists the same values, unchanged
+  ─▶ RuleBase.probeReplacement             rejected ─▶ Rejected, nothing touched   (D-5)
+  ─▶ render every declared fact in the assignment notation                      (D-16)
+  ─▶ capture values and definitions; retract, keeping every $N        (D-35, C-13)
+  ─▶ RuleBase.replace(declare resource)  ─▶ every declared type regenerated  (C-14)
+       ├─ success ─▶ TypeFit per type; rebuild what fits, insert, remap its $N
+       │             ─▶ TypeRedefined(kept, retracted) ─▶ the misfits are listed so
+       │                they can be pasted back (P-7); WorkingMemoryRefreshed
+       │                counts every live fact as re-armed                     (C-27)
+       └─ failure ─▶ the compensation restores the old declarations          (D-2)
+                     ─▶ the same rebuild, into those ─▶ TypeRedefinitionFailed
+                        (kept, retracted), refreshed in the same way
 ----
 
 == Risks
@@ -5637,8 +5799,11 @@ spike.
   deviation notice - kept, not deleted - record what remains: the single path where the two
   builds could still disagree.
 
-*What stays open is the other half:* actually *swapping* the candidate in, preserving facts
-across a successful redefinition and removing the paste-back step. <<c19>> measures why that
+*Resolved since, by <<d35>> (M28):* facts are preserved across a successful redefinition, in
+place rather than by swapping a candidate in, and the two builds were found to disagree after
+all. What follows is the entry as it stood. *What stayed open was the other half:* actually
+*swapping* the candidate in, preserving facts across a successful redefinition and removing the
+paste-back step. <<c19>> measures why that
 is a product decision rather than a refactor - the swapped-in session arrives with a fully
 loaded agenda and renumbered handles - and it would contradict four of `US-14`'s scenarios and
 re-open question 4. It needs its own story, and M4 deliberately does not smuggle it in.

@@ -119,7 +119,21 @@ not change keeps its facts" above; "The shell never invents a fact value" is unc
 reason an added field does not fit. Appendix C question 4's resolution stands, since nothing here
 migrates a fact into a shape that needs a value it lacks.
 
-== Implementation notes, before it is built
+== Implementation notes
+
+=== What shipped
+
+Shipped in M28; `solution-design.adoc`'s `D-35` is the authority for the design. Before the
+replace, every declared fact is rendered and captured (`DeclaredFactCapture`): its values, every
+declared value it holds, by identity, and every declared type's definition. Each fact is retracted
+without its `$N` being released. After the replace, `TypeFit` judges each type against its new
+definition once, a fitting type's facts are rebuilt from the new `FactType`, inserted into the
+same working memory, and their ids remapped to the new handles; every other captured id is
+released and its fact listed, as before. A classpath fact is never touched. The report is
+`TypeRedefined`'s `kept` count, wrapped in the existing refresh outcome whenever any fact is live.
+When the live build rejects a redefinition its probe accepted, the same rebuild runs into the
+definitions the compensation restores.
+
 
 === Decided with the story (2026-10-20)
 
@@ -140,8 +154,8 @@ live fact, a cost the shell has always paid without saying. Decided with the use
 the report was built.
 
 `T-1` also confirmed that the facts can be rebuilt into the live session after the replace, so the
-shadow session the first note below proposes is not needed; `docs/tasks/M28/us-49.adoc` records
-the measurement.
+shadow session the predictions below propose was not needed; `C-27`'s note in the design records
+the measurement, and `TypeRedefinitionRebuildContractTest` pins it.
 
 === Amended 2026-10-21: what an identical redeclaration reports
 
@@ -178,23 +192,65 @@ lost as before; `US-14`'s scenario is amended to say so. The attempt re-arms eve
 genuine change does, measured with a classpath fact that had already fired, so the report counts
 every live fact here too. Found while building the failure paths, before any of it was built.
 
-=== What it has to get right
+=== What it had to get right, and how each turned out
 
-These come from `docs/next-release-proposal.adoc` and `docs/solution-design.adoc`, and none is
-measured for this story yet:
+The story was written with these, from `docs/next-release-proposal.adoc` and the design, none of
+them measured then:
 
-* *A fact handle from before the replace cannot be retracted* (`C-13`), and a regenerated type's
-  facts stop matching silently (`C-3`). Keeping facts therefore means reconstructing them into
-  the new classes, in a session built off to the side, and swapping it in only once every kept
-  fact is in it. That is the shadow session that open question 12's entry in the design
-  records as deferred until a session supplier existed (`D-22`); it does now.
-* *The swapped-in session arrives with a loaded agenda* (`C-19`). This is the cost the
-  "reported" scenario names; reuse the refresh outcome rather than inventing a second report.
-* *`$N` ids must survive the swap.* Pair old and new handles by list position, never by
-  `equals()`, as `RuleBase.installCarryingAgendaGroup` already does, and move the registry's
-  two maps together (`bumpGeneration` before `remapAfterEngineReplacement`).
-* *A value shared between two facts must stay shared,* and a declared-type value that is also a
-  fact must be reconstructed once: map each old object to its one new object.
-* *Never compare `Class` identity to decide anything* (`C-6`).
-* *`US-14`'s "The two builds disagree" scenario* may become unreachable once the candidate is the
-  session that is swapped in. Whether it does is for the implementation to measure, not assume.
+* *A handle from before the replace cannot be retracted* (`C-13`), so the facts are retracted
+  before it, as they always were; what changed is that their ids are not released. *Predicted*
+  that keeping facts needed a shadow session swapped in whole; *measured* that the live session
+  survives a replace and matches a fact inserted after it, so the rebuild goes into it in place.
+* *The swapped-in session arrives with a loaded agenda* (`C-19`). There is no swap, but a genuine
+  change to a declaration re-arms every live fact anyway (`C-27`, found by this story's spike), so
+  the report counts every live fact, not only the kept ones.
+* *`$N` ids survive.* By the registry's existing identity remap. The prediction said to bump the
+  generation first; that was wrong for this path, since the working memory is the same one, and a
+  bump would make an id a rule had orphaned earlier read as belonging to one that no longer exists.
+* *A shared value stays shared,* and a declared value that is also a fact is rebuilt once: every
+  instance is created before any field is set, through one identity map.
+* *Never compare `Class` identity* (`C-6`): fit is judged from field names and types, and declared
+  types are matched across the redefinition by name.
+* *"The two builds disagree" may become unreachable.* It did the opposite: building the failure
+  paths found the first trigger for it (`US-14`'s correction note), and the facts are now put back
+  on that path too.
+
+=== Measured on the way
+
+* *`FactType.set` converts and never refuses* - `long` into `int`, narrowed silently, and `null`
+  into `int`, made `0` - so it cannot be the check that a value fits; `TypeFit` decides before any
+  value is set.
+* *`getFields()` lists inherited fields first,* and `set` reaches them, so a subtype's whole field
+  list is read from its own `FactType`, and a change of supertype is judged by the fields it moves.
+* *A byte-identical redeclaration through `RuleBase` keeps the generated class,* unlike the
+  incremental rewrite `C-6` measured. Its facts are rebuilt anyway, so there is one path.
+* *A failed genuine redefinition re-arms every live fact* as a successful one does, and always
+  did, unreported.
+* *A fact named like a declared type whose class an earlier drop and redeclaration left behind*
+  cannot be read through the codec, so it is not captured; it is retracted and listed as before.
+
+=== Traps
+
+* *Retract before the replace, always* (`C-13`); keeping changes only what happens after it.
+* *Do not release a kept fact's id* - `retractByIds` does, which is why the capture retracts
+  through the session instead.
+* *Read the facts after reconciling the registry,* or a fact a rule's own consequence inserted is
+  missed.
+* *Measure the agenda in the same working memory,* never by analogy with `C-19`'s two sessions.
+
+=== Acceptance coverage
+
+`keep-facts-across-a-redefinition.feature` transcribes every scenario; "What fits" and the misfit
+scenario are outlines over field lists. "A type I did not change keeps its facts" was first
+transcribed into `redefine-fact-type.feature`, when it retired the `US-14` scenario it replaced,
+and moved here. The scenarios were written after the behaviour they describe had been built
+test-first at `Shell` level, so they were seen failing by breaking that behaviour (no type fits):
+every scenario that keeps a fact failed, and the ones left green keep nothing. The supertype
+scenario uses a type declared fresh as a subtype, because redeclaring an existing type to extend
+one declared after it hits an open defect (`US-14`'s notes).
+
+=== Out of scope, deliberately
+
+* *A global holding a declared-type value* still goes stale on a redefinition; a story would be
+  needed to change it.
+* *Attached sessions:* `declare` needs local content and is refused before it reaches this code.
