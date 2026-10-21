@@ -1709,8 +1709,11 @@ public final class Shell implements AutoCloseable {
                 Outcome outcome = ruleOutcome(install, definedName, previousActive.orElse(null));
                 // Non-empty only when this submission carried agenda-group/ruleflow-group and
                 // RuleBase replaced the live session for it - every other rule submission's
-                // remapped is always empty, so this never fires for the common case.
+                // remapped is always empty, so this never fires for the common case. A new
+                // working memory is a new generation, advanced before the remap, so an id whose
+                // fact was retracted before the swap is reported stale rather than unknown.
                 if (!remapped.isEmpty()) {
+                    factHandleRegistry.bumpGeneration();
                     factHandleRegistry.remapAfterEngineReplacement(remapped);
                     yield new Outcome.WorkingMemoryRefreshed(outcome, remapped.size(),
                             Outcome.WorkingMemoryRefreshed.Reason.NEW_AGENDA_GROUP);
@@ -1964,6 +1967,7 @@ public final class Shell implements AutoCloseable {
                 case RuleBase.BuildResult.Rejected ignored -> List.of();
             };
             if (!remapped.isEmpty()) {
+                factHandleRegistry.bumpGeneration();
                 factHandleRegistry.remapAfterEngineReplacement(remapped);
                 refiredEligibleCount += remapped.size();
             }

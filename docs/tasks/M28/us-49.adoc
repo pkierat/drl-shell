@@ -266,6 +266,16 @@ Each row is one commit, with its own failing test first (`P-2`).
   swap and read after it.
 | That test, seen failing if the missing bump is observable.
 | Fixed if observable; otherwise the difference from `LocalEngine` is recorded and justified.
+  *Done 2026-10-21: observable, and fixed.* An id the registry still holds for a fact a rule's
+  consequence retracted before an agenda-group swap answered "no such fact" instead of being
+  reported stale, contrary to `D-27`'s `d-stale`. Only `LocalEngine.install`/`remove` bumped, and
+  no typed command reaches them (only `LocalEngineTest` does); `StaleReferenceTest` had simulated
+  the bump rather than driving a swap. `Shell.submitRule` and `Shell.commitRewrites` (a global
+  rewriting a grouped rule takes the same swap) now bump before the remap; a rejection's recovery
+  remap still does not, as `bumpGeneration`'s Javadoc says. Measured on the way: an old handle
+  looked up in the new session answers `null`, never another fact, even where its internal id
+  matches one in the new session. `US-22` amended first and moved to `v1.5.0`; two real-swap
+  tests in `StaleReferenceTest`, each seen failing. `D-27`'s text needs its correction in `T-9`.
 
 | T-8
 | *Acceptance suites*: `redefine-fact-type.feature` rewritten for amended `US-14` (the retired
@@ -325,6 +335,6 @@ takes those as further dependencies and misfits beside the definitions.
 |   | A kept fact keeps its `$N`; a retracted fact's id is never reused
 | ✓ | A redefinition that leaves no fact live reports byte for byte as today
 | ✓ | `P-6` holds wherever it held before, and the residual path is described as it now is
-|   | The `Shell.submitRule` generation question is answered by a test
+| ✓ | The `Shell.submitRule` generation question is answered by a test
 |   | The record carries what shipped, and `docs/tasks/M28/` is deletable
 |===

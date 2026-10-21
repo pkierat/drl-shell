@@ -15,12 +15,11 @@ import dev.kierat.drlshell.spi.EngineStaleReferenceException;
  * A {@code $N} minted under a generation this engine no longer holds is reported
  * stale, never as an ordinary retracted fact.
  *
- * <p>The local reproduction drives the exact mechanism the live-session swap uses
- * ({@code FactHandleRegistry.bumpGeneration}, exposed already through {@code
- * Shell.factHandleRegistry()}) rather than engineering the precise Drools-level conditions that
- * would trigger a real swap with an orphaned handle - {@code FactHandleRegistryTest}'s own
- * {@code aRemappedIdIsTaggedWithTheNewGeneration}/{@code anOrphanedIdKeepsItsOldGenerationAfterASwap}
- * already pin that mechanism directly; this test is what proves the whole pipeline reaches it.
+ * <p>The first test drives the mechanism alone ({@code FactHandleRegistry.bumpGeneration},
+ * through {@code Shell.factHandleRegistry()}). Two more drive a real replacement of the working
+ * memory, by a rule carrying an agenda group and by a global rewriting one, with an id whose fact
+ * a rule's own consequence retracted before the swap: the simulation alone passed for a long time
+ * while neither real path advanced the generation at all.
  */
 class StaleReferenceTest {
 
@@ -40,6 +39,59 @@ class StaleReferenceTest {
 
             assertThat(result).isInstanceOfSatisfying(Outcome.StaleReference.class,
                     stale -> assertThat(stale.message()).contains("$1"));
+        } finally {
+            shell.close();
+        }
+    }
+
+    @Test
+    void anIdARuleRetractedBeforeARealWorkingMemoryReplacementIsReportedStale() {
+        Shell shell = new Shell();
+        try {
+            shell.execute("declare Person\n    name : String\n    age : int\nend");
+            shell.execute("rule \"retire\"\nwhen\n    $p : Person(age < 0)\nthen\n    delete($p);\nend");
+            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+            shell.execute("/insert Person(name = \"Old\", age = -1)");
+            shell.execute("/fire");
+
+            Outcome grouped = shell.execute("""
+                    rule "grouped"
+                        agenda-group "g"
+                    when
+                        Person()
+                    then
+                    end
+                    """).orElseThrow();
+
+            assertThat(grouped).as("the working memory was replaced")
+                    .isInstanceOf(Outcome.WorkingMemoryRefreshed.class);
+            assertThat(shell.execute("/facts $2").orElseThrow()).isInstanceOfSatisfying(Outcome.StaleReference.class,
+                    stale -> assertThat(stale.message()).contains("$2"));
+            assertThat(shell.execute("/facts $1").orElseThrow())
+                    .as("a carried-over fact keeps its id")
+                    .isInstanceOf(Outcome.FactInspected.class);
+        } finally {
+            shell.close();
+        }
+    }
+
+    @Test
+    void aGlobalThatRewritesAGroupedRuleReplacesTheWorkingMemoryToo() {
+        Shell shell = new Shell();
+        try {
+            shell.execute("declare Person\n    name : String\n    age : int\nend");
+            shell.execute("rule \"retire\"\nwhen\n    $p : Person(age < 0)\nthen\n    delete($p);\nend");
+            shell.execute("rule \"grouped\"\n    agenda-group \"g\"\nwhen\n    Person()\nthen\nend");
+            shell.execute("/insert Person(name = \"Ann\", age = 30)");
+            shell.execute("/insert Person(name = \"Old\", age = -1)");
+            shell.execute("/fire");
+
+            Outcome global = shell.execute("global java.util.List seen").orElseThrow();
+
+            assertThat(global).as("rewriting the grouped rule replaced the working memory")
+                    .isInstanceOf(Outcome.WorkingMemoryRefreshed.class);
+            assertThat(shell.execute("/facts $2").orElseThrow()).isInstanceOf(Outcome.StaleReference.class);
+            assertThat(shell.execute("/facts $1").orElseThrow()).isInstanceOf(Outcome.FactInspected.class);
         } finally {
             shell.close();
         }
