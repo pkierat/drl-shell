@@ -1,4 +1,10 @@
 # Acceptance criteria for US-14, transcribed from its story file under docs/stories/.
+#
+# "A type I did not change keeps its facts" belongs to keeping facts across a redefinition, and is
+# in keep-facts-across-a-redefinition.feature. "The two builds disagree" is transcribed now that a
+# trigger is known: a rule whose constraint throws over a live classpath fact fails only the live
+# build, since the trial build promotes nothing. Its "a fact that does not fit is listed" half is not
+# reachable this way, since the restored definitions are the ones the facts were captured under.
 
 Feature: Redefine a fact type
   As a rule author I want to retype a declared type to correct it, so that I can iterate on
@@ -32,36 +38,6 @@ Feature: Redefine a fact type
     Then every fact of that type is retracted and listed for re-insertion
     And the shell states that a type change invalidates facts of that type
     And the session stays consistent with the new definition
-
-  Scenario: A type I did not change keeps its facts
-    Given a type "Person" has already been declared:
-      """
-      declare Person
-          name : String
-          age  : int
-      end
-      """
-    And a type "Order" has already been declared:
-      """
-      declare Order
-          total : double
-      end
-      """
-    And I type:
-      """
-      /insert Person(name = "Ann", age = 30)
-      """
-    And I type "/insert Order(total = 9.99)"
-    When I declare "Person" again:
-      """
-      declare Person
-          name  : String
-          age   : int
-          email : String
-      end
-      """
-    Then only the "Person" fact is retracted and listed
-    And the "Order" fact is still in working memory, with its values and its id
 
   Scenario: The shell never invents a fact value
     Given a type "Person" has already been declared:
@@ -123,6 +99,54 @@ Feature: Redefine a fact type
     And every fact of every declared type is still in working memory
     And each is still readable through its handle and still matched by the rules
     And the error is the ordinary compilation diagnostic, with nothing said about lost facts
+
+  Scenario: The two builds disagree
+    Given a type "Person" has already been declared:
+      """
+      declare Person
+          name : String
+          age  : int
+      end
+      """
+    And a type "Order" has already been declared:
+      """
+      declare Order
+          total : double
+      end
+      """
+    And a function named "boom" already exists:
+      """
+      function int boom(int n) { if (n > 0) { throw new IllegalStateException("boom"); } return n; }
+      """
+    And a rule "throws" already exists:
+      """
+      rule "throws"
+      when
+          $r : dev.kierat.drlshell.fixtures.PersonRecord()
+          eval(boom($r.age()) >= 0)
+      then
+      end
+      """
+    And I type:
+      """
+      /insert Person(name = "Ann", age = 30)
+      """
+    And I type "/insert Order(total = 9.99)"
+    And I type:
+      """
+      /insert new dev.kierat.drlshell.fixtures.PersonRecord("Rec", 5)
+      """
+    When I declare "Person" again:
+      """
+      declare Person
+          name : String
+          age  : long
+      end
+      """
+    Then the live build's rejection leaves the previous Person definition in force
+    And every declared fact is put back under the id it had, and none is listed as retracted
+    And the shell states plainly that it could not fully honor its usual guarantee
+    And it reports it put back 2 fact(s), and that 3 live fact(s) are eligible to match and fire again
 
   # A simple name, once bound by an import, is bound for the life of the session: the binding
   # outlives the resource that created it, and the engine reports the clash late, against

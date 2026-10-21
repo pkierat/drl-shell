@@ -21,6 +21,10 @@ import dev.kierat.drlshell.render.TextRenderer;
  * since that code retracted unconditionally - before {@code RuleBase.probeReplacement} existed to
  * make the new scenario true. Every other scenario here predates that change and was watched
  * failing - undefined - before this class existed, per the story's original wording.
+ *
+ * <p>The two steps for a type the author did not change serve the scenario of that name, which
+ * now lives in {@code keep-facts-across-a-redefinition.feature}; the steps for "The two builds
+ * disagree" are in {@link KeepFactsAcrossARedefinitionSteps}.
  */
 public class RedefineFactTypeSteps {
 

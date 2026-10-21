@@ -282,6 +282,20 @@ Each row is one commit, with its own failing test first (`P-2`).
   scenario already replaced in `T-4`), and a new feature for `US-49`, one scenario each.
 | The retired scenario's replacement, seen failing before `T-4`.
 | Both stories' scenarios pass in the shaded jar's acceptance run.
+  *Done 2026-10-21:* `keep-facts-across-a-redefinition.feature` (`US-49`, every scenario, "What
+  fits" and the misfit scenario as outlines) with `KeepFactsAcrossARedefinitionSteps`; "A type I
+  did not change keeps its facts" moved there from `redefine-fact-type.feature`, which gains "The
+  two builds disagree" now that it has a trigger, and `fire-a-single-agenda-group.feature` gains
+  `US-22`'s new scenario. The suite runs in-process through `RunCucumberIT` under failsafe, as
+  every feature does, not against the shaded jar: the row's wording was loose. The features were
+  written against behaviour `T-4` to `T-7` had already built test-first, so they were seen failing
+  by breaking it instead - no type fitting, and no generation bump in `submitRule` - which failed
+  every scenario that keeps a fact, the disagreement and the stale id; the scenarios left green are
+  the ones that keep nothing (a misfit, a classpath fact, a rejected redefinition). *Found on the
+  way, not fixed, and present on `master`:* redeclaring an existing type to extend one declared
+  after it is rejected ("a class could not be loaded"), and afterwards `/insert` of that type fails
+  on a cast between two classes of the same name. That breaks `P-6`. The supertype scenario uses a
+  fresh subtype to stay clear of it.
 
 | T-9
 | *The record*: `D-5` amended, or a new decision if `D-5` cannot carry it; any constraint `T-1`
@@ -331,7 +345,7 @@ takes those as further dependencies and misfits beside the definitions.
 | ✓ | Check
 
 | ✓ | `T-1`'s measurements are committed, and the design choice they decide is recorded here
-|   | Every `US-49` scenario passes, and `US-14`'s amended ones still do
+| ✓ | Every `US-49` scenario passes, and `US-14`'s amended ones still do
 |   | A kept fact keeps its `$N`; a retracted fact's id is never reused
 | ✓ | A redefinition that leaves no fact live reports byte for byte as today
 | ✓ | `P-6` holds wherever it held before, and the residual path is described as it now is

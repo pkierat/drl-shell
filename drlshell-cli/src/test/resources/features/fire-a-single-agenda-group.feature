@@ -110,3 +110,35 @@ Feature: Fire a single agenda group
       """
     When I type "/fire"
     Then the per-rule report lists them in the order they actually fired
+
+  Scenario: An id retracted before the working memory was replaced
+    Given a rule "retire" already exists:
+      """
+      rule "retire"
+      when
+          $p : Person(age < 0)
+      then
+          delete($p);
+      end
+      """
+    And I type:
+      """
+      /insert Person(name = "Ann", age = 30)
+      """
+    And I type:
+      """
+      /insert Person(name = "Old", age = -1)
+      """
+    And I type "/fire"
+    When I define a rule carrying an agenda group:
+      """
+      rule "grouped"
+          agenda-group "g"
+      when
+          Person()
+      then
+      end
+      """
+    And I type "/facts $2"
+    Then the shell reports that "$2" belongs to a working memory that no longer exists
+    And "$1" still addresses the carried-over fact "Ann"
