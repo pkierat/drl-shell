@@ -2,7 +2,7 @@
 :icons: font
 :source-highlighter: rouge
 
-Epic C: Working Memory | Priority: Should
+Epic C: Working Memory | Priority: Should | Release: 1.0.0, 1.5.0
 
 
 [quote]
@@ -35,6 +35,13 @@ Scenario: Salience is honoured
   Given two eligible rules with different salience
   When I type "/fire"
   Then the per-rule report lists them in the order they actually fired
+
+Scenario: An id retracted before the working memory was replaced
+  Given a rule's own consequence retracted the fact behind "$1"
+  When I define a rule carrying an agenda group, which replaces the working memory
+  And I address "$1"
+  Then the shell reports that "$1" belongs to a working memory that no longer exists
+  And every fact carried over keeps the id it had
 ----
 
 NOTE: *Installing a rule carrying `agenda-group`/`ruleflow-group` re-arms every fact already
@@ -52,6 +59,14 @@ below), naming how many facts were carried over, whenever it
 actually happens. A rule/query/type submission that carries no such attribute is completely
 unaffected - this is the one construct in the whole language that costs a session replacement
 to define, and it costs it *only when defined*, never on every later `/fire`.
+
+NOTE: *Amendment (2026-10-21, 1.5.0).* "An id retracted before the working memory was replaced"
+is new, and states what `solution-design.adoc`'s `D-27` (`d-stale`) already decided: every genuine
+replacement of the working memory advances the generation, so an id the registry still holds for
+a fact retracted before the swap is reported stale rather than as merely unknown. `D-27` said so,
+but only `LocalEngine`, which no typed command reaches, advanced it; the path a typed rule takes
+did not, so such an id answered "no such fact". Measured while planning `US-49`. A redefined
+`declare` does not replace the working memory and keeps its generation (`US-49`).
 
 NOTE: *Amendment (2026-09-07, `Q-19`'s `D-10`): the outcome and its wording are renamed.*
 `Outcome.SessionRefreshed` becomes `Outcome.WorkingMemoryRefreshed`, and the line the author reads

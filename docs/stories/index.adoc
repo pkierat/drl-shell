@@ -89,7 +89,7 @@ module and running a test harness.
 | US-19 | xref:v1.0.0/epic-c-working-memory/us-19-address-facts-by-pattern-instead-of-by-id.adoc[Address facts by pattern instead of by id] | Should | 1.0.0
 | US-20 | xref:v1.0.0/epic-c-working-memory/us-20-list-working-memory.adoc[List working memory] | Must | 1.0.0
 | US-21 | xref:v1.0.0/epic-c-working-memory/us-21-fire-the-rules.adoc[Fire the rules] | Must | 1.0.0
-| US-22 | xref:v1.0.0/epic-c-working-memory/us-22-fire-a-single-agenda-group.adoc[Fire a single agenda group] | Should | 1.0.0
+| US-22 | xref:v1.5.0/epic-c-working-memory/us-22-fire-a-single-agenda-group.adoc[Fire a single agenda group] | Should | 1.0.0, 1.5.0
 4+^s| Epic D: Querying
 
 | US-23 | xref:v1.0.0/epic-d-querying/us-23-run-a-named-query.adoc[Run a named query] | Must | 1.0.0
