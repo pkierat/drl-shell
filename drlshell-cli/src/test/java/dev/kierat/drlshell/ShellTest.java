@@ -199,7 +199,7 @@ class ShellTest {
     }
 
     @Nested
-    @DisplayName("redefining a fact type retracts its facts")
+    @DisplayName("redefining a fact type retracts the facts that no longer fit")
     class RedefineFactType {
 
         @Test
@@ -233,11 +233,10 @@ class ShellTest {
 
         @Test
         @DisplayName("facts of an unrelated type are never touched by a Person redefinition")
-        void redeclaringPersonAlsoRetractsAnUnrelatedTypesFacts() {
-            // A genuine declare change regenerates every declared type's class, Order's included,
-            // so this is not a defect this story could fix by retracting Person alone - the sweep
-            // must cover every declared type, or Order's facts would become permanently
-            // unretractable zombies the moment Person's redefinition regenerates Order's class too.
+        void redeclaringPersonKeepsAnUnrelatedTypesFacts() {
+            // A genuine declare change regenerates every declared type's class, Order's included
+            // (C-14). Order's facts are rebuilt under the regenerated class rather than retracted,
+            // since nothing about Order changed.
             declarePerson();
             shell.execute("declare Order\n    total : double\nend");
             shell.execute("/insert Person(name = \"Ann\", age = 30)");
@@ -254,10 +253,11 @@ class ShellTest {
             assertThat(outcome).isInstanceOfSatisfying(Outcome.TypeRedefined.class,
                     redefined -> assertThat(redefined.retracted())
                             .extracting(Outcome.FactRow::typeName)
-                            .containsExactlyInAnyOrder("Person", "Order"));
-            assertThat(shell.ruleBase().session().getFactCount()).isZero();
+                            .containsExactly("Person"));
+            assertThat(shell.ruleBase().session().getFactCount()).isEqualTo(1);
             assertThat(shell.execute("/facts").orElseThrow()).isInstanceOfSatisfying(
-                    Outcome.FactsListed.class, listed -> assertThat(listed.rows()).isEmpty());
+                    Outcome.FactsListed.class, listed -> assertThat(listed.rows())
+                            .extracting(Outcome.FactRow::typeName).containsExactly("Order"));
         }
 
         @Test

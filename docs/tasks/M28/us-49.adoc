@@ -120,7 +120,11 @@ redefinition over every declared type.
 === `d-ids` A kept fact keeps its `$N`; a retracted one releases it as today
 
 Kept facts are retracted from the session but *not* released from the registry, so their entries
-survive to be remapped by identity to the rebuilt handles, after `bumpGeneration()`. Facts of a
+survive to be remapped by identity to the rebuilt handles. *Corrected while building `T-4`:* this
+first said "after `bumpGeneration()`". A generation names a working memory, and this path keeps the
+same one; bumping would make every id a rule's own consequence had orphaned earlier read as
+belonging to a session that no longer exists, which is false. So the remap runs without a bump,
+and an orphaned id keeps reading as retracted. Facts of a
 type that does not fit are released and listed exactly as today. No id is ever reused, which is
 the registry's tested guarantee; this is a remap, the mechanism the agenda-group path already
 uses.
@@ -202,6 +206,16 @@ Each row is one commit, with its own failing test first (`P-2`).
   insert them, bump the generation, remap; release and list the rest as today.
 | `US-49`'s first scenario and its third to sixth, at `Shell` level, seen failing.
 | A fitting redefinition keeps its facts and ids; an unchanged type always keeps its facts.
+  *Done 2026-10-21:* `Shell.sweepDeclaredFacts` before the replace, `keepWhatFits` after it,
+  `releaseEveryCapturedId` on the disagreement path (unchanged in effect; `T-6` revisits it).
+  `TypeFit` also takes what the capture saw each object holding (`Held`), so a declared value in
+  an `Object` field is a dependency and one inside a container is a misfit (<<containers>>).
+  Seven `Shell`-level tests in `KeepFactsAcrossRedefinitionTest`, five of them seen failing (the
+  misfit and classpath cases already held, and stay as guards); `ShellTest`'s retired
+  unrelated-type scenario rewritten and seen failing. The retired acceptance scenario in
+  `redefine-fact-type.feature` is replaced here rather than in `T-8`, since it fails once facts
+  are kept; seen failing with the old `Shell`. *No generation is bumped*, departing from
+  `<<d-ids>>`: see its note.
 
 | T-5
 | *The report* (`<<d-report>>`): kept count on `TypeRedefined`, wrapped in
@@ -226,7 +240,7 @@ Each row is one commit, with its own failing test first (`P-2`).
 
 | T-8
 | *Acceptance suites*: `redefine-fact-type.feature` rewritten for amended `US-14` (the retired
-  scenario replaced), and a new feature for `US-49`, one scenario each.
+  scenario already replaced in `T-4`), and a new feature for `US-49`, one scenario each.
 | The retired scenario's replacement, seen failing before `T-4`.
 | Both stories' scenarios pass in the shaded jar's acceptance run.
 

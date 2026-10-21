@@ -36,6 +36,7 @@ import dev.kierat.drlshell.engine.RuleBaseInspector;
 import dev.kierat.drlshell.memory.DeclaredFactCapture;
 import dev.kierat.drlshell.memory.FactCodec;
 import dev.kierat.drlshell.memory.FactHandleRegistry;
+import dev.kierat.drlshell.memory.TypeFit;
 import dev.kierat.drlshell.spi.Engine;
 import dev.kierat.drlshell.spi.TypeDescriptor;
 import dev.kierat.drlshell.spi.EngineCancelledException;
@@ -1475,18 +1476,19 @@ public final class Shell implements AutoCloseable {
         // submission - so every declared type is swept here, not only definedName. A brand-new
         // declare (previousActive empty) never triggers this: it is an add, not a replace, and
         // an add never regenerates an existing type.
-        List<Outcome.FactRow> retracted =
-                previousActive.isPresent() ? retractFactsOfAllDeclaredTypes() : List.of();
+        Optional<DeclaredFactSweep> sweep = previousActive.map(ignored -> sweepDeclaredFacts());
 
         RuleBase.BuildResult result = build(path, content, previousActive.orElse(null));
 
         return switch (result) {
             case RuleBase.BuildResult.Success ignored -> {
+                List<Outcome.FactRow> retracted = sweep.map(this::keepWhatFits).orElse(List.of());
                 SnippetStore.InstallResult install =
                         snippetStore.installDeclaration(definedName.get(), verbatimSource, path);
                 yield declareOutcome(install, definedName.get(), fieldsOf(definedName.get()), previousActive.orElse(null), retracted);
             }
             case RuleBase.BuildResult.Rejected(var failures) -> {
+                List<Outcome.FactRow> retracted = sweep.map(this::releaseEveryCapturedId).orElse(List.of());
                 Outcome.Rejected rejectedOutcome = rejected(failures, path, preamble.lineCount(), verbatimSource);
                 yield retracted.isEmpty()
                         ? rejectedOutcome
@@ -1497,38 +1499,89 @@ public final class Shell implements AutoCloseable {
     }
 
     /**
-     * Every live fact of every currently declared type, rendered, retracted and released - a
-     * genuine {@code declare} redefinition regenerates every declared type's class, not only the
-     * one named, so every one of them is swept, not only the type redefined. Rendered through
-     * {@link #factsOfType}, which reconciles first; retracted through {@link
-     * DeclaredFactCapture}, which keeps each id registered. {@code snippetStore.activeByKind(DECLARE)} is read
-     * before the replace runs, so it still includes the type currently being redefined - its
-     * old snippet is not marked {@code OVERWRITTEN} until {@code installDeclaration} runs,
-     * later in this same call.
+     * Every live fact of every currently declared type, read, rendered and retracted before the
+     * replace - a genuine {@code declare} redefinition regenerates every declared type's class,
+     * not only the one named (C-14), so every one of them is swept, and a stale handle cannot be
+     * retracted after (C-13). Rendered through {@link #factsOfType}, which reconciles first, so
+     * whatever does not fit can be listed once the replace has run. Captured through {@link
+     * DeclaredFactCapture}, which keeps each id registered so a fact that fits comes back under
+     * it. {@code snippetStore.activeByKind(DECLARE)} is read before the replace runs, so it still
+     * includes the type currently being redefined - its old snippet is not marked {@code
+     * OVERWRITTEN} until {@code installDeclaration} runs, later in this same call.
      */
-    private List<Outcome.FactRow> retractFactsOfAllDeclaredTypes() {
+    private DeclaredFactSweep sweepDeclaredFacts() {
         List<String> declaredNames = snippetStore.activeByKind(SnippetKind.DECLARE).stream()
                 .map(Snippet::definedName)
                 .toList();
-        List<Outcome.FactRow> retracted = new ArrayList<>();
-        declaredNames.forEach(name -> retracted.addAll(factsOfType(name)));
+        List<Outcome.FactRow> rows = new ArrayList<>();
+        declaredNames.forEach(name -> rows.addAll(factsOfType(name)));
 
-        // Read and retracted with every id kept, since nothing can be read once the replace has
-        // run. Nothing is rebuilt from it yet, so every captured id is released as before.
         DeclaredFactCapture capture = DeclaredFactCapture.captureAndRetract(
                 ruleBase.session(), factHandleRegistry, factCodec, declaredNames);
         Set<Integer> captured = new HashSet<>();
-        capture.facts().forEach(fact -> {
-            captured.add(fact.id());
-            factHandleRegistry.release("$" + fact.id());
-        });
+        capture.facts().forEach(fact -> captured.add(fact.id()));
         // A fact named like a declared type that the capture could not read - one of a class an
-        // earlier drop and redeclaration left behind - is retracted and released as it always was.
-        retractByIds(retracted.stream()
+        // earlier drop and redeclaration left behind - cannot be rebuilt, so it is retracted and
+        // released now, as it always was, and listed with whatever else does not fit.
+        retractByIds(rows.stream()
                 .map(Outcome.FactRow::handleId)
                 .filter(id -> !captured.contains(id))
                 .toList());
-        return retracted;
+        return new DeclaredFactSweep(declaredNames, rows, capture);
+    }
+
+    /**
+     * After a successful replace: rebuilds every captured fact whose type still fits ({@link
+     * TypeFit}, judged once per type from the definitions before and after, and from what the
+     * facts were seen holding), inserts it into the live session and points its id at the new
+     * handle; releases every other captured id. Answers the rows of every fact not kept, in the
+     * order they were swept.
+     *
+     * <p>No generation is bumped: the working memory is the same one, and a {@code $N} minted
+     * before this still addresses the same session. Bumping would make every id a rule's own
+     * consequence had already orphaned read as belonging to a session that no longer exists.
+     */
+    private List<Outcome.FactRow> keepWhatFits(DeclaredFactSweep sweep) {
+        List<TypeFit.Definition> after = sweep.declaredNames().stream()
+                .flatMap(name -> factCodec.definitionOf(name).stream())
+                .toList();
+        Map<String, TypeFit.Verdict> verdicts =
+                TypeFit.of(sweep.capture().definitions(), after, sweep.capture().held());
+        Set<String> fitting = new HashSet<>();
+        verdicts.forEach((name, verdict) -> {
+            if (verdict instanceof TypeFit.Verdict.Fits) {
+                fitting.add(name);
+            }
+        });
+
+        Map<Object, Object> rebuilt = sweep.capture().rebuild(factCodec, fitting);
+        List<RuleBase.HandleRemap> remaps = new ArrayList<>();
+        Set<Integer> kept = new HashSet<>();
+        for (DeclaredFactCapture.CapturedFact fact : sweep.capture().facts()) {
+            Object fresh = rebuilt.get(fact.object());
+            if (fresh != null) {
+                remaps.add(new RuleBase.HandleRemap(fact.handle(), ruleBase.session().insert(fresh)));
+                kept.add(fact.id());
+            } else {
+                factHandleRegistry.release("$" + fact.id());
+            }
+        }
+        factHandleRegistry.remapAfterEngineReplacement(remaps);
+        return sweep.rows().stream().filter(row -> !kept.contains(row.handleId())).toList();
+    }
+
+    /**
+     * After a replace that failed in the live build though its probe passed: nothing is rebuilt,
+     * so every captured id is released and every swept fact is listed, as before facts were kept.
+     */
+    private List<Outcome.FactRow> releaseEveryCapturedId(DeclaredFactSweep sweep) {
+        sweep.capture().facts().forEach(fact -> factHandleRegistry.release("$" + fact.id()));
+        return sweep.rows();
+    }
+
+    /** What {@link #sweepDeclaredFacts} read before a replace: the types, the listing, the capture. */
+    private record DeclaredFactSweep(List<String> declaredNames, List<Outcome.FactRow> rows,
+            DeclaredFactCapture capture) {
     }
 
     /**
@@ -1573,7 +1626,7 @@ public final class Shell implements AutoCloseable {
 
     /**
      * Mirrors {@link #ruleOutcome}, but for {@code DECLARE}: a redefinition reports {@link
-     * Outcome.TypeRedefined} (carrying whatever {@link #retractFactsOfAllDeclaredTypes} retracted) rather
+     * Outcome.TypeRedefined} (carrying whatever {@link #keepWhatFits} did not keep) rather
      * than the generic {@link Outcome.Replaced} {@code submitRule} still uses - the two
      * diverged once a type redefinition needed to report more than a rule's ever does.
      */

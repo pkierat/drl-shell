@@ -50,18 +50,24 @@ public class RedefineFactTypeSteps {
         assertThat(fixture.lastOutcome()).isInstanceOf(Outcome.Inserted.class);
     }
 
-    @Then("facts of both types are retracted and listed")
-    public void factsOfBothTypesAreRetractedAndListed() {
+    @Then("only the {string} fact is retracted and listed")
+    public void onlyTheFactIsRetractedAndListed(String typeName) {
         assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.TypeRedefined.class,
                 redefined -> assertThat(redefined.retracted())
                         .extracting(Outcome.FactRow::typeName)
-                        .containsExactlyInAnyOrder("Person", "Order"));
-        assertThat(fixture.factCount()).isZero();
+                        .containsExactly(typeName));
+        assertThat(rendered()).contains("a type change invalidates them");
     }
 
-    @Then("the shell states that a type change invalidates them, the same wording either type uses")
-    public void theShellStatesThatATypeChangeInvalidatesThemTheSameWordingEitherTypeUses() {
-        assertThat(rendered()).contains("a type change invalidates them");
+    @Then("the {string} fact is still in working memory, with its values and its id")
+    public void theFactIsStillInWorkingMemory(String typeName) {
+        fixture.submit("/facts");
+        assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.FactsListed.class,
+                listed -> assertThat(listed.rows()).singleElement().satisfies(row -> {
+                    assertThat(row.typeName()).isEqualTo(typeName);
+                    assertThat(row.handleId()).isEqualTo(2);
+                    assertThat(row.fields()).containsExactly(new Outcome.FieldValue("total", "9.99"));
+                }));
     }
 
     @Then("the retracted value shows only the fields I originally gave it, none defaulted")

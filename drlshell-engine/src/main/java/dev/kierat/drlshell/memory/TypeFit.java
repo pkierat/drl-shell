@@ -3,6 +3,7 @@ package dev.kierat.drlshell.memory;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -43,6 +44,14 @@ public final class TypeFit {
     public record Definition(String name, Class<?> factClass, List<Field> fields) {
     }
 
+    /**
+     * What a captured object of type {@code holder} was seen holding in {@code field}: a value of
+     * the declared type {@code heldType}, directly or, when {@code inContainer}, inside a
+     * collection, a map or an array.
+     */
+    public record Held(String holder, String field, String heldType, boolean inContainer) {
+    }
+
     /** Whether one type's facts fit its new definition. */
     public sealed interface Verdict {
 
@@ -53,6 +62,9 @@ public final class TypeFit {
         /** No fact of the type can be, and why, naming the first field that decided it. */
         record DoesNotFit(String reason) implements Verdict {
         }
+    }
+
+    private record Edge(String field, String heldType) {
     }
 
     private static final Map<Class<?>, Set<Class<?>>> LOSSLESS_WIDENINGS = Map.of(
@@ -81,37 +93,62 @@ public final class TypeFit {
      * before it does not fit.
      */
     public static Map<String, Verdict> of(Collection<Definition> before, Collection<Definition> after) {
+        return of(before, after, List.of());
+    }
+
+    /**
+     * As {@link #of(Collection, Collection)}, with what the facts were {@code observed} holding:
+     * a declared value in a field the definition does not type as declared (an {@code Object}
+     * field, say) depends on that value's type as a declared field would, and one inside a
+     * collection, a map or an array costs its holder whatever its type's verdict, since a rebuild
+     * does not reach into a container.
+     */
+    public static Map<String, Verdict> of(Collection<Definition> before, Collection<Definition> after,
+            Collection<Held> observed) {
         Map<Class<?>, String> namesBefore = namesByClass(before);
         Map<Class<?>, String> namesAfter = namesByClass(after);
         Map<String, Definition> afterByName = after.stream()
                 .collect(Collectors.toMap(Definition::name, Function.identity()));
 
         Map<String, Verdict> verdicts = new LinkedHashMap<>();
-        // For each type that fits on its own fields: field name to the declared type it holds.
-        Map<String, Map<String, String>> holds = new HashMap<>();
+        // For each type: the declared types its fields hold, by definition or as seen.
+        Map<String, Set<Edge>> holds = new HashMap<>();
         for (Definition old : before) {
             Definition next = afterByName.get(old.name());
             if (next == null) {
                 verdicts.put(old.name(), new Verdict.DoesNotFit("type no longer declared"));
                 continue;
             }
-            Map<String, String> held = new LinkedHashMap<>();
+            Set<Edge> held = new LinkedHashSet<>();
             Verdict own = ownFields(old, next, namesBefore, namesAfter, afterByName, held);
             verdicts.put(old.name(), own);
             holds.put(old.name(), held);
         }
 
+        // A value inside a container is never rebuilt, so it costs its holder outright; one in a
+        // field, whatever the field's type, is one more dependency for the fixed point below.
+        for (Held seen : observed) {
+            if (seen.inContainer()) {
+                if (verdicts.get(seen.holder()) instanceof Verdict.Fits) {
+                    verdicts.put(seen.holder(), new Verdict.DoesNotFit("field '" + seen.field() + "' holds "
+                            + seen.heldType() + " inside a collection"));
+                }
+            } else if (holds.containsKey(seen.holder())) {
+                holds.get(seen.holder()).add(new Edge(seen.field(), seen.heldType()));
+            }
+        }
+
         boolean changed = true;
         while (changed) {
             changed = false;
-            for (Map.Entry<String, Map<String, String>> type : holds.entrySet()) {
+            for (Map.Entry<String, Set<Edge>> type : holds.entrySet()) {
                 if (!(verdicts.get(type.getKey()) instanceof Verdict.Fits)) {
                     continue;
                 }
-                for (Map.Entry<String, String> field : type.getValue().entrySet()) {
-                    if (!(verdicts.get(field.getValue()) instanceof Verdict.Fits)) {
-                        verdicts.put(type.getKey(), new Verdict.DoesNotFit("field '" + field.getKey()
-                                + "' holds " + field.getValue() + ", which does not fit"));
+                for (Edge edge : type.getValue()) {
+                    if (!(verdicts.get(edge.heldType()) instanceof Verdict.Fits)) {
+                        verdicts.put(type.getKey(), new Verdict.DoesNotFit("field '" + edge.field()
+                                + "' holds " + edge.heldType() + ", which does not fit"));
                         changed = true;
                         break;
                     }
@@ -122,7 +159,7 @@ public final class TypeFit {
     }
 
     private static Verdict ownFields(Definition old, Definition next, Map<Class<?>, String> namesBefore,
-            Map<Class<?>, String> namesAfter, Map<String, Definition> afterByName, Map<String, String> held) {
+            Map<Class<?>, String> namesAfter, Map<String, Definition> afterByName, Set<Edge> held) {
         Map<String, Class<?>> nextFields = new HashMap<>();
         next.fields().forEach(field -> nextFields.put(field.name(), field.type()));
 
@@ -139,7 +176,7 @@ public final class TypeFit {
                 Definition rebuiltAs = afterByName.get(declared);
                 fits = rebuiltAs == null || newType.isAssignableFrom(rebuiltAs.factClass());
                 if (fits) {
-                    held.put(field.name(), declared);
+                    held.add(new Edge(field.name(), declared));
                 }
             } else {
                 fits = fits(field.type(), newType);

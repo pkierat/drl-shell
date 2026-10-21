@@ -1,0 +1,193 @@
+package dev.kierat.drlshell;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.List;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.kie.api.definition.type.FactType;
+import org.kie.api.runtime.rule.FactHandle;
+
+/**
+ * A redefinition keeps the facts of every type they still fit, under the ids they had, and costs
+ * only the facts of a type they do not, which are retracted and listed as before.
+ */
+class KeepFactsAcrossRedefinitionTest {
+
+    private final Shell shell = new Shell();
+
+    @AfterEach
+    void close() {
+        shell.close();
+    }
+
+    @Test
+    @DisplayName("a redefinition that fits keeps every fact, its values and its id, matched by the rules")
+    void aFittingRedefinitionKeepsItsFacts() {
+        declarePerson();
+        shell.execute("""
+                rule "adult"
+                when
+                    $p : Person(age >= 18)
+                then
+                end
+                """);
+        shell.execute("/insert Person(name = \"Ann\", age = 30)");
+        shell.execute("/insert Person(name = \"Bob\", age = 12)");
+        shell.execute("/fire");
+
+        Outcome outcome = shell.execute("""
+                declare Person
+                    age  : long
+                    name : String
+                end
+                """).orElseThrow();
+
+        assertThat(outcome).isInstanceOfSatisfying(Outcome.TypeRedefined.class,
+                redefined -> assertThat(redefined.retracted()).isEmpty());
+        assertThat(rows()).extracting(Outcome.FactRow::handleId).containsExactly(1, 2);
+        assertThat(rows()).first().satisfies(ann -> assertThat(ann.fields())
+                .containsExactly(new Outcome.FieldValue("age", "30"), new Outcome.FieldValue("name", "\"Ann\"")));
+        assertThat(shell.execute("/fire").orElseThrow()).isInstanceOfSatisfying(Outcome.RulesFired.class,
+                fired -> assertThat(fired.total()).as("Ann, matched under the new definition").isEqualTo(1));
+        assertThat(shell.execute("/delete $1").orElseThrow())
+                .as("the kept id still addresses the kept fact")
+                .isInstanceOf(Outcome.Retracted.class);
+    }
+
+    @Test
+    @DisplayName("a redefinition that does not fit retracts and lists that type's facts and releases their ids")
+    void aMisfitCostsThatTypesFacts() {
+        declarePerson();
+        shell.execute("/insert Person(name = \"Ann\", age = 30)");
+
+        Outcome outcome = shell.execute("""
+                declare Person
+                    name  : String
+                    age   : int
+                    email : String
+                end
+                """).orElseThrow();
+
+        assertThat(outcome).isInstanceOfSatisfying(Outcome.TypeRedefined.class,
+                redefined -> assertThat(redefined.retracted()).singleElement()
+                        .satisfies(row -> assertThat(row.fields()).extracting(Outcome.FieldValue::value)
+                                .containsExactly("\"Ann\"", "30")));
+        assertThat(shell.ruleBase().session().getFactCount()).isZero();
+        assertThat(shell.execute("/delete $1").orElseThrow()).isNotInstanceOf(Outcome.Retracted.class);
+    }
+
+    @Test
+    @DisplayName("a type the author did not change keeps its facts, whether or not the changed type fits")
+    void anUnchangedTypeKeepsItsFacts() {
+        declarePerson();
+        shell.execute("declare Order\n    total : double\nend");
+        shell.execute("/insert Person(name = \"Ann\", age = 30)");
+        shell.execute("/insert Order(total = 9.99)");
+
+        Outcome outcome = shell.execute("""
+                declare Person
+                    name  : String
+                    age   : int
+                    email : String
+                end
+                """).orElseThrow();
+
+        assertThat(outcome).isInstanceOfSatisfying(Outcome.TypeRedefined.class,
+                redefined -> assertThat(redefined.retracted()).extracting(Outcome.FactRow::typeName)
+                        .containsExactly("Person"));
+        assertThat(rows()).singleElement().satisfies(order -> {
+            assertThat(order.handleId()).isEqualTo(2);
+            assertThat(order.typeName()).isEqualTo("Order");
+            assertThat(order.fields()).containsExactly(new Outcome.FieldValue("total", "9.99"));
+        });
+    }
+
+    @Test
+    @DisplayName("a fact holding a value of a type that does not fit is retracted with it")
+    void aValueOfAMisfitTypeCostsItsHolder() {
+        shell.execute("declare PersonId\n    value : long\nend");
+        shell.execute("declare Person\n    name : String\n    id : PersonId\nend");
+        shell.execute("declare Order\n    total : double\nend");
+        shell.execute("/insert Person(name = \"Ann\", id = new PersonId(7))");
+        shell.execute("/insert Order(total = 9.99)");
+
+        Outcome outcome = shell.execute("declare PersonId\n    value : int\nend").orElseThrow();
+
+        assertThat(outcome).isInstanceOfSatisfying(Outcome.TypeRedefined.class,
+                redefined -> assertThat(redefined.retracted()).extracting(Outcome.FactRow::typeName)
+                        .containsExactly("Person"));
+        assertThat(rows()).extracting(Outcome.FactRow::typeName).containsExactly("Order");
+    }
+
+    @Test
+    @DisplayName("a fact holding a fitting declared value keeps it, rebuilt, and the rule sees through it")
+    void aFittingHeldValueIsRebuilt() {
+        shell.execute("declare PersonId\n    value : int\nend");
+        shell.execute("declare Person\n    name : String\n    id : PersonId\nend");
+        shell.execute("""
+                rule "seven"
+                when
+                    Person(id.value == 7)
+                then
+                end
+                """);
+        shell.execute("/insert Person(name = \"Ann\", id = new PersonId(7))");
+        shell.execute("/fire");
+
+        shell.execute("declare PersonId\n    value : long\nend");
+
+        assertThat(rows()).singleElement().satisfies(ann -> assertThat(ann.handleId()).isEqualTo(1));
+        assertThat(shell.execute("/fire").orElseThrow()).isInstanceOfSatisfying(Outcome.RulesFired.class,
+                fired -> assertThat(fired.total()).isEqualTo(1));
+    }
+
+    @Test
+    @DisplayName("a fact holding a declared value inside a collection is retracted, though that type fits")
+    void aDeclaredValueInsideACollectionCostsItsHolder() throws Exception {
+        declarePerson();
+        shell.execute("declare Team\n    members : java.util.List\nend");
+        FactType person = shell.ruleBase().factType("Person").orElseThrow();
+        FactType team = shell.ruleBase().factType("Team").orElseThrow();
+        Object ann = person.newInstance();
+        person.set(ann, "name", "Ann");
+        Object crew = team.newInstance();
+        team.set(crew, "members", List.of(ann));
+        shell.ruleBase().session().insert(crew);
+        shell.execute("/insert Person(name = \"Bob\", age = 12)");
+
+        Outcome outcome = shell.execute("declare Person\n    age : long\n    name : String\nend").orElseThrow();
+
+        assertThat(outcome).isInstanceOfSatisfying(Outcome.TypeRedefined.class,
+                redefined -> assertThat(redefined.retracted()).extracting(Outcome.FactRow::typeName)
+                        .containsExactly("Team"));
+        assertThat(rows()).extracting(Outcome.FactRow::typeName).containsExactly("Person");
+    }
+
+    @Test
+    @DisplayName("a classpath-type fact is untouched, the same object it was")
+    void aClasspathFactIsUntouched() {
+        declarePerson();
+        String text = "kept";
+        FactHandle handle = shell.ruleBase().session().insert(text);
+
+        shell.execute("declare Person\n    name : String\n    age : int\n    email : String\nend");
+
+        assertThat(shell.ruleBase().session().getObject(handle)).isSameAs(text);
+    }
+
+    private void declarePerson() {
+        shell.execute("""
+                declare Person
+                    name : String
+                    age  : int
+                end
+                """);
+    }
+
+    private List<Outcome.FactRow> rows() {
+        return ((Outcome.FactsListed) shell.execute("/facts").orElseThrow()).rows();
+    }
+}

@@ -33,7 +33,7 @@ Feature: Redefine a fact type
     And the shell states that a type change invalidates facts of that type
     And the session stays consistent with the new definition
 
-  Scenario: A genuine redefinition costs every declared type's facts, not only the one named
+  Scenario: A type I did not change keeps its facts
     Given a type "Person" has already been declared:
       """
       declare Person
@@ -60,8 +60,8 @@ Feature: Redefine a fact type
           email : String
       end
       """
-    Then facts of both types are retracted and listed
-    And the shell states that a type change invalidates them, the same wording either type uses
+    Then only the "Person" fact is retracted and listed
+    And the "Order" fact is still in working memory, with its values and its id
 
   Scenario: The shell never invents a fact value
     Given a type "Person" has already been declared:

@@ -272,6 +272,48 @@ class TypeFitTest {
                 .containsEntry("PersonId", new Verdict.DoesNotFit("field 'owner' holds Person, which does not fit"));
     }
 
+    @Test
+    @DisplayName("a declared value held in a field of another type costs the holder when its type does not fit")
+    void aValueHeldThroughAnObjectFieldIsADependency() {
+        Map<String, Verdict> verdicts = TypeFit.of(
+                List.of(person(PersonBefore.class, field("id", Object.class)),
+                        personId(PersonIdBefore.class, field("value", long.class))),
+                List.of(person(PersonAfter.class, field("id", Object.class)),
+                        personId(PersonIdAfter.class, field("value", int.class))),
+                List.of(new TypeFit.Held("Person", "id", "PersonId", false)));
+
+        assertThat(verdicts).containsEntry("Person",
+                new Verdict.DoesNotFit("field 'id' holds PersonId, which does not fit"));
+    }
+
+    @Test
+    @DisplayName("a declared value held in a field of another type costs nothing when its type fits")
+    void aValueHeldThroughAnObjectFieldOfAFittingTypeFits() {
+        Map<String, Verdict> verdicts = TypeFit.of(
+                List.of(person(PersonBefore.class, field("id", Object.class)),
+                        personId(PersonIdBefore.class, field("value", int.class))),
+                List.of(person(PersonAfter.class, field("id", Object.class)),
+                        personId(PersonIdAfter.class, field("value", long.class))),
+                List.of(new TypeFit.Held("Person", "id", "PersonId", false)));
+
+        assertThat(verdicts).containsEntry("Person", new Verdict.Fits());
+    }
+
+    @Test
+    @DisplayName("a declared value held inside a collection costs the holder, even when its type fits")
+    void aValueInsideAContainerDoesNotFit() {
+        Map<String, Verdict> verdicts = TypeFit.of(
+                List.of(person(PersonBefore.class, field("ids", List.class)),
+                        personId(PersonIdBefore.class, field("value", int.class))),
+                List.of(person(PersonAfter.class, field("ids", List.class)),
+                        personId(PersonIdAfter.class, field("value", int.class))),
+                List.of(new TypeFit.Held("Person", "ids", "PersonId", true)));
+
+        assertThat(verdicts)
+                .containsEntry("PersonId", new Verdict.Fits())
+                .containsEntry("Person", new Verdict.DoesNotFit("field 'ids' holds PersonId inside a collection"));
+    }
+
     private static Verdict retype(Class<?> from, Class<?> to) {
         return TypeFit.of(
                 List.of(new Definition("Holder", PersonBefore.class, List.of(field("value", from)))),

@@ -1,8 +1,11 @@
 package dev.kierat.drlshell.memory;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -28,7 +31,9 @@ import org.kie.api.runtime.rule.FactHandle;
  * keyed by identity, never {@code equals()}: a generated type's {@code equals} compares its key
  * fields, and two equal objects are still two values. A declared-type value is recognised by its
  * runtime class, whatever the field's own type says, so one held in an {@code Object} field is
- * captured too. A declared-type value inside a collection, map or array is not reached.
+ * captured too. A declared-type value inside a collection, a map or an array is not captured,
+ * since a rebuild does not reach into a container; it is reported in {@link #held()}, and costs
+ * its holder's type.
  */
 public final class DeclaredFactCapture {
 
@@ -43,12 +48,14 @@ public final class DeclaredFactCapture {
     private final List<TypeFit.Definition> definitions;
     private final List<CapturedFact> facts;
     private final Map<Object, CapturedObject> objects;
+    private final List<TypeFit.Held> held;
 
     private DeclaredFactCapture(List<TypeFit.Definition> definitions, List<CapturedFact> facts,
-            Map<Object, CapturedObject> objects) {
+            Map<Object, CapturedObject> objects, List<TypeFit.Held> held) {
         this.definitions = definitions;
         this.facts = facts;
         this.objects = objects;
+        this.held = held;
     }
 
     /**
@@ -66,14 +73,15 @@ public final class DeclaredFactCapture {
         registry.reconcile(session.getFactHandles());
         List<CapturedFact> facts = new ArrayList<>();
         Map<Object, CapturedObject> objects = new IdentityHashMap<>();
+        Set<TypeFit.Held> held = new LinkedHashSet<>();
         for (FactHandleRegistry.Entry entry : registry.entries()) {
             Object fact = session.getObject(entry.handle());
-            if (fact != null && capture(fact, names, codec, objects)) {
+            if (fact != null && capture(fact, names, codec, objects, held)) {
                 facts.add(new CapturedFact(entry.id(), entry.handle(), fact));
             }
         }
         facts.forEach(fact -> session.delete(fact.handle()));
-        return new DeclaredFactCapture(definitions, List.copyOf(facts), objects);
+        return new DeclaredFactCapture(definitions, List.copyOf(facts), objects, List.copyOf(held));
     }
 
     /** Every declared type's definition as it stood before the redefinition. */
@@ -84,6 +92,35 @@ public final class DeclaredFactCapture {
     /** Every captured fact, in the order their ids were assigned. */
     public List<CapturedFact> facts() {
         return facts;
+    }
+
+    /** What every captured object was seen holding, for {@link TypeFit#of(Collection, Collection, Collection)}. */
+    public List<TypeFit.Held> held() {
+        return held;
+    }
+
+    /**
+     * Rebuilds every captured object whose type is among {@code fittingTypes} as an instance of
+     * that type's new class, read through {@code codec} after the replace, and answers each old
+     * object's new one, by identity. Every instance is created before any field is set, so a
+     * cycle closes; a field holding a captured object gets that object's rebuilt one, which is
+     * what keeps a shared value shared and points a fact-valued field at the rebuilt fact. Every
+     * other value is carried over as it is.
+     */
+    public Map<Object, Object> rebuild(FactCodec codec, Set<String> fittingTypes) {
+        Map<Object, Object> rebuilt = new IdentityHashMap<>();
+        objects.forEach((old, captured) -> {
+            if (fittingTypes.contains(captured.typeName())) {
+                rebuilt.put(old, codec.newInstanceOf(captured.typeName()).orElseThrow(
+                        () -> new IllegalStateException("no declared type " + captured.typeName())));
+            }
+        });
+        rebuilt.forEach((old, fresh) -> {
+            CapturedObject captured = objects.get(old);
+            captured.values().forEach((field, value) -> codec.assign(captured.typeName(), fresh, field,
+                    value == null ? null : rebuilt.getOrDefault(value, value)));
+        });
+        return rebuilt;
     }
 
     /** How many distinct declared-type objects were captured, facts and the values they hold. */
@@ -98,7 +135,7 @@ public final class DeclaredFactCapture {
 
     // True when value is a declared-type object, now captured with every declared value it holds.
     private static boolean capture(Object value, Set<String> names, FactCodec codec,
-            Map<Object, CapturedObject> objects) {
+            Map<Object, CapturedObject> objects, Set<TypeFit.Held> held) {
         if (objects.containsKey(value)) {
             return true;
         }
@@ -112,9 +149,49 @@ public final class DeclaredFactCapture {
         }
         // Recorded before its fields are walked, so a cycle back to it ends here.
         objects.put(value, new CapturedObject(typeName, values.get()));
-        values.get().values().stream()
-                .filter(field -> field != null)
-                .forEach(field -> capture(field, names, codec, objects));
+        values.get().forEach((field, fieldValue) -> {
+            if (fieldValue == null) {
+                return;
+            }
+            if (capture(fieldValue, names, codec, objects, held)) {
+                held.add(new TypeFit.Held(typeName, field, fieldValue.getClass().getSimpleName(), false));
+            } else {
+                declaredTypesInside(fieldValue, names, Collections.newSetFromMap(new IdentityHashMap<>()))
+                        .forEach(inside -> held.add(new TypeFit.Held(typeName, field, inside, true)));
+            }
+        });
         return true;
+    }
+
+    // The declared types of every value inside a collection, a map (keys and values) or an array,
+    // nested containers included; empty for anything that is not a container.
+    private static Set<String> declaredTypesInside(Object value, Set<String> names, Set<Object> visited) {
+        Set<String> found = new LinkedHashSet<>();
+        if (!visited.add(value)) {
+            return found;
+        }
+        List<Object> elements = new ArrayList<>();
+        if (value instanceof Collection<?> collection) {
+            elements.addAll(collection);
+        } else if (value instanceof Map<?, ?> map) {
+            elements.addAll(map.keySet());
+            elements.addAll(map.values());
+        } else if (value.getClass().isArray() && !value.getClass().getComponentType().isPrimitive()) {
+            elements.addAll(Arrays.asList((Object[]) value));
+        } else {
+            return found;
+        }
+        for (Object element : elements) {
+            if (element == null) {
+                continue;
+            }
+            String name = element.getClass().getSimpleName();
+            if (names.contains(name)) {
+                found.add(name);
+            } else {
+                found.addAll(declaredTypesInside(element, names, visited));
+            }
+        }
+        return found;
     }
 }

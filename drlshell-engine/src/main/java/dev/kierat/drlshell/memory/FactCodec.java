@@ -368,6 +368,33 @@ public final class FactCodec {
     }
 
     /**
+     * A new, empty instance of the declared type {@code simpleName} as it is defined now, or empty
+     * when no such type is declared. With {@link #assign}, what a fact is rebuilt through after
+     * its type is redefined.
+     */
+    public Optional<Object> newInstanceOf(String simpleName) {
+        return typeResolver.apply(simpleName).map(factType -> {
+            try {
+                return factType.newInstance();
+            } catch (ReflectiveOperationException e) {
+                // A declared type always has a public no-arg constructor (see the class comment).
+                throw new IllegalStateException("cannot instantiate declared type " + simpleName, e);
+            }
+        });
+    }
+
+    /**
+     * Sets {@code field} of {@code fact}, an instance of the declared type {@code simpleName}, to
+     * {@code value} as it is. {@code FactType.set} converts any number to the field's type,
+     * narrowing included, so a caller that must not lose a value decides first ({@link TypeFit}).
+     */
+    public void assign(String simpleName, Object fact, String field, Object value) {
+        typeResolver.apply(simpleName)
+                .orElseThrow(() -> new IllegalStateException("no declared type " + simpleName))
+                .set(fact, field, value);
+    }
+
+    /**
      * The readable properties of a fact whose class came from the session classpath - a project
      * class - read through its getters and sorted by name, as {@link #propertiesOf} lists them
      * for {@code /types}. This is what prints {@code Order(total=900)} rather than {@code Order()}.
