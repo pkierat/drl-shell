@@ -701,12 +701,13 @@ public final class RuleBase implements AutoCloseable {
      * throwaway build first, so a rejection here touches nothing: no session disposed, no content
      * written, and nothing yet done to undo.
      *
-     * <p>Only once the probe is clean does anything live change. Every fact in the session is
-     * read <em>before</em> disposal, because a disposed session throws on a read; the session is
-     * disposed; the real file system and container are updated exactly as the ordinary path
-     * would; and a fresh session takes over, re-inserting every captured object by the same
-     * reference and pairing each new handle with its old one <em>by list position</em>, never by
-     * handle equality.
+     * <p>Only once the probe is clean does anything live change. Every fact and every assigned
+     * global in the session is read <em>before</em> disposal, because a disposed session throws on
+     * a read; the session is disposed; the real file system and container are updated exactly as
+     * the ordinary path would; and a fresh session takes over, given every global's value and
+     * re-inserting every captured object by the same reference ({@link #carryInto}). A fresh
+     * session starts with every global unassigned, so without the first, every value the author
+     * had assigned was silently lost.
      *
      * <p><b>A disagreement at this point has never been reproduced</b> - the probe already proved
      * this exact candidate compiles, and the one confirmed trigger for a phase-one/phase-two
@@ -739,11 +740,7 @@ public final class RuleBase implements AutoCloseable {
             return rejected;
         }
 
-        List<FactHandle> oldHandles = new ArrayList<>(session.getFactHandles());
-        List<Object> objects = new ArrayList<>(oldHandles.size());
-        for (FactHandle handle : oldHandles) {
-            objects.add(session.getObject(handle));
-        }
+        LiveState live = readLiveState();
         session.dispose();
 
         Map<String, String> previousContent = new LinkedHashMap<>();
@@ -767,25 +764,12 @@ public final class RuleBase implements AutoCloseable {
             restore(newPath, previousContent, pathsToRemove);
             compensate();
             session = container.newKieSession();
-            attachPendingTracker(session);
-            List<HandleRemap> recoveryRemap = new ArrayList<>(objects.size());
-            for (int i = 0; i < objects.size(); i++) {
-                FactHandle newHandle = session.insert(objects.get(i));
-                recoveryRemap.add(new HandleRemap(oldHandles.get(i), newHandle));
-            }
-            lastRejectionRecoveryRemap = List.copyOf(recoveryRemap);
+            lastRejectionRecoveryRemap = carryInto(live);
             return new BuildResult.Rejected(attempt.failures());
         }
 
         session = container.newKieSession();
-        attachPendingTracker(session);
-        List<HandleRemap> remapped = new ArrayList<>(objects.size());
-        for (int i = 0; i < objects.size(); i++) {
-            FactHandle newHandle = session.insert(objects.get(i));
-            remapped.add(new HandleRemap(oldHandles.get(i), newHandle));
-        }
-
-        return new BuildResult.Success(List.copyOf(remapped));
+        return new BuildResult.Success(carryInto(live));
     }
 
     /**
@@ -927,25 +911,14 @@ public final class RuleBase implements AutoCloseable {
      * Replaces the container, and the session with it, by fresh ones on the same release, once
      * the engine has failed to promote a build in place. Every live fact is read first and
      * re-inserted into the fresh session by the same reference, each new handle paired with its
-     * old one by list position, as {@link #installCarryingAgendaGroup} pairs them; every assigned
-     * global is carried over too. Nothing changes if the fresh container cannot be built, so the
-     * caller can still report the original failure. The session must not be disposed already,
-     * which rules out {@link #installCarryingAgendaGroup}'s own build: there the read throws, and
-     * the failure is reported as before.
+     * old one by list position, and every assigned global is carried over too ({@link
+     * #carryInto}, as {@link #installCarryingAgendaGroup} carries them). Nothing changes if the
+     * fresh container cannot be built, so the caller can still report the original failure. The
+     * session must not be disposed already, which rules out {@link #installCarryingAgendaGroup}'s
+     * own build: there the read throws, and the failure is reported as before.
      */
     private List<HandleRemap> takeFreshContainer() {
-        List<FactHandle> oldHandles = new ArrayList<>(session.getFactHandles());
-        List<Object> objects = new ArrayList<>(oldHandles.size());
-        for (FactHandle handle : oldHandles) {
-            objects.add(session.getObject(handle));
-        }
-        Map<String, Object> globals = new LinkedHashMap<>();
-        for (String name : session.getGlobals().getGlobalKeys()) {
-            Object value = session.getGlobal(name);
-            if (value != null) {
-                globals.put(name, value);
-            }
-        }
+        LiveState live = readLiveState();
 
         KieContainer fresh = kieServices.newKieContainer(releaseId, classLoader);
         KieSession freshSession;
@@ -958,11 +931,42 @@ public final class RuleBase implements AutoCloseable {
         container.dispose();
         container = fresh;
         session = freshSession;
+        return carryInto(live);
+    }
+
+    /** What a replaced session hands its successor: every live fact, and every assigned global. */
+    private record LiveState(List<FactHandle> handles, List<Object> objects, Map<String, Object> globals) {
+    }
+
+    /** Reads the live session's facts and assigned globals; it must not be disposed yet. */
+    private LiveState readLiveState() {
+        List<FactHandle> handles = new ArrayList<>(session.getFactHandles());
+        List<Object> objects = new ArrayList<>(handles.size());
+        for (FactHandle handle : handles) {
+            objects.add(session.getObject(handle));
+        }
+        Map<String, Object> globals = new LinkedHashMap<>();
+        for (String name : session.getGlobals().getGlobalKeys()) {
+            Object value = session.getGlobal(name);
+            if (value != null) {
+                globals.put(name, value);
+            }
+        }
+        return new LiveState(handles, objects, globals);
+    }
+
+    /**
+     * Hands a freshly taken session what the one it replaced held: the pending tracker, every
+     * assigned global, then every fact by the same reference. Globals come first, so a rule that a
+     * re-inserted fact matches can already read them. Each new handle is paired with its old one by
+     * list position, never by {@code equals()}: handles from two sessions can be equal.
+     */
+    private List<HandleRemap> carryInto(LiveState live) {
         attachPendingTracker(session);
-        globals.forEach(session::setGlobal);
-        List<HandleRemap> remapped = new ArrayList<>(objects.size());
-        for (int i = 0; i < objects.size(); i++) {
-            remapped.add(new HandleRemap(oldHandles.get(i), session.insert(objects.get(i))));
+        live.globals().forEach(session::setGlobal);
+        List<HandleRemap> remapped = new ArrayList<>(live.objects().size());
+        for (int i = 0; i < live.objects().size(); i++) {
+            remapped.add(new HandleRemap(live.handles().get(i), session.insert(live.objects().get(i))));
         }
         return List.copyOf(remapped);
     }

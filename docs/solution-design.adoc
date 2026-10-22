@@ -6,7 +6,7 @@
 :sectnumlevels: 3
 :icons: font
 :source-highlighter: rouge
-:revnumber: 1.49
+:revnumber: 1.50
 :revdate: 2026-10-22
 
 [abstract]
@@ -27,6 +27,12 @@ running it - see <<constraints>>. Nothing in that section is inference.
 [cols="1,1,4",options="header"]
 |===
 | Version | Date | Change
+
+| 1.50 | 2026-10-22
+| **An agenda-group swap carries every assigned global's value across,** closing what 1.49 left
+  open (<<c11>>, amended; `US-22`). A fresh session starts with every global unassigned, and the
+  swap had handed it the facts alone. `RuleBase` now reads facts and globals together before any
+  session is replaced and hands both to its successor in one place, on all three replacement paths.
 
 | 1.49 | 2026-10-22
 | **`C-28`: a container cannot promote in place a change that regenerates a subtype before its
@@ -2040,13 +2046,21 @@ improves a diagnostic's wording - the first crashes the session when it is wrong
 project shipped two of them side by side, under one shared "narrow, regex-based" justification,
 for three milestones before either was checked against masked text.
 
+*The swap handed the fresh session the facts and not the globals - fixed 2026-10-22 (`US-22`).*
+A fresh `KieSession` starts with every global unassigned, so every value the author had set with
+`/global` read `null` after a grouped rule was defined, with nothing said. Noticed when `<<c28>>`'s
+recovery, which carries globals, was written beside it. `RuleBase.readLiveState` reads facts and
+assigned globals before the old session is disposed, and `RuleBase.carryInto` hands both to the
+fresh one, globals first; the swap, its rejection's recovery and `<<c28>>`'s recovery all use the
+pair, so a fourth replacement path has one thing to call rather than three to remember.
+
 Where enforced: `RuleAttributeContractTest` pins the raw engine's own crash, unchanged - it is a
 characterization test of Drools, not of this project's code, and the crash it pins is still
 exactly what the bare engine does. `RuleBaseTest`'s own `AgendaGroupAttribute` nested class pins
 `installCarryingAgendaGroup`'s real behaviour: successful installation, the probe's own P-6
-guarantee for a broken candidate, the carried-over fact's own eligibility once focused, and (T1/
-T2) that a rule name or comment merely containing `when`/`agenda-group` neither hides the real
-attribute nor is mistaken for one.
+guarantee for a broken candidate, the carried-over fact's own eligibility once focused, an
+assigned global's value surviving the swap, and (T1/T2) that a rule name or comment merely
+containing `when`/`agenda-group` neither hides the real attribute nor is mistaken for one.
 
 [#c12]
 === C-12 `fireAllRules`'s bound signal and its thrown-consequence wrapper

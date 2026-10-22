@@ -142,3 +142,25 @@ Feature: Fire a single agenda group
     And I type "/facts $2"
     Then the shell reports that "$2" belongs to a working memory that no longer exists
     And "$1" still addresses the carried-over fact "Ann"
+
+  Scenario: An assigned global keeps its value when the working memory is replaced
+    Given a global "java.util.List auditLog" has already been declared
+    And I type:
+      """
+      /global auditLog = new java.util.ArrayList(java.util.List.of("kept"))
+      """
+    And I type:
+      """
+      /insert Person(name = "Ann", age = 30)
+      """
+    When I define a rule carrying an agenda group:
+      """
+      rule "grouped"
+          agenda-group "g"
+      when
+          Person()
+      then
+      end
+      """
+    And I type "/globals"
+    Then the global "auditLog" is listed with the value "[kept]"

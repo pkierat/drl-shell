@@ -90,4 +90,11 @@ public class FireAgendaGroupSteps {
                         .as("\"high\" (salience 10) fires before \"low\" (salience 1)")
                         .containsExactly("high", "low"));
     }
+
+    @Then("the global {string} is listed with the value {string}")
+    public void theGlobalIsListedWithTheValue(String name, String value) {
+        assertThat(fixture.lastOutcome()).isInstanceOfSatisfying(Outcome.GlobalsListed.class,
+                listed -> assertThat(listed.rows()).filteredOn(row -> row.name().equals(name))
+                        .singleElement().satisfies(row -> assertThat(row.renderedValue()).isEqualTo(value)));
+    }
 }

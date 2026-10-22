@@ -42,6 +42,12 @@ Scenario: An id retracted before the working memory was replaced
   And I address "$1"
   Then the shell reports that "$1" belongs to a working memory that no longer exists
   And every fact carried over keeps the id it had
+
+Scenario: An assigned global keeps its value when the working memory is replaced
+  Given a global "auditLog" has been assigned a value
+  And a fact is in working memory
+  When I define a rule carrying an agenda group, which replaces the working memory
+  Then "/globals" lists "auditLog" with the value it was assigned
 ----
 
 NOTE: *Installing a rule carrying `agenda-group`/`ruleflow-group` re-arms every fact already
@@ -59,6 +65,11 @@ below), naming how many facts were carried over, whenever it
 actually happens. A rule/query/type submission that carries no such attribute is completely
 unaffected - this is the one construct in the whole language that costs a session replacement
 to define, and it costs it *only when defined*, never on every later `/fire`.
+
+NOTE: *Amendment (2026-10-22, 1.5.0).* "An assigned global keeps its value when the working memory
+is replaced" is new. Nothing promised the opposite: the replacement is this shell's own way of
+installing a grouped rule (`C-11`), not something the author asked for, and the facts already
+crossed it. Every assigned value was silently lost on it.
 
 NOTE: *Amendment (2026-10-21, 1.5.0).* "An id retracted before the working memory was replaced"
 is new, and states what `solution-design.adoc`'s `D-27` (`d-stale`) already decided: every genuine
@@ -212,11 +223,13 @@ against masked text.
   stale report had simulated the bump rather than driving a swap. Found planning `US-49`, and fixed
   with this release's new scenario; both real paths are now tested. A handle from the disposed
   session looked up in the new one answers `null`, never another fact, measured on the way.
-* *Open: the working-memory replacement drops every assigned global's value.* Measured 2026-10-22:
+* *The working-memory replacement dropped every assigned global's value.* Measured 2026-10-22:
   `global java.util.List seen`, `/global seen = ...`, then defining a rule carrying an agenda group
-  with a fact live; `/globals` afterwards lists `seen` with no value. The fresh session is never
+  with a fact live; `/globals` afterwards listed `seen` with no value. The fresh session was never
   handed the old one's globals. The redefinition recovery `C-28` added carries them across, which is
-  how this was noticed; not fixed here.
+  how this was noticed. Fixed with this release's second new scenario: the values are read before
+  the old session is disposed and set on the fresh one, on the rejection's recovery too, which
+  shares the code and has no trigger anyone has produced.
 
 === Acceptance coverage
 

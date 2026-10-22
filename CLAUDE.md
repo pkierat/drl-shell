@@ -415,8 +415,9 @@ regenerates a declared subtype before its supertype — hash order of the names,
 redefinition failed once an unlucky pair existed, and left the session unable to build the
 subtype. `RuleBase.build` now takes a fresh container and session on the same release, carrying
 facts and globals; every `Shell` install or removal adopts the remap through
-`adoptReplacedWorkingMemory`. **Still open:** an agenda-group swap drops every assigned global's
-value (`US-22`'s notes).
+`adoptReplacedWorkingMemory`. An agenda-group swap dropped every assigned global's value until
+the same day (`C-11`, `US-22`); every replacement path now hands its successor facts and globals
+through `RuleBase.carryInto`.
 
 
 ## Before touching the input layer
@@ -1034,8 +1035,9 @@ it bites:
   live, measured). `RuleBase.installCarryingAgendaGroup` (`US-22`) is now what the engine
   actually needs: prove the candidate clean in a throwaway build first (no live state touched
   on a rejection), then dispose the live session, promote for real, and take a fresh one from
-  the same container, re-inserting every fact by the same object reference and pairing old and
-  new `FactHandle`s *by list position*, never by `equals()` (two handles from different
+  the same container, setting every assigned global on it and re-inserting every fact by the same
+  object reference (`RuleBase.carryInto`), pairing old and new `FactHandle`s *by list position*,
+  never by `equals()` (two handles from different
   sessions can be equal to each other, measured). `C-19`'s re-armed-agenda hazard is the
   unavoidable cost, reported via `Outcome.SessionRefreshed`. **The pre-check that routes a
   resource into this path must scan masked text, never raw text** (M10, `T1`/`T2`) — a rule

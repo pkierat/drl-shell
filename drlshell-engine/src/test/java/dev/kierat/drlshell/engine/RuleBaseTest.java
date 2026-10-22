@@ -8,6 +8,7 @@ import java.io.PrintStream;
 import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -458,6 +459,21 @@ class RuleBaseTest {
             assertThat(ruleBase.session().fireAllRules())
                     .as("focused, it fires")
                     .isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("an assigned global keeps its value across the session replacement")
+        void anAssignedGlobalKeepsItsValue() {
+            ruleBase = new RuleBase();
+            ruleBase.add("src/main/resources/shell/snippet-1.drl", DECLARE_PERSON);
+            ruleBase.add("src/main/resources/shell/snippet-2.drl", "package shell;\nglobal java.util.List seen;\n");
+            List<String> seen = new ArrayList<>(List.of("kept"));
+            ruleBase.session().setGlobal("seen", seen);
+
+            RuleBase.BuildResult result = ruleBase.add("src/main/resources/shell/snippet-3.drl", GROUPED_RULE);
+
+            assertThat(result).isInstanceOf(RuleBase.BuildResult.Success.class);
+            assertThat(ruleBase.session().getGlobal("seen")).as("the same object, on the fresh session").isSameAs(seen);
         }
 
         @Test
