@@ -226,6 +226,9 @@ them measured then:
   incremental rewrite `C-6` measured. Its facts are rebuilt anyway, so there is one path.
 * *A failed genuine redefinition re-arms every live fact* as a successful one does, and always
   did, unreported.
+* *A redefinition the engine cannot promote in place* (`C-28`) is recovered in a fresh container,
+  so there the working memory is a new one: the kept facts keep their ids, the generation
+  advances, and every live fact is re-inserted.
 * *A fact named like a declared type whose class an earlier drop and redeclaration left behind*
   cannot be read through the codec, so it is not captured; it is retracted and listed as before.
 
@@ -246,8 +249,8 @@ transcribed into `redefine-fact-type.feature`, when it retired the `US-14` scena
 and moved here. The scenarios were written after the behaviour they describe had been built
 test-first at `Shell` level, so they were seen failing by breaking that behaviour (no type fits):
 every scenario that keeps a fact failed, and the ones left green keep nothing. The supertype
-scenario uses a type declared fresh as a subtype, because redeclaring an existing type to extend
-one declared after it hits an open defect (`US-14`'s notes).
+scenario redeclares `Person` to extend a type declared after it, which failed until the defect
+`US-14`'s notes record was fixed; for a while it used a fresh subtype to stay clear of it.
 
 === Out of scope, deliberately
 

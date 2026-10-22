@@ -315,8 +315,8 @@ build is not a measurement of anything the live path does, and the characterizat
 the discrepancy in the same file as the live measurements so the cheap probe cannot be repeated
 without contradiction.
 
-*Open: redeclaring an existing type to extend a type declared after it corrupts the session.*
-Found building `US-49`'s acceptance suite, present on `master` as well, and not fixed:
+*A redefinition the engine could not promote in place corrupted the session* (fixed 2026-10-22,
+`C-28`). Found building `US-49`'s acceptance suite as this sequence, present on `master` too:
 
 [source,text]
 ----
@@ -326,10 +326,16 @@ declare Person extends Named  age : int  end   -> rejected: a class could not be
 /insert Person(name = "Ann", age = 30)         -> class shell.Person cannot be cast to class shell.Person
 ----
 
-The rejection carries no line, and afterwards the session cannot insert the type at all, so a
-rejected snippet has changed the session and `P-6` does not hold on this path. A type declared
-fresh as a subtype of an earlier one works. Whether it is the probe or the live build that rejects
-it, and where the second class comes from, is not established.
+It was the live build, not the probe: the engine redefines every regenerated class in the hash
+order of their names, cannot define a subtype it reaches before its supertype, and leaves two
+classes of the one name behind. That made it far wider than the sequence above. Any genuine
+redefinition failed once an unlucky pair was declared - `Person extends Base`, then any change to
+an unrelated `Order` - and four of the five name pairs tried were unlucky. The live build now
+recovers by taking a fresh container and session on the same release, carrying every fact and
+assigned global across, so the redefinition succeeds; an id whose fact a rule retracted before it
+then reads as stale, since the working memory is a new one. `SubtypeRedefinitionTest` drives the
+sequence above, an unrelated redefinition, the stale id, a global's value and a `/drop`, each but
+the last two seen failing first (those two held already and stay as guards).
 
 === Acceptance coverage
 

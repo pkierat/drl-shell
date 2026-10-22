@@ -91,25 +91,25 @@ Feature: Keep facts across a redefinition
           name : String
       end
       """
-    And a type "Member" has already been declared:
+    And I declare "Person" again:
       """
-      declare Member extends Named
+      declare Person extends Named
           age : int
       end
       """
     And I type:
       """
-      /insert Member(name = "Ann", age = 30)
+      /insert Person(name = "Ann", age = 30)
       """
-    When I declare "Member" again:
+    When I declare "Person" again:
       """
-      declare Member
+      declare Person
           @role(fact)
           name : String
           age  : int
       end
       """
-    Then the "Member" fact is kept
+    Then the "Person" fact is kept
 
   Scenario Outline: A redefinition that does not fit costs that type's facts
     Given I type:

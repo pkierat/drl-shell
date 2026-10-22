@@ -1368,7 +1368,8 @@ public final class Shell implements AutoCloseable {
         RuleBase.BuildResult result = build(path, content, previousActive.orElse(null));
 
         return switch (result) {
-            case RuleBase.BuildResult.Success ignored -> {
+            case RuleBase.BuildResult.Success(var remapped) -> {
+                adoptReplacedWorkingMemory(remapped);
                 SnippetStore.InstallResult install = snippetStore.installImport(
                         simpleName, fullyQualifiedName, staticImport, verbatimSource, path);
                 yield previousActive
@@ -1481,7 +1482,9 @@ public final class Shell implements AutoCloseable {
         RuleBase.BuildResult result = build(path, content, previousActive.orElse(null));
 
         return switch (result) {
-            case RuleBase.BuildResult.Success ignored -> {
+            case RuleBase.BuildResult.Success(var remapped) -> {
+                // Before the kept facts are remapped, so they are tagged with the new generation.
+                adoptReplacedWorkingMemory(remapped);
                 KeptFacts kept = sweep.map(this::keepWhatFits).orElse(KeptFacts.NONE);
                 SnippetStore.InstallResult install =
                         snippetStore.installDeclaration(definedName.get(), verbatimSource, path);
@@ -1561,9 +1564,11 @@ public final class Shell implements AutoCloseable {
      * handle; releases every other captured id. Answers the rows of every fact not kept, in the
      * order they were swept, and how many were kept.
      *
-     * <p>No generation is bumped: the working memory is the same one, and a {@code $N} minted
-     * before this still addresses the same session. Bumping would make every id a rule's own
-     * consequence had already orphaned read as belonging to a session that no longer exists.
+     * <p>No generation is bumped here: the working memory is usually the same one, and a {@code
+     * $N} minted before this still addresses it. Bumping would make every id a rule's own
+     * consequence had already orphaned read as belonging to a session that no longer exists. When
+     * the engine could only promote the redefinition in a fresh container, the working memory is
+     * a new one, and {@link #adoptReplacedWorkingMemory} has already advanced the generation.
      */
     private KeptFacts keepWhatFits(DeclaredFactSweep sweep) {
         List<TypeFit.Definition> after = sweep.declaredNames().stream()
@@ -1609,6 +1614,20 @@ public final class Shell implements AutoCloseable {
         return eligible == 0
                 ? outcome
                 : new Outcome.WorkingMemoryRefreshed(outcome, eligible, Outcome.WorkingMemoryRefreshed.Reason.REDEFINITION);
+    }
+
+    /**
+     * After a build that replaced the working memory - a rule carrying an agenda group, or a
+     * promotion the engine could only complete in a fresh container - points every {@code $N} at
+     * the handle its fact has now. A new working memory is a new generation, advanced before the
+     * remap, so an id whose fact was already gone reads as stale rather than unknown. Nothing
+     * happens for an ordinary build, whose remap is empty.
+     */
+    public void adoptReplacedWorkingMemory(List<RuleBase.HandleRemap> remapped) {
+        if (!remapped.isEmpty()) {
+            factHandleRegistry.bumpGeneration();
+            factHandleRegistry.remapAfterEngineReplacement(remapped);
+        }
     }
 
     /** What {@link #keepWhatFits} did: the rows of every fact it did not keep, and how many it did. */
@@ -1713,8 +1732,7 @@ public final class Shell implements AutoCloseable {
                 // working memory is a new generation, advanced before the remap, so an id whose
                 // fact was retracted before the swap is reported stale rather than unknown.
                 if (!remapped.isEmpty()) {
-                    factHandleRegistry.bumpGeneration();
-                    factHandleRegistry.remapAfterEngineReplacement(remapped);
+                    adoptReplacedWorkingMemory(remapped);
                     yield new Outcome.WorkingMemoryRefreshed(outcome, remapped.size(),
                             Outcome.WorkingMemoryRefreshed.Reason.NEW_AGENDA_GROUP);
                 }
@@ -1775,7 +1793,8 @@ public final class Shell implements AutoCloseable {
         RuleBase.BuildResult result = build(path, content, previousActive.orElse(null));
 
         return switch (result) {
-            case RuleBase.BuildResult.Success ignored -> {
+            case RuleBase.BuildResult.Success(var remapped) -> {
+                adoptReplacedWorkingMemory(remapped);
                 SnippetStore.InstallResult install =
                         snippetStore.installFunction(definedName, verbatimSource, path);
                 yield definedOrReplacedOutcome(
@@ -1822,7 +1841,8 @@ public final class Shell implements AutoCloseable {
         RuleBase.BuildResult result = build(path, content, previousActive.orElse(null));
 
         return switch (result) {
-            case RuleBase.BuildResult.Success ignored -> {
+            case RuleBase.BuildResult.Success(var remapped) -> {
+                adoptReplacedWorkingMemory(remapped);
                 SnippetStore.InstallResult install =
                         snippetStore.installQuery(definedName, verbatimSource, path);
                 yield definedOrReplacedOutcome(
@@ -1967,8 +1987,7 @@ public final class Shell implements AutoCloseable {
                 case RuleBase.BuildResult.Rejected ignored -> List.of();
             };
             if (!remapped.isEmpty()) {
-                factHandleRegistry.bumpGeneration();
-                factHandleRegistry.remapAfterEngineReplacement(remapped);
+                adoptReplacedWorkingMemory(remapped);
                 refiredEligibleCount += remapped.size();
             }
             snippetStore.reinstall(target, rewrite.candidatePath());

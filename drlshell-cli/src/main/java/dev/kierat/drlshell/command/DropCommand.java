@@ -40,6 +40,7 @@ final class DropCommand implements ShellCommand {
     private final Supplier<RuleBase> ruleBaseSupplier;
     private final Function<String, List<Outcome.FactRow>> factsOfType;
     private final Consumer<List<Integer>> retractByIds;
+    private final Consumer<List<RuleBase.HandleRemap>> adoptReplacedWorkingMemory;
     // The shared plumbing around ConfirmationGate, replacing this command's own copy.
     private final Confirmations confirmations;
     // A global needs its own drop path. The rule base's rejection cannot serve as its
@@ -53,6 +54,7 @@ final class DropCommand implements ShellCommand {
         this.ruleBaseSupplier = shell::ruleBase;
         this.factsOfType = shell::factsOfType;
         this.retractByIds = shell::retractByIds;
+        this.adoptReplacedWorkingMemory = shell::adoptReplacedWorkingMemory;
         this.confirmations = Confirmations.of(shell);
         this.dropGlobal = shell::dropGlobal;
     }
@@ -170,7 +172,9 @@ final class DropCommand implements ShellCommand {
         return switch (result) {
             case RuleBase.BuildResult.Rejected(List<RuleBase.BuildFailure> failures) ->
                     new Outcome.DropRefused(snippet.definedName(), describeDependency(failures));
-            case RuleBase.BuildResult.Success ignored -> {
+            case RuleBase.BuildResult.Success(var remapped) -> {
+                // Before the retraction, which would otherwise reach a disposed session's handles.
+                adoptReplacedWorkingMemory.accept(remapped);
                 snippetStore.drop(snippet.id());
                 retractByIds.accept(rows.stream().map(Outcome.FactRow::handleId).toList());
                 yield new Outcome.Dropped(snippet.id().value(), snippet.kind(), snippet.definedName(), rows);

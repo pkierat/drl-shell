@@ -212,6 +212,11 @@ against masked text.
   stale report had simulated the bump rather than driving a swap. Found planning `US-49`, and fixed
   with this release's new scenario; both real paths are now tested. A handle from the disposed
   session looked up in the new one answers `null`, never another fact, measured on the way.
+* *Open: the working-memory replacement drops every assigned global's value.* Measured 2026-10-22:
+  `global java.util.List seen`, `/global seen = ...`, then defining a rule carrying an agenda group
+  with a fact live; `/globals` afterwards lists `seen` with no value. The fresh session is never
+  handed the old one's globals. The redefinition recovery `C-28` added carries them across, which is
+  how this was noticed; not fixed here.
 
 === Acceptance coverage
 

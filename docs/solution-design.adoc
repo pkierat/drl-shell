@@ -6,8 +6,8 @@
 :sectnumlevels: 3
 :icons: font
 :source-highlighter: rouge
-:revnumber: 1.48
-:revdate: 2026-10-21
+:revnumber: 1.49
+:revdate: 2026-10-22
 
 [abstract]
 --
@@ -27,6 +27,15 @@ running it - see <<constraints>>. Nothing in that section is inference.
 [cols="1,1,4",options="header"]
 |===
 | Version | Date | Change
+
+| 1.49 | 2026-10-22
+| **`C-28`: a container cannot promote in place a change that regenerates a subtype before its
+  supertype,** and the defect 1.48 left open was this. It reached far more than redeclaring a type
+  to extend a later one: any genuine redefinition failed once a declared subtype whose name the
+  engine happens to reach first existed, and left the session unable to build that subtype.
+  `RuleBase.build` now recovers by taking a fresh container and session on the same release,
+  carrying every fact and assigned global across (`<<d35>>`, amended). Found on the way, and left
+  open: an agenda-group swap drops every assigned global's value (`US-22`'s notes).
 
 | 1.48 | 2026-10-21
 | **`US-49` ships: a redefinition keeps every fact that fits, under the id it had** (<<d35>>,
@@ -3407,6 +3416,29 @@ whose constraint throws over a live fact fails the live build of a redeclaration
 accepted - the disagreement <<d5>> had found no trigger for. Pinned by `RuleBaseTest`'s
 `probeAndLiveDisagreeWhenPromotionThrows`.
 
+[#c28]
+=== C-28 A container cannot promote in place a change that regenerates a subtype before its supertype
+
+Measured 2026-10-22, pinned by `SubtypeRedefinitionContractTest`; found as a session the shell
+could no longer insert into after a rejected redefinition.
+
+When a build regenerates the declared classes - any genuine change to a `declare`, `<<c14>>` -
+`KieContainer.updateToVersion` clears the project classloader's class store and then defines every
+regenerated class in the iteration order of a `HashSet` of their resource names
+(`KieContainerImpl.reinitModifiedClasses`). Defining a subtype makes the JVM load its supertype,
+which the cleared store does not hold yet if the set reaches the subtype first, and the update
+throws a `LinkageError`: a `NoClassDefFoundError` naming the supertype, or a duplicate class
+definition. Which pairs fail depends only on the names' hashes - `Base`/`Person`,
+`Animal`/`Zebra` and `Party`/`Customer` do, `Zebra`/`Animal` does not - so the change that fails
+need not touch either type: redefining an unrelated `Order` fails once such a pair is declared. A
+throwaway candidate build never promotes, so it never sees this.
+
+*What it leaves behind is the worse half.* The container holds some regenerated classes and not
+others, and a compensating promotion meets the same order; afterwards a fact of the subtype cannot
+be built, failing on a cast between two classes both named for it. A container built afresh on the
+same release defines its classes lazily, by name, with every class's bytes available, and promotes
+the identical content without error. `RuleBase.build` recovers that way (`<<d35>>`).
+
 [#d11]
 === D-11 A single append-only session classloader
 
@@ -5320,6 +5352,19 @@ wrapped: such a redefinition renders byte for byte as before. *Visible in JSON:*
 that leaves facts live now reports `kind` `WorkingMemoryRefreshed`, as the agenda-group path
 always has. `ScriptRunner` reads a wrapped failure's own located diagnostics.
 
+*When the engine cannot promote in place* (amended 1.49, `<<c28>>`). A genuine redefinition with
+an unlucky subtype/supertype pair declared fails `updateToVersion` with a `LinkageError` and leaves
+the container half-updated. `RuleBase.build` then reads every live fact and assigned global, takes
+a fresh container and session on the same release, disposes the old container, and re-inserts
+every fact by the same reference, pairing old and new handles by list position as the agenda-group
+swap does; the build succeeds and its remap travels back on `BuildResult.Success`. Here the working
+memory *is* a new one, so `Shell.adoptReplacedWorkingMemory` advances the generation before the
+remap, and `d-ids`' "no bump" holds only for the in-place path. Every `Shell` caller that installs
+or removes a resource adopts the remap, `/drop` before it retracts, though only a `declare` change
+has been seen to need it. If the fresh container fails too, the original failure is reported as
+before. Not covered: the agenda-group install's own build, whose session is already disposed when
+it promotes, and a compensating promotion after a rejection; neither has been seen to meet it.
+
 *When the two builds disagree* (corrects <<d5>>'s M4 note and `<<open-12-shadow-session>>`). They
 do: promotion runs the rules' own constraints over every live fact (<<c25>>, <<c27>>) and the probe
 promotes nothing, so a rule whose constraint throws over a live classpath fact fails only the live
@@ -5340,12 +5385,10 @@ says so. It is a plain `Rejected` only when working memory is empty and nothing 
 
 *What is open.*
 
-* *Redeclaring an existing type to extend a type declared after it corrupts the session* (found
-  building M28's acceptance suite, present on `master`, not fixed). `declare Person`, then
-  `declare Named`, then `declare Person extends Named` is rejected with "a class could not be
-  loaded: shell/Named" and no line; afterwards `/insert Person(...)` fails on a cast between two
-  classes both named `shell.Person`. A rejected snippet changes the session, so `P-6` does not hold
-  there. Recorded in `US-14`'s notes.
+* *Fixed in 1.49: a redefinition the engine could not promote in place corrupted the session*
+  (`<<c28>>`). First recorded here as "redeclaring an existing type to extend a type declared after
+  it", which was one way in; any genuine redefinition was another once an unlucky subtype/supertype
+  pair existed.
 * *The disagreement's diagnostic is attributed to the redeclaration,* with no line, though its
   message names the rule's own `eval`.
 * *A global holding a declared-type value* still goes stale on a redefinition; a story would be

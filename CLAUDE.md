@@ -9,7 +9,7 @@ authority, not this file.
 | --- | --- |
 | [`docs/constitution.adoc`](docs/constitution.adoc) | **How** work is done. 17 binding principles, a compliance checklist, and the amendment procedure. |
 | [`docs/stories/index.adoc`](docs/stories/index.adoc) | **What** the shell does. Stories `US-01`–`US-71` with Gherkin acceptance criteria, plus open technical questions in Appendix C. |
-| [`docs/solution-design.adoc`](docs/solution-design.adoc) | **How** it is built. Components, decisions `D-1`–`D-35`, and — most importantly — the constraints `C-1`–`C-27` that the Drools engine imposes and that were established by running it. |
+| [`docs/solution-design.adoc`](docs/solution-design.adoc) | **How** it is built. Components, decisions `D-1`–`D-35`, and — most importantly — the constraints `C-1`–`C-28` that the Drools engine imposes and that were established by running it. |
 
 The constitution binds human and AI authors equally. Reporting a change as done asserts
 that its compliance checklist (Part II) is satisfied.
@@ -45,7 +45,7 @@ story, and that has bitten more than once.
 
 Two documents besides the stories are authoritative. `docs/constitution.adoc` governs how work
 is done. `docs/solution-design.adoc` governs how the shell is built — its components, its
-decisions `D-1`–`D-35`, the engine constraints `C-1`–`C-27` established by experiment, and a
+decisions `D-1`–`D-35`, the engine constraints `C-1`–`C-28` established by experiment, and a
 summary of the recurring defect shapes seven whole-tree code reviews have found.
 
 Milestones M1–M14 shipped as `1.0.0`; M15 shipped as **`1.1.0`**, and closed everything `1.0.0`
@@ -410,9 +410,13 @@ classpath; and **the probe and the live build can disagree** — a rule whose co
 a live classpath fact fails only the live promotion — in which case the facts are put back into the
 definitions the compensation restored. The plan's `T-7` also found that `D-27`'s `d-stale` had
 never been true on the paths a typed rule and a global's rewrite take; fixed, with `US-22` amended.
-**Open, and recorded in `D-35` and `US-14`:** redeclaring an existing type to extend one declared
-after it is rejected with no line and leaves the session unable to insert that type — a `P-6`
-breach that predates this milestone and is not fixed.
+**Fixed after it, 2026-10-22 (`C-28`):** the engine cannot promote in place a change that
+regenerates a declared subtype before its supertype — hash order of the names, so any genuine
+redefinition failed once an unlucky pair existed, and left the session unable to build the
+subtype. `RuleBase.build` now takes a fresh container and session on the same release, carrying
+facts and globals; every `Shell` install or removal adopts the remap through
+`adoptReplacedWorkingMemory`. **Still open:** an agenda-group swap drops every assigned global's
+value (`US-22`'s notes).
 
 
 ## Before touching the input layer
@@ -958,7 +962,7 @@ cost a measurement each to find:
 
 ## Before touching the rule-base layer
 
-Read constraints `C-1`–`C-27` in the design document first. Each was found by experiment,
+Read constraints `C-1`–`C-28` in the design document first. Each was found by experiment,
 usually after a plausible design had already been written down, and each is invisible until
 it bites:
 
@@ -1059,6 +1063,13 @@ it bites:
   fact, not only the ones the shell rebuilt. A *failed* genuine redefinition re-arms them too, and
   because the re-evaluation runs during promotion (`C-25`), a constraint that throws over a live
   fact fails the live build of a redeclaration the throwaway probe accepted.
+- **A container cannot promote in place a change that regenerates a subtype before its
+  supertype** (`C-28`) — the engine redefines regenerated classes in the hash order of their names,
+  so whether a genuine `declare` change fails depends on which subtype/supertype pairs exist, not
+  on what changed, and a throwaway probe never sees it. `RuleBase.build` recovers in a fresh
+  container on the same release; a new build path that promotes must go through `build`, and a new
+  caller of `install`/`remove` must adopt `BuildResult.Success`'s remap, or its `$N`s point into a
+  disposed session (`C-21`).
 - **A stale fact handle cannot be retracted** (`C-13`). After a `declare` is replaced,
   `delete(handle)` against a fact of that type returns normally and does nothing. Resolved for
   real callers by `US-14`: `Shell.submitDeclaration` now collects, renders and retracts every

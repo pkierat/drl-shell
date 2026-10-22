@@ -147,7 +147,9 @@ public final class RuleBase implements AutoCloseable {
     private final KieServices kieServices = KieServices.get();
     private final ReleaseId releaseId;
     private final KieFileSystem fileSystem;
-    private final KieContainer container;
+    // Not final either: a promotion the engine cannot complete in place is recovered by a fresh
+    // container on the same release (takeFreshContainer). Read through session(), never captured.
+    private KieContainer container;
     // Not final. Every other holder in this class is a value that outlives the session (the
     // container, the file system); this one is replaceable, mirroring Shell.ruleBase's own
     // reasoning - a rule carrying agenda-group cannot be installed without replacing it
@@ -311,8 +313,9 @@ public final class RuleBase implements AutoCloseable {
         }
         // Removing an agenda-group-carrying rule, live, does not reproduce the crash - the
         // trigger is specific to introducing the attribute, not removing it - so remove()
-        // needs no installCarryingAgendaGroup-style dance.
-        return new BuildResult.Success(List.of());
+        // needs no installCarryingAgendaGroup-style dance. Its remap is empty unless the build
+        // had to take a fresh container.
+        return new BuildResult.Success(attempt.remapped());
     }
 
     public Optional<FactType> factType(String simpleName) {
@@ -642,7 +645,7 @@ public final class RuleBase implements AutoCloseable {
             compensate();
             return new BuildResult.Rejected(attempt.failures());
         }
-        return new BuildResult.Success(List.of());
+        return new BuildResult.Success(attempt.remapped());
     }
 
     /**
@@ -834,7 +837,17 @@ public final class RuleBase implements AutoCloseable {
             try {
                 phase2 = container.updateToVersion(releaseId);
             } catch (LinkageError e) {
-                LOG.debug("a class could not be loaded promoting {}", paths.getLast(), e);
+                // The engine redefines every regenerated declared class in the iteration order of
+                // a hash set of their names, so a subtype it reaches before its supertype cannot be
+                // defined, and the container is left holding a half-defined set of classes. A
+                // fresh container on the same release defines them lazily, by name, and has no
+                // such order. Anything else that fails both ways is reported as it always was.
+                LOG.debug("promoting {} in place failed; taking a fresh container", paths.getLast(), e);
+                try {
+                    return new Attempt(List.of(), takeFreshContainer());
+                } catch (RuntimeException | LinkageError recovery) {
+                    LOG.debug("a fresh container failed too", recovery);
+                }
                 return new Attempt(List.of(new BuildFailure(linkageFailureMessage(e), paths.getLast(), 0, null,
                         resolveSnippetId(paths.getLast()))));
             } catch (RuntimeException | StackOverflowError e) {
@@ -908,6 +921,50 @@ public final class RuleBase implements AutoCloseable {
             System.setOut(originalOut);
             System.setErr(originalErr);
         }
+    }
+
+    /**
+     * Replaces the container, and the session with it, by fresh ones on the same release, once
+     * the engine has failed to promote a build in place. Every live fact is read first and
+     * re-inserted into the fresh session by the same reference, each new handle paired with its
+     * old one by list position, as {@link #installCarryingAgendaGroup} pairs them; every assigned
+     * global is carried over too. Nothing changes if the fresh container cannot be built, so the
+     * caller can still report the original failure. The session must not be disposed already,
+     * which rules out {@link #installCarryingAgendaGroup}'s own build: there the read throws, and
+     * the failure is reported as before.
+     */
+    private List<HandleRemap> takeFreshContainer() {
+        List<FactHandle> oldHandles = new ArrayList<>(session.getFactHandles());
+        List<Object> objects = new ArrayList<>(oldHandles.size());
+        for (FactHandle handle : oldHandles) {
+            objects.add(session.getObject(handle));
+        }
+        Map<String, Object> globals = new LinkedHashMap<>();
+        for (String name : session.getGlobals().getGlobalKeys()) {
+            Object value = session.getGlobal(name);
+            if (value != null) {
+                globals.put(name, value);
+            }
+        }
+
+        KieContainer fresh = kieServices.newKieContainer(releaseId, classLoader);
+        KieSession freshSession;
+        try {
+            freshSession = fresh.newKieSession();
+        } catch (RuntimeException | LinkageError e) {
+            fresh.dispose();
+            throw e;
+        }
+        container.dispose();
+        container = fresh;
+        session = freshSession;
+        attachPendingTracker(session);
+        globals.forEach(session::setGlobal);
+        List<HandleRemap> remapped = new ArrayList<>(objects.size());
+        for (int i = 0; i < objects.size(); i++) {
+            remapped.add(new HandleRemap(oldHandles.get(i), session.insert(objects.get(i))));
+        }
+        return List.copyOf(remapped);
     }
 
     /** Undoes the {@code KieFileSystem} writes of a failed attempt, before compensating. */
@@ -1135,16 +1192,20 @@ public final class RuleBase implements AutoCloseable {
 
     // ------------------------------------------------------------------------------- results
 
-    private record Attempt(List<BuildFailure> failures) {
+    private record Attempt(List<BuildFailure> failures, List<HandleRemap> remapped) {
+        Attempt(List<BuildFailure> failures) {
+            this(failures, List.of());
+        }
     }
 
     public sealed interface BuildResult {
         /**
          * {@code remapped} is empty for every ordinary install - populated only by {@link
          * #installCarryingAgendaGroup}, whose session replacement discards every live {@code
-         * FactHandle} and mints new ones. {@code Shell.submitRule} is the one caller that reads
-         * it, remapping {@code FactHandleRegistry} so {@code $N} keeps meaning what it meant
-         * before the swap.
+         * FactHandle} and mints new ones, and by a build the engine could not promote in place,
+         * which takes a fresh container and session ({@link #takeFreshContainer}). Every caller
+         * in {@code Shell} that installs or removes a resource reads it, remapping {@code
+         * FactHandleRegistry} so {@code $N} keeps meaning what it meant before the swap.
          */
         record Success(List<HandleRemap> remapped) implements BuildResult {}
 
